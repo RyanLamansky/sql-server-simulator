@@ -299,7 +299,8 @@ internal sealed partial class Selection
             this.nextInFlight = 0;
             if (table.SupersededKeyImages.IsEmptyLockFree())
                 return;
-            var sought = lower is null && upper is null ? (SoughtKeys?)null : new(ordinals, commons, lower, lowerInclusive, upper, upperInclusive);
+            // A whole index's keys have NULLs, which are looked for by none.
+            var sought = (lower is null && upper is null) || directions is not null ? (SoughtKeys?)null : new(ordinals, commons, lower, lowerInclusive, upper, upperInclusive);
             foreach (var (address, superseded) in table.SupersededRows(batch.Connection.LockOwner, sought))
             {
                 foreach (var image in superseded)

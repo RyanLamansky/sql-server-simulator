@@ -1,0 +1,609 @@
+## a read, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read of a kind, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside a write of another row, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level repeatable read; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a count, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a wide read, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside a write of another row, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a poll, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select top (2) id from m with (updlock, readpast) where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a taking poll, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; update top (2) m with (readpast) set done = 1 output deleted.id where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside a write of another row, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside a write of another row, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 7
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read of a kind, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a count, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a wide read, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside a write of one of them, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside a write of one of them, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside a write of one of them, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set body = 'z' where id = 1000
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read of a kind, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a count, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a wide read, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside one being done, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside one being done, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = 5 where id = 1000
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read of a kind, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside one being undone, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level repeatable read; begin tran; select top (2) id from m where done is null order by id
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a count, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a wide read, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside one being undone, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a poll, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select top (2) id from m with (updlock, readpast) where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a taking poll, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; update top (2) m with (readpast) set done = 1 output deleted.id where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside one being undone, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside one being undone, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; update m set done = null where id = 7
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read of a kind, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a count, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a wide read, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside a delete of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside a delete of one, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; delete m where id = 500
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a read of a kind, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a page, beside an insert of one, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level repeatable read; begin tran; select top (2) id from m where done is null order by id
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a count, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a wide read, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a capped update, beside an insert of one, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a poll, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select top (2) id from m with (updlock, readpast) where done is null order by id
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## a taking poll, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; update top (2) m with (readpast) set done = 1 output deleted.id where done is null
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside an insert of one, read committed
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: rollback
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit
+
+## an existence, beside an insert of one, repeatable read
+S: create table m (id int not null primary key, done int null, kind int not null, body char(400) not null default 'x', index idone (done), index ik (kind, done)); insert m (id, done, kind) select value, case when value % 500 = 0 then null else value end, value % 4 from generate_series(1, 3000)
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+A: commit
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+C: update m set body = 'c' where id = 1500
+B: commit

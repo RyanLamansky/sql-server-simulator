@@ -1,0 +1,943 @@
+## a read, beside a write of another row, read committed #11734ca3
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read of a kind, beside a write of another row, read committed #7ae847de
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside a write of another row, read committed #75aa27b2
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside a write of another row, repeatable read #fdb06f67
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select top (2) id from m where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a count, beside a write of another row, read committed #1ec8941e
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+  B: 1 rows [6]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a wide read, beside a write of another row, read committed #44ad79c3
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+  B: 6 rows [500|x 1000|x 1500|x 2000|x 2500|x 3000|x]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside a write of another row, read committed #e3f81fea
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside a write of another row, repeatable read #6f4dd077
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a poll, beside a write of another row, read committed #862a3e2a
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m with (updlock, readpast) where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a taking poll, beside a write of another row, read committed #cba65e51
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m with (readpast) set done = 1 output deleted.id where done is null
+  B: 2 rows [500 1000] 2 affected
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside a write of another row, read committed #247a0ff9
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside a write of another row, repeatable read #7be94360
+A: begin tran; update m set body = 'z' where id = 7
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read, beside a write of one of them, read committed #249b4c43
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read of a kind, beside a write of one of them, read committed #5be389fa
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside a write of one of them, read committed #8aa56cd5
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a count, beside a write of one of them, read committed #ad8dc6ed
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+  B: 1 rows [6]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a wide read, beside a write of one of them, read committed #b88262c0
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500|x 1000|x 1500|x 2000|x 2500|x 3000|x]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside a write of one of them, read committed #49b78f2f
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside a write of one of them, repeatable read #421ef01a
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+  B waits
+A: commit
+  A: done
+  B: 2 affected
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside a write of one of them, read committed #6cc41aa6
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside a write of one of them, repeatable read #31a0dd0b
+A: begin tran; update m set body = 'z' where id = 1000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read, beside one being done, read committed #76a92b92
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read of a kind, beside one being done, read committed #3b80e900
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside one being done, read committed #3e318bf3
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [500 1000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a count, beside one being done, read committed #bc4e0171
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a wide read, beside one being done, read committed #81a79917
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500|x 1000|x 1500|x 2000|x 2500|x 3000|x]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside one being done, read committed #d7d25a6a
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside one being done, read committed #328afc5c
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside one being done, repeatable read #21950b7a
+A: begin tran; update m set done = 5 where id = 1000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read, beside one being undone, read committed #c6d563f9
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read of a kind, beside one being undone, read committed #da356b34
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside one being undone, read committed #5d45abcb
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [500 1000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside one being undone, repeatable read #b3879827
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select top (2) id from m where done is null order by id
+  B waits
+A: commit
+  A: done
+  B: 2 rows [7 500]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a count, beside one being undone, read committed #17fc8625
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a wide read, beside one being undone, read committed #b7b06138
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500|x 1000|x 1500|x 2000|x 2500|x 3000|x]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside one being undone, read committed #2df979b4
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside one being undone, repeatable read #31f101d1
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+  B waits
+A: commit
+  A: done
+  B: 2 affected
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a poll, beside one being undone, read committed #37a21e1d
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m with (updlock, readpast) where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a taking poll, beside one being undone, read committed #01cd225e
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m with (readpast) set done = 1 output deleted.id where done is null
+  B: 2 rows [500 1000] 2 affected
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside one being undone, read committed #933a2059
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside one being undone, repeatable read #e1030a82
+A: begin tran; update m set done = null where id = 7
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read, beside a delete of one, read committed #431a42a6
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read of a kind, beside a delete of one, read committed #c1c465b9
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside a delete of one, read committed #fcd30270
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [500 1000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a count, beside a delete of one, read committed #f109d97c
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a wide read, beside a delete of one, read committed #5a02a7c0
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500|x 1000|x 1500|x 2000|x 2500|x 3000|x]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside a delete of one, read committed #60edc8b2
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside a delete of one, read committed #10d2efce
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside a delete of one, repeatable read #91020f64
+A: begin tran; delete m where id = 500
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read, beside an insert of one, read committed #aa54f554
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a read of a kind, beside an insert of one, read committed #8399c969
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id from m where kind = 0 and done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500 1000 1500 2000 2500 3000]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside an insert of one, read committed #83552f10
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a page, beside an insert of one, repeatable read #707656da
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select top (2) id from m where done is null order by id
+  B: 2 rows [500 1000]
+A: commit
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a count, beside an insert of one, read committed #279214e6
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select count(*) from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a wide read, beside an insert of one, read committed #999e90b2
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select id, body from m where done is null
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [500|x 1000|x 1500|x 2000|x 2500|x 3000|x]
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside an insert of one, read committed #05e16307
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m set done = 1 where done is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a capped update, beside an insert of one, repeatable read #49c7b247
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; update top (2) m set done = 1 where done is null
+  B: 2 affected
+A: commit
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a poll, beside an insert of one, read committed #c1ac08b9
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select top (2) id from m with (updlock, readpast) where done is null order by id
+  B: 2 rows [500 1000]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## a taking poll, beside an insert of one, read committed #7cec337e
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update top (2) m with (readpast) set done = 1 output deleted.id where done is null
+  B: 2 rows [500 1000] 2 affected
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside an insert of one, read committed #d315be79
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+
+## an existence, beside an insert of one, repeatable read #68113dac
+A: begin tran; insert m (id, done, kind) values (5000, null, 0)
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select 1 where exists (select 1 from m where done is null and kind = 0)
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+C: set lock_timeout 200; update m set body = 'c' where id = 8
+  C: 1 affected
+C: update m set body = 'c' where id = 1500
+  C: 1 affected
+B: commit
+  B: done
+

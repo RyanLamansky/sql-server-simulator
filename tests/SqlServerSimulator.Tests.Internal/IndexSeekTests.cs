@@ -3928,4 +3928,64 @@ public sealed class IndexSeekTests
         command.CommandText = "declare @v int; select top (1) id from t where v = @v order by v";
         AreEqual(7000, command.ExecuteScalar());
     }
+
+    private const string Queue = "create table t (id int primary key, done datetime null, kind int not null, body char(100) not null default 'x', index idone (done), index ik (kind, done desc)); insert t (id, done, kind) select value, case when value % 250 = 0 then null else dateadd(minute, value, '20240101') end, value % 10 from generate_series(1, 2000); ";
+
+    /// <summary>IS NULL seeks the index that has the column, after what the WHERE pins ahead of it (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select id from t where done is null", 1, "250,500,750,1000,1250,1500,1750,2000")]
+    [DataRow("select id, body from t where done is null", 1, "250,500,750,1000,1250,1500,1750,2000")]
+    [DataRow("select id from t where kind = 0 and done is null", 2, "250,500,750,1000,1250,1500,1750,2000")]
+    [DataRow("select id from t where done is null and kind = 3", 2, "")]
+    [DataRow("select top (3) id from t where done is null order by id", 1, "250,500,750")]
+    [DataRow("select top (2) id from t where done is null order by id desc", 1, "2000,1750")]
+    [DataRow("select id from t where done is null order by id offset 6 rows", 1, "1750,2000")]
+    [DataRow("select id from t with (repeatableread) where done is null", 1, "250,500,750,1000,1250,1500,1750,2000")]
+    [DataRow("select top (2) id from t with (updlock, readpast) where done is null order by id", 1, "250,500")]
+    [DataRow("declare @k int = 0; select id from t where done is null and kind = @k and id > 1500", 2, "1750,2000")]
+    public void IsNull_SeeksTheIndex(string query, int width, string ids)
+    {
+        var (trace, rows) = Run(Queue, query);
+        AreEqual(ids, string.Join(',', rows));
+        Contains($"NullSeek(t,{width})", trace);
+    }
+
+    /// <summary>Where the NULLs aren't the table's to seek, or are most of it, the read scans.</summary>
+    [TestMethod]
+    [DataRow("select count(*) from t a left join t b on b.id = a.id + 5000 where b.done is null", "2000")]
+    [DataRow("select count(*) from t a left join t b on b.id = a.id and b.done is null where b.id is null", "1992")]
+    [DataRow("select count(*) from t where done is null or id = 7", "9")]
+    [DataRow("select count(*) from t where done is not null and kind = 0", "192")]
+    [DataRow("select count(*) from t with (serializable) where done is null", "8")]
+    [DataRow("select count(*) from t where not (done is null)", "1992")]
+    [DataRow("update t set done = null where id > 100; select count(body) from t where done is null", "1900")]
+    public void IsNull_ElsewhereThanTheIndex_IsAnsweredByAScan(string query, string expected)
+    {
+        var (trace, rows) = Run(Queue, query);
+        AreEqual(expected, string.Join(',', rows));
+        IsFalse(trace.Exists(static step => step.StartsWith("NullSeek", StringComparison.Ordinal)), string.Join(' ', trace));
+    }
+
+    [TestMethod]
+    [DataRow("update t set kind = 77 where done is null", 8)]
+    [DataRow("update t set done = '20250101' where done is null and kind = 0", 8)]
+    [DataRow("update top (3) t set done = '20250101' where done is null", 3)]
+    [DataRow("delete t where done is null", 8)]
+    [DataRow("delete t where done is null and id < 600", 2)]
+    [DataRow("merge t using (values (0)) s (k) on t.kind = s.k and t.done is null when matched then update set done = '20250101';", 8)]
+    public void IsNull_FindsAWritesRows(string write, int affected)
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        Exec(connection, Queue);
+        using var command = connection.CreateCommand();
+        command.CommandText = write;
+        AreEqual(affected, command.ExecuteNonQuery());
+        command.CommandText = write;
+        AreEqual(write.StartsWith("update t set kind", StringComparison.Ordinal) ? 8 : write.Contains("top") ? 3 : 0, command.ExecuteNonQuery());
+        command.CommandText = "select count(*) from t with (index(1)) where done is null";
+        var left = command.ExecuteScalar();
+        command.CommandText = "select count(*) from t where done is null";
+        AreEqual(left, command.ExecuteScalar());
+    }
 }

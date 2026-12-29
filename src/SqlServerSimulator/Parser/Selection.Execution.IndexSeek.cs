@@ -232,6 +232,13 @@ internal sealed partial class Selection
         // One comparing a sought column with a subquery's one value, which the
         // statement has read already, judges them too: real seeks by it.
         RowLockQualifier? qualifier = null;
+        // A join's IS NULL may be asked of a side the join fills with NULLs,
+        // and a range fence has no interval for one.
+        var nulls = !scansByHint && planSources is null && plan is { SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null }
+            ? NullSeek.Find(source, table, conjuncts, batch, outerResolver, equalities)
+            : null;
+        if (nulls is not null && !plan.RowTxScoped && nulls.SpansTooMuch())
+            nulls = null;
         if (plan.RowTxScoped)
         {
             if (batch.ResolveSnapshotXidForRead(table, plan) is not null
@@ -265,6 +272,12 @@ internal sealed partial class Selection
         // source keeps its seek, its rows reaching the join's ON before any
         // WHERE. The rest is settled only for a bucket that large
         // (TryComputeEqualityCandidates' GivesWay).
+        if (nulls?.Read(batch, plan, qualifier) is { } nullRows)
+        {
+            IndexSeekDiagnostics.Sink?.Add($"Seek({table.Name})");
+            IndexSeekDiagnostics.Sink?.Add($"NullSeek({table.Name},{nulls.Sought.Length})");
+            return new SeekOutcome(RowSecurity.FilterRows(table, nullRows, batch), nulls.Sought, equality: true);
+        }
         var spanGate = planSources is null && snapshotXid is null && qualifier is null
             && plan is { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null }
                 ? conjuncts
@@ -385,7 +398,7 @@ internal sealed partial class Selection
         IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
         return default;
 
-        bool ComparesSought(BooleanExpression conjunct) => ComparesSoughtColumn(source, conjunct, equalities, bounds);
+        bool ComparesSought(BooleanExpression conjunct) => ComparesSoughtColumn(source, conjunct, equalities, bounds) || nulls?.Asks(source, conjunct) == true;
 
         // Waits out the deletes others have in flight of the keys sought, one
         // after which a SERIALIZABLE UPDLOCK seek reads the row put back
@@ -2196,6 +2209,21 @@ internal sealed partial class Selection
         // NULL-key row isn't in the ordered view, so an eliminated sort would
         // lose it.
         var pins = CollectSingleValuePins(source, conjuncts);
+        // The rows holding a NULL the WHERE asks for, a queue's (TOP (10) …
+        // WHERE done IS NULL ORDER BY id), are read off the index where it goes
+        // on in the order.
+        var nulls = plan is { SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null } && conjuncts.Exists(static conjunct => conjunct.TryGetNullTest(out _, out var negated) && !negated)
+            ? NullSeek.Find(source, table, conjuncts, batch, outerResolver, CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: true))
+            : null;
+        if (nulls is not null && tiebreak is null
+            && nulls.GivesOrder(Array.FindAll(orderOrds, ordinal => !pins.ContainsKey(ordinal)), descending, out var backward)
+            && nulls.Read(batch, plan, plan.RowTxScoped ? RowLockQualifier.For(source, conjuncts, outerResolver, where: true, conjunct => nulls.Asks(source, conjunct)) : null, backward) is { } inOrder)
+        {
+            IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
+            IndexSeekDiagnostics.Sink?.Add($"NullSeek({table.Name},{nulls.Sought.Length})");
+            orderedSources = SeekedSource(source, inOrder, nulls.Sought, equality: true);
+            return true;
+        }
         var effective = new List<int>(orderOrds.Length);
         foreach (var ord in orderOrds)
         {
@@ -2254,6 +2282,15 @@ internal sealed partial class Selection
         var consumed = new HashSet<int>();
         for (var i = 0; i < pinnedLength; i++)
             _ = consumed.Add(fullPrefix[i]);
+        // Few of them are sought and sorted sooner than the order is walked for
+        // as many rows as the query wants.
+        if (nulls is not null)
+        {
+            var rows = table.Heap.RowCount;
+            var few = (int)Math.Min(rows / 4, Math.Sqrt((double)Math.Min(rowsWanted, rows) * rows));
+            if (nulls.Count(few + 1) <= few)
+                return false;
+        }
         var orderColumnBounds = new RangeBoundExprs();
         foreach (var conjunct in conjuncts)
         {
@@ -4280,7 +4317,7 @@ internal sealed partial class Selection
     /// </summary>
     private readonly struct SeekListing(
         FromSource? source, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]>? equalities, Dictionary<int, RangeBoundExprs>? bounds,
-        ClusteredScan.SeekOrder order, long listedAt, List<BooleanExpression>? conjuncts = null)
+        ClusteredScan.SeekOrder order, long listedAt, List<BooleanExpression>? conjuncts = null, NullSeek? nulls = null)
     {
         private readonly FromSource? source = source;
         private readonly Func<MultiPartName, SqlValue>? outerResolver = outerResolver;
@@ -4307,6 +4344,12 @@ internal sealed partial class Selection
         /// <summary>The rows listed again, as they stand, in a list of the caller's own.</summary>
         public List<(int Page, int Slot)> Again(HeapTable table, BatchContext batch)
         {
+            if (nulls is not null)
+            {
+                var standing = nulls.Addresses();
+                var unplaced = ClusteredScan.OrderAsScanned(table, standing);
+                return unplaced == 0 ? standing : standing[..^unplaced];
+            }
             if (conjuncts is not null)
             {
                 if (TryComputeUnionCandidates(this.source!, table, batch, this.outerResolver, conjuncts, allowCorrelatedColumnValue: false, planSources: null, out var united, out _))
@@ -4337,7 +4380,8 @@ internal sealed partial class Selection
 
         /// <summary>What a row's image has to hold for the seek to list it.</summary>
         public Func<byte[], bool> Finds(HeapTable table, BatchContext batch) =>
-            conjuncts is not null ? UnionMatcher(this.source!, table, batch, this.outerResolver, conjuncts)
+            nulls is not null ? nulls.Finds
+            : conjuncts is not null ? UnionMatcher(this.source!, table, batch, this.outerResolver, conjuncts)
             : this.bounds is null ? static _ => true
             : this.equalities is { } equalities ? EqualityMatcher(table, batch, this.outerResolver, equalities)
             : RangeMatcher(table, batch, this.outerResolver, this.bounds);
@@ -6173,6 +6217,14 @@ internal sealed partial class Selection
         var equalities = CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
         RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
+
+        if (NullSeek.Find(source, table, conjuncts, batch, outerResolver: null, equalities) is { } nulls && !nulls.SpansTooMuch())
+        {
+            candidates = nulls.Addresses();
+            IndexUsageAccounting.NoteRead(batch, table, nulls.Sought, seek: true, equality: true);
+            listing = new(source, null, null, null, new([], thenClustered: true, ClusteredScan.OrderAsScanned(table, candidates)), listedAt, nulls: nulls);
+            return true;
+        }
 
         if (equalities.Count != 0
             && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order, orRange: true))

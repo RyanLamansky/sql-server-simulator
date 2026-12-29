@@ -457,6 +457,15 @@ Whether it has one is settled twice, before the walk's order is read and after, 
 A write landing after the order is read reaches the walk only through the version store, which hands each row back as the snapshot found it — a row inserted since drops out, one deleted since reads as it was — at the place the order holds for it, so a statement waiting on its client reads on without the live re-read a locking ordered scan makes.
 AdventureWorks ships with `READ_COMMITTED_SNAPSHOT ON`, as Azure SQL Database sets it by default and its bacpacs carry it, so before this every paged or `TOP` read there sorted the whole table: EF Core's `Where(ListPrice > p).OrderBy(Name).Skip(n).Take(20)` over `Production.Product` went from 226 µs and 151 KB to 58 µs and 61 KB, and its `StartsWith` with `TOP (10) … ORDER BY LastName, FirstName` over `Person.Person` from 225 µs (the prefix seek and a sort of its matches) to 86 µs (Release, one worker, measured 2026-10-24).
 
+### IS NULL seeks
+
+`WHERE done IS NULL` seeks an index that has the column, after the columns the WHERE pins ahead of it to one value each (`kind = 3 AND done IS NULL` of an index on both), in reads and in the target of an `UPDATE`, `DELETE` or `MERGE` (`Selection.NullSeek`).
+The entries other seeks are served from hold no row whose leading column is NULL, so it reads the whole index as that stands, as a page of a nullable column's order does.
+Its rows come in the index's own order, so a queue's `TOP (10) … WHERE done IS NULL ORDER BY id` reads ten of them and sorts nothing, and it waits for no row whose column holds a value.
+Over 100,000 rows of which 20 are NULL such a read went from 17 ms to 0.13 and an `UPDATE` from 32 to 0.23, real taking 0.33 (measured 2026-12-29, Release).
+It declines, for the scan, where a non-covering index has more than the [span gate's](#the-span-gate) share of rows NULL, under `SERIALIZABLE`, whose fence has no interval for a NULL, and in a join, whose `IS NULL` may be asked of a side the join fills.
+An `OR` with an `IS NULL` disjunct scans too.
+
 ### MIN / MAX read off an index's end
 
 An ungrouped query whose every aggregate is a `MIN` or `MAX` of a column an index leads — after the columns its WHERE pins to fixed values — over one table whose WHERE that index's seek consumes whole (the pins, and a range or `BETWEEN` on the aggregated column) reads each answer as a `TOP (1)` over the ordered seek, ascending for `MIN` and descending for `MAX`, taking the first row holding a value (`Selection.TryReadIndexEnds`, through `TryApplyOrderedScan`, whose ordered view leaves NULL keys out).
