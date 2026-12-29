@@ -180,4 +180,34 @@ public sealed class ViewOverChangedObjectsTests
         _ = session.CreateCommand("commit").ExecuteNonQuery();
         AreEqual("0:0: 1:10:100 2:20:200 5:50:500", Rows(sim, "t"));
     }
+
+    /// <summary>
+    /// Compiling a write through a view or function waits for no table, so the
+    /// LOCK_TIMEOUT its own batch sets holds, and one no branch comes to runs
+    /// beside another session's lock (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert f() values (9, 9)")]
+    [DataRow("update f() set v = 9")]
+    [DataRow("delete f()")]
+    [DataRow("insert j values (9, 9)")]
+    [DataRow("update j set v = 9")]
+    [DataRow("insert m values (9, 9)")]
+    [DataRow("update m set v = 9")]
+    [DataRow("insert high output inserted.id, inserted.v into log values (200, 9)")]
+    [DataRow("merge j using (values (9)) x (k) on j.id = x.k when not matched then insert values (x.k, 1);")]
+    public void CompilingAWrite_WaitsForNoTable(string write)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table h (id int primary key check (id < 100), v int); create table high (id int primary key check (id >= 100), v int); create table log (id int, v int)",
+            "create view w as select id, v from h",
+            "create function f() returns table as return select id, v from h",
+            "create view j as select h.id, h.v from h left join high on high.id = h.id",
+            "create view m as select id, v from h union all select id, v from high");
+        using var holder = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; select count(*) from h with (tablockx); select count(*) from log with (tablockx)").ExecuteNonQuery();
+        AreEqual(1, sim.ExecuteScalar($"if 1 = 0 begin {write} end select 1"));
+        _ = sim.AssertSqlError($"set lock_timeout 0; {write}", 1222);
+    }
 }

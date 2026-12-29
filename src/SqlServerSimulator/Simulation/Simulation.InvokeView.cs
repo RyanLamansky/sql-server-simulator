@@ -247,7 +247,8 @@ partial class Simulation
     /// than something to fall back from. The statement-scoped locks the body's
     /// binding took pass to <paramref name="outerBatch"/>, held for the rest
     /// of its statement. A CTE's unstored view answers the body the statement
-    /// parsed.
+    /// parsed. While the batch only compiles the body binds alone, or it would
+    /// wait for its tables before the <c>LOCK_TIMEOUT</c> of its own batch is set.
     /// </summary>
     internal Selection ParseViewBodyPlan(BatchContext outerBatch, View view) =>
         view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, bindsOnly: false);
@@ -271,7 +272,7 @@ partial class Simulation
         connection.QuotedIdentifiers = view.UsesQuotedIdentifier;
         var savedAnsiNulls = connection.AnsiNulls;
         connection.AnsiNulls = view.UsesAnsiNulls;
-        var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, BindsOnly = bindsOnly, CursorTables = declaresCursor ? outerBatch.CursorTables ?? [] : null, BoundFor = locksForOuter ? outerBatch : null, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset, InheritedLockHints = lockHints };
+        var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, BindsOnly = bindsOnly || outerBatch.IsSkipping, CursorTables = declaresCursor ? outerBatch.CursorTables ?? [] : null, BoundFor = locksForOuter ? outerBatch : null, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset, InheritedLockHints = lockHints };
         innerBatch.AdoptStatementFreezeFrom(outerBatch);
         innerBatch.InheritCallerTriggerFrame(outerBatch);
         innerBatch.ReadForWriteOf(outerBatch);

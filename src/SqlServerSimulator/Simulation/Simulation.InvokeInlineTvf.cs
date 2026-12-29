@@ -434,7 +434,7 @@ partial class Simulation
         {
             SuppressDiagnosticsResolution = true,
             BindsModuleDefinition = true,
-            BindsOnly = bindsOnly,
+            BindsOnly = bindsOnly || batch.IsSkipping,
             // Without a value, a parameter in a TOP or OFFSET is settled from
             // its type, as at CREATE, rather than refused as a NULL count.
             CreateTimeBinding = unvalued,
