@@ -766,7 +766,7 @@ internal sealed partial class Selection
     /// The index and the intervals of its key space a SERIALIZABLE access
     /// reads, as <see cref="ComputeKeyFence"/> settles them.
     /// </summary>
-    private sealed class KeyFence(KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals)
+    internal sealed class KeyFence(KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals)
     {
         public readonly KeyLockGroup Group = group;
 
@@ -774,6 +774,31 @@ internal sealed partial class Selection
         public readonly SqlType[] Commons = commons;
 
         public readonly List<KeyFenceInterval> Intervals = intervals;
+
+        /// <summary>Whether <paramref name="image"/>, a row of <paramref name="table"/>, is under one of the keys, as the seek cache files it.</summary>
+        public bool Holds(HeapTable table, byte[] image) =>
+            HeapSeekCache.TryComputeEntryKey(image, this.Group.Ordinals, this.Commons, table.StoredColumns, table.Heap, out var key)
+            && this.Intervals.Exists(interval => Inside(interval, key));
+
+        /// <summary>Whether <paramref name="other"/> is the same keys of the same index.</summary>
+        public bool IsSameAs(KeyFence other)
+        {
+            if (!ReferenceEquals(this.Group, other.Group) || this.Intervals.Count != other.Intervals.Count || !this.Commons.AsSpan().SequenceEqual(other.Commons))
+                return false;
+            for (var i = 0; i < this.Intervals.Count; i++)
+            {
+                var (mine, theirs) = (this.Intervals[i], other.Intervals[i]);
+                if (mine.LowerInclusive != theirs.LowerInclusive || mine.UpperInclusive != theirs.UpperInclusive
+                    || !SameBound(mine.Lower, theirs.Lower) || !SameBound(mine.Upper, theirs.Upper))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool SameBound(SqlValueKey? mine, SqlValueKey? theirs) =>
+            mine is { } a && theirs is { } b ? a.ComponentCount == b.ComponentCount && HeapSeekCache.CompareKeys(a, b) == 0 : mine is null && theirs is null;
     }
 
     /// <summary>

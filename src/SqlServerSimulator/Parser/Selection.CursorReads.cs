@@ -170,6 +170,9 @@ partial class Selection
                 table.Begin();
         }
 
+        /// <summary>The keys each table is sought by, for a DYNAMIC cursor's order to list alone; null for a table whose rows it lists all of.</summary>
+        public KeyFence?[] SoughtKeys() => Array.ConvertAll(this.Tables, static table => table.SoughtBy(null));
+
         /// <summary>Whether every table is read at a snapshot, which nothing written since the reads began shows in.</summary>
         public bool AreVersioned => Array.TrueForAll(this.Tables, static table => table.Snapshot is not null);
 
@@ -469,13 +472,15 @@ partial class Selection
         /// </summary>
         public IEnumerable<(int Page, int Slot, byte[] Bytes, bool InFlight)> Rows(Func<MultiPartName, SqlValue>? outerResolver, bool seeks = true)
         {
+            var sought = seeks ? this.SoughtBy(outerResolver) : null;
+            var states = sought is null ? null : this.SoughtStates(sought, this.Locks);
             if (this.Snapshot is { } snapshot)
             {
-                foreach (var (page, slot, bytes) in BatchContext.SnapshotRows(this.table, this.batch, snapshot))
+                foreach (var (page, slot, bytes) in states is null ? BatchContext.SnapshotRows(this.table, this.batch, snapshot) : this.SoughtVersions(sought!, states, snapshot))
                     yield return (page, slot, bytes, false);
                 yield break;
             }
-            foreach (var (page, slot, bytes, inFlight, before) in this.States(this.Locks))
+            foreach (var (page, slot, bytes, inFlight, before) in states ?? this.States(this.Locks))
             {
                 if (!inFlight)
                 {
@@ -506,11 +511,12 @@ partial class Selection
         /// Every row the table holds, in whatever state, for an order that
         /// outlives the read: those that stand, those a transaction in flight
         /// has written or taken away, as each of its writes found them, and
-        /// those only the read's snapshot still sees.
+        /// those only the read's snapshot still sees; of those in
+        /// <paramref name="sought"/> alone, where given.
         /// </summary>
-        public IEnumerable<(int Page, int Slot, byte[] Bytes, bool InFlight)> Candidates()
+        public IEnumerable<(int Page, int Slot, byte[] Bytes, bool InFlight)> Candidates(KeyFence? sought)
         {
-            foreach (var (page, slot, bytes, _, before) in this.States(notesFlight: true))
+            foreach (var (page, slot, bytes, _, before) in (sought is null ? null : this.SoughtStates(sought, notesFlight: true)) ?? this.States(notesFlight: true))
             {
                 if (bytes is not null)
                     yield return (page, slot, bytes, false);
@@ -524,6 +530,98 @@ partial class Selection
             {
                 if (this.VersionAt((page, slot), snapshot) is { } version)
                     yield return (page, slot, version, false);
+            }
+        }
+
+        /// <summary>
+        /// <see cref="States"/> of the rows <paramref name="sought"/> holds or,
+        /// with <paramref name="notesFlight"/>, held before a write in flight,
+        /// found through its index; null where others keep writing the table as
+        /// they are listed.
+        /// </summary>
+        private List<(int Page, int Slot, byte[]? Bytes, bool InFlight, byte[][] Before)>? SoughtStates(KeyFence sought, bool notesFlight)
+        {
+            var heap = this.table.Heap;
+            for (var looks = 0; looks < 4; looks++)
+            {
+                var generation = Volatile.Read(ref heap.MutationGeneration);
+                var states = new List<(int Page, int Slot, byte[]? Bytes, bool InFlight, byte[][] Before)>();
+                var met = new HashSet<(int Page, int Slot)>();
+                foreach (var interval in sought.Intervals)
+                {
+                    var keys = HeapSeekCache.For(heap).KeyLockAnchors(
+                        heap, this.table.StoredColumns, heap, sought.Group.Ordinals, sought.Commons, interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, int.MaxValue)!;
+                    // The last is the key past the interval.
+                    for (var i = 0; i < keys.Count - 1; i++)
+                    {
+                        foreach (var address in keys[i].Rids)
+                            Add(address);
+                    }
+                }
+                if (notesFlight && !this.table.SupersededKeyImages.IsEmptyLockFree())
+                {
+                    foreach (var (_, images) in this.table.SupersededKeyImages)
+                    {
+                        foreach (var (address, superseded) in images)
+                        {
+                            foreach (var image in superseded)
+                            {
+                                if (sought.Holds(this.table, image))
+                                    Add(address);
+                            }
+                        }
+                    }
+                }
+                if (Volatile.Read(ref heap.MutationGeneration) == generation)
+                {
+                    IndexSeekDiagnostics.Sink?.Add($"CursorSeek({this.table.Name},{states.Count})");
+                    return states;
+                }
+
+                void Add((int Page, int Slot) address)
+                {
+                    if (!met.Add(address))
+                        return;
+                    if (notesFlight)
+                    {
+                        if (this.StateAt(address) is { } state)
+                            states.Add(state);
+                    }
+                    else if (heap.ReadLiveRow(address.Page, address.Slot) is { } live)
+                    {
+                        states.Add((address.Page, address.Slot, live, false, []));
+                    }
+                }
+            }
+            return null;
+        }
+
+        // The rows `sought` holds as the snapshot sees them: of those it holds
+        // as they stand, and of every row that stood otherwise.
+        private IEnumerable<(int Page, int Slot, byte[] Bytes)> SoughtVersions(KeyFence sought, List<(int Page, int Slot, byte[]? Bytes, bool InFlight, byte[][] Before)> states, long snapshot)
+        {
+            var addresses = new HashSet<(int Page, int Slot)>(states.Count);
+            foreach (var (page, slot, _, _, _) in states)
+                _ = addresses.Add((page, slot));
+            foreach (var ((page, slot), _) in this.table.Heap.RowVersions)
+                _ = addresses.Add((page, slot));
+            foreach (var address in addresses)
+            {
+                if (this.VersionAt(address, snapshot) is { } version && sought.Holds(this.table, version))
+                    yield return (address.Page, address.Slot, version);
+            }
+        }
+
+        /// <summary>The keys the <c>WHERE</c> seeks the table by, null for none: a value of it that raises is for the rows it judges to raise.</summary>
+        public KeyFence? SoughtBy(Func<MultiPartName, SqlValue>? outerResolver)
+        {
+            try
+            {
+                return this.FenceOf(outerResolver);
+            }
+            catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
+            {
+                return null;
             }
         }
 

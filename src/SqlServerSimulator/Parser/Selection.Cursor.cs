@@ -272,6 +272,13 @@ internal sealed class CursorSourcePlan
     /// </summary>
     public Selection.CursorOrderRules? OrderRules;
 
+    /// <summary>
+    /// Set once a fetch found the <c>WHERE</c> seeking other keys than the one
+    /// before, as a bound that is the time of day does, so that an order lists
+    /// every row, which the next fetch's keys hold too.
+    /// </summary>
+    public bool SeeksVary;
+
     /// <summary>Per WHERE predicate, the last of the sources it reads, which decide it alone; the plan's last for one that reads more than its rows.</summary>
     public readonly int[] ExcluderLevels;
 
@@ -1254,7 +1261,7 @@ internal sealed partial class Selection
     /// (<see cref="EnumerateForCursor"/>) would find next, the two sharing
     /// <see cref="CompareCursorRows"/>.
     /// </summary>
-    internal sealed class CursorOrder(CursorSourcePlan plan, long[] generations, long[] uniquifierChanges, CursorRow[] rows, CursorOrderView view)
+    internal sealed class CursorOrder(CursorSourcePlan plan, long[] generations, long[] uniquifierChanges, CursorRow[] rows, CursorOrderView view, KeyFence?[]? sought)
     {
         public int Count => rows.Length;
 
@@ -1300,12 +1307,32 @@ internal sealed partial class Selection
                     return null;
                 foreach (var write in writes)
                 {
+                    if (sought?[i] is { } keys && write.Kind is Heap.SeekJournalKind.Insert or Heap.SeekJournalKind.Update)
+                    {
+                        var comes = keys.Holds(tables[i], write.NewImage!);
+                        var listed = write.Kind == Heap.SeekJournalKind.Update && keys.Holds(tables[i], write.OldImage!);
+                        if (!comes && !listed)
+                            continue;
+                        if (!listed)
+                            return null;
+                    }
                     if (!rules.Keeps(write, i, plan))
                         return null;
                 }
                 (reached ??= (long[])generations.Clone())[i] = current;
             }
-            return reached is null ? this : new(plan, reached, uniquifierChanges, rows, view);
+            return reached is null ? this : new(plan, reached, uniquifierChanges, rows, view, sought);
+        }
+
+        /// <summary>Whether it lists the rows <paramref name="keys"/> hold, all of them for a table without.</summary>
+        public bool Lists(KeyFence?[]? keys)
+        {
+            for (var i = 0; sought is not null && i < sought.Length; i++)
+            {
+                if (sought[i] is { } listed && (keys?[i] is not { } asked || !listed.IsSameAs(asked)))
+                    return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -1624,6 +1651,13 @@ internal sealed partial class Selection
         // that may yet come back, or that only a snapshot sees, by the walk.
         if (plan.NullExtends && Array.Exists(reads.Tables, static table => table.HasOtherStates))
             return null;
+        // Nor does a row an outer join may leave without a match go unlisted.
+        var sought = plan.NullExtends || plan.SeeksVary ? null : reads.SoughtKeys();
+        if (cached is not null && !cached.Lists(sought))
+        {
+            plan.SeeksVary = true;
+            (cached, sought) = (null, null);
+        }
         if (cached?.For(reads, rules) is { } kept)
             return kept;
         // Read before the scan, so a write landing during it is journaled past
@@ -1631,7 +1665,7 @@ internal sealed partial class Selection
         var view = new CursorOrderView(reads);
         var generations = Array.ConvertAll(tables, static table => table.Heap.ActivateSeekJournal());
         var uniquifierChanges = Array.ConvertAll(tables, static table => Volatile.Read(ref table.Heap.UniquifierChanges));
-        return new CursorOrder(plan, generations, uniquifierChanges, [.. EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, identityOnly: true, candidates: true)], view);
+        return new CursorOrder(plan, generations, uniquifierChanges, [.. EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, identityOnly: true, candidates: sought ?? new KeyFence?[tables.Length])], view, sought);
     }
 
     /// <summary>
@@ -1645,7 +1679,8 @@ internal sealed partial class Selection
     /// where the address is null. <paramref name="identityOnly"/> leaves the
     /// rows' WHERE unjudged and their select list read only for their ORDER BY
     /// key, for the order a DYNAMIC cursor keeps (<see cref="DynamicOrder"/>),
-    /// and <paramref name="candidates"/> lists every state a row may be read
+    /// and <paramref name="candidates"/>, given the keys to list of each
+    /// identity table or null for all, lists every state a row may be read
     /// in (<see cref="CursorTableRead.Candidates"/>). The plan's tables are
     /// <paramref name="reads"/>'s from <paramref name="offset"/> on. A row in
     /// flight is listed unjudged (<see cref="CursorRow.InFlight"/>). Without
@@ -1664,7 +1699,7 @@ internal sealed partial class Selection
         bool applyRowLimit,
         (int Page, int Slot)?[]? onlyAddresses = null,
         bool identityOnly = false,
-        bool candidates = false,
+        KeyFence?[]? candidates = null,
         bool projects = true,
         SqlValue[]?[]? followKeys = null)
     {
@@ -1900,7 +1935,7 @@ internal sealed partial class Selection
         Func<MultiPartName, SqlValue>? outerResolver,
         bool applyRowLimit,
         (int Page, int Slot)?[]? onlyAddresses = null,
-        bool candidates = false,
+        KeyFence?[]? candidates = null,
         SqlValue[]?[]? followKeys = null)
     {
         var batch = reads.Batch;
@@ -1919,7 +1954,7 @@ internal sealed partial class Selection
             var read = reads.Tables[offset + plan.SlotIdentityOffset[index]];
             var filter = RowSecurity.For(batch, table) is { Filter: { } predicate } ? SecurityPredicateRunner.For(batch, predicate) : null;
             var first = scan.Bytes.Count;
-            var rows = onlyAddresses is null ? candidates ? read.Candidates() : read.Rows(outerResolver)
+            var rows = onlyAddresses is null ? candidates is not null ? read.Candidates(candidates[plan.SlotIdentityOffset[index]]) : read.Rows(outerResolver)
                 : onlyAddresses[plan.SlotIdentityOffset[index]] is not { } address ? []
                 : read.RowAt(address, outerResolver) is { } atAddress ? [(address.Page, address.Slot, atAddress, false)]
                 : followKeys is not null && read.Follow(address, followKeys[plan.SlotIdentityOffset[index]]) is var (followed, place) ? [(place.Page, place.Slot, followed, false)]
@@ -1947,7 +1982,7 @@ internal sealed partial class Selection
                     key[k] = RowDecoder.DecodeColumn(storedColumns, bytes, keyOrdinals[k], table.Heap);
                 scan.IdentityKeys.Add(key);
             }
-            if (onlyAddresses is null && !candidates && !uniquified && ordinals is not null && read.Overtaken)
+            if (onlyAddresses is null && candidates is null && !uniquified && ordinals is not null && read.Overtaken)
                 scan.DropTwins(first);
             io?.UseWorktable();
             return;
@@ -1961,7 +1996,7 @@ internal sealed partial class Selection
         var storedSchema = plan.Sources[index].StoredSchema;
         var span = plan.SlotIdentityOffset[index]..(plan.SlotIdentityOffset[index] + plan.SlotIdentityWidth[index]);
         var nestedAddresses = onlyAddresses?[span];
-        foreach (var row in EnumerateCursorRows(deferred.Nested!, reads, offset + plan.SlotIdentityOffset[index], outerResolver, applyRowLimit || deferred.ThroughView is not null, nestedAddresses, candidates: candidates, followKeys: followKeys?[span]))
+        foreach (var row in EnumerateCursorRows(deferred.Nested!, reads, offset + plan.SlotIdentityOffset[index], outerResolver, applyRowLimit || deferred.ThroughView is not null, nestedAddresses, candidates: candidates?[span], followKeys: followKeys?[span]))
         {
             if (row.InFlight)
                 _ = (scan.InFlight ??= []).Add(scan.Bytes.Count);

@@ -3950,6 +3950,28 @@ public sealed class IndexSeekTests
         Contains($"NullSeek(t,{width})", trace);
     }
 
+    /// <summary>
+    /// A cursor lists the rows its WHERE seeks, once for as long as no other
+    /// comes to them, whatever is written elsewhere in the table.
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "kind = 1 and id < 100", "set @n += 0", "CursorSeek(t,99)", 1)]
+    [DataRow("fast_forward", "kind = 1 and id < 100", "update t set body = 'y' where id = @i", "CursorSeek(t,99)", 1)]
+    [DataRow("", "id between 10 and 30", "update t set kind = 9 where current of c", "CursorSeek(t,21)", 1)]
+    [DataRow("dynamic", "id between 10 and 30", "insert t (id, done, kind) values (5000 + @i, null, 1)", "CursorSeek(t,21)", 1)]
+    [DataRow("", "id between 10 and 30", "delete t where id = @i + 1000", "CursorSeek(t,21)", 1)]
+    [DataRow("keyset", "id between 10 and 30", "set @n += 0", "CursorSeek(t,21)", 1)]
+    [DataRow("", "kind + 0 = 1", "set @n += 0", null, 0)]
+    public void Cursor_ListsWhatItsWhereSeeks(string kind, string where, string body, string? seek, int times)
+    {
+        var loop = $"set nocount on; declare @i int, @n int = 0; declare c cursor local {kind} for select id from t where {where}; open c; fetch c into @i; while @@fetch_status = 0 begin {body}; set @n += 1; fetch c into @i end; select @n - (select count(*) from t where {where})";
+        var (trace, rows) = Run(Queue, loop);
+        AreEqual(0, rows[0]);
+        var seeks = trace.FindAll(static step => step.StartsWith("CursorSeek", StringComparison.Ordinal));
+        HasCount(times, seeks, string.Join(' ', trace));
+        AreEqual(seek, seeks.FirstOrDefault());
+    }
+
     /// <summary>Where the NULLs aren't the table's to seek, or are most of it, the read scans.</summary>
     [TestMethod]
     [DataRow("select count(*) from t a left join t b on b.id = a.id + 5000 where b.done is null", "2000")]

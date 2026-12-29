@@ -53,6 +53,31 @@ public sealed class CursorDynamicOrderTests
             """));
 
     /// <summary>
+    /// Nor does it miss a row that comes to the keys its WHERE seeks, or meet
+    /// one that leaves them (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("s = 1", "update t set s = 1 where id = 4; update t set s = 2 where id = 5; update t set s = 2 where id = 1", "1 3 4 7 9")]
+    [DataRow("s = 1", "insert t values (6, 1, 0), (8, 2, 0), (0, 1, 0); delete t where id = 3", "1 5 6 7 9")]
+    [DataRow("s = 1", "begin tran; update t set s = 1 where id = 4; delete t where id = 5; rollback; update t set x = 7 where s = 1", "1 3 5 7 9")]
+    [DataRow("s = 1", "update t set s = null where id = 3; update t set s = 1 where id = 10; update t set id = 20 where id = 5", "1 7 9 10 20")]
+    [DataRow("s in (1, 3) and x = 0", "update t set s = 3 where id = 4; update t set x = 1 where id = 7", "1 3 4 5 9")]
+    [DataRow("id between 1 and 5", "insert t values (2, 9, 9); update t set id = 0 where id = 4; delete t where id = 3", "1 2 5")]
+    [DataRow("id between 1 and 3 + 2 * @@trancount", "begin tran", "1 3 4 5")]
+    public void SoughtRows_ComeAndGo(string where, string writes, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"""
+            create table t (id int primary key, s int, x int); create index ix on t (s);
+            insert t values (1, 1, 0), (3, 1, 0), (4, 2, 0), (5, 1, 0), (7, 1, 0), (9, 1, 0), (10, null, 0);
+            declare @a int, @seq varchar(200);
+            declare c cursor local for select id from t where {where};
+            open c; fetch c into @a; set @seq = @a;
+            {writes};
+            while 1 = 1 begin fetch c into @a; if @@fetch_status <> 0 break; set @seq += concat(' ', @a); end;
+            close c; deallocate c;
+            select @seq
+            """));
+
+    /// <summary>
     /// A cursor over a join follows its joined rows the same way: a row
     /// joining another once its join column changes, an outer join's row
     /// losing its match, a derived table's WHERE passing a row it didn't.
