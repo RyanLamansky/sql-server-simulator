@@ -187,24 +187,32 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// <summary>How many nonclustered indexes the <c>UPDATE</c> under way assigns a column of, each row's old and new entry there counting in <see cref="LogLength"/>.</summary>
     public int IndexesRewritten;
 
+    /// <summary>The stored columns of no fixed length the statement under way assigns, and how many images of each it logs; null for none.</summary>
+    public List<(int StorageOrdinal, int Images)>? LongColumnsAssigned;
+
     /// <summary>
-    /// How many images of the bytes it puts off a row the statement under way
-    /// logs: none of a value it leaves as it was, which storing the row again
-    /// puts off it anew.
+    /// What the row being written logs of the values assigned to it that may
+    /// stand off it. One the statement leaves as it was counts nothing, though
+    /// storing the row again puts it off the row anew.
     /// </summary>
-    public int OffRowImages;
+    public int OffRowAssigned;
 
     /// <summary>What the statement under way logs of a row's values it changes in place.</summary>
     public int RewrittenInPlace;
 
+    /// <summary>Whether the statement under way has said what it logs of the rows it rewrites.</summary>
+    public bool Rewrites;
+
     /// <summary>Ends what the statement under way said of the rows it rewrites.</summary>
-    public void EndRewrites() => (this.IndexesRewritten, this.OffRowImages, this.RewrittenInPlace) = (0, 0, 0);
+    public void EndRewrites() => (this.Rewrites, this.IndexesRewritten, this.LongColumnsAssigned, this.OffRowAssigned, this.RewrittenInPlace) = (false, 0, null, 0, 0);
 
     // What a rewrite of a row logs past its header: what the row grew or shrank
     // by, the bytes assigned that stand off it, and its entries in the indexes
     // rewritten.
     private int RewriteLength(Heap heap, int oldLength, int newLength) =>
-        Math.Abs(newLength - oldLength) + (heap.TakeOffRowLength() * this.OffRowImages) + this.RewrittenInPlace + (232 * this.IndexesRewritten);
+        Math.Abs(newLength - oldLength) + this.TakeOffRowAssigned(heap) + this.RewrittenInPlace + (232 * this.IndexesRewritten);
+
+    private int TakeOffRowAssigned(Heap heap) => heap.TakeOffRowLength() == 0 ? 0 : this.OffRowAssigned;
 
     // Whether the session's database logs what is written to the heap, as
     // tempdb does a temp table's.
@@ -223,8 +231,9 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         return count;
     }
 
+    // A row that has outgrown its slot is put in another, as a new one is.
     public void RecordInsert(Heap heap, int pageIndex, int slotIndex, int length) =>
-        this.entries.Add(new SlotChange(heap, UndoKind.Insert, pageIndex, slotIndex, length + heap.TakeOffRowLength(), freeOnCommit: false));
+        this.entries.Add(new SlotChange(heap, UndoKind.Insert, pageIndex, slotIndex, length + (this.Rewrites ? this.TakeOffRowAssigned(heap) : heap.TakeOffRowLength()), freeOnCommit: false));
 
     public void RecordDelete(Heap heap, int pageIndex, int slotIndex, int length, bool freeOnCommit = false) =>
         this.entries.Add(new SlotChange(heap, UndoKind.Delete, pageIndex, slotIndex, length, freeOnCommit));

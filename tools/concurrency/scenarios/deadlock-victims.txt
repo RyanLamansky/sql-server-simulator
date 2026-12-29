@@ -80,10 +80,14 @@ O: select id, v from k with (nolock) order by id
 @m: an int beside it, by a merge = merge m using (values (1)) s (id) on s.id = m.id when matched then update set n = 1;
 @m: a large value anew, by a merge = merge m using (values (1)) s (id) on s.id = m.id when matched then update set body = replicate(cast(N'z' as nvarchar(max)), 100000);
 @m: a value off the row anew = update f set a = replicate('c', 5000)
+@m: a short text beside a large value = update m set tag = 'b'
+@m: an int and a short text beside it = update m set n = 1, tag = 'b'
+@m: a short text beside it, by a merge = merge m using (values (1)) s (id) on s.id = m.id when matched then update set tag = 'z';
+@m: a short text and a large value anew = update m set tag = 'b', body = replicate(cast(N'z' as nvarchar(max)), 100000)
 @y3: three rows = insert w (id, s) select value, 'a' from generate_series(51, 53)
 @y3: sixty rows = insert w (id, s) select value, 'a' from generate_series(51, 110)
 ## what a large value counts, {m} against {y3}
-S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); create table m (id int primary key, n int not null, body nvarchar(max)); insert m values (1, 0, replicate(cast(N'x' as nvarchar(max)), 100000)); create table f (id int primary key, n int not null, a varchar(5000), b varchar(5000)); insert f values (1, 0, replicate('a', 5000), replicate('b', 5000))
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); create table m (id int primary key, n int not null, tag varchar(10) null, body nvarchar(max)); insert m (id, n, body) values (1, 0, replicate(cast(N'x' as nvarchar(max)), 100000)); create table f (id int primary key, n int not null, a varchar(5000), b varchar(5000)); insert f values (1, 0, replicate('a', 5000), replicate('b', 5000))
 A: begin tran; {m}
 B: begin tran; {y3}
 A: update k set v = 9 where id = 1

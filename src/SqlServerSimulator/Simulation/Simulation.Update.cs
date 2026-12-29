@@ -1804,17 +1804,33 @@ partial class Simulation
     {
         if (undoLog is null)
             return;
+        undoLog.Rewrites = true;
         undoLog.IndexesRewritten = NonclusteredIndexesWritten(table, setOrdinals);
         if (batch.CurrentStatement.LoggedInPlace is { } inPlace)
         {
             undoLog.RewrittenInPlace = inPlace / Math.Max(rows, 1);
             return;
         }
+        List<(int StorageOrdinal, int Images)>? columns = null;
         foreach (var ordinal in setOrdinals)
         {
-            if (table.Columns[ordinal] is { Type.IsFixedLength: false } column)
-                undoLog.OffRowImages = Math.Max(undoLog.OffRowImages, column.IsLob ? 1 : 2);
+            if (table.StorageOrdinals[ordinal] is >= 0 and var stored && table.Columns[ordinal] is { Type.IsFixedLength: false } column)
+                (columns ??= []).Add((stored, column.IsLob ? 1 : 2));
         }
+        undoLog.LongColumnsAssigned = columns;
+    }
+
+    // What of a row about to be written with `storedValues` the statement
+    // assigns that is long enough to stand off it, in the images of it logged.
+    private static int OffRowAssigned(UndoLog undoLog, SqlValue[] storedValues)
+    {
+        var length = 0;
+        foreach (var (ordinal, images) in undoLog.LongColumnsAssigned ?? [])
+        {
+            if (storedValues[ordinal] is { IsNull: false } value && value.Type.GetVariableByteCount(value) is > 256 and var bytes)
+                length += bytes * images;
+        }
+        return length;
     }
 
     /// <summary>Whether assigning the columns at <paramref name="setOrdinals"/> changes a column one of <paramref name="table"/>'s nonclustered indexes carries.</summary>
@@ -2248,6 +2264,7 @@ partial class Simulation
     {
         var (pageIndex, slotIndex, _, _) = affected[row];
         RejectLobOnEmptyFilegroup(batch, table, newImage);
+        _ = undoLog?.OffRowAssigned = OffRowAssigned(undoLog, storedValues);
         // The statement's guard keeps judging the rows after this one; the
         // second check vouches for this row alone, so its retry takes a guard
         // of its own.
