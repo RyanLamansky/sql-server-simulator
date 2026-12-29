@@ -1048,4 +1048,19 @@ public sealed class TryCatchTests
             AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
         }
     }
+
+    /// <summary>A statement that fails still says its overflow was NULL, between its error and Msg 3621 (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("update t set b = 1000", "515,3606,3621")]
+    [DataRow("insert t (b) values (1000)", "515,3606,3621")]
+    [DataRow("update t set a = 1000, c = convert(int, 'x')", "245,3606")]
+    public void OverflowOfAFailedStatement_IsStillTold(string statement, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a tinyint null, b tinyint not null default 1, c int); insert t values (1, 1, 0)");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand("set ansi_warnings off").ExecuteNonQuery();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(statement).ExecuteNonQuery());
+        AreEqual(expected, string.Join(',', error.Errors.Select(static entry => entry.Number)));
+    }
 }

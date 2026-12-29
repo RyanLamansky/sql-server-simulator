@@ -304,7 +304,7 @@ public sealed partial class SimulatedSqlException : DbException
     {
         15 => this.Number is not (107 or 109 or 110 or 127 or 130 or 144 or 145 or 147 or 157 or 158 or 164 or 169 or 175 or 196
             or 476 or 479 or 497 or 1014 or 1015 or 1038 or 1060 or 4101 or 4108 or 4109 or 4115 or 4116 or 4195 or 5310 or 5319
-            or 5322 or 5362 or 5365 or 10742 or 10743 or 10744 or 11720 or 11721 or 11725 or 11741) && !this.RaisedReadingCount,
+            or 5322 or 5362 or 5365 or 10742 or 10743 or 10744 or 11720 or 11721 or 11725 or 11739 or 11741) && !this.RaisedReadingCount,
         16 => this.Number == 2717 && this.State == 1,
         _ => false,
     };

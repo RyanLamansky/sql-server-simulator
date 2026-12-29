@@ -684,8 +684,9 @@ partial class Simulation
     /// <param name="verb">The statement name real echoes (<c>INSERT</c> / <c>UPDATE</c> / <c>DELETE</c> / <c>MERGE</c>).</param>
     /// <remarks>
     /// A <c>DELETE</c> is refused for a table its cascades would reach too
-    /// (probed 2026-12-29 against SQL Server 2025), as an <c>UPDATE</c> or
-    /// <c>MERGE</c> setting them off is, which this lets through.
+    /// (probed 2026-12-29 against SQL Server 2025); an <c>UPDATE</c> or
+    /// <c>MERGE</c> setting them off, once what it sets is known, is
+    /// <see cref="RejectSetListUnderOptions"/>'s.
     /// </remarks>
     internal static void RejectIncorrectSetOptionsForWrite(HeapTable table, BatchContext batch, string verb)
     {
@@ -695,6 +696,61 @@ partial class Simulation
         if ((batch.CreateTimeBinding && !batch.CompilingForRun) || IncorrectSetOptionNames(batch.Parser) is not { } options || !(RequiresCorrectSetOptions(table) || (verb == "DELETE" && CascadesDeleteToOne(table, 0))))
             return;
         throw SimulatedSqlException.IncorrectSetOptionsForWrite(verb, options);
+    }
+
+    /// <summary>
+    /// Refuses what a SET list would do under the session's options: fill a
+    /// column from a default drawing from a sequence under <c>SET ROWCOUNT</c>
+    /// (Msg 11739), or set off a cascade to a table that needs the options
+    /// real's gate does (Msg 1934; both probed 2026-12-29 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static void RejectSetListUnderOptions(BatchContext batch, HeapTable table, List<(int Ordinal, Expression Expr)> assignments, string verb)
+    {
+        if (batch.Connection.RowCountLimit > 0)
+        {
+            foreach (var (ordinal, value) in assignments)
+            {
+                if (ordinal >= 0 && value is Parser.Expressions.ColumnDefaultValue && table.Columns[ordinal].Default is { } defaultValue && DefaultSequenceOf(defaultValue) is not null)
+                    throw SimulatedSqlException.NextValueForNotAllowedWithRowLimit();
+            }
+        }
+        if ((!batch.CreateTimeBinding || batch.CompilingForRun) && !table.IncomingForeignKeys.IsEmpty
+            && IncorrectSetOptionNames(batch.Parser) is { } options && CascadesUpdateToOne(table, [.. SetColumnOrdinals(assignments)], 0))
+        {
+            throw SimulatedSqlException.IncorrectSetOptionsForWrite(verb, options);
+        }
+    }
+
+    /// <summary><see cref="RejectSetListUnderOptions"/> for each action of a <c>MERGE</c>.</summary>
+    private static void RejectMergeUnderOptions(ParserContext context, HeapTable table, List<WhenClause> whenClauses)
+    {
+        foreach (var clause in whenClauses)
+        {
+            if (clause.Assignments is { } assignments)
+                RejectSetListUnderOptions(context.Batch, table, assignments, "MERGE");
+            else if (clause.Action == MergeActionKind.Insert)
+                RejectSequenceDefaultUnderRowCount(context, table, clause.InsertColumns ?? [], clause.InsertValues is { } values ? [values] : null);
+        }
+        if ((!context.Batch.CreateTimeBinding || context.Batch.CompilingForRun) && HasMergeAction(whenClauses, MergeActionKind.Delete)
+            && IncorrectSetOptionNames(context) is { } options && CascadesDeleteToOne(table, 0))
+        {
+            throw SimulatedSqlException.IncorrectSetOptionsForWrite("MERGE", options);
+        }
+    }
+
+    private static bool CascadesUpdateToOne(HeapTable table, int[] set, int depth)
+    {
+        foreach (var key in table.IncomingForeignKeys)
+        {
+            if (key.UpdateAction != ReferentialAction.NoAction && !key.IsDisabled && depth < MaxCascadeDepth
+                && key.ReferencedColumnOrdinals.AsSpan().ContainsAny(set)
+                && (RequiresCorrectSetOptions(key.ChildTable) || CascadesUpdateToOne(key.ChildTable, key.ChildColumnOrdinals, depth + 1)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool CascadesDeleteToOne(HeapTable table, int depth)

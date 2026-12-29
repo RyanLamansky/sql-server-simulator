@@ -630,12 +630,16 @@ public sealed class QuotedIdentifierCaptureTests
     [DataRow("set ansi_warnings on", "insert n values (1); set ansi_warnings off; if 1 = 0 insert t (a) values (1); insert n values (2)", "", "1,2")]
     [DataRow("exec p 0; delete n; set ansi_warnings off", "exec p 0", "1934")]
     [DataRow("set ansi_warnings off", "insert n values (1); delete parent where id = 9", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); update parent set id = 5 where id = 9", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); merge parent t using (select 9 k) s on t.id = s.k when matched then delete;", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); merge parent t using (select 9 k) s on t.id = s.k when matched then update set id = 5;", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); merge parent t using (select 9 k) s on t.id = s.k when not matched then insert values (s.k);", "", "1")]
     [DataRow("alter table child nocheck constraint all; set ansi_warnings off", "insert n values (1); delete parent where id = 9", "", "1")]
     public void WriteUnderAnOptionTurnedOff_IsRefusedAsTheBatchCompiles(string before, string batch, string errors, string? ran = null)
     {
         var simulation = new Simulation();
         simulation.ExecuteBatches(
-            "create table t (a int primary key, b as a * 2 persisted); create table n (i int); create table parent (id int primary key); create table child (pid int references parent on delete cascade, q as pid * 2 persisted)",
+            "create table t (a int primary key, b as a * 2 persisted); create table n (i int); create table parent (id int primary key); create table child (pid int references parent on delete cascade on update cascade, q as pid * 2 persisted)",
             "create proc p @a int = 1 as insert n values (0); if @a = 1 insert t (a) values (1)");
         using var connection = simulation.CreateOpenConnection();
         _ = connection.CreateCommand(before).ExecuteNonQuery();

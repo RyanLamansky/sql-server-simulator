@@ -2762,6 +2762,7 @@ partial class Simulation
     /// </summary>
     private static void BindSetValues(BatchContext batch, HeapTable table, List<(int Ordinal, Expression Expr)> assignments, Func<MultiPartName, SqlType> resolveColumnType, Func<MultiPartName, bool> isNumericColumn)
     {
+        RejectSetListUnderOptions(batch, table, assignments, "UPDATE");
         foreach (var (ordinal, expr) in assignments)
         {
             Reference.MarkNumericSpelled(expr, isNumericColumn);

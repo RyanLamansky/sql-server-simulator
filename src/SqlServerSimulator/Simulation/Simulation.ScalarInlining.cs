@@ -132,8 +132,9 @@ partial class Simulation
     private List<SimulatedSqlException>? CompileModuleBody(BatchContext body, Database database, ref ModulePlan? plan, SchemaObject? parent, bool recompile, bool keepsPlan, out SimulatedSqlException? compileError)
     {
         var generation = Volatile.Read(ref this.modulePlanGeneration);
-        // Real keeps a plan for each combination of SET options.
-        var refusedOptions = IncorrectSetOptionNames(body.Parser);
+        // Real keeps a plan for each combination of SET options, and one that
+        // draws from a sequence compiles again under ROWCOUNT.
+        var refusedOptions = body.Connection.RowCountLimit > 0 ? "ROWCOUNT " + IncorrectSetOptionNames(body.Parser) : IncorrectSetOptionNames(body.Parser);
         if (plan is not null && plan.RefusedOptions != refusedOptions)
             plan = null;
         if (!recompile && plan is { } standing && standing.Stands(Volatile.Read(ref this.SchemaVersion), generation))

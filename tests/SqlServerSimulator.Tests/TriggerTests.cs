@@ -1624,6 +1624,8 @@ public sealed class TriggerTests
     [DataRow("insert v (id, n) values (1, next value for s), (2, next value for s)", "1:1,2:2")]
     [DataRow("insert v select 1, next value for s", "1:1")]
     [DataRow("if 1 = 0 insert v (id, n) values (1, 1 / 0); insert v (id, n) values (2, next value for s)", "2:1")]
+    [DataRow("insert v (id, n) values (1, default), (2, 5)", "1:,2:5")]
+    [DataRow("if 1 = 0 insert v (id, n) values (1, default); insert v values (3, default)", "3:")]
     public void InsteadOfInsertThroughAView_ComputesItsValuesOnce(string insert, string expected)
     {
         var simulation = new Simulation();

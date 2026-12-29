@@ -199,7 +199,7 @@ Each row raises for any of the six, shown here under `QUOTED_IDENTIFIER OFF`:
 | …with an **XML** or **spatial** index | yes | the DML verb |
 | …that an **indexed view** is built on | yes | the DML verb |
 | …with a non-persisted computed column and **no index over it** | no | — |
-| `DELETE` from a table whose enabled cascades reach one of these (probed 2026-12-29) | yes | `DELETE` |
+| `DELETE`, `UPDATE` of a key or `MERGE` doing either, whose enabled cascades reach one of these (probed 2026-12-29) | yes | the DML verb |
 | …with a **disabled** filtered index | no | — |
 | `SELECT` from any of the above | no | — |
 | `SELECT … FROM <indexed view> WITH (NOEXPAND)` | yes | the enclosing statement's verb |

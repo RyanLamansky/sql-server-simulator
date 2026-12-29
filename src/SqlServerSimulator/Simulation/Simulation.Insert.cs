@@ -1600,7 +1600,9 @@ partial class Simulation
     /// </summary>
     private static List<SqlValue[]> EvaluateArityCheckedTuples(ParserContext context, HeapColumn[] destinationColumns, bool hasExplicitColumnList, string? identityOwner)
     {
-        var tuples = ParseValuesTuples(context);
+        // A DEFAULT reads as NULL in what the trigger is handed (probed
+        // 2026-12-29 against SQL Server 2025).
+        var tuples = ParseValuesTuples(context, allowDefault: true);
         RejectTooManyValueRows(tuples);
         RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner);
         RejectRaggedValueTuples(context, tuples);

@@ -227,6 +227,8 @@ partial class Simulation
         // WHEN clauses.
         var whenClauses = ParseMergeWhenClauses(context, names, destinationTable, sourceView, destinationName.ToString(), targetAlias, sourceAlias, sourceColumnNames, sourceSchema);
 
+        RejectMergeUnderOptions(context, destinationTable, whenClauses);
+
         // Which actions INSTEAD OF triggers take is settled while compiling:
         // some but not all of the statement's is Msg 5316.
         var insteadOfTarget = MergeInsteadOfTarget(context.Batch, triggerTarget, whenClauses, destinationName);

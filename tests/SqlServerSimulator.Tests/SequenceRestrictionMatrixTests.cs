@@ -425,6 +425,10 @@ public sealed class SequenceRestrictionMatrixTests
     [DataRow("insert t (id) select 1")]
     [DataRow("exec ('create proc p as insert t (id, n) values (1, next value for s)')", false)]
     [DataRow("merge t using (select 1 k) x on t.id = x.k when not matched then insert (id, n) values (x.k, next value for s);")]
+    [DataRow("merge t using (select 1 k) x on t.id = x.k when not matched then insert (id) values (x.k);")]
+    [DataRow("merge t using (select 1 k) x on t.id = x.k when matched then update set n = default;")]
+    [DataRow("update t set n = default")]
+    [DataRow("update t set n = default from t where id = 5")]
     public void UnderRowCount_IsMsg11739(string sql, bool wholeBatch = true)
     {
         var simulation = new Simulation();
@@ -449,5 +453,24 @@ public sealed class SequenceRestrictionMatrixTests
         Assert.AreEqual(11739, Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(Insert).ExecuteNonQuery()).Number);
         _ = connection.CreateCommand("set rowcount 0").ExecuteNonQuery();
         Assert.AreEqual(1, connection.CreateCommand(Insert).ExecuteNonQuery());
+    }
+
+    /// <summary>A module that ran before compiles again under SET ROWCOUNT, none of it running, and a trigger's refusal ends the batch (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec p 0", "2")]
+    [DataRow("update t set id = 5", "")]
+    public void ModuleRunUnderRowCount_IsMsg11739(string sql, string ran)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create sequence s as int", "create table t (id int, n int); insert t values (1, 1); create table log (i int)",
+            "create proc p @i int as insert log values (1); if @i > 0 insert t values (1, next value for s)",
+            "create trigger tr on t after update as insert log values (1); declare @x int; if (select max(id) from inserted) > 90 select @x = next value for s",
+            "exec p 0; update t set id = 5; delete log");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand("set rowcount 5").ExecuteNonQuery();
+        Assert.AreEqual(11739, Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(sql + "; insert log values (2)").ExecuteNonQuery()).Number);
+        Assert.AreEqual(ran, connection.CreateCommand("select concat('', string_agg(i, ',')) from log").ExecuteScalar());
+        _ = connection.CreateCommand("set rowcount 0; exec p 0").ExecuteNonQuery();
     }
 }
