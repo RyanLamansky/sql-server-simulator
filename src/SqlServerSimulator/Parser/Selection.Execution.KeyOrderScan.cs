@@ -256,7 +256,8 @@ internal sealed partial class Selection
         /// and not on one further along, so <c>TOP (1)</c> returns ahead of a
         /// delete past its row (probed 2026-12-24 against SQL Server 2025). True
         /// when a wait or a rollback since may have put a key back, the next
-        /// row then to be asked for again.
+        /// row then to be asked for again. The lock of a row further along that
+        /// the scan has, <paramref name="had"/>, goes before it waits.
         /// </summary>
         /// <remarks>
         /// A key is noted before it goes and <see cref="HeapTable.KeysPutBack"/>
@@ -266,7 +267,7 @@ internal sealed partial class Selection
         /// the scan reaches it: its write may have been still to come when the
         /// notes were read.
         /// </remarks>
-        public bool AwaitKeysInFlight(KeyPosition? reached, BatchContext batch, LockMode mode)
+        public bool AwaitKeysInFlight(KeyPosition? reached, BatchContext batch, LockMode mode, ref (int Page, int Slot)? had, ref LockResource? rejected)
         {
             if (Volatile.Read(ref table.RowsSuperseded) is var noted && noted != this.gatheredThrough)
             {
@@ -282,6 +283,11 @@ internal sealed partial class Selection
                 // The run's own to wait on, where the row stands.
                 if ((reached is { } next && next.CompareTo(at) == 0) || !this.IsAhead(at))
                     continue;
+                if (had is { } held)
+                {
+                    batch.ReleaseRejectedRow(table, held.Page, held.Slot, mode, ref rejected);
+                    had = null;
+                }
                 if (batch.AwaitRowWritersOf(table, rowLock, mode)
                     || (this.heap.ReadLiveRow(at.Address.Page, at.Address.Slot) is { } live && this.Carries(at, live)))
                 {
@@ -348,16 +354,19 @@ internal sealed partial class Selection
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
         var waits = !plan.NoLockReader && !plan.SkipBlockedRows;
         var mode = plan.RowMode ?? LockMode.Shared;
-        // A row whose lock was had by waiting, for the scan to find again.
+        // A row whose lock the scan keeps and has yet to read, for it to find
+        // again after a wait, or to let go of before it turns back.
         (int Page, int Slot)? had = null;
         scan.Begin();
         while (true)
         {
             var found = scan.TryNext(batch, out var row);
-            if (had is { } left && !(found && row.Address == left) && plan.RowMode is { } kept)
-                batch.ReleaseRejectedRow(table, left.Page, left.Slot, kept, ref rejected);
-            had = null;
-            if (waits && scan.AwaitKeysInFlight(found ? row : null, batch, mode))
+            if (had is { } left && !(found && row.Address == left))
+            {
+                batch.ReleaseRejectedRow(table, left.Page, left.Slot, mode, ref rejected);
+                had = null;
+            }
+            if (waits && scan.AwaitKeysInFlight(found ? row : null, batch, mode, ref had, ref rejected))
                 continue;
             if (!found)
                 break;
@@ -387,18 +396,20 @@ internal sealed partial class Selection
                 scan.Pass(row);
                 continue;
             }
+            // Taken twice, it is held once.
+            if (had is not null)
+                batch.ReleaseRowLockAcquisition(table, page, slot, mode);
+            had = plan.RowMode is null ? null : row.Address;
             if (!noted && !scan.IsCurrent)
             {
                 if (waits && session.LockWaits != lockWaits)
-                {
-                    had = row.Address;
                     continue;
-                }
                 if (heap.WriteSequence != sequence || !fetched)
                     bytes = heap.ReadLiveRow(page, slot) is { } read ? batch.SettleReadCommitted(table, page, slot, plan, read, sequence) : null;
                 if (bytes is null || (waits && session.LockWaits != lockWaits) || !scan.Carries(row, bytes))
                     continue;
             }
+            had = null;
             if (!noted && skip == 0 && scan.WasRead(row, bytes!))
             {
                 scan.Pass(row);
