@@ -1009,10 +1009,10 @@ public sealed class LockingTests
     }
 
     /// <summary>
-    /// A deadlock victim's Msg 1205 caught by a <c>TRY</c> finds its work
-    /// undone and its locks gone — the survivor goes on — but its transaction
-    /// open and doomed: <c>@@TRANCOUNT</c> 1, <c>XACT_STATE()</c> -1, until a
-    /// <c>ROLLBACK</c> ends it (probed 2026-10-03 against SQL Server 2025).
+    /// A deadlock victim's Msg 1205 caught by a <c>TRY</c> finds its
+    /// transaction open and doomed, <c>@@TRANCOUNT</c> 1 and
+    /// <c>XACT_STATE()</c> -1, until a <c>ROLLBACK</c> ends it and lets the
+    /// survivor go on (probed 2026-10-03 against SQL Server 2025).
     /// </summary>
     [TestMethod]
     public async Task CaughtDeadlock_LeavesTheVictimsTransactionDoomed()
@@ -1041,6 +1041,36 @@ public sealed class LockingTests
         CollectionAssert.AreEqual(new object?[] { 9 }, await caught);
         AreEqual(0, victim.CreateCommand("select @@trancount").ExecuteScalar());
         _ = survivor.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual("1:11,2:20", sim.ExecuteScalar("select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
+    }
+
+    /// <summary>
+    /// A victim's CATCH still has its writes and its locks: it reads its own
+    /// row, and the survivor waits for its ROLLBACK (compared 2026-12-29 with
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public async Task CaughtDeadlock_KeepsItsLocksUntilRolledBack()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int primary key, v int); insert t values (1, 1), (2, 2)");
+        using var survivor = sim.CreateOpenConnection();
+        using var victim = sim.CreateOpenConnection();
+        _ = survivor.CreateCommand("set deadlock_priority high; begin tran; update t set v = 20 where id = 2").ExecuteNonQuery();
+        _ = victim.CreateCommand("set deadlock_priority low; begin tran; update t set v = 10 where id = 1").ExecuteNonQuery();
+        var survives = await sim.StartBlocked(survivor, "update t set v = 11 where id = 1; select v from t where id = 1; commit", TestContext.CancellationToken);
+
+        AreEqual("1205:10:X:1", victim.CreateCommand("""
+            begin try update t set v = 21 where id = 2 end try
+            begin catch
+                waitfor delay '00:00:00.200';
+                select concat(error_number(), ':', (select v from t where id = 1), ':',
+                    (select max(request_mode) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY'), ':',
+                    (select count(*) from sys.dm_exec_requests where blocking_session_id = @@spid));
+                rollback;
+            end catch
+            """).ExecuteScalar());
+        CollectionAssert.AreEqual(new object?[] { 11 }, await survives);
         AreEqual("1:11,2:20", sim.ExecuteScalar("select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
     }
 

@@ -206,9 +206,8 @@ public sealed partial class Simulation
         {
             if (connection.OpenTryFrames == 0)
                 victim.EndRollback();
-            else if (!ex.VictimUndone)
-                victim.UndoAsDeadlockVictim();
-            ex.VictimUndone = true;
+            else
+                victim.Doomed = true;
         }
         if (ex.AbortsTransaction)
             connection.CurrentTransaction?.EndRollback();
@@ -355,6 +354,8 @@ public sealed partial class Simulation
             && !connection.NoBrowseTable
             // A replayed plan opens no implicit transaction and runs under
             // NOEXEC / PARSEONLY / FMTONLY, each of which a parse settles.
+            // SET ROWCOUNT refuses a NEXT VALUE FOR while parsing.
+            && connection.RowCountLimit == 0
             && !connection.ImplicitTransactions && !connection.NoExec && connection.Showplan == ShowplanMode.None && !connection.ParseOnly && !connection.FmtOnly
             // A replay reports no STATISTICS IO / TIME, and a compile that
             // reports its time has to run.

@@ -811,20 +811,17 @@ partial class Simulation
                     && batch.TriggerFrame is null && !connection.XactAbort;
             }
             // A deadlock victim, by its number: RAISERROR may raise any error
-            // at its severity, 13. Real undoes the victim's work and
-            // releases its locks before the error reaches anyone; a TRY that
-            // will catch it finds the transaction open and doomed, while
-            // uncaught it ends the transaction (probed 2026-10-03 against
-            // SQL Server 2025).
+            // at its severity, 13. Uncaught it ends the transaction before the
+            // error reaches anyone; a TRY that will catch it finds it open and
+            // doomed, its writes and its locks kept until a ROLLBACK, for
+            // which the survivor waits on (probed 2026-10-03 and 2026-12-29
+            // against SQL Server 2025).
             if (ex.Number == 1205 && connection.CurrentTransaction is { } victim)
             {
-                // Once, though each scope the error leaves, or a THROW of it
-                // again, comes here.
                 if (connection.OpenTryFrames == 0)
                     victim.EndRollback();
-                else if (!ex.Reraised && !ex.VictimUndone)
-                    victim.UndoAsDeadlockVictim();
-                ex.VictimUndone = true;
+                else
+                    victim.Doomed = true;
             }
             // The transaction-aborting error class does the same, for the
             // same reason and at the same point: real rolls the whole
@@ -833,6 +830,11 @@ partial class Simulation
             // refuses to be caught, so the TRY-frame arm below skips it.
             if (ex.AbortsTransaction)
                 connection.CurrentTransaction?.EndRollback();
+            // A plan real drops for the error as its statement binds again,
+            // past a schema change, leaves the batch to compile whole the next
+            // time and be refused (probed 2026-12-29 against SQL Server 2025).
+            if (ex.Number is 213 or 273 or 8101 && !batch.IsSkipping && batch is { PlanCacheKey: { } failed, StatementPlanModule: null })
+                connection.Simulation.compiledBatches.RemoveWhere(failed, static (failed, key) => key.Equals(failed));
             // Real opens an implicit transaction only once its statement
             // compiled, so a compile error met here takes back the one the
             // statement opened.

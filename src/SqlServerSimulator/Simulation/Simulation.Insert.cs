@@ -510,6 +510,7 @@ partial class Simulation
             RejectTooManyValueRows(valueTuples);
             RejectConflictingExplicitCollations(valueTuples);
             RejectSequenceDefaultOutsideColumnList(valueTuples, tupleSequences, destinationTable, destinationColumns);
+            RejectSequenceDefaultUnderRowCount(context, destinationTable, destinationColumns, valueTuples);
             ReportingArity(context, () => RejectValuesArityMismatch(valueTuples, destinationColumns, hasExplicitColumnList, identityColumn is null ? null : destinationTable.Name));
         }
         Selection.ParseOptionalDmlOptionClause(context);
@@ -525,6 +526,7 @@ partial class Simulation
                 : UnranNestedWrite;
         }
 
+        RejectSequenceDefaultUnderRowCount(context, destinationTable, context.Token is ReservedKeyword { Keyword: Keyword.Default } ? [] : destinationColumns, valueTuples: null);
         if (context.Token is ReservedKeyword { Keyword: Keyword.Default })
         {
             // `INSERT INTO t DEFAULT VALUES` — one row with every column
@@ -1541,6 +1543,25 @@ partial class Simulation
             }
             if (!listed)
                 throw SimulatedSqlException.SequenceDefaultColumnMustBeListed();
+        }
+    }
+
+    /// <summary>
+    /// Refuses, under <c>SET ROWCOUNT</c>, an INSERT that fills a column from a
+    /// default drawing from a sequence, as one that draws itself is (Msg
+    /// 11739, probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static void RejectSequenceDefaultUnderRowCount(ParserContext context, HeapTable? table, HeapColumn[] destinationColumns, List<Expression[]>? valueTuples)
+    {
+        if (table is null || context.Connection.RowCountLimit == 0)
+            return;
+        foreach (var column in table.Columns)
+        {
+            if (column.Default is null || DefaultSequenceOf(column.Default) is null)
+                continue;
+            var listed = Array.IndexOf(destinationColumns, column);
+            if (listed < 0 || valueTuples?.Exists(tuple => tuple.Length > listed && tuple[listed] is Parser.Expressions.DefaultValueExpression) == true)
+                throw SimulatedSqlException.NextValueForNotAllowedWithRowLimit();
         }
     }
 

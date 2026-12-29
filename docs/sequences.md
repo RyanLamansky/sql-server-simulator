@@ -157,7 +157,7 @@ Every neighbouring pair below was probed directly (SQL Server 2025, 2026-08-05).
 | 3 | **11721** | a statement that dedupes or combines rowsets | `DISTINCT`, `UNION`, `UNION ALL`, `EXCEPT`, `INTERSECT` — in *either* branch; a nested query's own `DISTINCT` doesn't count |
 | 4 | **11723** | a statement carrying an `ORDER BY`, the reference naming no `OVER` | the select list, or a clause of the same statement |
 | 5 | **11720** | one of the eight clauses its own text names | `TOP`, `OVER`, `OUTPUT`, `ON` (a `MERGE`'s as well as a join's), `WHERE` (an `UPDATE` / `DELETE`'s as well as a `SELECT`'s), `GROUP BY`, `HAVING`, `ORDER BY` |
-| 6 | **11739** | a statement carrying a `TOP` or an `OFFSET`, or running under a session `SET ROWCOUNT` | either clause or the option, whatever the reference's own position |
+| 6 | **11739** | a statement carrying a `TOP` or an `OFFSET`, or running under a session `SET ROWCOUNT` | either clause or the option, whatever the reference's own position; the option refuses every statement holding one as its batch compiles, a `CREATE PROCEDURE` and an `INSERT` filling a column from such a default among them (probed 2026-12-29) |
 | 7 | **11741** | an arm of the conditional family | `CASE` (simple and searched — input expression, `WHEN` operand, `THEN`, `ELSE`), `IIF`, `COALESCE`, `ISNULL`, `NULLIF` |
 | 8 | **11742** | a `MERGE` action's own expression | a `WHEN MATCHED … UPDATE SET`, a `WHEN NOT MATCHED … INSERT … VALUES` |
 | 9 | **11738** | a statement real declines to define it in at all | `PRINT` |

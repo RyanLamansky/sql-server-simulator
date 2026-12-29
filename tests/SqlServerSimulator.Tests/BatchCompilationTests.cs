@@ -375,6 +375,48 @@ public sealed class BatchCompilationTests
     }
 
     /// <summary>
+    /// A trigger compiles whole again once its own table has changed (compared
+    /// 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table t add c int", 207)]
+    [DataRow("create index ix on t (a)", 207)]
+    [DataRow("alter table t add constraint ck check (a > 0)", 207)]
+    [DataRow("create table other (a int)", 0)]
+    public void TriggerOfAChangedTable_CompilesWhole(string change, int number)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int); create table u (k int, e int)",
+            "create trigger tr on t after insert as if 1 = 0 select e from u",
+            "insert t values (1)",
+            "alter table u drop column e",
+            change);
+        if (number == 0)
+            _ = simulation.ExecuteNonQuery("insert t values (2)");
+        else
+            _ = simulation.AssertSqlError("insert t (a) values (2)", number);
+        AreEqual(number == 0 ? 2 : 1, simulation.ExecuteScalar("select count(*) from t"));
+    }
+
+    /// <summary>
+    /// A repeated batch a schema change broke runs what comes before its
+    /// Msg 213 the first time alone, and before its Msg 207 every time
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t values (1, 2)", "alter table t add c int", 213, 1)]
+    [DataRow("insert t (a, b) values (1, 2)", "alter table t drop column b", 207, 3)]
+    public void BrokenRepeatedBatch_RunsWhatComesFirst(string broken, string change, int number, int ran)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int, b int); create table n (i int)", $"insert n values (1); {broken}", change, "delete n");
+        for (var run = 0; run < 3; run++)
+            _ = simulation.AssertSqlError($"insert n values (1); {broken}", number);
+        AreEqual(ran, simulation.ExecuteScalar("select count(*) from n"));
+    }
+
+    /// <summary>
     /// A syntax error in a statement writing a table the batch creates refuses
     /// the whole batch while compiling.
     /// </summary>

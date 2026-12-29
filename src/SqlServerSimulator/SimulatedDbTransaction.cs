@@ -666,30 +666,6 @@ public sealed class SimulatedDbTransaction : DbTransaction
     }
 
     /// <summary>
-    /// A deadlock victim's rollback when a <c>TRY</c> will catch its Msg
-    /// 1205: the work undone and every lock released, so the deadlock the
-    /// victim was chosen to break breaks, while the transaction stays open
-    /// and doomed — <c>@@TRANCOUNT</c> unchanged, <c>XACT_STATE()</c> -1 —
-    /// until a <c>ROLLBACK</c> ends it, or the batch's end with Msg 3998
-    /// (probed 2026-10-03 against SQL Server 2025). Ended outright, as it
-    /// once was, the <c>CATCH</c> read <c>@@TRANCOUNT</c> 0.
-    /// </summary>
-    internal void UndoAsDeadlockVictim()
-    {
-        var versioned = Storage.VersionStore.DatabasesOf(this.PendingVersionEntries, this.Owner.CurrentDatabase);
-        this.UndoLog.Rollback();
-        Storage.VersionStore.DiscardPendingEntries(this.PendingVersionEntries, this.simulation);
-        this.DefinitionChanges = null;
-        ReleaseAllLocks();
-        UnregisterActiveSnapshot();
-        this.SnapshotXid = null;
-        this.SnapshotKeyChecks = null;
-        foreach (var database in versioned)
-            Storage.VersionStore.RunGarbageCollection(this.simulation, database);
-        this.Doomed = true;
-    }
-
-    /// <summary>
     /// SqlClient's <c>SqlTransaction</c> auto-rolls-back on dispose if
     /// neither <see cref="Commit"/> nor <see cref="Rollback()"/> ran — the whole
     /// transaction, a nested one's enclosing SQL-text transaction included.

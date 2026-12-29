@@ -415,6 +415,8 @@ partial class Simulation
                 // child parser) is what carries it to everything else that reads the
                 // connection — dynamic SQL, the plan-cache key, the Msg 1934 gates.
                 // Restored in the finally below; see docs/grammar.md.
+                // The options the call found are kept before any is changed.
+                savedOptions = new SimulatedDbConnection.SessionOptionScope(connection);
                 savedQuotedIdentifiers = connection.QuotedIdentifiers;
                 connection.QuotedIdentifiers = procedure.UsesQuotedIdentifier;
                 savedAnsiNulls = connection.AnsiNulls;
@@ -455,7 +457,6 @@ partial class Simulation
                 // XACT_ABORT / ROWCOUNT / DATEFIRST revert the same way, and unlike
                 // the six ANSI toggles the body's own SET does take effect while it
                 // runs (probe-confirmed for all three).
-                savedOptions = new SimulatedDbConnection.SessionOptionScope(connection);
                 enteredTranCount = connection.OpenTranCount;
                 // STATISTICS TIME reports the body's compile on every call,
                 // ahead of what the body sends, at its last statement's line

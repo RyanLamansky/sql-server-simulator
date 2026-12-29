@@ -63,6 +63,11 @@ internal sealed class NextValueFor : Expression
     public NextValueFor(ParserContext context, MultiPartName sequenceName)
     {
         var scope = context.NextValueForRejection;
+        // SET ROWCOUNT refuses one in any statement as it compiles, a SET's,
+        // an INSERT's VALUES, a module being created and a DEFAULT clause too
+        // (probed 2026-12-29 against SQL Server 2025).
+        if (scope is NextValueForScope.Allowed or NextValueForScope.MergeAction && context.Connection.RowCountLimit > 0)
+            scope = NextValueForScope.RowLimited;
         SimulatedSqlException? pendingRefusal = null;
         if (context.DeferNextValueRefusals
             && scope is NextValueForScope.Allowed or NextValueForScope.Clause or NextValueForScope.RowLimited or NextValueForScope.Conditional)

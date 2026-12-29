@@ -131,4 +131,21 @@ public sealed class AnsiNullsCaptureTests
         IsTrue(reader.Read());
         IsTrue(reader.IsDBNull(0));
     }
+
+    /// <summary>A call's end leaves the caller's own ANSI_NULLS and QUOTED_IDENTIFIER, whatever the body ran under (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("off")]
+    [DataRow("on")]
+    public void CallOfAProcedure_LeavesTheSessionsSettings(string setting)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create proc p as select 1", "set ansi_nulls off; set quoted_identifier off", "create proc q as select 1");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand($"set ansi_nulls {setting}; set quoted_identifier {setting}").ExecuteNonQuery();
+        foreach (var call in new[] { "exec p", "exec q", "exec ('exec p; exec q')", "begin try exec p @x = 1 end try begin catch print 'c' end catch" })
+        {
+            _ = connection.CreateCommand(call).ExecuteNonQuery();
+            Assert.AreEqual(setting == "on" ? "11" : "00", connection.CreateCommand("select concat(cast(sessionproperty('ansi_nulls') as int), cast(sessionproperty('quoted_identifier') as int))").ExecuteScalar(), call);
+        }
+    }
 }

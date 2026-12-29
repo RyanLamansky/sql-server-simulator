@@ -406,4 +406,48 @@ public sealed class SequenceRestrictionMatrixTests
         // IF / WHILE conditions are legal too.
         AreEqual(1, sim.ExecuteScalar("if next value for dbo.s > 0 select 1"));
     }
+
+    // ---- Msg 11739: SET ROWCOUNT -------------------------------------------
+
+    /// <summary>
+    /// Under SET ROWCOUNT any statement holding the reference, or filling a
+    /// column from a default that does, is refused as its batch compiles
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t (id, n) values (1, next value for s)")]
+    [DataRow("begin try insert t (id, n) values (1, next value for s) end try begin catch insert log values (2) end catch")]
+    [DataRow("if 1 = 0 insert t (id, n) select 1, next value for s")]
+    [DataRow("declare @i int = next value for s")]
+    [DataRow("declare @i int; set @i = next value for s")]
+    [DataRow("insert t (id) values (1)")]
+    [DataRow("insert t values (1, default)")]
+    [DataRow("insert t (id) select 1")]
+    [DataRow("exec ('create proc p as insert t (id, n) values (1, next value for s)')", false)]
+    [DataRow("merge t using (select 1 k) x on t.id = x.k when not matched then insert (id, n) values (x.k, next value for s);")]
+    public void UnderRowCount_IsMsg11739(string sql, bool wholeBatch = true)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create sequence s as int", "create table t (id int, n int default (next value for s)); create table log (i int)");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand("set rowcount 5").ExecuteNonQuery();
+        var error = Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("insert log values (1); " + sql).ExecuteNonQuery());
+        Assert.AreEqual(11739, error.Number);
+        Assert.AreEqual(wholeBatch ? 0 : 1, connection.CreateCommand("select count(*) from log").ExecuteScalar());
+        Assert.AreEqual(0, connection.CreateCommand("select count(*) from t").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void RowCountSetAfterTheBatchFirstRan_IsMsg11739()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create sequence s as int", "create table t (n int)");
+        using var connection = simulation.CreateOpenConnection();
+        const string Insert = "insert t values (next value for s)";
+        _ = connection.CreateCommand(Insert).ExecuteNonQuery();
+        _ = connection.CreateCommand("set rowcount 5").ExecuteNonQuery();
+        Assert.AreEqual(11739, Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(Insert).ExecuteNonQuery()).Number);
+        _ = connection.CreateCommand("set rowcount 0").ExecuteNonQuery();
+        Assert.AreEqual(1, connection.CreateCommand(Insert).ExecuteNonQuery());
+    }
 }

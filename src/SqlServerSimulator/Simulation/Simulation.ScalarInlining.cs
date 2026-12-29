@@ -143,9 +143,12 @@ partial class Simulation
             return null;
         }
 
+        // Real compiles a trigger whole again once its own table has changed,
+        // where one for another object's change binds each statement as it runs
+        // (probed 2026-12-29 against SQL Server 2025).
         var schemaVersion = Volatile.Read(ref this.SchemaVersion);
         var compileContext = CompileContextFor(body, body.Parser.Command);
-        compileError = this.CompileBatch(compileContext, key: null, out var failures, sendsOnce: false, cachedBody: !recompile && plan?.Generation == generation);
+        compileError = this.CompileBatch(compileContext, key: null, out var failures, sendsOnce: false, cachedBody: !recompile && plan is not null && plan.Generation == generation && plan.ParentStands);
         if (compileError is not null)
         {
             body.StatementsCompiledOnRun = null;
@@ -158,7 +161,7 @@ partial class Simulation
         {
             List<SchemaObject> dependencies = parent is null ? [] : [parent];
             AddBodyDependencies(database, body.Parser.Command.CommandText, dependencies, compileContext.InlinedCalls?.Calls);
-            plan = new ModulePlan(schemaVersion, generation, ModulePlan.Track(database, dependencies), compiledOnRun, refusedOptions);
+            plan = new ModulePlan(schemaVersion, generation, ModulePlan.Track(database, dependencies), compiledOnRun, refusedOptions, parent);
         }
         return failures;
     }
@@ -306,7 +309,7 @@ partial class Simulation
 /// one carrying <c>OPTION (RECOMPILE)</c> on every run (see
 /// <see cref="StatementsCompiledOnRun"/>).
 /// </summary>
-internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlanDependency[] dependencies, StatementsCompiledOnRun? compiledOnRun, string? refusedOptions)
+internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlanDependency[] dependencies, StatementsCompiledOnRun? compiledOnRun, string? refusedOptions, SchemaObject? parent)
 {
     /// <summary>The schema version the plan was last found standing under, which spares a call under it the dependency check.</summary>
     private long schemaVersion = schemaVersion;
@@ -315,6 +318,17 @@ internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlan
     public readonly long Generation = generation;
 
     private readonly ModulePlanDependency[] dependencies = dependencies;
+
+    /// <summary>Whether a trigger's own table is as it was, and so for any other module.</summary>
+    public bool ParentStands => parent is null || (this.parentShape == ShapeOf(parent) && Array.Exists(this.dependencies, dependency => dependency.IsOf(parent) && dependency.Unchanged()));
+
+    // An index or a constraint made or dropped is a change to the table too,
+    // each replacing the list it's in.
+    private readonly (object?, object?, object?, object?, object?) parentShape = ShapeOf(parent);
+
+    private static (object?, object?, object?, object?, object?) ShapeOf(SchemaObject? parent) => parent is Storage.HeapTable table
+        ? (table.Indexes.Items, table.KeyConstraints.Items, table.CheckConstraints.Items, table.OutgoingForeignKeys.Items, table.IncomingForeignKeys.Items)
+        : default;
 
     /// <summary>The options it compiled under that <see cref="Simulation.IncorrectSetOptionNames"/> names.</summary>
     public readonly string? RefusedOptions = refusedOptions;
@@ -372,6 +386,8 @@ internal readonly struct ModulePlanDependency(Schema schema, SchemaObject depend
     private readonly SchemaObject dependency = dependency;
     private readonly DateTime modifyDate = dependency.ModifyDate;
     private readonly Storage.HeapColumn[]? columns = (dependency as Storage.HeapTable)?.Columns;
+
+    public bool IsOf(SchemaObject named) => ReferenceEquals(this.dependency, named);
 
     /// <summary>Whether the schema still holds the same object under its name, unmodified.</summary>
     public bool Unchanged() =>

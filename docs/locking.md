@@ -537,9 +537,8 @@ When a conflict-driven wait would block, `LockManager.Acquire`:
    Who closed the cycle has no part in it, save on a tie, which real settles at random and the simulator against the caller (probed 2026-12-29 against SQL Server 2025, `deadlock-victims`).
    A victim other than the caller is blocked in its own wait: it is flagged (`SessionToken.ChosenAsDeadlockVictim`) and woken, its wait ends with Msg 1205, and the caller waits on until the victim's rollback releases what it held.
    While anything reports deadlocks, the cycle is captured with its victim (`SessionToken.DeadlockCycle`), which reports it as its wait ends and before its rollback — the Extended Events graph and the trace-flag error-log lines in [`extended-events.md`](extended-events.md#deadlock-reports).
-3. **The victim's rollback on Msg 1205**: `StatementLifecycle.SettleError` undoes the victim's work and releases every lock it held — waking the survivor — before the error reaches anyone.
-   Uncaught, the transaction ends with it; caught by a `TRY`, the transaction stays open and doomed (`@@TRANCOUNT` unchanged, `XACT_STATE()` -1) until a `ROLLBACK`, or the batch's end with Msg 3998 (`SimulatedDbTransaction.UndoAsDeadlockVictim`; probed 2026-10-03 against SQL Server 2025).
-   Ending it outright, as it once did, let the `CATCH` read `@@TRANCOUNT` 0.
+3. **The victim's rollback on Msg 1205**: uncaught, the transaction ends before the error reaches anyone (`StatementLifecycle.SettleError`), which wakes the survivor.
+   Caught by a `TRY`, wherever on the session's stack, the transaction stays open and doomed (`@@TRANCOUNT` unchanged, `XACT_STATE()` -1) with its writes and its locks until a `ROLLBACK`, or the batch's end with Msg 3998: the survivor waits on through whatever the `CATCH` does first (probed 2026-12-29 against SQL Server 2025, a `CATCH` waiting 4 s before its `ROLLBACK`).
    The error's state names the kind of lock the victim waited on, as Msg 1222's does.
 
 ## Lock-timeout semantics
