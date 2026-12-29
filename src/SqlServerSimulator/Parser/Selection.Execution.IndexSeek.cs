@@ -3289,6 +3289,7 @@ internal sealed partial class Selection
             {
                 narrowed[i] = seeked[0];
             }
+            narrowed[i].Narrowed = NarrowedFrom(sources[i], candidates, conjuncts, sources, joins, batch);
         }
 
         if (seekedCandidates is not null)
@@ -3310,6 +3311,14 @@ internal sealed partial class Selection
         CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
         return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows) ?? (current, joins);
     }
+
+    // What a seek narrowed, for a join to seek by its key instead: a base table
+    // whose range no SERIALIZABLE read owes, which that seek has fenced.
+    private static NarrowedBySeek? NarrowedFrom(
+        FromSource whole, int candidates, List<BooleanExpression> conjuncts, FromSource[] planSources, JoinSpec[] joins, BatchContext batch) =>
+        candidates > 0 && IsSeekNarrowingTarget(whole) && whole.HeapPlan is { } planned && batch.PlanForRead(whole.BackingTable!, planned).SerializableRangeMode is null
+            ? new(whole, candidates, conjuncts, planSources, joins)
+            : null;
 
     /// <summary>
     /// Counts a lazily filtered source of the reorder's commuting prefix — one
@@ -3499,8 +3508,8 @@ internal sealed partial class Selection
 
     /// <summary>
     /// The chain driven from a source small on its own whose partner by a
-    /// unique key a seek of the partner's own has listed many times as many
-    /// rows of, the partner given back whole to be sought by that key instead:
+    /// unique key a seek of the partner's own has listed more rows of
+    /// (<see cref="KeySeeksBeat"/>), the partner given back whole to be sought by that key instead:
     /// <c>WHERE o.status = 1</c> of half the table says little beside the three
     /// ids it is joined to. Null, with nothing given back, where the chain can't
     /// be driven from the one straight into the other. <c>From</c> is the
@@ -3517,7 +3526,6 @@ internal sealed partial class Selection
         {
             if (!ReferenceEquals(current[small], written[small]) || RowsInAll(current[small]) is not { } rows || rows > SeekOuterRowCap)
                 continue;
-            var wide = Math.Max(SeekOuterRowCap, (long)rows * SmallSourceDriverRatio);
             foreach (var edge in edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross))
             {
                 var (partner, column) = edge.LeftSource == small ? (edge.RightSource, edge.RightColumn)
@@ -3526,7 +3534,7 @@ internal sealed partial class Selection
                 // A key compared as another type than its own may have no seek
                 // by it, where the whole table would be read; and a range a
                 // SERIALIZABLE read owes was fenced by the seek given back.
-                if (partner < 0 || seekedCandidates[partner] <= wide
+                if (partner < 0 || !KeySeeksBeat(rows, seekedCandidates[partner])
                     || written[partner] is not { BackingTable: { } table, LateralPlan: null, HeapPlan.SerializableRangeMode: null } whole
                     || !TryIdentifyIndexableColumn(whole, column, out var ordinal) || !HoldsUniqueKey(table, [ordinal])
                     || !TryPromoteEquiKeyTypes(current, edge.LeftColumn, edge.RightColumn, out var compared)
@@ -3718,6 +3726,7 @@ internal sealed partial class Selection
                 Array.Fill(seekedCandidates, -1);
             }
             seekedCandidates[i] = candidates;
+            replacement.Narrowed = NarrowedFrom(sources[i], candidates, conjuncts, sources, joins, batch);
         }
 
         var current = narrowed ?? sources;

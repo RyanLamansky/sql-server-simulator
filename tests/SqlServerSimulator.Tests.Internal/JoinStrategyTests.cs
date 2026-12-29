@@ -654,10 +654,11 @@ public sealed class JoinStrategyTests
     }
 
     /// <summary>
-    /// A seek of the large source's own that still leaves many times the small
-    /// one's rows gives way to it, on whichever side it is written, and one that
-    /// leaves few drives itself. It stays where the order can't change, as with
-    /// a subquery in the ON.
+    /// A seek of the large source's own that leaves as many rows as the small
+    /// one has gives way to it, on whichever side it is written, as in real's
+    /// plan (compared 2026-12-29 with SQL Server 2025), and one that leaves
+    /// fewer drives itself. It stays where the order can't change, as with a
+    /// subquery in the ON.
     /// </summary>
     [TestMethod]
     [DataRow("select o.amt from o join #ids i on i.id = o.id where o.amt = 1", true, "Reorder(1,0)")]
@@ -666,9 +667,10 @@ public sealed class JoinStrategyTests
     [DataRow("select o.amt from #ids i join o on i.id = o.id and o.c > i.id - 5 where o.amt = 1", true, null)]
     [DataRow("update o set c = 0 from o join #ids i on i.id = o.id where o.amt = 1", true, "Reorder(1,0)")]
     [DataRow("update o set c = 0 from #ids i join o on i.id = o.id where o.amt = 1", true, null)]
-    [DataRow("select o.amt from o join #ids i on i.id = o.id where o.c between 10 and 12", false, null)]
+    [DataRow("select o.amt from o join #ids i on i.id = o.id where o.c between 10 and 12", true, "Reorder(1,0)")]
+    [DataRow("select o.amt from o join #ids i on i.id = o.id where o.c between 10 and 11", false, null)]
     [DataRow("select o.amt from o join #ids i on i.id = o.id and exists (select * from #ids j where j.id = i.id) where o.amt = 1", false, null)]
-    [DataRow("select o.amt from #ids i join o on i.id = o.id and exists (select * from #ids j where j.id = i.id) where o.amt = 1", false, null)]
+    [DataRow("select o.amt from #ids i join o on i.id = o.id and exists (select * from #ids j where j.id = i.id) where o.amt = 1", true, null)]
     public void SmallSourceBesideASeek(string statement, bool byKey, string? reorder)
     {
         var trace = CaptureStrategies(
@@ -676,6 +678,49 @@ public sealed class JoinStrategyTests
             statement);
         AreEqual(reorder, ReorderOf(trace));
         AreEqual(byKey, trace.Contains("Inner:NestedLoopIndexSeek(keys=1)"));
+    }
+
+    /// <summary>
+    /// A few rows of any source seek a partner by the join's key, unique or not,
+    /// though a seek of the partner's own filter names it, as long as that finds
+    /// no more rows; what it finds is still as the filter has it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("from c join @o o on o.cust = c.id where c.id = 12 and o.status = 0", true, false)]
+    [DataRow("from c join @o o on o.cust = c.id where c.id = 12 and o.shipped is null", true, false)]
+    [DataRow("from c join @o o on o.cust = c.id where c.id = 12 and o.shipped is null and o.status = 0 and o.id > 50", true, false)]
+    [DataRow("from (values (12), (900)) v (k) join @o o on o.id = v.k where o.status = 0", true, false)]
+    [DataRow("from (values (12), (900)) v (k) join @o o on o.id = v.k where o.shipped is null", true, false)]
+    [DataRow("from c join @o o on o.cust = c.id join c d on d.id = o.kind + 1 where c.id = 12 and o.status = 0", true, false)]
+    [DataRow("from c left join @o o on o.cust = c.id where c.id between 12 and 13 and o.status = 0", true, false)]
+    // A key that finds more than the filter does, from the first row or a later one.
+    [DataRow("from c join @o o on o.kind = c.id where c.id = 1 and o.id < 200", false, true)]
+    [DataRow("from (values (12), (7)) v (k) join @o o on o.cust = v.k where o.id between 700 and 900", true, true)]
+    [DataRow("from (values (7), (12)) v (k) join @o o on o.cust = v.k where o.id between 700 and 900", false, true)]
+    [DataRow("from (values (12), (7), (13)) v (k) left join @o o on o.cust = v.k where o.id between 700 and 900", true, true)]
+    public void FewRowsBesideAWideFilter(string from, bool byKey, bool hashed)
+    {
+        const string setup = """
+            create table c (id int not null primary key, name varchar(20) not null);
+            insert c select value, 'n' from generate_series(1, 200);
+            create table o (id int not null primary key, cust int not null, kind int not null, status int not null, shipped date, index ic (cust), index ik (kind), index ia (status), index ip (shipped));
+            insert o select value, case when value between 500 and 1500 then 7 else value % 200 end, value % 3, value / 3 % 2, case when value / 200 % 2 = 1 then '20240101' end from generate_series(1, 3000);
+            select * into h from o
+            """;
+        string Rows(string table) => $"select string_agg(concat(o.id, ':', o.cust), ',') within group (order by o.id) {from.Replace("@o", table, StringComparison.Ordinal)}";
+        var trace = CaptureStrategies(setup, Rows("o"));
+        AreEqual((byKey, hashed), (trace.Exists(static step => step.Contains(":NestedLoopIndexSeek", StringComparison.Ordinal)), trace.Exists(static step => step.Contains(":HashMatch", StringComparison.Ordinal))), string.Join(' ', trace));
+
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"{setup}; select iif(({Rows("o")}) = ({Rows("h")}), 'same', 'other')";
+        AreEqual("same", command.ExecuteScalar());
+        foreach (var write in (string[])["update o set kind = 9 output inserted.id", "delete o output deleted.id"])
+        {
+            command.CommandText = $"declare @w table (id int); begin tran; {write} into @w {from.Replace("@o", "o", StringComparison.Ordinal)}; select iif(isnull((select string_agg(id, ',') within group (order by id) from @w), '') = isnull((select string_agg(id, ',') within group (order by id) from (select distinct o.id {from.Replace("@o", "h", StringComparison.Ordinal)}) x), ''), 'same', 'other'); rollback";
+            AreEqual("same", command.ExecuteScalar(), write);
+        }
     }
 
     /// <summary>

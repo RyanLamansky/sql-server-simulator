@@ -1,0 +1,28 @@
+-- A join of a few rows reads its partner by the join's key, not by an index of the partner's own filter, so rows only that index names are none of its business
+@every: many = 2
+@every: few = 100
+@filter: null = o.shipped is null
+@filter: equal = o.status = 0
+@from: values first = (values (100)) v (k) join o on o.id = v.k where
+@from: values last = o join (values (100)) v (k) on o.id = v.k where
+@from: small table = few f join o on o.id = f.id where
+@from: one customer = c join o on o.cust = c.id where c.id = 100 and
+@held: inserted = insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+@held: written = update o set body = 'z' where id = 1200
+## a read, {from}, {filter}, {every}, beside a like row {held}
+S: create table c (id int not null primary key, name varchar(20) not null); insert c select value, 'n' from generate_series(1, 200); create table few (id int not null); insert few values (100), (200)
+S: create table o (id int not null primary key, cust int not null, status int not null, shipped date null, total int not null default 0, body char(200) not null default 'x', index ist (status), index iship (shipped), index icust (cust)); insert o (id, cust, status, shipped) select value, value % 200, case when value % {every} = 0 then 0 else 2 end, case when value % {every} = 0 then null else '20240101' end from generate_series(1, 2000)
+A: begin tran; {held}
+B: begin tran; select count(*), min(o.id) from {from} {filter}
+A: rollback
+B?
+B: commit
+
+## an update, {from}, {filter}, {every}, beside a like row {held}
+S: create table c (id int not null primary key, name varchar(20) not null); insert c select value, 'n' from generate_series(1, 200); create table few (id int not null); insert few values (100), (200)
+S: create table o (id int not null primary key, cust int not null, status int not null, shipped date null, total int not null default 0, body char(200) not null default 'x', index ist (status), index iship (shipped), index icust (cust)); insert o (id, cust, status, shipped) select value, value % 200, case when value % {every} = 0 then 0 else 2 end, case when value % {every} = 0 then null else '20240101' end from generate_series(1, 2000)
+A: begin tran; {held}
+B: begin tran; update o set total = total + 1 from {from} {filter}
+A: rollback
+B?
+B: commit

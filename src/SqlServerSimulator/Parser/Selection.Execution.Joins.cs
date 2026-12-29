@@ -1010,6 +1010,42 @@ internal sealed partial class Selection
     private const int SeekInnerRowsPerOuterRow = 4;
 
     /// <summary>
+    /// Whether seeking a source by the join's key for each of
+    /// <paramref name="outerRows"/> rows is worth more than joining the
+    /// <paramref name="listed"/> rows its own filter names, as it is on real
+    /// wherever the key finds fewer (probed 2026-12-29 against SQL Server 2025).
+    /// Past <see cref="SeekOuterRowCap"/> it has to be clearly ahead, as in
+    /// <see cref="SeekInnerRowsPerOuterRow"/>.
+    /// </summary>
+    private static bool KeySeeksBeat(long outerRows, long listed) =>
+        outerRows <= listed && (listed <= SeekOuterRowCap || outerRows * SeekInnerRowsPerOuterRow <= listed);
+
+    /// <summary>
+    /// A source as it was before a seek of its own filter listed
+    /// <paramref name="rows"/> of its rows: <c>FROM c JOIN o ON o.customer =
+    /// c.id WHERE c.id = 5 AND o.status = 0</c> joins one customer, whose
+    /// orders are fewer than those of the status. The join asks the filter's
+    /// <paramref name="conjuncts"/> of each row it finds, so that what it hands
+    /// on is as narrow.
+    /// </summary>
+    internal sealed class NarrowedBySeek(FromSource whole, int rows, List<BooleanExpression> conjuncts, FromSource[] planSources, JoinSpec[] joins)
+    {
+        public readonly FromSource Whole = whole;
+        public readonly int Rows = rows;
+
+        /// <summary>
+        /// The leading run of the WHERE that asks only this source's own
+        /// columns, on the terms of <see cref="TryPrefilterSeekedSource"/>.
+        /// </summary>
+        public List<BooleanExpression> Filter()
+        {
+            var nullExtended = IsNullExtended(joins, Array.IndexOf(planSources, this.Whole));
+            return [.. conjuncts.TakeWhile(conjunct => IsSourceLocalSargable(this.Whole, conjunct, planSources)
+                || (!nullExtended && conjunct.TryGetNullTest(out var subject, out _) && TryIdentifyIndexableColumn(this.Whole, subject, out _)))];
+        }
+    }
+
+    /// <summary>
     /// INNER / LEFT equi-join that adaptively chooses between a per-outer index
     /// seek on the inner and the hash build. Buffers the outer up to
     /// <see cref="SeekOuterBufferCap"/>; if the outer is small enough to be
@@ -1022,7 +1058,10 @@ internal sealed partial class Selection
     /// replays the buffered outer rows (then the remainder) into
     /// <see cref="HashEquiJoin"/>, so a large outer or an unindexed inner never
     /// regresses. RIGHT / FULL stay on the hash path (their unmatched-right
-    /// tracking needs the inner materialized regardless).
+    /// tracking needs the inner materialized regardless). An inner that a seek
+    /// of its own filter narrowed (<see cref="FromSource.Narrowed"/>) is sought
+    /// whole while that finds no more rows than the filter's seek listed, and
+    /// those are hashed from there on.
     /// </summary>
     private static IEnumerable<byte[]?[]> EquiJoinSeekOrHash(
         IEnumerable<byte[]?[]> left,
@@ -1090,8 +1129,10 @@ internal sealed partial class Selection
         var shape = new SeekConjunctShape();
         var usage = new IndexUsageAccounting.SeekedIndexMemo();
         (int IndexId, bool Seeks)? charged = null;
-        var firstSeek = NarrowedRows(right, on, batch, resolve, null, out _, out _, shape: shape);
-        if (firstSeek.Rows is null)
+        var narrowed = right.Narrowed is { } own && KeySeeksBeat(buffer.Count, own.Rows) ? own : null;
+        var inner = narrowed?.Whole ?? right;
+        var firstSeek = NarrowedRows(inner, on, batch, resolve, null, out var found, out _, shape: shape);
+        if (firstSeek.Rows is null || (narrowed is not null && (found < 0 || (long)found * buffer.Count > narrowed.Rows)))
         {
             LogHash();
             foreach (var t in HashEquiJoin(Replay(buffer, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
@@ -1101,20 +1142,30 @@ internal sealed partial class Selection
 
         JoinDiagnostics.Sink?.Add($"{join.Kind}:NestedLoopIndexSeek(keys={plan.Keys.Length})");
         if (firstSeek.Seeks)
-            charged = ChargedIndex(right, ConjunctsOf(on), firstSeek.SeekOrdinals, seeks: true, batch);
+            charged = ChargedIndex(inner, ConjunctsOf(on), firstSeek.SeekOrdinals, seeks: true, batch);
         var runtime = new RuntimeContext(resolve, batch);
+        var filter = narrowed?.Filter();
+        var sought = 0L;
         for (var i = 0; i < buffer.Count; i++)
         {
             batch.ThrowIfCancelled();
             Array.Copy(buffer[i], tuple, level);
-            var seeked = i == 0 ? firstSeek : NarrowedRows(right, on, batch, resolve, null, out _, out _, shape: shape);
+            var seeked = i == 0 ? firstSeek : NarrowedRows(inner, on, batch, resolve, null, out found, out _, shape: shape);
+            if (narrowed is not null && (found < 0 || (sought += found) > narrowed.Rows))
+            {
+                buffer.RemoveRange(0, i);
+                LogHash();
+                foreach (var t in HashEquiJoin(Replay(buffer, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
+                    yield return t;
+                yield break;
+            }
             var matched = false;
             if (seeked.Rows is not null)
                 FromSource.NoteRead(right.BackingTable, seeked.SeekOrdinals, seeked.Seeks, seeked.Equality, batch, usage, charged);
-            foreach (var row in seeked.Rows ?? right.RowsFor(batch))
+            foreach (var row in seeked.Rows ?? inner.RowsFor(batch))
             {
                 tuple[level] = row;
-                if (join.OnPredicate!.Run(runtime) == true)
+                if (join.OnPredicate!.Run(runtime) == true && (filter is null || !Rejects(filter, runtime)))
                 {
                     matched = true;
                     yield return tuple;
@@ -1129,6 +1180,24 @@ internal sealed partial class Selection
 
             tuple[level] = null;
         }
+    }
+
+    // Whether one of a source's own conjuncts is false of its row; one that
+    // raises leaves the row to the WHERE.
+    private static bool Rejects(List<BooleanExpression> filter, RuntimeContext runtime)
+    {
+        try
+        {
+            foreach (var conjunct in filter)
+            {
+                if (conjunct.Run(runtime) == false)
+                    return true;
+            }
+        }
+        catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
+        {
+        }
+        return false;
     }
 
     // Whether an ON predicate bounds a column that leads a key or index of the

@@ -128,6 +128,10 @@ With ≥1 equi-key, RIGHT / FULL route straight to `HashEquiJoin` (their unmatch
 - "Worth seeking" is an outright cap plus a ratio: up to `SeekOuterRowCap` (128) outer rows the seek always wins, and past it up to the buffer cap the seek still wins when the inner **table** carries at least `SeekInnerRowsPerOuterRow` (4) rows per outer row.
   A seek costs one call per outer row while a hash costs one build row per inner row, so the crossover is a ratio rather than an absolute outer size — a 200-row outer hashes against a 200-row inner and seeks against a 4000-row one.
   This is what lets a reordered chain keep seeking past its first link, where a fixed cap stalled it the moment the driving set outgrew 128.
+- An inner that a seek of its own `WHERE` narrowed is sought whole, by the join's key, where the outer has no more rows than that seek listed (`KeySeeksBeat`, `FromSource.Narrowed`) and until the key's seeks have found more, whose remaining outer rows hash the list instead.
+  `UPDATE o … FROM c JOIN o ON o.customer = c.id WHERE c.id = 12 AND o.status = 0`, with an index on both columns and half of 100,000 rows of that status, hashed 50,000 of them to find 20, and went from 19 ms to 0.4, real taking 0.36 (measured 2026-12-29, Release).
+  It read, and waited on, rows of the status that belong to other customers, too, where real reads the customer's (probed 2026-12-29 against SQL Server 2025: `tools/concurrency/scenarios/join-keys.txt`).
+  The leading conjuncts of the `WHERE` on that inner are asked of each row found, so the next link joins as few rows as the list would have given it.
 - Otherwise (an outer past the buffer cap, a mid-sized outer against a comparable inner, or an unindexed / non-base-table inner) it replays the buffered outer rows — then the remainder — into `HashEquiJoin`, so a large outer never pays per-outer overhead.
   LEFT keeps its NULL-extend-on-no-match semantic on both paths.
 - The driving set is shrunk first by the WHERE pushdown below, which is what makes the per-outer inner seek win for the common filter-then-join shape.
@@ -260,7 +264,7 @@ A chain with a `Cross` level and no such driver drives from its leftmost source.
 
 **A source small on its own drives too**, narrowed or not, WHERE or no WHERE (`CountSmallSources`): a base table — a table variable or a `#temp` of a few ids included — or a derived table, CTE or generator whose rows are in hand (a `VALUES` list, `OPENJSON`, `STRING_SPLIT`), of at most `SeekOuterRowCap` rows, the written driver at least `SmallSourceDriverRatio` (64) times larger, joined to a partner a key or index lets the join seek per row.
 A `WHERE` on the written driver that no seek can use changes nothing in that count: the scan it filters reads the table whole.
-Where one of a table's own indexes does narrow it, but to many times the small source's rows still, that list is given back and the table sought by its unique key instead, whichever of the two is written first (`DriveIntoWideSeek`).
+Where one of a table's own indexes does narrow it, but to no fewer rows than the small source has, that list is given back and the table sought by its unique key instead, whichever of the two is written first (`DriveIntoWideSeek`).
 It is given back only where the resulting order seeks that table next: an `ON` holding a subquery or a function call keeps the written order, a key compared as another type may not be sought by it, and the whole table read in place of the list would cost more and wait on rows the list leaves out.
 A table read with a `SERIALIZABLE` or `HOLDLOCK` hint keeps its own seek, whose key range is what it locks.
 Written second, its join hashed over it and probed with every row of the written driver; driving, it seeks the few rows its own name.

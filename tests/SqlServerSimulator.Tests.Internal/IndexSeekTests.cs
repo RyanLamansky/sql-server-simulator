@@ -3730,7 +3730,7 @@ public sealed class IndexSeekTests
     public void UnionSeekOnANonLeftmostSource_DrivesTheReorder()
     {
         var (seeks, joins, rows) = RunJoined(
-            UnionJoinT, "select j.jid from j join t on t.id = j.tid where t.a = 1 or t.b = 2");
+            UnionJoinT + "; insert j select value, value from generate_series(20, 60)", "select j.jid from j join t on t.id = j.tid where t.a = 1 or t.b = 2");
         Contains("UnionSeek(t,2)", seeks);
         Contains("Reorder(1,0)", joins);
         AreEqual("10,11,12", SortedIds(rows));

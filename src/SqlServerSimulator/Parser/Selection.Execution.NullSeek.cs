@@ -155,6 +155,14 @@ partial class Selection
             return found;
         }
 
+        // Lists them only once they are read: the join may seek the target by its key instead.
+        private IEnumerable<byte[]> ReadForWrite(BatchContext batch, DataLockPlan plan, RowLockQualifier? qualifier)
+        {
+            var listed = this.ListForWrite(source: null, out var listing);
+            foreach (var row in ReadSeek(table, batch, plan, listed, qualifier, seeks: 1, listing))
+                yield return row;
+        }
+
         /// <summary>Whether it finds a row that <paramref name="image"/> is of.</summary>
         public bool Finds(byte[] image) =>
             HeapSeekCache.CompareKeys(HeapSeekCache.ComputeKey(image, this.Sought, this.soughtTypes, table.StoredColumns, table.Heap), probe) == 0;
@@ -167,10 +175,7 @@ partial class Selection
         {
             // A joined write's target, whose rows in flight settle as they are read.
             if (plan.WriteTargetAddresses is not null)
-            {
-                var listed = this.ListForWrite(source: null, out var listing);
-                return ReadSeek(table, batch, plan, listed, qualifier, seeks: 1, listing);
-            }
+                return this.ReadForWrite(batch, plan, qualifier);
             var snapshotXid = batch.ResolveSnapshotXidForRead(table, plan);
             var generation = Volatile.Read(ref table.Heap.MutationGeneration);
             if (snapshotXid is { } snapshot)

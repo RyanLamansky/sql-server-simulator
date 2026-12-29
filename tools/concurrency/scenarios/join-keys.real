@@ -1,0 +1,704 @@
+## a read, values first, null, many, beside a like row inserted #c16b720d
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, null, many, beside a like row written #cbcc2ee8
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, null, few, beside a like row inserted #daee8a1b
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, null, few, beside a like row written #5f1cd775
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, equal, many, beside a like row inserted #98878116
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, equal, many, beside a like row written #c3c353c4
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, equal, few, beside a like row inserted #9ca4b497
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values first, equal, few, beside a like row written #63652349
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, null, many, beside a like row inserted #dc71eb3b
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, null, many, beside a like row written #52f1a646
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, null, few, beside a like row inserted #8a397dc4
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, null, few, beside a like row written #f593ca90
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, equal, many, beside a like row inserted #2894ea50
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, equal, many, beside a like row written #582402f9
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, equal, few, beside a like row inserted #8771491c
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, values last, equal, few, beside a like row written #9e617137
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 rows [1|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, null, many, beside a like row inserted #8cf92ce8
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.shipped is null
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, null, many, beside a like row written #cc522c15
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.shipped is null
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, null, few, beside a like row inserted #d7ea7f76
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.shipped is null
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, null, few, beside a like row written #70f853eb
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.shipped is null
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, equal, many, beside a like row inserted #230fb578
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.status = 0
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, equal, many, beside a like row written #3306401e
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.status = 0
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, equal, few, beside a like row inserted #ec53874c
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.status = 0
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, small table, equal, few, beside a like row written #4cfe4909
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from few f join o on o.id = f.id where o.status = 0
+  B: 1 rows [2|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, null, many, beside a like row inserted #eab4d002
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, null, many, beside a like row written #f2570ef1
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, null, few, beside a like row inserted #4fa1baab
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, null, few, beside a like row written #b1d15931
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, equal, many, beside a like row inserted #321ab868
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, equal, many, beside a like row written #34d225a2
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, equal, few, beside a like row inserted #ab39204b
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a read, one customer, equal, few, beside a like row written #167cf1ab
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; select count(*), min(o.id) from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 1 rows [10|100]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, null, many, beside a like row inserted #38acea59
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, null, many, beside a like row written #4f6b443d
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, null, few, beside a like row inserted #dfa696b4
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, null, few, beside a like row written #a3f4c47b
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, equal, many, beside a like row inserted #d42e0294
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, equal, many, beside a like row written #d0412000
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, equal, few, beside a like row inserted #02d5a80c
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values first, equal, few, beside a like row written #4758d401
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from (values (100)) v (k) join o on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, null, many, beside a like row inserted #27dd3dc9
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, null, many, beside a like row written #888a3576
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, null, few, beside a like row inserted #ee7a5494
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, null, few, beside a like row written #4f96afac
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.shipped is null
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, equal, many, beside a like row inserted #f439beaf
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, equal, many, beside a like row written #b4320c51
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, equal, few, beside a like row inserted #09f2a0d8
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, values last, equal, few, beside a like row written #e86be6cb
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from o join (values (100)) v (k) on o.id = v.k where o.status = 0
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, null, many, beside a like row inserted #46c907db
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.shipped is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, null, many, beside a like row written #21b6abb4
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.shipped is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, null, few, beside a like row inserted #dcc9a083
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.shipped is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, null, few, beside a like row written #e3571bfe
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.shipped is null
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, equal, many, beside a like row inserted #25f149e9
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.status = 0
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, equal, many, beside a like row written #3fb59a81
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.status = 0
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, equal, few, beside a like row inserted #01ecce23
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.status = 0
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, small table, equal, few, beside a like row written #f399f79b
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from few f join o on o.id = f.id where o.status = 0
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, null, many, beside a like row inserted #75c945ab
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, null, many, beside a like row written #0326b220
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, null, few, beside a like row inserted #1845a229
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, null, few, beside a like row written #1c219813
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.shipped is null
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, equal, many, beside a like row inserted #537be740
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, equal, many, beside a like row written #b822a41e
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, equal, few, beside a like row inserted #f9c0fd00
+A: begin tran; insert o (id, cust, status, shipped) values (5001, 5, 0, null)
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an update, one customer, equal, few, beside a like row written #9080311e
+A: begin tran; update o set body = 'z' where id = 1200
+  A: 1 affected
+B: begin tran; update o set total = total + 1 from c join o on o.cust = c.id where c.id = 100 and o.status = 0
+  B: 10 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+

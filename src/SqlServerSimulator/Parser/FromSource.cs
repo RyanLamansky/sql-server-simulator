@@ -426,6 +426,9 @@ internal sealed class FromSource(
     /// <summary>Whether the seek probes equalities alone, which on a whole unique key is a singleton lookup.</summary>
     public bool SeekIsEquality;
 
+    /// <summary>What a seek of the filter's own narrowed, for a join of few rows to seek by its key instead; null for one read as it stands.</summary>
+    public Selection.NarrowedBySeek? Narrowed;
+
     /// <summary>The index the usage counters charge the read to in place of the one those name, and whether as a seek (see <c>Selection.ChargedIndex</c>).</summary>
     public (int IndexId, bool Seeks)? Charged;
 
@@ -828,6 +831,7 @@ internal sealed class FromSource(
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
             Charged = this.Charged,
+            Narrowed = this.Narrowed,
         };
 
     /// <summary>
