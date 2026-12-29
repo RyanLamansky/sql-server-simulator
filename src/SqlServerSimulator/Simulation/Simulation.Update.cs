@@ -2087,6 +2087,7 @@ partial class Simulation
             // OUTPUT INTO @t suppresses the result set (probe-confirmed).
             if (!output.HasTarget)
             {
+                DropCascadeTriggers(context);
                 FireAfterUpdateTriggers(context, table, affected, updatedColumnOrdinals);
                 return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, affected.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
             }

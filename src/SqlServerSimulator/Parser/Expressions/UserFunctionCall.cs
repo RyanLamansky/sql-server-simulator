@@ -185,9 +185,9 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         // A table-valued function named in FROM reports its count mismatches
         // under the name as written, at state 3, and at line 12 when that name
         // is qualified (probed 2026-10-11 against SQL Server 2025).
-        SimulatedSqlException TooMany() => writtenName is { } written
+        SimulatedSqlException TooMany() => (writtenName is { } written
             ? PinnedWhenQualified(SimulatedSqlException.TooManyArgumentsToFunction(written.ToString(), 3), written)
-            : SimulatedSqlException.TooManyArgumentsToFunction(declaredName);
+            : SimulatedSqlException.TooManyArgumentsToFunction(declaredName)).InAnExpression();
 
         if (context.Token is not Operator { Character: ')' })
         {
@@ -236,7 +236,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
                     ? SimulatedSqlException.InsufficientArgumentsToFunction(declaredName)
                     : writtenName is { } shortWritten
                         ? PinnedWhenQualified(SimulatedSqlException.InsufficientArgumentsToFunction(shortWritten.ToString(), state: 3), shortWritten)
-                        : SimulatedSqlException.InsufficientArgumentsToFunction(declaredName, state: 3).PinLine(12))
+                        : SimulatedSqlException.InsufficientArgumentsToFunction(declaredName, state: 3).PinLine(12)).InAnExpression()
                 : [.. arguments];
     }
 

@@ -1599,4 +1599,24 @@ public sealed class ForeignKeyTests
             AreEqual(expected, connection.CreateCommand("select string_agg(n, ',') within group (order by id) from note").ExecuteScalar());
         }
     }
+
+    /// <summary>A statement whose OUTPUT goes to the client fires no trigger of a table it cascades to (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("delete p output deleted.id where id = 1", 0)]
+    [DataRow("update p set id = 9 output inserted.id where id = 1", 0)]
+    [DataRow("merge p t using (select 1 k) s on t.id = s.k when matched then delete output deleted.id;", 0)]
+    [DataRow("declare @o table (id int); delete p output deleted.id into @o output deleted.id where id = 1", 0)]
+    [DataRow("declare @o table (id int); delete p output deleted.id into @o where id = 1", 1)]
+    [DataRow("delete p where id = 1", 1)]
+    public void CascadeTriggers_UnderOutput(string statement, int fired)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table p (id int primary key); create table c (pid int references p on delete cascade on update cascade); create table note (i int)",
+            "insert p values (1), (2); insert c values (1), (2)",
+            "create trigger tr on c after delete, update as insert note values (1)",
+            statement);
+        AreEqual(fired, simulation.ExecuteScalar("select count(*) from note"));
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from c where pid = 1"));
+    }
 }

@@ -369,6 +369,20 @@ public sealed partial class SimulatedSqlException : DbException
     internal bool RaisedBindingArguments;
 
     /// <summary>
+    /// Whether a function's Msg 313 or 8144 is of a call an expression or a
+    /// <c>FROM</c> makes, which real raises compiling the statement, where one
+    /// <c>EXEC</c> makes is the call's own error, a <c>TRY</c> catching it.
+    /// </summary>
+    internal bool CallsInAnExpression { get; private set; }
+
+    /// <summary>Sets <see cref="CallsInAnExpression"/> and returns this exception.</summary>
+    internal SimulatedSqlException InAnExpression()
+    {
+        this.CallsInAnExpression = true;
+        return this;
+    }
+
+    /// <summary>
     /// Set when the error was raised computing a row's select-list value in a
     /// pipelined projection — where real computes it after an <c>INSERT</c>
     /// has drawn that row's identity value, so the failing row uses one up —

@@ -906,6 +906,7 @@ partial class Simulation
             // OUTPUT INTO @t suppresses the result set (probe-confirmed).
             if (!output.HasTarget)
             {
+                DropCascadeTriggers(context);
                 FireAfterDeleteTriggers(context, table, deleted);
                 return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
             }

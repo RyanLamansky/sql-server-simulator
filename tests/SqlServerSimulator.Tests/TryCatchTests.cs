@@ -978,4 +978,30 @@ public sealed class TryCatchTests
         _ = simulation.ExecuteNonQuery("create table t (k int)");
         AreEqual(line, simulation.AssertSqlError(sql, 10709).LineNumber);
     }
+
+    /// <summary>A TRY takes the wrong number of arguments of a call it makes, a function's called as one a procedure is too, and not of one an expression makes (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec p 1, 2", "caught 8144")]
+    [DataRow("exec p", "caught 201")]
+    [DataRow("declare @i int; exec @i = f 1, 2", "caught 8144")]
+    [DataRow("exec sp_executesql N'select 1', N'@a int', 1, 2", "caught 8144")]
+    [DataRow("exec sp_helptext 'p', null, 3", "caught 8144")]
+    [DataRow("select dbo.f(1, 2)", "8144")]
+    [DataRow("select dbo.f()", "313")]
+    public void WrongArgumentCount_InATry(string call, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create proc p @a int as print 'p'", "create function f (@a int) returns int as begin return @a end");
+        using var connection = simulation.CreateOpenConnection();
+        object? seen;
+        try
+        {
+            seen = connection.CreateCommand($"begin try {call} end try begin catch select concat('caught ', error_number()) end catch").ExecuteScalar();
+        }
+        catch (SimulatedSqlException error)
+        {
+            seen = Convert.ToString(error.Number, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        AreEqual(expected, seen);
+    }
 }

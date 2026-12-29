@@ -752,6 +752,13 @@ partial class Simulation
         }
     }
 
+    /// <summary>
+    /// Forgets the cascades' triggers, which real fires none of for a statement
+    /// whose <c>OUTPUT</c> goes to the client (probed 2026-12-29 against SQL
+    /// Server 2025), where a trigger on the table it writes refuses it, Msg 334.
+    /// </summary>
+    private static void DropCascadeTriggers(ParserContext context) => context.Batch.CurrentStatement.Cascades = null;
+
     /// <summary>What a referential action wrote of one table, for the table's triggers.</summary>
     internal readonly struct CascadedWrite(HeapTable table, TriggerActions action, List<SqlValue[]>? insertedRows, List<SqlValue[]> deletedRows, int[]? updatedColumns)
     {

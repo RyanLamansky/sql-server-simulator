@@ -175,6 +175,7 @@ A cascade is part of the firing statement, not nested work under it, and the chi
 - `TRIGGER_NESTLEVEL()` reads the statement's own level — **1** under a top-level DELETE, not 2 — because the cascade isn't nested under the parent's trigger.
 - They fire once every cascade and every check after them is done, so each trigger sees all the tables as the statement leaves them, and a statement a `NO ACTION` key refuses fires none (probed 2026-12-29).
 - Order is the reverse of the one the cascades reach the tables in, keys in creation order and each child's own cascades right after it: with `c` and then `d` referencing the table named and `g` referencing `c`, it is `d`, `g`, `c`, then the named table's own (probed 2026-12-29).
+- None fires for a statement whose `OUTPUT` goes to the client, which a trigger on the table named itself would refuse (Msg 334); with `OUTPUT … INTO` alone they do (probed 2026-12-29).
 - A `MERGE` that deletes some parents and updates others fires a child's UPDATE triggers and then its DELETE triggers, each once over all of that action's rows, `@@ROWCOUNT` counting both (probed 2026-12-29).
 - `@@ROWCOUNT` inside the child's trigger is the **cascaded child** row count, while the statement's own `@@ROWCOUNT` as the client sees it stays the parent's — so the caller's value is saved and put back around the fire.
 - The `deleted` / `inserted` images carry computed columns evaluated, persisted or not.
