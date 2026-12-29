@@ -1085,10 +1085,17 @@ internal sealed partial class Selection
         return false;
     }
 
+    // Whether a scalar subquery's rows are of one key at most, or cut short,
+    // which real joins to the rows that ask for its value as it does a table.
+    private static bool ReadsOneRowAtMost(Selection inner) => !inner.IsGrouped
+        && (inner.HasTopOrOffsetOrFetch
+            || (inner.BranchFromSources is [{ BackingTable: { } table, LateralPlan: null } only]
+                && PinsUniqueKey(table, only, [.. (inner.ClauseExpressions ?? []).OfType<BooleanExpression>()])));
+
     // Runs, for a read a subquery leaves no row to, what the others' rows would
     // have raised: real has the value of each uncorrelated scalar subquery ahead
-    // of any row, save in a CASE's arm, though not what an IN or EXISTS asks
-    // (probed 2026-12-29 against SQL Server 2025).
+    // of any row, save in a CASE's arm or where it is of one row, though not what
+    // an IN or EXISTS asks (probed 2026-12-29 against SQL Server 2025).
     private static void RunScalarSubqueries(List<BooleanExpression> conjuncts, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var state = (Batch: batch, Resolver: outerResolver ?? ThrowOnColumnReference);
@@ -1096,7 +1103,7 @@ internal sealed partial class Selection
         {
             conjunct.Walk(ref state, static (node, shape, ref state) =>
             {
-                if (node is ScalarSubqueryExpression subquery)
+                if (node is ScalarSubqueryExpression subquery && !ReadsOneRowAtMost(subquery.Inner))
                     _ = subquery.HasOneValue(state.Batch, state.Resolver, raises: true);
                 return node is not (CaseExpression or Iif);
             });

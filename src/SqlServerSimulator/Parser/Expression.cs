@@ -211,6 +211,8 @@ internal abstract class Expression : ExpressionNode
                 : shiftLeft is bool isLeftShift ? new BitShift(isLeftShift, left, right)
                 : TwoSidedExpression.FromCompoundOp(op, left, right, context);
             RejectChainDepth(left, context.ExpressionDepth);
+            if (context.WrapsGroupingKeys)
+                left = AsGroupingKey(left);
             tightness = BinaryTightness(context);
         }
         return left;
@@ -251,20 +253,32 @@ internal abstract class Expression : ExpressionNode
         // Unary minus is a dedicated Negate node (not `0 - x`) so it preserves
         // the operand's numeric precision/scale and keeps a negated integer
         // literal a digit-count literal for decimal-arithmetic sizing.
-        return context.Token switch
+        var primary = context.Token switch
         {
             Operator { Character: '+' } => ParseSignedOperand(context),
             Operator { Character: '-' } => Negate.Of(ParseSignedOperand(context)),
             Operator { Character: '~' } => new BitwiseNot(ParsePrimary(context.MoveNextRequiredReturnSelf())),
-            _ => ParsePostfix(ParseLeadingAtom(context), context, zoneName) is var primary && context.WrapsGroupingKeys ? AsGroupingKey(primary) : primary,
+            _ => ParsePostfix(ParseLeadingAtom(context), context, zoneName),
         };
+        return context.WrapsGroupingKeys ? AsGroupingKey(primary) : primary;
     }
 
-    // `call` within a node that may read a group's key in its place.
-    private static Expression AsGroupingKey(Expression call) => call is Value or Reference or VariableReference or Parenthesized or AggregateExpression
-        or WindowExpression or ScalarSubqueryExpression or NextValueFor or Grouping or GroupingId
-        ? call
-        : new Parenthesized(call, written: false);
+    // `expression`, a call or an operator over columns, within a node that may
+    // read a group's key in its place. A chain of operators is evaluated in a
+    // loop as long as it is of theirs alone, so only its first are.
+    private static Expression AsGroupingKey(Expression expression)
+    {
+        if (expression is Value or Reference or VariableReference or Parenthesized or AggregateExpression or WindowExpression or ScalarSubqueryExpression
+            or NextValueFor or Grouping or GroupingId || expression.ChainDepth > GroupingKeyChainDepth)
+        {
+            return expression;
+        }
+        var readsColumn = false;
+        expression.VisitColumnReferences(_ => readsColumn = true);
+        return readsColumn ? new Parenthesized(expression, written: false) : expression;
+    }
+
+    private const int GroupingKeyChainDepth = 16;
 
     /// <summary>
     /// Parses the operand of a leading unary <c>+</c> / <c>-</c>: the following

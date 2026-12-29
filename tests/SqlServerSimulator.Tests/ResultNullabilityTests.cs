@@ -400,6 +400,8 @@ public sealed class ResultNullabilityTests
         var simulation = new Simulation();
         AreEqual(2, simulation.ExecuteScalar(Seed + "select isnull(nu, 0) g, count(*) c into dest from nb group by rollup (isnull(nu, 0)); select count(*) from dest"));
         AreEqual("YES", simulation.ExecuteScalar("select IS_NULLABLE from INFORMATION_SCHEMA.COLUMNS where TABLE_NAME = 'dest' and COLUMN_NAME = 'g'"));
+        simulation.ExecuteBatches("drop table dest", "select nn into dest from nb group by rollup (nn)", "insert dest values (null)");
+        AreEqual(3, simulation.ExecuteScalar("select count(*) from dest"));
     }
 
     // --- Structural rules, unchanged by the per-built-in table ---

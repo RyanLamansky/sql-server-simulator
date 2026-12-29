@@ -4558,7 +4558,7 @@ internal sealed partial class Selection
         // analyzer routes through the empty-FROM branch and produces
         // dest columns with literal-derived nullability and no identity.
         destColumnSchema: intoTarget is { } target
-            ? ComputeIntoDestSchema(target, expressions, schema, columnNames, [], [], parseBatch, TypeResolver)
+            ? ComputeIntoDestSchema(target, expressions, schema, columnNames, [], [], parseBatch, TypeResolver, groupsBySets: false)
             : null)
         {
             ProjectionExpressions = [.. expressions],

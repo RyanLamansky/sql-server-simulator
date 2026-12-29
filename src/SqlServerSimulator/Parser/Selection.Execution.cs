@@ -2029,7 +2029,7 @@ internal sealed partial class Selection
         // touched, so do the same.
         for (var i = 0; i < orderBy.Count; i++)
         {
-            if (orderBy[i].IsOrdinal && (orderBy[i].Ordinal < 1 || orderBy[i].Ordinal > expressions.Count))
+            if (orderBy[i].IsOrdinal && (orderBy[i].Ordinal < 1 || orderBy[i].Ordinal > hiddenFrom))
                 throw SimulatedSqlException.OrderByPositionOutOfRange(orderBy[i].Ordinal);
         }
 
@@ -2264,7 +2264,7 @@ internal sealed partial class Selection
         // walk also enforces the SELECT-INTO-specific validations
         // (Msg 1038 unnamed projection, Msg 2705 duplicate name).
         var destColumnSchema = intoTarget is { } target
-            ? ComputeIntoDestSchema(target, expressions, outputSchema, outputColumnNames, sources, joins, parseBatch, resolveColumnType)
+            ? ComputeIntoDestSchema(target, expressions, outputSchema, outputColumnNames, sources, joins, parseBatch, resolveColumnType, fromClause.GroupingSetsWritten)
             : null;
 
         // Updatable-view shape capture: single source, no JOINs, no DISTINCT,

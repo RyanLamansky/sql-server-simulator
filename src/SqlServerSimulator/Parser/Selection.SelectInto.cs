@@ -34,6 +34,7 @@ partial class Selection
     /// <param name="joins">FROM-clause join specs; identity drops on any join.</param>
     /// <param name="parseBatch">The parsing batch, threaded into the nullability inference.</param>
     /// <param name="resolveColumnType">Column-type resolver, threaded into the nullability inference.</param>
+    /// <param name="groupsBySets">Whether the query groups by a ROLLUP, CUBE or GROUPING SETS, which may group any column away.</param>
     internal static HeapColumn[] ComputeIntoDestSchema(
         MultiPartName targetName,
         List<Expression> projections,
@@ -42,7 +43,8 @@ partial class Selection
         FromSource[] sources,
         JoinSpec[] joins,
         BatchContext parseBatch,
-        Func<MultiPartName, SqlType> resolveColumnType)
+        Func<MultiPartName, SqlType> resolveColumnType,
+        bool groupsBySets)
     {
         var destColumns = new HeapColumn[projections.Count];
         // A temporary table's columns are tempdb's to compare.
@@ -67,13 +69,14 @@ partial class Selection
         // COLMETADATA reports, NULL-fill map included: a column read from the
         // inner side of an outer join has to land nullable however its base
         // column is declared, or the first NULL-extended row contradicts the
-        // table just created for it.
+        // table just created for it, and so does a column a ROLLUP, CUBE or
+        // GROUPING SETS may group away.
         var nullFilled = NullFilledSources(sources, joins);
 
         bool ResolveColumnNullable(MultiPartName name)
         {
             var (s, c) = FindSourceColumn(sources, name);
-            return s == -1 || nullFilled[s] || sources[s].Columns[c].Nullable;
+            return s == -1 || groupsBySets || nullFilled[s] || sources[s].Columns[c].Nullable;
         }
 
         var nullabilityContext = new NullabilityContext(parseBatch, ResolveColumnNullable, resolveColumnType);

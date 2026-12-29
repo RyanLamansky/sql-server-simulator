@@ -92,6 +92,9 @@ public sealed class SubqueryDrivenWriteTests
     [DataRow("k = {0} and exists (select 1 from l where ref = big.id and f = 6)", 245)]
     [DataRow("case when k > 0 then 1 else {0} end = 1 and id in (select ref from l where f = 6)", 0)]
     [DataRow("k in (select ref from l where convert(int, s) < 3) and id in (select ref from l where f = 6)", 0)]
+    [DataRow("k = (select convert(int, s) from l where id = 1) and id in (select ref from l where f = 6)", 0)]
+    [DataRow("k = (select top 1 convert(int, s) from l order by id) and id in (select ref from l where f = 6)", 0)]
+    [DataRow("k = (select max(convert(int, s)) from l where id = 1) and id in (select ref from l where f = 6)", 245)]
     public void SubqueryOfNoRows_LeavesTheOthersToRaise(string where, int error)
     {
         var simulation = new Simulation();

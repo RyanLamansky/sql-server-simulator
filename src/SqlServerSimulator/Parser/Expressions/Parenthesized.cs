@@ -25,6 +25,8 @@ internal sealed class Parenthesized(Expression wrapped, bool written = true) : E
     /// </summary>
     public int GroupingKey;
 
+    internal override int ChainDepth => written ? base.ChainDepth : this.Wrapped.ChainDepth;
+
     internal override bool ParallelSafe => this.Wrapped.ParallelSafe;
 
     /// <summary>A parenthesized column keeps the column's name as its projection's (<c>SELECT (e)</c> names the result <c>e</c>, probed 2026-09-27 against SQL Server 2025); anything else stays unnamed.</summary>

@@ -195,6 +195,12 @@ public sealed class ApplyBodyOuterScopeTests
     [DataRow("create table u (id int not null primary key, v int); insert u values (1, 5), (2, 4); select v + 1 as id from u order by id for browse", "5|2;6|1")]
     public void OrderBy_NamesTheDerivedTablesColumn(string sql, string expected) => AreEqual(expected, Render(sql));
 
+    /// <summary>An ORDER BY's number is of a column the query itself has.</summary>
+    [TestMethod]
+    [DataRow("select c.k, x.* from c cross apply (select top 1 z.a from (select o.v + 0 as a from o where o.k <> c.k) z order by 2) x")]
+    [DataRow("select x.a from (select top 1 z.a from (select v + 0 as a from o) z order by 2) x")]
+    public void OrderByNumber_ReachesNoCarriedColumn(string sql) => WithKeys().AssertSqlError(sql, 108);
+
     private static string Render(string sql)
     {
         using var reader = WithKeys().ExecuteReader(sql);

@@ -864,6 +864,10 @@ public sealed class GroupingSetTests
     [DataRow("select isnull(g, 0) from gn group by rollup (isnull(g, 0)) order by case when isnull(g, 0) is null then 0 else 1 end, isnull(g, 0) desc", "NULL;1;0")]
     [DataRow("select isnull(isnull(g, 0), 9), sum(count(*)) over (partition by case when isnull(g, 0) is null then 1 else 0 end) from gn group by rollup (isnull(g, 0)) order by 1", "0|3;1|3;9|3")]
     [DataRow("select max(isnull(g, 0)), isnull(isnull(g, 0), max(isnull(g, 0)) + 100) from gn group by rollup (isnull(g, 0)) order by 2", "0|0;1|1;1|101")]
+    [DataRow("select isnull(-id, 9), count(*) from gn group by grouping sets ((id % 2), (-id)) order by 1, 2", "-3|1;-2|1;-1|1;9|1;9|2")]
+    [DataRow("select concat(id % 2, '|'), id % 2 + 10 from gn group by grouping sets ((id % 2), (-id)) order by 2, 1", "||NULL;||NULL;||NULL;0||10;1||11")]
+    [DataRow("select count(*) from gn group by grouping sets ((id % 2), (-id)) having id % 2 + 1 > 0 order by 1", "1;2")]
+    [DataRow("select isnull(id + g + 1, -1), id + g from gn group by rollup (id + g) order by 2, 1", "-1|NULL;-1|NULL;3|2;4|3")]
     public void GroupingExpression_ReadInsideAnother_IsNullWhereGroupedAway(string sql, string expected) =>
         AreEqual(expected, Render("create table gn (id int, g int, h varchar(9)); insert gn values (1, 1, 'a'), (2, 1, null), (3, null, 'a'); " + sql));
 
