@@ -1,0 +1,38 @@
+-- A write or read that names its key's column in full seeks it, and waits for no other row
+@q: update, schema and table = update dbo.t set v = 1 where dbo.t.id = 5
+@q: update, table = update dbo.t set v = 1 where t.id = 5
+@q: update, set qualified = update dbo.t set dbo.t.v = 1 where dbo.t.id = 5
+@q: update, a variable = declare @i int = 5; update dbo.t set dbo.t.v = 1 where dbo.t.id = @i
+@q: update, bracketed = update [dbo].[t] set v = 1 where [dbo].[t].[id] = 5
+@q: update, database too = declare @s nvarchar(400) = N'update dbo.t set v = 1 where ' + quotename(db_name()) + N'.dbo.t.id = 5'; exec (@s)
+@q: update, unqualified target = update t set v = 1 where dbo.t.id = 5
+@q: delete, schema and table = delete dbo.t where dbo.t.id = 5
+@q: delete from = delete from dbo.t where dbo.t.id = 5
+@q: update from = update dbo.t set v = 1 from dbo.t where dbo.t.id = 5
+@q: update alias = update x set v = 1 from dbo.t x where x.id = 5
+@q: select, schema and table = select v from dbo.t where dbo.t.id = 5
+@q: select updlock = select v from dbo.t with (updlock) where dbo.t.id = 5
+@q: select serializable = select v from dbo.t with (serializable) where dbo.t.id = 5
+@q: select by the index = select v from dbo.t where dbo.t.k = 50
+@q: update by the index = update dbo.t set v = 1 where dbo.t.k = 50
+@q: a range = update dbo.t set v = 1 where dbo.t.id between 5 and 6
+@q: merge = merge dbo.t using (select 5 id) s on s.id = dbo.t.id when matched then update set v = 1;
+@q: a synonym = update dbo.zs set v = 1 where dbo.zs.id = 5
+@q: a synonym, short = delete zs where zs.id = 5
+@q: a view = update dbo.zv set v = 1 where dbo.zv.id = 5
+@q: merge aliased = merge dbo.t x using (select 5 id) s on s.id = x.id when matched then update set v = 1;
+@q: delete from, joined = delete dbo.t from dbo.t join (values (5)) s (id) on s.id = dbo.t.id
+@q: update from, joined = update dbo.t set v = 1 from dbo.t join (values (5)) s (id) on s.id = dbo.t.id
+@q: serializable update = set transaction isolation level serializable; update dbo.t set v = 1 where dbo.t.id = 5
+## {q}, beside another row's insert
+S: create table dbo.t (id int not null primary key, k int not null unique, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); exec('create synonym dbo.zs for dbo.t'); exec('create view dbo.zv as select id, v from dbo.t')
+A: begin tran; insert dbo.t values (900, 9000, 0)
+B: {q}
+A: rollback
+B?
+## {q}, beside another row's update
+S: create table dbo.t (id int not null primary key, k int not null unique, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); exec('create synonym dbo.zs for dbo.t'); exec('create view dbo.zv as select id, v from dbo.t')
+A: begin tran; update dbo.t set v = 7 where id = 150
+B: {q}
+A: rollback
+B?

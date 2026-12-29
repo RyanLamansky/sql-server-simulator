@@ -215,7 +215,14 @@ internal sealed class FromSource(
     /// — name this source.
     /// </summary>
     public bool AnswersPrefix(MultiPartName name, int prefixLength) =>
-        this.UnaliasedName is { } own && PrefixNames(own, name, prefixLength);
+        this.IsAlone || (this.UnaliasedName is { } own && PrefixNames(own, name, prefixLength));
+
+    /// <summary>
+    /// Whether the source is the target of a write that reads nothing else, its
+    /// names bound already, so that a column's prefix can only be the target's
+    /// own, however it was written: <c>dbo.t.id</c>, or a synonym's.
+    /// </summary>
+    public bool IsAlone;
 
     /// <summary>
     /// <paramref name="written"/> as <see cref="UnaliasedName"/> holds it,
@@ -323,7 +330,7 @@ internal sealed class FromSource(
     /// apart (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
     public bool IsNamedBy(MultiPartName name) =>
-        this.Qualifier is ['#', ..] own ? BuiltInToken.Equals(own, name.ImmediateQualifier) : name.QualifierIs(this.Qualifier);
+        this.IsAlone || (this.Qualifier is ['#', ..] own ? BuiltInToken.Equals(own, name.ImmediateQualifier) : name.QualifierIs(this.Qualifier));
 
     public readonly HeapColumn[] Columns = columns;
 

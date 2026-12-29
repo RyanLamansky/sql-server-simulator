@@ -1,0 +1,450 @@
+## update, schema and table, beside another row's insert #43b01867
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, table, beside another row's insert #eda51cc5
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set v = 1 where t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, set qualified, beside another row's insert #bb454f1f
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set dbo.t.v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, a variable, beside another row's insert #7bcdbd65
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: declare @i int = 5; update dbo.t set dbo.t.v = 1 where dbo.t.id = @i
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, bracketed, beside another row's insert #89860cc4
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update [dbo].[t] set v = 1 where [dbo].[t].[id] = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, database too, beside another row's insert #970bce53
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: declare @s nvarchar(400) = N'update dbo.t set v = 1 where ' + quotename(db_name()) + N'.dbo.t.id = 5'; exec (@s)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, unqualified target, beside another row's insert #8ca99e68
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update t set v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## delete, schema and table, beside another row's insert #1c4a8282
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: delete dbo.t where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## delete from, beside another row's insert #d816f9b1
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: delete from dbo.t where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update from, beside another row's insert #483c7483
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set v = 1 from dbo.t where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update alias, beside another row's insert #9e00c9c5
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update x set v = 1 from dbo.t x where x.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## select, schema and table, beside another row's insert #5100a1d8
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: select v from dbo.t where dbo.t.id = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select updlock, beside another row's insert #5668caa2
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: select v from dbo.t with (updlock) where dbo.t.id = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select serializable, beside another row's insert #21b7d77b
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: select v from dbo.t with (serializable) where dbo.t.id = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by the index, beside another row's insert #cc51d40f
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: select v from dbo.t where dbo.t.k = 50
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by the index, beside another row's insert #330a8ece
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set v = 1 where dbo.t.k = 50
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a range, beside another row's insert #f952f417
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set v = 1 where dbo.t.id between 5 and 6
+  B: 2 affected
+A: rollback
+  A: done
+B?
+
+## merge, beside another row's insert #80959e9c
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: merge dbo.t using (select 5 id) s on s.id = dbo.t.id when matched then update set v = 1;
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a synonym, beside another row's insert #c4edc146
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.zs set v = 1 where dbo.zs.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a synonym, short, beside another row's insert #41d1e5f0
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: delete zs where zs.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a view, beside another row's insert #23f10a0c
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.zv set v = 1 where dbo.zv.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## merge aliased, beside another row's insert #6066c9da
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: merge dbo.t x using (select 5 id) s on s.id = x.id when matched then update set v = 1;
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## delete from, joined, beside another row's insert #28437d4a
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: delete dbo.t from dbo.t join (values (5)) s (id) on s.id = dbo.t.id
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update from, joined, beside another row's insert #cc08d15d
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: update dbo.t set v = 1 from dbo.t join (values (5)) s (id) on s.id = dbo.t.id
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## serializable update, beside another row's insert #ffa8b334
+A: begin tran; insert dbo.t values (900, 9000, 0)
+  A: 1 affected
+B: set transaction isolation level serializable; update dbo.t set v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, schema and table, beside another row's update #9e11abac
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, table, beside another row's update #70af823b
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set v = 1 where t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, set qualified, beside another row's update #a0740161
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set dbo.t.v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, a variable, beside another row's update #27772fa1
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: declare @i int = 5; update dbo.t set dbo.t.v = 1 where dbo.t.id = @i
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, bracketed, beside another row's update #11fc5cfc
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update [dbo].[t] set v = 1 where [dbo].[t].[id] = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, database too, beside another row's update #45f838c5
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: declare @s nvarchar(400) = N'update dbo.t set v = 1 where ' + quotename(db_name()) + N'.dbo.t.id = 5'; exec (@s)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update, unqualified target, beside another row's update #7cfbd511
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update t set v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## delete, schema and table, beside another row's update #d9c6a740
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: delete dbo.t where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## delete from, beside another row's update #180096fc
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: delete from dbo.t where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update from, beside another row's update #cdbf0e6b
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set v = 1 from dbo.t where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update alias, beside another row's update #982a4f91
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update x set v = 1 from dbo.t x where x.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## select, schema and table, beside another row's update #94da971c
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: select v from dbo.t where dbo.t.id = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select updlock, beside another row's update #43b19ac6
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: select v from dbo.t with (updlock) where dbo.t.id = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select serializable, beside another row's update #9a74f8ca
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: select v from dbo.t with (serializable) where dbo.t.id = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by the index, beside another row's update #52f201f1
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: select v from dbo.t where dbo.t.k = 50
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by the index, beside another row's update #378e1426
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set v = 1 where dbo.t.k = 50
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a range, beside another row's update #502eb49d
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set v = 1 where dbo.t.id between 5 and 6
+  B: 2 affected
+A: rollback
+  A: done
+B?
+
+## merge, beside another row's update #004ec649
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: merge dbo.t using (select 5 id) s on s.id = dbo.t.id when matched then update set v = 1;
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a synonym, beside another row's update #713e1405
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.zs set v = 1 where dbo.zs.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a synonym, short, beside another row's update #dd0fc017
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: delete zs where zs.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## a view, beside another row's update #4165a4cb
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.zv set v = 1 where dbo.zv.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## merge aliased, beside another row's update #3b379e39
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: merge dbo.t x using (select 5 id) s on s.id = x.id when matched then update set v = 1;
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## delete from, joined, beside another row's update #f4f32703
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: delete dbo.t from dbo.t join (values (5)) s (id) on s.id = dbo.t.id
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## update from, joined, beside another row's update #5681e042
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: update dbo.t set v = 1 from dbo.t join (values (5)) s (id) on s.id = dbo.t.id
+  B: 1 affected
+A: rollback
+  A: done
+B?
+
+## serializable update, beside another row's update #2c2c8455
+A: begin tran; update dbo.t set v = 7 where id = 150
+  A: 1 affected
+B: set transaction isolation level serializable; update dbo.t set v = 1 where dbo.t.id = 5
+  B: 1 affected
+A: rollback
+  A: done
+B?
+

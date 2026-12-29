@@ -3962,7 +3962,7 @@ internal sealed partial class Selection
     /// and <c>… WHERE id = 99</c> over a heap raises.
     /// </summary>
     internal static bool MutationPlanStarts(HeapTable table, BooleanExpression? where) =>
-        where is null || (!where.IsNeverTrue && !PinsUniqueKey(table, BuildBaseTableSeekSource(table, table.Name), [where]));
+        where is null || (!where.IsNeverTrue && !PinsUniqueKey(table, BuildBaseTableSeekSource(table), [where]));
 
     private static bool KeyColumnsCovered(int[] keyOrdinals, HashSet<int> available)
     {
@@ -5815,7 +5815,7 @@ internal sealed partial class Selection
     {
         if (!WriterFences(table, serializableHint, batch) || where?.IsNeverTrue == true)
             return;
-        if (where is null || !TryFenceWriterInterval(table, where, qualifier ?? table.Name, outerResolver: null, LockMode.RangeExclusiveExclusive, batch))
+        if (where is null || !TryFenceWriterInterval(table, where, qualifier, outerResolver: null, LockMode.RangeExclusiveExclusive, batch))
             FenceWriterTable(table, batch);
     }
 
@@ -5870,7 +5870,7 @@ internal sealed partial class Selection
     // one of the table's keys, reading a value side through `outerResolver`
     // when one is given; false when they pin none.
     private static bool TryFenceWriterInterval(
-        HeapTable table, BooleanExpression predicate, string qualifier, Func<MultiPartName, SqlValue>? outerResolver, LockMode mode, BatchContext batch)
+        HeapTable table, BooleanExpression predicate, string? qualifier, Func<MultiPartName, SqlValue>? outerResolver, LockMode mode, BatchContext batch)
     {
         var source = BuildBaseTableSeekSource(table, qualifier);
         var conjuncts = new List<BooleanExpression>();
@@ -5938,7 +5938,7 @@ internal sealed partial class Selection
                 : ReadSeek(table, batch, plan, candidates, qualifier: null, seeks, listing);
         }
         IndexUsageAccounting.NoteRead(batch, table, null, seek: false,
-            charged: where is null ? null : ChargedIndex(BuildBaseTableSeekSource(table, table.Name), ConjunctsOf([where]), keyed: null, seeks: false, batch));
+            charged: where is null ? null : ChargedIndex(BuildBaseTableSeekSource(table), ConjunctsOf([where]), keyed: null, seeks: false, batch));
         if (target.Snapshot is not { } scanned)
             return BatchContext.WrapWithRowConflictChecks(table, batch, plan);
         var io = batch.Connection.StatementIo?.Touch(table);
@@ -5982,7 +5982,7 @@ internal sealed partial class Selection
         HeapTable table, BooleanExpression where, BatchContext batch, [NotNullWhen(true)] out List<(int Page, int Slot)>? candidates, out int seeks, out SeekListing listing)
     {
         var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
-        var source = BuildBaseTableSeekSource(table, table.Name);
+        var source = BuildBaseTableSeekSource(table);
         seeks = 1;
 
         var conjuncts = new List<BooleanExpression>();
@@ -6051,7 +6051,7 @@ internal sealed partial class Selection
     /// </summary>
     internal static bool WhereIsClusteredKeySeek(HeapTable table, BooleanExpression where, DmlTopLimit? top = null)
     {
-        var source = BuildBaseTableSeekSource(table, table.Name);
+        var source = BuildBaseTableSeekSource(table);
         var conjuncts = new List<BooleanExpression>();
         where.CollectConjuncts(conjuncts);
         return IsClusteredKeySeek(table, source, conjuncts, value => IsStableValueSide(value, source, allowCorrelatedColumnValue: false, planSources: null), top);
@@ -6203,7 +6203,7 @@ internal sealed partial class Selection
     /// </summary>
     internal static KeyLockGroup? MutationSeekIndex(HeapTable table, BooleanExpression where)
     {
-        var source = BuildBaseTableSeekSource(table, table.Name);
+        var source = BuildBaseTableSeekSource(table);
         var conjuncts = new List<BooleanExpression>();
         where.CollectConjuncts(conjuncts);
         var equalities = new Dictionary<int, Expression[]>();
@@ -6326,24 +6326,30 @@ internal sealed partial class Selection
 
     // Minimal single-source view of a base table for a seek: real column names +
     // storage metadata so TryIdentifyIndexableColumn resolves the predicate's
-    // column references, under the given qualifier (the table's own name for a
-    // single-table UPDATE / DELETE, the target alias for a MERGE). The Rows stream
+    // column references, under the given qualifier (the target alias of a MERGE or
+    // a joined write, or the table's own name), or however they are written for a
+    // single-table UPDATE / DELETE, which gives none. The Rows stream
     // is unused — the seek reads addresses straight from the heap's cache.
-    private static FromSource BuildBaseTableSeekSource(HeapTable table, string? qualifier)
+    private static FromSource BuildBaseTableSeekSource(HeapTable table, string? qualifier = null)
     {
+        var alone = qualifier is null;
         var columnNames = new string[table.Columns.Length];
         for (var i = 0; i < columnNames.Length; i++)
             columnNames[i] = table.Columns[i].Name;
         return new FromSource(
-            qualifier: qualifier,
+            qualifier: qualifier ?? table.Name,
             columnNames: columnNames,
             columns: table.Columns,
             storedSchema: table.StoredColumns,
             storageOrdinals: table.StorageOrdinals,
             lobStore: table.Heap,
-            rows: [])
+            rows: [],
+            unaliasedName: !alone && table.OwningDatabase is { } database && table.Names.Equals(qualifier, table.Name)
+                ? new MultiPartName(database.Name).WithAddedPart(PermissionEnforcement.SchemaNameFor(database, table.SchemaId)).WithAddedPart(table.Name)
+                : null)
         {
             ColumnNaming = table.CaseSensitiveNames,
+            IsAlone = alone,
         };
     }
 

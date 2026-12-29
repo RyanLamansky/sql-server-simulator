@@ -57,7 +57,7 @@ partial class Selection
             return where;
         var conjuncts = new List<BooleanExpression>();
         where.CollectConjuncts(conjuncts);
-        return IsSought([BuildBaseTableSeekSource(table, table.Name)], 0, table, conjuncts, sought: null) ? where.OrderedForSeek(static _ => true) : where;
+        return IsSought([BuildBaseTableSeekSource(table)], 0, table, conjuncts, sought: null) ? where.OrderedForSeek(static _ => true) : where;
     }
 
     /// <summary>

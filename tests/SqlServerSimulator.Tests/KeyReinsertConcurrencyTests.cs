@@ -636,4 +636,23 @@ public sealed class KeyReinsertConcurrencyTests
         AreEqual(1222, Throws<SimulatedSqlException>(() => holder.CreateCommand("update acc set bal = bal + 1 where id = 2").ExecuteNonQuery()).Number);
         _ = reader.CreateCommand("commit; set transaction isolation level read committed").ExecuteNonQuery();
     }
+
+    /// <summary>A write that names its key's column in full seeks it as it does by the bare name, so it neither scans the table nor waits for another row's writer (probed 2026-12-29 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("update dbo.t set v = 1 where dbo.t.id = 5")]
+    [DataRow("declare @i int = 5; update dbo.t set dbo.t.v = 1 where [dbo].[t].[id] = @i")]
+    [DataRow("update t set v = 1 where simulated.dbo.t.k = 50")]
+    [DataRow("delete dbo.t where dbo.t.id = 5")]
+    [DataRow("set transaction isolation level serializable; update dbo.t set v = 1 where dbo.t.id = 5")]
+    [DataRow("merge dbo.t using (select 5 id) s on s.id = dbo.t.id when matched then update set v = 1;")]
+    [DataRow("update s set v = 1 where dbo.s.id = 5")]
+    public void WriteNamingItsColumnInFull_Seeks(string write)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int not null primary key, k int not null unique, v int not null); insert t select value, value * 10, 0 from generate_series(1, 50); create synonym s for t");
+        using var holder = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = 7 where id = 30; insert t values (900, 9000, 0)").ExecuteNonQuery();
+        AreEqual(1, writer.CreateCommand($"set lock_timeout 0; {write}").ExecuteNonQuery());
+    }
 }
