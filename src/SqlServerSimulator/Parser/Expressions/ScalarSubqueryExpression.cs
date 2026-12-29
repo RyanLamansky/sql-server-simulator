@@ -65,6 +65,35 @@ internal sealed class ScalarSubqueryExpression(Selection inner) : Expression
         return value;
     }
 
+    // Set once an execution read the enclosing row, for no later one to ask.
+    private volatile bool readsOuterRow;
+
+    /// <summary>
+    /// Whether the subquery has one value for the whole statement, running it
+    /// for <see cref="Run"/> to read again: it reads nothing of the enclosing
+    /// row, draws nothing anew and raises no error, which the row that asks for
+    /// its value is left to raise.
+    /// </summary>
+    internal bool HasOneValue(BatchContext batch, Func<MultiPartName, SqlValue> outerResolver)
+    {
+        if (this.readsOuterRow || batch.Connection.FmtOnly)
+            return false;
+        if (UncorrelatedSubqueryCache.HasRun(batch, this) is { } settled)
+            return settled;
+        try
+        {
+            _ = this.Run(new RuntimeContext(outerResolver, batch));
+        }
+        catch (Exception error) when (error is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
+        {
+            this.readsOuterRow |= error is SimulatedSqlException { Number: 207 or 4104 };
+            return false;
+        }
+        settled = UncorrelatedSubqueryCache.HasRun(batch, this) == true;
+        this.readsOuterRow |= !settled;
+        return settled;
+    }
+
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.Inner.Schema[0];
 
     // The inner query's one column names the value, numeric spelling included.

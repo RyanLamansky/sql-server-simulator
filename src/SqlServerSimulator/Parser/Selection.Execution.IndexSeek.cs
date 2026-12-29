@@ -167,7 +167,7 @@ internal sealed partial class Selection
                 excluder.CollectConjuncts(conjuncts);
             equalities = CollectColumnEqualities(
                 source, conjuncts, allowCorrelatedColumnValue: true, planSources, table, batch, outerResolver);
-            bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, planSources);
+            bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, planSources, table, batch, outerResolver);
             if (shape is not null)
                 (shape.Conjuncts, shape.Equalities, shape.Bounds) = (conjuncts, equalities, bounds);
         }
@@ -589,18 +589,16 @@ internal sealed partial class Selection
         private static bool IsRepeatableScanPredicate(BooleanExpression conjunct)
         {
             var repeatable = true;
-            conjunct.Walk(ref repeatable, static (node, shape, ref repeatable) =>
-            {
-                if (node is NewId or NewSequentialId or Rand or CryptGenRandom or NextValueFor or UserFunctionCall or ClrFunctionCall or ClrTypeMemberCall or ClrTypeMutation
-                    || shape.Locals.Exists(static local => local is Selection))
-                {
-                    repeatable = false;
-                }
-                return repeatable;
-            });
+            conjunct.Walk(ref repeatable, static (node, shape, ref repeatable) => repeatable &= Repeats(node, shape));
             return repeatable;
         }
     }
+
+    // Whether the node itself, whatever its children do, answers the same
+    // however often it is asked.
+    private static bool Repeats(ExpressionNode node, NodeShape shape) =>
+        node is not (NewId or NewSequentialId or Rand or CryptGenRandom or NextValueFor or UserFunctionCall or ClrFunctionCall or ClrTypeMemberCall or ClrTypeMutation or AssignmentExpression)
+        && !shape.Locals.Exists(static local => local is Selection);
 
     // A tx-scoped row-lock read with nothing to seek on: every row in scan
     // order, through the qualifying lock pipeline.
@@ -975,7 +973,10 @@ internal sealed partial class Selection
             if (conjunct.TryGetEqualityOperands(out var left, out var right))
             {
                 _ = TryRecordColumnEquality(source, left, right, equalities, allowCorrelatedColumnValue, planSources)
-                    || TryRecordColumnEquality(source, right, left, equalities, allowCorrelatedColumnValue, planSources);
+                    || TryRecordColumnEquality(source, right, left, equalities, allowCorrelatedColumnValue, planSources)
+                    || (probeTable is not null && probeBatch is not null
+                        && (TryRecordSubqueryValue(source, probeTable, probeBatch, outerResolver, left, right, equalities, allowCorrelatedColumnValue, planSources)
+                            || TryRecordSubqueryValue(source, probeTable, probeBatch, outerResolver, right, left, equalities, allowCorrelatedColumnValue, planSources)));
                 continue;
             }
             if (conjunct.TryGetEqualityFamily(out var family))
@@ -1022,6 +1023,40 @@ internal sealed partial class Selection
                 DrivingValueCap(table),
                 out var family)
             && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
+    }
+
+    // Records `column = <value>` where the value is computed from uncorrelated
+    // subqueries.
+    private static bool TryRecordSubqueryValue(
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
+        Expression columnSide, Expression valueSide, Dictionary<int, Expression[]> equalities, bool allowCorrelatedColumnValue, FromSource[]? planSources) =>
+        TryIdentifyIndexableColumn(source, columnSide, out var ordinal)
+        && !equalities.ContainsKey(ordinal)
+        && IsSubqueryValue(source, ordinal, valueSide, table, batch, outerResolver, allowCorrelatedColumnValue, planSources)
+        && equalities.TryAdd(ordinal, [valueSide]);
+
+    // Whether `valueSide`, compared with the column at `ordinal`, is computed
+    // from uncorrelated subqueries and fixed values alone: `id = (SELECT MAX(…)
+    // …)`, `id > (SELECT MAX(…) …) - 10`, whose value real's plan has before it
+    // seeks by it (probed 2026-12-29 against SQL Server 2025). Each is run once
+    // for the statement here, for the residual WHERE to read again, so the
+    // column has to lead a key or index, over a table with more rows than the
+    // seek could save reading.
+    private static bool IsSubqueryValue(
+        FromSource source, int ordinal, Expression valueSide, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
+        bool allowCorrelatedColumnValue, FromSource[]? planSources)
+    {
+        if (table.Heap.RowCount <= UnionSeekProbeCap || !LeadsSomeKeyOrIndex(table, ordinal))
+            return false;
+        List<ScalarSubqueryExpression> subqueries = [];
+        if (!ComputesFromStableValues(valueSide, source, allowCorrelatedColumnValue, planSources, subqueries) || subqueries.Count == 0)
+            return false;
+        foreach (var subquery in subqueries)
+        {
+            if (!subquery.HasOneValue(batch, outerResolver ?? ThrowOnColumnReference))
+                return false;
+        }
+        return true;
     }
 
     // The type of the column a materialized probe family would seek on: an
@@ -1517,26 +1552,33 @@ internal sealed partial class Selection
     // Collects, per indexable column of THIS source, the stable-value range
     // bounds among the top-level conjuncts (`col > v` / `col <= v` / `col
     // BETWEEN lo AND hi`, either operand order). First writer wins per side; a
-    // redundant looser bound stays a residual filter.
+    // redundant looser bound stays a residual filter. `probeTable` and
+    // `probeBatch` take an uncorrelated subquery's value too, as for an equality.
     private static Dictionary<int, RangeBoundExprs> CollectRangeBounds(
-        FromSource source, List<BooleanExpression> conjuncts, bool allowCorrelatedColumnValue, FromSource[]? planSources = null)
+        FromSource source, List<BooleanExpression> conjuncts, bool allowCorrelatedColumnValue, FromSource[]? planSources = null,
+        HeapTable? probeTable = null, BatchContext? probeBatch = null, Func<MultiPartName, SqlValue>? outerResolver = null)
     {
+        bool Bounds(int ordinal, Expression value) =>
+            IsStableValueSide(value, source, allowCorrelatedColumnValue, planSources)
+            || (probeTable is not null && probeBatch is not null
+                && IsSubqueryValue(source, ordinal, value, probeTable, probeBatch, outerResolver, allowCorrelatedColumnValue, planSources));
+
         var bounds = new Dictionary<int, RangeBoundExprs>();
         foreach (var conjunct in conjuncts)
         {
             if (conjunct.TryGetRangeOperands(out var left, out var op, out var right))
             {
-                if (TryIdentifyIndexableColumn(source, left, out var leftOrd) && IsStableValueSide(right, source, allowCorrelatedColumnValue, planSources))
+                if (TryIdentifyIndexableColumn(source, left, out var leftOrd) && Bounds(leftOrd, right))
                     RecordBound(bounds, leftOrd, op, right);
-                else if (TryIdentifyIndexableColumn(source, right, out var rightOrd) && IsStableValueSide(left, source, allowCorrelatedColumnValue, planSources))
+                else if (TryIdentifyIndexableColumn(source, right, out var rightOrd) && Bounds(rightOrd, left))
                     RecordBound(bounds, rightOrd, FlipComparison(op), left);
                 continue;
             }
 
             if (conjunct.TryGetBetweenOperands(out var value, out var lower, out var upper)
                 && TryIdentifyIndexableColumn(source, value, out var betweenOrd)
-                && IsStableValueSide(lower, source, allowCorrelatedColumnValue, planSources)
-                && IsStableValueSide(upper, source, allowCorrelatedColumnValue, planSources))
+                && Bounds(betweenOrd, lower)
+                && Bounds(betweenOrd, upper))
             {
                 RecordBound(bounds, betweenOrd, RangeComparison.GreaterOrEqual, lower);
                 RecordBound(bounds, betweenOrd, RangeComparison.LessOrEqual, upper);
@@ -2284,7 +2326,7 @@ internal sealed partial class Selection
             {
                 if (ComputeKeyFence(source, table, batch, outerResolver,
                     CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver),
-                    CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true)) is not { } fence
+                    CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver)) is not { } fence
                     || !ReferenceEquals(fence.Group, rowGroup))
                 {
                     return false;
@@ -2327,7 +2369,7 @@ internal sealed partial class Selection
         if (plan.SerializableRangeMode is not null && orderedSeeks
             && ComputeKeyFence(source, table, batch, outerResolver,
                 CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver),
-                CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true)) is { } interval)
+                CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver)) is { } interval)
         {
             SettleSerializablePhantomFence(table, plan, batch, interval);
         }
@@ -6002,7 +6044,7 @@ internal sealed partial class Selection
                 _ = TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
         }
 
-        var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false);
+        var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
 
         if (equalities.Count != 0
             && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order, orRange: true))
@@ -6473,7 +6515,10 @@ internal sealed partial class Selection
     // a deterministic operator over row-invariant operands is itself
     // row-invariant, so `id = -1` / `id = @v + 1` seek too, and the recursion
     // still excludes a column of the plan's own FROM or a non-deterministic /
-    // side-effecting function / subquery leaf (those decline).
+    // side-effecting function / subquery leaf (those decline). Any other call or
+    // CASE is stable when all it computes from is: `code = UPPER(@c)` and
+    // `id = COALESCE(@p, 0)` seek on real (probed 2026-12-29 against SQL Server
+    // 2025).
     // <paramref name="allowCorrelatedColumnValue"/> is false at a site with no
     // enclosing scope to read a column from (a single-table mutation), where no
     // column reference can be a probe value at all.
@@ -6496,8 +6541,29 @@ internal sealed partial class Selection
             Negate negate => IsStableValueSide(negate.Operand, source, allowCorrelatedColumnValue, planSources),
             // A function reading no row — the statement's clock, a DATEADD
             // over it — is a bound as fixed as a variable.
-            _ => expression.IsRowIndependent,
+            _ => expression.IsRowIndependent || ComputesFromStableValues(expression, source, allowCorrelatedColumnValue, planSources),
         };
+    }
+
+    // Whether every column the expression reads is an enclosing query's, and
+    // nothing in it draws anew. With `subqueries`, a scalar subquery is taken
+    // for a value and listed there, for the caller to judge.
+    private static bool ComputesFromStableValues(
+        Expression expression, FromSource source, bool allowCorrelatedColumnValue, FromSource[]? planSources, List<ScalarSubqueryExpression>? subqueries = null)
+    {
+        var state = (Stable: true, source, allowCorrelatedColumnValue, planSources, subqueries);
+        expression.Walk(ref state, static (node, shape, ref state) =>
+        {
+            if (state.subqueries is { } listed && node is ScalarSubqueryExpression subquery)
+            {
+                listed.Add(subquery);
+                return true;
+            }
+            state.Stable &= Repeats(node, shape)
+                && (node is not Reference reference || (state.allowCorrelatedColumnValue && IsEnclosingScopeReference(reference, state.source, state.planSources)));
+            return state.Stable;
+        });
+        return state.Stable;
     }
 
     /// <summary>

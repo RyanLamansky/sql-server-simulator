@@ -100,6 +100,54 @@ public sealed class IndexSeekTests
         AreEqual(50, rows[0]);
     }
 
+    private const string TableOfAHundred = """
+        create table u (id int not null primary key, code varchar(10) not null, g int null);
+        create index ix_u_code on u (code);
+        insert u select value, concat('C', value), nullif(value % 10, 0) from generate_series(1, 100)
+        """;
+
+    // A call or a CASE over fixed values is a fixed value itself; one that
+    // draws anew, or reads the row, is not.
+    [TestMethod]
+    [DataRow("id = abs(-5)", true, 1)]
+    [DataRow("id = len('abcde')", true, 1)]
+    [DataRow("code = upper(@c)", true, 1)]
+    [DataRow("code = concat('C', @p)", true, 1)]
+    [DataRow("id = coalesce(@none, 5)", true, 1)]
+    [DataRow("id = isnull(@none, @p)", true, 1)]
+    [DataRow("id = case when @p = 5 then 7 else 9 end", true, 1)]
+    [DataRow("id between abs(-5) and len('abcdefg')", true, 3)]
+    [DataRow("id in (abs(-5), len('abcdefg'))", true, 2)]
+    [DataRow("id = coalesce(g, 5)", false, 9)]
+    [DataRow("id = case when g = 3 then 3 else 5 end", false, 2)]
+    [DataRow("id = abs(checksum(newid())) - abs(checksum(newid())) + 1000000000000", false, 0)]
+    public void ComputedFixedValue_Seeks(string where, bool seeks, int expected)
+    {
+        var (trace, rows) = Run(TableOfAHundred, $"declare @c varchar(10) = 'c5', @p int = 5, @none int; select id from u where {where}");
+        AreEqual(seeks, trace.Contains("Seek(u)") || trace.Contains("RangeSeek(u)"), string.Join(' ', trace));
+        HasCount(expected, rows);
+    }
+
+    // A subquery with one value for the statement gives the seek it, as real's
+    // plan runs it first.
+    [TestMethod]
+    [DataRow("id = (select max(g) from u)", true, 1)]
+    [DataRow("(select max(g) from u) = id", true, 1)]
+    [DataRow("id = cast((select max(g) from u) as bigint)", true, 1)]
+    [DataRow("id = (select g from u where id = 1000)", true, 0)]
+    [DataRow("id = (select max(b.g) from u b where b.g < u.g + 1)", false, 9)]
+    [DataRow("id = (select count(*) from u) * 0 + 5", true, 1)]
+    [DataRow("id > (select max(id) from u) - 10", true, 10)]
+    [DataRow("id between (select max(id) - 10 from u) and (select max(id) from u)", true, 11)]
+    [DataRow("id = coalesce((select g from u where id = 1000), 5)", true, 1)]
+    [DataRow("id > (select max(b.id) - 10 from u b where b.g = u.g)", false, 9)]
+    public void ScalarSubqueryValue_Seeks(string where, bool seeks, int expected)
+    {
+        var (trace, rows) = Run(TableOfAHundred, $"select x.id from (select id from u where {where}) x");
+        AreEqual(seeks, trace.Contains("Seek(u)") || trace.Contains("RangeSeek(u)"), string.Join(' ', trace));
+        HasCount(expected, rows);
+    }
+
     [TestMethod]
     public void NonUniqueIndexLeadingColumn_Seeks()
     {

@@ -103,6 +103,15 @@ internal static class UncorrelatedSubqueryCache
     }
 
     /// <summary>
+    /// Whether <paramref name="site"/> has run in the executing statement and
+    /// its result stands for every row, or null when it has yet to run.
+    /// </summary>
+    internal static bool? HasRun(BatchContext batch, object site) =>
+        batch.CurrentStatement.SubqueryResults is { } memo && memo.TryGetValue(site, out var entry)
+            ? entry is not KeyedSite && !ReferenceEquals(entry, PerRowSite)
+            : null;
+
+    /// <summary>
     /// Files the outcome of a probed execution: <paramref name="result"/> for
     /// the rest of the statement when the execution read nothing of the outer
     /// row, under the values it read when the site replays by key and it read
