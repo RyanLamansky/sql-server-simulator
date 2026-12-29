@@ -108,7 +108,8 @@ partial class Simulation
         var condResult = !outerSkipping && RunCondition(cond, batch, out conditionError);
         if (conditionCapture is { } capture)
             EndConditionQueryStoreCapture(batch, capture, conditionIo, ifStart, conditionEnd, conditionError);
-        batch.QueueNullEliminatedWarning();
+        if (conditionError is null)
+            batch.QueueNullEliminatedWarning();
         if (!outerSkipping && conditionError is null)
             QueueConditionStatistics(batch, conditionClock, batch.CurrentStatement.StartLine);
         // The condition is a statement of its own for @@ERROR: the branch it
@@ -291,6 +292,11 @@ partial class Simulation
         };
         if (IsStatementTerminationNoticed(batch, error))
             yield return new SimulatedInfoOutcome(SimulatedSqlException.StatementTerminatedMessage(batch), followsRows: true);
+        if (batch.CurrentStatement.NullEliminated && batch.Connection.AnsiWarnings)
+        {
+            batch.CurrentStatement.NullEliminated = false;
+            yield return NullEliminatedWarning(batch);
+        }
     }
 
     /// <summary>
@@ -460,9 +466,11 @@ partial class Simulation
                     var condResult = RunCondition(cond, batch, out var conditionError);
                     if (conditionCapture is { } capture)
                         EndConditionQueryStoreCapture(batch, capture, conditionIo, whileStart, conditionEnd, conditionError);
-                    batch.QueueNullEliminatedWarning();
                     if (conditionError is null)
+                    {
+                        batch.QueueNullEliminatedWarning();
                         QueueConditionStatistics(batch, conditionClock, whileLine);
+                    }
                     // As for IF, the body reads @@ERROR 0 after its condition.
                     if (conditionError is not null)
                     {

@@ -101,6 +101,10 @@ partial class Simulation
         var paths = batch.IsSkipping ? null : batch.Connection.DescribedPaths;
         var openBefore = paths?.Open == true;
 
+        // BEGIN TRY is a statement that touches no row.
+        if (!batch.IsSkipping)
+            batch.Connection.LastStatementRowCount = 0;
+
         batch.TryFrameDepth++;
         var outerShowplanRefusal = batch.ShowplanRefusalLine;
         batch.ShowplanRefusalLine ??= tryBegin!.LineNumber;

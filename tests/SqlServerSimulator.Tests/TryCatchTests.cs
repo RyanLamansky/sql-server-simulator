@@ -641,4 +641,72 @@ public sealed class TryCatchTests
             end catch
             select @seen
             """));
+
+    /// <summary>
+    /// @@ERROR past an IF or a WHILE is what the statement it ran left, which
+    /// the next line's IF @@ERROR asks (compared 2026-12-29 with SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("if 1 = 1 insert t values (1)", 2627)]
+    [DataRow("if 1 = 0 select 1 else insert t values (1)", 2627)]
+    [DataRow("if 1 = 1 if 2 = 2 insert t values (1)", 2627)]
+    [DataRow("if 1 = 1 begin insert t values (1) end", 2627)]
+    [DataRow("if 1 = 1 commit", 3902)]
+    [DataRow("if 1 / 0 = 1 select 1", 8134)]
+    [DataRow("insert t values (1); if 1 = 1 update t set id = 5", 0)]
+    [DataRow("insert t values (1); if 1 = 0 select 1", 0)]
+    [DataRow("declare @i int = 0; while @i < 1 begin set @i += 1; if @i = 1 insert t values (1) end", 0)]
+    public void ErrorNumber_PastAnIf_IsItsStatements(string script, int expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key); insert t values (1); create table seen (e int)");
+        try
+        {
+            _ = simulation.ExecuteNonQuery(script + "; insert seen select @@error");
+        }
+        catch (SimulatedSqlException)
+        {
+        }
+        AreEqual(expected, simulation.ExecuteScalar("select e from seen"));
+    }
+
+    /// <summary>
+    /// A bare THROW of an error that rolls its transaction back rolls back the
+    /// one there is, though begun in the CATCH, and any other leaves it; none
+    /// is left for the batch's end to complain of (compared 2026-12-29 with
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("begin try select convert(int, 'x') end try begin catch begin tran; throw; end catch", 245, 0)]
+    [DataRow("begin tran; begin try select convert(int, 'x') end try begin catch ;throw; end catch", 245, 0)]
+    [DataRow("begin try save tran sv end try begin catch begin tran; throw; end catch", 628, 0)]
+    [DataRow("begin try select 1 / 0 end try begin catch begin tran; throw; end catch", 8134, 1)]
+    [DataRow("begin tran; begin try select 1 / 0 end try begin catch ;throw; end catch", 8134, 1)]
+    public void Rethrow_EndsTheTransactionAsTheErrorWould(string script, int number, int open)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(script).ExecuteNonQuery());
+        AreEqual(number, error.Number);
+        HasCount(1, error.Errors);
+        AreEqual(open, connection.CreateCommand("select @@trancount").ExecuteScalar());
+    }
+
+    /// <summary>XACT_ABORT leaves RAISERROR's own refusals alone as it does what it raises (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("raiserror(50001, 16, 1)", 18054)]
+    [DataRow("raiserror('%d', 16, 1, 'a')", 2786)]
+    [DataRow("raiserror('%z', 16, 1)", 2787)]
+    public void RaiserrorThatFails_UnderXactAbort_GoesOn(string statement, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand($"create table went (x int); set xact_abort on; begin tran; {statement}; insert went values (1); commit").ExecuteNonQuery());
+        AreEqual(number, error.Number);
+        AreEqual(1, connection.CreateCommand("select count(*) from went").ExecuteScalar());
+    }
+
+    /// <summary>BEGIN TRY leaves @@ROWCOUNT at 0 (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void BeginTry_ResetsRowCount()
+        => AreEqual(0, new Simulation().ExecuteScalar("declare @t table (x int); declare @seen int; insert @t values (1), (2); begin try set @seen = @@rowcount end try begin catch end catch; select @seen"));
 }

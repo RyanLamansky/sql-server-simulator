@@ -984,7 +984,7 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException ThrowReRaised(CaughtError caught)
     {
-        var last = new SimulatedSqlException(caught.Message, caught.Number, caught.Severity, caught.State) { TerminatesBatch = true };
+        var last = new SimulatedSqlException(caught.Message, caught.Number, caught.Severity, caught.State) { TerminatesBatch = true, AbortsAsUnderXactAbort = caught.Aborts };
         last.PreserveDiagnostics(caught.Line, caught.Procedure);
         if (caught.Preceding is not { Length: > 0 } preceding)
             return last;
@@ -996,6 +996,7 @@ partial class SimulatedSqlException
         return new(string.Join(Environment.NewLine, entries.Select(entry => entry.Message)), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(entries))
         {
             TerminatesBatch = true,
+            AbortsAsUnderXactAbort = caught.Aborts,
             diagnosticsResolved = true,
         };
     }
@@ -1011,7 +1012,7 @@ partial class SimulatedSqlException
     /// format specification: '%c'."</c>). Class 16 State 1.
     /// </summary>
     internal static SimulatedSqlException RaiserrorInvalidFormatSpec(string spec) =>
-        new($"Invalid format specification: '{spec}'.", 2787, 16, 1);
+        new($"Invalid format specification: '{spec}'.", 2787, 16, 1) { RaisedByRaiserror = true };
 
     /// <summary>
     /// Msg 2787 state 2: a localized registered message whose positional
@@ -1021,7 +1022,7 @@ partial class SimulatedSqlException
     /// 2026-09-30 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException RaiserrorInvalidLocalizedFormatSpec(string spec) =>
-        new($"Invalid format specification: '{spec}'.", 2787, 16, 2);
+        new($"Invalid format specification: '{spec}'.", 2787, 16, 2) { RaisedByRaiserror = true };
 
     /// <summary>
     /// Mimics SQL Server error 2786: a <c>RAISERROR</c> substitution argument's
@@ -1034,7 +1035,7 @@ partial class SimulatedSqlException
     /// State 1.
     /// </summary>
     internal static SimulatedSqlException RaiserrorTypeMismatch(int paramIndex) =>
-        new($"The data type of substitution parameter {paramIndex} does not match the expected type of the format specification.", 2786, 16, 1);
+        new($"The data type of substitution parameter {paramIndex} does not match the expected type of the format specification.", 2786, 16, 1) { RaisedByRaiserror = true };
 
     /// <summary>
     /// Mimics SQL Server error 2747: a <c>RAISERROR</c> call supplied more
@@ -1086,6 +1087,7 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException RaiserrorMsgIdNotFound(int msgId, int severity, byte state, bool setsAtAtError) =>
         new($"Error {msgId}, severity {severity}, state {state} was raised, but no message with that error number was found in sys.messages. If error is larger than 50000, make sure the user-defined message is added using sp_addmessage.", 18054, 16, 1)
         {
+            RaisedByRaiserror = true,
             atAtErrorOverride = setsAtAtError ? msgId : null,
         };
 

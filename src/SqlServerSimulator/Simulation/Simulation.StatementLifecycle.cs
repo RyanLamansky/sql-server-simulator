@@ -990,8 +990,9 @@ partial class Simulation
                 this.Ending = StatementEnding.Continued;
                 // A called batch a compile or name-resolution error ended
                 // leaves @@ROWCOUNT where its last statement put it (probed
-                // 2026-10-02 against SQL Server 2025).
-                if (!ex.EndedCalledBatch)
+                // 2026-10-02 against SQL Server 2025), as does one that
+                // leaves the transaction count changed.
+                if (!ex.EndedCalledBatch && ex.Number != 266)
                     connection.LastStatementRowCount = 0;
             }
             else
@@ -1297,6 +1298,13 @@ partial class Simulation
                 notice.Procedure = string.Empty;
                 yield return new SimulatedInfoOutcome(notice);
             }
+            // What the statement's aggregates skipped it still says, though it
+            // failed (probed 2026-12-29 against SQL Server 2025).
+            if (batch.CurrentStatement.NullEliminated && connection.AnsiWarnings)
+            {
+                batch.CurrentStatement.NullEliminated = false;
+                yield return NullEliminatedWarning(batch);
+            }
             if (closedScopes is not null)
             {
                 foreach (var closed in closedScopes)
@@ -1337,7 +1345,8 @@ partial class Simulation
                     shown.State,
                     shown.LineNumber,
                     shown.Procedure.Length == 0 ? null : shown.Procedure,
-                    caught.CatchReadsFirstEntry || caught.Errors.Count < 2 ? null : [.. caught.Errors.SkipLast(1)]);
+                    caught.CatchReadsFirstEntry || caught.Errors.Count < 2 ? null : [.. caught.Errors.SkipLast(1)],
+                    caught.AbortsAsUnderXactAbort || caught.Number == 628);
                 batch.ErrorSignaled = true;
             }
             connection.LastErrorNumber = caught.AtAtErrorNumber;

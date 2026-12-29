@@ -10,7 +10,7 @@ namespace SqlServerSimulator.Parser;
 /// re-raise (which reconstructs a <c>SimulatedSqlException</c> from these
 /// fields).
 /// </summary>
-internal readonly struct CaughtError(int number, string message, byte severity, byte state, int line, string? procedure, SimulatedError[]? preceding)
+internal readonly struct CaughtError(int number, string message, byte severity, byte state, int line, string? procedure, SimulatedError[]? preceding, bool aborts)
 {
     /// <summary>SQL error number (e.g. 8134 for divide by zero, 50000 for RAISERROR).</summary>
     public readonly int Number = number;
@@ -41,4 +41,12 @@ internal readonly struct CaughtError(int number, string message, byte severity, 
     /// its own re-raise; <see langword="null"/> for a single error.
     /// </summary>
     public readonly SimulatedError[]? Preceding = preceding;
+
+    /// <summary>
+    /// Whether the error is of those that end the batch and roll its
+    /// transaction back with <c>XACT_ABORT</c> off too, as a bare <c>THROW</c>
+    /// of it then does, a transaction begun since among them (probed
+    /// 2026-12-29 against SQL Server 2025 for Msg 245 and 628).
+    /// </summary>
+    public readonly bool Aborts = aborts;
 }

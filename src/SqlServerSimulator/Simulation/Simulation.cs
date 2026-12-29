@@ -3903,12 +3903,16 @@ public sealed partial class Simulation
             case ReservedKeyword { Keyword: Keyword.If }:
                 foreach (var o in ParseIfStatement(batch))
                     yield return o;
+                // The branch leaves @@ERROR as its last statement set it, and
+                // the condition of one that takes none at 0.
+                batch.CurrentStatement.SuppressErrorReset = true;
                 batch.LastCompiledLine = -1;
                 break;
 
             case ReservedKeyword { Keyword: Keyword.While }:
                 foreach (var o in ParseWhileStatement(batch))
                     yield return o;
+                batch.CurrentStatement.SuppressErrorReset = true;
                 batch.LastCompiledLine = -1;
                 // FIPS_FLAGGER flags a WHILE once its body is read, at the line
                 // the parser reads on at, naming line -1 (probed 2026-10-17
