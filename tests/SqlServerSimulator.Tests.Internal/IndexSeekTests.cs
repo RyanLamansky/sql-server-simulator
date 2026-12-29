@@ -128,6 +128,32 @@ public sealed class IndexSeekTests
         HasCount(expected, rows);
     }
 
+    // A filter on what every window partitions by keeps or drops whole
+    // partitions, so it is asked of the rows ahead of the windows.
+    [TestMethod]
+    [DataRow("row_number() over (partition by g order by id desc)", "g = 3 and w = 1", true, 1)]
+    [DataRow("sum(id) over (partition by g order by id)", "g in (3, 4)", true, 20)]
+    [DataRow("lag(id) over (partition by g, code order by id)", "g = 3", true, 10)]
+    [DataRow("count(*) over (partition by g + 0)", "g = 3", false, 10)]
+    [DataRow("count(*) over (partition by g) + count(*) over ()", "g = 3", false, 10)]
+    [DataRow("row_number() over (order by id)", "g = 3", false, 10)]
+    public void FilterOnThePartitioningColumn_SeeksBeneathTheWindows(string window, string where, bool seeks, int expected)
+    {
+        var (trace, rows) = Run($"{TableOfAHundred}; create index ix_u_g on u (g)", $"select w from (select id, g, {window} w from u) x where {where}");
+        AreEqual(seeks, trace.Contains("Seek(u)"), string.Join(' ', trace));
+        HasCount(expected, rows);
+    }
+
+    // Real's plan moves such a LIKE too, though it tells apart values that
+    // partition as one, so that the window counts what is left of them.
+    [TestMethod]
+    public void LikeOnThePartitioningColumn_IsAskedAheadOfTheWindowAsOnReal()
+    {
+        var (_, rows) = Run("create table p (id int not null primary key, nm varchar(5) not null); insert p values (1, 'a'), (2, 'a '), (3, 'A')", "select n from (select nm, count(*) over (partition by nm) n from p) x where nm like 'a_'");
+        HasCount(1, rows);
+        AreEqual(1, rows[0]);
+    }
+
     // A recompiled search is planned by the values its variables have, and so
     // seeks by the parameters it is given; any other's plan is for all values.
     [TestMethod]

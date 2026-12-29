@@ -603,6 +603,107 @@ partial class Selection
     }
 
     /// <summary>
+    /// Records the pushdown shape of a query whose windows all partition by
+    /// some column it projects: a conjunct on that column keeps or drops whole
+    /// partitions, so that each window reads what it would have read, and
+    /// <c>WHERE customer = 17 AND rn = 1</c> over a view numbering each
+    /// customer's orders reads that customer's alone.
+    /// </summary>
+    private sealed class WindowPushdown(
+        Selection body,
+        SqlType[] schema,
+        string[] columnNames,
+        FromSource[] sources,
+        JoinSpec[] joins,
+        List<Expression> expressions,
+        List<BooleanExpression> excluders,
+        List<WindowExpression> windows,
+        SqlType[] operandTypes,
+        SqlType[] resultTypes,
+        Expression?[] partitioningColumns)
+    {
+        /// <summary>The plan pushed into, whose readers say which windows are computed.</summary>
+        public readonly Selection Body = body;
+        public readonly SqlType[] Schema = schema;
+        public readonly string[] ColumnNames = columnNames;
+        public readonly FromSource[] Sources = sources;
+        public readonly JoinSpec[] Joins = joins;
+        public readonly List<Expression> Expressions = expressions;
+        public readonly List<BooleanExpression> Excluders = excluders;
+        public readonly List<WindowExpression> Windows = windows;
+        public readonly SqlType[] OperandTypes = operandTypes;
+        public readonly SqlType[] ResultTypes = resultTypes;
+
+        /// <summary>Per output ordinal, the column a conjunct on it filters by, where every window partitions by it.</summary>
+        public readonly Expression?[] PartitioningColumns = partitioningColumns;
+    }
+
+    /// <summary>
+    /// A windowed body's <see cref="PredicatePushdown"/>, restricted to the
+    /// slots <see cref="WindowPushdown.PartitioningColumns"/> admits. Real moves
+    /// a LIKE too, though it tells values apart that partition as one: over
+    /// <c>'a'</c> and <c>'a '</c>, <c>LIKE 'a_'</c> leaves a count of the
+    /// second alone (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static Selection? BuildPushedWindows(WindowPushdown shape, List<BooleanExpression> templates)
+    {
+        if (RebindTemplates(templates, ordinal => ordinal >= 0 && ordinal < shape.PartitioningColumns.Length ? shape.PartitioningColumns[ordinal] : null, shape.Schema) is not { } bound)
+            return null;
+
+        List<BooleanExpression> excluders = [BooleanExpression.MergedFilter(shape.Excluders, bound)];
+        OrderForSeeks(shape.Sources, shape.Joins, excluders, binding: false);
+        var startupFilter = StartupFilter.Of(shape.Sources, excluders);
+        // As BuildPushedProjection's.
+        Selection? self = null;
+        var pushed = new Selection(
+            shape.Schema,
+            shape.ColumnNames,
+            hasOrderBy: false,
+            hasTopOrOffsetOrFetch: false,
+            valueRowSource: (batch, outerResolver) =>
+            {
+                var read = EmbedVariables(excluders, batch);
+                var execSources = PushWhereIntoDeferredSources(
+                    StartupFilter.SourcesToRead(startupFilter, read, shape.Sources, batch, outerResolver), read, batch, nested: outerResolver is not null);
+                execSources = BoundRowNumberBodies(execSources, read, batch);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
+                var (windows, operandTypes, resultTypes) = shape.Body.ComputedWindows(shape.Windows, shape.OperandTypes, shape.ResultTypes);
+                var projection = ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions;
+                return windows.Count > 0
+                    ? ProjectWindowedRows(execSources, execJoins, projection, read, shape.ColumnNames, orderBy: [], distinct: false, top: default, offsetCount: null, fetchCount: null, windows, operandTypes, resultTypes, writesRows: false, batch, outerResolver)
+                    : ProjectSqlRows(execSources, execJoins, projection, read, shape.ColumnNames, orderBy: [], distinct: false, top: default, offsetCount: null, fetchCount: null, batch, outerResolver);
+            })
+        {
+            CarriesRowAddresses = shape.Body.CarriesRowAddresses,
+            PredicatePushdown = more => BuildPushedWindows(shape, [.. templates, .. more]),
+            PushdownReadsWholeRows = true,
+        };
+        self = pushed;
+        if (shape.Windows is [{ Kind: WindowKind.RowNumber, Frame: null } numbering] && ProjectedWindowOrdinal(shape.Expressions, numbering) is >= 0 and var numbered)
+        {
+            var boundedShape = new RowNumberWindowShape(shape.Schema, shape.ColumnNames, shape.Sources, shape.Joins, shape.Expressions, excluders, numbering, numbered);
+            pushed.RowNumberBoundPushdown = bounds => BuildBoundedRowNumberPlan(boundedShape, bounds);
+        }
+        return pushed;
+    }
+
+    // Per output ordinal, the plain column it projects where every window
+    // partitions by that column bare; null when none qualifies.
+    private static Expression?[]? PartitioningColumnProjections(List<Expression> expressions, FromSource[] sources, List<WindowExpression> windows)
+    {
+        Expression?[]? columns = null;
+        for (var i = 0; i < expressions.Count; i++)
+        {
+            if (UnwrapDirectRef(expressions[i]) is not { } projected || TryResolveSourceColumn(sources, projected.ReferencedName) is not { } column)
+                continue;
+            if (windows.TrueForAll(window => Array.Exists(window.PartitionBy, key => Peel(key) is Reference reference && TryResolveSourceColumn(sources, reference.ReferencedName) == column)))
+                (columns ??= new Expression?[expressions.Count])[i] = projected;
+        }
+        return columns;
+    }
+
+    /// <summary>
     /// Per output ordinal, what an enclosing conjunct may filter a grouped body
     /// on: a plain column projection (identity or rename) of a column one of the
     /// body's grouping expressions reads bare, or a projection matching a

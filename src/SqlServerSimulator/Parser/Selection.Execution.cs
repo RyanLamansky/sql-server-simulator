@@ -2582,6 +2582,19 @@ internal sealed partial class Selection
                 selection.PushdownIsGrouped = true;
             }
         }
+        // One with windows takes a conjunct on a column all of them partition by,
+        // which keeps or drops whole partitions, as real's plan filters ahead of
+        // its windows.
+        if (windows.Count != 0 && orderBy.Count == 0 && !selection.HasTopOrOffsetOrFetch && !distinct
+            && intoTarget is null && !isAssignmentOnly && sources.Length > 0
+            && aggregates.Count == 0 && fromClause.GroupingSets.Count == 0 && fromClause.Having is null
+            && PartitioningColumnProjections(expressions, sources, windows) is { } partitioningColumns)
+        {
+            var windowedShape = new WindowPushdown(
+                selection, outputSchema, outputColumnNames, sources, joins, expressions, fromClause.Excluders, windows, windowOperandTypes, windowResultTypes, partitioningColumns);
+            selection.PredicatePushdown = templates => BuildPushedWindows(windowedShape, templates);
+            selection.PushdownReadsWholeRows = true;
+        }
         selection.SortsDistinct = distinct && orderBy.Count == 0 && !selection.HasTopOrOffsetOrFetch && aggregates.Count == 0 && windows.Count == 0 && fromClause.GroupingSets.Count == 0
             && !IsDistinctAlready(sources, joins, expressions);
         // A body whose only window function is a bare ROW_NUMBER() projection

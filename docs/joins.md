@@ -198,6 +198,10 @@ Every decline is silent — the conjunct simply stays where it was written.
 Cloned, never mutated, per the shared-plan contract in [`plan-cache.md`](plan-cache.md): the push builds a new `Selection` over the same parse-time tree and a new `FromSource` reading through it, both per execution.
 A view's *stored definition* is untouched, so `sp_helptext` and the dependency surfaces (which read `View.BodyText`, not plans) see the view as written.
 
+A body with **windows** takes a conjunct on a plain column that every one of them partitions by (`BuildPushedWindows`), as real's does: `WHERE cid = 17 AND rn = 1` over a view numbering each customer's orders seeks that customer's.
+Real moves a `LIKE` on the column too, though it tells apart values that partition as one, so that over `'a'` and `'a '` a `LIKE 'a_'` leaves `COUNT(*) OVER (PARTITION BY nm)` counting the second alone, and so does this (probed 2026-12-29 against SQL Server 2025).
+Real moves one under a `COLLATE` of its own as well, to the same effect, which is asked after the windows here.
+
 ### Join-key reduction of a grouped or filtered body
 
 A filter written above a `GROUP BY` body reaches it by name; a filter written on the *other side of a join* to it doesn't, and the body then aggregates every group in the table for a join that can use one of them.
