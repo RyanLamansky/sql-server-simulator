@@ -1028,6 +1028,7 @@ public sealed class TryCatchTests
     [DataRow("alter sequence s restart with 5")]
     [DataRow("update statistics t with fullscan")]
     [DataRow("dbcc checkident ('t', reseed, 5) with no_infomsgs")]
+    [DataRow("dbcc checkident ('t', noreseed)")]
     [DataRow("disable trigger tr on t")]
     [DataRow("enable trigger tr on t")]
     [DataRow("exec sp_recompile 't'")]
@@ -1062,5 +1063,27 @@ public sealed class TryCatchTests
         _ = connection.CreateCommand("set ansi_warnings off").ExecuteNonQuery();
         var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(statement).ExecuteNonQuery());
         AreEqual(expected, string.Join(',', error.Errors.Select(static entry => entry.Number)));
+    }
+
+    /// <summary>What follows a statement that failed is run, a SET after an ALTER or an UPDATE STATISTICS too (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("begin tran; alter database current collate Latin1_General_CI_AS\nset @v = 5; rollback", 226)]
+    [DataRow("update statistics t (nosuch)\nset @v = 5", 2727)]
+    [DataRow("update statistics t (nosuch); set @v = 5", 2727)]
+    public void StatementAfterAFailedOne_IsRun(string script, int number)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int); create index ix on t (a); create table log (v int)");
+        _ = simulation.AssertSqlError($"declare @v int = 0; {script}; insert log values (@v)", number);
+        AreEqual(5, simulation.ExecuteScalar("select v from log"));
+    }
+
+    /// <summary>A SELECT … INTO is refused in a doomed transaction whatever follows it (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void SelectIntoBeforeATableVariablesWrite_InADoomedTransaction()
+    {
+        var simulation = new Simulation();
+        _ = simulation.AssertSqlError("declare @tv table (a int); set xact_abort on; begin tran; begin try declare @x int = 1 / 0 end try begin catch select 1 a into z; delete @tv end catch", 3930);
+        AreEqual(DBNull.Value, simulation.ExecuteScalar("select object_id('z')"));
     }
 }

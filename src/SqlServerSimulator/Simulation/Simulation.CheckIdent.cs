@@ -149,6 +149,9 @@ partial class Simulation
             throw SimulatedSqlException.NoIdentityColumn(table.Name);
         var column = table.Columns[ordinal];
         var identity = column.Identity!;
+        // One that would only report is refused too (probed 2026-12-29 against
+        // SQL Server 2025).
+        RejectWriteInDoomedTransaction(batch.Connection);
 
         var reported = identity.Reported;
         if (newValue is { } value)
@@ -174,7 +177,6 @@ partial class Simulation
 
         void Reseed(Int128 value)
         {
-            RejectWriteInDoomedTransaction(context.Connection);
             context.Connection.CurrentTransaction?.UndoLog.RecordIdentityReseed(identity, identity.ReseedSnapshot());
             identity.Reseed(value);
         }

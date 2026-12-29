@@ -855,7 +855,7 @@ partial class Simulation
             // #temp table the body creates — and is judged as the batch's, or
             // the call's, when it isn't.
             if (!batch.IsSkipping)
-                ApplyXactAbortPromotion(connection, ex, batch.CurrentStatement.ChangesTableStructure, IsDeferredCompileError(ex) && !ex.EndedCalledBatch ? batch.TryFrameDepth : 0);
+                ApplyXactAbortPromotion(connection, ex, batch.CurrentStatement.ChangesTableStructure && !(ex.Number == 2727 && batch.CurrentStatement.StatementVerb == "UPDATE" && connection.OpenTryFrames == 0), IsDeferredCompileError(ex) && !ex.EndedCalledBatch ? batch.TryFrameDepth : 0);
             return ex;
         }
 
@@ -1095,7 +1095,7 @@ partial class Simulation
             while (parser.Token is { } token)
             {
                 // A WITH no separator precedes is a clause's or a hint's.
-                if (previous is not null && token is ReservedKeyword { Keyword: Keyword.With } && kind is not (Keyword.With or Keyword.Insert))
+                if (previous is not null && token is ReservedKeyword { Keyword: Keyword.With } && kind != Keyword.With)
                 {
                 }
                 else if (previous is not null && parens <= 0 && cases <= 0 && token is ReservedKeyword { Keyword: var word } && IsStatementBoundary(token))
@@ -1105,7 +1105,7 @@ partial class Simulation
                         Keyword.Merge => true,
                         Keyword.With when word is Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge => true,
                         Keyword.Update => word == Keyword.Set && !clauseTaken,
-                        Keyword.Insert => word is Keyword.Select or Keyword.Exec or Keyword.Execute or Keyword.With && !clauseTaken,
+                        Keyword.Insert => word is Keyword.Select or Keyword.Exec or Keyword.Execute && !clauseTaken,
                         // What an ALTER does: DROP COLUMN, ALTER COLUMN, SET (…).
                         Keyword.Alter when word is Keyword.Drop or Keyword.Alter or Keyword.Set => !clauseTaken,
                         // DROP COLUMN IF EXISTS.
@@ -1113,7 +1113,8 @@ partial class Simulation
                         // A foreign key's referential action.
                         Keyword.Alter or Keyword.Create when word is Keyword.Delete or Keyword.Update => previous is ReservedKeyword { Keyword: Keyword.On },
                         _ => false,
-                    } || (word == Keyword.Select && previous is ReservedKeyword { Keyword: Keyword.Union or Keyword.All or Keyword.Except or Keyword.Intersect or Keyword.For });
+                    } || (word == Keyword.Select && previous is ReservedKeyword { Keyword: Keyword.Union or Keyword.All or Keyword.Except or Keyword.Intersect or Keyword.For })
+                        || (word == Keyword.Update && previous is ReservedKeyword { Keyword: Keyword.For });
                     if (owned)
                     {
                         if (kind == Keyword.With)
@@ -1151,8 +1152,12 @@ partial class Simulation
                         break;
                     // Past the name of what it alters an ALTER's action is
                     // under way: ADD, or a word after the name, or an operator.
-                    case ReservedKeyword { Keyword: Keyword.Add or Keyword.Check or Keyword.NoCheck } or Operator { Character: not '.' } when kind == Keyword.Alter:
+                    case ReservedKeyword { Keyword: Keyword.Add or Keyword.Check or Keyword.NoCheck or Keyword.Collate } or Operator { Character: not '.' } when kind == Keyword.Alter:
                     case Name when kind == Keyword.Alter && previous is Name:
+                        clauseTaken = true;
+                        break;
+                    // UPDATE STATISTICS has no SET of its own.
+                    case ReservedKeyword { Keyword: Keyword.Statistics } when kind == Keyword.Update && previous is ReservedKeyword { Keyword: Keyword.Update }:
                         clauseTaken = true;
                         break;
                     default:

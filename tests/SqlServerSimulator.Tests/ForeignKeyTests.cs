@@ -1608,6 +1608,7 @@ public sealed class ForeignKeyTests
     [DataRow("declare @o table (id int); delete p output deleted.id into @o output deleted.id where id = 1", 0)]
     [DataRow("declare @o table (id int); delete p output deleted.id into @o where id = 1", 1)]
     [DataRow("delete p where id = 1", 1)]
+    [DataRow("create table #x (id int); insert #x select id from (delete p output deleted.id where id = 1) d", 1)]
     public void CascadeTriggers_UnderOutput(string statement, int fired)
     {
         var simulation = new Simulation();

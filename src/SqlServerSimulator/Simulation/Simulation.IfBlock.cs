@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Tokens;
 using SqlServerSimulator.Storage;
@@ -86,7 +87,7 @@ partial class Simulation
 
         var ifStart = batch.CurrentStatement.StartIndex;
         context.MoveNextRequired(); // consume IF
-        var cond = ParseCondition(batch);
+        var cond = ParseCondition(batch, out var waited);
         var conditionEnd = context.PreviousTokenEnd;
 
         var bindError = BindCondition(cond, batch);
@@ -105,7 +106,7 @@ partial class Simulation
         StatementClock? conditionClock = connection.StatisticsTime ? StatementClock.Start(connection) : null;
         IoStatistics? conditionIo = null;
         var conditionCapture = outerSkipping ? null : BeginConditionQueryStoreCapture(batch, out conditionIo);
-        var condResult = !outerSkipping && RunCondition(cond, batch, out conditionError);
+        var condResult = !outerSkipping && RunCondition(cond, batch, out conditionError, waited);
         if (conditionCapture is { } capture)
             EndConditionQueryStoreCapture(batch, capture, conditionIo, ifStart, conditionEnd, conditionError);
         if (conditionError is null)
@@ -211,18 +212,37 @@ partial class Simulation
     /// <summary>
     /// Parses an <c>IF</c> / <c>WHILE</c> condition, which opens no implicit
     /// transaction whatever it reads (probed 2026-09-28 against SQL Server
-    /// 2025).
+    /// 2025). A lock it waited for in vain lands on <paramref name="waited"/>,
+    /// the condition read to its end without its locks, for
+    /// <see cref="RunCondition"/> to raise as the condition's own error: raised
+    /// from here it left the batch to go on inside the statement, at the branch.
     /// </summary>
-    private static BooleanExpression ParseCondition(BatchContext batch)
+    private static BooleanExpression ParseCondition(BatchContext batch, out SimulatedSqlException? waited)
     {
-        batch.Parser.ConditionDepth++;
+        waited = null;
+        var parser = batch.Parser;
+        var start = parser.SaveCheckpoint();
+        var state = parser.SaveStatementState();
+        var skipped = batch.SkipModeFlag;
+        parser.ConditionDepth++;
         try
         {
-            return ParseBodyExpression(batch.Parser, BooleanExpression.Parse);
+            try
+            {
+                return ParseBodyExpression(parser, BooleanExpression.Parse);
+            }
+            catch (SimulatedSqlException wait) when (wait.Number == 1222 && !batch.IsSkipping)
+            {
+                waited = wait;
+            }
+            parser.RestoreStatementState(state, start);
+            batch.SkipModeFlag = true;
+            return ParseBodyExpression(parser, BooleanExpression.Parse);
         }
         finally
         {
-            batch.Parser.ConditionDepth--;
+            batch.SkipModeFlag = skipped;
+            parser.ConditionDepth--;
         }
     }
 
@@ -248,7 +268,7 @@ partial class Simulation
     /// FUNCTION dbo.f</c> at once, each one's drop waiting on the other's
     /// Sch-S.
     /// </remarks>
-    private static bool RunCondition(BooleanExpression condition, BatchContext batch, out SimulatedSqlException? reported)
+    private static bool RunCondition(BooleanExpression condition, BatchContext batch, out SimulatedSqlException? reported, SimulatedSqlException? waited = null)
     {
         reported = null;
         batch.ConditionRuns++;
@@ -256,6 +276,8 @@ partial class Simulation
         var enclosingSnapshot = Volatile.Read(ref batch.Connection.Session.StatementSnapshotXid);
         try
         {
+            if (waited is not null)
+                ExceptionDispatchInfo.Throw(waited);
             return condition.Run(new RuntimeContext(NoColumnResolver, batch)) == true;
         }
         catch (SimulatedSqlException ex)
@@ -398,7 +420,7 @@ partial class Simulation
         var whileLine = batch.CurrentStatement.StartLine;
         var whileStart = batch.CurrentStatement.StartIndex;
         context.MoveNextRequired(); // consume WHILE
-        var cond = ParseCondition(batch);
+        var cond = ParseCondition(batch, out var waited);
         var conditionEnd = context.PreviousTokenEnd;
         var bindError = BindCondition(cond, batch);
 
@@ -463,7 +485,7 @@ partial class Simulation
                     context.RestoreCheckpoint(bodyStart);
                     StatementClock? conditionClock = connection.StatisticsTime ? StatementClock.Start(connection) : null;
                     var conditionCapture = BeginConditionQueryStoreCapture(batch, out var conditionIo);
-                    var condResult = RunCondition(cond, batch, out var conditionError);
+                    var condResult = RunCondition(cond, batch, out var conditionError, waited);
                     if (conditionCapture is { } capture)
                         EndConditionQueryStoreCapture(batch, capture, conditionIo, whileStart, conditionEnd, conditionError);
                     if (conditionError is null)

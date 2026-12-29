@@ -3300,8 +3300,9 @@ public sealed partial class Simulation
         // after which the batch goes on (probed 2026-10-01), as it does past
         // one a schema-bound object or a security policy refuses (Msg 3729)
         // or that names another kind of object (Msg 3705; probed 2026-10-04).
-        // ALTER INDEX's missing index (Msg 2727) does too, though its class
-        // is 11.
+        // ALTER INDEX's missing index (Msg 2727) takes the path too, though its
+        // class is 11, where UPDATE STATISTICS' does only for a TRY to catch
+        // (probed 2026-12-29).
         var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number is not (4902 or 2705 or 3930)
             && !(ex.Number is 3726 or 3729 or 3705 && connection.CurrentTransaction is null) && !ex.RaisedBuildingStatistics;
         // A divide by zero or an arithmetic overflow under ARITHABORT ON with
@@ -5959,7 +5960,7 @@ public sealed partial class Simulation
         // 2026-12-29).
         if (!context.Batch.IsSkipping
             && (context.Connection.CurrentTransaction is { Doomed: true } || context.Connection is { CurrentTransaction: null, TriggerStatementUndoLog: not null, TriggerUnitDoomed: true })
-            && !WritesTableVariable(context) && !InsertsExecuted(context))
+            && (context.Batch.CurrentStatement.StatementVerb == "SELECT" || (!WritesTableVariable(context) && !InsertsExecuted(context))))
         {
             RejectWriteInDoomedTransaction(context.Connection);
         }

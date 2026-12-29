@@ -1009,6 +1009,42 @@ public sealed class LockingTests
     }
 
     /// <summary>
+    /// A lock timeout ends its own statement and the batch goes on after it:
+    /// an IF's or a WHILE's condition isn't true then, which takes the ELSE,
+    /// and an INSERT's source isn't run by itself (compared 2026-12-29 with
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("if exists (select 1 from t) insert u values (1)", "")]
+    [DataRow("if not exists (select 1 from t) insert u values (1)", "")]
+    [DataRow("if exists (select 1 from t) insert u values (1) else insert u values (2)", "2")]
+    [DataRow("if (select count(*) from t) = 0 begin insert u values (1) end else begin insert u values (2) end", "2")]
+    [DataRow("exec w", "2,3")]
+    [DataRow("while exists (select 1 from t) begin insert u values (1); break end", "")]
+    [DataRow("insert t with (tablock) exec ('insert u values (1)')", "")]
+    [DataRow("insert t with (rowlock) (a) exec p", "")]
+    [DataRow("insert t with (tablock) (a) select 7", "")]
+    [DataRow("with c as (select a from t) insert u with (tablock) select a from c", "")]
+    [DataRow("declare @v int = 5; set @v = (select max(a) from t); insert u values (@v)", "5")]
+    public void LockTimeout_LeavesTheBatchAfterItsStatement(string statement, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int); insert t values (1); create table u (a int)",
+            "create proc p as insert u values (1); select 1",
+            "create proc w as begin if exists (select 1 from t) insert u values (1) else insert u values (2); insert u values (3) end");
+        using var holder = simulation.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t with (tablockx) set a = a").ExecuteNonQuery();
+        using var connection = simulation.CreateOpenConnection();
+        foreach (var separator in new[] { "; ", "\n" })
+        {
+            var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand($"set lock_timeout 0; delete u; {statement}{separator}insert u values (9)").ExecuteNonQuery());
+            AreEqual("1222", string.Join(',', error.Errors.Where(static entry => entry.Class > 0).Select(static entry => entry.Number)));
+            AreEqual(expected.Length == 0 ? "9" : expected + ",9", connection.CreateCommand("select string_agg(a, ',') within group (order by a) from u").ExecuteScalar());
+        }
+    }
+
+    /// <summary>
     /// A deadlock victim's Msg 1205 caught by a <c>TRY</c> finds its
     /// transaction open and doomed, <c>@@TRANCOUNT</c> 1 and
     /// <c>XACT_STATE()</c> -1, until a <c>ROLLBACK</c> ends it and lets the
