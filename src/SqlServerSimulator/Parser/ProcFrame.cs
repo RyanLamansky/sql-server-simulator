@@ -55,6 +55,13 @@ internal sealed class ProcFrame(string procedureName, bool isDynamicSql = false)
     public byte MaxErrorSeverity;
 
     /// <summary>
+    /// The number <c>@@ERROR</c> reads past a <c>RAISERROR</c> that failed
+    /// below the severities a caller's <c>TRY</c> catches, which the caller
+    /// itself reads as 0 (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    public int? LostError;
+
+    /// <summary>
     /// The status a body without a <c>RETURN</c> value reports: 0, or
     /// <c>10 - severity</c> for the most severe error its own statements raised
     /// (−1 for severity 11 through −6 for 16), probed 2026-09-24 against

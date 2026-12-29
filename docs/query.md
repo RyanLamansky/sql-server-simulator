@@ -1045,6 +1045,7 @@ Under a grouping-set form a projection matching a grouping expression by shape r
 A call, `CASE` or operator expression the query groups by reads its key inside another expression too, in the select list, `HAVING`, `ORDER BY` and a window's operands: `ISNULL(ISNULL(s, '?'), 'total')` over `ROLLUP (ISNULL(s, '?'))` is `total` in the total row (probed 2026-12-29).
 Another key counts as such an expression: `ISNULL(a % 2, 7)` over `CUBE (a % 2, ISNULL(a % 2, 7))` is computed from `a % 2`, so it is 7 in the total row, unless it reads a column outside the keys within it (`ComputesFromKeysWithin`, probed 2026-12-29).
 An `ORDER BY` term that is such a key, written out, by its alias or by its number, still sorts by the key, NULL first though 7 is shown, except under `DISTINCT` (probed 2026-12-29).
+Real's optimizer reads a few such keys as the column itself — `COALESCE` or a `CAST` to its own type over a `NOT NULL` one — and sorts by the value shown, where this sorts by the key.
 In a batch whose text spells such a grouping each of these parses within a `Parenthesized` node, which reads the key once the query has bound (`Selection.GroupingKeysReadWithin`).
 A correlated subquery reading such an expression of the enclosing query computes it from the NULL columns, where real reads the key.
 The representative fallback fires only for non-empty grouping sets, preserving the ROLLUP/CUBE grand-total NULL.

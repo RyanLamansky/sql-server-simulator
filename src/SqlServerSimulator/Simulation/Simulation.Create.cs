@@ -325,9 +325,15 @@ partial class Simulation
             // would read the expression differently (Msg 1934,
             // probe-confirmed — the non-persisted form is accepted). ANSI_NULLS
             // is the table's own capture instead, which an index over the
-            // column later refuses (Msg 1935, probed 2026-10-04).
-            if (pending.Persisted && IncorrectSetOptionNames(context, exemptAnsiNulls: true) is { } setOptions)
-                throw SimulatedSqlException.IncorrectSetOptions("CREATE TABLE", setOptions);
+            // column later refuses (Msg 1935, probed 2026-10-04). A CREATE
+            // TABLE is refused as it runs, a table variable's as it compiles
+            // (probed 2026-12-29).
+            if (pending.Persisted && !(context.Batch.IsSkipping && context.Batch.CurrentStatement.CreatesTable) && IncorrectSetOptionNames(context, exemptAnsiNulls: true) is { } setOptions)
+            {
+                var refused = SimulatedSqlException.IncorrectSetOptions("CREATE TABLE", setOptions);
+                refused.AbortsAsUnderXactAbort = true;
+                throw refused;
+            }
             // …and refuses one whose expression isn't deterministic at all
             // (Msg 4936), since the stored value could then disagree with a
             // fresh evaluation.

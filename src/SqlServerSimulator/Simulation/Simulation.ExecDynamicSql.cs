@@ -1174,6 +1174,7 @@ partial class Simulation
             // doesn't collide with Msg 2714).
             innerBatch.DropScopedTempTables();
         }
+        ForgetLostError(connection, procFrame);
 
         // Copy any pre-declared variable's final value back to the caller's
         // slot (sp_executesql OUTPUT writeback path).

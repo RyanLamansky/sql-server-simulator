@@ -608,7 +608,7 @@ partial class Simulation
                         throw SimulatedSqlException.DefaultsThroughSetOperatorView();
                     RejectTooManyValueRows(tuples);
                     RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner: null);
-                    RejectRaggedValueTuples(tuples);
+                    RejectRaggedValueTuples(context, tuples);
                     sourceRows = batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, batch, out _);
                     break;
                 case ReservedKeyword { Keyword: Keyword.Select }:

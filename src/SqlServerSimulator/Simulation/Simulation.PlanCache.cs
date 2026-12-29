@@ -204,10 +204,11 @@ public sealed partial class Simulation
         }
         if (ex.Number == 1205 && connection.CurrentTransaction is { } victim)
         {
-            if (connection.OpenTryFrames > 0 && !victim.Doomed)
-                victim.UndoAsDeadlockVictim();
-            else
+            if (connection.OpenTryFrames == 0)
                 victim.EndRollback();
+            else if (!ex.VictimUndone)
+                victim.UndoAsDeadlockVictim();
+            ex.VictimUndone = true;
         }
         if (ex.AbortsTransaction)
             connection.CurrentTransaction?.EndRollback();

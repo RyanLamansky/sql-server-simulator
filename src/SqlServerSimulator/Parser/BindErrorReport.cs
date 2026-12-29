@@ -718,7 +718,7 @@ internal sealed class BindErrorReport(string command)
                 return entry.Error;
             }
             firstKept ??= key;
-            entry.Error.Errors[0].LineNumber = parameterized ? statementLine : Token.LineAt(this.Command, entry.LinePosition) + lineOffset;
+            entry.Error.Errors[0].LineNumber = parameterized && entry.Error.Number != 10709 ? statementLine : Token.LineAt(this.Command, entry.LinePosition) + lineOffset;
             reported.Add(entry.Error);
             if (entry.Ends)
             {

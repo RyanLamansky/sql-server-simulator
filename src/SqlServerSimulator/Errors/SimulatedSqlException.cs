@@ -331,6 +331,15 @@ public sealed partial class SimulatedSqlException : DbException
     /// </summary>
     internal bool? RaisedUnderXactAbort;
 
+    /// <summary>Whether it's an arithmetic error of a session with ARITHABORT on and ANSI_WARNINGS off, as it was raised, which acts as under <c>XACT_ABORT</c>.</summary>
+    internal bool AbortsByArithmetic;
+
+    /// <summary>Whether it's Msg 1934 refusing a write, which a batch raises compiling.</summary>
+    internal bool RefusesWrite { get; private init; }
+
+    /// <summary>Whether a deadlock victim's transaction has been undone for it.</summary>
+    internal bool VictimUndone;
+
     /// <summary>
     /// Set on the lock timeout of a statement creating, altering or dropping
     /// an object or a type, a synonym aside: inside a transaction, uncaught, it ends

@@ -818,10 +818,13 @@ partial class Simulation
             // SQL Server 2025).
             if (ex.Number == 1205 && connection.CurrentTransaction is { } victim)
             {
-                if (connection.OpenTryFrames > 0 && !victim.Doomed)
-                    victim.UndoAsDeadlockVictim();
-                else
+                // Once, though each scope the error leaves, or a THROW of it
+                // again, comes here.
+                if (connection.OpenTryFrames == 0)
                     victim.EndRollback();
+                else if (!ex.Reraised && !ex.VictimUndone)
+                    victim.UndoAsDeadlockVictim();
+                ex.VictimUndone = true;
             }
             // The transaction-aborting error class does the same, for the
             // same reason and at the same point: real rolls the whole
@@ -915,7 +918,10 @@ partial class Simulation
                 // statements to the compile when the module runs, but for an
                 // invalid collation or a temporary table the body creates
                 // twice (probed 2026-10-20).
-                if (!batch.BindReportClosed && !(batch.CurrentStatement.CreatesTable && !batch.CompilingForRun && ex.Number is not (448 or 2714))
+                // An INSERT's count, a write's SET options and its view's being
+                // of several tables are told only where nothing ahead of them
+                // failed (probed 2026-12-29).
+                if (!batch.BindReportClosed && !(ex.Number is 109 or 110 or 1934 or 4405 && bindErrors.Count > 0) && !(batch.CurrentStatement.CreatesTable && !batch.CompilingForRun && ex.Number is not (448 or 2714))
                     && (batch.CompilingForRun ? ex : WithoutViewRefusals(ex)) is { } reported)
                 {
                     bindErrors.Insert(Math.Min(this.gatheredBefore, bindErrors.Count), reported);
@@ -1352,7 +1358,7 @@ partial class Simulation
                     shown.LineNumber,
                     shown.Procedure.Length == 0 ? null : shown.Procedure,
                     caught.CatchReadsFirstEntry || caught.Errors.Count < 2 ? null : [.. caught.Errors.SkipLast(1)],
-                    caught.AbortsAsUnderXactAbort || caught.RaisedUnderXactAbort == true || AbortsByArithmetic(connection, caught) || caught.Number is 266 or 628);
+                    caught.AbortsAsUnderXactAbort || caught.RaisedUnderXactAbort == true || caught.AbortsByArithmetic || caught.Number is 266 or 628);
                 batch.ErrorSignaled = true;
             }
             connection.LastErrorNumber = caught.AtAtErrorNumber;

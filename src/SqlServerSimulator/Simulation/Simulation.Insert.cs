@@ -931,7 +931,7 @@ partial class Simulation
         // is what such a statement finally reports.
         if (valueTuples is not null)
         {
-            ReportingArity(context, () => RejectRaggedValueTuples(valueTuples));
+            ReportingArity(context, () => RejectRaggedValueTuples(context, valueTuples));
             RejectUnassignableValues(valueTuples, destinationColumns, context.Batch);
         }
 
@@ -1582,7 +1582,7 @@ partial class Simulation
         var tuples = ParseValuesTuples(context);
         RejectTooManyValueRows(tuples);
         RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner);
-        RejectRaggedValueTuples(tuples);
+        RejectRaggedValueTuples(context, tuples);
         return EvaluateParsedTuples(tuples, context.Batch, out _);
     }
 
@@ -1662,8 +1662,10 @@ partial class Simulation
         }
         catch (SimulatedSqlException arity) when (context.Batch.BindErrors is { } report && (context.Token is null || report.Covers(context.Token)))
         {
-            // At the statement's line, which the cursor is past by now.
-            if (!report.RecordInStatementClause(arity, BindClause.InsertArity))
+            // At the statement's line, which the cursor is past by now, save a
+            // ragged list's, which is where the cursor is (probed 2026-12-29).
+            var statementAt = arity.Number == 10709 ? (int?)null : context.Batch.CurrentStatement.StartIndex;
+            if (statementAt is null || !report.RecordInStatementClause(arity, BindClause.InsertArity, statementAt))
                 report.Record(arity, context.Token?.StartIndex ?? (report.Command.Length - 1), BindClause.InsertArity);
         }
     }
@@ -1746,13 +1748,18 @@ partial class Simulation
     /// Mimics <strong>Msg 10709</strong>: the tuples of one <c>VALUES</c>
     /// constructor must all be the same width.
     /// </summary>
-    private static void RejectRaggedValueTuples(List<Expression[]> valueTuples)
+    private static void RejectRaggedValueTuples(ParserContext context, List<Expression[]> valueTuples)
     {
         var arity = valueTuples[0].Length;
         for (var i = 1; i < valueTuples.Count; i++)
         {
             if (valueTuples[i].Length != arity)
-                throw SimulatedSqlException.TableValueConstructorRowArityMismatch();
+            {
+                // At what follows the list, or its last row (probed 2026-12-29
+                // against SQL Server 2025).
+                var ragged = SimulatedSqlException.TableValueConstructorRowArityMismatch();
+                throw (context.Token ?? context.LastToken) is { } follows ? ragged.PinLine(follows.LineNumber + context.Batch.LineOffset) : ragged;
+            }
         }
     }
 

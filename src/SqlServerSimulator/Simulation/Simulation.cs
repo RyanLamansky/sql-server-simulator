@@ -3308,7 +3308,7 @@ public sealed partial class Simulation
         // ANSI_WARNINGS OFF ends the batch and rolls the transaction back as
         // under XACT_ABORT, dooming it when caught, from a procedure body too
         // (probed 2026-09-28 against SQL Server 2025).
-        var arithmeticAbort = AbortsByArithmetic(connection, ex);
+        var arithmeticAbort = ex.AbortsByArithmetic = connection.Arithabort && !connection.AnsiWarnings && ex.Number is 220 or 232 or 8115 or 8134 && !ex.IsIdentityOverflow;
         var definitionAbort = ex.EndsDefinitionTransaction && connection.CurrentTransaction is not null;
         // An error inside a natively compiled module's atomic block rolls the
         // block back — its own transaction, or its savepoint in the caller's
@@ -3380,9 +3380,6 @@ public sealed partial class Simulation
         connection.CurrentTransaction?.EndRollback();
     }
 
-    private static bool AbortsByArithmetic(SimulatedDbConnection connection, SimulatedSqlException ex) =>
-        connection.Arithabort && !connection.AnsiWarnings && ex.Number is 220 or 232 or 8115 or 8134 && !ex.IsIdentityOverflow;
-
     /// <summary>
     /// Raises Msg 3930 when the session's transaction has been doomed by an
     /// error caught under <c>SET XACT_ABORT ON</c>. Consulted where a statement
@@ -3415,11 +3412,12 @@ public sealed partial class Simulation
     /// a batch's binder errors: severity 16, and the severity-15 Msg 1087, which
     /// real gathers with them rather than letting it preempt the report the way
     /// a syntax error or an undeclared scalar variable does (probed 2026-09-24
-    /// against SQL Server 2025). The severity-16 Msg 1710 preempts the report
-    /// as a syntax error does (probed 2026-09-26).
+    /// against SQL Server 2025), as it does an INSERT's Msg 109 and 110 (probed
+    /// 2026-12-29). The severity-16 Msg 1710 preempts the report as a syntax
+    /// error does (probed 2026-09-26).
     /// </summary>
     private static bool IsBinderError(SimulatedSqlException ex)
-        => (ex.Class == 16 && ex.Number != 1710) || ex.Number == 1087;
+        => (ex.Class == 16 && ex.Number != 1710) || ex.Number is 109 or 110 or 1087;
 
     /// <summary>
     /// A bulk load's refusal of its permission or files — Msg 4834, 4860,
@@ -3483,6 +3481,10 @@ public sealed partial class Simulation
             // A table hint's index and granularity refusals (probed 2026-10-16
             // against SQL Server 2025).
             || ex.Number is 307 or 308 or 309 or 315 or 316 or 362 or 363 or 365 or 651
+            // A write's refusal under the SET options it compiles with, where
+            // an XML method's is the run's (probed 2026-12-29 against SQL
+            // Server 2025).
+            || ex is { Number: 1934, RefusesWrite: true }
             // OPTION clause refusals (probed 2026-10-21 against SQL Server 2025).
             || ex.Number is 322 || ex is { Number: 2560, State: 151 }
             // A MATCH's binding refusals (probed 2026-10-11 against SQL Server 2025).

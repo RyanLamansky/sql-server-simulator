@@ -184,10 +184,15 @@ partial class Simulation
             // Below the severities a TRY catches, a message that can't be made
             // is lost inside one, though the refusal is of severity 16: nothing
             // is sent and the batch goes on, @@ERROR telling of it in a
-            // procedure the TRY called alone (probed 2026-12-29 against SQL
-            // Server 2025).
+            // procedure the TRY called alone, whose status does too (probed
+            // 2026-12-29 against SQL Server 2025).
             batch.Connection.LastErrorNumber = batch.TryFrameDepth > 0 ? 0 : unmade.AtAtErrorNumber;
             batch.CurrentStatement.SuppressErrorReset = true;
+            if (batch.TryFrameDepth == 0 && batch.ProcFrame is { } frame)
+            {
+                frame.LostError = unmade.AtAtErrorNumber;
+                frame.MaxErrorSeverity = Math.Max(frame.MaxErrorSeverity, unmade.Class);
+            }
             return;
         }
 
@@ -252,6 +257,13 @@ partial class Simulation
                 throw unfit.LeavingAtAtError(messageNumber);
             }
         }
+    }
+
+    /// <summary>Leaves a module's caller <c>@@ERROR</c> at 0 where its last statement left <see cref="Parser.ProcFrame.LostError"/>.</summary>
+    private static void ForgetLostError(SimulatedDbConnection connection, ProcFrame frame)
+    {
+        if (frame.LostError is { } lost && connection.LastErrorNumber == lost)
+            connection.LastErrorNumber = 0;
     }
 
     /// <summary>

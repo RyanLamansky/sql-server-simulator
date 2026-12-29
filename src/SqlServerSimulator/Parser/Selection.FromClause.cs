@@ -2765,7 +2765,7 @@ internal sealed partial class Selection
         for (var i = 1; i < tuples.Count; i++)
         {
             if (tuples[i].Length != arity)
-                throw SimulatedSqlException.TableValueConstructorRowArityMismatch();
+                throw SimulatedSqlException.TableValueConstructorRowArityMismatch().PinLine(context.Token!.LineNumber + context.Batch.LineOffset);
         }
 
         // ConsumeOptionalAlias expects the cursor on the closing ')'; it

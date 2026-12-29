@@ -672,7 +672,11 @@ partial class Simulation
     /// <c>CREATE PROCEDURE … AS INSERT …</c> under OFF and raises only when
     /// the body runs. Ordinary skip mode is <b>not</b> exempt: a never-taken
     /// <c>IF 1 = 0 INSERT …</c> still raises, real gating the batch rather
-    /// than the executed path (both probe-confirmed).
+    /// than the executed path (both probe-confirmed). It's the options the
+    /// batch compiles under that count: a <c>SET</c> of its own ahead of the
+    /// write comes too late to allow it, and one that turns an option off
+    /// refuses the write as it runs, no <c>TRY</c> in its scope catching it
+    /// (probed 2026-12-29).
     /// </para>
     /// </summary>
     /// <param name="table">The DML target.</param>
@@ -683,7 +687,7 @@ partial class Simulation
         // Option reads first: the table walk below is per-write work, and a
         // session with the options real wants — the overwhelmingly common
         // case — never reaches it.
-        if (batch.CreateTimeBinding || IncorrectSetOptionNames(batch.Parser) is not { } options || !RequiresCorrectSetOptions(table))
+        if ((batch.CreateTimeBinding && !batch.CompilingForRun) || IncorrectSetOptionNames(batch.Parser) is not { } options || !RequiresCorrectSetOptions(table))
             return;
         throw SimulatedSqlException.IncorrectSetOptionsForWrite(verb, options);
     }

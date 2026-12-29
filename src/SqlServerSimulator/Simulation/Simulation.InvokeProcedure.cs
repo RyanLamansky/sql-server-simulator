@@ -570,6 +570,7 @@ partial class Simulation
             identityScope.Exit(IdentityScopeKind.Procedure);
             moduleScope.Exit();
         }
+        ForgetLostError(connection, procFrame);
 
         // Writeback: any OUTPUT-marked argument copies the child batch's
         // final parameter value back to the caller's slot. Param.IsOutput

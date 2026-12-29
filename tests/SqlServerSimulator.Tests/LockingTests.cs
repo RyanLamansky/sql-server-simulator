@@ -1045,6 +1045,46 @@ public sealed class LockingTests
     }
 
     /// <summary>
+    /// The victim's transaction stays doomed and counted on the error's way
+    /// out of a module and past a bare THROW, for whichever CATCH takes it
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec p", "")]
+    [DataRow("exec ('update t set v = 21 where id = 2')", "")]
+    [DataRow("begin try update t set v = 21 where id = 2 end try begin catch ;throw end catch", "")]
+    [DataRow("begin try exec p end try begin catch ;throw end catch", "")]
+    [DataRow("exec p", "begin try ;throw end try begin catch set @x = 1 end catch;")]
+    public async Task CaughtDeadlock_StaysDoomedAcrossScopes(string waits, string inTheCatch)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (id int primary key, v int); insert t values (1, 1), (2, 2)", "create proc p as update t set v = 21 where id = 2");
+        using var survivor = sim.CreateOpenConnection();
+        using var victim = sim.CreateOpenConnection();
+        _ = survivor.CreateCommand("set deadlock_priority high; begin tran; update t set v = 20 where id = 2").ExecuteNonQuery();
+
+        var caught = await sim.StartBlocked(victim, $"""
+            set deadlock_priority low; declare @x int;
+            begin try
+                begin tran;
+                update t set v = 10 where id = 1;
+                {waits};
+                commit;
+            end try
+            begin catch
+                {inTheCatch}
+                select @@trancount * 10 + xact_state() where error_number() = 1205;
+                rollback;
+            end catch
+            """, TestContext.CancellationToken);
+        _ = survivor.CreateCommand("update t set v = 11 where id = 1; commit").ExecuteNonQuery();
+
+        CollectionAssert.AreEqual(new object?[] { 9 }, await caught);
+        AreEqual(0, victim.CreateCommand("select @@trancount").ExecuteScalar());
+        AreEqual("1:11,2:20", sim.ExecuteScalar("select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
+    }
+
+    /// <summary>
     /// A transaction's locks on a table list as real's one converted lock:
     /// an <c>IS</c> under an <c>IX</c> or <c>S</c> as the stronger, an
     /// <c>S</c> beside an <c>IX</c> as <c>SIX</c>, anything beside an

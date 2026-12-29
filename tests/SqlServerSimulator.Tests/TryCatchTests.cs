@@ -935,4 +935,47 @@ public sealed class TryCatchTests
             string.Join(',', error.Errors.Where(static entry => entry.Class > 0).Select(static entry => entry.Number)) + "|" + string.Join(',', error.Errors.Where(static entry => entry.Class == 0).Select(static entry => entry.Message)));
         AreEqual(0, connection.CreateCommand("select count(*) from t").ExecuteScalar());
     }
+
+    /// <summary>
+    /// A RAISERROR a TRY loses fails the module it's in for its status alone,
+    /// the caller's <c>@@ERROR</c> reading 0 (compared 2026-12-29 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("raiserror(50005, 10, 1)", "-6|0")]
+    [DataRow("raiserror('bad %d', 0, 1, 'x')", "-6|0")]
+    [DataRow("raiserror(50005, 10, 1); print 'x'", "-6|0")]
+    [DataRow("raiserror(50005, 10, 1); return 3", "3|0")]
+    public void RaiserrorLostInAModule_ShowsInItsStatus(string body, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create proc p as " + body);
+        AreEqual(expected, simulation.ExecuteScalar("declare @r int, @e int; begin try exec @r = p; set @e = @@error; select concat(@r, '|', @e) end try begin catch select 'caught' end catch"));
+    }
+
+    /// <summary>An arithmetic error that aborts as its module's options say does so thrown again past them (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void ArithmeticAbortOfAModule_ThrownAgain_RollsBack()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create proc p as begin set ansi_warnings off; set arithabort on; select 1 / 0 end");
+        using var connection = simulation.CreateOpenConnection();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("begin tran; begin try exec p end try begin catch ;throw end catch").ExecuteNonQuery());
+        AreEqual("8134", string.Join(',', error.Errors.Select(static entry => entry.Number)));
+        AreEqual("0|0", connection.CreateCommand("select concat(@@error, '|', @@trancount)").ExecuteScalar());
+    }
+
+    /// <summary>Rows of several widths are refused at the line of what follows the list, or its last row's (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("insert t values\n(1),\n(1, 2)\nselect 1", 4)]
+    [DataRow("insert t values\n(1),\n(1, 2)", 3)]
+    [DataRow("declare @v int\ninsert t values\n(@v),\n(1, 2)\n\nselect 1", 6)]
+    [DataRow("declare @v int\ninsert t values\n(@v),\n(1, 2);\nselect 1", 4)]
+    [DataRow("select * from (values\n(1),\n(1, 2)) x (a)\nselect 1", 3)]
+    public void RaggedValues_AreRefusedWhereTheListEnds(string sql, int line)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (k int)");
+        AreEqual(line, simulation.AssertSqlError(sql, 10709).LineNumber);
+    }
 }

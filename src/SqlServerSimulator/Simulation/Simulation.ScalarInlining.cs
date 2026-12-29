@@ -132,6 +132,10 @@ partial class Simulation
     private List<SimulatedSqlException>? CompileModuleBody(BatchContext body, Database database, ref ModulePlan? plan, SchemaObject? parent, bool recompile, bool keepsPlan, out SimulatedSqlException? compileError)
     {
         var generation = Volatile.Read(ref this.modulePlanGeneration);
+        // Real keeps a plan for each combination of SET options.
+        var refusedOptions = IncorrectSetOptionNames(body.Parser);
+        if (plan is not null && plan.RefusedOptions != refusedOptions)
+            plan = null;
         if (!recompile && plan is { } standing && standing.Stands(Volatile.Read(ref this.SchemaVersion), generation))
         {
             body.StatementsCompiledOnRun = standing.CompiledOnRun;
@@ -154,7 +158,7 @@ partial class Simulation
         {
             List<SchemaObject> dependencies = parent is null ? [] : [parent];
             AddBodyDependencies(database, body.Parser.Command.CommandText, dependencies, compileContext.InlinedCalls?.Calls);
-            plan = new ModulePlan(schemaVersion, generation, ModulePlan.Track(database, dependencies), compiledOnRun);
+            plan = new ModulePlan(schemaVersion, generation, ModulePlan.Track(database, dependencies), compiledOnRun, refusedOptions);
         }
         return failures;
     }
@@ -302,7 +306,7 @@ partial class Simulation
 /// one carrying <c>OPTION (RECOMPILE)</c> on every run (see
 /// <see cref="StatementsCompiledOnRun"/>).
 /// </summary>
-internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlanDependency[] dependencies, StatementsCompiledOnRun? compiledOnRun)
+internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlanDependency[] dependencies, StatementsCompiledOnRun? compiledOnRun, string? refusedOptions)
 {
     /// <summary>The schema version the plan was last found standing under, which spares a call under it the dependency check.</summary>
     private long schemaVersion = schemaVersion;
@@ -311,6 +315,9 @@ internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlan
     public readonly long Generation = generation;
 
     private readonly ModulePlanDependency[] dependencies = dependencies;
+
+    /// <summary>The options it compiled under that <see cref="Simulation.IncorrectSetOptionNames"/> names.</summary>
+    public readonly string? RefusedOptions = refusedOptions;
 
     /// <summary>The statements the body compiles as they run, shared by every call the plan serves.</summary>
     public readonly StatementsCompiledOnRun? CompiledOnRun = compiledOnRun;

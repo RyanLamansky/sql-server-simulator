@@ -4455,10 +4455,11 @@ partial class SimulatedSqlException
     /// <summary>
     /// <see cref="IncorrectSetOptions"/> refusing a write: the statement
     /// compiles again under the changed options, and the failed compile ends
-    /// the batch (probed 2026-10-04 against SQL Server 2025).
+    /// the batch, a caller's going on (probed 2026-10-04 and 2026-12-29
+    /// against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException IncorrectSetOptionsForWrite(string verb, string options) =>
-        new($"{verb} failed because the following SET options have incorrect settings: '{options}'. Verify that SET options are correct for use with indexed views and/or indexes on computed columns and/or filtered indexes and/or query notifications and/or XML data type methods and/or spatial index operations.", 1934, 16, 1) { TerminatesBatch = true };
+        new($"{verb} failed because the following SET options have incorrect settings: '{options}'. Verify that SET options are correct for use with indexed views and/or indexes on computed columns and/or filtered indexes and/or query notifications and/or XML data type methods and/or spatial index operations.", 1934, 16, 1) { RefusesWrite = true };
 
     /// <summary>
     /// <see cref="IncorrectSetOptions"/> refusing an XML method or an XML or

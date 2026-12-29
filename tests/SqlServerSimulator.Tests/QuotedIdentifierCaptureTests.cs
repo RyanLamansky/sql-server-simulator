@@ -609,4 +609,44 @@ public sealed class QuotedIdentifierCaptureTests
             "set numeric_roundabort on; declare @x xml = '<a>1</a>'; select @x.value('(/a)[1]', 'int')",
             1934,
             Msg1934("SELECT", "NUMERIC_ROUNDABORT"));
+
+    /// <summary>
+    /// The options a batch compiles under decide, whatever it sets itself, so
+    /// nothing of one that is refused runs; turned off by the batch, they
+    /// refuse the write as it runs, uncaught by its own TRY, and a called
+    /// procedure's refusal lets its caller go on (compared 2026-12-29 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("set ansi_warnings off", "insert n values (1); insert t (a) values (1)", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); if 1 = 0 delete t", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); set ansi_warnings on; insert t (a) values (1)", "1934")]
+    [DataRow("set ansi_warnings off", "insert t (a) values (1); select nosuch from t", "1934,207")]
+    [DataRow("set ansi_warnings off", "select nosuch from t; insert t (a) values (1)", "207")]
+    [DataRow("set ansi_warnings off", "exec p; insert n values (2)", "1934", "2")]
+    [DataRow("set ansi_warnings off", "begin try exec p end try begin catch insert n values (error_number()) end catch", "", "1934")]
+    [DataRow("set ansi_warnings off", "insert n values (1); create table m (a int, b as a + 1 persisted); insert n values (2)", "1934", "1")]
+    [DataRow("set ansi_warnings on", "insert n values (1); set ansi_warnings off; begin try insert t (a) values (1); end try begin catch insert n values (2) end catch; insert n values (3)", "1934", "1")]
+    [DataRow("set ansi_warnings on", "insert n values (1); set ansi_warnings off; if 1 = 0 insert t (a) values (1); insert n values (2)", "", "1,2")]
+    [DataRow("exec p 0; delete n; set ansi_warnings off", "exec p 0", "1934")]
+    public void WriteUnderAnOptionTurnedOff_IsRefusedAsTheBatchCompiles(string before, string batch, string errors, string? ran = null)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int primary key, b as a * 2 persisted); create table n (i int)",
+            "create proc p @a int = 1 as insert n values (0); if @a = 1 insert t (a) values (1)");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand(before).ExecuteNonQuery();
+        var raised = "";
+        try
+        {
+            _ = connection.CreateCommand(batch).ExecuteNonQuery();
+        }
+        catch (SimulatedSqlException error)
+        {
+            raised = string.Join(',', error.Errors.Select(static entry => entry.Number));
+        }
+        AreEqual(errors, raised);
+        AreEqual((object?)ran ?? DBNull.Value, connection.CreateCommand("select string_agg(i, ',') within group (order by i) from n").ExecuteScalar());
+    }
 }
