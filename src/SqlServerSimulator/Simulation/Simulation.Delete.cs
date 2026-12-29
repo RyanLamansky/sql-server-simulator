@@ -274,7 +274,7 @@ partial class Simulation
             // so `DELETE t WHERE id = 1/0` raises over an empty table.
             RunUpdateStartupConstants(context, table, Selection.BesidesStartupTests(table, where), []);
         }
-        var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
+        var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null, plan.TargetName, where);
         // A statement whose client reads its OUTPUT rows as they come deletes
         // each as it sends it, in the order real's plan for its shape does.
         var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output, table)

@@ -470,17 +470,45 @@ partial class Simulation
     /// rows carry the address the same way (probed 2026-10-01 against SQL
     /// Server 2025: <c>DELETE</c> through <c>SELECT TOP 1 id FROM v1 ORDER BY
     /// v</c> removes the one row the limit chose between two <c>id = 1</c>
-    /// rows).
+    /// rows). It reads by what <paramref name="where"/> asks of the view, which
+    /// the statement wrote as <paramref name="written"/>.
     /// </remarks>
-    private static Dictionary<(int Page, int Slot), SqlValue[]>? MaterializeRowSelectiveViewRows(ParserContext context, View? view, bool positioned)
+    private static Dictionary<(int Page, int Slot), SqlValue[]>? MaterializeRowSelectiveViewRows(ParserContext context, View? view, bool positioned, MultiPartName written = default, BooleanExpression? where = null)
     {
         if (!IsRowSelective(view) || positioned || context.Batch.IsSkipping)
             return null;
         var rows = new Dictionary<(int Page, int Slot), SqlValue[]>();
         var batch = context.Batch;
-        foreach (var (row, address) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view)))
-            rows[address!.Value] = row;
+        FromSource[] sources = [];
+        List<BooleanExpression>? templates = null;
+        if (where is not null)
+        {
+            sources = [WrittenViewSource(context, view, written)];
+            templates = Selection.TargetTemplates(sources, [], where, targetIndex: 0, batch);
+        }
+        var passes = templates is null ? null : Selection.RowTest(templates, batch);
+        foreach (var (row, address) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes: null, out _, sources, targetIndex: 0, templates, where)))
+        {
+            // A row the WHERE turns away by its number is let go unwritten.
+            if (passes is null || Passes(passes, row))
+                rows[address!.Value] = row;
+            else
+                batch.LetGoTargetRow(view.BaseTable!, address!.Value.Page, address.Value.Slot);
+        }
         return rows;
+
+        // A test that raises is for the statement to judge the row by.
+        static bool Passes(Func<SqlValue[], bool> passes, SqlValue[] row)
+        {
+            try
+            {
+                return passes(row);
+            }
+            catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
+            {
+                return true;
+            }
+        }
     }
 
     /// <summary>
@@ -491,7 +519,7 @@ partial class Simulation
     /// address is null for a row that came from no heap row.
     /// </summary>
     private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view) =>
-        ViewRowsWithAddresses(batch, view, computes: null, out _, sources: [], targetIndex: -1, templates: null);
+        ViewRowsWithAddresses(batch, view, computes: null, out _, sources: [], targetIndex: -1, templates: null, where: null);
 
     /// <summary>
     /// <see cref="ViewRowsWithAddresses(BatchContext, View)"/> for a joined
@@ -502,9 +530,10 @@ partial class Simulation
     /// come back in <paramref name="deferred"/>, which the statement evaluates
     /// where it reads them, the body computing what they read instead; and
     /// <paramref name="computes"/> loses them. The body reads by
-    /// <paramref name="templates"/> (<see cref="Selection.TargetTemplates"/>).
+    /// <paramref name="templates"/> (<see cref="Selection.TargetTemplates"/>)
+    /// and no further than the row numbers <paramref name="where"/> asks for.
     /// </summary>
-    private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view, bool[]? computes, out DeferredColumn?[]? deferred, FromSource[] sources, int targetIndex, List<BooleanExpression>? templates)
+    private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view, bool[]? computes, out DeferredColumn?[]? deferred, FromSource[] sources, int targetIndex, List<BooleanExpression>? templates, BooleanExpression? where)
     {
         var body = batch.Connection.Simulation.ParseViewBodyPlan(batch, view);
         deferred = null;
@@ -521,7 +550,7 @@ partial class Simulation
             }
             _ = body.AcceptDemand(computes);
         }
-        body = body.NarrowedBy(templates);
+        body = body.NarrowedBy(templates, where is not null && view.IsWindowed ? Selection.TargetRowNumbers(sources, where, targetIndex, batch) : null);
         var width = body.ColumnNames.Length;
         var rows = new List<(SqlValue[] Row, (int Page, int Slot)? Address)>();
         foreach (var row in body.ExecuteWithRowAddresses(batch))

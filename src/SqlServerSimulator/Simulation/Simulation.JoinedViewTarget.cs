@@ -34,24 +34,30 @@ partial class Simulation
                 return s;
         }
 
-        var columns = ViewColumnsFor(context.Batch, leadingView, leadingIdent);
+        from.Joins.Add(new JoinSpec(JoinKind.Cross, onPredicate: null));
+        sources.Add(WrittenViewSource(context, leadingView, leadingIdent));
+        return sources.Count - 1;
+    }
+
+    /// <summary>A source standing for <paramref name="view"/>, which a write names as <paramref name="written"/>, with none of its rows.</summary>
+    private static FromSource WrittenViewSource(ParserContext context, View view, MultiPartName written)
+    {
+        var columns = ViewColumnsFor(context.Batch, view, written);
         var columnNames = new string[columns.Length];
         for (var c = 0; c < columns.Length; c++)
             columnNames[c] = columns[c].Name;
-        from.Joins.Add(new JoinSpec(JoinKind.Cross, onPredicate: null));
-        sources.Add(new FromSource(
-            qualifier: leadingIdent.Leaf,
+        return new FromSource(
+            qualifier: written.Leaf,
             columnNames: columnNames,
             columns: columns,
             storedSchema: columns,
             storageOrdinals: null,
             lobStore: null,
             rows: [],
-            backingView: leadingView.UnstoredBody is null ? leadingView : null,
-            writtenObjectName: leadingIdent.ToString(),
-            cte: leadingView.UnstoredBody is null ? null : context.CteBindings![leadingIdent.Leaf])
-            .Named(context.CurrentDatabase.CaseSensitiveNames));
-        return sources.Count - 1;
+            backingView: view.UnstoredBody is null ? view : null,
+            writtenObjectName: written.ToString(),
+            cte: view.UnstoredBody is null ? null : context.CteBindings?.GetValueOrDefault(written.Leaf))
+            .Named(context.CurrentDatabase.CaseSensitiveNames);
     }
 
     /// <summary>
@@ -814,10 +820,11 @@ partial class Simulation
         var templates = target.Correlated ? null : Selection.TargetTemplates(sources, joins, where, targetIndex, batch);
         if (snapshot is null)
         {
+            var passes = templates is null || view.IsWindowed ? null : Selection.RowTest(templates, batch);
             target.Settling = new(table, (address, image) =>
             {
-                if (templates is not null && !view.IsWindowed)
-                    return target.ViewValuesOf(address, image) is { } shown && Selection.TemplatesPass(templates, shown, batch);
+                if (passes is not null)
+                    return target.ViewValuesOf(address, image) is { } shown && passes(shown);
                 var values = DecodeFullRow(table, image);
                 EvaluateComputedColumns(table, values, batch);
                 return view.VisibilityCheck?.Invoke(values, batch) != false;
@@ -841,7 +848,7 @@ partial class Simulation
             computes[i] |= view.BaseColumnOrdinals[i] >= 0;
         var rows = new List<byte[]>();
         DeferredColumn?[]? deferred = null;
-        var bodyRows = batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex, templates));
+        var bodyRows = batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex, templates, where));
         target.Computes = computes;
         foreach (var (row, address) in bodyRows)
         {

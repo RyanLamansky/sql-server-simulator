@@ -824,7 +824,7 @@ partial class Simulation
             rows = [];
         else if (positionedCursor is null && Selection.MutationPlanStarts(table, where))
             RunUpdateStartupConstants(context, table, where is null ? [] : Selection.BesidesStartupTests(table, where), assignments);
-        var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
+        var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null, plan.TargetName, where);
         var test = TargetRowTest.For(table, sourceView, where, context.Batch);
         // A statement whose client reads its OUTPUT rows as they come writes
         // each as it sends it, in the order real's plan for its shape does.

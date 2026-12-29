@@ -358,9 +358,29 @@ partial class Selection
         }
     }
 
-    /// <summary>This body reading by <paramref name="templates"/>, or as it is where its shape takes none.</summary>
-    internal Selection NarrowedBy(List<BooleanExpression>? templates) =>
-        templates is null ? this : this.PredicatePushdown?.Invoke(templates) ?? this;
+    /// <summary>The row numbers a write's <paramref name="where"/> asks of its target at <paramref name="targetIndex"/>, for a body that numbers its rows to stop at (<see cref="NarrowedBy"/>).</summary>
+    internal static List<RowNumberBound> TargetRowNumbers(FromSource[] sources, BooleanExpression? where, int targetIndex, BatchContext batch)
+    {
+        List<BooleanExpression> conjuncts = [];
+        where?.CollectConjuncts(conjuncts);
+        return CollectRowNumberBounds(conjuncts, sources, targetIndex, batch);
+    }
+
+    /// <summary>
+    /// This body reading by <paramref name="templates"/>, and no further than
+    /// the rows <paramref name="rowNumbers"/> name, or as it is where its shape
+    /// takes none.
+    /// </summary>
+    internal Selection NarrowedBy(List<BooleanExpression>? templates, List<RowNumberBound>? rowNumbers = null)
+    {
+        var narrowed = templates is null ? this : this.PredicatePushdown?.Invoke(templates) ?? this;
+        foreach (var bound in rowNumbers ?? [])
+        {
+            if (narrowed.RowNumberBoundPushdown?.Invoke(bound) is { } bounded)
+                return bounded;
+        }
+        return narrowed;
+    }
 
     /// <summary>
     /// <paramref name="templates"/> over what <paramref name="column"/> answers
@@ -370,23 +390,50 @@ partial class Selection
     internal static List<BooleanExpression> TemplatesOver(List<BooleanExpression> templates, HeapColumn[] columns, Func<int, Expression?> column) =>
         RebindTemplates(templates, column, Array.ConvertAll(columns, static column => column.Type)) ?? [];
 
-    /// <summary>Whether <paramref name="templates"/> all pass <paramref name="row"/>, a row of the source they are of.</summary>
-    internal static bool TemplatesPass(List<BooleanExpression> templates, SqlValue[] row, BatchContext batch)
+    /// <summary>Whether a row of the source <paramref name="templates"/> are of, handed over as its values, passes them all.</summary>
+    internal static Func<SqlValue[], bool> RowTest(List<BooleanExpression> templates, BatchContext batch)
     {
+        var tested = new TestedRow();
         var runtime = new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch);
-        Expression Column(int ordinal, SqlType? type) => Value.NonLiteral(type is null || row[ordinal].Type == type || row[ordinal].IsNull ? row[ordinal] : row[ordinal].CoerceTo(type));
+        List<BooleanExpression> bound = [];
         foreach (var template in templates)
         {
-            var bound = RebindTemplate(template, operand => operand switch
+            if (RebindTemplate(template, operand => operand switch
+                {
+                    ProjectionSlot slot => new TestedColumn(tested, slot.Ordinal, slot.Type),
+                    SlotExpression slotted => slotted.Bind((ordinal, type) => new TestedColumn(tested, ordinal, type)),
+                    _ => operand,
+                }) is { } test)
             {
-                ProjectionSlot slot => Column(slot.Ordinal, slot.Type),
-                SlotExpression slotted => slotted.Bind(Column),
-                _ => operand,
-            });
-            if (bound is not null && bound.Run(runtime) != true)
-                return false;
+                bound.Add(test);
+            }
         }
-        return true;
+        return row =>
+        {
+            tested.Values = row;
+            return bound.TrueForAll(test => test.Run(runtime) == true);
+        };
+    }
+
+    private sealed class TestedRow
+    {
+        public SqlValue[] Values = [];
+    }
+
+    // A column of the row a RowTest has in hand, as the type its reader takes it.
+    private sealed class TestedColumn(TestedRow row, int ordinal, SqlType? type) : Expression
+    {
+        public override SqlValue Run(RuntimeContext runtime)
+        {
+            var value = row.Values[ordinal];
+            return type is null || value.Type == type ? value : value.IsNull ? SqlValue.Null(type) : value.CoerceTo(type);
+        }
+
+        public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => type ?? row.Values[ordinal].Type;
+
+        internal override string DebugDisplay() => $"<column {ordinal}>";
+
+        internal override void Describe(NodeShape shape) => shape.Local(ordinal);
     }
 
     /// <summary>

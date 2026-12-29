@@ -391,7 +391,9 @@ partial class Selection
         if (bound.Ordinal != shape.RowNumberOrdinal)
             return null;
         var startupFilter = StartupFilter.Of(shape.Sources, shape.Excluders);
-        return new Selection(
+        // As BuildPushedProjection's.
+        Selection? self = null;
+        return self = new Selection(
             shape.Schema,
             shape.ColumnNames,
             hasOrderBy: false,
@@ -404,9 +406,12 @@ partial class Selection
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
                 return ProjectBoundedRowNumberRows(
-                    execSources, execJoins, shape.Expressions, read, shape.Window,
+                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, read, shape.Window,
                     bound.Lower, bound.Upper, batch, outerResolver);
-            });
+            })
+        {
+            CarriesRowAddresses = shape.Sources.Length == 1,
+        };
     }
 
     /// <summary>

@@ -86,6 +86,20 @@ public sealed class JoinKeyReductionTests
         DoesNotContain("Scan(l)", trace, string.Join(' ', trace));
     }
 
+    /// <summary>One through a body that numbers its rows reads no further than the last number asked for, and one partition where that is asked for.</summary>
+    [TestMethod]
+    [DataRow("with q as (select *, row_number() over (order by id) n from l) update q set note = 'z' output inserted.id where n <= 3", "OrderedScan(l)", "1 2 3")]
+    [DataRow("with q as (select *, row_number() over (order by id) n from l) delete q output deleted.id where n between 2 and 3 and note <> 'n0'", "OrderedScan(l)", "2")]
+    [DataRow("with q as (select *, row_number() over (order by id) n from l) update q set note = 'z' output inserted.id from q join o on o.id = q.n where q.n < 3", "OrderedScan(l)", "1 2")]
+    [DataRow("with q as (select *, row_number() over (partition by orderid order by id desc) n from l) delete q output deleted.id where n > 3 and orderid = 9", "Seek(l)", "45 46")]
+    [DataRow("with q as (select *, row_number() over (partition by orderid order by id) n from l) delete q output deleted.id where n > 1 and id < 9", null, "2 3 4 6 7 8")]
+    public void AWriteThroughNumberedRows_StopsAtTheLastAsked(string write, string? step, string rows)
+    {
+        var (trace, read) = Run(write);
+        AreEqual(rows, string.Join(' ', read.Split(' ').OrderBy(int.Parse)));
+        IsTrue(step is null || trace.Contains(step), string.Join(' ', trace));
+    }
+
     /// <summary>A preserved side keeps its rows, a small body is read whole, and a large partner reduces nothing.</summary>
     [TestMethod]
     [DataRow("select o.id, l.id from (select * from l where tenant = 1 and id < 4) l left join o on l.orderid = o.id and o.id = 9 order by l.id", "-/1 -/3")]
