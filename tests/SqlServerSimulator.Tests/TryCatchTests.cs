@@ -1004,4 +1004,48 @@ public sealed class TryCatchTests
         }
         AreEqual(expected, seen);
     }
+
+    /// <summary>
+    /// A statement a doomed transaction refuses is passed over whole, the words
+    /// of its own that open another statement elsewhere among it (compared
+    /// 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table t drop column n")]
+    [DataRow("alter table t drop column if exists n")]
+    [DataRow("alter table t drop constraint if exists ck")]
+    [DataRow("alter table t alter column n bigint")]
+    [DataRow("alter table t add x int default 5 with values")]
+    [DataRow("alter table t add constraint fk foreign key (n) references t (id) on delete no action on update no action")]
+    [DataRow("alter table t with check add constraint c2 check (n > 0)")]
+    [DataRow("alter table t set (lock_escalation = table)")]
+    [DataRow("alter index ix on t set (allow_page_locks = off)")]
+    [DataRow("alter index ix on t rebuild with (fillfactor = 50)")]
+    [DataRow("create index i2 on t (n) with (fillfactor = 50)")]
+    [DataRow("create table z (i int) with (data_compression = page)")]
+    [DataRow("create statistics st on t (n) with fullscan")]
+    [DataRow("create sequence s2 start with 5 increment by 2")]
+    [DataRow("alter sequence s restart with 5")]
+    [DataRow("update statistics t with fullscan")]
+    [DataRow("dbcc checkident ('t', reseed, 5) with no_infomsgs")]
+    [DataRow("disable trigger tr on t")]
+    [DataRow("enable trigger tr on t")]
+    [DataRow("exec sp_recompile 't'")]
+    [DataRow("exec sp_settriggerorder 'tr', 'first', 'insert'")]
+    [DataRow("update t with (rowlock) set n = 1")]
+    [DataRow("insert t with (tablock) (n) values (1)")]
+    public void RefusedInADoomedTransaction_GoesOnAfterIt(string statement)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int identity primary key, n int, constraint ck check (n < 50)); create index ix on t (n); create sequence s as int",
+            "create trigger tr on t after insert as print 'x'");
+        foreach (var separator in new[] { "; ", "\n" })
+        {
+            using var connection = simulation.CreateOpenConnection();
+            var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand($"declare @x int; begin tran; begin try set @x = convert(int, 'x') end try begin catch set @x = 1 end catch; {statement}{separator}print 'on'").ExecuteNonQuery());
+            AreEqual("3930,3998,0", string.Join(',', error.Errors.Select(static entry => entry.Number)));
+            AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
+        }
+    }
 }

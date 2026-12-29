@@ -174,6 +174,7 @@ partial class Simulation
 
         void Reseed(Int128 value)
         {
+            RejectWriteInDoomedTransaction(context.Connection);
             context.Connection.CurrentTransaction?.UndoLog.RecordIdentityReseed(identity, identity.ReseedSnapshot());
             identity.Reseed(value);
         }

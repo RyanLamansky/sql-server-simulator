@@ -474,6 +474,8 @@ partial class Simulation
         context.MoveNextRequired();
         if (context.Token is not ReservedKeyword { Keyword: Keyword.Trigger })
             throw SimulatedSqlException.SyntaxErrorNear(context);
+        if (!context.Batch.IsSkipping)
+            RejectWriteInDoomedTransaction(context.Connection);
 
         context.MoveNextRequired();
 

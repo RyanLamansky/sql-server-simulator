@@ -303,6 +303,14 @@ partial class Simulation
                 yield return outcome;
             yield break;
         }
+        // The procedures that change an object's definition and nothing else
+        // refuse a doomed transaction as DDL does (probed 2026-12-29 against
+        // SQL Server 2025); the rest that write do so themselves.
+        if (systemProcName is "sp_bindefault" or "sp_bindrule" or "sp_changeobjectowner" or "sp_indexoption" or "sp_recompile" or "sp_settriggerorder" or "sp_tableoption" or "sp_unbindefault" or "sp_unbindrule"
+            && !batch.IsSkipping)
+        {
+            RejectWriteInDoomedTransaction(batch.Connection);
+        }
         var calledAs = procName.WithoutOmittedLeading().Written;
         var systemProc = systemProcName switch
         {

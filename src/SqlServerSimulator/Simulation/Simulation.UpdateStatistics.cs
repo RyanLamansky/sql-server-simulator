@@ -66,6 +66,7 @@ partial class Simulation
 
         if (context.Batch.IsSkipping)
             return true;
+        RejectWriteInDoomedTransaction(context.Connection);
 
         List<IndexIdentity> indexes;
         HeapTable? table = null;

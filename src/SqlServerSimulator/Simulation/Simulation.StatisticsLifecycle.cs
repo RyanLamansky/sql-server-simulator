@@ -98,11 +98,15 @@ partial class Simulation
     /// built over the table's rows, which lays them out again under a fresh
     /// <c>partition_id</c>, as a build, a rebuild and a clustered index's drop
     /// do and a reorganize, a truncate or a rebuild of another index doesn't
-    /// (probed 2026-12-27 against SQL Server 2025).
+    /// (probed 2026-12-27 against SQL Server 2025). Over rows it leaves the
+    /// session's <c>@@IDENTITY</c> NULL, where <c>SCOPE_IDENTITY()</c> stays
+    /// (probed 2026-12-29).
     /// </summary>
     internal static void NoteIndexBuild(BatchContext batch, HeapTable table, int? indexId, long? partition = null)
     {
         table.NoteLayoutBuild(indexId);
+        if (table.Heap.RowCount > 0)
+            batch.Connection.LastIdentity = null;
         var database = table.OwningDatabase ?? batch.Connection.Simulation.Databases[TempdbDatabaseName];
         table.RenewRowsetIds(indexId, (int)(partition ?? 0), database.AllocateRowsetIdPart());
     }

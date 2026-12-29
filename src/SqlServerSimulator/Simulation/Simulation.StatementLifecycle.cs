@@ -1094,7 +1094,11 @@ partial class Simulation
             Token? previous = null;
             while (parser.Token is { } token)
             {
-                if (previous is not null && parens <= 0 && cases <= 0 && token is ReservedKeyword { Keyword: var word } && IsStatementBoundary(token))
+                // A WITH no separator precedes is a clause's or a hint's.
+                if (previous is not null && token is ReservedKeyword { Keyword: Keyword.With } && kind is not (Keyword.With or Keyword.Insert))
+                {
+                }
+                else if (previous is not null && parens <= 0 && cases <= 0 && token is ReservedKeyword { Keyword: var word } && IsStatementBoundary(token))
                 {
                     var owned = kind switch
                     {
@@ -1102,6 +1106,12 @@ partial class Simulation
                         Keyword.With when word is Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge => true,
                         Keyword.Update => word == Keyword.Set && !clauseTaken,
                         Keyword.Insert => word is Keyword.Select or Keyword.Exec or Keyword.Execute or Keyword.With && !clauseTaken,
+                        // What an ALTER does: DROP COLUMN, ALTER COLUMN, SET (…).
+                        Keyword.Alter when word is Keyword.Drop or Keyword.Alter or Keyword.Set => !clauseTaken,
+                        // DROP COLUMN IF EXISTS.
+                        Keyword.Alter when word == Keyword.If => previous is ReservedKeyword { Keyword: Keyword.Column or Keyword.Constraint },
+                        // A foreign key's referential action.
+                        Keyword.Alter or Keyword.Create when word is Keyword.Delete or Keyword.Update => previous is ReservedKeyword { Keyword: Keyword.On },
                         _ => false,
                     } || (word == Keyword.Select && previous is ReservedKeyword { Keyword: Keyword.Union or Keyword.All or Keyword.Except or Keyword.Intersect or Keyword.For });
                     if (owned)
@@ -1137,6 +1147,12 @@ partial class Simulation
                     case ReservedKeyword { Keyword: Keyword.Values } when kind == Keyword.Insert && parens <= 0:
                         // A VALUES list is the INSERT's source; a SELECT after
                         // it starts the next statement.
+                        clauseTaken = true;
+                        break;
+                    // Past the name of what it alters an ALTER's action is
+                    // under way: ADD, or a word after the name, or an operator.
+                    case ReservedKeyword { Keyword: Keyword.Add or Keyword.Check or Keyword.NoCheck } or Operator { Character: not '.' } when kind == Keyword.Alter:
+                    case Name when kind == Keyword.Alter && previous is Name:
                         clauseTaken = true;
                         break;
                     default:

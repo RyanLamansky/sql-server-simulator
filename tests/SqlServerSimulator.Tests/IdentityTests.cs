@@ -902,4 +902,22 @@ public sealed class IdentityTests
             "create table a (id int identity(10, 1), v int); create table b (id int identity(500, 1), v int)",
             "create trigger tr on database for create_table as insert dbo.b (v) values (1); throw 50001, 'no', 1",
             "insert a (v) values (1); begin try exec('create table c (a int)') end try begin catch end catch; select concat(scope_identity(), '')"));
+
+    /// <summary>An index built over rows leaves @@IDENTITY NULL and SCOPE_IDENTITY() alone; other DDL, and one over an empty table, leaves both (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create index i2 on t (n)", "|8")]
+    [DataRow("alter table t add constraint uq unique (n)", "|8")]
+    [DataRow("alter index all on t rebuild", "|8")]
+    [DataRow("alter table t rebuild", "|8")]
+    [DataRow("create columnstore index cs on t (n)", "|8")]
+    [DataRow("create index i2 on e (n)", "8|8")]
+    [DataRow("alter table t add x int not null default 5", "8|8")]
+    [DataRow("create statistics st on t (n)", "8|8")]
+    [DataRow("select * into q from t where 1 = 0", "8|8")]
+    public void IndexBuild_ClearsTheLastIdentity(string statement, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int identity(7, 1) primary key, n int); create index ix on t (n); create table e (n int)");
+        Assert.AreEqual(expected, simulation.ExecuteScalar($"insert t values (1), (2); {statement}; select concat(@@identity, '|', scope_identity())"));
+    }
 }
