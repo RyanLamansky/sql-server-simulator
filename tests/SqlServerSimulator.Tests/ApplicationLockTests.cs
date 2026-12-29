@@ -554,4 +554,29 @@ public class ApplicationLockTests
             IsGreaterThanOrEqualTo(20, waited.Elapsed.TotalMilliseconds);
         }
     }
+
+    /// <summary>
+    /// A trigger's body, and an INSERT … EXEC's, takes a transaction's lock from
+    /// the statement that runs it, which holds it to its end (probed 2026-12-29
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t values (1)")]
+    [DataRow("insert t2 exec p")]
+    public async Task TransactionOwner_InATriggerIsTheStatement(string statement)
+    {
+        var simulation = new Simulation();
+        const string Take = "declare @r int; exec @r = sp_getapplock 'gate', 'Exclusive', 'Transaction', 10000; insert o values (@r)";
+        _ = simulation.ExecuteNonQuery("create table t (i int); create table t2 (i int); create table o (r int)");
+        _ = simulation.ExecuteNonQuery($"create trigger tr on t after insert as begin {Take}; exec sp_getapplock 'gate', 'Exclusive', 'Transaction', 0; exec sp_releaseapplock 'gate', 'Transaction'; end");
+        _ = simulation.ExecuteNonQuery($"create procedure p as begin {Take}; select 1; end");
+        using var holder = simulation.CreateOpenConnection();
+        using var writer = simulation.CreateOpenConnection();
+        _ = holder.CreateCommand("exec sp_getapplock 'gate', 'Exclusive', 'Session'").ExecuteNonQuery();
+        var blocked = await simulation.StartBlocked(writer, statement, TestContext.CancellationToken);
+        _ = holder.CreateCommand("exec sp_releaseapplock 'gate', 'Session'").ExecuteNonQuery();
+        _ = await blocked;
+        AreEqual(1, simulation.ExecuteScalar("select r from o"));
+        AreEqual(0, ReturnCode(holder, "declare @result int; exec @result = sp_getapplock 'gate', 'Exclusive', 'Session', 0; select @result"));
+    }
 }

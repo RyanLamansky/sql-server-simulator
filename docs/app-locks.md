@@ -27,6 +27,7 @@ Because -3 is a return code rather than a rollback, the victim's *other* holds s
 -999 covers validation, each case announced by a severity-10 message the procedure prints first (probed 2026-09-26): an unrecognized `@LockMode` or `@LockOwner` string is Msg 15625 (`Option '<as written>' not recognized for '@<parameter>' parameter.`), and `sp_getapplock`'s Transaction owner with no active transaction Msg 15626.
 
 The procedures judge those themselves, in that order — mode, owner, then the missing transaction — and only what passes reaches `sys.xp_userlock`, whose errors name it as their procedure at line 1 (probed 2026-10-17 against SQL Server 2025).
+A trigger's body, and an `INSERT … EXEC`'s, is inside the transaction of the statement that runs it, so there the Transaction owner is that statement, which holds the lock to its end, while `APPLOCK_MODE` and `APPLOCK_TEST` still raise Msg 3918 there (probed 2026-12-29 against SQL Server 2025).
 So the default Transaction owner outside a transaction answers 15626 and -999 whatever `@Resource`, `@LockTimeout` or `@DbPrincipal` says, and a bad mode outranks an unknown principal.
 An error `sys.xp_userlock` raises fails the procedure's call of it, not the procedure: the call's DONEINPROC carries the error, the procedure goes on to its last statement, and it answers -999 with no error on its DONEPROC; `@@ERROR` reads 0 after it.
 A `TRY` around the call catches the error before the procedure returns, so the caller's return code stays unset, and under `XACT_ABORT` it ends the batch.

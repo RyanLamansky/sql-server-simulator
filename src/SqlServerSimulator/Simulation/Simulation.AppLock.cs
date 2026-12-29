@@ -78,9 +78,13 @@ public partial class Simulation
         yield return AppLockStep(batch, StatementDoneKind.Condition);
 
         // Transaction owner without an active transaction: Msg 15626 and
-        // -999, where APPLOCK_MODE / APPLOCK_TEST raise Msg 3918.
+        // -999, where APPLOCK_MODE / APPLOCK_TEST raise Msg 3918. A trigger's
+        // body, and an INSERT … EXEC's, is in the firing statement's own, which
+        // holds the lock to its end though those two still raise (probed
+        // 2026-12-29 against SQL Server 2025).
         var transaction = connection.CurrentTransaction;
-        if (isTransaction && transaction is null)
+        var firing = transaction is null ? connection.TriggerStatementLocks : null;
+        if (isTransaction && transaction is null && firing is null)
         {
             foreach (var step in AppLockRefusal(batch, returnCodeVariableName, Printed(SimulatedSqlException.TransactionalAppLockWithoutTransactionMessage(batch))))
                 yield return step;
@@ -117,7 +121,11 @@ public partial class Simulation
         if (code >= 0)
         {
             var hold = new AppLockHold(principalId, resourceName, resource, mode);
-            if (isTransaction)
+            if (isTransaction && firing is not null)
+            {
+                firing.Add((resource, mode, owner));
+            }
+            else if (isTransaction)
             {
                 // The generic HeldLocks entry is what releases the manager
                 // hold at transaction end; the app-lock ledger carries the
@@ -167,8 +175,9 @@ public partial class Simulation
 
         var connection = batch.Connection;
         var transaction = connection.CurrentTransaction;
+        var firing = transaction is null ? connection.TriggerStatementLocks : null;
         var refusal = !args.HasResource || args.Resource.IsNull ? SimulatedSqlException.InvalidAppLockResource()
-            : isTransaction && transaction is null ? SimulatedSqlException.MustExecuteInUserTransaction(state: 1)
+            : isTransaction && transaction is null && firing is null ? SimulatedSqlException.MustExecuteInUserTransaction(state: 1)
             : !TryResolveAppLockPrincipal(batch, args, out _, out var unknownPrincipal) ? SimulatedSqlException.DatabasePrincipalDoesNotExist(unknownPrincipal)
             : null;
         if (refusal is not null)
@@ -180,7 +189,8 @@ public partial class Simulation
         _ = TryResolveAppLockPrincipal(batch, args, out var principalId, out var principalName);
 
         var resourceName = AppLock.NormalizeResource(args.Resource.CoerceTo(SqlType.NVarchar).AsString);
-        var ledger = isTransaction ? transaction!.TransactionAppLocks : connection.SessionAppLocks;
+        var ledger = !isTransaction ? connection.SessionAppLocks
+            : transaction?.TransactionAppLocks ?? FiringStatementAppLocks(firing!, batch.CurrentDatabase.GetOrCreateApplicationLock(principalId, resourceName), principalId, resourceName);
 
         // Pick this owner's strongest-mode hold on the resource — after a
         // Shared→Exclusive conversion both holds are outstanding and the
@@ -210,12 +220,13 @@ public partial class Simulation
         {
             // Retire one matching HeldLocks entry too, so transaction-end
             // release doesn't double-release the manager hold.
-            for (var i = transaction!.HeldLocks.Count - 1; i >= 0; i--)
+            var held = transaction?.HeldLocks ?? firing!;
+            for (var i = held.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(transaction.HeldLocks[i].Resource, hold.LockResource) && transaction.HeldLocks[i].Mode == hold.Mode)
+                if (ReferenceEquals(held[i].Resource, hold.LockResource) && held[i].Mode == hold.Mode)
                 {
-                    owner = transaction.HeldLocks[i].Owner;
-                    transaction.HeldLocks.RemoveAt(i);
+                    owner = held[i].Owner;
+                    held.RemoveAt(i);
                     break;
                 }
             }
@@ -225,6 +236,19 @@ public partial class Simulation
         yield return AppLockStep(batch, StatementDoneKind.Execute);
         yield return AppLockStep(batch, StatementDoneKind.Select);
         SetReturnCode(batch, returnCodeVariableName, 0);
+    }
+
+    // The holds of one application lock among those of the auto-commit statement
+    // whose trigger, or EXEC, is running, which keeps no ledger of them.
+    private static List<AppLockHold> FiringStatementAppLocks(List<(LockResource Resource, LockMode Mode, SessionToken Owner)> firing, LockResource resource, int principalId, string resourceName)
+    {
+        var holds = new List<AppLockHold>();
+        foreach (var (held, mode, _) in firing)
+        {
+            if (ReferenceEquals(held, resource))
+                holds.Add(new AppLockHold(principalId, resourceName, resource, mode));
+        }
+        return holds;
     }
 
     // Parsed sp_getapplock / sp_releaseapplock arguments. Presence flags are
