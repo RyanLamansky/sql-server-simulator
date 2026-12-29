@@ -173,11 +173,13 @@ A cascade is part of the firing statement, not nested work under it, and the chi
 - `ON DELETE CASCADE` fires the child's **AFTER DELETE** trigger; `ON DELETE SET NULL` / `SET DEFAULT` and `ON UPDATE CASCADE` are UPDATEs on the child and fire its **AFTER UPDATE** trigger with both images.
 - All of one table's cascaded rows arrive in a **single invocation**, the way an ordinary multi-row DML delivers them.
 - `TRIGGER_NESTLEVEL()` reads the statement's own level — **1** under a top-level DELETE, not 2 — because the cascade isn't nested under the parent's trigger.
-- Order is **deepest-first**: a grandchild's trigger fires, then the child's, then the trigger on the table the statement actually named.
+- They fire once every cascade and every check after them is done, so each trigger sees all the tables as the statement leaves them, and a statement a `NO ACTION` key refuses fires none (probed 2026-12-29).
+- Order is the reverse of the one the cascades reach the tables in, keys in creation order and each child's own cascades right after it: with `c` and then `d` referencing the table named and `g` referencing `c`, it is `d`, `g`, `c`, then the named table's own (probed 2026-12-29).
+- A `MERGE` that deletes some parents and updates others fires a child's UPDATE triggers and then its DELETE triggers, each once over all of that action's rows, `@@ROWCOUNT` counting both (probed 2026-12-29).
 - `@@ROWCOUNT` inside the child's trigger is the **cascaded child** row count, while the statement's own `@@ROWCOUNT` as the client sees it stays the parent's — so the caller's value is saved and put back around the fire.
 - The `deleted` / `inserted` images carry computed columns evaluated, persisted or not.
 
-The dispatch lives in `FireCascadeTriggers` / `FireCascadeUpdateTriggers` (`Simulation.ForeignKeys.cs`), called after each level's own recursion so the deepest level reports first.
+Each cascade notes what it wrote before it goes on from the child (`NoteCascade`), and `FireCascadeTriggers` (`Simulation.ForeignKeys.cs`) runs the notes backwards as the statement's own triggers are about to fire.
 
 **The rewrite recomputes the child's computed columns.** A cascade moves the FK columns, so anything computed from them moves with them — without that a PERSISTED computed column keeps its pre-cascade value on disk, which is visible in a plain `SELECT` and not only through a trigger.
 

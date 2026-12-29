@@ -390,6 +390,12 @@ internal sealed class StatementContext
     public List<Action<int>>? NestedWriteTriggers;
 
     /// <summary>
+    /// What the statement's referential actions wrote of each table with a
+    /// trigger to fire for it, in the order the cascade reached them.
+    /// </summary>
+    public List<Simulation.CascadedWrite>? Cascades;
+
+    /// <summary>
     /// Set once a DML statement writing as it sends has sent its result set
     /// (<c>Simulation.SendAsWritten</c>), which carries the statement's count
     /// whatever ends it: a TRY frame catching its error adds no count of its
@@ -713,6 +719,7 @@ internal sealed class StatementContext
         this.NestedWritePlan = null;
         this.NestedWriteRun = null;
         this.NestedWriteTriggers = null;
+        this.Cascades = null;
         this.SentWrittenRows = false;
         this.CutShortWrite = null;
         this.SendsRows = false;

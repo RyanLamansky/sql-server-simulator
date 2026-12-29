@@ -1925,6 +1925,8 @@ partial class Simulation
         // Build OUTPUT result, in the order the match phase keyed the actions.
         var outputRows = output is null ? null : ProjectMergeOutput(context.Batch, output, outputOrder!, destinationTable.Columns, pendingInserts, pendingUpdates, pendingDeletes);
 
+        FireCascadeTriggers(context);
+
         // Fire triggers in INSERT → UPDATE → DELETE order (probe-confirmed).
         // For each action, route to INSTEAD OF if attached, else AFTER (if
         // attached). The branch-presence checks short-circuit when there's

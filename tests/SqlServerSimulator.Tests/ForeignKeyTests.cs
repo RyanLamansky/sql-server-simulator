@@ -1556,4 +1556,47 @@ public sealed class ForeignKeyTests
         Assert.AreEqual("2: 3:2 4:3", simulation.ExecuteScalar("select string_agg(concat(id, ':', up), ' ') within group (order by id) from t"));
         _ = simulation.AssertSqlError("update t set id = id + 1", 547);
     }
+
+    /// <summary>
+    /// The triggers a cascade sets off fire once all of it is done, the last
+    /// table reached first and the written one last, each seeing every table
+    /// as the statement leaves it; one a NO ACTION key refuses fires none
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("delete p where id = 1", "d upd 1: 2 1 1 1,g del 2: 2 1 1 1,c del 2: 2 1 1 1,p del 1: 2 1 1 1")]
+    [DataRow("update p set id = id + 10 where id < 3", "d upd 2: 3 3 3 0,c upd 3: 3 3 3 0,p upd 2: 3 3 3 0")]
+    [DataRow("merge p t using (values (1, 0), (2, 5)) s (id, k) on t.id = s.id when matched and s.k = 0 then delete when matched then update set id = 50;", "d upd 2: 2 1 1 0,g del 2: 2 1 1 0,c upd 3: 2 1 1 0,c del 3: 2 1 1 0,p upd 2: 2 1 1 0,p del 2: 2 1 1 0")]
+    [DataRow("delete p", "")]
+    public void CascadeTriggers_FireOnceEveryTableIsWritten(string statement, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table p (id int primary key); create table note (id int identity, n varchar(60))",
+            "create table c (id int primary key, pid int references p on delete cascade on update cascade)",
+            "create table g (id int primary key, cid int references c on delete cascade)",
+            "create table d (id int primary key, pid int references p on delete set null on update set null)",
+            "create table k (pid int references p)",
+            "insert p values (1), (2), (3); insert c values (10, 1), (11, 1), (20, 2); insert g values (100, 10), (101, 11), (200, 20); insert d values (1, 1), (2, 2); insert k values (3)");
+        foreach (var table in (string[])["p", "c", "g", "d"])
+        {
+            foreach (var (action, name) in new[] { ("delete", "del"), ("update", "upd") })
+            {
+                _ = simulation.ExecuteNonQuery($"create trigger {name}{table} on {table} after {action} as declare @r int = @@rowcount; insert note select concat('{table} {name} ', @r, ': ', (select count(*) from p), ' ', (select count(*) from c), ' ', (select count(*) from g), ' ', (select count(pid) from d))");
+            }
+        }
+        using var connection = simulation.CreateOpenConnection();
+        if (expected.Length == 0)
+        {
+            _ = simulation.AssertSqlError(statement, 547);
+            AreEqual("|3", connection.CreateCommand("select concat((select string_agg(n, ',') from note), '|', (select count(*) from p))").ExecuteScalar());
+            // An identity a trigger would have drawn isn't, either.
+            AreEqual(1, connection.CreateCommand("insert note values ('x'); select cast(@@identity as int)").ExecuteScalar());
+        }
+        else
+        {
+            _ = connection.CreateCommand(statement).ExecuteNonQuery();
+            AreEqual(expected, connection.CreateCommand("select string_agg(n, ',') within group (order by id) from note").ExecuteScalar());
+        }
+    }
 }

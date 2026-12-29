@@ -1000,6 +1000,7 @@ partial class Simulation
         HeapTable table,
         List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)> deleted)
     {
+        FireCascadeTriggers(context);
         if (!HasAfterTrigger(context.Batch, table, TriggerActions.Delete))
             return;
         var deletedRows = new List<SqlValue[]>(deleted.Count);

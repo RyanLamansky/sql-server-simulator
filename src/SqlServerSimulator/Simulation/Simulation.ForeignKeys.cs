@@ -673,17 +673,35 @@ partial class Simulation
         var oldRows = new List<SqlValue[]>(matchingChildRows.Count);
         foreach (var (_, _, full) in matchingChildRows)
             oldRows.Add(full);
+        NoteCascade(childTable, TriggerActions.Delete, insertedRows: null, deletedRows: oldRows, updatedColumnOrdinals: null, context);
         ApplyIncomingDeleteActions(childTable, oldRows, context, "DELETE", depth + 1, noActionChecks);
-
-        // Deepest-first: the grandchild's trigger has already fired inside the
-        // recursion above, and the parent's own AFTER trigger fires once this
-        // whole cascade returns — real's order, probe-confirmed.
-        FireCascadeTriggers(childTable, TriggerActions.Delete, insertedRows: null, deletedRows: oldRows, updatedColumnOrdinals: null, context);
     }
 
     /// <summary>
-    /// Fires the child table's AFTER triggers for a referential action. Real
-    /// treats a cascade as part of the firing statement rather than as nested
+    /// Puts the child table's AFTER triggers for a referential action off until
+    /// the statement's every cascade and check is done
+    /// (<see cref="FireCascadeTriggers"/>), noted before the cascade goes on
+    /// from the child.
+    /// </summary>
+    private static void NoteCascade(
+        HeapTable childTable,
+        TriggerActions action,
+        List<SqlValue[]>? insertedRows,
+        List<SqlValue[]> deletedRows,
+        int[]? updatedColumnOrdinals,
+        ParserContext context)
+    {
+        if (HasAfterTrigger(context.Batch, childTable, action))
+            (context.Batch.CurrentStatement.Cascades ??= []).Add(new(childTable, action, insertedRows, deletedRows, updatedColumnOrdinals));
+    }
+
+    /// <summary>
+    /// Fires the triggers of the tables the statement's cascades reached, once
+    /// all of them and the checks after them are done and ahead of the written
+    /// table's own: the last table reached first, a table's cascades reached
+    /// after it, so each sees every table as the statement leaves it (probed
+    /// 2026-12-29 against SQL Server 2025). Real treats a
+    /// cascade as part of the firing statement rather than as nested
     /// work, so the trigger runs at the statement's own nesting level
     /// (<c>TRIGGER_NESTLEVEL()</c> reads 1 under a top-level DELETE, not 2) and
     /// sees <c>@@ROWCOUNT</c> equal to the number of <em>child</em> rows the
@@ -693,29 +711,55 @@ partial class Simulation
     /// single invocation, as an ordinary multi-row DML would deliver them.
     /// Probe-confirmed against SQL Server 2025.
     /// </summary>
-    private static void FireCascadeTriggers(
-        HeapTable childTable,
-        TriggerActions action,
-        List<SqlValue[]>? insertedRows,
-        List<SqlValue[]>? deletedRows,
-        int[]? updatedColumnOrdinals,
-        ParserContext context)
+    private static void FireCascadeTriggers(ParserContext context)
     {
-        if (!HasAfterTrigger(context.Batch, childTable, action))
+        if (context.Batch.CurrentStatement.Cascades is not { } cascades)
             return;
+        context.Batch.CurrentStatement.Cascades = null;
 
-        var affected = (insertedRows ?? deletedRows)!.Count;
         var callerRowCount = context.Connection.LastStatementRowCount;
-        context.Connection.LastStatementRowCount = affected;
         try
         {
-            context.Batch.Connection.Simulation.FireTriggers(
-                context.Batch, childTable, action, insertedRows, deletedRows, affected, updatedColumnOrdinals, cascaded: true);
+            for (var i = cascades.Count - 1; i >= 0; i--)
+            {
+                // A MERGE that both deletes and updates parents reaches a child
+                // twice: each action's triggers fire once, over all its rows.
+                var table = cascades[i].Table;
+                if (cascades.FindIndex(cascade => ReferenceEquals(cascade.Table, table)) != i)
+                    continue;
+                var ofTable = cascades.FindAll(cascade => ReferenceEquals(cascade.Table, table));
+                var affected = ofTable.Sum(static cascade => cascade.DeletedRows.Count);
+                foreach (var action in (ReadOnlySpan<TriggerActions>)[TriggerActions.Update, TriggerActions.Delete])
+                {
+                    if (ofTable.FindAll(cascade => cascade.Action == action) is not { Count: > 0 } writes)
+                        continue;
+                    context.Connection.LastStatementRowCount = affected;
+                    context.Batch.Connection.Simulation.FireTriggers(
+                        context.Batch,
+                        table,
+                        action,
+                        action == TriggerActions.Update ? [.. writes.SelectMany(static cascade => cascade.InsertedRows!)] : null,
+                        [.. writes.SelectMany(static cascade => cascade.DeletedRows)],
+                        affected,
+                        action == TriggerActions.Update ? [.. writes.SelectMany(static cascade => cascade.UpdatedColumns!).Distinct()] : null,
+                        cascaded: true);
+                }
+            }
         }
         finally
         {
             context.Connection.LastStatementRowCount = callerRowCount;
         }
+    }
+
+    /// <summary>What a referential action wrote of one table, for the table's triggers.</summary>
+    internal readonly struct CascadedWrite(HeapTable table, TriggerActions action, List<SqlValue[]>? insertedRows, List<SqlValue[]> deletedRows, int[]? updatedColumns)
+    {
+        public readonly HeapTable Table = table;
+        public readonly TriggerActions Action = action;
+        public readonly List<SqlValue[]>? InsertedRows = insertedRows;
+        public readonly List<SqlValue[]> DeletedRows = deletedRows;
+        public readonly int[]? UpdatedColumns = updatedColumns;
     }
 
     /// <summary>
@@ -875,16 +919,16 @@ partial class Simulation
         // those columns are themselves a key referenced by another FK, that
         // FK's UPDATE action fires. Under a parent's DELETE too, the change to
         // the child is an UPDATE.
+        NoteCascadeUpdate(childTable, fk.ChildColumnOrdinals, newPairs, context);
         EnforceIncomingFkOnUpdate(childTable, newPairs, context, depth + 1);
-        FireCascadeUpdateTriggers(childTable, fk.ChildColumnOrdinals, newPairs, context);
     }
 
     /// <summary>
-    /// The UPDATE-flavoured cascade's trigger fire: <c>deleted</c> carries the
+    /// <see cref="NoteCascade"/> for a cascade's update: <c>deleted</c> carries the
     /// pre-cascade images and <c>inserted</c> the rewritten ones, with
     /// <c>COLUMNS_UPDATED()</c> naming the FK columns the action moved.
     /// </summary>
-    private static void FireCascadeUpdateTriggers(
+    private static void NoteCascadeUpdate(
         HeapTable childTable,
         int[] changedOrdinals,
         List<(SqlValue[] OldFull, SqlValue[] NewFull)> pairs,
@@ -900,7 +944,7 @@ partial class Simulation
             newRows.Add(newFull);
         }
 
-        FireCascadeTriggers(childTable, TriggerActions.Update, newRows, oldRows, changedOrdinals, context);
+        NoteCascade(childTable, TriggerActions.Update, newRows, oldRows, changedOrdinals, context);
     }
 
     /// <summary>

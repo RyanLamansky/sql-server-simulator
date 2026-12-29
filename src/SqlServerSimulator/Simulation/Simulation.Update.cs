@@ -2503,6 +2503,7 @@ partial class Simulation
         List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected,
         IReadOnlyList<int> updatedColumnOrdinals)
     {
+        FireCascadeTriggers(context);
         if (!HasAfterTrigger(context.Batch, table, TriggerActions.Update))
             return;
         var insertedRows = new List<SqlValue[]>(affected.Count);
