@@ -3885,4 +3885,47 @@ public sealed class IndexSeekTests
         // would see the removal shift a row past it.
         CollectionAssert.AreEqual(before, held.ToArray());
     }
+
+    private const string NullableOrder = "create table t (id int primary key, v int null, g int not null, pad char(20) not null default 'x', index iv (v), index ig (g, id desc)); insert t (id, v, g) select value, nullif(value % 7000, 0), value % 100 from generate_series(1, 30000); ";
+
+    /// <summary>
+    /// An index on a nullable column gives a page of its order, NULLs among
+    /// them unless the WHERE keeps none, with ties as the index has them
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select top (3) id from t where v is not null order by v", "1,7001,14001")]
+    [DataRow("select top (3) id from t where v > 5000 order by v", "5001,12001,19001")]
+    [DataRow("select top (3) id from t where not v is null order by v desc", "27999,20999,13999")]
+    [DataRow("select top (6) id from t order by v", "7000,14000,21000,28000,1,7001")]
+    [DataRow("select top (2) id from t order by v desc", "27999,20999")]
+    [DataRow("select id from t order by v offset 4 rows fetch next 2 rows only", "1,7001")]
+    [DataRow("select top (3) id from t order by g", "30000,29900,29800")]
+    [DataRow("select top (3) id, pad from t order by g desc", "99,199,299")]
+    public void PageInTheOrderOfAnIndexedColumn_ReadsTheIndex(string query, string ids)
+    {
+        var (trace, rows) = Run(NullableOrder, query);
+        AreEqual(ids, string.Join(',', rows));
+        Contains("OrderedScan(t)", trace);
+    }
+
+    /// <summary>A predicate that keeps rows holding a NULL leaves them in the answer.</summary>
+    [TestMethod]
+    [DataRow("select top (5) id from t where v is null or v = 1 order by v", "7000,14000,21000,28000,1")]
+    [DataRow("select top (5) id from t where isnull(v, 0) < 2 order by v", "7000,14000,21000,28000,1")]
+    [DataRow("select top (2) id from t where v is null order by v", "7000,14000")]
+    public void PageOfAnIndexedColumn_KeepsItsNulls(string query, string ids) =>
+        AreEqual(ids, string.Join(',', Run(NullableOrder, query).Rows));
+
+    [TestMethod]
+    public void PageOfAnIndexedColumn_KeepsANullEqualToAVariablesUnderAnsiNullsOff()
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        Exec(connection, NullableOrder);
+        Exec(connection, "set ansi_nulls off");
+        using var command = connection.CreateCommand();
+        command.CommandText = "declare @v int; select top (1) id from t where v = @v order by v";
+        AreEqual(7000, command.ExecuteScalar());
+    }
 }

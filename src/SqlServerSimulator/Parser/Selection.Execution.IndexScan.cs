@@ -86,8 +86,12 @@ partial class Selection
     {
         ordered = sources;
         skipped = 0;
-        if (sources is not [var source] || joins.Length != 0 || orderBy.Count == 0 || NamesIndex(source, out _) || !MayScanIndex(source, batch, out var table, out var plan))
+        if (sources is not [var source] || joins.Length != 0 || orderBy.Count == 0 || NamesIndex(source, out _)
+            // A page of a table of any size, the rest of whose order real never reads.
+            || !MayScanIndex(source, batch, out var table, out var plan, rowsWanted == long.MaxValue ? RunSort.MaxRows : int.MaxValue))
+        {
             return false;
+        }
         var columns = new int[orderBy.Count];
         for (var i = 0; i < columns.Length; i++)
         {
@@ -136,11 +140,11 @@ partial class Selection
 
     // Whether the source is a table read whole by a plain or a row-locking read
     // that an ordered walk of its keys can stand in for.
-    private static bool MayScanIndex(FromSource source, BatchContext batch, [NotNullWhen(true)] out HeapTable? table, out DataLockPlan plan)
+    private static bool MayScanIndex(FromSource source, BatchContext batch, [NotNullWhen(true)] out HeapTable? table, out DataLockPlan plan, int maxRows = RunSort.MaxRows)
     {
         plan = default;
         table = source.BackingTable;
-        if (table is null || source is not { LateralPlan: null, HeapPlan: { } planned, ReadColumns: not null } || source.ForcedAccessPath is { ForceSeek: true } || table.Heap.RowCount is < 2 or > RunSort.MaxRows)
+        if (table is null || source is not { LateralPlan: null, HeapPlan: { } planned, ReadColumns: not null } || source.ForcedAccessPath is { ForceSeek: true } || table.Heap.RowCount < 2 || table.Heap.RowCount > maxRows)
             return false;
         plan = batch.PlanForRead(table, planned);
         return plan is { SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null } && RowSecurity.For(batch, table) is not { Filter: not null };

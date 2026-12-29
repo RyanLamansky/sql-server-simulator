@@ -2192,8 +2192,9 @@ internal sealed partial class Selection
         // Columns pinned to a single stable equality value can both anchor the
         // seek prefix and drop out of the sort (they're constant within the
         // result), so strip them from the order list. The surviving order columns
-        // must be NOT NULL — a NULL-key row isn't in the ordered view, so an
-        // eliminated sort would lose it.
+        // must be NOT NULL, or the WHERE keep no row holding a NULL there — a
+        // NULL-key row isn't in the ordered view, so an eliminated sort would
+        // lose it.
         var pins = CollectSingleValuePins(source, conjuncts);
         var effective = new List<int>(orderOrds.Length);
         foreach (var ord in orderOrds)
@@ -2206,8 +2207,11 @@ internal sealed partial class Selection
             return false;
         foreach (var ord in effective)
         {
-            if (source.StoredSchema[ord].Nullable && !skipsNullKeys)
+            if (source.StoredSchema[ord].Nullable && !skipsNullKeys
+                && !conjuncts.Exists(conjunct => conjunct.RejectsNull((operand, _) => TryIdentifyIndexableColumn(source, operand, out var tested) && tested == ord, negate: false)))
+            {
                 return false;
+            }
         }
 
         // Pick the index / key whose leading prefix is a pinned run followed by
