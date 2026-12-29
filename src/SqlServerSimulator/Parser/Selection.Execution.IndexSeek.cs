@@ -5593,8 +5593,11 @@ internal sealed partial class Selection
         // What it goes by once others write the table; `last` is the last row
         // read in its place, which the read has come to.
         var rest = last is null ? null : new SeekRest(table, batch, listing, waits, walked is null ? null : (walked, last.Value.Address)) { ListsAgain = true };
+        var owner = batch.Connection.LockOwner;
+        var enclosing = owner.SeekThrough;
         try
         {
+            owner.SeekThrough = plan.RowMode is LockMode.Update or LockMode.Exclusive ? listing.Order.NonclusteredLocks(table) : null;
             for (var position = 0; ;)
             {
                 // In that order: a writer ending between the two has moved the heap on.
@@ -5717,6 +5720,7 @@ internal sealed partial class Selection
         finally
         {
             rest?.End();
+            owner.SeekThrough = enclosing;
         }
         if (qualifying)
             tuple[0] = null;

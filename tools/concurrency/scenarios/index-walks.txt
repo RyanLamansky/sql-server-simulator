@@ -1,0 +1,22 @@
+-- A session that comes to a row by a nonclustered index and waits for it, beside its holder writing the row again
+@h: by the clustered key = update t set v = 5 where id = 2
+@h: by the index = update t set v = 5 where code = 20
+@h: by a read of the index = select v from t with (updlock) where code = 20
+@n: a delete by the clustered key = delete t where id = 2
+@n: a delete by the index = delete t where code = 20
+@n: a new key by the clustered key = update t set code = 25 where id = 2
+@n: a new key by the index = update t set code = 25 where code = 20
+@n: another column = update t set v = 6 where id = 2
+@w: an update by the index = update t set v = v + 1 where code = 20
+@w: a delete by the index = delete t where code = 20
+@w: a serializable read = select v from t with (updlock, holdlock) where code = 20
+## held {h}, met by {w}, then {n}
+S: create table t (id int not null primary key, code int not null unique, v int not null); insert t values (1, 10, 1), (2, 20, 2), (3, 30, 3)
+A: begin tran; {h}
+B: begin tran; {w}
+A: {n}
+A?
+A: if @@trancount > 0 commit
+B?
+B: select id, code, v from t with (nolock) order by id
+B: commit

@@ -175,6 +175,13 @@ internal sealed class LockResource
     public SessionToken? InsertedBy;
 
     /// <summary>
+    /// The nonclustered index an <c>UPDLOCK</c> or <c>XLOCK</c> read came to
+    /// this row lock's row by (<see cref="SessionToken.SeekThrough"/>), while
+    /// it is held in U or X: real's holds the row's key there as long.
+    /// </summary>
+    public KeyLockGroup? CameBy;
+
+    /// <summary>
     /// How many sessions hold this in X, and how many ever were granted it,
     /// changed under <see cref="LockManager"/>'s gate and read without it: a
     /// read of the row that finds nobody holding it and nobody granted it
@@ -868,7 +875,7 @@ internal sealed class LockManager
         }
     }
 
-    /// <summary>The session other than <paramref name="other"/> that holds <paramref name="row"/> in U or X, or null.</summary>
+    /// <summary>The session other than <paramref name="other"/> that holds <paramref name="row"/>'s lock in U or X, or null.</summary>
     public SessionToken? WriterOf(LockResource row, SessionToken other)
     {
         lock (this.gate)
@@ -934,6 +941,8 @@ internal sealed class LockManager
                     if (hold.Count == 0)
                     {
                         resource.Holders.RemoveAt(i);
+                        if (resource.CameBy is not null && !resource.Holders.Exists(static other => other.Mode is LockMode.Update or LockMode.Exclusive))
+                            resource.CameBy = null;
                         this.CountBlockingHold(owner, mode, -1);
                         if (resource.PageOfTable is { } paged && mode is LockMode.Shared or LockMode.Update or LockMode.Exclusive)
                             _ = Interlocked.Decrement(ref paged.ActivePageLocks);
@@ -1000,6 +1009,8 @@ internal sealed class LockManager
         if (!CanGrant(resource, mode, owner, queued))
             return false;
         resource.Holders.Add(new LockResource.Hold(owner, mode, 1, resource.Security is null ? 0 : ++this.securityGrants));
+        if (owner.SeekThrough is { } index && mode is LockMode.Update or LockMode.Exclusive && resource.RowAddress is not null)
+            resource.CameBy = index;
         this.CountBlockingHold(owner, mode, +1);
         if (resource.PageOfTable is { } paged && mode is LockMode.Shared or LockMode.Update or LockMode.Exclusive)
             _ = Interlocked.Increment(ref paged.ActivePageLocks);

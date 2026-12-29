@@ -100,6 +100,13 @@ internal sealed class SessionToken(int spid)
     public TargetRead? TargetWalk;
 
     /// <summary>
+    /// The nonclustered index a seek under <c>UPDLOCK</c> or <c>XLOCK</c> of the
+    /// session comes to its rows by, while it runs, for the lock of each to
+    /// keep (<see cref="LockResource.CameBy"/>).
+    /// </summary>
+    public KeyLockGroup? SeekThrough;
+
+    /// <summary>
     /// The earliest <see cref="StatementEpoch"/> among the session's MARS
     /// requests parked mid-statement while another runs, each statement's
     /// own kept with its request (<see cref="ParkedStatement.Epoch"/>);

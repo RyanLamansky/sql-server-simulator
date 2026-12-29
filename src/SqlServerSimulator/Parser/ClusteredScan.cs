@@ -201,6 +201,24 @@ internal static class ClusteredScan
         public List<(int Page, int Slot)> Placed(List<(int Page, int Slot)> listed) => unplaced == 0 ? listed : listed[..^unplaced];
 
         public SeekPlaces PlacesIn(HeapTable table) => new(table, this.IndexOrdinals, thenClustered);
+
+        /// <summary>The locks of the nonclustered index of <paramref name="table"/> whose order this is, or null for the clustered key's or a scan's.</summary>
+        public KeyLockGroup? NonclusteredLocks(HeapTable table)
+        {
+            if (!thenClustered)
+                return null;
+            foreach (var key in table.KeyConstraints)
+            {
+                if (key.StorageOrdinals.AsSpan().SequenceEqual(this.IndexOrdinals))
+                    return KeyLockGroup.For(table, key);
+            }
+            foreach (var index in table.Indexes)
+            {
+                if (index.KeyStorageOrdinals.AsSpan().SequenceEqual(this.IndexOrdinals))
+                    return KeyLockGroup.For(table, index);
+            }
+            return null;
+        }
     }
 
     /// <summary>

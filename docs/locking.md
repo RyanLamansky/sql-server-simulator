@@ -313,9 +313,10 @@ Without ghosts, and with the row's lock apart from its keys', five rules stand i
 - Listing the keys again after a wait, a session about to wait for another first gives back what its earlier passes took (`LetGoOfEarlierKeys`), since a key that came meanwhile sends it down the index and one that went sends it up; what needs no wait it takes beside them, as real holds both.
 - A miss waits for a session that locked the very key before its row went (`AwaitHolderOfGoneKey`), and looks for one again once it has fenced the gap; that session gives the key back if it finds the gap fenced.
 - A key the session holds already is not asked for again, nor are its rows: whoever has locked one since is waiting for the key.
-- A write's walk that waited for a row and kept it gives it back before it waits for the key (`IsKeyHeldAgainstWrite`).
+- A write's walk that waited for a row and kept it gives it back before it waits for the key (`IsKeyHeldAgainstWrite`), and a locking read that finds a key lock granted since it tested for one gives its row back likewise (`AcquireRowLockTxScoped`).
 - Whoever comes to a row by a nonclustered index and finds its writer came by the same one waits for the row holding nothing of the key (`BatchContext.IsWrittenThrough`): real's writer took the key first, so there the two meet at the key.
-  A writer that came another way does deadlock with one waiting so, on real too.
+  A read under `UPDLOCK` or `XLOCK` holds the key it came by to its transaction's end there, which the row's lock keeps here (`LockResource.CameBy`), so its session can go on to delete the row or change its key while others wait.
+  A writer that came another way does deadlock with one waiting so, on real too (`tools/concurrency/scenarios/index-walks.txt`).
   Letting the writer pass the key of a session that waits for its row instead broke a `SERIALIZABLE` read: that session may have read the row before, and be waiting to read it again.
 
 A `READ COMMITTED` read passes a row locked in X that nothing has been written to since the holder began ([What the writer probes](#what-the-writer-probes)); a `SERIALIZABLE` one never does, or it would read ahead of a writer that has the row and is about to write it.

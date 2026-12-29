@@ -834,8 +834,8 @@ public sealed class RaceTests
     });
 
     /// <summary>
-    /// Sessions that each look a key up under a range lock, insert it when it
-    /// isn't there and delete it again never deadlock, as on real, whose
+    /// Sessions that each look a key up under a lock, insert it when it isn't
+    /// there and delete it again never deadlock, as on real, whose
     /// locks they queue for in one order (Orleans' grain directory), with the
     /// key apart from the clustered one as with it the same.
     /// </summary>
@@ -847,7 +847,8 @@ public sealed class RaceTests
             9,
             "begin tran; if not exists (select 1 from t with (updlock, holdlock) where k = {k}) insert t (k, g) values ({k}, {k}); commit",
             "merge t with (holdlock) using (select {k} k) s on s.k = t.k when matched then update set v = t.v + 1 when not matched then insert (k, g, v) values (s.k, s.k, 1)",
-            "begin tran; update t with (updlock, serializable) set v = v + 1 where k = {k}; if @@rowcount = 0 insert t (k, g) values ({k}, {k}); commit");
+            "begin tran; update t with (updlock, serializable) set v = v + 1 where k = {k}; if @@rowcount = 0 insert t (k, g) values ({k}, {k}); commit",
+            "begin tran; declare @v int = (select v from t with (updlock) where k = {k}); delete t where k = {k}; commit");
         for (var i = 0; i < writes.Length; i++)
         {
             if (world.Heads())

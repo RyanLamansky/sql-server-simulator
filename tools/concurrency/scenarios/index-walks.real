@@ -1,0 +1,765 @@
+## held by the clustered key, met by an update by the index, then a delete by the clustered key #a2476872
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by an update by the index, then a delete by the index #799c48b2
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by an update by the index, then a new key by the clustered key #2f3c7659
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by an update by the index, then a new key by the index #51538b7e
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by an update by the index, then another column #5ce1b0f1
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|20|7 3|30|3]
+B: commit
+  B: done
+
+## held by the clustered key, met by a delete by the index, then a delete by the clustered key #09eba9d0
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a delete by the index, then a delete by the index #f10f74ae
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a delete by the index, then a new key by the clustered key #3c183f7e
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a delete by the index, then a new key by the index #0231524c
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a delete by the index, then another column #c36ec221
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by the clustered key, met by a serializable read, then a delete by the clustered key #cba77270
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a serializable read, then a delete by the index #5beb9156
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a serializable read, then a new key by the clustered key #36a73137
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a serializable read, then a new key by the index #531ecd72
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the clustered key, met by a serializable read, then another column #d35f234e
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 rows [6]
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|20|6 3|30|3]
+B: commit
+  B: done
+
+## held by the index, met by an update by the index, then a delete by the clustered key #9668e059
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by an update by the index, then a delete by the index #30042fc3
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by an update by the index, then a new key by the clustered key #9e114c69
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by an update by the index, then a new key by the index #92112106
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by an update by the index, then another column #20684132
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|20|7 3|30|3]
+B: commit
+  B: done
+
+## held by the index, met by a delete by the index, then a delete by the clustered key #6c15bdc3
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a delete by the index, then a delete by the index #a8d1f69a
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a delete by the index, then a new key by the clustered key #f91ebfe6
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a delete by the index, then a new key by the index #1dc6460b
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a delete by the index, then another column #5c6e1bd6
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by the index, met by a serializable read, then a delete by the clustered key #b3fa992b
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a serializable read, then a delete by the index #f3025641
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a serializable read, then a new key by the clustered key #1467920b
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a serializable read, then a new key by the index #d2990d52
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+A: if @@trancount > 0 commit
+  A: done
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|5 3|30|3]
+B: commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## held by the index, met by a serializable read, then another column #11026e95
+A: begin tran; update t set v = 5 where code = 20
+  A: 1 affected
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 rows [6]
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|20|6 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by an update by the index, then a delete by the clustered key #a118913c
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by an update by the index, then a delete by the index #31eafda0
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by an update by the index, then a new key by the clustered key #4bcd8222
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|2 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by an update by the index, then a new key by the index #43777310
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|2 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by an update by the index, then another column #4148964b
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; update t set v = v + 1 where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|20|7 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a delete by the index, then a delete by the clustered key #cf968674
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; delete t where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a delete by the index, then a delete by the index #df4f480e
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; delete t where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a delete by the index, then a new key by the clustered key #1b916ce9
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|2 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a delete by the index, then a new key by the index #9ccb16e3
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|2 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a delete by the index, then another column #080fd4b3
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; delete t where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 affected
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a serializable read, then a delete by the clustered key #9ab09a92
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: delete t where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 rows []
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a serializable read, then a delete by the index #1af292de
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: delete t where code = 20
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 rows []
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 2 rows [1|10|1 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a serializable read, then a new key by the clustered key #0759254d
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set code = 25 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 rows []
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|2 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a serializable read, then a new key by the index #e3df8c00
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set code = 25 where code = 20
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 0 rows []
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|25|2 3|30|3]
+B: commit
+  B: done
+
+## held by a read of the index, met by a serializable read, then another column #162740e5
+A: begin tran; select v from t with (updlock) where code = 20
+  A: 1 rows [2]
+B: begin tran; select v from t with (updlock, holdlock) where code = 20
+  B waits
+A: update t set v = 6 where id = 2
+  A: 1 affected
+A?
+A: if @@trancount > 0 commit
+  A: done
+  B: 1 rows [6]
+B?
+B: select id, code, v from t with (nolock) order by id
+  B: 3 rows [1|10|1 2|20|6 3|30|3]
+B: commit
+  B: done
+
