@@ -1595,10 +1595,37 @@ internal sealed partial class Selection
                     RecordBound(bounds, leftOrd, op, right);
                 else if (TryIdentifyIndexableColumn(source, right, out var rightOrd) && Bounds(rightOrd, left))
                     RecordBound(bounds, rightOrd, FlipComparison(op), left);
+                else if (TryIdentifyDatedColumn(source, left, out leftOrd) && Bounds(leftOrd, right))
+                    RecordDayBound(bounds, leftOrd, op, right);
+                else if (TryIdentifyDatedColumn(source, right, out rightOrd) && Bounds(rightOrd, left))
+                    RecordDayBound(bounds, rightOrd, FlipComparison(op), left);
+                continue;
+            }
+
+            if (conjunct.TryGetEqualityOperands(out left, out right))
+            {
+                var dated = TryIdentifyDatedColumn(source, left, out var ordinal) && Bounds(ordinal, right) ? right
+                    : TryIdentifyDatedColumn(source, right, out ordinal) && Bounds(ordinal, left) ? left
+                    : null;
+                if (dated is not null)
+                {
+                    RecordDayBound(bounds, ordinal, RangeComparison.GreaterOrEqual, dated);
+                    RecordDayBound(bounds, ordinal, RangeComparison.LessOrEqual, dated);
+                }
                 continue;
             }
 
             if (conjunct.TryGetBetweenOperands(out var value, out var lower, out var upper)
+                && TryIdentifyDatedColumn(source, value, out var betweenDays)
+                && Bounds(betweenDays, lower)
+                && Bounds(betweenDays, upper))
+            {
+                RecordDayBound(bounds, betweenDays, RangeComparison.GreaterOrEqual, lower);
+                RecordDayBound(bounds, betweenDays, RangeComparison.LessOrEqual, upper);
+                continue;
+            }
+
+            if (conjunct.TryGetBetweenOperands(out value, out lower, out upper)
                 && TryIdentifyIndexableColumn(source, value, out var betweenOrd)
                 && Bounds(betweenOrd, lower)
                 && Bounds(betweenOrd, upper))
@@ -1609,6 +1636,30 @@ internal sealed partial class Selection
         }
 
         return bounds;
+    }
+
+    // Whether `candidate` is an indexable column's date, `CAST(d AS date)` or
+    // `CONVERT(date, d)`, over a type whose times lie in the order of their
+    // dates: real seeks such a comparison as the range of times it admits
+    // (probed 2026-12-29 against SQL Server 2025), but not over a
+    // datetimeoffset, whose dates are each its own zone's.
+    private static bool TryIdentifyDatedColumn(FromSource source, Expression candidate, out int storageOrdinal)
+    {
+        storageOrdinal = -1;
+        return candidate is { ConversionTarget: DateSqlType, PureConversionOperand: { } converted }
+            && TryIdentifyIndexableColumn(source, converted, out storageOrdinal)
+            && source.StoredSchema[storageOrdinal].Type is DateTime2SqlType or DateTimeSqlType or SmallDateTimeSqlType;
+    }
+
+    // Records the times whose date compares so with `value`, a value past
+    // midnight taking in the whole of its day: the bounds may let in more than
+    // the comparison, which stays in the WHERE.
+    private static void RecordDayBound(Dictionary<int, RangeBoundExprs> bounds, int ordinal, RangeComparison op, Expression value)
+    {
+        if (op is RangeComparison.Greater or RangeComparison.GreaterOrEqual)
+            RecordBound(bounds, ordinal, RangeComparison.GreaterOrEqual, new DayStart(value, op == RangeComparison.Greater ? 1 : 0));
+        else
+            RecordBound(bounds, ordinal, RangeComparison.Less, new DayStart(value, 1));
     }
 
     // Evaluates a column's collected range bound(s) against the column type,

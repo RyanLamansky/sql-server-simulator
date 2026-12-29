@@ -128,6 +128,35 @@ public sealed class IndexSeekTests
         HasCount(expected, rows);
     }
 
+    private const string TableOfTimes = """
+        create table m (id int not null primary key, st int not null, d datetime2(3) not null, dt datetime not null, o datetimeoffset(0) not null);
+        create index ix_m_d on m (d);
+        create index ix_m_dt on m (dt);
+        create index ix_m_o on m (o);
+        create index ix_m_st on m (st, d);
+        insert m select value, value % 4, dateadd(hour, value, '2020-01-01'), dateadd(hour, value, '2020-01-01'), dateadd(hour, value, '2020-01-01') from generate_series(1, 2000)
+        """;
+
+    // The date of a column is compared as the range of times it admits, save
+    // for a datetimeoffset, whose dates don't follow the order of its times.
+    [TestMethod]
+    [DataRow("cast(d as date) = '2020-01-05'", "RangeSeek(m)", 24)]
+    [DataRow("@day = convert(date, d)", "RangeSeek(m)", 24)]
+    [DataRow("cast(dt as date) = @day", "RangeSeek(m)", 24)]
+    [DataRow("try_cast(d as date) between @day and dateadd(day, 1, @day)", "RangeSeek(m)", 48)]
+    [DataRow("cast(d as date) < '2020-01-03'", "RangeSeek(m)", 47)]
+    [DataRow("cast(d as date) in ('2020-01-05', '2020-01-07')", "Scan(m)", 48)]
+    [DataRow("st = 1 and cast(d as date) = @day", "PrefixRangeSeek(m)", 6)]
+    [DataRow("cast(o as date) = @day", "Scan(m)", 24)]
+    [DataRow("cast(d as date) = '9999-12-31'", "Scan(m)", 0)]
+    [DataRow("datediff(day, d, @day) = 0", "Scan(m)", 24)]
+    public void DateOfAColumn_SeeksItsTimes(string where, string access, int expected)
+    {
+        var (trace, rows) = Run(TableOfTimes, $"declare @day date = '2020-01-05'; select id from m where {where}");
+        Contains(access, trace, string.Join(' ', trace));
+        HasCount(expected, rows);
+    }
+
     // Real runs a function whose arguments are fixed once and seeks by its
     // value, inlined or not, rather than calling it for every row.
     [TestMethod]
