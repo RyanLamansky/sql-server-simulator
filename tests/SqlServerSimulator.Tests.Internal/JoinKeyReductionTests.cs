@@ -65,6 +65,27 @@ public sealed class JoinKeyReductionTests
         Contains("SeekWidth(l,1)", trace);
     }
 
+    /// <summary>A write through a view, CTE or derived table named in its FROM clause seeks the rows its WHERE and its join name.</summary>
+    [TestMethod]
+    [DataRow("update v set note = 'z' output inserted.id from live v where v.id = 45", "45")]
+    [DataRow("update v set note = 'z' output inserted.id from live v where v.orderid = 9 and v.id > 45", "47 49")]
+    [DataRow("delete v output deleted.id from live v join o on o.id = v.orderid where o.id = 9", "45 47 49")]
+    [DataRow("update v set note = 'z' output inserted.id from live v join (values (9), (10)) k (k) on k.k = v.orderid", "45 47 49 51 53")]
+    [DataRow("update v set note = 'z' output inserted.id from (values (9), (10)) k (k) join live v on k.k = v.orderid", "45 47 49 51 53")]
+    [DataRow("with c as (select * from l where tenant = 1) update c set note = 'z' output inserted.id from c join (select max(id) id from o where x < 10) m on m.id = c.orderid", "45 47 49")]
+    [DataRow("update d set note = 'z' output inserted.id from (select id, orderid, note from l where tenant = 1) d where d.orderid + 0 = 9 and d.id in (45, 47)", "45 47")]
+    [DataRow("update j set note = 'z' output inserted.id from pairs j where j.id = 45", "45")]
+    [DataRow("update j set note = 'z' output inserted.id from pairs j join (values (9)) k (k) on k.k = j.orderid", "45 47 49")]
+    public void AWriteThroughAView_SeeksItsRows(string write, string rows)
+    {
+        var (trace, read) = Run(write, write.Contains("pairs", StringComparison.Ordinal)
+            ? "create view pairs as select l.id, l.orderid, l.note, o.x from l join o on o.id = l.orderid where l.tenant = 1"
+            : "create view live as select * from l where tenant = 1 and deleted = 0");
+        AreEqual(rows, string.Join(' ', read.Split(' ').OrderBy(int.Parse)));
+        IsTrue(trace.Exists(static step => step.StartsWith("Seek(l)", StringComparison.Ordinal) || step.StartsWith("SeekWidth(l", StringComparison.Ordinal)), string.Join(' ', trace));
+        DoesNotContain("Scan(l)", trace, string.Join(' ', trace));
+    }
+
     /// <summary>A preserved side keeps its rows, a small body is read whole, and a large partner reduces nothing.</summary>
     [TestMethod]
     [DataRow("select o.id, l.id from (select * from l where tenant = 1 and id < 4) l left join o on l.orderid = o.id and o.id = 9 order by l.id", "-/1 -/3")]

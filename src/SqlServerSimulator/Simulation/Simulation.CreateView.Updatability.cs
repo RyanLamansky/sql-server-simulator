@@ -481,7 +481,7 @@ partial class Simulation
     /// address is null for a row that came from no heap row.
     /// </summary>
     private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view) =>
-        ViewRowsWithAddresses(batch, view, computes: null, out _, sources: [], targetIndex: -1);
+        ViewRowsWithAddresses(batch, view, computes: null, out _, sources: [], targetIndex: -1, templates: null);
 
     /// <summary>
     /// <see cref="ViewRowsWithAddresses(BatchContext, View)"/> for a joined
@@ -491,9 +491,10 @@ partial class Simulation
     /// ones the body offers to its reader (<see cref="Selection.DeferrableColumns"/>)
     /// come back in <paramref name="deferred"/>, which the statement evaluates
     /// where it reads them, the body computing what they read instead; and
-    /// <paramref name="computes"/> loses them.
+    /// <paramref name="computes"/> loses them. The body reads by
+    /// <paramref name="templates"/> (<see cref="Selection.TargetTemplates"/>).
     /// </summary>
-    private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view, bool[]? computes, out DeferredColumn?[]? deferred, FromSource[] sources, int targetIndex)
+    private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view, bool[]? computes, out DeferredColumn?[]? deferred, FromSource[] sources, int targetIndex, List<BooleanExpression>? templates)
     {
         var body = batch.Connection.Simulation.ParseViewBodyPlan(batch, view);
         deferred = null;
@@ -510,6 +511,7 @@ partial class Simulation
             }
             _ = body.AcceptDemand(computes);
         }
+        body = body.NarrowedBy(templates);
         var width = body.ColumnNames.Length;
         var rows = new List<(SqlValue[] Row, (int Page, int Slot)? Address)>();
         foreach (var row in body.ExecuteWithRowAddresses(batch))

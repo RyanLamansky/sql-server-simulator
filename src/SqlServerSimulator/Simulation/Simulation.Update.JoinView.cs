@@ -164,7 +164,7 @@ partial class Simulation
         // target under a nested join view is reached through that view's
         // rows, computed here, after the waits above.
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
-        sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(targetAddresses, snapshot), rowMaps, targetReads);
+        sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(targetAddresses, snapshot), rowMaps, targetReads, (where, chain.Views.Length == 0));
         // A target among the chain's own sources narrows, seeks and reorders
         // as a joined UPDATE's does, by the filters every level and the
         // statement apply, rebound onto the join's sources.
@@ -177,6 +177,10 @@ partial class Simulation
                 sources, ref joins, JoinViewNarrowing(batch, chain, where), ref targetSlot,
                 MutationMayReorder(top, batch) && tuplesByRow is null, batch);
             walkPath = [targetSlot];
+        }
+        else if (chain.Views.Length == 0)
+        {
+            sources = Selection.PrepareMutationJoinSources(sources, joins, where, path[0], batch);
         }
         // A joined statement's OUTPUT may read its own other sources.
         var partners = output is { ReadsPartners: true } ? new OutputPartnerRows(sources) : null;

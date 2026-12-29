@@ -241,16 +241,23 @@ partial class Simulation
         {
             while (operand is Parenthesized parenthesized)
                 operand = parenthesized.Wrapped;
-            if (operand is not Reference reference)
-                return operand.IsRowIndependent ? operand : null;
-            for (; level >= 0; level--)
-            {
-                var ordinal = IndexOfViewOutputColumn(chain.Views[level], reference.ReferencedName.Leaf);
-                if (ordinal < 0 || UnwrapDirectRef(chain.Profiles[level].Projections[ordinal]) is not { } below)
-                    return null;
-                reference = below;
-            }
-            return reference;
+            return operand is Reference reference
+                ? BottomColumn(chain, level, IndexOfViewOutputColumn(chain.Views[level], reference.ReferencedName.Leaf))
+                : operand.IsRowIndependent ? operand : null;
+        }
+    }
+
+    // The column of the chain's own sources that column `ordinal` of the view
+    // at `level` shows as it is, or null.
+    private static Reference? BottomColumn(JoinViewChain chain, int level, int ordinal)
+    {
+        while (true)
+        {
+            if (ordinal < 0 || UnwrapDirectRef(chain.Profiles[level].Projections[ordinal]) is not { } below)
+                return null;
+            if (level-- == 0)
+                return below;
+            ordinal = IndexOfViewOutputColumn(chain.Views[level], below.ReferencedName.Leaf);
         }
     }
 
@@ -395,6 +402,9 @@ partial class Simulation
     /// view leaves them: <c>UPDATE jv SET j = 9 FROM jv JOIN t ON jv.k = t.k
     /// WHERE jv.k &lt;&gt; 3 AND jv.x &gt; -100</c> answers over a view projecting
     /// <c>10 / (a.k - 3)</c> (probed 2026-10-17 against SQL Server 2025).
+    /// Given the statement's <paramref name="where"/>, that view's join is read
+    /// by what it and the statement's joins ask of the view
+    /// (<see cref="Selection.TargetTemplates"/>).
     /// </summary>
     private static FromSource[] SourcesAlongPath(
         BatchContext batch,
@@ -403,7 +413,8 @@ partial class Simulation
         int depth,
         Func<FromSource, FromSource> wrapTarget,
         Dictionary<byte[], byte[]?[]>[] rowMaps,
-        bool[]? read = null)
+        bool[]? read = null,
+        (BooleanExpression? Where, bool Narrows) where = default)
     {
         var sources = (FromSource[])chain.Sources.Clone();
         var slot = path[depth];
@@ -414,7 +425,17 @@ partial class Simulation
         }
 
         var inner = chain.Nested[slot]!;
+        var templates = where.Narrows ? Selection.TargetTemplates(sources, chain.Joins, where.Where, slot, batch) : null;
         var innerSources = SourcesAlongPath(batch, inner, path, depth + 1, wrapTarget, rowMaps);
+        var innerJoins = inner.Joins;
+        if (where.Narrows && depth + 1 == path.Length - 1)
+        {
+            var narrowing = JoinViewNarrowing(batch, inner, where: null);
+            if (templates is not null)
+                narrowing.AddRange(Selection.TemplatesOver(templates, sources[slot].Columns, column => BottomColumn(inner, inner.Views.Length - 1, column)));
+            var target = path[depth + 1];
+            innerSources = Selection.PrepareMutationJoinSources(innerSources, ref innerJoins, narrowing, ref target, reorder: false, batch);
+        }
         var rowMap = rowMaps[depth] = new(ReferenceEqualityComparer.Instance);
         var original = sources[slot];
 
@@ -438,7 +459,7 @@ partial class Simulation
             DeferredColumn.ComputeDependenciesInstead(computes, deferred);
         }
         var rows = new List<byte[]>();
-        foreach (var candidate in Selection.EnumerateJoinedRows(innerSources, inner.Joins, batch, outerResolver: null))
+        foreach (var candidate in Selection.EnumerateJoinedRows(innerSources, innerJoins, batch, outerResolver: null))
         {
             tuple = candidate;
             if (!ChainLevelsPass(inner, belowRuntimes, topLevel))

@@ -269,6 +269,127 @@ partial class Selection
     }
 
     /// <summary>
+    /// What a joined write asks of the rows of its target, the view, CTE or
+    /// derived table at <paramref name="targetIndex"/>, for the target's body to
+    /// read by (<see cref="NarrowedBy"/>): the conjuncts of its
+    /// <paramref name="where"/> on the target's own columns, and the keys of
+    /// each partner of few rows it is joined to, as
+    /// <see cref="PushWhereIntoDeferredSources"/> and
+    /// <see cref="ReduceBodiesByJoinKeys"/> have a query's body read by them.
+    /// Null for nothing. The statement still judges every row it reads.
+    /// </summary>
+    /// <remarks>
+    /// A partner so read stands in <paramref name="sources"/> as it was read. A
+    /// deferred one is run for its keys, save a body the target's keys may yet
+    /// narrow in its turn.
+    /// </remarks>
+    internal static List<BooleanExpression>? TargetTemplates(FromSource[] sources, JoinSpec[] joins, BooleanExpression? where, int targetIndex, BatchContext batch)
+    {
+        List<BooleanExpression>? templates = null;
+        List<BooleanExpression> excluders = where is null ? [] : [where];
+        List<BooleanExpression> conjuncts = [];
+        where?.CollectConjuncts(conjuncts);
+        var leavesOne = false;
+        foreach (var conjunct in conjuncts)
+        {
+            if (leavesOne && conjunct.MayRaise)
+                continue;
+            if (TryTemplateConjunct(conjunct, sources, targetIndex, batch) is { } template)
+                (templates ??= []).Add(template);
+            else
+                leavesOne = true;
+        }
+        if (sources.Length == 1 || !BodyIsReducible(joins, targetIndex))
+            return templates;
+
+        List<JoinEdge> edges = [];
+        foreach (var conjunct in CollectJoinAndWhereConjuncts(joins, excluders))
+        {
+            if (TryExtractEquiEdge(conjunct, sources, out var edge) && (edge.LeftSource == targetIndex || edge.RightSource == targetIndex))
+                edges.Add(edge);
+        }
+        if (edges.Count == 0)
+            return templates;
+        RunSmallPartners(sources, joins, targetIndex, batch);
+        foreach (var edge in edges)
+        {
+            var (own, partner, partnerColumn) = edge.LeftSource == targetIndex
+                ? (edge.LeftColumn, edge.RightSource, edge.RightColumn)
+                : (edge.RightColumn, edge.LeftSource, edge.LeftColumn);
+            if (partner == targetIndex || !TryPromoteEquiKeyTypes(sources, own, partnerColumn, out var common)
+                || CollectPartnerKeys(sources, partner, partnerColumn, common, excluders, batch, outerResolver: null, SeekOuterRowCap, out var read) is not { } keys)
+            {
+                continue;
+            }
+            sources[partner] = read;
+            var (_, ordinal) = FindSourceColumn(sources, own.ReferencedName);
+            var membership = new KeySetMembership(new ProjectionSlot(ordinal, sources[targetIndex].Columns[ordinal].Type), common, keys);
+            membership.WeighLast();
+            (templates ??= []).Add(membership);
+            JoinDiagnostics.Sink?.Add($"KeyReduction({sources[targetIndex].Qualifier},keys={keys.Length})");
+        }
+        return templates;
+    }
+
+    // Runs the deferred partners of a joined write's target that no key of the
+    // target's would narrow, a VALUES list or a function among them.
+    private static void RunSmallPartners(FromSource[] sources, JoinSpec[] joins, int targetIndex, BatchContext batch)
+    {
+        FromSource[]? others = null;
+        for (var i = 0; i < sources.Length; i++)
+        {
+            if (i == targetIndex || sources[i].LateralPlan is not { } plan || (plan.PredicatePushdown is not null && (plan.PushdownIsGrouped || plan.ProjectsManyRows())))
+                continue;
+            if (i == 0)
+            {
+                sources[0] = sources[0].WithReplayedRows(new ReplayedRows(() => plan.Execute(batch, outerResolver: null).RowBytes));
+                continue;
+            }
+            others ??= Array.ConvertAll(sources, static source => source.Emptied());
+            others[i] = sources[i];
+        }
+        if (others is null)
+            return;
+        var run = MaterializeUncorrelatedDeferredSources(others, joins, batch, outerResolver: null);
+        for (var i = 1; i < sources.Length; i++)
+        {
+            if (ReferenceEquals(others[i], sources[i]) && run[i].LateralPlan is null)
+                sources[i] = run[i];
+        }
+    }
+
+    /// <summary>This body reading by <paramref name="templates"/>, or as it is where its shape takes none.</summary>
+    internal Selection NarrowedBy(List<BooleanExpression>? templates) =>
+        templates is null ? this : this.PredicatePushdown?.Invoke(templates) ?? this;
+
+    /// <summary>
+    /// <paramref name="templates"/> over what <paramref name="column"/> answers
+    /// for each column of the source they are of, those left out it answers
+    /// null for; its rows are of <paramref name="columns"/>.
+    /// </summary>
+    internal static List<BooleanExpression> TemplatesOver(List<BooleanExpression> templates, HeapColumn[] columns, Func<int, Expression?> column) =>
+        RebindTemplates(templates, column, Array.ConvertAll(columns, static column => column.Type)) ?? [];
+
+    /// <summary>Whether <paramref name="templates"/> all pass <paramref name="row"/>, a row of the source they are of.</summary>
+    internal static bool TemplatesPass(List<BooleanExpression> templates, SqlValue[] row, BatchContext batch)
+    {
+        var runtime = new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch);
+        Expression Column(int ordinal, SqlType? type) => Value.NonLiteral(type is null || row[ordinal].Type == type || row[ordinal].IsNull ? row[ordinal] : row[ordinal].CoerceTo(type));
+        foreach (var template in templates)
+        {
+            var bound = RebindTemplate(template, operand => operand switch
+            {
+                ProjectionSlot slot => Column(slot.Ordinal, slot.Type),
+                SlotExpression slotted => slotted.Bind(Column),
+                _ => operand,
+            });
+            if (bound is not null && bound.Run(runtime) != true)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Records the pushdown shape of a plain SELECT-project-filter plan — no
     /// TOP / OFFSET / FETCH, no GROUP BY / HAVING / aggregate, no window, no
     /// ORDER BY — which is the one shape an enclosing WHERE conjunct can move

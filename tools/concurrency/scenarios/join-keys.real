@@ -702,3 +702,483 @@ B?
 B: commit
   B: done
 
+## a write through a view, beside a row like #d413236f
+A: begin tran; update m set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a view, beside a row comes #fca97697
+A: begin tran; update m set status = 0 where id = 7
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a view, beside a row goes #5d50b986
+A: begin tran; update m set status = 5 where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a view, beside a row deleted #2e1fb86c
+A: begin tran; delete m where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a view, beside a row its own #cd748ebd
+A: begin tran; update m set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a view, beside a row its own goes #2c1b44aa
+A: begin tran; update m set status = 5 where id = 200
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a view where, beside a row like #6429170e
+A: begin tran; update m set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a view where, beside a row comes #a1dfaf6d
+A: begin tran; update m set status = 0 where id = 7
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a view where, beside a row goes #ffe34bb0
+A: begin tran; update m set status = 5 where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a view where, beside a row deleted #8e430213
+A: begin tran; delete m where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a view where, beside a row its own #6894a42a
+A: begin tran; update m set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a where a.id = 200
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a view where, beside a row its own goes #77d35514
+A: begin tran; update m set status = 5 where id = 200
+  A: 1 affected
+B: begin tran; update a set body = 'y' from v a where a.id = 200
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a join view, beside a row like #530bbe3a
+A: begin tran; update m set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from vj a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a join view, beside a row comes #2cd54e45
+A: begin tran; update m set status = 0 where id = 7
+  A: 1 affected
+B: begin tran; update a set body = 'y' from vj a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a join view, beside a row goes #57e166c5
+A: begin tran; update m set status = 5 where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from vj a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a join view, beside a row deleted #44cbd18d
+A: begin tran; delete m where id = 900
+  A: 1 affected
+B: begin tran; update a set body = 'y' from vj a where a.id = 200
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a join view, beside a row its own #6ed1b6f4
+A: begin tran; update m set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; update a set body = 'y' from vj a where a.id = 200
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a join view, beside a row its own goes #3df960c2
+A: begin tran; update m set status = 5 where id = 200
+  A: 1 affected
+B: begin tran; update a set body = 'y' from vj a where a.id = 200
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [1]
+B: commit
+  B: done
+
+## a write through a derived, beside a row like #07bc36e4
+A: begin tran; update m set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a derived, beside a row comes #bfb436fa
+A: begin tran; update m set status = 0 where id = 7
+  A: 1 affected
+B: begin tran; update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a derived, beside a row goes #c7b44840
+A: begin tran; update m set status = 5 where id = 900
+  A: 1 affected
+B: begin tran; update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a derived, beside a row deleted #4ceae9ed
+A: begin tran; delete m where id = 900
+  A: 1 affected
+B: begin tran; update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a derived, beside a row its own #76270b59
+A: begin tran; update m set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a derived, beside a row its own goes #b83ea195
+A: begin tran; update m set status = 5 where id = 200
+  A: 1 affected
+B: begin tran; update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a cte, beside a row like #2db4d187
+A: begin tran; update m set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a cte, beside a row comes #77e68470
+A: begin tran; update m set status = 0 where id = 7
+  A: 1 affected
+B: begin tran; with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a cte, beside a row goes #4483f832
+A: begin tran; update m set status = 5 where id = 900
+  A: 1 affected
+B: begin tran; with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a cte, beside a row deleted #d7754059
+A: begin tran; delete m where id = 900
+  A: 1 affected
+B: begin tran; with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a cte, beside a row its own #68682955
+A: begin tran; update m set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a cte, beside a row its own goes #cc5e80ab
+A: begin tran; update m set status = 5 where id = 200
+  A: 1 affected
+B: begin tran; with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [2]
+B: commit
+  B: done
+
+## a write through a deleted, beside a row like #782d3fab
+A: begin tran; update m set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [0]
+B: commit
+  B: done
+
+## a write through a deleted, beside a row comes #1255aa73
+A: begin tran; update m set status = 0 where id = 7
+  A: 1 affected
+B: begin tran; delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [0]
+B: commit
+  B: done
+
+## a write through a deleted, beside a row goes #55323a56
+A: begin tran; update m set status = 5 where id = 900
+  A: 1 affected
+B: begin tran; delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [0]
+B: commit
+  B: done
+
+## a write through a deleted, beside a row deleted #fc89d0cd
+A: begin tran; delete m where id = 900
+  A: 1 affected
+B: begin tran; delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+  B: 2 affected
+A: rollback
+  A: done
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [0]
+B: commit
+  B: done
+
+## a write through a deleted, beside a row its own #6903b3bc
+A: begin tran; update m set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [0]
+B: commit
+  B: done
+
+## a write through a deleted, beside a row its own goes #db094fff
+A: begin tran; update m set status = 5 where id = 200
+  A: 1 affected
+B: begin tran; delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: select count(*) from m where body = 'y'
+  B: 1 rows [0]
+B: commit
+  B: done
+

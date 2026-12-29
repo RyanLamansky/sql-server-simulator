@@ -26,3 +26,26 @@ B: begin tran; update o set total = total + 1 from {from} {filter}
 A: rollback
 B?
 B: commit
+
+-- A write through a view, CTE or derived table reads the rows the statement asks of it, and waits for no other the view shows
+@through: view = update a set body = 'y' from v a join (values (100), (200)) k (k) on k.k = a.id
+@through: view where = update a set body = 'y' from v a where a.id = 200
+@through: join view = update a set body = 'y' from vj a where a.id = 200
+@through: derived = update q set body = 'y' from (select * from m where status = 0) q join (values (100), (200)) k (k) on k.k = q.id
+@through: cte = with q as (select * from m where status = 0) update q set body = 'y' from q join (values (100), (200)) k (k) on k.k = q.id
+@through: deleted = delete a from v a join (values (100), (200)) k (k) on k.k = a.id
+@beside: like = update m set body = 'z' where id = 900
+@beside: comes = update m set status = 0 where id = 7
+@beside: goes = update m set status = 5 where id = 900
+@beside: deleted = delete m where id = 900
+@beside: its own = update m set body = 'z' where id = 200
+@beside: its own goes = update m set status = 5 where id = 200
+## a write through a {through}, beside a row {beside}
+S: create table m (id int not null primary key, status int not null, body char(200) not null default 'x', index ist (status)); insert m (id, status) select value, case when value % 100 = 0 then 0 else 2 end from generate_series(1, 1000)
+S: create table s (id int not null primary key); insert s values (0), (2); exec ('create view v as select id, status, body from m where status = 0'); exec ('create view vj as select m.id, m.status, m.body, s.id s from m join s on s.id = m.status')
+A: begin tran; {beside}
+B: begin tran; {through}
+A: rollback
+B?
+B: select count(*) from m where body = 'y'
+B: commit

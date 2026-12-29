@@ -162,7 +162,7 @@ partial class Simulation
 
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
         var snapshot = TargetSnapshot(batch, table, where: null);
-        var target = MaterializeViewTarget(batch, view, table, sources, targetIndex, targetReads, ref snapshot);
+        var target = MaterializeViewTarget(batch, view, table, sources, joins, where, targetIndex, targetReads, ref snapshot);
         sources = Selection.PrepareMutationJoinSources(sources, joins, where, targetIndex, batch);
 
         var seen = new HashSet<(int Page, int Slot)>();
@@ -331,7 +331,7 @@ partial class Simulation
 
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
         var snapshot = TargetSnapshot(batch, table, where: null);
-        var target = MaterializeViewTarget(batch, view, table, sources, targetIndex, targetReads, ref snapshot);
+        var target = MaterializeViewTarget(batch, view, table, sources, joins, where, targetIndex, targetReads, ref snapshot);
         sources = Selection.PrepareMutationJoinSources(sources, joins, where, targetIndex, batch);
 
         var seen = new HashSet<(int Page, int Slot)>();
@@ -760,7 +760,11 @@ partial class Simulation
         /// can't settle it. Null when the image no longer passes the view's
         /// filter.
         /// </summary>
-        public byte[]? ViewRowOf((int Page, int Slot) address, byte[] baseImage)
+        public byte[]? ViewRowOf((int Page, int Slot) address, byte[] baseImage) =>
+            this.ViewValuesOf(address, baseImage) is { } values ? EncodeFor(source, values) : null;
+
+        /// <summary>The values of <see cref="ViewRowOf"/>'s row.</summary>
+        public SqlValue[]? ViewValuesOf((int Page, int Slot) address, byte[] baseImage)
         {
             var baseValues = DecodeFullRow(table, baseImage);
             EvaluateComputedColumns(table, baseValues, batch);
@@ -774,7 +778,7 @@ partial class Simulation
                     : this.Computes?[i] == false ? SqlValue.Null(source.Columns[i].Type)
                     : (this.readDerived ??= SingleBaseViewReader(batch, view, table))(baseValues, i, batch);
             }
-            return EncodeFor(source, values);
+            return values;
         }
     }
 
@@ -801,16 +805,19 @@ partial class Simulation
     /// reads at and each row's image is taken at; it becomes null for a
     /// correlated target, whose rows are read as the join asks for them.
     /// </remarks>
-    private static ViewTargetRows MaterializeViewTarget(BatchContext batch, View view, HeapTable table, FromSource[] sources, int targetIndex, bool[]? targetReads, ref long? snapshot)
+    private static ViewTargetRows MaterializeViewTarget(BatchContext batch, View view, HeapTable table, FromSource[] sources, JoinSpec[] joins, BooleanExpression? where, int targetIndex, bool[]? targetReads, ref long? snapshot)
     {
         var source = sources[targetIndex];
         var target = new ViewTargetRows(batch, view, table, source);
         if (target.Correlated)
             snapshot = null;
+        var templates = target.Correlated ? null : Selection.TargetTemplates(sources, joins, where, targetIndex, batch);
         if (snapshot is null)
         {
-            target.Settling = new(table, (_, image) =>
+            target.Settling = new(table, (address, image) =>
             {
+                if (templates is not null && !view.IsWindowed)
+                    return target.ViewValuesOf(address, image) is { } shown && Selection.TemplatesPass(templates, shown, batch);
                 var values = DecodeFullRow(table, image);
                 EvaluateComputedColumns(table, values, batch);
                 return view.VisibilityCheck?.Invoke(values, batch) != false;
@@ -834,7 +841,7 @@ partial class Simulation
             computes[i] |= view.BaseColumnOrdinals[i] >= 0;
         var rows = new List<byte[]>();
         DeferredColumn?[]? deferred = null;
-        var bodyRows = batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex));
+        var bodyRows = batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex, templates));
         target.Computes = computes;
         foreach (var (row, address) in bodyRows)
         {
