@@ -53,7 +53,7 @@ partial class Simulation
             && plan.QuotedIdentifiers == context.QuotedIdentifiers
             && plan.AnsiNulls == connection.AnsiNulls
             && plan.ConcatNullYieldsNull == connection.ConcatNullYieldsNull
-            && ReferenceEquals(plan.DateFormat, connection.DateFormat)
+            && plan.DateText.Equals(connection.DateTextSettings)
             && context.CanJumpTo(plan.End))
         {
             context.JumpTo(plan.End);

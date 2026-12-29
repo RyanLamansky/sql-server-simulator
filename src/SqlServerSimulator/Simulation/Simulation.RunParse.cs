@@ -231,7 +231,7 @@ partial class Simulation
             && !connection.ImplicitTransactions && !connection.NoExec && connection.Showplan == ShowplanMode.None && !connection.ParseOnly && !connection.FmtOnly
             && !connection.StatisticsIo && !connection.StatisticsTime && !connection.NoBrowseTable
             && key.QuotedIdentifiers == context.QuotedIdentifiers
-            && key.DateFormat == connection.DateFormat
+            && key.DateText.Equals(connection.DateTextSettings)
             && key.AnsiNulls == connection.AnsiNulls
             && key.ConcatNullYieldsNull == connection.ConcatNullYieldsNull
             && connection.CurrentDatabase is { } database

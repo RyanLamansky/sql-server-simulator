@@ -98,4 +98,128 @@ public sealed class SetDateFormatTests
             insert t values ('01/02/2024');
             select convert(varchar(10), d, 23) from t
             """));
+
+    /// <summary>
+    /// One text run again and again by sessions of two orders in turn, a plan
+    /// kept for it, reads its dates by the order of whoever runs it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select min(id) from t where d = '03/04/2024'")]
+    [DataRow("select min(id) from t where d between '03/04/2024' and '03/04/2024'")]
+    [DataRow("select min(id) from t where cast(d as date) = '03/04/2024'")]
+    [DataRow("select min(id) from t where d >= '03/04/2024' and d < dateadd(day, 1, '03/04/2024')")]
+    [DataRow("select min(id) from t where n = '03/04/2024'")]
+    [DataRow("select datediff(day, '20240101', '03/04/2024')")]
+    [DataRow("select id from w")]
+    [DataRow("select id from f()")]
+    [DataRow("select dbo.g()")]
+    [DataRow("exec p")]
+    public void SameText_ReadsByTheOrderOfTheSessionRunningIt(string text)
+    {
+        var simulation = new Simulation();
+        foreach (var statement in (string[])
+        [
+            "create table t (id int primary key, d datetime not null, n datetime not null, index ix (d))",
+            "insert t select value, dateadd(day, value, '20240101'), dateadd(day, value, '20240101') from generate_series(0, 400)",
+            "create view w as select id from t where d = '03/04/2024'",
+            "create function f() returns table as return select id from t where d = '03/04/2024'",
+            "create function g() returns int as begin return (select id from t where d = '03/04/2024') end",
+            "create procedure p as select id from t where d = '03/04/2024'",
+        ])
+        {
+            _ = simulation.ExecuteNonQuery(statement);
+        }
+        using var monthFirst = simulation.CreateOpenConnection();
+        using var dayFirst = simulation.CreateOpenConnection();
+        _ = dayFirst.CreateCommand("set dateformat dmy").ExecuteNonQuery();
+        for (var i = 0; i < 4; i++)
+        {
+            AreEqual(63, monthFirst.CreateCommand(text).ExecuteScalar());
+            AreEqual(93, dayFirst.CreateCommand(text).ExecuteScalar());
+        }
+        for (var i = 0; i < 2; i++)
+        {
+            _ = monthFirst.CreateCommand("set dateformat dmy").ExecuteNonQuery();
+            AreEqual(93, monthFirst.CreateCommand(text).ExecuteScalar());
+            _ = monthFirst.CreateCommand("set dateformat mdy").ExecuteNonQuery();
+            AreEqual(63, monthFirst.CreateCommand(text).ExecuteScalar());
+        }
+    }
+
+    /// <summary>A constraint's date, one text for every session that writes the table, reads by the writer's order too (probed 2026-12-29 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void CheckConstraint_ReadsByTheWritersOrder()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table u (id int identity primary key, s varchar(10), check (cast(s as date) < '05/01/2024'))").ExecuteNonQuery();
+        for (var i = 0; i < 3; i++)
+        {
+            _ = connection.CreateCommand("set dateformat mdy").ExecuteNonQuery();
+            AreEqual(1, connection.CreateCommand("insert u values ('04/03/2024')").ExecuteNonQuery());
+            _ = connection.CreateCommand("set dateformat dmy").ExecuteNonQuery();
+            AreEqual(547, Throws<SimulatedSqlException>(() => connection.CreateCommand("insert u values ('04/03/2024')").ExecuteNonQuery()).Number);
+        }
+    }
+
+    /// <summary>Rows read while another session runs statements between them read by their own session's order.</summary>
+    [TestMethod]
+    public void RowsReadBesideAnotherSession_KeepTheirOrder()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key, s varchar(10) not null, pad char(300) not null); insert t select value, '03/04/2024', 'x' from generate_series(1, 2000)");
+        using var monthFirst = simulation.CreateOpenConnection();
+        using var dayFirst = simulation.CreateOpenConnection();
+        _ = dayFirst.CreateCommand("set dateformat dmy").ExecuteNonQuery();
+        for (var run = 0; run < 3; run++)
+        {
+            using var reader = monthFirst.CreateCommand("select cast(s as datetime), pad from t").ExecuteReader();
+            for (var row = 0; reader.Read(); row++)
+            {
+                AreEqual(new DateTime(2024, 3, 4), reader.GetDateTime(0));
+                if (row % 100 == 0)
+                    AreEqual(1, dayFirst.CreateCommand("select 1 where '20250101' > cast('13/04/2024' as datetime)").ExecuteScalar());
+            }
+        }
+    }
+
+    /// <summary>Two languages of one date order read month names each in its own.</summary>
+    [TestMethod]
+    public void SameText_ReadsMonthsInTheSessionsLanguage()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        for (var i = 0; i < 3; i++)
+        {
+            _ = connection.CreateCommand("set language french").ExecuteNonQuery();
+            AreEqual(63, connection.CreateCommand("select datediff(day, '20240101', '4 mars 2024')").ExecuteScalar());
+            _ = connection.CreateCommand("set language german").ExecuteNonQuery();
+            AreEqual(241, Throws<SimulatedSqlException>(() => connection.CreateCommand("select datediff(day, '20240101', '4 mars 2024')").ExecuteScalar()).Number);
+        }
+    }
+
+    /// <summary>A statement that asks a linked server, whose sessions have an order of their own, goes on reading its dates by its own.</summary>
+    [TestMethod]
+    [DataRow("select max(month(cast(t.s as date))) from t join zz.simulated.dbo.r r on r.id = t.id")]
+    [DataRow("select max(month(cast(t.s as date))) from t where exists (select 1 from zz.simulated.dbo.r r where r.id = t.id)")]
+    [DataRow("select max(month(cast(t.s as date))) from t cross join openquery(zz, 'select id from simulated.dbo.r') r")]
+    [DataRow("insert got select t.s from t join zz.simulated.dbo.r r on r.id = t.id; select max(month(d)) from got")]
+    [DataRow("exec ('select 1') at zz; select month(cast('01/02/2020' as date))")]
+    public void StatementReadingALinkedServer_KeepsItsOrder(string statement)
+    {
+        var remote = new Simulation();
+        _ = remote.ExecuteNonQuery("create table r (id int primary key); insert r values (1), (2), (3)");
+        var simulation = new Simulation();
+        simulation.AddRemoteSimulation("zz", remote);
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand("exec sp_addlinkedserver 'zz', 'SQL Server'; exec sp_serveroption 'zz', 'rpc out', 'true'").ExecuteNonQuery();
+        _ = connection.CreateCommand("create table t (id int primary key, s varchar(10)); insert t values (1, '01/02/2020'), (2, '01/02/2020'), (3, '01/02/2020'); create table got (d date); set dateformat dmy").ExecuteNonQuery();
+        using var reader = connection.CreateCommand(statement).ExecuteReader();
+        var last = 0;
+        do
+        {
+            while (reader.Read())
+                last = reader.GetInt32(0);
+        }
+        while (reader.NextResult());
+        AreEqual(2, last);
+    }
 }

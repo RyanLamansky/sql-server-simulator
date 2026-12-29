@@ -221,13 +221,14 @@ Which of 241 and 242 the older pair raises for text ending in stray numbers, sep
 
 A numeric date's three parts read in the session's `SET DATEFORMAT` order — a name, a string literal or a variable, case aside, Msg 2741 for anything but the six — which a module body's own `SET` changes for its duration only and `SET LANGUAGE` moves to the language's order unless the same batch set it first (probed 2026-09-24 against SQL Server 2025).
 The per-order rules, which differ between the legacy pair and the newer types, are on `DateTimeText.OrderNumericDate`; the matrix behind them was twenty-three strings under all six orders and five types, every cell matching.
-The conversion runs inside `SqlValue.CoerceTo`, which has no session, so each statement publishes the session's order as `DateOrder.Current`, an `AsyncLocal` rather than a thread-static so it flows into the parallel grouped accumulation.
+The conversion runs inside `SqlValue.CoerceTo`, which has no session, so whatever runs a session's statements, replays a plan or goes on producing rows first publishes the session's `DateTextSettings` — the order, the language and the two-digit-year cutoff — an `AsyncLocal` rather than a thread-static so they flow into the parallel grouped accumulation.
+A value converted from text and kept past its statement, as a comparison keeps its literal's (`StringCoercionMemo`), is keyed on them too: a constraint's or a view's comparison serves sessions of every order.
 The plan cache keys on the order too, as real's does.
 
 ### `two digit year cutoff`
 
 A one- or two-digit year — in the default grammar, an unseparated six-digit date, a month-name form and the two-digit `CONVERT` styles alike — reads as the year ending in those digits among the hundred that end at the server's `two digit year cutoff` (2049 stock, so `49` is 2049 and `50` 1950; at 9999 `00` is 9900, at 1753 `54` is 1654 and out of `datetime`'s range), for all six types; `DATEFROMPARTS(31, 1, 1)` is year 31, and `PARSE` keeps .NET's own pivot (probed 2026-10-17 against SQL Server 2025).
-Real reads the installed value as a request begins, so a `RECONFIGURE` reaches the session's conversions from its next request — not its own later statements or the dynamic SQL they run — which `SimulatedDbConnection.TwoDigitYearCutoffThisRequest` snapshots and each statement publishes as `TwoDigitYearCutoff.Current`, the `DateOrder.Current` way; a `RECONFIGURE` that changes it retires cached plans, whose folded literals read the old one.
+Real reads the installed value as a request begins, so a `RECONFIGURE` reaches the session's conversions from its next request — not its own later statements or the dynamic SQL they run — which `SimulatedDbConnection.TwoDigitYearCutoffThisRequest` snapshots and `DateTextSettings` carries; a `RECONFIGURE` that changes it retires cached plans, whose folded literals read the old one.
 
 ## The unpadded empty `binary(n)`
 

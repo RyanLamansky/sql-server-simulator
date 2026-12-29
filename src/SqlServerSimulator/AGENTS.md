@@ -146,6 +146,7 @@ Each names what to go through; the linked doc has the why.
 
 ### Sessions, requests and module bodies
 
+- A path that runs a session's statements outside the dispatch loop, or resumes producing its rows, calls `SimulatedDbConnection.PublishDateTextSettings` first, and a cache of anything converted from a date string keys on `DateTextSettings`; without either, another session's date order decides → [`casting.md`](../../docs/casting.md#set-dateformat).
 - A new `SET` option's state joins `SimulatedDbConnection.SessionOptionScope`, so a body's `SET` reverts on return and a MARS request works on its own copy (`SessionSettings`) → [`session-options.md`](../../docs/session-options.md).
 - Per-statement state kept on the connection joins the park (`SimulatedDbConnection.ParkRequest`) → [`data-reader.md`](../../docs/data-reader.md).
 - A new way into a session's engine takes its turn there (`SimulatedDbConnection.EnterEngine`), which waits out background production too → [`data-reader.md`](../../docs/data-reader.md).

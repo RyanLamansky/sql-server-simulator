@@ -16,7 +16,7 @@ Neither layer is what `sys.dm_exec_cached_plans` lists: the DMVs read a third st
 
 ## Cache key
 
-`Simulation.PlanCacheKey` holds the command text, the connection's current database, its parameters' declaration as `sp_executesql` takes it (the client's own over the TDS endpoint), the session's effective `QUOTED_IDENTIFIER` setting, its `SET DATEFORMAT` order (which decides how a date string read while parsing reads), and its `ANSI_NULLS` and `CONCAT_NULL_YIELDS_NULL` settings.
+`Simulation.PlanCacheKey` holds the command text, the connection's current database, its parameters' declaration as `sp_executesql` takes it (the client's own over the TDS endpoint), the session's effective `QUOTED_IDENTIFIER` setting, its `DateTextSettings` (the `SET DATEFORMAT` order, the language and the two-digit-year cutoff, by which a date string read while parsing reads), and its `ANSI_NULLS` and `CONCAT_NULL_YIELDS_NULL` settings.
 Any of those can affect what the parse produces, so a mismatch demands a fresh parse.
 Every other session setting is read by the executing batch at run time, which `PlanCacheSessionTests` pins by differential: a replay under `DATEFIRST`, `LANGUAGE`, `ARITHABORT` / `ANSI_WARNINGS`, `NUMERIC_ROUNDABORT`, `TEXTSIZE`, `CONTEXT_INFO`, session context, an open transaction, a `#temp` table or another principal must answer what a fresh parse under that setting answers, in both directions.
 `QUOTED_IDENTIFIER` is in the key because it changes what the *same text* tokenizes to — `"x"` is a delimited identifier when on, a varchar literal when off — so a cached plan from one setting is wrong under the other.
@@ -175,7 +175,7 @@ Checked per statement, since an earlier statement in the batch can change what t
 
 - The batch or body has a plan-cache key (so the READ COMMITTED and session-option gates [above](#the-entry-is-a-statement-sequence) hold), and the statement is not skipping, not being read again for a binder report and not compiling as it runs this time (`StatementsCompiledOnRun`): a deferred statement's first run and an `OPTION (RECOMPILE)` statement's every run send what their compile meets, which a replay wouldn't.
   A statement in a block, an `IF` branch, a `WHILE` body or a `TRY` / `CATCH` qualifies as one at the top does: it parses the same text the same way, a branch not taken is skipped rather than parsed for a plan, and a `WHILE` body's next iteration replays what its first recorded.
-- `QUOTED_IDENTIFIER`, `DATEFORMAT`, `ANSI_NULLS`, `CONCAT_NULL_YIELDS_NULL` and the database still equal the key's; the isolation level and the gated options are read live.
+- `QUOTED_IDENTIFIER`, the `DateTextSettings`, `ANSI_NULLS`, `CONCAT_NULL_YIELDS_NULL` and the database still equal the key's; the isolation level and the gated options are read live.
 - Any principal: the plans are principal-independent ([below](#principal-independence)), so a restricted principal, an `EXECUTE AS` frame and an application role replay what another principal recorded, and a masked column changes nothing.
 
 And per shape, at the split point (`NoteDmlPlan` plus each parser's `admitted`, `TakeParse` for both kinds):
@@ -210,7 +210,7 @@ What the prefix's shape decides follows the statement's ordinary rules: a recurs
 
 A procedure's, DML trigger's, scalar or multi-statement function's and dynamic batch's body runs its statements through the same dispatch loop, so the same plans serve it once its batch has a key.
 A dynamic batch with declarations (`sp_executesql`, `EXEC (…)`) takes the key its compile is remembered under (`DynamicBatchKey`).
-A module's body takes `ModuleBodyKey`: the body text, the database, the session settings the plan cache keys on — the module's own `QUOTED_IDENTIFIER` and `ANSI_NULLS`, which the call swaps in, and the caller's `DATEFORMAT` and `CONCAT_NULL_YIELDS_NULL` — the default schema of whoever runs it, and in place of a parameter signature the module's object id, whose parameters, schema and `EXECUTE AS` settle every type and name the body binds.
+A module's body takes `ModuleBodyKey`: the body text, the database, the session settings the plan cache keys on — the module's own `QUOTED_IDENTIFIER` and `ANSI_NULLS`, which the call swaps in, and the caller's `DateTextSettings` and `CONCAT_NULL_YIELDS_NULL` — the default schema of whoever runs it, and in place of a parameter signature the module's object id, whose parameters, schema and `EXECUTE AS` settle every type and name the body binds.
 The key is taken by the body's first statement that may have a plan (`BatchContext.StatementPlanModule`), so a body with none — a function's lone `RETURN` — never builds one.
 What else a body's binding reads is either repeated per execution or declines, the way a top-level statement's is:
 

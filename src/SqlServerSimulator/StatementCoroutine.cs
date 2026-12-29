@@ -1,5 +1,4 @@
 using System.Runtime.ExceptionServices;
-using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
@@ -128,9 +127,7 @@ internal sealed class StatementCoroutine(SimulatedDbConnection connection) : IDi
         {
             using var culture = CultureScope.Engine();
             connection.CurrentExecutingThreadId = Environment.CurrentManagedThreadId;
-            DateOrder.Current = connection.DateFormat;
-            Language.Current = connection.Language;
-            TwoDigitYearCutoff.Current = connection.TwoDigitYearCutoffThisRequest;
+            connection.PublishDateTextSettings();
             statement();
         }
         catch (StatementAbandonedException) when (this.abandoned)
@@ -197,9 +194,7 @@ internal sealed class StatementCoroutine(SimulatedDbConnection connection) : IDi
         }
         connection.CurrentExecutingThreadId = executing;
         // Another request may have run meanwhile, publishing its own.
-        DateOrder.Current = connection.DateFormat;
-        Language.Current = connection.Language;
-        TwoDigitYearCutoff.Current = connection.TwoDigitYearCutoffThisRequest;
+        connection.PublishDateTextSettings();
         if (this.abandoned)
             throw new StatementAbandonedException();
     }

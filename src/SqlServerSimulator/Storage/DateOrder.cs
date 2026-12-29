@@ -2,9 +2,8 @@ namespace SqlServerSimulator.Storage;
 
 /// <summary>
 /// A <c>SET DATEFORMAT</c> order: how a numeric date string's three parts map
-/// to year, month and day. One shared instance per order, so the ambient
-/// <see cref="Current"/> compares by reference and republishing an unchanged
-/// order costs nothing.
+/// to year, month and day. One shared instance per order, which
+/// <see cref="DateTextSettings"/> compares by reference.
 /// </summary>
 internal sealed class DateOrder
 {
@@ -47,21 +46,5 @@ internal sealed class DateOrder
             "YMD" => Ymd,
             _ => null,
         };
-    }
-
-    private static readonly AsyncLocal<DateOrder?> current = new();
-
-    /// <summary>
-    /// The order of the session whose statement is running, published by the
-    /// dispatch loop for each statement because the string → date-time
-    /// conversion it steers runs inside <see cref="SqlValue.CoerceTo"/>, which
-    /// has no session to ask. An <see cref="AsyncLocal{T}"/> rather than a
-    /// thread-static so it flows into the parallel grouped accumulation's
-    /// tasks. Unset, it is us_english's <c>mdy</c>.
-    /// </summary>
-    public static DateOrder Current
-    {
-        get => current.Value ?? Mdy;
-        set => current.Value = value;
     }
 }

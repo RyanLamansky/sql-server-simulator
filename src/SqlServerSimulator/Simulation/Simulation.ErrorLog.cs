@@ -352,10 +352,10 @@ partial class Simulation
             case { Category: SqlTypeCategory.String }:
                 if (string.IsNullOrWhiteSpace(value.AsString))
                     return true;
-                var order = DateOrder.Current;
+                var settings = DateTextSettings.Current;
                 try
                 {
-                    DateOrder.Current = DateOrder.Mdy;
+                    DateTextSettings.Current = new(DateOrder.Mdy, settings.Language, settings.Cutoff);
                     time = value.CoerceTo(SqlType.DateTime).AsDateTime;
                     return true;
                 }
@@ -366,7 +366,7 @@ partial class Simulation
                 }
                 finally
                 {
-                    DateOrder.Current = order;
+                    DateTextSettings.Current = settings;
                 }
             case { Category: SqlTypeCategory.DateTime }:
                 refusal = SimulatedSqlException.ErrorLogDateFilterIncorrect();

@@ -32,7 +32,7 @@ internal sealed class BodyExpressionPlan(
     public readonly bool QuotedIdentifiers = context.QuotedIdentifiers, AnsiNulls = context.Connection.AnsiNulls, ConcatNullYieldsNull = context.Connection.ConcatNullYieldsNull;
 
     /// <inheritdoc cref="QuotedIdentifiers"/>
-    public readonly DateOrder DateFormat = context.Connection.DateFormat;
+    public readonly DateTextSettings DateText = context.Connection.DateTextSettings;
 
     /// <summary>Whether the parse set <see cref="ParserContext.SimpleParameterizationBlocked"/>, which taking it again repeats.</summary>
     public readonly bool BlocksSimpleParameterization = blocksSimpleParameterization;

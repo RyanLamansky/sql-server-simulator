@@ -1791,6 +1791,7 @@ public sealed partial class Simulation
         SimulatedDbConnection? previous = null;
         try
         {
+            connection.PublishDateTextSettings();
             previous = shared?.EnterExecution(connection);
             return outcomes.MoveNext();
         }
@@ -1857,6 +1858,8 @@ public sealed partial class Simulation
         {
             requestConnection.NestedTriggersThisRequest = this.NestedTriggersEnabled;
             requestConnection.TwoDigitYearCutoffThisRequest = this.TwoDigitYearCutoffInUse;
+            // A plan replayed runs outside the statements that publish them.
+            requestConnection.PublishDateTextSettings();
         }
 
         // CommandType.StoredProcedure: CommandText is the procedure name and

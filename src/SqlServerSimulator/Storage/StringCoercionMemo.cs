@@ -18,7 +18,9 @@ namespace SqlServerSimulator.Storage;
 /// and the target type, all by reference. That is deliberately stricter than
 /// value equality: a string is immutable, so an identical reference under an
 /// identical (source type, target type) pair is the same call to a function of
-/// nothing else, and two equal-but-distinct strings simply miss and re-coerce.
+/// nothing else but the <see cref="DateTextSettings"/>, which the memo keys on
+/// too — a constraint's or a view's comparison is shared by sessions of
+/// different ones — and two equal-but-distinct strings simply miss and re-coerce.
 /// A literal or a parameter hands out the same instance for every row, which is
 /// what makes one entry enough; a genuinely per-row string misses every time and
 /// costs one reference compare over the old behavior.
@@ -58,25 +60,28 @@ internal sealed class StringCoercionMemo
         }
 
         var text = value.AsString;
+        var settings = target.Category == SqlTypeCategory.DateTime ? DateTextSettings.Current : null;
         var current = Volatile.Read(ref this.memo);
         if (current is not null
             && ReferenceEquals(current.Target, target)
             && ReferenceEquals(current.SourceType, value.Type)
-            && ReferenceEquals(current.Source, text))
+            && ReferenceEquals(current.Source, text)
+            && (settings is null || settings.Equals(current.Settings)))
         {
             return current.Result;
         }
 
         var coerced = value.CoerceTo(target);
-        Volatile.Write(ref this.memo, new Entry(value.Type, text, target, coerced));
+        Volatile.Write(ref this.memo, new Entry(value.Type, text, target, settings, coerced));
         return coerced;
     }
 
-    private sealed class Entry(SqlType sourceType, string source, SqlType target, SqlValue result)
+    private sealed class Entry(SqlType sourceType, string source, SqlType target, DateTextSettings? settings, SqlValue result)
     {
         public readonly string Source = source;
         public readonly SqlType SourceType = sourceType;
         public readonly SqlType Target = target;
+        public readonly DateTextSettings? Settings = settings;
         public readonly SqlValue Result = result;
     }
 }

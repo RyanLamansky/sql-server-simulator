@@ -1223,7 +1223,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// successful <c>SET LANGUAGE</c> moves it to the language's own unless the
     /// batch set it explicitly, and scoping matches <see cref="XactAbort"/>
     /// (probed 2026-09-24 against SQL Server 2025). Each statement publishes it
-    /// as <see cref="DateOrder.Current"/> for the conversion to read.
+    /// in <see cref="DateTextSettings"/> for the conversion to read.
     /// </summary>
     internal DateOrder DateFormat = DateOrder.Mdy;
 
@@ -2595,13 +2595,28 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
 
     /// <summary>
     /// The server's installed <c>two digit year cutoff</c> as the request
-    /// running on this session began, which each statement publishes as
-    /// <see cref="TwoDigitYearCutoff.Current"/>: like
+    /// running on this session began: like
     /// <see cref="NestedTriggersThisRequest"/>, a <c>RECONFIGURE</c> reaches
     /// a session's conversions from its next request, dynamic SQL the request
     /// runs included (probed 2026-10-17 against SQL Server 2025).
     /// </summary>
     internal TwoDigitYearCutoff TwoDigitYearCutoffThisRequest = TwoDigitYearCutoff.Default;
+
+    /// <summary>What date strings read by on this session, one instance while they stand.</summary>
+    internal DateTextSettings DateTextSettings
+    {
+        get => field.Are(this.DateFormat, this.Language, this.TwoDigitYearCutoffThisRequest)
+            ? field
+            : field = new(this.DateFormat, this.Language, this.TwoDigitYearCutoffThisRequest);
+    } = DateTextSettings.Default;
+
+    /// <summary>
+    /// Has date strings read by this session's settings from here on. Whatever
+    /// runs a session's statements or goes on producing their rows calls it
+    /// first, another session having published its own on the same thread;
+    /// it is free where they stand already.
+    /// </summary>
+    internal void PublishDateTextSettings() => DateTextSettings.Current = this.DateTextSettings;
 
     /// <summary>
     /// Counts each time a statement on this session applies a row-level

@@ -464,6 +464,7 @@ internal sealed class RemoteWrite
     {
         if (caller is not null)
             RequireResumableTransaction(caller, server);
+        using var settings = DateTextSettings.Keep();
         var timed = caller ?? requester;
         using var session = server.OpenSession(database);
         var connection = session.Connection;
@@ -700,6 +701,7 @@ internal sealed class RemoteWrite
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The statement is built from bracket-escaped identifiers the remote table's metadata supplied; every value travels as a parameter.")]
     private static void Execute(SimulatedDbConnection connection, SimulatedDbTransaction transaction, string text, List<SqlValue> parameters, int timeout)
     {
+        using var settings = DateTextSettings.Keep();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandTimeout = timeout;

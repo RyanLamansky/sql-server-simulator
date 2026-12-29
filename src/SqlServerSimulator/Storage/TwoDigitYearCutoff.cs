@@ -5,8 +5,8 @@ namespace SqlServerSimulator.Storage;
 /// two-digit year written in a date string reads as, each such year landing
 /// in the hundred years ending there — 2049 by default, so <c>49</c> is 2049
 /// and <c>50</c> is 1950 (probed 2026-10-17 against SQL Server 2025). One
-/// instance per installed value, so the ambient <see cref="Current"/>
-/// republishes an unchanged one for free.
+/// instance per installed value, which <see cref="DateTextSettings"/> compares
+/// by reference.
 /// </summary>
 internal sealed class TwoDigitYearCutoff(int lastYear)
 {
@@ -30,18 +30,4 @@ internal sealed class TwoDigitYearCutoff(int lastYear)
 
     /// <summary>The year a written year of one or two digits, <paramref name="value"/>, reads as.</summary>
     public int Expand(int value) => this.LastYear - ((((this.LastYear - value) % 100) + 100) % 100);
-
-    private static readonly AsyncLocal<TwoDigitYearCutoff?> current = new();
-
-    /// <summary>
-    /// The cutoff of the request whose statement is running, published by the
-    /// dispatch loop beside <see cref="DateOrder.Current"/> because the string
-    /// → date-time conversion it steers has no session to ask. Unset, it is
-    /// <see cref="Default"/>.
-    /// </summary>
-    public static TwoDigitYearCutoff Current
-    {
-        get => current.Value ?? Default;
-        set => current.Value = value;
-    }
 }

@@ -342,6 +342,7 @@ partial class Simulation
     {
         refusal = null;
         timedOut = false;
+        using var settings = DateTextSettings.Keep();
         var outcomes = new List<SimulatedStatementOutcome>();
         // The caller's @@ROWCOUNT reads the last count the provider saw: the
         // rows of the last rowset, or the last DML count, NOCOUNT or not and

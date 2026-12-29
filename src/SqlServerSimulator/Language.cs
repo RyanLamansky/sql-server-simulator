@@ -189,20 +189,6 @@ internal sealed class Language(short langId, string name, string alias, string d
         _ => $"Changed language setting to {this.Name}.",
     };
 
-    private static readonly AsyncLocal<Language?> current = new();
-
-    /// <summary>
-    /// The language of the session whose statement is running, published by
-    /// the dispatch loop beside <see cref="Storage.DateOrder.Current"/> for the
-    /// string → date-time conversion, whose month names follow it. Unset, it
-    /// is <see cref="Default"/>.
-    /// </summary>
-    public static Language Current
-    {
-        get => current.Value ?? Default;
-        set => current.Value = value;
-    }
-
     /// <summary>The instance default — <c>us_english</c>, langid 0, DATEFIRST 7.</summary>
     public static readonly Language Default = All[0];
 

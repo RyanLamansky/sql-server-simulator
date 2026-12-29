@@ -494,7 +494,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         /// <summary>
         /// Maps a three-part numeric date to year, month and day, in the order
         /// of the style or, without one, of the session's <c>SET DATEFORMAT</c>
-        /// (<see cref="DateOrder.Current"/>), probed against SQL Server 2025
+        /// (<see cref="DateTextSettings"/>), probed against SQL Server 2025
         /// 2026-09-24 for all six orders and 2026-12-27 for every style:
         /// <list type="bullet">
         /// <item>An ISO date with a <c>T</c>, a <c>Z</c> or an offset behind it
@@ -542,7 +542,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                     order = DateOrder.Ymd;
                     break;
                 default:
-                    order = DateOrder.Current;
+                    order = DateTextSettings.Current.Order;
                     break;
             }
 
@@ -886,7 +886,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
     /// </summary>
     private static int MonthNumber(ReadOnlySpan<char> word)
     {
-        var language = Language.Current;
+        var language = DateTextSettings.Current.Language;
         if (language != Language.Default)
         {
             var months = language.MonthNames;
@@ -909,5 +909,5 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
 
     /// <summary>A written year: anything short of four digits below 100 is read through the request's <see cref="TwoDigitYearCutoff"/>.</summary>
     private static int Year(int value, int digits) =>
-        digits > 3 || value > 99 ? value : TwoDigitYearCutoff.Current.Expand(value);
+        digits > 3 || value > 99 ? value : DateTextSettings.Current.Cutoff.Expand(value);
 }

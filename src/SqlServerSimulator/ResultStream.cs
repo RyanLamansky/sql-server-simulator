@@ -374,9 +374,7 @@ internal abstract class ResultStream
             connection.CurrentExecutingThreadId = Environment.CurrentManagedThreadId;
         connection.ActiveOwnWriteImages = this.OwnWrites;
         // Another request's statements ran meanwhile, publishing their own.
-        DateOrder.Current = connection.DateFormat;
-        Language.Current = connection.Language;
-        TwoDigitYearCutoff.Current = connection.TwoDigitYearCutoffThisRequest;
+        connection.PublishDateTextSettings();
     }
 
     /// <summary>The statement-scoped locks of the statement as it last suspended, which a definition change of the transaction meets (<see cref="HoldsStatementLock"/>).</summary>

@@ -258,12 +258,8 @@ partial class Simulation
             }
             this.rowSecurityMarks = batch.Connection.RowSecurityMarks;
             this.gatheredBefore = batch.CreateTimeBindErrors?.Count ?? 0;
-            // The string → date-time conversion reads the session's order from
-            // here, having no session of its own; an unchanged order republishes
-            // for free.
-            DateOrder.Current = batch.Connection.DateFormat;
-            Language.Current = batch.Connection.Language;
-            TwoDigitYearCutoff.Current = batch.Connection.TwoDigitYearCutoffThisRequest;
+            // The statement before may have been a SET.
+            batch.Connection.PublishDateTextSettings();
             batch.CurrentStatement.BeginDispatch();
             batch.Parser.JoinHintSites = null;
             batch.CurrentStatement.ChangesTableStructure = ChangesTableStructure(batch.Parser);
