@@ -1295,3 +1295,81 @@ A: set transaction isolation level serializable; begin tran; select min(k), max(
 B: insert q values (5, 1)
 A: select min(k), count(*) from q
 A: commit
+## a table reloaded below another's range
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; select * from q where k between 4000 and 5000
+B: set lock_timeout 3000; begin tran; delete q where k < 1000; insert q select value * 10, 1 from generate_series(1, 20)
+A: commit
+B?
+B: commit
+C: select count(*), min(k), max(k), sum(v) from q
+
+## a table reloaded with other keys below another's range
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; select * from q where k between 4000 and 5000
+B: set lock_timeout 3000; begin tran; delete q where k < 1000; insert q select value * 10 + 5, 1 from generate_series(0, 18)
+A: commit
+B?
+B: commit
+C: select count(*), min(k), max(k), sum(v) from q
+
+## a key put past the last deleted below another's range
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; select * from q where k between 4000 and 5000
+B: set lock_timeout 3000; begin tran; delete q where k < 1000; insert q values (999, 1)
+A: commit
+B?
+B: commit
+C: select count(*), min(k), max(k), sum(v) from q
+
+## keys moved below another's range
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; select * from q where k between 4000 and 5000
+B: set lock_timeout 3000; begin tran; update q set k = k + 1 where k < 1000
+A: commit
+B?
+B: commit
+C: select count(*), min(k), max(k), sum(v) from q
+
+## a key inserted below a range read before it was deleted under
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; select * from q where k between 150 and 5000
+B: set lock_timeout 3000; begin tran; delete q where k = 100; insert q values (95, 1)
+A: commit
+B?
+B: commit
+C: select count(*), min(k), max(k), sum(v) from q
+
+## a third session's insert below a deleted key
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; delete q where k = 100
+C: set transaction isolation level serializable; begin tran; select * from q where k between 4000 and 5000
+B: insert q values (95, 1)
+A: commit
+C: commit
+B?
+B: select count(*), min(k), max(k) from q
+
+## a third session's insert below a key its range's holder deleted
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; delete q where k < 1000; select count(*) from q where k < 5000
+B: insert q values (95, 1)
+A: commit
+B?
+B: select count(*), min(k), max(k) from q
+
+## a third session's insert below the last key deleted by a range's holder
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; delete q where k = 200; select count(*) from q where k between 150 and 5000
+B: insert q values (195, 1)
+A: commit
+B?
+B: select count(*), min(k), max(k) from q
+
+## a third session's insert past the last key deleted by a range's holder
+S: create table q (k int not null primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 20); insert q values (5000, 0)
+A: set transaction isolation level serializable; begin tran; delete q where k = 200; select count(*) from q where k between 150 and 5000
+B: insert q values (300, 1)
+A: commit
+B?
+B: select count(*), min(k), max(k) from q

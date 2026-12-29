@@ -3455,7 +3455,12 @@ internal sealed partial class BatchContext
                 break;
         }
         if (group.Find(next) is { } resource)
-            TestRange(resource);
+        {
+            if (this.IsAheadOfAGhost(table, group, key, next, resource))
+                splits |= manager.HoldsRangeMode(resource, connection.LockOwner);
+            else
+                TestRange(resource);
+        }
         if (!splits)
             return;
         var split = group.GetOrCreate(key);
@@ -3466,6 +3471,47 @@ internal sealed partial class BatchContext
         {
             _ = this.TestKeyLock(table, above, LockMode.RangeInsertNull, skipIfBlocked: false);
             splits |= manager.HoldsRangeMode(above, connection.LockOwner);
+        }
+    }
+
+    // Whether a key a transaction still open took its row off stands between
+    // `key` and `next`, on which another session holds the range `above`: the
+    // gap that covers then begins at that key, as at real's ghost, so a table
+    // deleted and loaded again goes on beside a range at its end (probed
+    // 2026-12-29 against SQL Server 2025). Not where the range's holder took
+    // the key: its read since then passed the place, and locked `next` for it.
+    private bool IsAheadOfAGhost(HeapTable table, KeyLockGroup group, SqlValueKey key, SqlValueKey? next, LockResource above)
+    {
+        var manager = this.Connection.Simulation.LockManager;
+        if (table.SupersededKeyImages.IsEmptyLockFree() || !manager.HasIncompatibleHolderOtherThan(above, LockMode.RangeInsertNull, this.Connection.LockOwner))
+            return false;
+        var ahead = false;
+        foreach (var (owner, images) in table.SupersededKeyImages)
+        {
+            var own = ReferenceEquals(owner, this.Connection.LockOwner);
+            if (!TookOneBetween(images, own))
+                continue;
+            if (!own && manager.HoldsRangeMode(above, owner))
+                return false;
+            ahead = true;
+        }
+        return ahead;
+
+        // One of the key itself is filled by the session that took it.
+        bool TookOneBetween(ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow> images, bool own)
+        {
+            foreach (var (_, superseded) in images)
+            {
+                foreach (var image in superseded)
+                {
+                    if (group.ReadKey(image) is var gone && HeapSeekCache.CompareKeys(gone, key) is var past && (past > 0 || (past == 0 && own))
+                        && (next is not { } end || HeapSeekCache.CompareKeys(gone, end) < 0))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
     }
 
