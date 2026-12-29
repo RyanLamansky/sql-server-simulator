@@ -269,8 +269,8 @@ internal static partial class BuiltInResources
                 MetadataVisibilityKind.XmlSchemaCollection or MetadataVisibilityKind.XmlSchemaComponent =>
                     FilterByXmlSchemaCollection(rows, key, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
                 MetadataVisibilityKind.Definition => FilterByDefinition(rows, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
-                _ => key.IsNameKeyed ? FilterByName(rows, key, targetDatabase, principalId, ServerLoginRights.For(batch.Connection))
-                    : FilterByObjectId(rows, key, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
+                _ => key.IsNameKeyed ? FilterByName(rows, key, targetDatabase, principalId, batch.Connection)
+                    : FilterByObjectId(rows, key, targetDatabase, principalId, batch.Connection),
             };
 
     private static IEnumerable<SqlValue[]> FilterByPrincipal(IEnumerable<SqlValue[]> rows, MetadataVisibilityKey key, HashSet<int> visible)
@@ -390,9 +390,15 @@ internal static partial class BuiltInResources
         MetadataVisibilityKey key,
         Database database,
         int principalId,
-        ServerLoginRights server)
+        SimulatedDbConnection connection)
     {
+        var server = ServerLoginRights.For(connection);
         var visible = BuildVisibleObjectIds(database, principalId, server);
+        foreach (var table in OwnTempTables(database, connection))
+        {
+            _ = visible.Add(table.ObjectId);
+            AddConstraintIds(visible, table);
+        }
         var definitions = key.DefinitionOrdinal < 0 ? null : new HashSet<int>();
         if (definitions is not null)
         {
@@ -417,9 +423,12 @@ internal static partial class BuiltInResources
         MetadataVisibilityKey key,
         Database database,
         int principalId,
-        ServerLoginRights server)
+        SimulatedDbConnection connection)
     {
+        var server = ServerLoginRights.For(connection);
         var visible = BuildVisibleObjectNames(database, principalId, server);
+        foreach (var table in OwnTempTables(database, connection))
+            _ = visible.Add(QualifiedName(Database.DefaultSchemaName, table.CatalogName));
         var definitions = key.DefinitionOrdinal < 0 ? null : new HashSet<string>(BuiltInToken.Comparer);
         if (definitions is not null)
         {
@@ -437,6 +446,11 @@ internal static partial class BuiltInResources
                 yield return definitions is null || definitions.Contains(qualified) ? row : WithoutDefinition(row, key);
         }
     }
+
+    // What tempdb shows whoever the session is: the temp tables it made, and the
+    // global ones, which every session may use.
+    private static IEnumerable<HeapTable> OwnTempTables(Database database, SimulatedDbConnection connection) =>
+        database.Name == Simulation.TempdbDatabaseName ? connection.TempTables.EnumerateValues().Concat(connection.Simulation.GlobalTempTables.EnumerateValues()) : [];
 
     // The set of object ids whose catalog rows a restricted principal may see:
     // every schema object it can view metadata for, plus that object's child

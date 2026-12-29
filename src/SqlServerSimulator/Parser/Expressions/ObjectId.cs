@@ -200,8 +200,9 @@ internal sealed class ObjectId : Expression
             || PermissionChecker.CanViewMetadata(database, principalId, governObjectId, governSchemaId, ServerLoginRights.For(runtime.Batch.Connection))
                 ? SqlValue.FromInt32(resultId)
                 : SqlValue.Null(SqlType.Int32);
+        // A temp table a session reaches is its own, or one all may use.
         SqlValue Gate(SchemaObject resolved) =>
-            GateAs(runtime.Batch.DatabaseFor(resolved), resolved.ObjectId, resolved.ObjectId, resolved.SchemaId);
+            resolved is HeapTable { OwningDatabase: null } temporary && temporary.Name.StartsWith('#') ? SqlValue.FromInt32(temporary.ObjectId) : GateAs(runtime.Batch.DatabaseFor(resolved), resolved.ObjectId, resolved.ObjectId, resolved.SchemaId);
 
         // A synonym answers with its OWN id and is never followed to its base:
         // probe-confirmed that OBJECT_ID('syn', 'U') is NULL even when the base

@@ -15,6 +15,12 @@ partial class BuiltInResources
     internal static IEnumerable<HeapTable> CatalogTables(Schema schema, BatchContext? batch) =>
         schema.HeapTables.EnumerateValues().Concat(TempCatalogTables(schema, batch));
 
+    /// <summary>The name of <paramref name="table"/>'s constraint of the id, or null for none.</summary>
+    internal static string? ConstraintNamed(HeapTable table, int id) =>
+        table.KeyConstraints.Find(key => key.ObjectId == id)?.Name
+        ?? table.CheckConstraints.Find(check => check.ObjectId == id)?.Name
+        ?? Array.Find(table.Columns, column => column.DefaultConstraint?.ObjectId == id)?.DefaultConstraint!.Name;
+
     /// <summary>
     /// What <c>tempdb</c>'s <c>dbo</c> lists beside its own tables, each under
     /// its name inside <c>tempdb</c> (<see cref="HeapTable.CatalogName"/>):

@@ -210,4 +210,33 @@ public sealed class LegacyCompatCatalogTests
         AreEqual(12, connection.CreateCommand("select count(distinct object_id) from tempdb.sys.objects where name like '#[tu]%' or parent_object_id in (object_id('tempdb..#t'), object_id('tempdb..#u'))").ExecuteScalar());
         AreEqual("C D PK UQ", connection.CreateCommand("select string_agg(rtrim(xtype), ' ') within group (order by xtype) from (select distinct xtype from tempdb..sysobjects where parent_obj = object_id('tempdb..#t')) x").ExecuteScalar());
     }
+
+    /// <summary>A session sees its own temp tables in <c>tempdb</c> whoever it is, and the global ones, but no other session's.</summary>
+    [TestMethod]
+    public void TempTable_IsFoundByALoginWithNoRights()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create login app with password = 'S3cret!Pass'; create user app for login app");
+        using var other = simulation.CreateOpenConnection();
+        _ = other.CreateCommand("create table #theirs (a int); create table ##all (a int)").ExecuteNonQuery();
+        using var connection = simulation.CreateDbConnection();
+        connection.ConnectionString = "User ID=app;Password=S3cret!Pass";
+        connection.Open();
+        for (var run = 0; run < 2; run++)
+            _ = connection.CreateCommand("if object_id('tempdb..#t') is not null drop table #t; create table #t (a int not null primary key, b int default 1)").ExecuteNonQuery();
+        _ = connection.CreateCommand("if exists (select * from tempdb..sysobjects where id = object_id('tempdb..#t')) drop table #t; create table #t (a int not null primary key, b int default 1)").ExecuteNonQuery();
+        AreEqual("##all #t DF PK", connection.CreateCommand("select string_agg(case when left(name, 2) in ('PK', 'DF', '#t') then left(name, 2) else name end, ' ') within group (order by name) from tempdb.sys.objects where create_date > '2000' and (name like '#%' or parent_object_id <> 0)").ExecuteScalar());
+        AreEqual(2, connection.CreateCommand("select count(*) from tempdb.information_schema.columns where table_name like '#t%'").ExecuteScalar());
+    }
+
+    /// <summary>A temp table's ids are nobody's in the session's database, and its constraints' names answer in <c>tempdb</c> (probed 2026-12-29 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void TempTableIds_AreApartFromTheDatabases()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table first (id int primary key); create table #a (id int primary key, b int unique default 1 check (b > 0)); create table second (id int primary key)").ExecuteNonQuery();
+        AreEqual(0, connection.CreateCommand("select count(object_name(object_id)) from tempdb.sys.objects where parent_object_id = object_id('tempdb..#a') or object_id = object_id('tempdb..#a')").ExecuteScalar());
+        AreEqual(4, connection.CreateCommand("select count(*) from tempdb.sys.objects where parent_object_id = object_id('tempdb..#a') and object_name(object_id, db_id('tempdb')) = name").ExecuteScalar());
+        AreEqual(0, connection.CreateCommand("select count(*) from tempdb.sys.objects t join sys.objects o on o.object_id = t.object_id where t.is_ms_shipped = 0").ExecuteScalar());
+    }
 }

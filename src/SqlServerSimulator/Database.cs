@@ -197,7 +197,12 @@ internal sealed partial class Database
         // tempdb's PRIMARY grows its files together (probed 2026-10-16 against
         // SQL Server 2025).
         if (name.Equals(Simulation.TempdbDatabaseName, StringComparison.OrdinalIgnoreCase))
+        {
             _ = this.AutogrowAllFilesFilegroups.Add(PrimaryFilegroupId);
+            // Apart from every other database's, as real's scattered ids are: a
+            // temp table's looked up in the session's database finds nothing.
+            this.nextObjectId = 1_000_000_000;
+        }
         this.PartitionFunctions = new(concurrencyLevel: 1, capacity: 0, collation);
         this.PartitionSchemes = new(concurrencyLevel: 1, capacity: 0, collation);
         this.PlanGuides = new(concurrencyLevel: 1, capacity: 0, collation);

@@ -90,6 +90,8 @@ internal sealed class ObjectName : Expression
             {
                 if (table.ObjectId == id)
                     return SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), table.CatalogName);
+                if (BuiltInResources.ConstraintNamed(table, id) is { } constraintName)
+                    return SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), constraintName);
             }
         }
         // A system object's negative id names it in every database.
