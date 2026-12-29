@@ -844,6 +844,43 @@ public sealed class RaceTests
         }))], () => wrong);
     });
 
+    /// <summary>
+    /// A range a SERIALIZABLE transaction read, either way, reads the same
+    /// again though its bound was a key that others deleted, moved and inserted
+    /// beside as it was being read.
+    /// </summary>
+    [TestMethod]
+    public void SerializableBounds_Hold() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, $"delete t; {world.Fill}");
+        var bound = int.Parse(world.One("{k}"), CultureInfo.InvariantCulture);
+        var column = world.Any(["k", "g"]);
+        var range = world.Any([$"between 5 and {bound}", $"<= {bound}", $"between {bound} and 45", $">= {bound}", $"< {bound}", $"> {bound}"]);
+        var read = $"select k from t where {column} {range} order by {column}{(world.Heads() ? " desc" : "")}";
+        string Write() => world.Any(
+        [
+            $"delete t where k = {bound}", $"delete t where g = {bound}", $"delete t where k = {bound}; insert t (k, g) values ({bound - 5}, {bound - 5})",
+            $"insert t (k, g) values ({bound - 3}, {bound - 3})", $"insert t (k, g) values ({bound + 3}, {bound + 3})", $"update t set k = k + 1, g = g + 1 where k = {bound}", $"update t set k = k - 1, g = g - 1 where k = {bound}",
+        ]);
+        var writes = Enumerable.Range(0, 4).Select(_ => Write()).ToArray();
+        List<int>? first = null, second = null;
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), ReadTwice], () =>
+            first is not null && second is not null && !first.SequenceEqual(second) ? $"{read} read [{string.Join(' ', first)}] and then [{string.Join(' ', second)}] over {world.Shape}, beside {string.Join(" | ", writes)}" : null);
+
+        void ReadTwice()
+        {
+            try
+            {
+                first = world.Ask(2, $"set transaction isolation level serializable; begin tran; {read}");
+                second = world.Ask(2, read);
+                _ = world.Ask(2, "commit");
+            }
+            catch (SimulatedSqlException victim) when (victim.Number == 1205)
+            {
+            }
+        }
+    });
+
     /// <summary>What a SERIALIZABLE transaction read it reads again, no row gone, changed or come in.</summary>
     [TestMethod]
     public void SerializableReads_Repeat() => Race(uniqueOnly: false, static world =>

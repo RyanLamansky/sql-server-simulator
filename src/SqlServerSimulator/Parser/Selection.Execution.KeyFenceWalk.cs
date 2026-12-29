@@ -28,7 +28,8 @@ partial class Selection
     /// infinity anchor when none is — once it has read the interval, even when
     /// the bound is a key it read. A descending walk locks that same anchor
     /// before its first row, unless the interval's top is a key equal to an
-    /// inclusive upper bound, and at its end the last key below the interval,
+    /// inclusive upper bound — or once that key turns out to have gone before
+    /// the walk had it — and at its end the last key below the interval,
     /// which has no infinity counterpart. A full key of a unique index
     /// (<see cref="KeyFenceInterval.UniquePoint"/>) takes the plain key lock on
     /// a hit and the next key's range on a miss, each as the walk reaches it.
@@ -120,19 +121,18 @@ partial class Selection
             if (!descending && interval.Lower is { } landing)
                 batch.NoteSeekLanding(table, group, landing, interval.LowerInclusive, mode);
             keys.RemoveAt(keys.Count - 1);
+            // Whether a descending walk has yet to fence the gap its first row
+            // begins below: its top is the bound, whose own lock does.
+            var topOpen = false;
             if (descending && !point)
             {
                 keys.Reverse();
                 // The key above the interval fences the gap below it, which the
                 // read's top reaches into — save where that top is the bound.
-                if (!(interval.Upper is { } upper && interval.UpperInclusive && upper.ComponentCount == group.KeyLength
-                    && keys.Count != 0 && keys[0].Key is { } top && HeapSeekCache.CompareKeys(top, upper) == 0))
-                {
-                    if (interval.Upper is { } bound)
-                        batch.LockFenceEnd(table, group, commons, bound, !interval.UpperInclusive, bound, interval.UpperInclusive, mode);
-                    else
-                        batch.LockFenceAnchor(table, group, null, mode);
-                }
+                topOpen = interval.Upper is { } upper && interval.UpperInclusive && upper.ComponentCount == group.KeyLength
+                    && keys.Count != 0 && keys[0].Key is { } top && HeapSeekCache.CompareKeys(top, upper) == 0;
+                if (!topOpen)
+                    FenceAbove(interval);
             }
 
             // Where the walk stands: the last key read, or the interval's bound
@@ -160,6 +160,11 @@ partial class Selection
                     // descending walk reads what arrived below its last key,
                     // then locks the key it stops at.
                     var beforeEnd = batch.WalkLockMark;
+                    if (topOpen && atBound)
+                    {
+                        FenceAbove(interval);
+                        topOpen = false;
+                    }
                     if (!descending)
                     {
                         var (reached, inclusive) = atBound ? (interval.Lower, interval.LowerInclusive) : (last, false);
@@ -191,6 +196,11 @@ partial class Selection
                     // once it is locked for an ascending walk, above it already —
                     // under the key read last — for a descending one. A key
                     // inserted there since the walk read its keys is read first.
+                    if (topOpen && atBound && key is { } under && HeapSeekCache.CompareKeys(under, interval.Upper!.Value) != 0)
+                    {
+                        FenceAbove(interval);
+                        topOpen = false;
+                    }
                     if (!point && descending && key is { } reaching && Volatile.Read(ref heap.MutationGeneration) != generation)
                     {
                         if (PushBefore(next, Arrivals(interval, last, atBound, below: reaching, letsGoSince: null)))
@@ -281,6 +291,15 @@ partial class Selection
                     yield return bytes;
                 }
             }
+        }
+
+        // Locks the key above `interval`, whose range is the gap below it.
+        void FenceAbove(KeyFenceInterval interval)
+        {
+            if (interval.Upper is { } bound)
+                batch.LockFenceEnd(table, group, commons, bound, !interval.UpperInclusive, bound, interval.UpperInclusive, mode);
+            else
+                batch.LockFenceAnchor(table, group, null, mode);
         }
 
         // Waits out each delete another session has in flight of a key inside
