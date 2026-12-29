@@ -3951,6 +3951,29 @@ public sealed class IndexSeekTests
     }
 
     /// <summary>
+    /// The rows a subquery names are sought beside a condition that names many,
+    /// as one side of an OR, and where there are none, as in real's plans
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exists (select 1 from s where s.k = t.id) and id < 100000", "5,77")]
+    [DataRow("exists (select 1 from s where s.k = t.id) and kind < 100", "5,77")]
+    [DataRow("exists (select 1 from s where s.k = t.id and s.v = 9)", "")]
+    [DataRow("id in (select k from s where v = 9)", "")]
+    [DataRow("id = 900 or id in (select k from s)", "5,77,900")]
+    [DataRow("id = 900 or id in (select k from s where v = 9)", "900")]
+    [DataRow("id = 900 or exists (select 1 from s where s.k = t.id)", "5,77,900")]
+    [DataRow("id in (select k + 1 from s) or id in (select k from s where v = 2)", "6,77,78")]
+    [DataRow("(id = 900 and kind = 0) or (id in (select k from s) and kind = 7)", "77,900")]
+    public void ASubquerysRows_AreSought(string where, string expected)
+    {
+        var (trace, rows) = Run(Queue + "create table s (k int not null, v int not null); insert s values (5, 1), (77, 2)", $"select id from t where {where}");
+        AreEqual(expected, string.Join(',', rows));
+        Contains("Seek(t)", trace, string.Join(' ', trace));
+        DoesNotContain("Scan(t)", trace, string.Join(' ', trace));
+    }
+
+    /// <summary>
     /// A cursor lists the rows its WHERE seeks, once for as long as no other
     /// comes to them, whatever is written elsewhere in the table.
     /// </summary>

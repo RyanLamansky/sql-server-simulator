@@ -70,6 +70,16 @@ public sealed class SubqueryDrivenWriteTests
             AreEqual(Transcript("h", statement, group), Transcript("k", statement, group), $"group {group}");
     }
 
+    /// <summary>Beside another seek, as one side of an OR, and naming no row.</summary>
+    [TestMethod]
+    [DataRow("delete {T} output deleted.id where exists (select 1 from src where r = {T}.id and g = @g) and id < 1000")]
+    [DataRow("delete {T} output deleted.id where id = 300 or id in (select r from src where g = @g)")]
+    [DataRow("update {T} set v = 9 output inserted.id where id = 300 or exists (select 1 from src where r = {T}.id and g = @g) or id in (select r + 1 from src where g = @g)")]
+    [DataRow("update {T} set v = 9 output inserted.id where (id in (select r from src where g = @g) and v > 2) or (id = 40 and name = 'n40')")]
+    [DataRow("delete {T} output deleted.id where not (id = 7 or id in (select r from src where g = @g and r is not null)) and id < 12")]
+    [DataRow("select id from {T} with (updlock) where id between 3 and 9 or id in (select r from src where g = @g)")]
+    public void SubqueryBesideOthers(string statement) => AssertSeekMatchesScan(statement, 1, 2, 3, 4, 5, 6);
+
     [TestMethod]
     public void UpdateWhereInSubquery_NullsDuplicatesAndMisses()
         => AssertSeekMatchesScan("update {T} set v = v + 1 output inserted.id, inserted.v, deleted.v where id in (select r from src where g = @g)", 1, 2, 3, 4, 5, 6);

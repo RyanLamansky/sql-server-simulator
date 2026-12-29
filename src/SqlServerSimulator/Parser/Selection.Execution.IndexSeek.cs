@@ -172,7 +172,7 @@ internal sealed partial class Selection
             equalities = CollectColumnEqualities(
                 source, conjuncts, allowCorrelatedColumnValue: true, planSources, table, batch, outerResolver);
             bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, planSources, table, batch, outerResolver);
-            RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
+            RecordSemiJoinKeys(source, table, batch, outerResolver, conjuncts, equalities, bounds);
             if (shape is not null)
                 (shape.Conjuncts, shape.Equalities, shape.Bounds) = (conjuncts, equalities, bounds);
         }
@@ -1095,26 +1095,53 @@ internal sealed partial class Selection
             && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
     }
 
-    // Where nothing else gives a seek, an EXISTS correlating on one equality
-    // with a column that leads a key or index gives it the keys its body names,
-    // as real's plan drives from them, over a table holding more rows than the
-    // seeks could save reading.
+    // Where nothing else gives a seek of few rows, an EXISTS correlating on one
+    // equality with a column that leads a key or index gives it the keys its body
+    // names, as real's plan drives from them, over a table holding more rows than
+    // the seeks could save reading.
     private static void RecordSemiJoinKeys(
-        FromSource source, HeapTable table, BatchContext batch, List<BooleanExpression> conjuncts,
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, List<BooleanExpression> conjuncts,
         Dictionary<int, Expression[]> equalities, Dictionary<int, RangeBoundExprs> bounds)
     {
         var rows = table.Heap.RowCount;
-        if (rows <= UnionSeekProbeCap || HasSeekableLeadingPrefix(table, equalities) || FindRangeLeadingKey(table, bounds, out _) is not null)
+        if (rows <= UnionSeekProbeCap)
             return;
+        var cap = DrivingValueCap(table);
+        bool? narrow = null;
         foreach (var conjunct in conjuncts)
         {
+            if (!conjunct.CorrelatesOnOneKey)
+                continue;
+            narrow ??= (HasSeekableLeadingPrefix(table, equalities) || FindRangeLeadingKey(table, bounds, out _) is not null)
+                && !SeeksMoreThan(source, table, batch, outerResolver, equalities, bounds, cap);
+            if (narrow == true)
+                return;
             if (conjunct.TryMaterializeSemiJoinFamily(
-                    batch, subject => ProbeSubjectType(source, table, subject, equalities), DrivingValueCap(table), rows, alone: conjuncts.Count == 1, out var family)
+                    batch, subject => ProbeSubjectType(source, table, subject, equalities), cap, rows, alone: conjuncts.Count == 1, out var family)
                 && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false))
             {
                 return;
             }
         }
+    }
+
+    // Whether the seek the equalities and bounds give finds more rows than `cap`.
+    private static bool SeeksMoreThan(
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
+        Dictionary<int, Expression[]> equalities, Dictionary<int, RangeBoundExprs> bounds, int cap)
+    {
+        if (ComputeKeyFence(source, table, batch, outerResolver, equalities, bounds) is not { } sought)
+            return false;
+        var found = 0;
+        foreach (var interval in sought.Intervals)
+        {
+            found += HeapSeekCache.For(table.Heap).Count(
+                table.Heap, table.StoredColumns, table.Heap, sought.Group.Ordinals, sought.Commons,
+                interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, cap);
+            if (found > cap)
+                return true;
+        }
+        return false;
     }
 
     // Records `column = <value>` where the value is computed from uncorrelated
@@ -5502,7 +5529,7 @@ internal sealed partial class Selection
             conjunct.CollectDisjuncts(disjuncts);
             if (disjuncts.Count < 2
                 || IsSingleColumnEqualityFamily(source, conjunct, allowCorrelatedColumnValue, planSources)
-                || !TryPlanUnionDisjuncts(source, table, disjuncts, allowCorrelatedColumnValue, planSources, out var planned))
+                || !TryPlanUnionDisjuncts(source, table, batch, outerResolver, disjuncts, allowCorrelatedColumnValue, planSources, out var planned))
             {
                 continue;
             }
@@ -5526,7 +5553,7 @@ internal sealed partial class Selection
             conjunct.CollectDisjuncts(disjuncts);
             if (disjuncts.Count < 2
                 || IsSingleColumnEqualityFamily(source, conjunct, allowCorrelatedColumnValue: false, planSources: null)
-                || !TryPlanUnionDisjuncts(source, table, disjuncts, allowCorrelatedColumnValue: false, planSources: null, out var planned))
+                || !TryPlanUnionDisjuncts(source, table, batch, outerResolver, disjuncts, allowCorrelatedColumnValue: false, planSources: null, out var planned))
             {
                 continue;
             }
@@ -5553,10 +5580,14 @@ internal sealed partial class Selection
     // disjunction has to fit the probe cap. Collects each disjunct's own
     // equality / bound maps (its conjuncts collected exactly as a WHERE's are,
     // so an AND group inside the OR contributes all of its terms) for the seek
-    // half to run. No probe evaluates here.
+    // half to run. No probe evaluates here, but a subquery a disjunct asks,
+    // `id = 5 OR id IN (SELECT …)`, is run for its values, as one a lone
+    // conjunct asks is, once each other disjunct is seen to seek.
     private static bool TryPlanUnionDisjuncts(
         FromSource source,
         HeapTable table,
+        BatchContext batch,
+        Func<MultiPartName, SqlValue>? outerResolver,
         List<BooleanExpression> disjuncts,
         bool allowCorrelatedColumnValue,
         FromSource[]? planSources,
@@ -5566,13 +5597,19 @@ internal sealed partial class Selection
         var totalProbes = 0;
         var terms = new List<BooleanExpression>();
         var perDisjunct = new List<(Dictionary<int, Expression[]> Equalities, Dictionary<int, RangeBoundExprs> Bounds)>(disjuncts.Count);
+        List<BooleanExpression>? asking = null;
         foreach (var disjunct in disjuncts)
         {
             terms.Clear();
             disjunct.CollectConjuncts(terms);
             var equalities = CollectColumnEqualities(source, terms, allowCorrelatedColumnValue, planSources);
             if (!HasSeekableLeadingPrefix(table, equalities))
-                return false;
+            {
+                if (table.Heap.RowCount <= UnionSeekProbeCap || !terms.Exists(static term => term.AsksASubquery))
+                    return false;
+                (asking ??= []).Add(disjunct);
+                continue;
+            }
 
             var probes = 1;
             foreach (var values in equalities.Values)
@@ -5588,6 +5625,18 @@ internal sealed partial class Selection
             if (totalProbes > UnionSeekProbeCap)
                 return false;
             perDisjunct.Add((equalities, CollectRangeBounds(source, terms, allowCorrelatedColumnValue, planSources)));
+        }
+
+        foreach (var disjunct in asking ?? [])
+        {
+            terms.Clear();
+            disjunct.CollectConjuncts(terms);
+            var equalities = CollectColumnEqualities(source, terms, allowCorrelatedColumnValue, planSources, table, batch, outerResolver);
+            var bounds = CollectRangeBounds(source, terms, allowCorrelatedColumnValue, planSources, table, batch, outerResolver);
+            RecordSemiJoinKeys(source, table, batch, outerResolver, terms, equalities, bounds);
+            if (!HasSeekableLeadingPrefix(table, equalities))
+                return false;
+            perDisjunct.Add((equalities, bounds));
         }
 
         planned = perDisjunct;
@@ -5622,6 +5671,10 @@ internal sealed partial class Selection
             }
         }
 
+        // Real's plan sorts what its seeks find by the table's own key, to tell
+        // a row found twice (compared 2026-12-29 with SQL Server 2025).
+        if (planned.Count > 1 && union.Count > 1)
+            _ = ClusteredScan.OrderAsScanned(table, union);
         candidates = union;
         return true;
     }
@@ -6239,7 +6292,7 @@ internal sealed partial class Selection
         var correlated = outerResolver is not null;
         var equalities = CollectColumnEqualities(source, conjuncts, correlated, null, table, batch, outerResolver);
         var bounds = CollectRangeBounds(source, conjuncts, correlated, null, table, batch, outerResolver);
-        RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
+        RecordSemiJoinKeys(source, table, batch, outerResolver, conjuncts, equalities, bounds);
         if (ComputeKeyFence(source, table, batch, outerResolver, equalities, bounds) is not { } fence)
             return false;
         batch.AcquireKeyFence(table, fence.Group, fence.Commons, fence.Intervals, mode, KeyFenceKind.Write, lookupRows: true);
@@ -6349,7 +6402,7 @@ internal sealed partial class Selection
         var drivesFromSubqueries = table.Heap.RowCount != 0;
         var equalities = CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
-        RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
+        RecordSemiJoinKeys(source, table, batch, outerResolver: null, conjuncts, equalities, bounds);
 
         if (NullSeek.Find(source, table, conjuncts, batch, outerResolver: null, equalities) is { } nulls && !nulls.SpansTooMuch())
         {

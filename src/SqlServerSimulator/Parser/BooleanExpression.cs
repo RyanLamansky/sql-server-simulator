@@ -1700,6 +1700,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
         return false;
     }
 
+    /// <summary>Whether <see cref="TryMaterializeSemiJoinFamily"/> may answer: an <c>EXISTS</c> correlating on one equality no NULL satisfies.</summary>
+    internal virtual bool CorrelatesOnOneKey => false;
+
+    /// <summary>Whether this is an <c>IN (SELECT …)</c> or an <c>EXISTS</c> that may name the rows it is true of (<see cref="TryMaterializeProbeFamily"/>, <see cref="TryMaterializeSemiJoinFamily"/>).</summary>
+    internal virtual bool AsksASubquery => this.CorrelatesOnOneKey;
+
     /// <summary>
     /// For an <c>EXISTS</c> whose body correlates on one equality with the
     /// statement's own row (<see cref="Selection.SemiJoin"/>), answers the
@@ -1709,7 +1715,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// <paramref name="cap"/> of them — so a statement seeks the rows the body
     /// names rather than judging each of the table's <paramref name="rows"/>,
     /// where <see cref="SemiJoinProbe.BuildFirst"/> finds that worth it,
-    /// <paramref name="alone"/> saying no other predicate judges them. The keys come from the site's decorrelated key plan, built once
+    /// <paramref name="alone"/> saying no other predicate judges them. A body
+    /// that names none answers a NULL, which no row equals. The keys come from the site's decorrelated key plan, built once
     /// for the statement, which the per-row evaluation then probes in place of
     /// running the body per row, as past its per-row threshold; the build
     /// declines as that switch's does — on an error, a body reading the outer
@@ -2560,6 +2567,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override string DebugDisplay() => "EXISTS (...)";
 
+        internal override bool CorrelatesOnOneKey => inner.SemiJoin is { OuterKeys: [_], NullMatches: [false] };
+
         internal override void Describe(NodeShape shape) => shape.Local(inner);
 
         internal override bool TryMaterializeSemiJoinFamily(
@@ -2571,11 +2580,17 @@ internal abstract partial class BooleanExpression : ExpressionNode
             [NotNullWhen(true)] out List<(Expression Left, Expression Right)>? pairs)
         {
             pairs = null;
-            if (inner.SemiJoin is not { OuterKeys: [var outerKey], NullMatches: [false] } || subjectType(outerKey) is null)
+            if (inner.SemiJoin is not { OuterKeys: [var outerKey], NullMatches: [false] } || subjectType(outerKey) is not { } type)
                 return false;
             var runtime = new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch);
-            if (SemiJoinProbe.BuildFirst(runtime, inner, cap, rows, alone) is not { KeyCount: > 0 } index || index.KeyCount > cap)
+            if (SemiJoinProbe.BuildFirst(runtime, inner, cap, rows, alone) is not { } index || index.KeyCount > cap)
                 return false;
+            // No key matches no row, as a NULL does.
+            if (index.KeyCount == 0)
+            {
+                pairs = [(outerKey, Value.NonLiteral(SqlValue.Null(type)))];
+                return true;
+            }
             pairs = new List<(Expression Left, Expression Right)>(index.KeyCount);
             foreach (var key in index.Keys)
                 pairs.Add((outerKey, Value.NonLiteral(key.ComponentAt(0))));
@@ -2889,6 +2904,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override void Describe(NodeShape shape) => shape.Local(negated).Child(source).Local(inner);
 
+        internal override bool AsksASubquery => !negated;
+
         internal override bool TryMaterializeProbeFamily(
             BatchContext batch,
             Func<MultiPartName, SqlValue> outerResolver,
@@ -2932,9 +2949,15 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return false;
             }
 
-            if (values.Values.Length == 0 || values.Values.Length > cap)
+            if (values.Values.Length > cap)
                 return false;
 
+            // One of nothing matches no row, as a NULL does.
+            if (values.Values.Length == 0)
+            {
+                pairs = [(source, Value.NonLiteral(SqlValue.Null(type)))];
+                return true;
+            }
             pairs = new List<(Expression Left, Expression Right)>(values.Values.Length);
             foreach (var value in values.Values)
                 pairs.Add((source, Value.NonLiteral(value)));
