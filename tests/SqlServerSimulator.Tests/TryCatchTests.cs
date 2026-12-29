@@ -763,4 +763,68 @@ public sealed class TryCatchTests
         var error = ThrowsExactly<SimulatedSqlException>(() => simulation.ExecuteNonQuery(script));
         AreEqual(numbers, string.Join(',', error.Errors.Select(static entry => entry.Number)));
     }
+
+    /// <summary>
+    /// Refused in a doomed transaction, a DROP ends the batch and the
+    /// transaction; other DDL leaves the batch to go on, a module's text gone
+    /// with it (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("truncate table t", true)]
+    [DataRow("alter table t add x int", true)]
+    [DataRow("create index ix on t (id)", true)]
+    [DataRow("create table made (a int)", true)]
+    [DataRow("exec ('create view made as select 1 a')", true)]
+    [DataRow("drop table t", false)]
+    [DataRow("drop view nosuch", false)]
+    [DataRow("drop table if exists nosuch", false)]
+    public void DdlInADoomedTransaction_RaisesMsg3930(string statement, bool goesOn)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table t (id int primary key)").ExecuteNonQuery();
+        using var reader = connection.CreateCommand($"begin tran; begin try select convert(int, 'x') end try begin catch end catch; select 1; {statement}; select 2").ExecuteReader();
+        var seen = new List<object>();
+        var errors = new List<int>();
+        for (var more = true; more;)
+        {
+            try
+            {
+                while (reader.Read())
+                    seen.Add(reader.GetValue(0));
+                more = reader.NextResult();
+            }
+            catch (SimulatedSqlException error)
+            {
+                errors.Add(error.Number);
+            }
+        }
+        AreEqual(goesOn ? "1,2" : "1", string.Join(',', seen));
+        AreEqual(goesOn ? "3930,3998" : "3930", string.Join(',', errors));
+    }
+
+    /// <summary>
+    /// Once a batch has compiled, a branch it doesn't take raises nothing,
+    /// though DDL ahead of it leaves its statement no longer fitting its table
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table t add e int null; if 1 = 0 insert t values (1); insert seen values (1)")]
+    [DataRow("alter table t add e int null; while 1 = 0 insert t select 1; insert seen values (1)")]
+    [DataRow("alter table t add e int null; begin try insert seen values (1) end try begin catch insert t values (1) end catch")]
+    [DataRow("alter table t add e int null; insert seen values (1); return; insert t values (1)")]
+    public void UntakenBranch_AfterDdl_RaisesNothing(string script)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (k int); create table seen (x int)");
+        _ = simulation.ExecuteNonQuery(script);
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from seen"));
+    }
+
+    /// <summary>With ANSI_WARNINGS and ARITHABORT off a value that overflows the variable it is given is NULL (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("declare @x tinyint = 1; set @x = 1000; select @x")]
+    [DataRow("declare @x tinyint = 1; select @x = 300; select @x")]
+    [DataRow("declare @x decimal(5, 2) = 1000; select @x")]
+    public void VariableOverflow_WithWarningsOff_IsNull(string script)
+        => AreEqual(DBNull.Value, new Simulation().ExecuteScalar("set ansi_warnings off; set arithabort off; " + script));
 }

@@ -1098,7 +1098,7 @@ partial class Simulation
             return true;
         var rhsValue = assignedExpr.Run(runtime);
         Cast.RejectRoundingUnderRoundAbort(rhsValue, slot.DeclaredType, context.Batch);
-        slot.Assign(DataMasking.ForAssignment(context.Batch, assignedExpr, rhsValue, SqlValue.NameVariantBase(rhsValue, Cast.ApplyCoercion(rhsValue, slot.DeclaredType, slot.DeclaredMaxLength), assignedExpr.ResultReportsNumeric), slot.DeclaredType));
+        slot.Assign(DataMasking.ForAssignment(context.Batch, assignedExpr, rhsValue, SqlValue.NameVariantBase(rhsValue, AssignmentExpression.Assigned(rhsValue, slot.DeclaredType, slot.DeclaredMaxLength, context.Batch), assignedExpr.ResultReportsNumeric), slot.DeclaredType));
         return true;
     }
 

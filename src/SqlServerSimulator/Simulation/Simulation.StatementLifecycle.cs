@@ -880,8 +880,12 @@ partial class Simulation
             // name resolution defers, along with any binder error in a
             // statement that parsed over a missing FROM source — syntax /
             // structural errors carry other numbers and still propagate.
+            // Once the batch has compiled, none of a skipped statement's
+            // binding matters: only DDL ahead of it can have made it fail,
+            // `ALTER TABLE t ADD c int; IF 1 = 0 INSERT t VALUES (1)` (probed
+            // 2026-12-29 against SQL Server 2025).
             if (batch.IsSkipping
-                && DefersWithItsStatement(batch, ex))
+                && (DefersWithItsStatement(batch, ex) || (!batch.CreateTimeBinding && IsDeferredCompileError(ex))))
             {
                 this.Ending = StatementEnding.Deferred;
                 // Real parses the whole batch and binds every statement it

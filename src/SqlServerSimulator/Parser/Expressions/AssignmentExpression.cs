@@ -55,11 +55,29 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
             return SqlValue.Null(this.DeclaredType);
         var value = this.Source.Run(runtime);
         Cast.RejectRoundingUnderRoundAbort(value, this.DeclaredType, runtime.Batch);
-        var coerced = SqlValue.NameVariantBase(value, Cast.ApplyCoercion(value, this.DeclaredType, this.declaredMaxLength), this.Source.ResultReportsNumeric);
+        var coerced = SqlValue.NameVariantBase(value, Assigned(value, this.DeclaredType, this.declaredMaxLength, runtime.Batch), this.Source.ResultReportsNumeric);
         if (this.Mask is { } mask)
             coerced = DataMasking.ForAssignment(runtime.Batch, mask, value, coerced, this.DeclaredType);
         runtime.Batch.GetVariableSlot(this.VariableName).Assign(coerced);
         return coerced;
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> as a variable of <paramref name="type"/> takes
+    /// it: NULL for one that overflows it, where the session answers that so
+    /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>, probed 2026-12-29
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static SqlValue Assigned(SqlValue value, SqlType type, int? maxLength, BatchContext batch)
+    {
+        try
+        {
+            return Cast.ApplyCoercion(value, type, maxLength);
+        }
+        catch (SimulatedSqlException overflow) when (batch.AbsorbsArithmeticFault(overflow))
+        {
+            return Cast.AbsorbedOverflow(type);
+        }
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)

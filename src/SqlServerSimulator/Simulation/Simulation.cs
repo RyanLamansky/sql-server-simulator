@@ -3293,14 +3293,15 @@ public sealed partial class Simulation
         ex.RaisedUnderXactAbort = xactAbort;
         // A structure-changing statement's own failure takes the same path,
         // save the two it raises while compiling (Msg 4902 / 2705), which end
-        // the batch alone (probed 2026-09-26 against SQL Server 2025), and a
+        // the batch alone (probed 2026-09-26 against SQL Server 2025), its
+        // refusal in a transaction already doomed (Msg 3930), and a
         // DROP TABLE a foreign key refuses (Msg 3726) outside a transaction,
         // after which the batch goes on (probed 2026-10-01), as it does past
         // one a schema-bound object or a security policy refuses (Msg 3729)
         // or that names another kind of object (Msg 3705; probed 2026-10-04).
         // ALTER INDEX's missing index (Msg 2727) does too, though its class
         // is 11.
-        var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number is not (4902 or 2705)
+        var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number is not (4902 or 2705 or 3930)
             && !(ex.Number is 3726 or 3729 or 3705 && connection.CurrentTransaction is null) && !ex.RaisedBuildingStatistics;
         // A divide by zero or an arithmetic overflow under ARITHABORT ON with
         // ANSI_WARNINGS OFF ends the batch and rolls the transaction back as
@@ -3758,11 +3759,26 @@ public sealed partial class Simulation
         // refuses DML (probe-confirmed for CREATE TABLE). DML takes the check
         // inside RunMutation, which is where it can see whether the statement
         // reached a write; DDL writes unconditionally, so the leading keyword
-        // is enough.
+        // is enough. A module's body, the rest of its batch, goes with it, and
+        // a DROP ends the batch and the transaction where the rest leave both
+        // (probed 2026-12-29 against SQL Server 2025).
         if (!batch.IsSkipping
-            && context.Token is ReservedKeyword { Keyword: Keyword.Create or Keyword.Alter or Keyword.Drop or Keyword.Truncate })
+            && context.Token is ReservedKeyword { Keyword: (Keyword.Create or Keyword.Alter or Keyword.Drop or Keyword.Truncate) and var ddl })
         {
-            RejectWriteInDoomedTransaction(connection);
+            try
+            {
+                RejectWriteInDoomedTransaction(connection);
+            }
+            catch (SimulatedSqlException refused)
+            {
+                refused.AbortsAsUnderXactAbort = ddl == Keyword.Drop;
+                if (ddl is Keyword.Create or Keyword.Alter && PeekAfterLead(context) is ReservedKeyword { Keyword: Keyword.View or Keyword.Proc or Keyword.Procedure or Keyword.Function or Keyword.Trigger or Keyword.Or })
+                {
+                    while (context.Token is not null)
+                        context.MoveNextOptional();
+                }
+                throw;
+            }
         }
 
         if (connection.FmtOnly && !batch.IsSkipping)
