@@ -1066,11 +1066,41 @@ internal sealed partial class Selection
             if (!conjunct.LooksUpEachRow || !HasSeekableLeadingPrefix(probeTable!, equalities)
                 || SeeksMoreThan(source, probeTable!, probeBatch!, outerResolver, equalities, [], SemiJoinProbe.PerRowEvaluationsBeforeBuild))
             {
-                _ = TryRecordSubqueryProbeFamily(source, probeTable!, probeBatch!, outerResolver, conjunct, equalities);
+                if (TryRecordSubqueryProbeFamily(source, probeTable!, probeBatch!, outerResolver, conjunct, equalities) && NamesNoRow(equalities))
+                    RunScalarSubqueries(conjuncts, probeBatch!, outerResolver);
             }
         }
 
         return equalities;
+    }
+
+    // Whether a column equals nothing, as one IN a subquery of no rows does.
+    private static bool NamesNoRow(Dictionary<int, Expression[]> equalities)
+    {
+        foreach (var (_, values) in equalities)
+        {
+            if (values is [Value { Constant.IsNull: true }])
+                return true;
+        }
+        return false;
+    }
+
+    // Runs, for a read a subquery leaves no row to, what the others' rows would
+    // have raised: real has the value of each uncorrelated scalar subquery ahead
+    // of any row, save in a CASE's arm, though not what an IN or EXISTS asks
+    // (probed 2026-12-29 against SQL Server 2025).
+    private static void RunScalarSubqueries(List<BooleanExpression> conjuncts, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+    {
+        var state = (Batch: batch, Resolver: outerResolver ?? ThrowOnColumnReference);
+        foreach (var conjunct in conjuncts)
+        {
+            conjunct.Walk(ref state, static (node, shape, ref state) =>
+            {
+                if (node is ScalarSubqueryExpression subquery)
+                    _ = subquery.HasOneValue(state.Batch, state.Resolver, raises: true);
+                return node is not (CaseExpression or Iif);
+            });
+        }
     }
 
     /// <summary>
@@ -1132,6 +1162,8 @@ internal sealed partial class Selection
                     batch, subject => ProbeSubjectType(source, table, subject, equalities), cap, rows, alone: conjuncts.Count == 1, out var family)
                 && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false))
             {
+                if (NamesNoRow(equalities))
+                    RunScalarSubqueries(conjuncts, batch, outerResolver);
                 return;
             }
         }

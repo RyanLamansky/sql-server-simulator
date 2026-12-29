@@ -127,6 +127,7 @@ The values only exist once the body has run, so the seek planner asks the conjun
 `NOT IN` never drives (its matches are the complement).
 NULL values are left out of the probes — they equi-match nothing — and the `IN` conjunct stays in the residual WHERE like every other matched conjunct, which is what keeps the three-valued answer exact for the rows the seek selected and makes the rows it skipped ones the predicate answered FALSE or UNKNOWN for anyway.
 A set of nothing, or of NULLs alone, names no row, and none is read, so a clean-up with nothing to do, `DELETE t WHERE id IN (SELECT …)`, reads none of `t`.
+The uncorrelated scalar subqueries of the other conditions run all the same, for real has their values, and raises what they raise, before it reads a row; over a table without rows, where real does too, they aren't run here (probed 2026-12-29).
 
 One value for every 64 of the table's rows drives, between 64 and 1,024 of them (`DrivingValueCap`), so that a page of ids, `WHERE id IN (SELECT TOP (100) id …)`, seeks each: over 40,000 rows 100 ids went from 4.7 to 0.4 ms and 620 from 4.9 to 1.9, and by a foreign key of 20 rows a value 100 went from 4.7 to 1.9 and 620 stayed level (measured 2026-12-28).
 

@@ -80,6 +80,33 @@ public sealed class SubqueryDrivenWriteTests
     [DataRow("select id from {T} with (updlock) where id between 3 and 9 or id in (select r from src where g = @g)")]
     public void SubqueryBesideOthers(string statement) => AssertSeekMatchesScan(statement, 1, 2, 3, 4, 5, 6);
 
+    /// <summary>
+    /// A scalar subquery that raises does so beside one that names no row,
+    /// save in a CASE's arm, where an IN beside it isn't asked (probed
+    /// 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("k = {0} and id in (select ref from l where f = 6)", 245)]
+    [DataRow("id in (select ref from l where f = 6) and k + 1 > {0}", 245)]
+    [DataRow("isnull(k, {0}) = 1 and id in (select ref from l where f = 6)", 245)]
+    [DataRow("k = {0} and exists (select 1 from l where ref = big.id and f = 6)", 245)]
+    [DataRow("case when k > 0 then 1 else {0} end = 1 and id in (select ref from l where f = 6)", 0)]
+    [DataRow("k in (select ref from l where convert(int, s) < 3) and id in (select ref from l where f = 6)", 0)]
+    public void SubqueryOfNoRows_LeavesTheOthersToRaise(string where, int error)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table big (id int primary key, k int); create table l (id int primary key, ref int, f int, s varchar(5)); insert big select value, value from generate_series(1, 400); insert l values (1, 1, 1, 'x')");
+        var filter = string.Format(System.Globalization.CultureInfo.InvariantCulture, where, "(select max(ref) from l where convert(int, s) < 3)");
+        foreach (var statement in (string[])["select id from big where " + filter, "delete big where " + filter, "update big set k = 0 where " + filter])
+        {
+            if (error != 0)
+                _ = simulation.AssertSqlError(statement, error);
+            else
+                _ = simulation.ExecuteNonQuery(statement);
+        }
+        AreEqual(400, simulation.ExecuteScalar("select count(*) from big where k = id"));
+    }
+
     [TestMethod]
     public void UpdateWhereInSubquery_NullsDuplicatesAndMisses()
         => AssertSeekMatchesScan("update {T} set v = v + 1 output inserted.id, inserted.v, deleted.v where id in (select r from src where g = @g)", 1, 2, 3, 4, 5, 6);

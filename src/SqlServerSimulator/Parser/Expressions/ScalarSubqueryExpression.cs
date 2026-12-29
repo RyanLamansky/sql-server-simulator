@@ -72,9 +72,9 @@ internal sealed class ScalarSubqueryExpression(Selection inner) : Expression
     /// Whether the subquery has one value for the whole statement, running it
     /// for <see cref="Run"/> to read again: it reads nothing of the enclosing
     /// row, draws nothing anew and raises no error, which the row that asks for
-    /// its value is left to raise.
+    /// its value is left to raise, unless <paramref name="raises"/>.
     /// </summary>
-    internal bool HasOneValue(BatchContext batch, Func<MultiPartName, SqlValue> outerResolver)
+    internal bool HasOneValue(BatchContext batch, Func<MultiPartName, SqlValue> outerResolver, bool raises = false)
     {
         if (this.readsOuterRow || batch.Connection.FmtOnly)
             return false;
@@ -87,6 +87,8 @@ internal sealed class ScalarSubqueryExpression(Selection inner) : Expression
         catch (Exception error) when (error is SimulatedSqlException { MayBeAskedAgain: true } or NotSupportedException)
         {
             this.readsOuterRow |= error is SimulatedSqlException { Number: 207 or 4104 };
+            if (raises && !this.readsOuterRow && error is SimulatedSqlException)
+                throw;
             return false;
         }
         settled = UncorrelatedSubqueryCache.HasRun(batch, this) == true;

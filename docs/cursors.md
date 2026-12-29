@@ -470,6 +470,7 @@ A session without `VIEW SERVER STATE` sees only its own, and the wrong argument 
 
 - **A dynamic cursor ordering a heap by its nonclustered key** may fetch a key again that others delete and insert again behind it: rows equal under the `ORDER BY` stand by their addresses here, and the new row's is further along.
 - **A view's or derived table's select list is evaluated by a keyset cursor's `OPEN`**, where real leaves it to the `FETCH`: a lock its subquery is refused fails the `OPEN`.
+- **A SERIALIZABLE cursor over a range of keys** waits at its first fetch for every delete or move in flight in the range, where real's waits once it comes to the key.
 - **A SERIALIZABLE dynamic cursor stepping back over a range** doesn't lock the key the range starts past, which real's backward scan does.
 - **A SCROLL_LOCKS cursor over a heap SERIALIZABLE holds in S** reports its row's U in the lock DMVs beside it, where real reports the table's locks alone.
 - **An outer join's unmatched side** isn't held up by a row in flight that matches in neither the state it is in nor the ones it was in.
