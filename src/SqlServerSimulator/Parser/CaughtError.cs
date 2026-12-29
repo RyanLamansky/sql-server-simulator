@@ -43,10 +43,11 @@ internal readonly struct CaughtError(int number, string message, byte severity, 
     public readonly SimulatedError[]? Preceding = preceding;
 
     /// <summary>
-    /// Whether the error is of those that end the batch and roll its
-    /// transaction back with <c>XACT_ABORT</c> off too, as a bare <c>THROW</c>
-    /// of it then does, a transaction begun since among them (probed
-    /// 2026-12-29 against SQL Server 2025 for Msg 245, 266 and 628).
+    /// Whether the error ends the batch and rolls its transaction back, as it
+    /// was raised under <c>XACT_ABORT</c> or does with it off too (Msg 245, 266
+    /// and 628). A bare <c>THROW</c> of it then does, the option since turned
+    /// off or not, a transaction begun since among them (probed 2026-12-29
+    /// against SQL Server 2025).
     /// </summary>
     public readonly bool Aborts = aborts;
 }

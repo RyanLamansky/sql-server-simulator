@@ -1657,6 +1657,13 @@ internal sealed partial class Selection
         /// </summary>
         public (ShapeKey Shape, Expression Expression)[] ReadGroupingKeys = [];
 
+        /// <summary>
+        /// For each <c>ORDER BY</c> term sorted by one of
+        /// <see cref="ReadGroupingKeys"/>, its place there and one more; 0 for
+        /// any other. Null where no term is.
+        /// </summary>
+        public int[]? OrderGroupingKeys;
+
         public BooleanExpression? Having;
 
         /// <summary>
@@ -1730,6 +1737,7 @@ internal sealed partial class Selection
                 GroupByAllFilter = this.GroupByAllFilter,
                 GroupingSetsWritten = this.GroupingSetsWritten,
                 ReadGroupingKeys = this.ReadGroupingKeys,
+                OrderGroupingKeys = this.OrderGroupingKeys,
                 OffsetExpression = this.OffsetExpression,
                 FetchExpression = this.FetchExpression,
             };

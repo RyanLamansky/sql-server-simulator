@@ -69,11 +69,9 @@ partial class Simulation
             if (batch.IsSkipping)
                 return;
 
-            // Reconstruct the in-flight error and re-raise. Inside a CATCH
-            // InFlightError is non-null by construction (the CATCH only ran
-            // because the matching TRY caught something).
-            var err = batch.InFlightError!.Value;
-            throw SimulatedSqlException.ThrowReRaised(err);
+            // The error in flight, or within a TRY of the CATCH's own, which
+            // has none, the CATCH's.
+            throw SimulatedSqlException.ThrowReRaised((batch.InFlightError ?? batch.Connection.EnclosingCatchError)!.Value);
         }
 
         // Value form: three comma-separated literals or variables.

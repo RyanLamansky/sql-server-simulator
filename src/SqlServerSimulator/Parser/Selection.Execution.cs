@@ -2198,7 +2198,7 @@ internal sealed partial class Selection
         }
 
         if (fromClause.GroupingSetsWritten)
-            fromClause.ReadGroupingKeys = GroupingKeysReadWithin(sources, expressions, fromClause, orderBy, windows);
+            fromClause.ReadGroupingKeys = GroupingKeysReadWithin(sources, expressions, fromClause, orderBy, windows, outputColumnNames, distinct, out fromClause.OrderGroupingKeys);
 
         // An EXISTS body only counts rows, so real never evaluates its select
         // list — `EXISTS (SELECT 1/0 FROM t)` is true over a non-empty t

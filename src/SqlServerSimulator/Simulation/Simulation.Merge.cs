@@ -146,12 +146,11 @@ partial class Simulation
         // Optional target alias: AS <alias> or bare <alias>.
         if (context.Token is ReservedKeyword { Keyword: Keyword.As })
             context.MoveNextRequired();
-        // Default alias: the surface name the user typed — view's own name
-        // when the target is a view (so `MERGE INTO vbase … ON vbase.col …`
-        // works), otherwise the base table's name. An alias hides that name,
-        // which is then unbound (`MERGE t AS x … ON t.id = …` is Msg 4104,
-        // probed 2026-10-01 against SQL Server 2025) or the source's alias.
-        var defaultTargetName = sourceView?.Name ?? destinationTable.Name;
+        // Default alias: the surface name the user typed, a view's or a
+        // synonym's too. An alias hides that name, which is then unbound
+        // (`MERGE t AS x … ON t.id = …` is Msg 4104, probed 2026-10-01 against
+        // SQL Server 2025) or the source's alias.
+        var defaultTargetName = destinationName.Leaf;
         var triggerTarget = (SchemaObject?)viewRowsTarget ?? (SchemaObject?)sourceView ?? destinationTable;
         var targetAlias = context.Token switch
         {

@@ -401,7 +401,8 @@ Statement adjacency requires `;` before THROW (probe-confirmed: `select 1 throw 
 **Grammar edges.**
 - `BEGIN TRY` and `END CATCH` each leave `@@ERROR` and `@@ROWCOUNT` at 0, where a block, an `IF` or a `WHILE` leaves what its last statement did (probed 2026-12-29).
 - A construct below a failed statement of a `TRY` is passed over whole (`PassTryCatchOver`).
-- A bare `THROW` raises the error as its own statement's (`SimulatedSqlException.Reraised`): an enclosing `TRY` catches it, a missing name's included, and uncaught it rolls back under `XACT_ABORT` whatever its severity, and without it where the error itself would have (Msg 245, 628) or had doomed the transaction (Msg 266), with no Msg 3998 after it, which a `THROW` with arguments does leave (probed 2026-12-29).
+- A bare `THROW` raises the error as its own statement's (`SimulatedSqlException.Reraised`): an enclosing `TRY` catches it, a missing name's included, and uncaught it rolls back under `XACT_ABORT` whatever its severity, and without it where the error was raised under the option, a trigger's among them, would have rolled back by itself (Msg 245, 628) or had doomed the transaction (Msg 266), with no Msg 3998 after it, which a `THROW` with arguments does leave (probed 2026-12-29).
+  It leaves `@@ERROR` at 0, in the `CATCH` around it and in the next batch, where one with arguments leaves its number (probed 2026-12-29).
 - Empty TRY body (`BEGIN TRY END TRY ...`) → **Msg 102** ("Incorrect syntax near 'try'") — probe-confirmed wording.
   Empty CATCH body is legal.
 - TRY / CATCH are case-insensitive contextual identifiers (`BEGIN TrY ... END try ...` works).
@@ -455,7 +456,8 @@ Msg 105's echo of an unclosed literal is cut the same way.
 - `msg_id = 50000` (the synthesized id for the inline-string form) or `msg_id < 13000` → Msg 2732 ("Error number N is invalid. The number must be from 13000 through 2147483647 and it cannot be 50000"), including a NULL id typed as an integer, which reads as 0.
 - A registered id formats the message's text for the language of the session and takes the message's own severity for a negative literal severity; a `NULL` literal message is the empty message.
 - Any other numeric id → Msg 18054 ("Error N, severity S, state T was raised, but no message with that error number was found in sys.messages. If error is larger than 50000, make sure the user-defined message is added using sp_addmessage").
-  `ERROR_NUMBER()` reads 18054, but `@@ERROR` reads the id asked for at severity 11 and up or `WITH SETERROR` (`SimulatedSqlException.AtAtErrorNumber`, probed 2026-10-02).
+  `ERROR_NUMBER()` reads 18054, but `@@ERROR` reads the id asked for at severity 11 and up or `WITH SETERROR` (`SimulatedSqlException.AtAtErrorNumber`, probed 2026-10-02), and so it does past a message its arguments don't fit, 50000 for an inline one's Msg 2786 or 2787 (probed 2026-12-29).
+  Below severity 11 a `TRY` on the stack loses either refusal: nothing is sent, no `CATCH` runs and the batch goes on, `@@ERROR` at 0 in the `TRY` itself and the number in a procedure it called (probed 2026-12-29).
   Real's own system rows (about 16,750 per language) are not carried, so a system id such as 13001 lands here.
 - Inline-string form (`RAISERROR('text', …)`) always uses msg id 50000.
 - `FORMATMESSAGE(msg_number, …)` formats a registered message, or for an unregistered number returns the terse text `Error: {id}, Severity: {severity}, State: 1. (Params:)…` (probed 2026-09-30 against SQL Server 2025).

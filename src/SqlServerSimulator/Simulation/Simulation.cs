@@ -3307,7 +3307,7 @@ public sealed partial class Simulation
         // ANSI_WARNINGS OFF ends the batch and rolls the transaction back as
         // under XACT_ABORT, dooming it when caught, from a procedure body too
         // (probed 2026-09-28 against SQL Server 2025).
-        var arithmeticAbort = connection.Arithabort && !connection.AnsiWarnings && ex.Number is 220 or 232 or 8115 or 8134 && !ex.IsIdentityOverflow;
+        var arithmeticAbort = AbortsByArithmetic(connection, ex);
         var definitionAbort = ex.EndsDefinitionTransaction && connection.CurrentTransaction is not null;
         // An error inside a natively compiled module's atomic block rolls the
         // block back — its own transaction, or its savepoint in the caller's
@@ -3378,6 +3378,9 @@ public sealed partial class Simulation
         }
         connection.CurrentTransaction?.EndRollback();
     }
+
+    private static bool AbortsByArithmetic(SimulatedDbConnection connection, SimulatedSqlException ex) =>
+        connection.Arithabort && !connection.AnsiWarnings && ex.Number is 220 or 232 or 8115 or 8134 && !ex.IsIdentityOverflow;
 
     /// <summary>
     /// Raises Msg 3930 when the session's transaction has been doomed by an

@@ -174,27 +174,22 @@ partial class Simulation
 
         // Resolve the message: string-typed values are inline format strings;
         // numeric values are msg_id lookups against the registry.
-        string formatString;
-        var formatted = string.Empty;
-        if (isInlineForm)
+        string formatted;
+        try
         {
-            // A NULL message renders as a single space (probe).
-            formatString = msgValue.IsNull ? " " : msgValue.AsString;
-            // Empty string also renders as a single space (probe-confirmed).
-            if (formatString.Length == 0)
-                formatString = " ";
+            formatted = MessageText();
         }
-        else
+        catch (SimulatedSqlException unmade) when (rawSeverity is null or (>= 0 and < 11) && batch.Connection.OpenTryFrames > 0)
         {
-            registered ??= LookUpRegisteredMessage(batch, msgValue, severity, state, withSetError || severity >= 11);
-            messageNumber = registered.MessageId;
-            formatString = string.Empty;
-            formatted = registered.Format(substitutions);
+            // Below the severities a TRY catches, a message that can't be made
+            // is lost inside one, though the refusal is of severity 16: nothing
+            // is sent and the batch goes on, @@ERROR telling of it in a
+            // procedure the TRY called alone (probed 2026-12-29 against SQL
+            // Server 2025).
+            batch.Connection.LastErrorNumber = batch.TryFrameDepth > 0 ? 0 : unmade.AtAtErrorNumber;
+            batch.CurrentStatement.SuppressErrorReset = true;
+            return;
         }
-
-        if (registered is null)
-            formatted = MessageFormatter.Format(formatString, substitutions);
-        formatted = CapRaisedMessage(formatted);
 
         // WITH LOG, or a registered message sp_addmessage marked @with_log
         // whoever raises it, writes the error log at any severity (probed
@@ -228,6 +223,34 @@ partial class Simulation
         {
             batch.Connection.LastErrorNumber = messageNumber;
             batch.CurrentStatement.SuppressErrorReset = true;
+        }
+
+        string MessageText()
+        {
+            string formatString;
+            if (isInlineForm)
+            {
+                // A NULL message renders as a single space (probe).
+                formatString = msgValue.IsNull ? " " : msgValue.AsString;
+                // Empty string also renders as a single space (probe-confirmed).
+                if (formatString.Length == 0)
+                    formatString = " ";
+            }
+            else
+            {
+                registered ??= LookUpRegisteredMessage(batch, msgValue, severity, state, withSetError || severity >= 11);
+                messageNumber = registered.MessageId;
+                formatString = string.Empty;
+            }
+
+            try
+            {
+                return CapRaisedMessage(registered is null ? MessageFormatter.Format(formatString, substitutions) : registered.Format(substitutions));
+            }
+            catch (SimulatedSqlException unfit) when (withSetError || severity >= 11)
+            {
+                throw unfit.LeavingAtAtError(messageNumber);
+            }
         }
     }
 

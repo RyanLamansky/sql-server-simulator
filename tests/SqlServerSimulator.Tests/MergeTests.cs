@@ -1368,4 +1368,21 @@ public sealed class MergeTests
             "create view w as select id, v from t",
             merge + ";",
             "select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
+
+    /// <summary>
+    /// A MERGE into a synonym knows its target by the synonym's name, leaving
+    /// the table's own to a source (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("merge st using u on st.id = u.id when not matched then insert values (u.id, u.v) when matched then update set v = st.v + u.v;", "1:11,2:20")]
+    [DataRow("merge dbo.st using u as t on st.id = t.id when matched then update set st.v = t.v when not matched then insert values (t.id, t.v);", "1:10,2:20")]
+    [DataRow("merge st as x using u as st on x.id = st.id when matched then update set v = st.v;", "1:10")]
+    public void Merge_IntoASynonym_IsKnownByItsName(string merge, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key, v int); create table u (id int, v int); insert t values (1, 1); insert u values (1, 10), (2, 20)");
+        _ = simulation.ExecuteNonQuery("create synonym st for t");
+        _ = simulation.ExecuteNonQuery(merge);
+        AreEqual(expected, simulation.ExecuteScalar("select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
+    }
 }

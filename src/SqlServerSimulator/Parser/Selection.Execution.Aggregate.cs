@@ -842,8 +842,8 @@ internal sealed partial class Selection
                     for (var k = 0; k < orderByItems.Count; k++)
                     {
                         orderTermMayNameAlias = orderByItems[k].MayNameAlias;
-                        orderKeys[k] = orderByItems[k].IsOrdinal
-                            ? projected[orderByItems[k].Ordinal - 1]
+                        orderKeys[k] = fromClause.OrderGroupingKeys?[k] is > 0 and var place ? ReadGroupingKey(place - 1)
+                            : orderByItems[k].IsOrdinal ? projected[orderByItems[k].Ordinal - 1]
                             : orderByItems[k].Expr!.Run(orderRuntime);
                     }
 
@@ -945,8 +945,8 @@ internal sealed partial class Selection
                     for (var k = 0; k < orderByItems.Count; k++)
                     {
                         orderTermMayNameAlias = orderByItems[k].MayNameAlias;
-                        groupOrderKeys[k] = orderByItems[k].IsOrdinal
-                            ? projectedGroup[orderByItems[k].Ordinal - 1]
+                        groupOrderKeys[k] = fromClause.OrderGroupingKeys?[k] is > 0 and var place ? ReadGroupingKey(place - 1)
+                            : orderByItems[k].IsOrdinal ? projectedGroup[orderByItems[k].Ordinal - 1]
                             : orderByItems[k].Expr!.Run(orderRuntime);
                     }
 
@@ -1071,7 +1071,7 @@ internal sealed partial class Selection
             if (readsOnlyBareKeys)
                 continue;
             var key = GroupingKey(sources, projection);
-            if (expressionKeys.Contains(key))
+            if (expressionKeys.Contains(key) && !ComputesFromKeysWithin(sources, projection, bareGrouped, expressionKeys.Contains))
                 (keys ??= new ShapeKey?[expressions.Count])[i] = key;
         }
         return keys;
@@ -1082,11 +1082,22 @@ internal sealed partial class Selection
     /// within another, each node reading one marked with its place in the
     /// result (<see cref="Parenthesized.GroupingKey"/>); none that reads bare
     /// grouping columns alone, which computes from them as a projection does
-    /// (<see cref="ProjectionGroupingKeys"/>).
+    /// (<see cref="ProjectionGroupingKeys"/>), nor one that computes from other
+    /// keys within it (<see cref="ComputesFromKeysWithin"/>).
     /// </summary>
+    /// <remarks>
+    /// An <c>ORDER BY</c> term that is a grouping expression itself — written
+    /// out, or a select item by its alias or number — sorts by the key even
+    /// where the item is computed from others, NULL in a set that groups it
+    /// away though a value is shown (probed 2026-12-29 against SQL Server
+    /// 2025); <c>DISTINCT</c> sorts what it shows. <paramref name="orderKeys"/>
+    /// has each such term's place in the result, and one more.
+    /// </remarks>
     private static (ShapeKey Shape, Expression Expression)[] GroupingKeysReadWithin(
-        FromSource[] sources, List<Expression> expressions, FromClause fromClause, List<OrderBySpec> orderBy, List<WindowExpression> windows)
+        FromSource[] sources, List<Expression> expressions, FromClause fromClause, List<OrderBySpec> orderBy, List<WindowExpression> windows,
+        string[] outputColumnNames, bool distinct, out int[]? orderKeys)
     {
+        orderKeys = null;
         var bareGrouped = new HashSet<(int Source, int Column)>();
         List<(ShapeKey Shape, Expression Expression)>? keys = null;
         foreach (var grouping in fromClause.AllGroupingExpressions)
@@ -1111,8 +1122,11 @@ internal sealed partial class Selection
             if (readsOnlyBareKeys)
                 return false;
             var shape = GroupingKey(sources, Peel(wrapper));
-            if (keys.FindIndex(key => key.Shape.Equals(shape)) is not (>= 0 and var place))
+            if (keys.FindIndex(key => key.Shape.Equals(shape)) is not (>= 0 and var place)
+                || ComputesFromKeysWithin(sources, Peel(wrapper), bareGrouped, key => keys.Exists(entry => entry.Shape.Equals(key))))
+            {
                 return true;
+            }
             wrapper.GroupingKey = place + 1;
             read = true;
             return false;
@@ -1124,7 +1138,50 @@ internal sealed partial class Selection
         foreach (var term in orderBy)
             Mark(term.Expr);
         Mark(fromClause.Having);
-        return read ? [.. keys] : [];
+        for (var i = 0; i < orderBy.Count && !distinct; i++)
+        {
+            var sortedBy = orderBy[i] switch
+            {
+                { IsOrdinal: true } item => expressions[item.Ordinal - 1],
+                { MayNameAlias: true, Expr: { } named } when Peel(named) is Reference { ReferencedName: { ImmediateQualifier: null } name }
+                    && Array.FindIndex(outputColumnNames, output => name.LeafIs(output)) is >= 0 and var shown => expressions[shown],
+                { Expr: var written } => written!,
+            };
+            if (Peel(sortedBy) is Reference or AggregateExpression)
+                continue;
+            var shape = GroupingKey(sources, Peel(sortedBy));
+            if (keys.FindIndex(key => key.Shape.Equals(shape)) is >= 0 and var place)
+                (orderKeys ??= new int[orderBy.Count])[i] = place + 1;
+        }
+        return read || orderKeys is not null ? [.. keys] : [];
+    }
+
+    /// <summary>
+    /// Whether every column <paramref name="expression"/>, one the query
+    /// groups by, reads is within a smaller one it groups by too: real then
+    /// computes it from those, in a set that groups it away as well
+    /// (<c>ISNULL(a % 2, 7)</c> under <c>CUBE (a % 2, ISNULL(a % 2, 7))</c> is
+    /// 7 in the grand total, probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static bool ComputesFromKeysWithin(FromSource[] sources, Expression expression, HashSet<(int Source, int Column)> bareGrouped, Func<ShapeKey, bool> isKey)
+    {
+        var (read, within) = (0, 0);
+        expression.VisitColumnReferences(_ => read++);
+        expression.Walk((node, _) =>
+        {
+            switch (node)
+            {
+                case Reference column when TryResolveSourceColumn(sources, column.ReferencedName) is { } id && bareGrouped.Contains(id):
+                    within++;
+                    return false;
+                case Parenthesized wrapper when isKey(GroupingKey(sources, Peel(wrapper))):
+                    wrapper.VisitColumnReferences(_ => within++);
+                    return false;
+                default:
+                    return true;
+            }
+        });
+        return read > 0 && within == read;
     }
 
     // Marks the ordered aggregates real computes twice (AggregateExpression.WrittenTwice).

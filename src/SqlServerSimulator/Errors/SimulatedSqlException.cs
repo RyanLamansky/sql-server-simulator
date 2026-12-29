@@ -181,7 +181,9 @@ public sealed partial class SimulatedSqlException : DbException
     /// number: a <c>RAISERROR</c> of an unregistered id at severity 11 and up,
     /// or <c>WITH SETERROR</c>, reports Msg 18054 and leaves <c>@@ERROR</c>
     /// at the id it asked for, while <c>ERROR_NUMBER()</c> reads 18054
-    /// (probed 2026-10-02 against SQL Server 2025).
+    /// (probed 2026-10-02 against SQL Server 2025). One whose message doesn't
+    /// fit its arguments leaves the id too, and a bare <c>THROW</c> leaves 0
+    /// (probed 2026-12-29).
     /// </summary>
     internal int AtAtErrorNumber => this.atAtErrorOverride ?? this.Number;
 
@@ -191,6 +193,13 @@ public sealed partial class SimulatedSqlException : DbException
     internal SimulatedSqlException ReportingLastToAtAtError()
     {
         this.atAtErrorOverride = this.Errors[^1].Number;
+        return this;
+    }
+
+    /// <summary>This exception, with <c>@@ERROR</c> reading <paramref name="number"/>.</summary>
+    internal SimulatedSqlException LeavingAtAtError(int number)
+    {
+        this.atAtErrorOverride = number;
         return this;
     }
 
@@ -291,7 +300,7 @@ public sealed partial class SimulatedSqlException : DbException
     /// statement runs, and a type's size past its maximum, severity 16 (probed
     /// 2026-12-29 against SQL Server 2025, some 200 errors).
     /// </summary>
-    internal bool RaisedParsing => this.Class switch
+    internal bool RaisedParsing => !this.Reraised && this.Class switch
     {
         15 => this.Number is not (107 or 109 or 110 or 127 or 130 or 144 or 145 or 147 or 157 or 158 or 164 or 169 or 175 or 196
             or 476 or 479 or 497 or 1014 or 1015 or 1038 or 1060 or 4101 or 4108 or 4109 or 4115 or 4116 or 4195 or 5310 or 5319

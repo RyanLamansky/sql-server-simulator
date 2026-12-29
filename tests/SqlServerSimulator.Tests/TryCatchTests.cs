@@ -843,4 +843,46 @@ public sealed class TryCatchTests
         AreEqual(number, error.Number);
         AreEqual(2, error.LineNumber);
     }
+
+    /// <summary>
+    /// A bare THROW in a TRY the CATCH opens raises the CATCH's error, and
+    /// leaves <c>@@ERROR</c> at 0 (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("begin try set @z = 1/0 end try begin catch begin try ;throw end try begin catch select concat(@@error, '|', error_number()) end catch end catch", "0|8134")]
+    [DataRow("begin try set @z = 1/0 end try begin catch begin try declare @x int; throw end try begin catch begin try ;throw end try begin catch select concat(@@error, '|', error_number()) end catch end catch end catch", "0|8134")]
+    [DataRow("begin try set @z = 1/0 end try begin catch begin try set @z = 1/0 end try begin catch declare @y int end catch; begin try ;throw end try begin catch select concat(@@error, '|', error_number(), '|', error_line()) end catch end catch", "0|8134|1")]
+    [DataRow("begin try begin try set @z = 1/0 end try begin catch ;throw end catch end try begin catch select concat(@@error, '|', error_number()) end catch", "0|8134")]
+    [DataRow("begin try begin try set @z = 1/0 end try begin catch ;throw 50001, 'x', 1 end catch end try begin catch select concat(@@error, '|', error_number()) end catch", "50001|50001")]
+    [DataRow("begin try raiserror('bad %d', 16, 1, 'x') end try begin catch select concat(@@error, '|', error_number()) end catch", "50000|2786")]
+    [DataRow("begin try raiserror('bad %z', 16, 1) end try begin catch select concat(@@error, '|', error_number()) end catch", "50000|2787")]
+    [DataRow("begin try raiserror('bad %d', 5, 1, 'x'); select concat(@@error, '|on') end try begin catch select 'caught' end catch", "0|on")]
+    [DataRow("begin try raiserror('bad %d', 5, 1, 'x') with seterror; select concat(@@error, '|on') end try begin catch select 'caught' end catch", "0|on")]
+    [DataRow("begin try raiserror(60001, 10, 1); select concat(@@error, '|on') end try begin catch select 'caught' end catch", "0|on")]
+    [DataRow("begin try exec sp_executesql N'raiserror(''bad %d'', 5, 1, ''x''); select concat(@@error, ''|on'')' end try begin catch select 'caught' end catch", "2786|on")]
+    public void RaisedAgain_AndItsAtAtError(string sql, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar("declare @z int; " + sql));
+
+    /// <summary>
+    /// An error raised under XACT_ABORT rolls back when it is thrown again,
+    /// the option since turned off or not, with no Msg 3998 after it (compared
+    /// 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("set xact_abort on; begin tran; begin try select 1/0 end try begin catch set xact_abort off; throw end catch", 8134)]
+    [DataRow("set xact_abort on; begin tran; begin try raiserror('r', 16, 1) end try begin catch set xact_abort off; throw end catch", 50000)]
+    [DataRow("set xact_abort on; begin tran; begin try exec ('select (') end try begin catch ;throw end catch", 102)]
+    [DataRow("set xact_abort on; begin try select 1/0 end try begin catch set xact_abort off; begin tran; throw end catch", 8134)]
+    [DataRow("begin tran; begin try insert tg values (1) end try begin catch ;throw end catch", 8134)]
+    [DataRow("set arithabort on; set ansi_warnings off; begin tran; begin try select 1/0 end try begin catch set ansi_warnings on; throw end catch", 8134)]
+    public void RaisedUnderXactAbort_ThrownAgain_RollsBack(string sql, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table tg (id int)").ExecuteNonQuery();
+        _ = connection.CreateCommand("create trigger trg on tg after insert as select 1/0").ExecuteNonQuery();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(sql).ExecuteNonQuery());
+        AreEqual(number, error.Number);
+        AreEqual(1, error.Errors.Count);
+        AreEqual("0|0", connection.CreateCommand("select concat(@@trancount, '|', @@error)").ExecuteScalar());
+    }
 }

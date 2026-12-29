@@ -1352,7 +1352,7 @@ partial class Simulation
                     shown.LineNumber,
                     shown.Procedure.Length == 0 ? null : shown.Procedure,
                     caught.CatchReadsFirstEntry || caught.Errors.Count < 2 ? null : [.. caught.Errors.SkipLast(1)],
-                    caught.AbortsAsUnderXactAbort || caught.Number is 266 or 628);
+                    caught.AbortsAsUnderXactAbort || caught.RaisedUnderXactAbort == true || AbortsByArithmetic(connection, caught) || caught.Number is 266 or 628);
                 batch.ErrorSignaled = true;
             }
             connection.LastErrorNumber = caught.AtAtErrorNumber;

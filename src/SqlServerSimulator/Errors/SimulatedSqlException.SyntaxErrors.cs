@@ -984,7 +984,7 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException ThrowReRaised(CaughtError caught)
     {
-        var last = new SimulatedSqlException(caught.Message, caught.Number, caught.Severity, caught.State) { TerminatesBatch = true, Reraised = true, AbortsAsUnderXactAbort = caught.Aborts };
+        var last = new SimulatedSqlException(caught.Message, caught.Number, caught.Severity, caught.State) { TerminatesBatch = true, Reraised = true, AbortsAsUnderXactAbort = caught.Aborts, atAtErrorOverride = 0 };
         last.PreserveDiagnostics(caught.Line, caught.Procedure);
         if (caught.Preceding is not { Length: > 0 } preceding)
             return last;
@@ -998,6 +998,7 @@ partial class SimulatedSqlException
             TerminatesBatch = true,
             Reraised = true,
             AbortsAsUnderXactAbort = caught.Aborts,
+            atAtErrorOverride = 0,
             diagnosticsResolved = true,
         };
     }

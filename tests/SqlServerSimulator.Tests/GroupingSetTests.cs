@@ -894,4 +894,30 @@ public sealed class GroupingSetTests
             new[] { true, false, false },
             new Simulation().ColumnNullability(NestingSeed + "select g, grouping(g), grouping_id(g) from gs group by rollup(g)"));
     }
+
+    /// <summary>
+    /// A grouping expression built on another the query groups by is computed
+    /// from it, in a set that groups it away too, while a sort by it goes by
+    /// the key, NULL there (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select (a+b)*2, sum(b) from gk group by rollup (a+b, (a+b)*2) order by 2, grouping((a+b)*2), a+b", "4|1;4|1;6|2;8|2;6|2;8|2;NULL|3;NULL|3;NULL|8")]
+    [DataRow("select (a+b)*2, grouping(a+b) from gk group by rollup ((a+b)*2, a+b) having a is null and grouping((a+b)*2) = 0 order by 2", null)]
+    [DataRow("select (a+b)*2+b, sum(b) from gk group by rollup (a+b, (a+b)*2+b) having grouping((a+b)*2+b) = 1 order by 2", "NULL|1;NULL|2;NULL|2;NULL|3;NULL|8")]
+    [DataRow("select isnull(a%2, 7), count(*) from gk group by cube (a%2, isnull(a%2, 7)) having grouping(a%2) = 1 and grouping(isnull(a%2, 7)) = 1", "7|4")]
+    [DataRow("select count(*) from gk group by cube (a%2, isnull(a%2, 7)) having isnull(a%2, 7) = 7 order by 1", "1;1;1;1;2;4")]
+    [DataRow("select top 2 isnull(a, 7) x, grouping(isnull(a, 7)) from gk where a = 2 group by cube (a, isnull(a, 7)) order by x, a desc", "2|1;7|1")]
+    [DataRow("select top 2 isnull(a, 7) x, grouping(isnull(a, 7)) from gk where a = 2 group by cube (a, isnull(a, 7)) order by 1, a desc", "2|1;7|1")]
+    [DataRow("select top 2 isnull(a, 7) x, grouping(isnull(a, 7)) from gk where a = 2 group by cube (a, isnull(a, 7)) order by isnull(a, 7), a desc", "2|1;7|1")]
+    [DataRow("select top 2 isnull(a, 7) x, grouping(isnull(a, 7)) from gk where a = 2 group by cube (a, isnull(a, 7)) order by isnull(a, 7) + 0, 2", "2|0;2|1")]
+    [DataRow("select top 2 isnull(a, 7) x, grouping(isnull(a, 7)), row_number() over (order by grouping(a), grouping(isnull(a, 7))) from gk where a = 2 group by cube (a, isnull(a, 7)) order by x, a desc", "2|1|2;7|1|4")]
+    [DataRow("select distinct top 2 isnull(a, 7) x, grouping(isnull(a, 7)) from gk where a = 2 group by cube (a, isnull(a, 7)) order by x, 2", "2|0;2|1")]
+    public void GroupingExpression_OverAnotherOne_IsComputedFromIt(string sql, string? expected)
+    {
+        const string Seed = "create table gk (a int, b int); insert gk values (1, 1), (1, 2), (2, 2), (null, 3); ";
+        if (expected is null)
+            _ = new Simulation().AssertSqlError(Seed + sql, 8121);
+        else
+            AreEqual(expected, Render(Seed + sql));
+    }
 }
