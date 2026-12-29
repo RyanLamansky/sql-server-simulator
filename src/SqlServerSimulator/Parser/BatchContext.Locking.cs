@@ -592,7 +592,8 @@ internal sealed partial class BatchContext
         if (seekColumn is null || seekValues is null)
             return true;
         var byName = BuiltInToken.Equals(seekColumn, "name") || seekColumn.EndsWith("_NAME", StringComparison.OrdinalIgnoreCase);
-        var byId = BuiltInToken.Equals(seekColumn, "object_id") || BuiltInToken.Equals(seekColumn, "major_id");
+        // sys.sysobjects and its like call the object's id "id".
+        var byId = BuiltInToken.Equals(seekColumn, "object_id") || BuiltInToken.Equals(seekColumn, "major_id") || BuiltInToken.Equals(seekColumn, "id");
         if (!byName && !byId)
             return true;
         foreach (var value in seekValues)

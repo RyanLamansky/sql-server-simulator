@@ -63,6 +63,9 @@ internal static partial class BuiltInResources
         "sys.stats",
         "sys.stats_columns",
         "sys.synonyms",
+        "sys.syscolumns",
+        "sys.syscomments",
+        "sys.sysobjects",
         "sys.system_columns",
         "sys.system_objects",
         "sys.system_sql_modules",
@@ -142,6 +145,7 @@ internal static partial class BuiltInResources
             BuiltInToken.Equals(name, "object_id") || BuiltInToken.Equals(name, "major_id")
                 || BuiltInToken.Equals(name, "parent_object_id") || BuiltInToken.Equals(name, "referenced_object_id")
                 || BuiltInToken.Equals(name, "constraint_object_id") || BuiltInToken.Equals(name, "parent_id")
+                || BuiltInToken.Equals(name, "id") || BuiltInToken.Equals(name, "parent_obj")
                 ? 0
                 : BuiltInToken.Equals(name, "name") || name.EndsWith("_NAME", StringComparison.OrdinalIgnoreCase)
                     ? 1

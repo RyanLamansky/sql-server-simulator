@@ -1,0 +1,48 @@
+-- Asking the catalog for one object while another session's transaction has made or changed another
+@ddl: create = create table fresh (id int primary key, v int)
+@ddl: create and insert = create table fresh (id int primary key, v int); insert fresh values (1, 1)
+@ddl: alter = alter table other add z int
+@ddl: drop = drop table other
+@ddl: index = create index ix on other (v)
+@ask: sysobjects missing = select 1 from dbo.sysobjects where id = object_id(N'[dbo].[nothere]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+@ask: sysobjects there = select 1 from dbo.sysobjects where id = object_id(N'[dbo].[there]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+@ask: sys.objects there = select 1 from sys.objects where object_id = object_id(N'[dbo].[there]')
+@ask: sys.objects missing = select 1 from sys.objects where object_id = object_id(N'[dbo].[nothere]')
+@ask: sys.tables there = select name from sys.tables where object_id = object_id('there')
+@ask: sys.tables by name = select 1 from sys.tables where name = 'there'
+@ask: sys.objects by name = select 1 from sys.objects where name = 'there' and schema_id = 1
+@ask: sys.objects by missing name = select 1 from sys.objects where name = 'nothere' and schema_id = 1
+@ask: information_schema = select 1 from information_schema.tables where table_name = 'there'
+@isc: information_schema columns = select count(*) from information_schema.columns where table_name = 'there' and table_schema = 'dbo'
+@ask: columns there = select count(*) from sys.columns where object_id = object_id('there')
+@ask: syscolumns there = select count(*) from syscolumns where id = object_id('there')
+@ask: indexes there = select count(*) from sys.indexes where object_id = object_id('there')
+@ask: object_id = select object_id('there') - object_id('there')
+@ask: exists = if exists (select * from sys.objects where object_id = object_id(N'there') and type in (N'U')) select 1
+@ask: extended = select count(*) from sys.extended_properties where major_id = object_id('there')
+@ask: sys.schemas = select count(*) from sys.schemas where name = 'dbo'
+@like: all = select count(*) from sys.tables where name like 'the%'
+@seen: sysobjects = select count(*) from sysobjects where id = object_id('there') and type = 'U'
+@seen: sysindexes = select count(*) from sysindexes where id = object_id('there')
+@seen: syscomments = select count(*) from syscomments where id = object_id('there')
+## {ask} beside {ddl}
+S: create table there (id int primary key, v int); create table other (id int primary key, v int)
+A: begin tran; {ddl}
+B: set lock_timeout 300; {ask}
+A: rollback
+## {seen} beside {ddl}
+S: create table there (id int primary key, v int); create table other (id int primary key, v int)
+A: begin tran; {ddl}
+B: set lock_timeout 300; {seen}
+A: rollback
+## {like} beside {ddl}
+known: real seeks the names a LIKE prefix can match; the simulator waits as a scan does (docs/locking.md)
+S: create table there (id int primary key, v int); create table other (id int primary key, v int)
+A: begin tran; {ddl}
+B: set lock_timeout 300; {like}
+A: rollback
+## {isc} beside a create
+S: create table there (id int primary key, v int); create table other (id int primary key, v int)
+A: begin tran; create table fresh (id int primary key, v int)
+B: set lock_timeout 300; {isc}
+A: rollback

@@ -196,4 +196,38 @@ public sealed class CatalogRowCacheTests
         _ = sim.ExecuteNonQuery("alter table a add z int");
         AreEqual(3, sim.ExecuteScalar(Query));
     }
+
+    /// <summary>The views kept from SQL Server 2000 follow a change of the schema too, whichever name reads them.</summary>
+    [TestMethod]
+    [DataRow("select count(*) from sysobjects where id = object_id('t')", 0, 1)]
+    [DataRow("select count(*) from dbo.sysobjects where name = 't' and type = 'U'", 0, 1)]
+    [DataRow("select count(*) from sys.sysobjects where parent_obj = object_id('t')", 0, 1)]
+    [DataRow("select count(*) from syscolumns where id = object_id('t')", 0, 2)]
+    [DataRow("select count(*) from syscomments where id = (select id from sysobjects where name = 'v')", 0, 1)]
+    public void CompatibilityViews_FollowDdl(string read, int before, int after)
+    {
+        var sim = new Simulation();
+        AreEqual(before, sim.ExecuteScalar(read));
+        sim.ExecuteBatches("create table t (id int primary key, n int)", "create view v as select id from t");
+        AreEqual(after, sim.ExecuteScalar(read));
+        sim.ExecuteBatches("drop view v", "drop table t");
+        AreEqual(before, sim.ExecuteScalar(read));
+    }
+
+    /// <summary>
+    /// The check generated scripts open with reads one object's row, so it
+    /// waits for no other object's change (probed 2026-12-29 against SQL
+    /// Server 2025, <c>tools/concurrency</c>, <c>catalog-lookups</c>).
+    /// </summary>
+    [TestMethod]
+    public void SysobjectsCheck_WaitsForItsOwnObjectAlone()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int)");
+        using var other = sim.CreateOpenConnection();
+        _ = other.CreateCommand("begin tran; create table fresh (id int); alter table t add n int").ExecuteNonQuery();
+        const string Check = "set lock_timeout 0; if exists (select * from dbo.sysobjects where id = object_id(N'[dbo].[{0}]') and OBJECTPROPERTY(id, N'IsUserTable') = 1) select 1 else select 0";
+        AreEqual(0, sim.ExecuteScalar(Check.Replace("{0}", "missing")));
+        _ = sim.AssertSqlError(Check.Replace("{0}", "fresh"), 1222);
+    }
 }

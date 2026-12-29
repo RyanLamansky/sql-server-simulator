@@ -1,0 +1,808 @@
+## sysobjects missing beside create #f86be535
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[nothere]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sysobjects missing beside create and insert #001c4f81
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[nothere]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sysobjects missing beside alter #411ddde3
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[nothere]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sysobjects missing beside drop #422a5a12
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[nothere]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sysobjects missing beside index #815694a3
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[nothere]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sysobjects there beside create #dd1a7202
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[there]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects there beside create and insert #f9a0963c
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[there]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects there beside alter #ee954acd
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[there]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects there beside drop #28fb12ee
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[there]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects there beside index #bffd61ef
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from dbo.sysobjects where id = object_id(N'[dbo].[there]') and OBJECTPROPERTY(id, N'IsUserTable') = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects there beside create #9bdf19f2
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[there]')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects there beside create and insert #cba87e47
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[there]')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects there beside alter #4ab8e5f3
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[there]')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects there beside drop #48641899
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[there]')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects there beside index #207c76df
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[there]')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects missing beside create #85ba4969
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[nothere]')
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects missing beside create and insert #f8ed8690
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[nothere]')
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects missing beside alter #d689adb4
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[nothere]')
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects missing beside drop #ff7a8bdf
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[nothere]')
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects missing beside index #adcdd97a
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where object_id = object_id(N'[dbo].[nothere]')
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.tables there beside create #573e47e9
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select name from sys.tables where object_id = object_id('there')
+  B: 1 rows [there]
+A: rollback
+  A: done
+
+## sys.tables there beside create and insert #50a6f2d2
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select name from sys.tables where object_id = object_id('there')
+  B: 1 rows [there]
+A: rollback
+  A: done
+
+## sys.tables there beside alter #c8220a11
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select name from sys.tables where object_id = object_id('there')
+  B: 1 rows [there]
+A: rollback
+  A: done
+
+## sys.tables there beside drop #431d6568
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select name from sys.tables where object_id = object_id('there')
+  B: 1 rows [there]
+A: rollback
+  A: done
+
+## sys.tables there beside index #0d1a2aec
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select name from sys.tables where object_id = object_id('there')
+  B: 1 rows [there]
+A: rollback
+  A: done
+
+## sys.tables by name beside create #a348cb06
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from sys.tables where name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.tables by name beside create and insert #09b272d6
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from sys.tables where name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.tables by name beside alter #fd13f7d4
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from sys.tables where name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.tables by name beside drop #64b86c7d
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from sys.tables where name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.tables by name beside index #e464eed8
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from sys.tables where name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects by name beside create #98e2f10a
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'there' and schema_id = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects by name beside create and insert #4be76a3b
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from sys.objects where name = 'there' and schema_id = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects by name beside alter #495b6bb1
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'there' and schema_id = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects by name beside drop #797a327c
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'there' and schema_id = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects by name beside index #1681c220
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'there' and schema_id = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.objects by missing name beside create #7da77690
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'nothere' and schema_id = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects by missing name beside create and insert #feb2608c
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from sys.objects where name = 'nothere' and schema_id = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects by missing name beside alter #1fc2d53e
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'nothere' and schema_id = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects by missing name beside drop #8e66bcaf
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'nothere' and schema_id = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## sys.objects by missing name beside index #f2ea8857
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from sys.objects where name = 'nothere' and schema_id = 1
+  B: 0 rows []
+A: rollback
+  A: done
+
+## information_schema beside create #a593aafa
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select 1 from information_schema.tables where table_name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## information_schema beside create and insert #67282529
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select 1 from information_schema.tables where table_name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## information_schema beside alter #248cbcab
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select 1 from information_schema.tables where table_name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## information_schema beside drop #530f8cb0
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select 1 from information_schema.tables where table_name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## information_schema beside index #1810f9f6
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select 1 from information_schema.tables where table_name = 'there'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## columns there beside create #cee4fde4
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.columns where object_id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## columns there beside create and insert #d2ad7105
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sys.columns where object_id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## columns there beside alter #c7aafb92
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sys.columns where object_id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## columns there beside drop #b855826f
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sys.columns where object_id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## columns there beside index #30683146
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.columns where object_id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## syscolumns there beside create #d0d99c96
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from syscolumns where id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## syscolumns there beside create and insert #b4b65543
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from syscolumns where id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## syscolumns there beside alter #30e5b0e8
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from syscolumns where id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## syscolumns there beside drop #6e175e86
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from syscolumns where id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## syscolumns there beside index #e4291e13
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from syscolumns where id = object_id('there')
+  B: 1 rows [2]
+A: rollback
+  A: done
+
+## indexes there beside create #b6ec4a45
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.indexes where object_id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## indexes there beside create and insert #e6371421
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sys.indexes where object_id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## indexes there beside alter #6678c88d
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sys.indexes where object_id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## indexes there beside drop #e53057f8
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sys.indexes where object_id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## indexes there beside index #bf141a8a
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.indexes where object_id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## object_id beside create #07afa8a5
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select object_id('there') - object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## object_id beside create and insert #34e8a9ad
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select object_id('there') - object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## object_id beside alter #2b3462b9
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select object_id('there') - object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## object_id beside drop #72aef074
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select object_id('there') - object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## object_id beside index #57393808
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select object_id('there') - object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## exists beside create #e89b66ec
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; if exists (select * from sys.objects where object_id = object_id(N'there') and type in (N'U')) select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## exists beside create and insert #229abc5c
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; if exists (select * from sys.objects where object_id = object_id(N'there') and type in (N'U')) select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## exists beside alter #b8e4a8a2
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; if exists (select * from sys.objects where object_id = object_id(N'there') and type in (N'U')) select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## exists beside drop #6204f151
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; if exists (select * from sys.objects where object_id = object_id(N'there') and type in (N'U')) select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## exists beside index #62a8f216
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; if exists (select * from sys.objects where object_id = object_id(N'there') and type in (N'U')) select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## extended beside create #4b93442c
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.extended_properties where major_id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## extended beside create and insert #6da2ea12
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sys.extended_properties where major_id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## extended beside alter #390f5b6c
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sys.extended_properties where major_id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## extended beside drop #373e9c7c
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sys.extended_properties where major_id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## extended beside index #58eb6f5b
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.extended_properties where major_id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## sys.schemas beside create #019c76dc
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.schemas where name = 'dbo'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.schemas beside create and insert #c0f6bdbe
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sys.schemas where name = 'dbo'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.schemas beside alter #a266a933
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sys.schemas where name = 'dbo'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.schemas beside drop #1e588b48
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sys.schemas where name = 'dbo'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sys.schemas beside index #8548f293
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.schemas where name = 'dbo'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects beside create #6b316f85
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sysobjects where id = object_id('there') and type = 'U'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects beside create and insert #2b5210ca
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sysobjects where id = object_id('there') and type = 'U'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects beside alter #df9ebd1d
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sysobjects where id = object_id('there') and type = 'U'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects beside drop #0dca7147
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sysobjects where id = object_id('there') and type = 'U'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysobjects beside index #02a115cc
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sysobjects where id = object_id('there') and type = 'U'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysindexes beside create #f75d8f62
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sysindexes where id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysindexes beside create and insert #e2a68700
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sysindexes where id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysindexes beside alter #cd765515
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sysindexes where id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysindexes beside drop #5e1b3b0e
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sysindexes where id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## sysindexes beside index #6eee3eda
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sysindexes where id = object_id('there')
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## syscomments beside create #86789e00
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from syscomments where id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## syscomments beside create and insert #49b0e479
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from syscomments where id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## syscomments beside alter #59002cfa
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from syscomments where id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## syscomments beside drop #79d58b2a
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from syscomments where id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## syscomments beside index #c6c93921
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from syscomments where id = object_id('there')
+  B: 1 rows [0]
+A: rollback
+  A: done
+
+## all beside create #74b23ce5
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.tables where name like 'the%'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## all beside create and insert #0d038f96
+A: begin tran; create table fresh (id int primary key, v int); insert fresh values (1, 1)
+  A: 1 affected
+B: set lock_timeout 300; select count(*) from sys.tables where name like 'the%'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## all beside alter #1582e3a6
+A: begin tran; alter table other add z int
+  A: done
+B: set lock_timeout 300; select count(*) from sys.tables where name like 'the%'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## all beside drop #6ad690b2
+A: begin tran; drop table other
+  A: done
+B: set lock_timeout 300; select count(*) from sys.tables where name like 'the%'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## all beside index #a059a693
+A: begin tran; create index ix on other (v)
+  A: done
+B: set lock_timeout 300; select count(*) from sys.tables where name like 'the%'
+  B: 1 rows [1]
+A: rollback
+  A: done
+
+## information_schema columns beside a create #6a30a799
+A: begin tran; create table fresh (id int primary key, v int)
+  A: done
+B: set lock_timeout 300; select count(*) from information_schema.columns where table_name = 'there' and table_schema = 'dbo'
+  B: 1 rows [2]
+A: rollback
+  A: done
+
