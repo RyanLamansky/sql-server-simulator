@@ -5884,7 +5884,7 @@ public sealed partial class Simulation
         // roll back as a single unit. Under an explicit transaction the shared
         // tx.UndoLog already gives that, so this is the auto-commit path.
         var enclosingTriggerLog = tx is null ? context.Connection.TriggerStatementUndoLog : null;
-        var log = tx?.UndoLog ?? enclosingTriggerLog ?? new UndoLog(context.Connection.Simulation.LobReclamation) { JoinsTransaction = true };
+        var log = tx?.UndoLog ?? enclosingTriggerLog ?? (context.Connection.StatementLog = new UndoLog(context.Connection.Simulation.LobReclamation) { JoinsTransaction = true });
         var marker = log.Position;
         // Table variables get a parallel per-statement undo log so multi-row
         // mutations roll back atomically on mid-statement failure (probe-

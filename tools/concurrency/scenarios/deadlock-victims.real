@@ -1,0 +1,1721 @@
+## nothing against a row of 60 bytes, the second closing #0cb12bb4
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against five rows, the second closing #bc761d84
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against a row of 1000 bytes, the second closing #6f5274c2
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against sixty rows, the second closing #73f9efa6
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against three tables made, the second closing #0ec86275
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against a row of 60 bytes, the second closing #afa5f70b
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against five rows, the second closing #1cd7f555
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against a row of 1000 bytes, the second closing #00aacb66
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against sixty rows, the second closing #b5d4e0ee
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against three tables made, the second closing #7d6d514a
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against a row of 60 bytes, the second closing #5cfa6c3a
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against five rows, the second closing #47ac2fae
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against a row of 1000 bytes, the second closing #73eaed78
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against sixty rows, the second closing #48ff6e7a
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against three tables made, the second closing #d09e172b
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against a row of 60 bytes, the second closing #67da090a
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against five rows, the second closing #376ad325
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against a row of 1000 bytes, the second closing #a0af3876
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against sixty rows, the second closing #10cbcfb0
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against three tables made, the second closing #63c2c92c
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against a row of 60 bytes, the second closing #5406251f
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against five rows, the second closing #bbc9f819
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against a row of 1000 bytes, the second closing #fe4c53bf
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against sixty rows, the second closing #a82aca46
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against three tables made, the second closing #ecf6ef18
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against a row of 60 bytes, the second closing #d536da69
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against five rows, the second closing #d1b10cb9
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against a row of 1000 bytes, the second closing #b2a27c72
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against sixty rows, the second closing #fefc2287
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against three tables made, the second closing #3406f789
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against a row of 60 bytes, the second closing #eeae68ba
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against five rows, the second closing #1ce085ed
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against a row of 1000 bytes, the second closing #240a4308
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against sixty rows, the second closing #1b683b4e
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against three tables made, the second closing #f396a0f2
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against a row of 60 bytes, the second closing #232f0aa6
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against five rows, the second closing #e317e390
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against a row of 1000 bytes, the second closing #da94d3b5
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against sixty rows, the second closing #ecb43dda
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against three tables made, the second closing #ba88a39a
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against a row of 60 bytes, the first closing #f2e4c63b
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against five rows, the first closing #72168d0b
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against a row of 1000 bytes, the first closing #6607ff34
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against sixty rows, the first closing #796ba492
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing against three tables made, the first closing #8002a24c
+A: begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against a row of 60 bytes, the first closing #cc07c23b
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against five rows, the first closing #66bd0e77
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against a row of 1000 bytes, the first closing #3d45b03f
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against sixty rows, the first closing #38537dda
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## one row against three tables made, the first closing #ceb6b616
+A: begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against a row of 60 bytes, the first closing #6d125126
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against five rows, the first closing #240de6d2
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against a row of 1000 bytes, the first closing #624db87a
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against sixty rows, the first closing #000c2211
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## two rows against three tables made, the first closing #1de2e4dd
+A: begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against a row of 60 bytes, the first closing #0fd0030b
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against five rows, the first closing #c1478523
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against a row of 1000 bytes, the first closing #898b7f61
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against sixty rows, the first closing #ba139b11
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## twenty rows against three tables made, the first closing #c331f38b
+A: begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against a row of 60 bytes, the first closing #601c27f8
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against five rows, the first closing #dde610cb
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against a row of 1000 bytes, the first closing #f169a612
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against sixty rows, the first closing #433039d2
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a wide row against three tables made, the first closing #7df89276
+A: begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against a row of 60 bytes, the first closing #1b2b2b4d
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against five rows, the first closing #b9395b7c
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against a row of 1000 bytes, the first closing #d779dca4
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against sixty rows, the first closing #229546b9
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## an update against three tables made, the first closing #3870ed98
+A: begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against a row of 60 bytes, the first closing #9dc23554
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against five rows, the first closing #ab78c863
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against a row of 1000 bytes, the first closing #7cbc8acb
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against sixty rows, the first closing #18963e1b
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## a delete against three tables made, the first closing #09e55cb6
+A: begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against a row of 60 bytes, the first closing #c80ceaa8
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against five rows, the first closing #7671d741
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against a row of 1000 bytes, the first closing #c1049e07
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: 1 affected
+  B: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against sixty rows, the first closing #e3d07f29
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## rolled back to a savepoint against three tables made, the first closing #58187051
+A: begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+B: update k set v = 9 where id = 1
+  B waits
+A: update k set v = 9 where id = 2
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+O: select id, v from k with (nolock) order by id
+  2 rows [1|9 2|9]
+
+## nothing at a lower priority against a row #fbe5428e
+A: set deadlock_priority low; begin tran; select 1
+  A: 1 rows [1]
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## one row at a lower priority against a row #43b7dcd0
+A: set deadlock_priority low; begin tran; insert w (id, s) values (1, 'a')
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## two rows at a lower priority against a row #a3bab9c4
+A: set deadlock_priority low; begin tran; insert w (id, s) values (1, 'a'), (2, 'a')
+  A: 2 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## twenty rows at a lower priority against a row #8c1b3dc5
+A: set deadlock_priority low; begin tran; insert w (id, s) select value, 'a' from generate_series(1, 20)
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a wide row at a lower priority against a row #5e614671
+A: set deadlock_priority low; begin tran; insert w (id, s) values (1, replicate('a', 2000))
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## an update at a lower priority against a row #6effbc3b
+A: set deadlock_priority low; begin tran; update w set s = 'b' where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a delete at a lower priority against a row #4a79d64d
+A: set deadlock_priority low; begin tran; delete w where id = 100
+  A: 1 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## rolled back to a savepoint at a lower priority against a row #20f55127
+A: set deadlock_priority low; begin tran; save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+  A: 20 affected
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+A: update k set v = 9 where id = 1
+  A: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k set v = 9 where id = 2
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a statement outside a transaction against a row of 60 bytes #5bc83786
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+  B: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k with (rowlock) set v = v + 1
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a statement outside a transaction against five rows #3921ae19
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 55)
+  B: 5 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k with (rowlock) set v = v + 1
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a statement outside a transaction against a row of 1000 bytes #92ca19f5
+B: begin tran; insert w (id, s) values (51, replicate('a', 1000))
+  B: 1 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k with (rowlock) set v = v + 1
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a statement outside a transaction against sixty rows #2aba0dc6
+B: begin tran; insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+  B: 59 affected
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k with (rowlock) set v = v + 1
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+
+## a statement outside a transaction against three tables made #7283f198
+B: begin tran; create table m1 (id int); create table m2 (id int); create table m3 (id int)
+  B: done
+B: update k set v = 9 where id = 2
+  B: 1 affected
+A: update k with (rowlock) set v = v + 1
+  A waits
+B: update k set v = 9 where id = 1
+  A: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
+A?
+B?
+

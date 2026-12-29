@@ -67,7 +67,7 @@ internal sealed class ReportedProcess
         var session = connection.Session;
         var transaction = connection.CurrentTransaction;
         this.OpenTransactions = connection.OpenTransactionCount;
-        this.LogUsed = transaction is null ? 0 : 120L * transaction.UndoLog.Position;
+        this.LogUsed = connection.WrittenLogLength;
         this.WaitResource = waitResource;
         this.WaitTime = waitMode is null ? 0 : Math.Max(0, Environment.TickCount64 - waitStartedTicks);
         this.TransactionId = transaction?.TransactionId ?? connection.RunningStatementTransactionId();

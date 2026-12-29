@@ -1279,8 +1279,10 @@ internal sealed class LockManager
     /// path that leads back to <paramref name="caller"/> — a textbook deadlock
     /// cycle (caller → resource → conflicting holder → … → caller). Returns
     /// <see langword="null"/> when there is none, else the cycle's victim: the
-    /// session in it with the lowest <c>SET DEADLOCK_PRIORITY</c>, the caller
-    /// on a tie (probed 2026-09-28 against SQL Server 2025). Reads
+    /// session in it with the lowest <c>SET DEADLOCK_PRIORITY</c>, of those the
+    /// one whose transaction has written the least log, whoever closed the
+    /// cycle (probed 2026-12-29 against SQL Server 2025, which ends either at
+    /// random where they have written alike; here the caller). Reads
     /// <see cref="LockResource.Holders"/> and
     /// <see cref="SessionToken.WaitingOnResource"/> under the manager's gate —
     /// consistent snapshot.
@@ -1295,14 +1297,15 @@ internal sealed class LockManager
             if (!WalkBack(blocker, caller, visited, path))
                 continue;
             var victim = caller;
-            var lowest = PriorityOf(caller);
+            var lowest = (Priority: PriorityOf(caller), Written: WrittenBy(caller));
             foreach (var participant in path)
             {
                 // A cycle already resolving through its chosen victim.
                 if (participant.ChosenAsDeadlockVictim)
                     return participant;
-                if (PriorityOf(participant) is var priority && priority < lowest)
-                    (victim, lowest) = (participant, priority);
+                var candidate = (Priority: PriorityOf(participant), Written: WrittenBy(participant));
+                if (candidate.CompareTo(lowest) < 0)
+                    (victim, lowest) = (participant, candidate);
             }
             path.Insert(0, caller);
             cycle = path;
@@ -1357,6 +1360,8 @@ internal sealed class LockManager
     }
 
     private static int PriorityOf(SessionToken session) => session.TryResolveActing()?.DeadlockPriority ?? 0;
+
+    private static long WrittenBy(SessionToken session) => session.TryResolveActing()?.WrittenLogLength ?? 0;
 
     /// <summary>
     /// DFS step: is <paramref name="blocker"/> transitively waiting on a

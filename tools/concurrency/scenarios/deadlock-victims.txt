@@ -1,0 +1,54 @@
+-- Which session of a deadlock is ended: how much each has written, and which closed the cycle
+@wa: nothing = select 1
+@wa: one row = insert w (id, s) values (1, 'a')
+@wa: two rows = insert w (id, s) values (1, 'a'), (2, 'a')
+@wa: twenty rows = insert w (id, s) select value, 'a' from generate_series(1, 20)
+@wa: a wide row = insert w (id, s) values (1, replicate('a', 2000))
+@wa: an update = update w set s = 'b' where id = 100
+@wa: a delete = delete w where id = 100
+@wa: rolled back to a savepoint = save tran sp; insert w (id, s) select value, 'a' from generate_series(1, 20); rollback tran sp
+@wb: a row of 60 bytes = insert w (id, s) values (51, replicate('a', 60))
+@wb: five rows = insert w (id, s) select value, 'a' from generate_series(51, 55)
+@wb: a row of 1000 bytes = insert w (id, s) values (51, replicate('a', 1000))
+@wb: sixty rows = insert w (id, s) select value, 'a' from generate_series(51, 110) where value <> 100
+@wb: three tables made = create table m1 (id int); create table m2 (id int); create table m3 (id int)
+## {wa} against {wb}, the second closing
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); insert w values (100, 'z'), (200, 'z')
+A: begin tran; {wa}
+B: begin tran; {wb}
+A: update k set v = 9 where id = 1
+B: update k set v = 9 where id = 2
+A: update k set v = 9 where id = 2
+B: update k set v = 9 where id = 1
+A?
+B?
+O: select id, v from k with (nolock) order by id
+## {wa} against {wb}, the first closing
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); insert w values (100, 'z'), (200, 'z')
+A: begin tran; {wa}
+B: begin tran; {wb}
+A: update k set v = 9 where id = 1
+B: update k set v = 9 where id = 2
+B: update k set v = 9 where id = 1
+A: update k set v = 9 where id = 2
+A?
+B?
+O: select id, v from k with (nolock) order by id
+## {wa} at a lower priority against a row
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); insert w values (100, 'z'), (200, 'z')
+A: set deadlock_priority low; begin tran; {wa}
+B: begin tran; insert w (id, s) values (51, replicate('a', 60))
+A: update k set v = 9 where id = 1
+B: update k set v = 9 where id = 2
+A: update k set v = 9 where id = 2
+B: update k set v = 9 where id = 1
+A?
+B?
+## a statement outside a transaction against {wb}
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2), (3, 3); create table w (id int primary key, s varchar(4000)); insert w values (100, 'z'), (200, 'z')
+B: begin tran; {wb}
+B: update k set v = 9 where id = 2
+A: update k with (rowlock) set v = v + 1
+B: update k set v = 9 where id = 1
+A?
+B?

@@ -113,6 +113,35 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         return changes;
     }
 
+    // What was rolled back to a savepoint, or to a failed statement's start,
+    // wrote, and wrote again undoing it.
+    private long undoneLength;
+
+    /// <summary>
+    /// About how many bytes real's log holds of the transaction, which decides
+    /// the victim of a deadlock: 120 for its beginning, the row and some 100
+    /// more for each row put in or taken out, and again for each nonclustered
+    /// index, 120 and what it grew or shrank by for one changed in its place
+    /// (measured 2026-12-29 against SQL Server 2025 by
+    /// <c>database_transaction_log_bytes_used</c>). Past a few thousand entries
+    /// the rest count as those did on average. Another session's log is read,
+    /// while that session waits, under the lock manager's gate, so the entries
+    /// carry their lengths: a read of the heap waits out a write in progress,
+    /// which waits for that gate to lock the row it puts in.
+    /// </summary>
+    public long LogLength()
+    {
+        const int Walked = 4096;
+        var stored = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(this.entries);
+        var length = 0L;
+        for (var i = 0; i < stored.Length && i < Walked; i++)
+            length += stored[i]?.LogLength ?? 0;
+        if (stored.Length > Walked)
+            length = length / Walked * stored.Length;
+        length += this.undoneLength;
+        return length == 0 ? 0 : length + 120;
+    }
+
     /// <summary>
     /// The statements of this transaction waiting on their clients whose
     /// reads keep the rows they began with (<see cref="OwnWriteImages"/>);
@@ -155,14 +184,14 @@ internal sealed class UndoLog(LobReclamation? reclamation)
             images.Note(heap, address, before, position);
     }
 
-    public void RecordInsert(Heap heap, int pageIndex, int slotIndex) =>
-        this.entries.Add(new SlotChange(heap, UndoKind.Insert, pageIndex, slotIndex, freeOnCommit: false));
+    public void RecordInsert(Heap heap, int pageIndex, int slotIndex, int length) =>
+        this.entries.Add(new SlotChange(heap, UndoKind.Insert, pageIndex, slotIndex, length, freeOnCommit: false));
 
-    public void RecordDelete(Heap heap, int pageIndex, int slotIndex, bool freeOnCommit = false) =>
-        this.entries.Add(new SlotChange(heap, UndoKind.Delete, pageIndex, slotIndex, freeOnCommit));
+    public void RecordDelete(Heap heap, int pageIndex, int slotIndex, int length, bool freeOnCommit = false) =>
+        this.entries.Add(new SlotChange(heap, UndoKind.Delete, pageIndex, slotIndex, length, freeOnCommit));
 
-    public void RecordInPlaceRewrite(Heap heap, int pageIndex, int slotIndex, byte[] oldPayload, bool freeOnCommit = false) =>
-        this.entries.Add(new SlotRewrite(heap, SlotRewriteKind.InPlaceRewrite, pageIndex, slotIndex, oldPayload, default, default, freeOnCommit));
+    public void RecordInPlaceRewrite(Heap heap, int pageIndex, int slotIndex, byte[] oldPayload, int newLength, bool freeOnCommit = false) =>
+        this.entries.Add(new SlotRewrite(heap, SlotRewriteKind.InPlaceRewrite, pageIndex, slotIndex, oldPayload, default, default, freeOnCommit) { LengthChange = Math.Abs(newLength - oldPayload.Length) });
 
     public void RecordForwardInstall(Heap heap, int pageIndex, int slotIndex, byte[] oldPayload, (int Page, int Slot) installedTarget, bool freeOnCommit = false) =>
         this.entries.Add(new SlotRewrite(heap, SlotRewriteKind.ForwardInstall, pageIndex, slotIndex, oldPayload, default, installedTarget, freeOnCommit));
@@ -430,6 +459,8 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     {
         if (position >= this.entries.Count)
             return;
+        // Not looked up, as each row's length would have to be: a small row's.
+        this.undoneLength += 230L * (this.entries.Count - position);
 
         // Undo rewinds heap state by mutating pages directly, so each row
         // write's group is undone under one latch hold that also journals the
@@ -669,6 +700,9 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         /// </summary>
         public virtual Heap? AffectedHeap => null;
 
+        /// <summary>What the entry adds to <see cref="UndoLog.LogLength"/>; nothing for one that records no write of its own.</summary>
+        public virtual long LogLength => 0;
+
         /// <summary>
         /// On the last entry of a row write's group (<see cref="MarkRowWrite"/>),
         /// the group's entry count, with the visible row it wrote in
@@ -687,7 +721,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         }
     }
 
-    private sealed class SlotChange(Heap heap, UndoKind kind, int pageIndex, int slotIndex, bool freeOnCommit) : UndoEntry
+    private sealed class SlotChange(Heap heap, UndoKind kind, int pageIndex, int slotIndex, int length, bool freeOnCommit) : UndoEntry
     {
         public readonly Heap Heap = heap;
         public readonly UndoKind Kind = kind;
@@ -696,6 +730,10 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         public readonly bool FreeOnCommit = freeOnCommit;
 
         public override Heap? AffectedHeap => this.Heap;
+
+        public readonly int Length = length;
+
+        public override long LogLength => (this.Kind == UndoKind.Insert ? 100 : 96) + this.Length + (116L * (this.Heap.Owner?.Indexes.Items.Length ?? 0));
 
         public override void Undo(LobReclamation? reclamation)
         {
@@ -769,6 +807,10 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         public readonly bool FreeOnCommit = freeOnCommit;
 
         public override Heap? AffectedHeap => this.Heap;
+
+        public int LengthChange;
+
+        public override long LogLength => 120 + this.LengthChange;
 
         public override void Undo(LobReclamation? reclamation)
         {
@@ -943,6 +985,9 @@ internal sealed class UndoLog(LobReclamation? reclamation)
 
     private sealed class SchemaChange(Simulation simulation, Action undo) : UndoEntry
     {
+        // A small table's CREATE.
+        public override long LogLength => 2000;
+
         public readonly Simulation Simulation = simulation;
         public readonly Action Reverse = undo;
 
@@ -976,6 +1021,8 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// </summary>
     private sealed class HeapTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, Heap.LobPageSet oldLobSet, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots) : UndoEntry
     {
+        public override long LogLength => 800;
+
         public override Heap? AffectedHeap => heap;
 
         public override void Undo(LobReclamation? reclamation)

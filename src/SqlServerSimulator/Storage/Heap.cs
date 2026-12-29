@@ -898,7 +898,7 @@ internal sealed class Heap(bool sessionPrivate = false)
                 this.LogWrite(undoLog, pageIndex, slotIndex, readsBefore: false, row, hasAfter: true);
             if (journalEvent)
                 undoLog.NoteVisibleWrite(this, (pageIndex, slotIndex), before: null, undoLog.Position);
-            undoLog.RecordInsert(this, pageIndex, slotIndex);
+            undoLog.RecordInsert(this, pageIndex, slotIndex, row.Length);
             if (journalEvent)
                 undoLog.MarkRowWrite(undoLog.Position - 1, (pageIndex, slotIndex));
         }
@@ -1543,7 +1543,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         if (page.IsSlotForwarded(slotIndex))
         {
             var target = page.ReadForwardTarget(slotIndex);
-            undoLog?.RecordDelete(this, target.PageIndex, target.SlotIndex, reclaimSuperseded);
+            undoLog?.RecordDelete(this, target.PageIndex, target.SlotIndex, this.Pages[target.PageIndex].SlotExtent(target.SlotIndex), reclaimSuperseded);
             this.Pages[target.PageIndex].DeleteSlot(target.SlotIndex);
             undoLog?.RecordForwardedPointerDelete(this, pageIndex, slotIndex, target);
             page.DeleteSlot(slotIndex);
@@ -1552,7 +1552,7 @@ internal sealed class Heap(bool sessionPrivate = false)
                 this.RecordSeekJournalEvent(SeekJournalKind.Delete, pageIndex, slotIndex, oldImage, newImage: null);
             return;
         }
-        undoLog?.RecordDelete(this, pageIndex, slotIndex, reclaimSuperseded);
+        undoLog?.RecordDelete(this, pageIndex, slotIndex, page.SlotExtent(slotIndex), reclaimSuperseded);
         page.DeleteSlot(slotIndex);
         if (oldImage is not null)
             this.RecordSeekJournalEvent(SeekJournalKind.Delete, pageIndex, slotIndex, oldImage, newImage: null);
@@ -1659,7 +1659,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         if (newRow.Length <= oldExtent)
         {
             var oldBytes = page.ReadSlotBytes(slotIndex)!;
-            undoLog?.RecordInPlaceRewrite(this, pageIndex, slotIndex, oldBytes, reclaimSuperseded);
+            undoLog?.RecordInPlaceRewrite(this, pageIndex, slotIndex, oldBytes, newRow.Length, reclaimSuperseded);
             page.RewriteSlotInPlace(slotIndex, newRow);
         }
         else
@@ -1681,7 +1681,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         {
             // Fits at the existing forward target — rewrite there, forward pointer untouched.
             var oldTargetBytes = targetPage.ReadSlotBytes(oldTarget.SlotIndex)!;
-            undoLog?.RecordInPlaceRewrite(this, oldTarget.PageIndex, oldTarget.SlotIndex, oldTargetBytes, reclaimSuperseded);
+            undoLog?.RecordInPlaceRewrite(this, oldTarget.PageIndex, oldTarget.SlotIndex, oldTargetBytes, newRow.Length, reclaimSuperseded);
             targetPage.RewriteSlotInPlace(oldTarget.SlotIndex, newRow);
         }
         else

@@ -2696,6 +2696,12 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal Storage.UndoLog? TriggerStatementUndoLog;
 
+    /// <summary>The log of the session's latest statement to write outside a transaction, empty once that is done.</summary>
+    internal Storage.UndoLog? StatementLog;
+
+    /// <summary>About how much real's log holds of what the session's transaction, or its statement outside one, has written (<see cref="Storage.UndoLog.LogLength"/>).</summary>
+    internal long WrittenLogLength => (this.CurrentTransaction?.UndoLog ?? this.StatementLog)?.LogLength() ?? 0;
+
     /// <summary>
     /// How many transactions deep the session stands: its transaction's count,
     /// or the 1 of the auto-commit statement a trigger's or an
