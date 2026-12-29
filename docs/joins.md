@@ -12,6 +12,9 @@ Execution lives in `Selection.Execution.Joins.cs`.
 `FROM a, b WHERE a.id = b.id` parses as a sequence of explicit-join chains spliced with `JoinKind.Cross` joins.
 Each comma starts a fresh chain via the same `ParseExplicitJoinChain` helper the JOIN-keyword loop calls, so any explicit JOINs *within* a chain bind before the cross-splice.
 
+A chain with a `RIGHT` or `FULL` join in it is a [group](#parenthesized-join-groups), as if written in parentheses, since it keeps rows its own left side has no match for before the comma multiplies what it comes to: `FROM o, r FULL JOIN s ON …` is `o CROSS JOIN (r FULL JOIN s)`, where folding it in one with `o` lost rows of `s` (probed 2026-12-29 against SQL Server 2025).
+Every other chain folds left-deep with what is ahead of it, which comes to the same rows.
+
 A chain is a scope of its own: an `ON` or an `APPLY` body in `FROM a, b JOIN c ON …` sees `b` and `c` but not `a` — see [the scope of an `ON` and an `APPLY` body](#the-scope-of-an-on-and-an-apply-body).
 
 ### Cross→Inner equi-join rewrite

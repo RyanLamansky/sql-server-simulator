@@ -206,10 +206,19 @@ internal sealed partial class Selection
         // GetNextRequired() to advance past whatever preceding token it was
         // handed (FROM / JOIN keyword / comma), so leave the cursor on the ',
         // for the chain's first ParseSingleFromSource call.
+        // A chain with a RIGHT or FULL join in it, which keeps rows its own left
+        // side has no match for, is a group as if parenthesized, the comma
+        // multiplying the rows it comes to: folded in one with what is ahead of
+        // the comma, `o, r FULL JOIN s` kept those no pair of `o` and `r` matched
+        // (probed 2026-12-29 against SQL Server 2025).
         while (context.Token is Operator { Character: ',' })
         {
-            joins.Add(new JoinSpec(JoinKind.Cross, onPredicate: null) { IsComma = true });
+            var comma = new JoinSpec(JoinKind.Cross, onPredicate: null) { IsComma = true };
+            joins.Add(comma);
+            var (firstSource, firstJoin) = (sources.Count, joins.Count);
             ParseExplicitJoinChain(context, scope, sources, joins, siblingCandidates);
+            if (joins.FindIndex(firstJoin, static join => join.Kind is JoinKind.Right or JoinKind.Full) >= 0)
+                comma.GroupCount = sources.Count - firstSource;
         }
 
         RejectSiblingReferences(siblingCandidates, sources, scope.OuterTypeResolver);

@@ -257,4 +257,34 @@ public sealed class ParenthesizedJoinGroupTests
         AreEqual(0, connection.CreateCommand(
             "select count(*) from sys.partition_parameters where parameter_id is null and system_type_id is null and max_length is null and collation_name is null").ExecuteScalar());
     }
+
+    /// <summary>
+    /// A comma's RIGHT or FULL join is a group without its parentheses: it keeps
+    /// the rows its left side has no match for before the comma multiplies them,
+    /// whichever side of the comma it is on.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a, d full join b on d.id = b.id", 6)]
+    [DataRow("a, d right join b on d.id = b.id", 6)]
+    [DataRow("d right join b on d.id = b.id, a", 6)]
+    [DataRow("a, (d right join b on d.id = b.id)", 6)]
+    [DataRow("a, d full join b on d.id = b.id where a.id = b.id", 2)]
+    [DataRow("a, d right join b on d.id = b.id where a.id = b.id and d.id is null", 1)]
+    [DataRow("a, d right join b on d.id = b.id, c where a.id = b.id and c.id = b.id", 2)]
+    [DataRow("a, d right join b on d.id = b.id left join c on c.id = d.id where a.id = 1", 2)]
+    [DataRow("a cross join d right join b on d.id = b.id", 4)]
+    [DataRow("a, d left join b on d.id = b.id", 3)]
+    public void CommaBeforeARightOrFullJoin_MultipliesWhatItComesTo(string from, int rows)
+    {
+        using var connection = SeededABCD();
+        AreEqual(rows, connection.CreateCommand($"select count(*) from {from}").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void DeleteBesideACommasRightJoin_DeletesTheRowsItKeeps()
+    {
+        using var connection = SeededABCD();
+        AreEqual(1, connection.CreateCommand("delete b from a, d right join b on d.id = b.id where a.id = b.id and d.id is null").ExecuteNonQuery());
+        AreEqual(1, connection.CreateCommand("select id from b").ExecuteScalar());
+    }
 }
