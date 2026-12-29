@@ -318,6 +318,7 @@ partial class Selection
 
         List<BooleanExpression> excluders = [BooleanExpression.MergedFilter(shape.Excluders, bound)];
         OrderForSeeks(shape.Sources, shape.Joins, excluders, binding: false);
+        var startupFilter = StartupFilter.Of(shape.Sources, excluders);
         // The plan the closure belongs to, for recognizing a row-address run
         // of it (see ExecuteWithRowAddresses); assigned once the plan exists.
         Selection? self = null;
@@ -328,7 +329,8 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var execSources = PushWhereIntoDeferredSources(shape.Sources, excluders, batch, nested: outerResolver is not null);
+                var execSources = PushWhereIntoDeferredSources(
+                    StartupFilter.SourcesToRead(startupFilter, shape.Sources, batch, outerResolver), excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, excluders, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, excluders, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, excluders, batch, outerResolver);
@@ -574,6 +576,7 @@ partial class Selection
 
         var from = shape.From.WithExtraExcluders(bound);
         OrderForSeeks(shape.Sources, shape.Joins, from.Excluders, binding: false);
+        var startupFilter = StartupFilter.Of(shape.Sources, from.Excluders);
         return new Selection(
             shape.Schema,
             shape.ColumnNames,
@@ -581,7 +584,8 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var execSources = PushWhereIntoDeferredSources(shape.Sources, from.Excluders, batch, nested: outerResolver is not null);
+                var execSources = PushWhereIntoDeferredSources(
+                    StartupFilter.SourcesToRead(startupFilter, shape.Sources, batch, outerResolver), from.Excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, from.Excluders, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, from.Excluders, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, from.Excluders, batch, outerResolver);

@@ -2300,6 +2300,7 @@ internal sealed partial class Selection
         var readsStorage = sources.Any(static source =>
             source.BackingTable is not null || source.BackingView is not null || source.BackingCatalogView is not null
             || source.LateralPlan?.ReadsStorage == true);
+        var startupFilter = StartupFilter.Of(sources, fromClause.Excluders);
         var startupConstants = new List<Expression>();
         var projectionStartupConstants = new List<Expression>();
         // The select-list column each projection constant sits in, which a
@@ -2315,8 +2316,14 @@ internal sealed partial class Selection
                 while (projectionStartupOwners.Count < projectionStartupConstants.Count)
                     projectionStartupOwners.Add(i);
             }
+            List<BooleanExpression> conjuncts = [];
             foreach (var excluder in fromClause.Excluders)
-                ConstantFolding.CollectStartupConstants(excluder, parseBatch.Parser, startupConstants);
+                excluder.CollectConjuncts(conjuncts);
+            foreach (var conjunct in conjuncts)
+            {
+                if (startupFilter?.Raises(conjunct) != true)
+                    ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants);
+            }
             foreach (var join in joins)
             {
                 if (join.OnPredicate is { } on)
@@ -2398,7 +2405,8 @@ internal sealed partial class Selection
                 // the body produced every row. Before the materialization
                 // below, so a source that materializes materializes the
                 // narrowed rowset. Every pushed conjunct stays here as well.
-                var execSources = PushWhereIntoDeferredSources(sources, fromClause.Excluders, batch, nested: outerResolver is not null);
+                var execSources = PushWhereIntoDeferredSources(
+                    StartupFilter.SourcesToRead(startupFilter, sources, batch, outerResolver), fromClause.Excluders, batch, nested: outerResolver is not null);
                 // Hand a ROW_NUMBER()-only body the row-number window the WHERE
                 // above it leaves surviving, so it keeps a bounded per-partition
                 // selection instead of sorting every partition in full and
@@ -3582,6 +3590,8 @@ internal sealed partial class Selection
         // reason.
         if (batch.IsSkipping)
             return sources;
+        if (StartupFilter.Of(sources, narrowing) is { } filter && !filter.Passes(batch, outerResolver: null))
+            return Array.ConvertAll(sources, static source => source.Emptied());
         // The read path's grouped-body reduction, reached with the mutation's
         // own WHERE: the pass only ever rewrites a deferred GROUP BY body's
         // slot, which the target — a base table the write pipeline addresses

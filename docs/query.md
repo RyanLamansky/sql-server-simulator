@@ -150,7 +150,9 @@ A NULL that *arithmetic* produced is not one: real evaluates `NULL + 1 > <bad>` 
 The collapse is position-independent (`1 = 0 AND <bad>` and `<bad> AND 1 = 0` both answer no rows) and context-free — it holds under `NOT`, inside a `CASE WHEN`, and in a CHECK constraint, where `CHECK (1 = 0 AND x / 0 = 1)` rejects the row with Msg 547 rather than raising Msg 8134.
 A fold that *raises* leaves its own predicate standing for runtime, matching real: `WHERE 1 / 0 = 1` reports Msg 8134 per row, while `WHERE 1 / 0 = 1 AND 1 = 0` answers no rows because the chain collapsed first.
 Only a **written** constant absorbs.
-A predicate real evaluates once per execution rather than folding — `@v = 1`, `GETDATE() < '1900-01-01'`, `RAND() < 0` — is real's *startup filter*, which suppresses the runtime error but not the binding checks; the simulator doesn't model it, and the divergence only shows when such a predicate is written after the operand that raises.
+A predicate that reads no row of the query's sources — `@v = 1`, `GETDATE() < '1900-01-01'`, `dbo.f(@u) = 1`, an enclosing query's column, an uncorrelated subquery — is tested once as the plan starts instead, real's *startup filter* (`Selection.StartupFilter`): where one isn't true no source is read, so nothing the rows would have raised is raised, and no row another session is writing is waited for, by a query or by an `UPDATE` or `DELETE` (`scenarios/startup-filters.txt`, probed 2026-12-29 against SQL Server 2025).
+The binding checks are made either way.
+One drawn anew per call, `RAND() < 0`, is still asked of each row here.
 
 The **range's implicit `AND` absorbs the same way**: `value BETWEEN lower AND upper` is `value >= lower AND value <= upper`, so a half that folds to a written-constant FALSE settles the range whatever the other half would have done.
 `WHERE 84 BETWEEN <bad> AND 61` answers no rows (the `84 <= 61` half is FALSE), the `NOT` spelling answers every row, `CHECK (84 BETWEEN x / 0 AND 61)` rejects with Msg 547 rather than raising, and `HAVING 84 BETWEEN b AND 61` reports nothing for the ungrouped `b` — all probe-confirmed.

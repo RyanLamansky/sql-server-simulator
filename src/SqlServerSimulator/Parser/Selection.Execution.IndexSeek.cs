@@ -5888,7 +5888,7 @@ internal sealed partial class Selection
     /// </summary>
     internal static void SettleSerializableWriteFence(HeapTable table, BooleanExpression? where, bool? serializableHint, BatchContext batch, string? qualifier = null)
     {
-        if (!WriterFences(table, serializableHint, batch) || where?.IsNeverTrue == true)
+        if (!WriterFences(table, serializableHint, batch) || (where is not null && ReadsNoTarget(table, where, batch)))
             return;
         if (where is null || !TryFenceWriterInterval(table, where, qualifier, outerResolver: null, LockMode.RangeExclusiveExclusive, batch))
             FenceWriterTable(table, batch);
@@ -5978,7 +5978,8 @@ internal sealed partial class Selection
     /// changes the lock footprint.
     /// </summary>
     internal static IEnumerable<(int Page, int Slot, byte[] Bytes)>? SeekMutationTarget(HeapTable table, BooleanExpression where, BatchContext batch) =>
-        TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out _) ? MaterializeMutationCandidates(table, candidates, batch, seeks) : null;
+        ReadsNoTarget(table, where, batch) ? []
+        : TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out _) ? MaterializeMutationCandidates(table, candidates, batch, seeks) : null;
 
     /// <summary>
     /// The rows an <c>UPDATE</c> or <c>DELETE</c> of <paramref name="table"/>
@@ -5994,6 +5995,8 @@ internal sealed partial class Selection
     /// </summary>
     internal static IEnumerable<byte[]> ReadTarget(HeapTable table, BooleanExpression? where, BatchContext batch, TargetRead target)
     {
+        if (where is not null && ReadsNoTarget(table, where, batch))
+            return [];
         var plan = DataLockPlan.ForTargetRead(target, batch.WritesPastLocks(table));
         if (where is not null && TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out var listing))
         {

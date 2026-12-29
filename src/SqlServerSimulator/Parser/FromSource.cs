@@ -881,6 +881,19 @@ internal sealed class FromSource(
     /// <summary><see cref="WithMaterializedRows"/> for rows run only as far as they are read.</summary>
     public FromSource WithReplayedRows(ReplayedRows rows) => this.WithRows(rows, materialized: null, catalogRows: null);
 
+    /// <summary>A copy that has no rows and stands for no table, for a query whose WHERE leaves its sources unread (<c>Selection.StartupFilter</c>).</summary>
+    public FromSource Emptied() =>
+        new(this.Qualifier, this.ColumnNames, this.Columns, this.StoredSchema, this.StorageOrdinals, this.LobStore, rows: [],
+            backingView: this.BackingView, viaSynonym: this.ViaSynonym, autoElementName: this.AutoElementName, writtenObjectName: this.WrittenObjectName,
+            xmlReceiverName: this.XmlReceiverName, unaliasedName: this.UnaliasedName, cte: this.Cte, derivedTable: this.DerivedTable)
+        {
+            ColumnNaming = this.ColumnNaming,
+            ReadColumns = this.ReadColumns,
+            UncomputedColumns = this.UncomputedColumns,
+            DeferredColumns = this.DeferredColumns,
+            MaterializedRows = [],
+        };
+
     private FromSource WithRows(IEnumerable<byte[]> rows, List<byte[]>? materialized, CatalogRowSet? catalogRows) =>
         new(this.Qualifier, this.ColumnNames, this.Columns, this.StoredSchema,
             this.StorageOrdinals, this.LobStore, rows,

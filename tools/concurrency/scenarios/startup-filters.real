@@ -1,0 +1,217 @@
+## select, a variable, beside a writer #1da05e12
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select id from t where @z = 1
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## select, a variable and a column, beside a writer #948948ad
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select id from t where @z = 1 and v = 0
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## select, a column and a variable, beside a writer #4cc2d3e1
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select id from t where v = 0 and @z = 1
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## select, a constant, beside a writer #4cb25b1c
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: select id from t where 1 = 0
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## select, a null variable, beside a writer #e67d25b8
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int; select id from t where @z = 1
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## select, a call, beside a writer #17a72406
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: select id from t where getdate() < '2000-01-01'
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## select, a function, beside a writer #eeceee8a
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: select id from t where dbo.f(1) = 0
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## count, beside a writer #9bf52923
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## join, beside a writer #1f9ce2dc
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t join u on u.id = t.id where @z = 1
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## left join, beside a writer #e423fdb7
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from u left join t on u.id = t.id where @z = 1
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## branch of a union, beside a writer #3cbbbebc
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @m int = 2; select id from t where @m = 1 union all select id from u where @m = 2
+  B: 3 rows [1 2 3]
+A: rollback
+  A: done
+B?
+
+## exists, outer column, beside a writer #41b59b0e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: select id from u where exists (select 1 from t where u.id = 77 and t.v = 0)
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## or, beside a writer #2f523065
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select id from t where @z = 1 or id = 3
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [3]
+B?
+
+## update, beside a writer #dfdc5e93
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## update and a column, beside a writer #ec728523
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where v = 0 and @z = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## delete, beside a writer #a76b1b5b
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; delete t where @z = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## joined update, beside a writer #94f9ca37
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 from t join u on u.id = t.id where @z = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## update, a constant, beside a writer #3efeb5be
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: update t set v = 1 where 1 = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## insert select, beside a writer #4db10da7
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; insert u select id + 100 from t where @z = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## subquery, beside a writer #2c13ae10
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: select id from t where (select count(*) from u where id = 99) = 1
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## exists, uncorrelated, beside a writer #d581658a
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: select id from t where exists (select 1 from u where id = 99)
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## view, beside a writer #a53c802e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select id from w where @z = 1
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## grouped, beside a writer #cb0c40ea
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select v, count(*) from t where @z = 1 group by v
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+
+## top, beside a writer #01da5528
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select top (3) id from t where @z = 1 order by v
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+

@@ -386,24 +386,28 @@ partial class Selection
     /// <c>WHERE x.OrderID &lt;= 100</c> beside the <c>rn</c> filter — falls
     /// through without bounding anything.
     /// </summary>
-    private static Selection? BuildBoundedRowNumberPlan(RowNumberWindowShape shape, RowNumberBound bound) =>
-        bound.Ordinal != shape.RowNumberOrdinal
-            ? null
-            : new Selection(
-                shape.Schema,
-                shape.ColumnNames,
-                hasOrderBy: false,
-                hasTopOrOffsetOrFetch: false,
-                valueRowSource: (batch, outerResolver) =>
-                {
-                    var execSources = PushWhereIntoDeferredSources(shape.Sources, shape.Excluders, batch, nested: outerResolver is not null);
-                    execSources = BoundRowNumberBodies(execSources, shape.Excluders, batch);
-                    execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
-                    (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
-                    return ProjectBoundedRowNumberRows(
-                        execSources, execJoins, shape.Expressions, shape.Excluders, shape.Window,
-                        bound.Lower, bound.Upper, batch, outerResolver);
-                });
+    private static Selection? BuildBoundedRowNumberPlan(RowNumberWindowShape shape, RowNumberBound bound)
+    {
+        if (bound.Ordinal != shape.RowNumberOrdinal)
+            return null;
+        var startupFilter = StartupFilter.Of(shape.Sources, shape.Excluders);
+        return new Selection(
+            shape.Schema,
+            shape.ColumnNames,
+            hasOrderBy: false,
+            hasTopOrOffsetOrFetch: false,
+            valueRowSource: (batch, outerResolver) =>
+            {
+                var execSources = PushWhereIntoDeferredSources(
+                    StartupFilter.SourcesToRead(startupFilter, shape.Sources, batch, outerResolver), shape.Excluders, batch, nested: outerResolver is not null);
+                execSources = BoundRowNumberBodies(execSources, shape.Excluders, batch);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
+                return ProjectBoundedRowNumberRows(
+                    execSources, execJoins, shape.Expressions, shape.Excluders, shape.Window,
+                    bound.Lower, bound.Upper, batch, outerResolver);
+            });
+    }
 
     /// <summary>
     /// The bounded counterpart of <see cref="ProjectWindowedRows"/> for a body

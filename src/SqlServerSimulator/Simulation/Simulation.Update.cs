@@ -823,7 +823,7 @@ partial class Simulation
         if (readsNoRow)
             rows = [];
         else if (positionedCursor is null && Selection.MutationPlanStarts(table, where))
-            RunUpdateStartupConstants(context, table, where is null ? [] : [where], assignments);
+            RunUpdateStartupConstants(context, table, where is null ? [] : Selection.BesidesStartupTests(table, where), assignments);
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
         var test = TargetRowTest.For(table, sourceView, where, context.Batch);
         // A statement whose client reads its OUTPUT rows as they come writes
@@ -1383,7 +1383,7 @@ partial class Simulation
         var setMasks = DataMasking.Applying(context.Batch, plan.SetMasks);
         var enforceConstraints = !ReplacedByInsteadOfTrigger(context.Batch, table, sourceView: null);
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, context.Batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), assignments);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), assignments);
 
         Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
@@ -3005,8 +3005,8 @@ partial class Simulation
             : null;
     }
 
-    /// <summary>A joined UPDATE / DELETE's predicates: every JOIN ON, then the WHERE.</summary>
-    private static List<BooleanExpression> JoinedPredicates(JoinSpec[] joins, BooleanExpression? where)
+    /// <summary>A joined UPDATE / DELETE's predicates whose constants its plan evaluates as it starts: every JOIN ON, then the WHERE's but for its startup filter.</summary>
+    private static List<BooleanExpression> JoinedPredicates(FromSource[] sources, JoinSpec[] joins, BooleanExpression? where)
     {
         var predicates = new List<BooleanExpression>();
         foreach (var join in joins)
@@ -3015,7 +3015,7 @@ partial class Simulation
                 predicates.Add(on);
         }
         if (where is not null)
-            predicates.Add(where);
+            predicates.AddRange(Selection.BesidesStartupTests(sources, where));
         return predicates;
     }
 

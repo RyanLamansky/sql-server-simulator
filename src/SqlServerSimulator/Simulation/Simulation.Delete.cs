@@ -272,7 +272,7 @@ partial class Simulation
         {
             // Real evaluates the WHERE's runtime constants as its plan starts,
             // so `DELETE t WHERE id = 1/0` raises over an empty table.
-            RunUpdateStartupConstants(context, table, [where], []);
+            RunUpdateStartupConstants(context, table, Selection.BesidesStartupTests(table, where), []);
         }
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
         // A statement whose client reads its OUTPUT rows as they come deletes
@@ -615,7 +615,7 @@ partial class Simulation
         var joins = plan.Joins;
         var targetIndex = plan.TargetIndex;
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, context.Batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), []);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), []);
 
         Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.

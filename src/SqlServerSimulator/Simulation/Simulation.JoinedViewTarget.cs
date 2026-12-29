@@ -149,7 +149,7 @@ partial class Simulation
             return new SimulatedNonQuery(0);
         output?.CheckIntoTarget(batch);
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), assignments);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), assignments);
 
         // The columns the statement never reads of its sources, the target's
         // included, go uncomputed.
@@ -320,7 +320,7 @@ partial class Simulation
             return new SimulatedNonQuery(0);
         output?.CheckIntoTarget(batch);
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), []);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), []);
 
         // The columns the statement never reads of its sources, the target's
         // included, go uncomputed.
@@ -501,7 +501,7 @@ partial class Simulation
             return new SimulatedNonQuery(0);
         output?.CheckIntoTarget(batch);
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), assignments);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), assignments);
 
         // The join view's columns the statement never reads go uncomputed,
         // unless an OUTPUT or a WITH CHECK OPTION reads its rows whole.
