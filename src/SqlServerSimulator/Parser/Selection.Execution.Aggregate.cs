@@ -417,7 +417,16 @@ internal sealed partial class Selection
                 ? currentState.KeyValues[position]
                 : SqlValue.Null(expression.GetSqlType(batch, resolveColumnType));
         }
-        Func<int, SqlValue>? readGroupingKey = fromClause.ReadGroupingKeys.Length == 0 ? null : ReadGroupingKey;
+
+        // What GROUPING asks of a group, one for each grouping set.
+        Dictionary<Expression[], GroupingScope>? scopesOfSets = null;
+        GroupingScope ScopeOf(Expression[] groupingSet)
+        {
+            scopesOfSets ??= new(ReferenceEqualityComparer.Instance);
+            if (!scopesOfSets.TryGetValue(groupingSet, out var scope))
+                scopesOfSets[groupingSet] = scope = new(groupingSet, fromClause.AllGroupingExpressions, sources, ReadGroupingKey);
+            return scope;
+        }
 
         static bool NamedIn(IEnumerable<Expression> groupingExpressions, MultiPartName name)
         {
@@ -746,12 +755,8 @@ internal sealed partial class Selection
             // sorts, for STRING_AGG / JSON_ARRAYAGG).
             if (windowSurvivors is not null)
             {
-                var savedSetForWindows = batch.GroupingSetExpressions;
-                var savedAllForWindows = batch.AllGroupingExpressions;
-                var savedKeyForWindows = batch.GroupingKeyValue;
-                batch.GroupingSetExpressions = groupingSet;
-                batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
-                batch.GroupingKeyValue = readGroupingKey;
+                var savedForWindows = batch.Grouping;
+                batch.Grouping = ScopeOf(groupingSet);
                 try
                 {
                     foreach (var state in InOrder(groups))
@@ -772,9 +777,7 @@ internal sealed partial class Selection
                 }
                 finally
                 {
-                    batch.GroupingSetExpressions = savedSetForWindows;
-                    batch.AllGroupingExpressions = savedAllForWindows;
-                    batch.GroupingKeyValue = savedKeyForWindows;
+                    batch.Grouping = savedForWindows;
                 }
 
                 continue;
@@ -790,12 +793,8 @@ internal sealed partial class Selection
                 // GROUPING_ID() in projection / HAVING expressions can read
                 // it. Save & restore around this group's evaluation to keep
                 // nested aggregate queries (correlated subqueries) clean.
-                var savedSet = batch.GroupingSetExpressions;
-                var savedAll = batch.AllGroupingExpressions;
-                var savedKey = batch.GroupingKeyValue;
-                batch.GroupingSetExpressions = groupingSet;
-                batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
-                batch.GroupingKeyValue = readGroupingKey;
+                var savedGrouping = batch.Grouping;
+                batch.Grouping = ScopeOf(groupingSet);
 
                 try
                 {
@@ -866,9 +865,7 @@ internal sealed partial class Selection
                 }
                 finally
                 {
-                    batch.GroupingSetExpressions = savedSet;
-                    batch.AllGroupingExpressions = savedAll;
-                    batch.GroupingKeyValue = savedKey;
+                    batch.Grouping = savedGrouping;
                 }
             }
         }
@@ -877,11 +874,7 @@ internal sealed partial class Selection
         // projection. One grouping set or many, the windows see one row set.
         if (windowSurvivors is not null)
         {
-            var savedSetForWindows = batch.GroupingSetExpressions;
-            var savedAllForWindows = batch.AllGroupingExpressions;
-            var savedKeyForWindows = batch.GroupingKeyValue;
-            batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
-            batch.GroupingKeyValue = readGroupingKey;
+            var savedForWindows = batch.Grouping;
             try
             {
                 // Re-points the group slot, restores that group's own grouping
@@ -893,7 +886,7 @@ internal sealed partial class Selection
                 {
                     var (groupingSet, state, aggregateValues) = windowSurvivors[index];
                     currentGroupingSet = groupingSet;
-                    batch.GroupingSetExpressions = groupingSet;
+                    batch.Grouping = ScopeOf(groupingSet);
                     currentState = state;
                     for (var i = 0; i < aggregates.Count; i++)
                         aggregates[i].BindResult(batch, aggregateValues[i]);
@@ -972,9 +965,7 @@ internal sealed partial class Selection
             }
             finally
             {
-                batch.GroupingSetExpressions = savedSetForWindows;
-                batch.AllGroupingExpressions = savedAllForWindows;
-                batch.GroupingKeyValue = savedKeyForWindows;
+                batch.Grouping = savedForWindows;
             }
         }
 

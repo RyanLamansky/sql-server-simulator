@@ -553,8 +553,8 @@ internal sealed partial class Selection
                 expression.AddFoldedAwayOperands(context, foldedAway);
             return expression switch
             {
-                Grouping grouping => grouping.RequireGrouped(fromClause.AllGroupingExpressions),
-                GroupingId groupingId => groupingId.RequireGrouped(fromClause.AllGroupingExpressions),
+                Grouping grouping => grouping.RequireGrouped(fromClause.AllGroupingExpressions, sources),
+                GroupingId groupingId => groupingId.RequireGrouped(fromClause.AllGroupingExpressions, sources),
                 NullIf { FoldedBeforeGroupingCheck: true } => true,
                 Reference => false,
                 _ => groupingKeys.Count != 0 && groupingKeys.Contains(GroupingKey(sources, expression)),
@@ -580,8 +580,8 @@ internal sealed partial class Selection
         // folds above type their operands against this query's sources alone.
         bool coversCorrelated(ExpressionNode node) => node switch
         {
-            Grouping grouping => grouping.RequireGrouped(fromClause.AllGroupingExpressions),
-            GroupingId groupingId => groupingId.RequireGrouped(fromClause.AllGroupingExpressions),
+            Grouping grouping => grouping.RequireGrouped(fromClause.AllGroupingExpressions, sources),
+            GroupingId groupingId => groupingId.RequireGrouped(fromClause.AllGroupingExpressions, sources),
             Expression expression => groupingKeys.Count != 0 && groupingKeys.Contains(GroupingKey(sources, expression)),
             _ => false,
         };
@@ -786,7 +786,7 @@ internal sealed partial class Selection
     /// Parentheses are transparent to the match, so <c>GROUP BY (a + 1)</c>
     /// covers <c>SELECT a + 1</c> and the reverse.
     /// </summary>
-    private static ShapeKey GroupingKey(FromSource[] sources, Expression expression) =>
+    internal static ShapeKey GroupingKey(FromSource[] sources, Expression expression) =>
         ShapeKey.Of(expression, name => TryResolveSourceColumn(sources, name) is { } id ? id : name.ToString());
 
     /// <summary>

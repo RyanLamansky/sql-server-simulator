@@ -809,6 +809,29 @@ public sealed class GroupingSetTests
     public void GroupingExpression_WithoutAColumn_RaisesMsg164(string sql) => _ = new Simulation().AssertSqlError(NestingSeed + sql, 164);
 
     /// <summary>
+    /// GROUPING and GROUPING_ID tell a column from another source's of the
+    /// same name (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select c.n, p.n, grouping(c.n), grouping(p.n), grouping_id(p.n, c.n) from c join p on p.cid = c.id group by rollup (c.n, p.n) order by 3, 4, 1, 2", "c1|p1|0|0|0;c1|p2|0|0|0;c2|p3|0|0|0;c1|NULL|0|1|2;c2|NULL|0|1|2;NULL|NULL|1|1|3")]
+    [DataRow("select c.n, count(*) from c join p on p.cid = c.id group by cube (c.n, p.n) having grouping(p.n) = 1 order by 1", "NULL|3;c1|2;c2|1")]
+    [DataRow("select grouping(upper(p.n)), grouping(upper(c.n)) from c join p on p.cid = c.id group by rollup (upper(c.n), upper(p.n)) order by 1, 2", "0|0;0|0;0|0;1|0;1|0;1|1")]
+    [DataRow("select grouping(n), grouping(c.n) from c group by rollup (n) order by 1", "0|0;0|0;1|1")]
+    [DataRow("select grouping(x.n) from c join c x on x.id = c.id group by grouping sets ((c.n), (x.n)) order by 1", "0;0;1;1")]
+    public void Grouping_OfLikeNamedColumns_TellsThemApart(string sql, string expected) => AreEqual(expected, Render(TwoNames + sql));
+
+    [TestMethod]
+    [DataRow("select grouping(p.n) from c join p on p.cid = c.id group by rollup (c.n)", 8161)]
+    [DataRow("select grouping_id(c.n, p.n) from c join p on p.cid = c.id group by rollup (c.n)", 8161)]
+    [DataRow("select grouping(n) from c join p on p.cid = c.id group by rollup (c.n)", 209)]
+    public void Grouping_OfAColumnNotGrouped_IsRefused(string sql, int number) => _ = new Simulation().AssertSqlError(TwoNames + sql, number);
+
+    private const string TwoNames = """
+        create table c (id int, n varchar(9)); create table p (id int, cid int, n varchar(9));
+        insert c values (1, 'c1'), (2, 'c2'); insert p values (1, 1, 'p1'), (2, 1, 'p2'), (3, 2, 'p3');
+        """;
+
+    /// <summary>
     /// What reads a grouped body reads each column as the row's set has it,
     /// though it could be computed from one the set groups away; and a column
     /// grouped by twice is read under either (probed 2026-12-29 against SQL

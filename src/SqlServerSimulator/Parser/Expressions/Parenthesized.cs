@@ -35,7 +35,7 @@ internal sealed class Parenthesized(Expression wrapped, bool written = true) : E
     internal override XmlTyping ResultXmlTyping => this.Wrapped.ResultXmlTyping;
 
     public override Storage.SqlValue Run(RuntimeContext runtime) =>
-        this.GroupingKey != 0 && runtime.Batch.GroupingKeyValue is { } keys ? keys(this.GroupingKey - 1) : this.Wrapped.Run(runtime);
+        this.GroupingKey != 0 && runtime.Batch.Grouping is { } group ? group.KeyValue(this.GroupingKey - 1) : this.Wrapped.Run(runtime);
 
     public override Storage.SqlType GetSqlType(BatchContext batch, Func<MultiPartName, Storage.SqlType> resolveColumnType) => this.Wrapped.GetSqlType(batch, resolveColumnType);
 

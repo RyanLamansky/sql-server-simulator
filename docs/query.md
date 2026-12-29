@@ -1057,12 +1057,12 @@ Oracle: `GroupByContainmentTests`.
 ORDER BY items resolve a select-list **alias** first (`ORDER BY Total`, bare terms only — see [ORDER BY term resolution](#order-by-term-resolution)), then through the grouped-key / representative-row resolver — so an aggregate (`ORDER BY SUM(x)`, whose `AggregateExpression` is collected and bound like any projection aggregate), a grouped column, or a grouping expression all sort correctly.
 Parse-time type-checking is alias-aware to match.
 
-`GROUPING(col)` / `GROUPING_ID(c1, ..., cN)` read the executor-published context off `BatchContext.GroupingSetExpressions` (current set's column list) and `BatchContext.AllGroupingExpressions` (union across query).
+`GROUPING(col)` / `GROUPING_ID(c1, ..., cN)` ask the `GroupingScope` the executor publishes for the group it computes (`BatchContext.Grouping`).
 An argument-less `GROUPING_ID()` is real's literal `0` anywhere — in a `WHERE`, without a `GROUP BY`, and as an `ORDER BY` term, where it is Msg 108's position 0 (probed 2026-10-15 against SQL Server 2025).
 Returns `tinyint` 0/1 and `int` bitmap respectively, both NOT NULL, and either in the query's own `WHERE` is the aggregate's Msg 147 (probed 2026-10-01); **leftmost arg of `GROUPING_ID` occupies the most-significant bit** (probe-confirmed against SQL Server 2025 — `GROUPING_ID(region, product)` with region grouped + product not grouped returns `2`, the inverse case returns `1`).
 Argument must match a GROUP BY expression.
 Arg not in any grouping set → Msg 8161; same Msg for GROUPING outside any GROUP BY context.
-The match is the containment rule's `ShapeKey` with each column keyed by its name alone, so it is qualifier-tolerant (`GROUPING(x.a + 1)` over `ROLLUP(a + 1)` matches on real, probed 2026-09-23) and parentheses are transparent.
+The match is the containment rule's `ShapeKey`, each column keyed by the source it is of, so `GROUPING(x.a + 1)` over `ROLLUP(a + 1)` matches (probed 2026-09-23), `GROUPING(p.name)` isn't answered for a `c.name` grouped beside it (probed 2026-12-29), and parentheses are transparent.
 Probe-confirmed: `GROUPING(a+1)` / `GROUPING_ID(a+1, b)` with matching GROUP BY expressions return their 0/1 markers, `GROUPING((a+1))` (extra parens) still matches, while `GROUPING(1+a)` (operand order differs — no commutative normalization) and `GROUPING(a+2)` (value mismatch) both raise Msg 8161.
 
 `STRING_AGG(expr, sep) WITHIN GROUP (ORDER BY ...)` reorders concatenation per group (EF emits this from `GroupBy(...).Select(g => string.Join(sep, g.OrderBy(...)))`).
@@ -1321,7 +1321,7 @@ Ranking treats it as one row set too, so two groups from *different* sets that c
 - The binding rules are unchanged from the single-set path: bare non-grouped column in an operand or `PARTITION BY` → **Msg 8120**, a second nesting level under `OVER` → **Msg 130**, a window in HAVING → **Msg 4108**.
 
 Implementation: the executor's per-set loop only *buffers* survivors — each tagged with the grouping set that produced it — and the single window pass runs after the loop over the concatenated buffer.
-The per-group resolution scaffolding (grouped-key resolver, ORDER BY resolver, runtimes) is hoisted above the set loop and reads a mutable `currentGroupingSet` slot, so the window pass can re-point it per row; `RuntimeAtGroup` restores both that slot and `BatchContext.GroupingSetExpressions` from the survivor, which is what makes `GROUPING()` in a window clause read the row's own set rather than whichever set ran last.
+The per-group resolution scaffolding (grouped-key resolver, ORDER BY resolver, runtimes) is hoisted above the set loop and reads a mutable `currentGroupingSet` slot, so the window pass can re-point it per row; `RuntimeAtGroup` restores both that slot and `BatchContext.Grouping` from the survivor, which is what makes `GROUPING()` in a window clause read the row's own set rather than whichever set ran last.
 
 - EF Core 10 reach: only `ROW_NUMBER` (via `Skip`/`Take`/`OrderBy + Take` per group) and aggregate-OVER (via grouped-projection patterns) are reached from LINQ.
   `EF.Functions` does NOT expose `Rank` / `DenseRank` / `CumeDist` / `PercentRank` / `Lag` / `Lead` / `NTile` / `FirstValue` / `LastValue` / `PercentileCont` / `PercentileDisc` — those are reachable only through raw SQL (`FromSqlInterpolated` / `SqlQuery`), so the simulator's expanded coverage helps applications that use raw SQL but doesn't intersect EF's LINQ→SQL translation surface.

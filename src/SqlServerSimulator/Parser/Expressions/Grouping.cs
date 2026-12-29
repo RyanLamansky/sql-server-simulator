@@ -49,11 +49,9 @@ internal sealed class Grouping(ParserContext context) : Expression
         // Read inside a subquery, the grouping set is the enclosing query's
         // current one, which no memoized execution may stand in for.
         runtime.Batch.Connection.VolatileEvaluations++;
-        var currentSet = runtime.Batch.GroupingSetExpressions;
-        var allSet = runtime.Batch.AllGroupingExpressions;
-        return currentSet is null || allSet is null || !FindArg(allSet, this.argument)
+        return runtime.Batch.Grouping?.Keeps(this.argument) is not { } keeps
             ? throw SimulatedSqlException.GroupingArgumentNotInGroupBy(1)
-            : SqlValue.FromByte(FindArg(currentSet, this.argument) ? (byte)0 : (byte)1);
+            : SqlValue.FromByte(keeps ? (byte)0 : (byte)1);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.TinyInt;
@@ -63,28 +61,15 @@ internal sealed class Grouping(ParserContext context) : Expression
     /// query compiles (probed 2026-10-19 against SQL Server 2025: an empty
     /// rowset raises it too, past a <c>TRY</c>); answers true for the walk.
     /// </summary>
-    internal bool RequireGrouped(List<Expression> grouping) =>
-        FindArg(grouping, this.argument) ? true : throw SimulatedSqlException.GroupingArgumentNotInGroupBy(1);
+    internal bool RequireGrouped(List<Expression> grouping, FromSource[] sources) =>
+        IsGrouped(grouping, this.argument, sources) ? true : throw SimulatedSqlException.GroupingArgumentNotInGroupBy(1);
 
-    /// <summary>
-    /// Looks for <paramref name="argument"/> in <paramref name="haystack"/> by
-    /// <see cref="ShapeKey"/>, keying each column by its name alone: real
-    /// matches <c>GROUPING(x.a + 1)</c> against <c>ROLLUP(a + 1)</c> (probed
-    /// 2026-09-23), treats redundant parentheses as transparent, and refuses
-    /// <c>GROUPING(1 + a)</c> and <c>GROUPING(a + 2)</c> there.
-    /// </summary>
-    internal static bool FindArg(IReadOnlyList<Expression> haystack, Expression argument)
+    // A name two sources have is refused as anywhere else (Msg 209).
+    internal static bool IsGrouped(List<Expression> grouping, Expression argument, FromSource[] sources)
     {
-        var key = KeyOf(argument);
-        foreach (var entry in haystack)
-        {
-            if (key.Equals(KeyOf(entry)))
-                return true;
-        }
-        return false;
+        argument.VisitColumnReferences(name => _ = Selection.FindSourceColumn(sources, name, reads: false));
+        return GroupingScope.Holds(grouping, argument, sources);
     }
-
-    private static ShapeKey KeyOf(Expression expression) => ShapeKey.Of(expression, name => name.Leaf);
 
     internal override string DebugDisplay() => $"GROUPING({this.argument.DebugDisplay()})";
 
@@ -115,11 +100,11 @@ internal sealed class GroupingId : Expression
     }
 
     /// <summary>Msg 8161 naming the first argument no grouping expression matches; see <see cref="Grouping.RequireGrouped"/>.</summary>
-    internal bool RequireGrouped(List<Expression> grouping)
+    internal bool RequireGrouped(List<Expression> grouping, FromSource[] sources)
     {
         for (var i = 0; i < this.arguments.Length; i++)
         {
-            if (!Grouping.FindArg(grouping, this.arguments[i]))
+            if (!Grouping.IsGrouped(grouping, this.arguments[i], sources))
                 throw SimulatedSqlException.GroupingArgumentNotInGroupBy(i + 1, "GROUPING_ID");
         }
         return true;
@@ -127,20 +112,15 @@ internal sealed class GroupingId : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
-        var currentSet = runtime.Batch.GroupingSetExpressions;
-        var allSet = runtime.Batch.AllGroupingExpressions;
-        if (currentSet is null || allSet is null)
-            throw SimulatedSqlException.GroupingArgumentNotInGroupBy(1, "GROUPING_ID");
         runtime.Batch.Connection.VolatileEvaluations++;
+        var group = runtime.Batch.Grouping;
 
         var bitmap = 0;
         for (var i = 0; i < this.arguments.Length; i++)
         {
-            if (!Grouping.FindArg(allSet, this.arguments[i]))
-                throw SimulatedSqlException.GroupingArgumentNotInGroupBy(i + 1, "GROUPING_ID");
             // Leftmost arg (index 0) is the most-significant bit.
             var bitPosition = this.arguments.Length - 1 - i;
-            if (!Grouping.FindArg(currentSet, this.arguments[i]))
+            if (!(group?.Keeps(this.arguments[i]) ?? throw SimulatedSqlException.GroupingArgumentNotInGroupBy(i + 1, "GROUPING_ID")))
                 bitmap |= 1 << bitPosition;
         }
         return SqlValue.FromInt32(bitmap);
