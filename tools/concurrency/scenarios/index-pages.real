@@ -811,3 +811,1043 @@ B: set lock_timeout 300; delete q where k = 1700
 A: rollback
   A: done
 
+## greatest of a shared value, beside a row past its last #aa0f857f
+A: set transaction isolation level serializable; begin tran; select max(id) from q where st = 1
+  A: 1 rows [40]
+B: set lock_timeout 300; insert q values (55, 1)
+  B waits
+A: select max(id) from q where st = 1
+  A: 1 rows [40]
+A: rollback
+  A: done
+  B: 1 affected
+
+## greatest of a shared value, beside a row among #5184c5a5
+A: set transaction isolation level serializable; begin tran; select max(id) from q where st = 1
+  A: 1 rows [40]
+B: set lock_timeout 300; insert q values (35, 1)
+  B waits
+A: select max(id) from q where st = 1
+  A: 1 rows [40]
+A: rollback
+  A: done
+  B: 1 affected
+
+## greatest of a shared value, beside a row ahead of its first #b694bc3a
+A: set transaction isolation level serializable; begin tran; select max(id) from q where st = 1
+  A: 1 rows [40]
+B: set lock_timeout 300; insert q values (15, 1)
+  B: 1 affected
+A: select max(id) from q where st = 1
+  A: 1 rows [40]
+A: rollback
+  A: done
+
+## greatest of a shared value, beside a row next value #e3f492ab
+A: set transaction isolation level serializable; begin tran; select max(id) from q where st = 1
+  A: 1 rows [40]
+B: set lock_timeout 300; insert q values (5, 2)
+  B waits
+A: select max(id) from q where st = 1
+  A: 1 rows [40]
+A: rollback
+  A: done
+  B: 1 affected
+
+## greatest of a shared value, beside a row value before #209bf83e
+A: set transaction isolation level serializable; begin tran; select max(id) from q where st = 1
+  A: 1 rows [40]
+B: set lock_timeout 300; insert q values (65, 0)
+  B: 1 affected
+A: select max(id) from q where st = 1
+  A: 1 rows [40]
+A: rollback
+  A: done
+
+## least of a shared value, beside a row past its last #3bf1292b
+A: set transaction isolation level serializable; begin tran; select min(id) from q where st = 1
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (55, 1)
+  B: 1 affected
+A: select min(id) from q where st = 1
+  A: 1 rows [20]
+A: rollback
+  A: done
+
+## least of a shared value, beside a row among #b94da691
+A: set transaction isolation level serializable; begin tran; select min(id) from q where st = 1
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (35, 1)
+  B: 1 affected
+A: select min(id) from q where st = 1
+  A: 1 rows [20]
+A: rollback
+  A: done
+
+## least of a shared value, beside a row ahead of its first #81e7a302
+A: set transaction isolation level serializable; begin tran; select min(id) from q where st = 1
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (15, 1)
+  B waits
+A: select min(id) from q where st = 1
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## least of a shared value, beside a row next value #f68de454
+A: set transaction isolation level serializable; begin tran; select min(id) from q where st = 1
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (5, 2)
+  B: 1 affected
+A: select min(id) from q where st = 1
+  A: 1 rows [20]
+A: rollback
+  A: done
+
+## least of a shared value, beside a row value before #25d33048
+A: set transaction isolation level serializable; begin tran; select min(id) from q where st = 1
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (65, 0)
+  B waits
+A: select min(id) from q where st = 1
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## page down of a shared value, beside a row past its last #929eb4df
+A: set transaction isolation level serializable; begin tran; select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+B: set lock_timeout 300; insert q values (55, 1)
+  B waits
+A: select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## page down of a shared value, beside a row among #f017a6c5
+A: set transaction isolation level serializable; begin tran; select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+B: set lock_timeout 300; insert q values (35, 1)
+  B waits
+A: select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## page down of a shared value, beside a row ahead of its first #131e97c8
+A: set transaction isolation level serializable; begin tran; select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+B: set lock_timeout 300; insert q values (15, 1)
+  B waits
+A: select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## page down of a shared value, beside a row next value #45b00190
+A: set transaction isolation level serializable; begin tran; select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+B: set lock_timeout 300; insert q values (5, 2)
+  B waits
+A: select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## page down of a shared value, beside a row value before #3c8a81ca
+A: set transaction isolation level serializable; begin tran; select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+B: set lock_timeout 300; insert q values (65, 0)
+  B waits
+A: select top (3) id from q where st = 1 order by id desc
+  A: 2 rows [40 20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## later page of a shared value, beside a row past its last #015c30aa
+A: set transaction isolation level serializable; begin tran; select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (55, 1)
+  B waits
+A: select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## later page of a shared value, beside a row among #793f15a4
+A: set transaction isolation level serializable; begin tran; select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (35, 1)
+  B waits
+A: select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## later page of a shared value, beside a row ahead of its first #065404d2
+A: set transaction isolation level serializable; begin tran; select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (15, 1)
+  B waits
+A: select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## later page of a shared value, beside a row next value #0a14e67f
+A: set transaction isolation level serializable; begin tran; select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (5, 2)
+  B waits
+A: select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## later page of a shared value, beside a row value before #c01c981c
+A: set transaction isolation level serializable; begin tran; select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+B: set lock_timeout 300; insert q values (65, 0)
+  B waits
+A: select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+  A: 1 rows [20]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down to of a shared value, beside a row past its last #5bfbfe55
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (55, 1)
+  B waits
+A: select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down to of a shared value, beside a row among #895da149
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (35, 1)
+  B waits
+A: select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down to of a shared value, beside a row ahead of its first #e3859666
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (15, 1)
+  B waits
+A: select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down to of a shared value, beside a row next value #130ce5fc
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (5, 2)
+  B waits
+A: select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down to of a shared value, beside a row value before #bd950ee9
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (65, 0)
+  B waits
+A: select id, st from q where st <= 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down between of a shared value, beside a row past its last #7fa78af8
+A: set transaction isolation level serializable; begin tran; select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (55, 1)
+  B waits
+A: select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down between of a shared value, beside a row among #4168b196
+A: set transaction isolation level serializable; begin tran; select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (35, 1)
+  B waits
+A: select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down between of a shared value, beside a row ahead of its first #34288d79
+A: set transaction isolation level serializable; begin tran; select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (15, 1)
+  B waits
+A: select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down between of a shared value, beside a row next value #108c6fd5
+A: set transaction isolation level serializable; begin tran; select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (5, 2)
+  B waits
+A: select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## down between of a shared value, beside a row value before #7f465010
+A: set transaction isolation level serializable; begin tran; select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+B: set lock_timeout 300; insert q values (65, 0)
+  B waits
+A: select id, st from q where st between 0 and 1 order by st desc
+  A: 4 rows [40|1 20|1 30|0 10|0]
+A: rollback
+  A: done
+  B: 1 affected
+
+## up to of a shared value, beside a row past its last #bb631a0a
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+B: set lock_timeout 300; insert q values (55, 1)
+  B waits
+A: select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+A: rollback
+  A: done
+  B: 1 affected
+
+## up to of a shared value, beside a row among #f8d58a1d
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+B: set lock_timeout 300; insert q values (35, 1)
+  B waits
+A: select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+A: rollback
+  A: done
+  B: 1 affected
+
+## up to of a shared value, beside a row ahead of its first #dd26a69b
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+B: set lock_timeout 300; insert q values (15, 1)
+  B waits
+A: select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+A: rollback
+  A: done
+  B: 1 affected
+
+## up to of a shared value, beside a row next value #96edf7f7
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+B: set lock_timeout 300; insert q values (5, 2)
+  B waits
+A: select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+A: rollback
+  A: done
+  B: 1 affected
+
+## up to of a shared value, beside a row value before #81488a9f
+A: set transaction isolation level serializable; begin tran; select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+B: set lock_timeout 300; insert q values (65, 0)
+  B waits
+A: select id, st from q where st <= 1 order by st
+  A: 4 rows [10|0 30|0 20|1 40|1]
+A: rollback
+  A: done
+  B: 1 affected
+
+## rows beside a NULL key deleted, later column, serializable #b2e2011a
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key deleted, later column, repeatable read #9e6b227a
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key deleted, later column, read committed #5478482a
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key deleted, clustered key, serializable #3ec14cd9
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key deleted, clustered key, repeatable read #3936d010
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key deleted, clustered key, read committed #129bdabf
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key moved, later column, serializable #dc131175
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key moved, later column, repeatable read #13243ff1
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key moved, later column, read committed #a0917108
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key moved, clustered key, serializable #bd20c235
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key moved, clustered key, repeatable read #721f06c6
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## rows beside a NULL key moved, clustered key, read committed #715c3970
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0
+  B: 1 rows [20]
+
+## ordered beside a NULL key deleted, later column, serializable #b8cabe8b
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key deleted, later column, repeatable read #8dd14b6e
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key deleted, later column, read committed #31568d22
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key deleted, clustered key, serializable #b295ab01
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key deleted, clustered key, repeatable read #94778bdc
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key deleted, clustered key, read committed #c81a0813
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key moved, later column, serializable #3c7fa28b
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key moved, later column, repeatable read #3b355c2a
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key moved, later column, read committed #c6e2c6e2
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key moved, clustered key, serializable #99850c0d
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key moved, clustered key, repeatable read #ad85bd7e
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## ordered beside a NULL key moved, clustered key, read committed #b47428a5
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select id from q where st = 0 order by id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select id from q where st = 0 order by id
+  B: 1 rows [20]
+
+## count beside a NULL key deleted, later column, serializable #be9002ee
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key deleted, later column, repeatable read #c25dd6c9
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key deleted, later column, read committed #8f16efb5
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key deleted, clustered key, serializable #5fe1b84c
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key deleted, clustered key, repeatable read #a99d2c28
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key deleted, clustered key, read committed #fee09e94
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key moved, later column, serializable #37cf76b6
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key moved, later column, repeatable read #fcd8bcda
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key moved, later column, read committed #be2aed70
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key moved, clustered key, serializable #e03c02ff
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key moved, clustered key, repeatable read #435d3721
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## count beside a NULL key moved, clustered key, read committed #c1804342
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select count(*) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B: select count(*) from q where st = 0
+  B: 1 rows [1]
+
+## greatest beside a NULL key deleted, later column, serializable #1160086b
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key deleted, later column, repeatable read #c5237b75
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key deleted, later column, read committed #2c60a625
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key deleted, clustered key, serializable #7709e7aa
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key deleted, clustered key, repeatable read #b52e5bd3
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key deleted, clustered key, read committed #6140fee1
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key moved, later column, serializable #058c7dd2
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key moved, later column, repeatable read #2032ecd9
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key moved, later column, read committed #e5a5de87
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key moved, clustered key, serializable #db60dd4c
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key moved, clustered key, repeatable read #81992080
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## greatest beside a NULL key moved, clustered key, read committed #75004ef2
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select max(id) from q where st = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [20]
+B: select max(id) from q where st = 0
+  B: 1 rows [20]
+
+## page beside a NULL key deleted, later column, serializable #49fa92ba
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key deleted, later column, repeatable read #ec95f42c
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key deleted, later column, read committed #96ac2ea2
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key deleted, clustered key, serializable #ed8220cb
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key deleted, clustered key, repeatable read #8b47baa1
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key deleted, clustered key, read committed #7523cab7
+A: begin tran; delete q where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key moved, later column, serializable #b3b92391
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key moved, later column, repeatable read #863ecc82
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key moved, later column, read committed #3c11e944
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key moved, clustered key, serializable #dfb2d010
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key moved, clustered key, repeatable read #27c802b8
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level repeatable read; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+
+## page beside a NULL key moved, clustered key, read committed #77ecdc00
+A: begin tran; update q set st = 2 where id = 20
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level read committed; select top (2) st, k from q where st >= 0 order by st, k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [0|NULL 1|9]
+B: select top (2) st, k from q where st >= 0 order by st, k
+  B: 2 rows [0|NULL 1|9]
+

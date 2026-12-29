@@ -861,7 +861,7 @@ public sealed class RaceTests
         string Write() => world.Any(
         [
             $"delete t where k = {bound}", $"delete t where g = {bound}", $"delete t where k = {bound}; insert t (k, g) values ({bound - 5}, {bound - 5})",
-            $"insert t (k, g) values ({bound - 3}, {bound - 3})", $"insert t (k, g) values ({bound + 3}, {bound + 3})", $"update t set k = k + 1, g = g + 1 where k = {bound}", $"update t set k = k - 1, g = g - 1 where k = {bound}",
+            $"insert t (k, g) values ({bound - 3}, {bound - 3})", $"insert t (k, g) values ({bound + 3}, {bound + 3})", $"insert t (k, g) values ({bound + 2}, {bound})", $"insert t (k, g) values ({bound - 2}, {bound})", $"update t set k = k + 1, g = g + 1 where k = {bound}", $"update t set k = k - 1, g = g - 1 where k = {bound}",
         ]);
         var writes = Enumerable.Range(0, 4).Select(_ => Write()).ToArray();
         List<int>? first = null, second = null;

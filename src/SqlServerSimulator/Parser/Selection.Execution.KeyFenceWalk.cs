@@ -9,6 +9,10 @@ partial class Selection
     // elsewhere, and be deleted again, while it waits.
     private const int MaxKeyRereads = 64;
 
+    // How many keys a walk lists at first, and at most as it goes on, twice as many each time.
+    private const int FirstKeyRun = 16;
+    private const int LongestKeyRun = 4096;
+
     /// <summary>
     /// A SERIALIZABLE read of intervals of the clustered key — a range or point
     /// seek, an <c>IN</c> list, a read in key order either way — producing its
@@ -88,48 +92,22 @@ partial class Selection
         foreach (var interval in ordered)
         {
             var point = interval.UniquePoint;
-            // A key another session's delete in flight took away is waited out
-            // before the walk reads its keys, as real's seek waits on the
-            // deleted key's lock: the delete may put the key back.
-            long generation;
-            List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> keys;
-            for (var reads = 1; ; reads++)
-            {
-                // The one key a unique equality can find: its lock — or, on a
-                // miss, the next key's range — is had before its row is listed,
-                // and holds what is listed.
-                if (point)
-                    batch.AcquireKeyFence(table, group, commons, [interval], mode, KeyFenceKind.Read, lookupRows: false);
-                var putBack = Volatile.Read(ref table.KeysPutBack);
-                generation = Volatile.Read(ref heap.MutationGeneration);
-                keys = cache.KeyLockAnchors(heap, schema, heap, ordinals, commons,
-                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, int.MaxValue)!;
-                if (point || reads == MaxKeyRereads || (!AwaitDeletesInside(interval) && Volatile.Read(ref table.KeysPutBack) == putBack))
-                    break;
-            }
-            // The rows another request of the statement's transaction wrote
-            // since the statement began stand where the statement found them.
-            if (batch.OwnWritesOf(table) is { } own)
-            {
-                var beyond = keys[^1];
-                keys.RemoveAt(keys.Count - 1);
-                keys = BatchContext.WithOwnWrites(table, own, ordinals, commons, keys, interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive);
-                keys.Add(beyond);
-            }
+            // Its keys are listed a run at a time, a few at first, so that a
+            // page costs what it reads and not its whole range.
+            var limit = FirstKeyRun;
+            var keys = KeysFrom(interval, interval, limit, out var generation, out var more);
             // The page the seek lands on, which the key past the interval's
             // lock doesn't name.
             if (!descending && interval.Lower is { } landing)
                 batch.NoteSeekLanding(table, group, landing, interval.LowerInclusive, mode);
-            keys.RemoveAt(keys.Count - 1);
             // Whether a descending walk has yet to fence the gap its first row
             // begins below: its top is the bound, whose own lock does.
             var topOpen = false;
             if (descending && !point)
             {
-                keys.Reverse();
                 // The key above the interval fences the gap below it, which the
                 // read's top reaches into — save where that top is the bound.
-                topOpen = interval.Upper is { } upper && interval.UpperInclusive && upper.ComponentCount == group.KeyLength
+                topOpen = interval.Upper is { } upper && interval.UpperInclusive && upper.ComponentCount == ordinals.Length
                     && keys.Count != 0 && keys[0].Key is { } top && HeapSeekCache.CompareKeys(top, upper) == 0;
                 if (!topOpen)
                     FenceAbove(interval);
@@ -139,6 +117,7 @@ partial class Selection
             // it starts from (`atBound`), which counts inside when inclusive.
             SqlValueKey? last = null;
             var atBound = true;
+            SqlValueKey? runFrom = null;
             // The key whose rows were last asked for once it was locked.
             SqlValueKey? gathered = null;
             for (var position = 0; ; position++)
@@ -152,6 +131,21 @@ partial class Selection
                 else if (point)
                 {
                     break;
+                }
+                else if (more)
+                {
+                    // The next run of keys, from where the walk stands: a run
+                    // that has moved it nowhere, its rows gone or read before,
+                    // is read past by a longer one.
+                    limit = last is { } reached && (runFrom is not { } from || HeapSeekCache.CompareKeys(reached, from) != 0)
+                        ? Math.Min(limit * 2, LongestKeyRun)
+                        : limit > int.MaxValue / 8 ? int.MaxValue : limit * 8;
+                    runFrom = last;
+                    var rest = atBound ? interval
+                        : descending ? new KeyFenceInterval(interval.Lower, interval.LowerInclusive, last, upperInclusive: false, uniquePoint: false)
+                        : new KeyFenceInterval(last, lowerInclusive: false, interval.Upper, interval.UpperInclusive, uniquePoint: false);
+                    keys = KeysFrom(interval, rest, limit, out generation, out more);
+                    position = -1;
                 }
                 else
                 {
@@ -271,7 +265,7 @@ partial class Selection
                     // its writer had moved it off, which the walk reads in that
                     // key's place.
                     if (!noted && key is { } listed && Volatile.Read(ref heap.MutationGeneration) != generation
-                        && HeapSeekCache.TryComputeKey(bytes, ordinals, commons, schema, heap, out var carried) && !carried.Equals(listed))
+                        && HeapSeekCache.TryComputeEntryKey(bytes, ordinals, commons, schema, heap, out var carried) && HeapSeekCache.CompareKeys(carried, listed) != 0)
                     {
                         _ = seen.Remove((page, slot));
                         continue;
@@ -303,6 +297,42 @@ partial class Selection
                 batch.LockFenceAnchor(table, group, null, mode);
         }
 
+        // The next keys of `rest`, what is left of `interval`, in the order the
+        // walk reads them, as they stood at `generation`, and whether there are
+        // more. One another session's delete in flight took away is waited out
+        // first, as real's seek waits on the deleted key's lock: the delete may
+        // put the key back.
+        List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysFrom(KeyFenceInterval interval, KeyFenceInterval rest, int limit, out long generation, out bool more)
+        {
+            for (var reads = 1; ; reads++)
+            {
+                // The one key a unique equality can find: its lock — or, on a
+                // miss, the next key's range — is had before its row is listed,
+                // and holds what is listed.
+                if (interval.UniquePoint)
+                    batch.AcquireKeyFence(table, group, commons, [interval], mode, KeyFenceKind.Read, lookupRows: false);
+                var putBack = Volatile.Read(ref table.KeysPutBack);
+                generation = Volatile.Read(ref heap.MutationGeneration);
+                var keys = cache.KeysBetween(heap, schema, heap, ordinals, commons, rest.Lower, rest.LowerInclusive, rest.Upper, rest.UpperInclusive, descending, limit, out more);
+                var run = !more ? rest
+                    : descending ? new KeyFenceInterval(keys[^1].Key, lowerInclusive: true, rest.Upper, rest.UpperInclusive, uniquePoint: false)
+                    : new KeyFenceInterval(rest.Lower, rest.LowerInclusive, keys[^1].Key, upperInclusive: true, uniquePoint: false);
+                if (!interval.UniquePoint && reads != MaxKeyRereads && (AwaitDeletesInside(run) || Volatile.Read(ref table.KeysPutBack) != putBack))
+                    continue;
+                // The rows another request of the statement's transaction wrote
+                // since the statement began stand where the statement found them.
+                if (batch.OwnWritesOf(table) is { } own)
+                {
+                    if (descending)
+                        keys.Reverse();
+                    keys = BatchContext.WithOwnWrites(table, own, ordinals, commons, keys, run.Lower, run.LowerInclusive, run.Upper, run.UpperInclusive);
+                    if (descending)
+                        keys.Reverse();
+                }
+                return keys;
+            }
+        }
+
         // Waits out each delete another session has in flight of a key inside
         // `interval`; whether there was one.
         bool AwaitDeletesInside(KeyFenceInterval interval)
@@ -312,7 +342,7 @@ partial class Selection
             var waited = false;
             foreach (var (image, resource) in deleted)
             {
-                if (HeapSeekCache.TryComputeKey(image, ordinals, commons, schema, heap, out var key) && Inside(interval, key))
+                if (HeapSeekCache.TryComputeEntryKey(image, ordinals, commons, schema, heap, out var key) && Inside(interval, key))
                 {
                     _ = batch.AwaitRowWritersOf(table, resource, mode);
                     waited = true;

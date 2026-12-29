@@ -3017,13 +3017,13 @@ internal sealed partial class BatchContext
         var schema = table.StoredColumns;
         foreach (var (address, superseded) in table.SupersededRows(this.Connection.LockOwner, new(group.Ordinals, commons, lower, lowerInclusive, last, lastInclusive)))
         {
-            var stands = heap.ReadLiveRow(address.Page, address.Slot) is { } live && HeapSeekCache.TryComputeKey(live, group.Ordinals, commons, schema, heap, out var liveKey) ? liveKey : (SqlValueKey?)null;
+            var stands = heap.ReadLiveRow(address.Page, address.Slot) is { } live && HeapSeekCache.TryComputeEntryKey(live, group.Ordinals, commons, schema, heap, out var liveKey) ? liveKey : (SqlValueKey?)null;
             foreach (var image in superseded)
             {
-                if (HeapSeekCache.TryComputeKey(image, group.Ordinals, commons, schema, heap, out var key)
+                if (HeapSeekCache.TryComputeEntryKey(image, group.Ordinals, commons, schema, heap, out var key)
                     && (lower is not { } from || (HeapSeekCache.CompareKeys(key, from) is var low && (low > 0 || (low == 0 && lowerInclusive))))
                     && (last is not { } to || (HeapSeekCache.CompareKeys(key, to) is var high && (high < 0 || (high == 0 && lastInclusive))))
-                    && (stands is { } standing && standing.Equals(key)
+                    && (stands is { } standing && HeapSeekCache.CompareKeys(standing, key) == 0
                         ? Volatile.Read(ref heap.MutationGeneration) != generation
                         : Await(superseded.Lock)))
                 {

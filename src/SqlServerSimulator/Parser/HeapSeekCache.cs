@@ -285,6 +285,23 @@ internal sealed class HeapSeekCache
     }
 
     /// <summary>
+    /// The first keys between the bounds, or the last with
+    /// <paramref name="descending"/>, in the order that reads them, each with
+    /// its rows: <paramref name="limit"/> at most, <paramref name="more"/>
+    /// saying whether others follow.
+    /// </summary>
+    public List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysBetween(
+        Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending, int limit, out bool more)
+    {
+        lock (this.gate)
+        {
+            return this.ResolveEntry(heap, schema, lobStore, ordinals, commons, traced: false)
+                .KeysBetween(ordinals.Length, lower, lowerInclusive, upper, upperInclusive, descending, limit, out more);
+        }
+    }
+
+    /// <summary>
     /// The first key strictly above <paramref name="probe"/>, or null when none
     /// is — the anchor whose range an insert of <paramref name="probe"/> lands
     /// in, real's next-key test.
@@ -963,6 +980,58 @@ internal sealed class HeapSeekCache
             var next = upper is { } bound ? this.NextAbove(arity, bound, upperInclusive) : null;
             result.Add((next, next is { } nextKey ? this.EqualityCandidateArray(nextKey) : []));
             return result;
+        }
+
+        // See HeapSeekCache.KeysBetween. A key's rows stand in address order
+        // whichever way the keys are read.
+        public List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysBetween(
+            int arity, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending, int limit, out bool more)
+        {
+            var result = new List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)>();
+            List<(int Page, int Slot)> rids = [];
+            more = false;
+            if (!descending)
+            {
+                if (!this.TryBound(lower, lowerInclusive, upper, upperInclusive, out var at, out var end))
+                    return result;
+                while (!at.Is(end))
+                {
+                    if (result.Count == limit)
+                    {
+                        more = true;
+                        return result;
+                    }
+                    var key = CutTo(arity, at.Key);
+                    rids.Clear();
+                    for (; !at.Is(end) && CompareKeys(at.Key, key) == 0; at = at.Next)
+                        rids.Add(at.Address);
+                    result.Add((key, [.. rids]));
+                }
+                return result;
+            }
+            for (var rows = limit; ; rows = rows > int.MaxValue / 8 ? int.MaxValue : rows * 8)
+            {
+                var run = this.RowsPast(lower, lowerInclusive, upper, upperInclusive, descending: true, after: null, unique: false, rows);
+                result.Clear();
+                for (var i = 0; i < run.Count;)
+                {
+                    var key = CutTo(arity, run[i].Key);
+                    rids.Clear();
+                    for (; i < run.Count && CompareKeys(run[i].Key, key) == 0; i++)
+                        rids.Add(run[i].Address);
+                    rids.Reverse();
+                    result.Add((key, [.. rids]));
+                }
+                if (run.Last)
+                    return result;
+                // The last key may have more rows than were read.
+                if (result.Count > 1)
+                {
+                    result.RemoveAt(result.Count - 1);
+                    more = true;
+                    return result;
+                }
+            }
         }
 
         // The first key above `bound`, cut to

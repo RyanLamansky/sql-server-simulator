@@ -84,7 +84,7 @@ internal sealed partial class BatchContext
         {
             if (directions is not null)
                 found.Add((HeapSeekCache.ComputeKey(image, ordinals, commons, table.StoredColumns, heap), address));
-            else if (HeapSeekCache.TryComputeKey(image, ordinals, commons, table.StoredColumns, heap, out var key) && Within(key, lower, lowerInclusive, upper, upperInclusive))
+            else if (HeapSeekCache.TryComputeEntryKey(image, ordinals, commons, table.StoredColumns, heap, out var key) && Within(key, lower, lowerInclusive, upper, upperInclusive))
                 found.Add((key, address));
         }
         found.Sort((x, y) => HeapSeekCache.CompareKeys(x.Key, y.Key, directions) is var c and not 0 ? c : x.Address.CompareTo(y.Address));
@@ -157,7 +157,7 @@ internal sealed partial class BatchContext
         var anchors = new List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)>(order.Length);
         foreach (var address in order)
         {
-            if (heap.ReadLiveRow(address.Page, address.Slot) is { } bytes && HeapSeekCache.TryComputeKey(bytes, ordinals, commons, table.StoredColumns, heap, out var key))
+            if (heap.ReadLiveRow(address.Page, address.Slot) is { } bytes && HeapSeekCache.TryComputeEntryKey(bytes, ordinals, commons, table.StoredColumns, heap, out var key))
                 anchors.Add((key, [address]));
         }
         var merged = WithOwnWrites(table, own, ordinals, commons, anchors, lower, lowerInclusive, upper, upperInclusive);

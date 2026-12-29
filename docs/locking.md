@@ -661,6 +661,7 @@ So does every other `SERIALIZABLE` scan that can't seek: one a predicate no key 
 
 A `SERIALIZABLE` seek locks each key as it reaches it too (`Selection.WalkKeyFence`): it produces its rows by walking the keys of its intervals — a range, an equality prefix of a composite key, each value of an `IN` list, a read in the order of the clustered key or an index either way, for a page or a `MIN` or `MAX` as well — rather than locking them all and then reading (probed 2026-10-09 against SQL Server 2025, every shape two rows into 2,007-byte rows: twenty keys held, a write behind the position waiting, an insert ahead going in and read when the seek got there).
 A `TOP (3) … WHERE status = 0 ORDER BY id` through an index on the status so locks three keys.
+The walk lists its keys a run at a time (`KeysFrom`), so a page costs what it reads and not its range, and waits only for the deletes in flight among them.
 A queue drained through such a body, a view's, CTE's or derived table's, takes them in `RangeS-U`, the write adding no fence of its own (`FencesAsBodyReads`), where a table-wide one had each session wait out the last (probed 2026-12-29: `tools/concurrency/scenarios/index-pages.txt`).
 Which anchors outside the rows it locks follows the direction:
 - **ascending**, the key past each interval once it has read the interval — the infinity anchor when none is — even when the upper bound is a key it read;

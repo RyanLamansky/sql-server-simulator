@@ -24,3 +24,43 @@ S: create table q (k int not null primary key, st int not null, v int not null d
 A: set transaction isolation level serializable; begin tran; {read}
 B: set lock_timeout 300; {other}
 A: rollback
+
+-- An index of a column many rows share goes on by the clustered key, so a bound of the column alone stops short of its last row
+@shared: greatest = select max(id) from q where st = 1
+@shared: least = select min(id) from q where st = 1
+@shared: page down = select top (3) id from q where st = 1 order by id desc
+@shared: later page = select id from q where st = 1 order by id desc offset 1 rows fetch next 1 rows only
+@shared: down to = select id, st from q where st <= 1 order by st desc
+@shared: down between = select id, st from q where st between 0 and 1 order by st desc
+@shared: up to = select id, st from q where st <= 1 order by st
+@row: past its last = (55, 1)
+@row: among = (35, 1)
+@row: ahead of its first = (15, 1)
+@row: next value = (5, 2)
+@row: value before = (65, 0)
+## {shared} of a shared value, beside a row {row}
+S: create table q (id int not null primary key, st int not null, index ist (st)); insert q values (10, 0), (30, 0), (20, 1), (40, 1), (50, 2), (60, 2)
+A: set transaction isolation level serializable; begin tran; {shared}
+B: set lock_timeout 300; insert q values {row}
+A: {shared}
+A: rollback
+
+-- A key with a NULL past its first column, or in the clustered key it goes on by, is met where a delete or a move in flight took it away
+@index: later column = primary key (id), index i (st, k)
+@index: clustered key = index c clustered (k), index i (st)
+@gone: deleted = delete q where id = 20
+@gone: moved = update q set st = 2 where id = 20
+@look: rows = select id from q where st = 0
+@look: ordered = select id from q where st = 0 order by id
+@look: count = select count(*) from q where st = 0
+@look: greatest = select max(id) from q where st = 0
+@look: page = select top (2) st, k from q where st >= 0 order by st, k
+@at: serializable = serializable
+@at: repeatable read = repeatable read
+@at: read committed = read committed
+## {look} beside a NULL key {gone}, {index}, {at}
+S: create table q (id int not null, st int not null, k int null, {index}); insert q values (10, 2, 5), (20, 0, null), (30, 1, 9), (40, 1, 11)
+A: begin tran; {gone}
+B: set lock_timeout 300; set transaction isolation level {at}; {look}
+A: rollback
+B: {look}
