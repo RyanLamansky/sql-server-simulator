@@ -184,14 +184,39 @@ internal sealed class UndoLog(LobReclamation? reclamation)
             images.Note(heap, address, before, position);
     }
 
+    /// <summary>How many nonclustered indexes the <c>UPDATE</c> under way assigns a column of, each row's old and new entry there counting in <see cref="LogLength"/>.</summary>
+    public int IndexesRewritten;
+
+    // What a rewrite of a row logs past its header: what the row grew or shrank
+    // by, the bytes put off it, and its entries in the indexes rewritten.
+    private int RewriteLength(Heap heap, int oldLength, int newLength) =>
+        Math.Abs(newLength - oldLength) + heap.TakeOffRowLength() + (232 * this.IndexesRewritten);
+
+    // Whether the session's database logs what is written to the heap, as
+    // tempdb does a temp table's.
+    private static bool IsLoggedHere(Heap heap) => heap.Owner is not { OwningDatabase: null };
+
+    private static int NonclusteredIndexesOf(HeapTable? table)
+    {
+        var count = 0;
+        if (table is not null)
+        {
+            foreach (var key in table.KeyConstraints)
+                count += key.IsClustered ? 0 : 1;
+            foreach (var index in table.Indexes)
+                count += index.IsClustered ? 0 : 1;
+        }
+        return count;
+    }
+
     public void RecordInsert(Heap heap, int pageIndex, int slotIndex, int length) =>
-        this.entries.Add(new SlotChange(heap, UndoKind.Insert, pageIndex, slotIndex, length, freeOnCommit: false));
+        this.entries.Add(new SlotChange(heap, UndoKind.Insert, pageIndex, slotIndex, length + heap.TakeOffRowLength(), freeOnCommit: false));
 
     public void RecordDelete(Heap heap, int pageIndex, int slotIndex, int length, bool freeOnCommit = false) =>
         this.entries.Add(new SlotChange(heap, UndoKind.Delete, pageIndex, slotIndex, length, freeOnCommit));
 
     public void RecordInPlaceRewrite(Heap heap, int pageIndex, int slotIndex, byte[] oldPayload, int newLength, bool freeOnCommit = false) =>
-        this.entries.Add(new SlotRewrite(heap, SlotRewriteKind.InPlaceRewrite, pageIndex, slotIndex, oldPayload, default, default, freeOnCommit) { LengthChange = Math.Abs(newLength - oldPayload.Length) });
+        this.entries.Add(new SlotRewrite(heap, SlotRewriteKind.InPlaceRewrite, pageIndex, slotIndex, oldPayload, default, default, freeOnCommit) { LengthChange = this.RewriteLength(heap, oldPayload.Length, newLength) });
 
     public void RecordForwardInstall(Heap heap, int pageIndex, int slotIndex, byte[] oldPayload, (int Page, int Slot) installedTarget, bool freeOnCommit = false) =>
         this.entries.Add(new SlotRewrite(heap, SlotRewriteKind.ForwardInstall, pageIndex, slotIndex, oldPayload, default, installedTarget, freeOnCommit));
@@ -241,10 +266,10 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// invalidates every cached plan, since a plan compiled since may name the
     /// object as it stood.
     /// </summary>
-    public void RecordSchemaChange(Simulation simulation, Action undo)
+    public void RecordSchemaChange(Simulation simulation, Action undo, int logLength = 0)
     {
         this.HoldsSchemaChange = true;
-        this.entries.Add(new SchemaChange(simulation, undo));
+        this.entries.Add(new SchemaChange(simulation, undo, logLength));
     }
 
     /// <summary>Whether the transaction has changed a definition, taken back since or not.</summary>
@@ -733,7 +758,8 @@ internal sealed class UndoLog(LobReclamation? reclamation)
 
         public readonly int Length = length;
 
-        public override long LogLength => (this.Kind == UndoKind.Insert ? 100 : 96) + this.Length + (116L * (this.Heap.Owner?.Indexes.Items.Length ?? 0));
+        public override long LogLength => !IsLoggedHere(this.Heap) ? 0
+            : (this.Kind == UndoKind.Insert ? 100 : 96) + this.Length + (116L * NonclusteredIndexesOf(this.Heap.Owner));
 
         public override void Undo(LobReclamation? reclamation)
         {
@@ -810,7 +836,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
 
         public int LengthChange;
 
-        public override long LogLength => 120 + this.LengthChange;
+        public override long LogLength => IsLoggedHere(this.Heap) ? 120 + this.LengthChange : 0;
 
         public override void Undo(LobReclamation? reclamation)
         {
@@ -983,10 +1009,9 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         }
     }
 
-    private sealed class SchemaChange(Simulation simulation, Action undo) : UndoEntry
+    private sealed class SchemaChange(Simulation simulation, Action undo, int logLength) : UndoEntry
     {
-        // A small table's CREATE.
-        public override long LogLength => 2000;
+        public override long LogLength => logLength;
 
         public readonly Simulation Simulation = simulation;
         public readonly Action Reverse = undo;

@@ -52,3 +52,21 @@ A: update k with (rowlock) set v = v + 1
 B: update k set v = 9 where id = 1
 A?
 B?
+@x: a large value = insert x (id, s) values (1, replicate(convert(varchar(max), 'a'), 20000))
+@x: a large value changed = update x set s = replicate(convert(varchar(max), 'b'), 100000) where id = 100
+@x: rows of a temp table = create table #x (a int, b char(200)); insert #x select value, 'a' from generate_series(1, 500)
+@x: an indexed column = update x set a = a + 1 where id > 100
+@x: a column added = alter table x add z int not null default 0
+@y: three rows = insert w (id, s) select value, 'a' from generate_series(51, 53)
+@y: forty rows = insert w (id, s) select value, 'a' from generate_series(51, 90)
+## what counts as written, {x} against {y}
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); create table x (id int primary key, s varchar(max), a int, b int, index ia (a), index ib (a, b)); insert x (id, a, b) select value, value, value from generate_series(100, 115)
+A: begin tran; {x}
+B: begin tran; {y}
+A: update k set v = 9 where id = 1
+B: update k set v = 9 where id = 2
+B: update k set v = 9 where id = 1
+A: update k set v = 9 where id = 2
+A?
+B?
+O: select id, v from k with (nolock) order by id

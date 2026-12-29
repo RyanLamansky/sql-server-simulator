@@ -14,12 +14,17 @@ partial class Simulation
     /// <c>CREATE INDEX</c> leaves no trace, and a rolled-back <c>DROP TABLE</c>
     /// restores the table with its rows). Outside a transaction the statement
     /// commits as it runs, so there is nothing to log unless a DDL trigger
-    /// may veto it (<see cref="LogsDdlUndo"/>).
+    /// may veto it (<see cref="LogsDdlUndo"/>). <paramref name="logLength"/> is
+    /// about what real logs for the change, 0 for the engine's own bookkeeping
+    /// of another (<see cref="UndoLog.LogLength"/>): from 800 bytes for a column
+    /// added or dropped, whose rows it leaves as they are, to 1,850 for a table
+    /// made and 3,200 for one dropped (measured 2026-12-29 against SQL Server
+    /// 2025, on a table of two columns).
     /// </summary>
-    internal static void RecordDdlUndo(BatchContext batch, Action undo)
+    internal static void RecordDdlUndo(BatchContext batch, Action undo, int logLength = 1400)
     {
         if (batch.Connection.CurrentTransaction is { } transaction)
-            transaction.UndoLog.RecordSchemaChange(batch.Connection.Simulation, undo);
+            transaction.UndoLog.RecordSchemaChange(batch.Connection.Simulation, undo, logLength);
         else if (LogsDdlUndo(batch))
             (batch.CurrentStatement.AutocommitDdlUndo ??= []).Add(undo);
     }
@@ -35,7 +40,7 @@ partial class Simulation
         batch.Connection.CurrentTransaction is not null || batch.CurrentStatement.AutocommitDdlUndo is not null
         || (!batch.IsSkipping && (!batch.CurrentDatabase.DdlTriggers.IsEmptyLockFree() || batch.Connection.Simulation.ServerTriggers.All.Length != 0));
 
-    internal static void RecordDdlUndo(ParserContext context, Action undo) => RecordDdlUndo(context.Batch, undo);
+    internal static void RecordDdlUndo(ParserContext context, Action undo, int logLength = 1400) => RecordDdlUndo(context.Batch, undo, logLength);
 
     /// <summary>
     /// Where a statement made of several changes began, to undo those made so
@@ -61,7 +66,7 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <see cref="RecordDdlUndo(BatchContext, Action)"/> for a catalog slot the statement stored or
+    /// <see cref="RecordDdlUndo(BatchContext, Action, int)"/> for a catalog slot the statement stored or
     /// removed: the undo puts <paramref name="previous"/> back under
     /// <paramref name="name"/>, or empties the slot when there was none.
     /// </summary>
@@ -70,7 +75,7 @@ partial class Simulation
         RecordDdlUndo(context, () => Store(owner, name, previous));
 
     /// <summary>
-    /// <see cref="RecordDdlUndo(BatchContext, Action)"/> for a statement about to change
+    /// <see cref="RecordDdlUndo(BatchContext, Action, int)"/> for a statement about to change
     /// <paramref name="table"/> in place — the <c>ALTER TABLE</c> family, index
     /// DDL, a column or index rename — capturing it whole first. A table
     /// variable is left alone, since its changes never roll back. The change

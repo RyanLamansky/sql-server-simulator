@@ -674,7 +674,7 @@ partial class Simulation
                     _ = historyDestination!.TryRemove(createdHistory.Name, out _);
                 else if (existingHistory is { } adopted)
                     adopted.IsHistoryTable = false;
-            });
+            }, logLength: 1850);
         }
         WarnOfOversizedMaximumRow(context.Batch, heapTable.Columns, tableName.Leaf, state: 2);
         foreach (var key in keyConstraints)

@@ -1893,6 +1893,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     public int AllocateLobChain(ReadOnlySpan<byte> data, bool parked = false)
     {
         using var latch = this.EnterLatch();
+        this.offRowLength += data.Length;
         var head = AllocateLobPage();
         var page = this.LobPages[head];
         var remaining = data;
@@ -1909,6 +1910,21 @@ internal sealed class Heap(bool sessionPrivate = false)
             page.NextPageIndex = nextIdx;
             page = this.LobPages[nextIdx];
         }
+    }
+
+    private int offRowLength;
+
+    /// <summary>
+    /// How many bytes were put off row since the last row was written, for that
+    /// row to count in its log (<see cref="UndoLog.LogLength"/>). Two sessions
+    /// writing at once may count each other's, which a deadlock's choice of
+    /// victim, all that reads it, can bear.
+    /// </summary>
+    public int TakeOffRowLength()
+    {
+        var length = this.offRowLength;
+        this.offRowLength = 0;
+        return length;
     }
 
     /// <summary>

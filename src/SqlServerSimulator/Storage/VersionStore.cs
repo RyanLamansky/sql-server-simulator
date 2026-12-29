@@ -304,7 +304,7 @@ internal static class VersionStore
     {
         var before = table.Redefine();
         (batch.CurrentStatement.Redefined ??= []).Add((table, before));
-        Simulation.RecordDdlUndo(batch, () => Volatile.Write(ref table.DefinitionVersion, before));
+        Simulation.RecordDdlUndo(batch, () => Volatile.Write(ref table.DefinitionVersion, before), logLength: 0);
     }
 
     /// <summary>

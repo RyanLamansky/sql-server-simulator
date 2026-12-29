@@ -1796,12 +1796,27 @@ partial class Simulation
     }
 
     /// <summary>Whether assigning the columns at <paramref name="setOrdinals"/> changes a column one of <paramref name="table"/>'s nonclustered indexes carries.</summary>
-    private static bool WritesNonclusteredIndex(HeapTable table, int[] setOrdinals)
-    {
-        return table.KeyConstraints.Exists(key => !key.IsClustered && Array.Exists(key.StorageOrdinals, Sets))
-            || table.Indexes.Exists(index => !index.IsClustered && (Array.Exists(index.KeyStorageOrdinals, Sets) || Array.Exists(index.IncludedColumns, Sets)));
+    private static bool WritesNonclusteredIndex(HeapTable table, int[] setOrdinals) => NonclusteredIndexesWritten(table, setOrdinals) != 0;
 
-        bool Sets(int storageOrdinal) => Array.Exists(setOrdinals, ordinal => table.StorageOrdinals[ordinal] == storageOrdinal);
+    // How many of them.
+    private static int NonclusteredIndexesWritten(HeapTable table, IReadOnlyList<int> setOrdinals)
+    {
+        var count = 0;
+        foreach (var key in table.KeyConstraints)
+            count += !key.IsClustered && Array.Exists(key.StorageOrdinals, Sets) ? 1 : 0;
+        foreach (var index in table.Indexes)
+            count += !index.IsClustered && (Array.Exists(index.KeyStorageOrdinals, Sets) || Array.Exists(index.IncludedColumns, Sets)) ? 1 : 0;
+        return count;
+
+        bool Sets(int storageOrdinal)
+        {
+            for (var i = 0; i < setOrdinals.Count; i++)
+            {
+                if (table.StorageOrdinals[setOrdinals[i]] == storageOrdinal)
+                    return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>
@@ -1935,6 +1950,7 @@ partial class Simulation
         EnforceKeysForUpdate(table, affected, context.Batch);
 
         var undoLog = table.IsTableVariable ? context.Batch.CurrentTableVarUndoLog : context.Batch.CurrentUndoLog;
+        _ = undoLog?.IndexesRewritten = NonclusteredIndexesWritten(table, updatedColumnOrdinals);
         // System-versioned UPDATE: copy each affected row's pre-update state
         // to the history sibling before tombstoning the current row. History
         // rows carry the row's original ROW START and a fresh ROW END = the
@@ -1994,6 +2010,7 @@ partial class Simulation
             // CHECK calls sees this row's new image and the rows before it.
             EnforceLandedRowChecks(table, fullNew, context.Batch, "UPDATE");
         }
+        _ = undoLog?.IndexesRewritten = 0;
         // Outgoing FK check on the post-update rows (UPDATE may have rewritten
         // the child's FK columns to point at a parent that doesn't exist).
         if (!table.OutgoingForeignKeys.IsEmpty)

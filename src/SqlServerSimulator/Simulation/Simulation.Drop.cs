@@ -1158,7 +1158,7 @@ partial class Simulation
                     if (!ReferenceEquals(fk.ReferencedTable, removedTable))
                         fk.ReferencedTable.IncomingForeignKeys.Add(fk);
                 }
-            });
+            }, logLength: 3200);
             CascadeDropTriggers(context, removedTable);
             RecordDdlEvent(context, "DROP_TABLE", schema?.Name ?? Database.DefaultSchemaName, name.Leaf, "TABLE");
         }
