@@ -229,6 +229,33 @@ public sealed class LegacyCompatCatalogTests
         AreEqual(2, connection.CreateCommand("select count(*) from tempdb.information_schema.columns where table_name like '#t%'").ExecuteScalar());
     }
 
+    /// <summary>
+    /// A temp table is no securable: whoever can name it may index it, gather
+    /// its statistics and describe it, but not another session's.
+    /// </summary>
+    [TestMethod]
+    [DataRow("create index ix on #t (b)")]
+    [DataRow("create unique index ux on #t (a, b); alter index ux on #t rebuild; drop index ux on #t")]
+    [DataRow("create statistics st on #t (b); update statistics #t; drop statistics #t.st")]
+    [DataRow("alter index all on #t reorganize; alter table #t rebuild")]
+    [DataRow("exec tempdb..sp_help '#t'; exec tempdb..sp_helpindex '#t'; exec tempdb..sp_helpconstraint '#t'; exec tempdb..sp_spaceused '#t'")]
+    [DataRow("create index ig on ##all (a); create table ##mine (a int); create index im on ##mine (a); drop table ##mine")]
+    [DataRow("exec ('create table #u (a int); create index iu on #u (a)')")]
+    [DataRow("if object_name(object_id('tempdb..#t'), db_id('tempdb')) is null raiserror('no name', 16, 1)")]
+    public void TempTable_IsItsMakersToChange(string statements)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create login app with password = 'S3cret!Pass'; create user app for login app");
+        using var other = simulation.CreateOpenConnection();
+        _ = other.CreateCommand("create table ##all (a int); create table #theirs (a int)").ExecuteNonQuery();
+        using var connection = simulation.CreateDbConnection();
+        connection.ConnectionString = "User ID=app;Password=S3cret!Pass";
+        connection.Open();
+        _ = connection.CreateCommand("create table #t (a int not null primary key, b int default 1); insert #t values (1, 1)").ExecuteNonQuery();
+        _ = connection.CreateCommand(statements).ExecuteNonQuery();
+        AreEqual(1088, Throws<SimulatedSqlException>(() => connection.CreateCommand("create index ix on #theirs (a)").ExecuteNonQuery()).Number);
+    }
+
     /// <summary>A temp table's ids are nobody's in the session's database, and its constraints' names answer in <c>tempdb</c> (probed 2026-12-29 against SQL Server 2025).</summary>
     [TestMethod]
     public void TempTableIds_AreApartFromTheDatabases()

@@ -77,7 +77,7 @@ internal sealed class ObjectProperty : Expression
     /// <summary>Whether the session's principal may see <paramref name="table"/>'s metadata, which a user without permissions may not (probed 2026-10-16 against SQL Server 2025).</summary>
     internal static bool SystemTableVisible(BatchContext batch, Database database, SystemTableObject table) =>
         PermissionEnforcement.MetadataVisibilityPrincipal(batch, database) is not { } principalId
-        || PermissionChecker.CanViewMetadata(database, principalId, table.ObjectId, Database.SysSchemaId, ServerLoginRights.For(batch.Connection));
+        || PermissionEnforcement.SeesObject(batch, database, principalId, table.ObjectId, Database.SysSchemaId);
 
     /// <summary>
     /// The properties a system base table or internal table answers (probed

@@ -85,7 +85,7 @@ partial class Selection
         var database = batch.CurrentDatabase;
         if (!PermissionEnforcement.TryMetadataVisibilityPrincipal(batch, database, out var principalId)
             || !ObjectIdIndex.TryFindSchemaObject(batch, database, objectId, out var described, out _)
-            || (principalId is { } filter && !PermissionChecker.CanViewMetadata(database, filter, described.ObjectId, described.SchemaId, ServerLoginRights.For(batch.Connection))))
+            || (principalId is { } filter && !PermissionEnforcement.SeesObject(batch, database, filter, described.ObjectId, described.SchemaId)))
         {
             throw SimulatedSqlException.DescribedObjectMissing(objectId);
         }

@@ -301,14 +301,9 @@ partial class Simulation
     /// catalog — the visibility real's name lookup honors, where a table it can
     /// see nothing of is reported as no table at all.
     /// </summary>
-    private static bool CanSeeTableMetadata(BatchContext batch, HeapTable table)
-    {
-        var principalId = PermissionEnforcement.MetadataVisibilityPrincipal(batch, batch.CurrentDatabase);
-        if (principalId is null)
-            return true;
-        var closure = PermissionChecker.BuildPrincipalClosure(batch.CurrentDatabase, principalId.Value);
-        return PermissionChecker.CanViewMetadata(batch.CurrentDatabase, closure, table.ObjectId, table.SchemaId, ServerLoginRights.For(batch.Connection));
-    }
+    private static bool CanSeeTableMetadata(BatchContext batch, HeapTable table) =>
+        PermissionEnforcement.MetadataVisibilityPrincipal(batch, batch.CurrentDatabase) is not { } principalId
+        || PermissionEnforcement.SeesObject(batch, batch.CurrentDatabase, principalId, table.ObjectId, table.SchemaId);
 
     /// <summary>
     /// <c>sp_createstats [@indexonly [, @fullscan [, @norecompute [, @incremental]]]]</c>

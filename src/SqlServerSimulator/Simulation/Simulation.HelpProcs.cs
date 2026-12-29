@@ -1072,7 +1072,7 @@ partial class Simulation
             return true;
         }
         var governing = target.Object is Trigger trigger ? trigger.Parent : target.Object ?? target.Table!;
-        return PermissionChecker.CanViewMetadata(batch.CurrentDatabase, filter, governing.ObjectId, governing.SchemaId, ServerLoginRights.For(batch.Connection));
+        return PermissionEnforcement.SeesObject(batch, batch.CurrentDatabase, filter, governing.ObjectId, governing.SchemaId);
     }
 
     // Splits a help proc's @objname into its parts and enforces real's

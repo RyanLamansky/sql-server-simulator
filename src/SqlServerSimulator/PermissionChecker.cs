@@ -553,6 +553,14 @@ internal static class PermissionEnforcement
     }
 
     /// <summary>
+    /// Whether <paramref name="principalId"/>, whom the session's reads of
+    /// <paramref name="database"/>'s metadata filter by, sees the object: one
+    /// it holds a permission on, or a temp table the session can name.
+    /// </summary>
+    internal static bool SeesObject(BatchContext batch, Database database, int principalId, int objectId, int schemaId) =>
+        IsTempTable(batch, objectId) || PermissionChecker.CanViewMetadata(database, principalId, objectId, schemaId, Rights(batch));
+
+    /// <summary>
     /// The visibility test the catalog procedures apply to each object they
     /// list, or <see langword="null"/> when the session sees the whole catalog
     /// — the same rule the catalog views filter by.
@@ -565,7 +573,7 @@ internal static class PermissionEnforcement
             return null;
         var closure = PermissionChecker.BuildPrincipalClosure(database, filter);
         var server = Rights(batch);
-        return obj => PermissionChecker.CanViewMetadata(database, closure, obj.ObjectId, obj.SchemaId, server);
+        return obj => IsTempTable(batch, obj.ObjectId) || PermissionChecker.CanViewMetadata(database, closure, obj.ObjectId, obj.SchemaId, server);
     }
 
     /// <summary>
@@ -1349,9 +1357,31 @@ internal static class PermissionEnforcement
         || PermissionChecker.IsDdlAdminOrOwner(schema.Database, principalId)
         || HasSchemaAlter(batch, schema);
 
+    /// <summary>
+    /// Whether the object is a temp table the session can name, its own or a
+    /// global one. It is no securable: whoever can name it may index it, gather
+    /// its statistics and describe it, as they may write it, whatever rights
+    /// they have in <c>tempdb</c>.
+    /// </summary>
+    private static bool IsTempTable(BatchContext batch, int objectId)
+    {
+        foreach (var (_, table) in batch.Connection.TempTables)
+        {
+            if (table.ObjectId == objectId)
+                return true;
+        }
+        foreach (var (_, table) in batch.Connection.Simulation.GlobalTempTables)
+        {
+            if (table.ObjectId == objectId)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Whether the effective principal holds CONTROL on the given object (the DROP alternative and the <c>ALTER SCHEMA … TRANSFER</c> source gate). True for dbo / module bodies.</summary>
     internal static bool HasObjectControl(BatchContext batch, Database database, int objectId, int schemaId) =>
         !TryResolveScope(batch, database, out var principalId)
+        || IsTempTable(batch, objectId)
         || PermissionChecker.IsGranted(database, principalId, Permission.Control, PermissionChecker.ClassObject, objectId, schemaId, Rights(batch));
 
     /// <summary>
@@ -1416,10 +1446,11 @@ internal static class PermissionEnforcement
     /// <summary>
     /// Whether the effective principal holds ALTER on the given object (the DDL
     /// gate for ALTER TABLE — object-scope ALTER suffices, probe-confirmed). True for
-    /// dbo / module bodies.
+    /// dbo / module bodies, and of a temp table.
     /// </summary>
     internal static bool HasObjectAlter(BatchContext batch, Database database, int objectId, int schemaId) =>
         !TryResolveScope(batch, database, out var principalId)
+        || IsTempTable(batch, objectId)
         || PermissionChecker.IsGranted(database, principalId,
             Permission.Alter, PermissionChecker.ClassObject, objectId, schemaId, Rights(batch));
 

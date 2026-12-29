@@ -102,7 +102,7 @@ internal sealed class ColLength : Expression
             var tableDatabase = runtime.Batch.DatabaseFor(table);
             if (table.Name is not ['#', ..] && !table.IsTableVariable
                 && PermissionEnforcement.TryMetadataVisibilityPrincipal(runtime.Batch, tableDatabase, out var filter) && filter is int principalId
-                && !PermissionChecker.CanViewMetadata(tableDatabase, principalId, table.ObjectId, table.SchemaId, ServerLoginRights.For(runtime.Batch.Connection)))
+                && !PermissionEnforcement.SeesObject(runtime.Batch, tableDatabase, principalId, table.ObjectId, table.SchemaId))
             {
                 return SqlValue.Null(SqlType.SmallInt);
             }

@@ -75,7 +75,7 @@ internal sealed class ObjectName : Expression
             var (governObjectId, governSchemaId) = obj is Trigger trigger
                 ? (trigger.Parent.ObjectId, trigger.Parent.SchemaId)
                 : (obj.ObjectId, obj.SchemaId);
-            return principalId is { } filter && !PermissionChecker.CanViewMetadata(targetDb, filter, governObjectId, governSchemaId, ServerLoginRights.For(runtime.Batch.Connection))
+            return principalId is { } filter && !PermissionEnforcement.SeesObject(runtime.Batch, targetDb, filter, governObjectId, governSchemaId)
                 ? SqlValue.Null(MetadataNameType(runtime.Batch))
                 : SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), obj.Name);
         }
@@ -105,7 +105,7 @@ internal sealed class ObjectName : Expression
             : null;
         if (systemName is not null)
         {
-            return principalId is { } systemFilter && !PermissionChecker.CanViewMetadata(targetDb, systemFilter, id, Database.SysSchemaId, ServerLoginRights.For(runtime.Batch.Connection))
+            return principalId is { } systemFilter && !PermissionEnforcement.SeesObject(runtime.Batch, targetDb, systemFilter, id, Database.SysSchemaId)
                 ? SqlValue.Null(MetadataNameType(runtime.Batch))
                 : SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), systemName);
         }
@@ -114,7 +114,7 @@ internal sealed class ObjectName : Expression
         // above can't reach one).
         return ObjectIdIndex.TryFindConstraint(runtime.Batch, targetDb, id, out var constraint)
             && (principalId is not { } constraintFilter
-                || PermissionChecker.CanViewMetadata(targetDb, constraintFilter, constraint.Table.ObjectId, constraint.Table.SchemaId, ServerLoginRights.For(runtime.Batch.Connection)))
+                || PermissionEnforcement.SeesObject(runtime.Batch, targetDb, constraintFilter, constraint.Table.ObjectId, constraint.Table.SchemaId))
             ? SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), constraint.Name)
             : SqlValue.Null(MetadataNameType(runtime.Batch));
     }
