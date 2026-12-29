@@ -1,0 +1,323 @@
+## serializable update by an equality by a subquery, beside one of another key #8ef7275c
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = (select k from k where id = 1)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = (select k from k where id = 2)
+  B: 1 affected
+locks
+  A KEY S GRANT k.1 x1
+  A KEY X GRANT t.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY S GRANT k.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B PAGE IS GRANT k.1 x1
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable delete by an equality by a subquery, beside one of another key #1aa1c495
+A: set transaction isolation level serializable; begin tran; delete t where id = (select k from k where id = 1)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = (select k from k where id = 2)
+  B: 1 affected
+locks
+  A KEY S GRANT k.1 x1
+  A KEY X GRANT t.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY S GRANT k.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B PAGE IS GRANT k.1 x1
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable read then write by an equality by a subquery, beside one of another key #39dcd96e
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = (select k from k where id = 1)
+  A: 1 rows [0]
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = (select k from k where id = 2)
+  B: 1 rows [0]
+A: update t set v = v + 1 where id = (select k from k where id = 1)
+  A: 1 affected
+B: update t set v = v + 1 where id = (select k from k where id = 2)
+  B: 1 affected
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, v from t where v > 0 order by id
+  2 rows [10|1 20|1]
+
+## serializable update by a bound by a subquery, beside one of another key #a2689409
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+  A: 3 affected
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+  B waits
+locks
+  A KEY RangeS-U GRANT t.1 x10
+  A KEY RangeX-X GRANT t.1 x3
+  A KEY S GRANT k.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY RangeS-U WAIT t.1 x1
+  B KEY S GRANT k.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B PAGE IS GRANT k.1 x1
+  B PAGE IU GRANT t.1 x1
+A: commit
+  A: done
+  B: 3 affected
+B?
+B: commit
+  B: done
+
+## serializable delete by a bound by a subquery, beside one of another key #a2bc92d4
+A: set transaction isolation level serializable; begin tran; delete t where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+  A: 3 affected
+B: set transaction isolation level serializable; begin tran; delete t where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+  B waits
+locks
+  A KEY RangeS-U GRANT t.1 x10
+  A KEY RangeX-X GRANT t.1 x3
+  A KEY S GRANT k.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY RangeS-U WAIT t.1 x1
+  B KEY S GRANT k.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B PAGE IS GRANT k.1 x1
+  B PAGE IU GRANT t.1 x1
+A: commit
+  A: done
+  B: 3 affected
+B?
+B: commit
+  B: done
+
+## serializable read then write by a bound by a subquery, beside one of another key #62c55e79
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+  A: 3 rows [0 0 0]
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+  B waits
+A: update t set v = v + 1 where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+  A: 3 affected
+B: update t set v = v + 1 where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+  B: InvalidOperationException: The connection does not support MultipleActiveResultSets.
+A: commit
+  A: done
+B?
+B: commit
+  B: InvalidOperationException: The connection does not support MultipleActiveResultSets.
+O: select id, v from t where v > 0 order by id
+  3 rows [10|1 11|1 12|1]
+
+## serializable update by an IN over a subquery, beside one of another key #d9936dc6
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id in (select k from k where id = 1)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id in (select k from k where id = 2)
+  B: 1 affected
+locks
+  A KEY S GRANT k.1 x1
+  A KEY X GRANT t.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY S GRANT k.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B PAGE IS GRANT k.1 x1
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable delete by an IN over a subquery, beside one of another key #9dc4ce98
+A: set transaction isolation level serializable; begin tran; delete t where id in (select k from k where id = 1)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id in (select k from k where id = 2)
+  B: 1 affected
+locks
+  A KEY S GRANT k.1 x1
+  A KEY X GRANT t.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY S GRANT k.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B PAGE IS GRANT k.1 x1
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable read then write by an IN over a subquery, beside one of another key #060e1445
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id in (select k from k where id = 1)
+  A: 1 rows [0]
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id in (select k from k where id = 2)
+  B: 1 rows [0]
+A: update t set v = v + 1 where id in (select k from k where id = 1)
+  A: 1 affected
+B: update t set v = v + 1 where id in (select k from k where id = 2)
+  B: 1 affected
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, v from t where v > 0 order by id
+  2 rows [10|1 20|1]
+
+## serializable update by an EXISTS over few keys, beside one of another key #8b349716
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where exists (select 1 from few where few.k = t.id)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = 20
+  B: 1 affected
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A OBJECT S GRANT few
+  A PAGE IX GRANT t.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable delete by an EXISTS over few keys, beside one of another key #fe6a1ff4
+A: set transaction isolation level serializable; begin tran; delete t where exists (select 1 from few where few.k = t.id)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 20
+  B: 1 affected
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A OBJECT S GRANT few
+  A PAGE IX GRANT t.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable read then write by an EXISTS over few keys, beside one of another key #e10e2e6a
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where exists (select 1 from few where few.k = t.id)
+  A: 1 rows [0]
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = 20
+  B: 1 rows [0]
+A: update t set v = v + 1 where exists (select 1 from few where few.k = t.id)
+  A: 1 affected
+B: update t set v = v + 1 where id = 20
+  B: 1 affected
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, v from t where v > 0 order by id
+  2 rows [20|1 30|1]
+
+## serializable update by a function, beside one of another key #32e62a2f
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = dbo.f(1)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = dbo.f(2)
+  B: 1 affected
+locks
+  A KEY S GRANT k.1 x1
+  A KEY X GRANT t.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A OBJECT Sch-S GRANT f
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY S GRANT k.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B OBJECT Sch-S GRANT f
+  B PAGE IS GRANT k.1 x1
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable delete by a function, beside one of another key #5f1eb07e
+A: set transaction isolation level serializable; begin tran; delete t where id = dbo.f(1)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = dbo.f(2)
+  B: 1 affected
+locks
+  A KEY S GRANT k.1 x1
+  A KEY X GRANT t.1 x1
+  A OBJECT IS GRANT k
+  A OBJECT IX GRANT t
+  A OBJECT Sch-S GRANT f
+  A PAGE IS GRANT k.1 x1
+  A PAGE IX GRANT t.1 x1
+  B KEY S GRANT k.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IS GRANT k
+  B OBJECT IX GRANT t
+  B OBJECT Sch-S GRANT f
+  B PAGE IS GRANT k.1 x1
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+
+## serializable read then write by a function, beside one of another key #c6c6061b
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = dbo.f(1)
+  A: 1 rows [0]
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = dbo.f(2)
+  B: 1 rows [0]
+A: update t set v = v + 1 where id = dbo.f(1)
+  A: 1 affected
+B: update t set v = v + 1 where id = dbo.f(2)
+  B: 1 affected
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, v from t where v > 0 order by id
+  2 rows [10|1 20|1]
+

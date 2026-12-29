@@ -265,6 +265,9 @@ A group's anchor tuple is the index key; a non-unique nonclustered index appends
 The table's clustered key is its **row group**: its anchors are a row's identity, so they meet every write of the row and a reader's own row lock.
 A nonclustered index's anchors meet only a write that changes a column the index row carries (key, `INCLUDE` or clustered key), since real's update of a column no index names takes no lock on that index.
 
+A bound or an equality by an uncorrelated subquery's value fences the keys that value names, for a write as for a read, since a write fencing the whole table deadlocked with another that had read by its own key first (`scenarios/fences-by-value.txt`, probed 2026-12-29 against SQL Server 2025).
+Real's plan for a `BETWEEN` of two subqueries seeks by one of them and locks every key on that side, where the interval alone is locked here, and an `EXISTS` over a few keys, which real seeks by them, is asked row by row here under `SERIALIZABLE`, over the whole key space.
+
 ### What the reader takes
 
 The table-level acquisition is only **IS** (or **IX** behind `UPDLOCK` / `XLOCK`), tx-scoped, and the phantom fence is settled later — the predicate that decides what to lock isn't known when the FROM source resolves.

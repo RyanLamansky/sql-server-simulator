@@ -1,0 +1,167 @@
+## serializable update by an equality by a subquery, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = (select k from k where id = 1)
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = (select k from k where id = 2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable delete by an equality by a subquery, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; delete t where id = (select k from k where id = 1)
+B: set transaction isolation level serializable; begin tran; delete t where id = (select k from k where id = 2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable read then write by an equality by a subquery, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = (select k from k where id = 1)
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = (select k from k where id = 2)
+A: update t set v = v + 1 where id = (select k from k where id = 1)
+B: update t set v = v + 1 where id = (select k from k where id = 2)
+A: commit
+B?
+B: commit
+O: select id, v from t where v > 0 order by id
+
+## serializable update by a bound by a subquery, beside one of another key
+known: real's plan seeks by one of the two bounds and locks every key on that side (docs/locking.md, Key-range locks)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable delete by a bound by a subquery, beside one of another key
+known: real's plan seeks by one of the two bounds and locks every key on that side (docs/locking.md, Key-range locks)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; delete t where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+B: set transaction isolation level serializable; begin tran; delete t where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable read then write by a bound by a subquery, beside one of another key
+known: real's plan seeks by one of the two bounds and locks every key on that side (docs/locking.md, Key-range locks)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+A: update t set v = v + 1 where id between (select k from k where id = 1) and (select k + 2 from k where id = 1)
+B: update t set v = v + 1 where id between (select k from k where id = 2) and (select k + 2 from k where id = 2)
+A: commit
+B?
+B: commit
+O: select id, v from t where v > 0 order by id
+
+## serializable update by an IN over a subquery, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id in (select k from k where id = 1)
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id in (select k from k where id = 2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable delete by an IN over a subquery, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; delete t where id in (select k from k where id = 1)
+B: set transaction isolation level serializable; begin tran; delete t where id in (select k from k where id = 2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable read then write by an IN over a subquery, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id in (select k from k where id = 1)
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id in (select k from k where id = 2)
+A: update t set v = v + 1 where id in (select k from k where id = 1)
+B: update t set v = v + 1 where id in (select k from k where id = 2)
+A: commit
+B?
+B: commit
+O: select id, v from t where v > 0 order by id
+
+## serializable update by an EXISTS over few keys, beside one of another key
+known: an EXISTS under SERIALIZABLE is asked row by row, over the whole key space (docs/locking.md, Key-range locks)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where exists (select 1 from few where few.k = t.id)
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = 20
+locks
+A: commit
+B?
+B: commit
+
+## serializable delete by an EXISTS over few keys, beside one of another key
+known: an EXISTS under SERIALIZABLE is asked row by row, over the whole key space (docs/locking.md, Key-range locks)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; delete t where exists (select 1 from few where few.k = t.id)
+B: set transaction isolation level serializable; begin tran; delete t where id = 20
+locks
+A: commit
+B?
+B: commit
+
+## serializable read then write by an EXISTS over few keys, beside one of another key
+known: an EXISTS under SERIALIZABLE is asked row by row, over the whole key space (docs/locking.md, Key-range locks)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where exists (select 1 from few where few.k = t.id)
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = 20
+A: update t set v = v + 1 where exists (select 1 from few where few.k = t.id)
+B: update t set v = v + 1 where id = 20
+A: commit
+B?
+B: commit
+O: select id, v from t where v > 0 order by id
+
+## serializable update by a function, beside one of another key
+known: real holds Sch-S on the function to the transaction's end (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = dbo.f(1)
+B: set transaction isolation level serializable; begin tran; update t set v = v + 1 where id = dbo.f(2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable delete by a function, beside one of another key
+known: real holds Sch-S on the function to the transaction's end (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; delete t where id = dbo.f(1)
+B: set transaction isolation level serializable; begin tran; delete t where id = dbo.f(2)
+locks
+A: commit
+B?
+B: commit
+
+## serializable read then write by a function, beside one of another key
+S: create table t (id int primary key, v int not null); insert t select value, 0 from generate_series(1, 200); create table k (id int primary key, k int not null); insert k values (1, 10), (2, 20); create table few (k int not null); insert few values (30)
+S: create function dbo.f (@i int) returns int as begin return (select k from k where id = @i) end
+A: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = dbo.f(1)
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = dbo.f(2)
+A: update t set v = v + 1 where id = dbo.f(1)
+B: update t set v = v + 1 where id = dbo.f(2)
+A: commit
+B?
+B: commit
+O: select id, v from t where v > 0 order by id

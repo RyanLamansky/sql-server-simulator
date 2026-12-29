@@ -5951,20 +5951,9 @@ internal sealed partial class Selection
         var conjuncts = new List<BooleanExpression>();
         predicate.CollectConjuncts(conjuncts);
         var correlated = outerResolver is not null;
-        var equalities = new Dictionary<int, Expression[]>();
-        foreach (var conjunct in conjuncts)
-        {
-            if (conjunct.TryGetEqualityOperands(out var left, out var right))
-            {
-                _ = TryRecordColumnEquality(source, left, right, equalities, correlated)
-                    || TryRecordColumnEquality(source, right, left, equalities, correlated);
-                continue;
-            }
-            if (conjunct.TryGetEqualityFamily(out var family))
-                _ = TryRecordEqualityFamily(source, family, equalities, correlated);
-        }
-
-        var bounds = CollectRangeBounds(source, conjuncts, correlated);
+        var equalities = CollectColumnEqualities(source, conjuncts, correlated, null, table, batch, outerResolver);
+        var bounds = CollectRangeBounds(source, conjuncts, correlated, null, table, batch, outerResolver);
+        RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
         if (ComputeKeyFence(source, table, batch, outerResolver, equalities, bounds) is not { } fence)
             return false;
         batch.AcquireKeyFence(table, fence.Group, fence.Commons, fence.Intervals, mode, KeyFenceKind.Write, lookupRows: true);
