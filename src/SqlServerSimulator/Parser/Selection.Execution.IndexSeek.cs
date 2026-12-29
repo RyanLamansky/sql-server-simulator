@@ -1058,6 +1058,26 @@ internal sealed partial class Selection
         && IsSubqueryValue(source, ordinal, valueSide, table, batch, outerResolver, allowCorrelatedColumnValue, planSources)
         && equalities.TryAdd(ordinal, [valueSide]);
 
+    // Whether a subquery of the predicate reads the table, as far as its shape
+    // tells: one that doesn't say what it reads may.
+    private static bool ReadsInSubquery(ExpressionNode predicate, HeapTable table)
+    {
+        var state = (Table: table, Reads: false);
+        predicate.Walk(ref state, static (_, shape, ref state) =>
+        {
+            foreach (var local in shape.Locals)
+                state.Reads |= local is Selection inner && Reads(inner, state.Table);
+            return !state.Reads;
+        });
+        return state.Reads;
+
+        static bool Reads(Selection plan, HeapTable table) =>
+            plan.BranchFromSources is not { } sources
+            || Array.Exists(sources, source => ReferenceEquals(source.BackingTable, table) || source.BackingView is not null || (source.LateralPlan is { } body && Reads(body, table)))
+            || Array.Exists(plan.ProjectionExpressions ?? [], projection => ReadsInSubquery(projection, table))
+            || Array.Exists(plan.ClauseExpressions ?? [], clause => ReadsInSubquery(clause, table));
+    }
+
     // Whether `valueSide`, compared with the column at `ordinal`, is computed
     // from uncorrelated subqueries and fixed values alone: `id = (SELECT MAX(…)
     // …)`, `id > (SELECT MAX(…) …) - 10`, whose value real's plan has before it
@@ -5998,6 +6018,12 @@ internal sealed partial class Selection
     private static bool TryFenceWriterInterval(
         HeapTable table, BooleanExpression predicate, string? qualifier, Func<MultiPartName, SqlValue>? outerResolver, LockMode mode, BatchContext batch)
     {
+        // A subquery over the table itself, a queue's `k = (SELECT MIN(k) …)`,
+        // is asked only once the whole of it is fenced: two sessions that had
+        // each read the least key first, sharing its lock, would deadlock over
+        // writing it. Real reads that one for update.
+        if (ReadsInSubquery(predicate, table))
+            return false;
         var source = BuildBaseTableSeekSource(table, qualifier);
         var conjuncts = new List<BooleanExpression>();
         foreach (var embedded in EmbedVariables([predicate], batch))

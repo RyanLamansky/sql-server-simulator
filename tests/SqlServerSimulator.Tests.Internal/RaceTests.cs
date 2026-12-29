@@ -762,6 +762,35 @@ public sealed class RaceTests
         }
     });
 
+    /// <summary>
+    /// Sessions that each take a queue's least key in one statement never
+    /// deadlock, since none keeps the key it read shared while it waits to
+    /// write it: 0 in some 1,200 at SERIALIZABLE on real (probed 2026-12-29
+    /// against SQL Server 2025). REPEATABLE READ's do here
+    /// (docs/locking.md, Key-range locks).
+    /// </summary>
+    [TestMethod]
+    public void LeastKeys_AreTakenWithoutDeadlock() => Race(uniqueOnly: true, static world =>
+    {
+        var level = world.Any(["serializable", "read committed"]);
+        var take = world.Any(["delete t where k = (select min(k) from t)", "delete t output deleted.k where k = (select min(k) from t where v = 0)", "update t set v = 1 where k = (select min(k) from t where v = 0)"]);
+        string? deadlock = null;
+        return ([.. Enumerable.Range(0, 3).Select(session => (Action)(() =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                try
+                {
+                    _ = world.Ask(session, $"set transaction isolation level {level}; {take}");
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                    deadlock ??= $"a deadlock at {level} over {world.Shape}, of sessions that each {take}";
+                }
+            }
+        }))], () => deadlock);
+    });
+
     /// <summary>What a SERIALIZABLE transaction read it reads again, no row gone, changed or come in.</summary>
     [TestMethod]
     public void SerializableReads_Repeat() => Race(uniqueOnly: false, static world =>
