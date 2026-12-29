@@ -352,7 +352,7 @@ internal sealed partial class Selection
             JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(computed)");
             return CandidateHashJoin(left, right, [[computed]], join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
         }
-        if (equiPlan is null && join is { Kind: JoinKind.Inner or JoinKind.Left, OnPredicate: { } on } && BoundsALeadingKey(right, on))
+        if (equiPlan is null && join is { Kind: JoinKind.Inner or JoinKind.Left, OnPredicate: { } on } && BoundsALeadingKey(right, on, batch))
             return RangeSeekJoin(left, right, on, join.Kind, tuple, level, batch, resolve);
         // INNER / LEFT equi-joins decide hash-vs-seek dynamically inside
         // EquiJoinSeekOrHash (which logs its own strategy); only the other
@@ -952,7 +952,7 @@ internal sealed partial class Selection
             if (on is null)
                 continue;
             var join = new JoinSpec(JoinKind.Inner, on);
-            if (TryPlanComputedJoin(join, sources, level, batch) is not null || BoundsALeadingKey(sources[level], on))
+            if (TryPlanComputedJoin(join, sources, level, batch) is not null || BoundsALeadingKey(sources[level], on, batch))
                 (rewritten ??= (JoinSpec[])joins.Clone())[level - 1] = join;
         }
         return rewritten ?? joins;
@@ -1133,11 +1133,17 @@ internal sealed partial class Selection
 
     // Whether an ON predicate bounds a column that leads a key or index of the
     // joined table by what the rows left of it hold, over a table with more
-    // rows than a seek could save reading.
-    private static bool BoundsALeadingKey(FromSource right, BooleanExpression on)
+    // rows than a seek could save reading. A SERIALIZABLE read goes on to scan
+    // it, since fencing a range of the index per row, and then the rows, meets
+    // a writer that has a row and wants its key: they deadlock, where real's
+    // plan for a small table has them queue.
+    private static bool BoundsALeadingKey(FromSource right, BooleanExpression on, BatchContext batch)
     {
-        if (right is not { BackingTable: { } table, LateralPlan: null, HeapPlan: not null } || table.Heap.RowCount <= UnionSeekProbeCap)
+        if (right is not { BackingTable: { } table, LateralPlan: null, HeapPlan: { } planned } || table.Heap.RowCount <= UnionSeekProbeCap
+            || batch.PlanForRead(table, planned).SerializableRangeMode is not null)
+        {
             return false;
+        }
         List<BooleanExpression> conjuncts = [];
         on.CollectConjuncts(conjuncts);
         return FindRangeLeadingKey(table, CollectRangeBounds(right, conjuncts, allowCorrelatedColumnValue: true), out _) is not null;
