@@ -601,4 +601,44 @@ public sealed class TryCatchTests
         => AreEqual(256, new Simulation().ExecuteBatchesScalar(
             "create procedure px as declare @x int = 1 / 0",
             "begin try exec px end try begin catch select sql_variant_property(error_procedure(), 'MaxLength') end catch"));
+
+    /// <summary>
+    /// Nothing below a failed statement of a TRY block runs, a construct of
+    /// its own among it: control goes to the block's CATCH (compared
+    /// 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("begin try; throw 60000, 'x', 1; begin try; insert t values (1); end try begin catch; insert t values (2); end catch; insert t values (4); end try begin catch; insert t values (3); end catch", "3")]
+    [DataRow("begin try; insert t values (7); insert t values (7); if 1 = 1 begin begin try; insert t values (1); end try begin catch; insert t values (2); end catch end end try begin catch; insert t values (3); end catch", "3,7")]
+    [DataRow("begin try; raiserror('a', 16, 1); while 1 = 1 begin begin try; insert t values (1); end try begin catch; insert t values (2); end catch end end try begin catch; insert t values (3); end catch", "3")]
+    [DataRow("begin try; begin try; throw 60000, 'x', 1; end try begin catch; throw; begin try; insert t values (1); end try begin catch; insert t values (2); end catch end catch end try begin catch; insert t values (3); end catch", "3")]
+    [DataRow("begin try; throw 60000, 'x', 1; begin try; begin try; insert t values (1); end try begin catch; insert t values (2); end catch end try begin catch; begin try; insert t values (5); end try begin catch; insert t values (6); end catch end catch end try begin catch; insert t values (3); end catch; insert t values (8)", "3,8")]
+    [DataRow("begin try; begin try; throw 60000, 'x', 1; end try begin catch; insert t values (2); end catch; begin try; insert t values (1); end try begin catch; insert t values (5); end catch end try begin catch; insert t values (3); end catch", "1,2")]
+    [DataRow("begin try; exec ('throw 60000, ''x'', 1'); begin try; insert t values (1); end try begin catch; insert t values (2); end catch end try begin catch; insert t values (3); end catch", "3")]
+    public void ErrorInATry_PassesOverTheConstructsBelowIt(string script, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key)");
+        _ = simulation.ExecuteNonQuery(script);
+        AreEqual(expected, simulation.ExecuteScalar("select string_agg(id, ',') within group (order by id) from t"));
+        simulation.ExecuteBatches("truncate table t", "create procedure p as begin " + script + " end", "exec p");
+        AreEqual(expected, simulation.ExecuteScalar("select string_agg(id, ',') within group (order by id) from t"));
+    }
+
+    /// <summary>The COMMIT a failed TRY block would have come to doesn't run (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void ErrorInATry_LeavesTheTransactionToItsCatch()
+        => AreEqual("1 0 60000", new Simulation().ExecuteScalar("""
+            create table t (id int primary key);
+            declare @seen varchar(20);
+            begin try
+                begin tran; insert t values (1); throw 60000, 'x', 1;
+                begin try commit end try begin catch rollback end catch
+            end try
+            begin catch
+                set @seen = concat(@@trancount, ' '); rollback;
+                set @seen = concat(@seen, (select count(*) from t), ' ', error_number());
+            end catch
+            select @seen
+            """));
 }

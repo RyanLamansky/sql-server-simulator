@@ -52,6 +52,12 @@ partial class Simulation
     /// </remarks>
     private IEnumerable<SimulatedStatementOutcome> ParseTryCatch(BatchContext batch)
     {
+        if (batch.ErrorSignaled)
+        {
+            foreach (var o in this.PassTryCatchOver(batch))
+                yield return o;
+            yield break;
+        }
         var context = batch.Parser;
         // A BEGIN TRY or BEGIN CATCH the batch ends on is named by its BEGIN,
         // the block opener, rather than the last token read (probed 2026-09-25
@@ -252,6 +258,24 @@ partial class Simulation
             yield return StatementDone(batch, StatementDoneKind.EndCatch);
         if (StructuralExecutionTimes(batch, endCatch.LineNumber) is { } endCatchTimes)
             yield return endCatchTimes;
+    }
+
+    // Reads past a construct below an error an enclosing TRY caught, as past the
+    // branch of an IF that isn't taken: it has no error of its own to begin
+    // without, and would run its statements having forgotten that one.
+    private IEnumerable<SimulatedStatementOutcome> PassTryCatchOver(BatchContext batch)
+    {
+        var wasSkipModeFlag = batch.SkipModeFlag;
+        (batch.SkipModeFlag, batch.ErrorSignaled) = (true, false);
+        try
+        {
+            foreach (var o in ParseTryCatch(batch))
+                yield return o;
+        }
+        finally
+        {
+            (batch.SkipModeFlag, batch.ErrorSignaled) = (wasSkipModeFlag, true);
+        }
     }
 
     /// <summary>True when the current token starts a <c>BEGIN TRY</c>.</summary>
