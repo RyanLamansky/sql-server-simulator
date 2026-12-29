@@ -270,6 +270,9 @@ public sealed partial class Simulation
     {
         context.MoveNextRequired(); // the ':'
         context.MoveNextOptional();
+        // No statement, it leaves @@ERROR to the one before it (probed
+        // 2026-12-29 against SQL Server 2025).
+        context.Batch.CurrentStatement.SuppressErrorReset = true;
     }
 
     /// <summary>

@@ -461,6 +461,7 @@ partial class Simulation
             throw SimulatedSqlException.MaximumNestingLevelExceeded();
 
         connection.LastStatementRowCount = affectedRowCount;
+        connection.LastErrorNumber = 0;
 
         var savedImpersonationDepth = connection.Security.ImpersonationDepth;
         // A DML trigger is owned through its table, which is whose rights its
@@ -630,6 +631,11 @@ partial class Simulation
                         throw SimulatedSqlException.TransactionEndedInTrigger(frame.Trigger is null ? (byte)2 : (byte)1);
                     connection.TriggerReplacedTransaction = true;
                 }
+                // The firing statement leaves @@ERROR as the body's last
+                // statement did, so a RAISERROR closing it is what the caller's
+                // `IF @@ERROR <> 0` sees (probed 2026-12-29 against SQL Server
+                // 2025).
+                outerBatch.CurrentStatement.SuppressErrorReset = true;
             }
             else if ((frame.Trigger?.ClrEntry ?? frame.DdlTrigger?.ClrEntry) is { } clrEntry)
             {

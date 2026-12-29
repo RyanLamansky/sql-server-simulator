@@ -885,4 +885,28 @@ public sealed class TryCatchTests
         AreEqual(1, error.Errors.Count);
         AreEqual("0|0", connection.CreateCommand("select concat(@@trancount, '|', @@error)").ExecuteScalar());
     }
+
+    /// <summary>
+    /// No TRY of a module's own takes the Msg 208 of a table it finds missing,
+    /// whatever stands between the two; its caller's does (compared 2026-12-29
+    /// with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("begin try select * from missing end try begin catch insert note values ('own') end catch")]
+    [DataRow("begin try if 1 = 1 select * from missing end try begin catch insert note values ('own') end catch")]
+    [DataRow("begin try begin select * from missing end end try begin catch insert note values ('own') end catch")]
+    [DataRow("begin try while 1 = 1 begin select * from missing end end try begin catch insert note values ('own') end catch")]
+    [DataRow("begin try if 1 = 1 begin select * from missing end else print 'x' end try begin catch insert note values ('own') end catch")]
+    [DataRow("begin try if 1 = 1 begin try select * from missing end try begin catch insert note values ('inner') end catch end try begin catch insert note values ('own') end catch")]
+    public void MissingTableInAModule_IsCaughtByTheCallersTryAlone(string body)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table note (n varchar(20))",
+            "create proc p as " + body + "; insert note values ('on')",
+            "begin try exec p end try begin catch insert note values (concat('caller ', error_number())) end catch");
+        AreEqual("caller 208", simulation.ExecuteScalar("select string_agg(n, ',') from note"));
+        AreEqual(208, simulation.AssertSqlError("exec p", 208).Number);
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from note"));
+    }
 }

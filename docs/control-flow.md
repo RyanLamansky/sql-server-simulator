@@ -55,6 +55,7 @@ A statement that fails resets it to 0 as well, whether the batch continues past 
 **`@@ERROR`**: error number of the most-recently-completed statement; `int`.
 Backed by `SimulatedDbConnection.LastErrorNumber`, which the per-statement dispatch wrapper sets to a failed statement's number, whether a `CATCH` or the client receives the error, and resets to 0 when a statement succeeds.
 `StatementContext.SuppressErrorReset` exempts the statements that leave it alone: a `RAISERROR(..., sev ≤ 10, ...) WITH SETERROR`, which forces 50000; a `DECLARE` with no initializer; and an `EXEC` of a procedure or dynamic SQL, after which it reads whatever the body's last statement left; and a `BEGIN … END` block, which reads as its last statement left it — a procedure body's `RETURN` resets it like any statement, so a caller after `select 1/0; return 4` reads 0 (probed 2026-10-04 against SQL Server 2025).
+A statement that fires a trigger leaves what the last body it fired did, 50000 past one a `RAISERROR` closes, and a label leaves what the statement before it did (probed 2026-12-29 against SQL Server 2025).
 An `IF` or `WHILE` condition resets it, so the branch or loop body reads 0; a cursor `DECLARE` and one with any initializer reset it as statements do (all probed 2026-09-24 against SQL Server 2025).
 
 **`@@TRANCOUNT`** / **`XACT_STATE()`**: transaction-state surface.
@@ -319,7 +320,7 @@ Two kinds:
   Raised in a procedure or dynamic batch, one ends that batch — a `BEGIN … END` block around the failing statement included (`SimulatedSqlException.EndedCalledBatchIn`) — and only the caller carries on (probed 2026-09-28 against SQL Server 2025).
   Real SQL Server aborts the remaining batch (probe-confirmed: `SELECT 1; SELECT * FROM missing; SELECT 2` streams `1`, surfaces one Msg 208, never runs `SELECT 2` — contrast Msg 3701 / 8134 / a severity-16 RAISERROR, which continue).
 - **Any other compile error of a deferred statement** (`IsDeferredCompileError`) — a type check, a grouping rule, a table hint, a derived table's column names — which real meets recompiling the statement once its table exists (`CREATE TABLE t2 (a int); INSERT t2 VALUES (1, 2); PRINT 'after'` never prints; probed 2026-09-26 against SQL Server 2025).
-  Like the name-resolution set, a `TRY` in the same scope doesn't catch it, while one raised by a called procedure or dynamic batch is caught (`CaughtByTryFrame`).
+  Like the name-resolution set, a `TRY` in the same scope doesn't catch it, while one raised by a called procedure or dynamic batch is caught (`CaughtByTryFrame`), an `IF` or a block between the two making no difference (probed 2026-12-29).
 - **A run-time severity-15 error** such as a negative `TOP`'s Msg 127 or Msg 10742 ends the batch too, but a `TRY` catches it, and a writing statement still earns its Msg 3621 (probed 2026-09-26).
 - **An uncaught `THROW`** (`SimulatedSqlException.TerminatesBatch`, set by the THROW factories).
   Real SQL Server's `THROW` terminates the batch even though it shares class 16 with a *continuing* `RAISERROR` — probe-confirmed (`… RAISERROR('x',16,1); INSERT; THROW 50001,'y',1; INSERT` runs two inserts, aggregates Msg 50000 + 50001, and skips the third).

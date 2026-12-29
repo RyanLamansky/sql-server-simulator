@@ -996,10 +996,11 @@ partial class SimulatedSqlException
     /// the error inside the body doesn't rescue it (probe-confirmed verbatim
     /// against SQL Server 2025). An error the body leaves *un*handled
     /// propagates with its own number instead, so this fires only for the
-    /// swallowed case.
+    /// swallowed case. Uncaught it ends every caller's batch too (probed
+    /// 2026-12-29).
     /// </summary>
     internal static SimulatedSqlException ErrorRaisedDuringTriggerExecution() =>
-        new("An error was raised during trigger execution. The batch has been aborted and the user transaction, if any, has been rolled back.", 3616, 16, 1);
+        new("An error was raised during trigger execution. The batch has been aborted and the user transaction, if any, has been rolled back.", 3616, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11700: <c>CREATE SEQUENCE</c> declared

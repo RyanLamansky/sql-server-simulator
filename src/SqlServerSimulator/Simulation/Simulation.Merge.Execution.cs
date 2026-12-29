@@ -1755,8 +1755,10 @@ partial class Simulation
         var insteadOfBase = (SchemaObject?)viewRowsTarget ?? destinationTable;
         var insertReplaced = insteadOfInsertView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Insert);
         var insteadOfInsert = pendingInserts.Count > 0 && insertReplaced;
-        var insteadOfUpdate = pendingUpdates.Count > 0 && (insteadOfUpdateView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Update));
-        var insteadOfDelete = pendingDeletes.Count > 0 && (insteadOfDeleteView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Delete));
+        var updateReplaced = insteadOfUpdateView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Update);
+        var insteadOfUpdate = pendingUpdates.Count > 0 && updateReplaced;
+        var deleteReplaced = insteadOfDeleteView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Delete);
+        var insteadOfDelete = pendingDeletes.Count > 0 && deleteReplaced;
 
         // SNAPSHOT isolation write-conflict, as CommitUpdate and CommitDelete
         // judge it: a row another transaction changed since the snapshot is
@@ -1933,14 +1935,18 @@ partial class Simulation
         // aren't a thing in SQL Server).
         // Each action's triggers read the whole statement's count in
         // @@ROWCOUNT, AFTER and INSTEAD OF alike (probed 2026-10-19 against SQL
-        // Server 2025).
+        // Server 2025). An action the WHEN clauses name fires them though it
+        // reached no row, over empty pseudo-tables (probed 2026-12-29).
         var totalAffected = pendingInserts.Count + pendingUpdates.Count + pendingDeletes.Count;
-        if (pendingInserts.Count > 0)
+        var firesInsert = HasMergeAction(whenClauses, MergeActionKind.Insert) && (insertReplaced || HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Insert));
+        var firesUpdate = HasMergeAction(whenClauses, MergeActionKind.Update) && (updateReplaced || HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Update));
+        var firesDelete = HasMergeAction(whenClauses, MergeActionKind.Delete) && (deleteReplaced || HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Delete));
+        if (firesInsert)
         {
             var insertedRows = new List<SqlValue[]>(pendingInserts.Count);
             foreach (var (newValues, _) in pendingInserts)
                 insertedRows.Add(newValues);
-            if (insteadOfInsert)
+            if (insertReplaced)
             {
                 var insertedViewRows = insteadOfInsertView is null
                     ? insertedRows
@@ -1951,7 +1957,7 @@ partial class Simulation
                     insteadOfInsertView?.OutputColumns ?? destinationTable.Columns, insertedViewRows, deletedRows: null,
                     affectedRowCount: totalAffected);
             }
-            else if (HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Insert))
+            else
             {
                 context.Connection.LastStatementRowCount = totalAffected;
                 context.Batch.Connection.Simulation.FireTriggers(
@@ -1960,7 +1966,7 @@ partial class Simulation
                     affectedRowCount: totalAffected);
             }
         }
-        if (pendingUpdates.Count > 0)
+        if (firesUpdate)
         {
             var insertedRows = new List<SqlValue[]>(pendingUpdates.Count);
             var deletedRows = new List<SqlValue[]>(pendingUpdates.Count);
@@ -1969,7 +1975,7 @@ partial class Simulation
                 insertedRows.Add(newValues);
                 deletedRows.Add(oldValues);
             }
-            if (insteadOfUpdate)
+            if (updateReplaced)
             {
                 var insertedViewRows = insteadOfUpdateView is null
                     ? insertedRows
@@ -1983,7 +1989,7 @@ partial class Simulation
                     insteadOfUpdateView?.OutputColumns ?? destinationTable.Columns, insertedViewRows, deletedViewRows,
                     affectedRowCount: totalAffected, updatedColumnOrdinals);
             }
-            else if (HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Update))
+            else
             {
                 context.Connection.LastStatementRowCount = totalAffected;
                 context.Batch.Connection.Simulation.FireTriggers(
@@ -1992,12 +1998,12 @@ partial class Simulation
                     affectedRowCount: totalAffected, updatedColumnOrdinals);
             }
         }
-        if (pendingDeletes.Count > 0)
+        if (firesDelete)
         {
             var deletedRows = new List<SqlValue[]>(pendingDeletes.Count);
             foreach (var (_, _, oldValues, _) in pendingDeletes)
                 deletedRows.Add(oldValues);
-            if (insteadOfDelete)
+            if (deleteReplaced)
             {
                 var deletedViewRows = insteadOfDeleteView is null
                     ? deletedRows
@@ -2008,7 +2014,7 @@ partial class Simulation
                     insteadOfDeleteView?.OutputColumns ?? destinationTable.Columns, insertedRows: null, deletedRows: deletedViewRows,
                     affectedRowCount: totalAffected);
             }
-            else if (HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Delete))
+            else
             {
                 context.Connection.LastStatementRowCount = totalAffected;
                 context.Batch.Connection.Simulation.FireTriggers(

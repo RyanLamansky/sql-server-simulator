@@ -64,6 +64,7 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
   The switch is restored in a `finally` and is invisible to the firing batch (not a `USE`) → [`schemas.md`](schemas.md#cross-database-writes).
 - **`UPDATE(col)` / `COLUMNS_UPDATED()`** — see [Change-detection intrinsics](#change-detection-intrinsics).
 - **AFTER triggers fire on a zero-row DML** — an UPDATE / DELETE matching nothing, an `INSERT … SELECT` producing nothing, and a MERGE with no source rows all still run the body, with empty `INSERTED` / `DELETED` and `@@ROWCOUNT` 0 (probe-confirmed for all four shapes).
+  A MERGE fires the triggers of every action its `WHEN` clauses name, inserts first, then updates, then deletes, and one that touched no row reads the statement's whole count in `@@ROWCOUNT` over empty pseudo-tables, INSTEAD OF triggers too (probed 2026-12-29 against SQL Server 2025).
   `UPDATE(col)` still reports the SET-clause columns there, because the reading is a property of the statement rather than of the rows.
   An `UPDATE` whose SET assigns only variables fires the trigger too, over empty pseudo-tables (probed 2026-10-04 against SQL Server 2025).
 - **Nesting and recursion gating** — `RECURSIVE_TRIGGERS` (per database) and the `nested triggers` server option decide whether a trigger fires while other triggers are running; see [Nesting and recursion options](#nesting-and-recursion-options).
@@ -259,7 +260,7 @@ An error the body catches with its forced `XACT_ABORT` on dooms the unit as it w
 
 ### Msg 3616 — the body's own TRY / CATCH doesn't rescue it
 
-An error of severity **11 or higher** raised while a body runs aborts the batch and rolls the unit back *even when the body's own `TRY` / `CATCH` handled it*, surfacing:
+An error of severity **11 or higher** raised while a body runs aborts the batch, every caller's included, and rolls the unit back *even when the body's own `TRY` / `CATCH` handled it*, surfacing:
 
 > Msg 3616, Level 16, State 1 — `An error was raised during trigger execution. The batch has been aborted and the user transaction, if any, has been rolled back.`
 

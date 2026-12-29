@@ -1531,4 +1531,78 @@ public sealed class TriggerTests
         _ = connection.CreateCommand("create procedure dbo.p @d int as if @d < 3 exec dbo.p 1").ExecuteNonQuery();
         IsEmpty(messages);
     }
+
+    [TestMethod]
+    [Description("A MERGE fires the triggers of each action its WHEN clauses name, one that reached no row over empty pseudo-tables, each reading the whole count (compared 2026-12-29 with SQL Server 2025).")]
+    [DataRow("merge t using (values (1), (9)) s (k) on t.a = s.k when not matched by source then delete when matched then update set b = 5 when not matched then insert values (s.k, 0);", "ins 1/0/3,upd 1/1/3,del 0/1/3")]
+    [DataRow("merge t using (values (1)) s (k) on t.a = s.k when matched then update set b = 5 when not matched then insert values (s.k, 0);", "ins 0/0/1,upd 1/1/1")]
+    [DataRow("merge t using (values (1)) s (k) on t.a = s.k when matched and t.b > 90 then delete;", "del 0/0/0")]
+    [DataRow("merge top (0) t using (values (1)) s (k) on t.a = s.k when matched then delete when not matched then insert values (s.k, 0);", "ins 0/0/0,del 0/0/0")]
+    public void Merge_FiresEachNamedActionsTriggers(string merge, string expected)
+    {
+        foreach (var (timing, target) in new[] { ("after", "t"), ("instead of", "t"), ("instead of", "v") })
+        {
+            var simulation = new Simulation();
+            simulation.ExecuteBatches(
+                "create table t (a int primary key, b int); insert t values (1, 1), (2, 2); create table note (id int identity, n varchar(20))",
+                "create view v as select a, b from t",
+                $"create trigger ti on {target} {timing} insert as declare @r int; select @r = @@rowcount; insert note select concat('ins ', (select count(*) from inserted), '/', (select count(*) from deleted), '/', @r)",
+                $"create trigger tu on {target} {timing} update as declare @r int; select @r = @@rowcount; insert note select concat('upd ', (select count(*) from inserted), '/', (select count(*) from deleted), '/', @r)",
+                $"create trigger td on {target} {timing} delete as declare @r int; select @r = @@rowcount; insert note select concat('del ', (select count(*) from inserted), '/', (select count(*) from deleted), '/', @r)");
+            _ = simulation.ExecuteNonQuery(target == "t" ? merge : merge.Replace("merge t ", "merge v t ", StringComparison.Ordinal).Replace("(0) t ", "(0) v t ", StringComparison.Ordinal));
+            AreEqual(expected, simulation.ExecuteScalar("select string_agg(n, ',') within group (order by id) from note"), $"{timing} on {target}");
+        }
+    }
+
+    [TestMethod]
+    [Description("Msg 3616, for an error the body's own CATCH took, ends every caller's batch and its transaction, and a caller's TRY takes it (compared 2026-12-29 with SQL Server 2025).")]
+    [DataRow("begin tran; insert t values (1); insert note values ('on')", "")]
+    [DataRow("begin tran; exec ('insert t values (1); insert note values (''on'')'); insert note values ('on2')", "")]
+    [DataRow("begin tran; exec p; insert note values ('on2')", "")]
+    [DataRow("begin try insert t values (1); insert note values ('on') end try begin catch insert note values (concat('caught ', error_number())) end catch; insert note values ('on2')", "caught 3616,on2")]
+    public void Msg3616_EndsTheCallersBatch(string script, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int); create table note (n varchar(20))",
+            "create trigger tr on t after insert as begin try select 1 / 0 end try begin catch declare @x int end catch",
+            "create proc p as insert t values (1); insert note values ('on')");
+        using var connection = simulation.CreateOpenConnection();
+        if (expected.Length == 0)
+        {
+            var error = Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(script).ExecuteNonQuery());
+            AreEqual("3616", string.Join(',', error.Errors.Select(static entry => entry.Number)));
+        }
+        else
+        {
+            _ = connection.CreateCommand(script).ExecuteNonQuery();
+        }
+        AreEqual("0|" + expected, connection.CreateCommand("select concat(@@trancount, '|', (select string_agg(n, ',') from note))").ExecuteScalar());
+    }
+
+    [TestMethod]
+    [Description("The statement that fired a trigger leaves @@ERROR as the body's last statement did (compared 2026-12-29 with SQL Server 2025).")]
+    [DataRow("raiserror('z', 16, 1)", 50000)]
+    [DataRow("if exists (select 1 from inserted) raiserror('z', 16, 1)", 50000)]
+    [DataRow("raiserror('z', 5, 1) with seterror", 50000)]
+    [DataRow("raiserror('z', 16, 1); declare @x int", 50000)]
+    [DataRow("raiserror('z', 16, 1); lbl:", 50000)]
+    [DataRow("raiserror('z', 16, 1); print 'more'", 0)]
+    [DataRow("set xact_abort off; insert t values (1)", 2627)]
+    [DataRow("exec ('raiserror(''z'', 16, 1)')", 50000)]
+    [DataRow("return", 0)]
+    public void AtAtErrorPastATrigger_IsTheBodysLast(string body, int expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int primary key); create table note (n int)", $"create trigger tr on t after insert as {body}");
+        using var connection = simulation.CreateOpenConnection();
+        try
+        {
+            _ = connection.CreateCommand("raiserror('before', 16, 1); insert t values (1); insert note values (@@error)").ExecuteNonQuery();
+        }
+        catch (SimulatedSqlException)
+        {
+        }
+        AreEqual(expected, connection.CreateCommand("select n from note").ExecuteScalar());
+    }
 }

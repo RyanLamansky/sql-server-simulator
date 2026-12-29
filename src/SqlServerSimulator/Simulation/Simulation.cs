@@ -3502,12 +3502,13 @@ public sealed partial class Simulation
     /// only described under <c>SET FMTONLY ON</c> catches none) — and but a
     /// name-resolution miss of the batch's own, which real meets
     /// recompiling a statement it deferred and which no TRY in the same scope
-    /// catches; raised by a procedure or dynamic batch it called, the same
-    /// error is catchable (probed 2026-09-26 against SQL Server 2025).
+    /// catches, on its way out of an IF or a block there included; raised by a
+    /// procedure or dynamic batch it called, the same error is catchable
+    /// (probed 2026-09-26 against SQL Server 2025).
     /// </summary>
     private static bool CaughtByTryFrame(BatchContext batch, SimulatedSqlException ex) =>
         batch.TryFrameDepth > 0 && !ex.AbortsTransaction && !ex.IsAttention && !ex.RaisedByClient && !batch.CreateTimeBinding && !batch.Connection.FmtOnly
-        && !(IsDeferredCompileError(ex) && !ex.EndedCalledBatch);
+        && !(IsDeferredCompileError(ex) && (!ex.EndedCalledBatch || ReferenceEquals(ex.EndedCalledBatchIn, batch)));
 
     /// <summary>
     /// Refuses <c>CREATE</c> / <c>ALTER</c> / <c>DROP DATABASE</c> and
@@ -5142,6 +5143,10 @@ public sealed partial class Simulation
         }
     }
 
+    // Whether the word after a BEGIN, COMMIT or ROLLBACK TRANSACTION is its
+    // name, which a label declared there isn't.
+    private static bool NamesTransaction(Token? token) => token is AtPrefixedString or (Name and not UnquotedString { IsLabelDeclaration: true });
+
     /// <summary>
     /// The transaction or savepoint name under the cursor, refused past 32
     /// characters while compiling (Msg 103 state 2, probe-confirmed against
@@ -5275,7 +5280,7 @@ public sealed partial class Simulation
         var named = false;
         string? literalName = null;
         string? nameVariable = null;
-        if (context.MoveNext() && context.Token is Name or AtPrefixedString)
+        if (context.MoveNext() && NamesTransaction(context.Token))
         {
             named = true;
             if (context.Token is AtPrefixedString variable)
@@ -5384,13 +5389,10 @@ public sealed partial class Simulation
         {
             // Optional name, which real ignores (any name commits) once it
             // passes the length rule.
-            if (context.MoveNext() && context.Token is Name)
+            if (context.MoveNext() && NamesTransaction(context.Token))
             {
-                _ = ParseTransactionName(context);
-                context.MoveNextOptional();
-            }
-            else if (context.Token is AtPrefixedString)
-            {
+                if (context.Token is Name)
+                    _ = ParseTransactionName(context);
                 context.MoveNextOptional();
             }
         }
@@ -5500,7 +5502,7 @@ public sealed partial class Simulation
         {
             if (context.Token is ReservedKeyword { Keyword: Keyword.Tran or Keyword.Transaction })
             {
-                if (context.MoveNext() && context.Token is Name or AtPrefixedString)
+                if (context.MoveNext() && NamesTransaction(context.Token))
                 {
                     // Savepoint-name path: partial rollback to the saved
                     // position; the outermost BEGIN's own name rolls the whole

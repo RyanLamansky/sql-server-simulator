@@ -49,6 +49,10 @@ public sealed class GotoTests
     [DataRow("declare @i int = 0; while @i < 3 begin set @i = @i + 1; if @i = 2 goto l; print @i; end l: print 'out';", "1,out")]
     [DataRow("begin try goto l; end try begin catch print 'caught'; end catch print 'skipped'; l: print 'out';", "out")]
     [DataRow("begin begin begin goto l; end end end print 'skipped'; l: print 'out';", "out")]
+    [DataRow("goto l; begin tran\nl: print 'out'", "out")]
+    [DataRow("goto l; commit tran\nl: print 'out'", "out")]
+    [DataRow("goto l; rollback transaction\nl: print 'out'", "out")]
+    [DataRow("raiserror('x', 5, 1) with seterror; l: print @@error", "x,50000")]
     public void JumpsOutOfEveryEnclosingConstruct(string commandText, string expected)
         => AreEqual(expected, string.Join(",", Print(commandText)));
 
