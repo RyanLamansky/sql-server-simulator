@@ -5578,10 +5578,14 @@ partial class Simulation
         using var inTempdb = ParserScope.Enter(ref context.DefaultResolvesInTempdb, tempTable);
         using var ofTableVariable = ParserScope.Enter(ref context.DefaultOfTableVariable, tableVariable);
         using var scalarOnly = context.EnterScalarOnlyOperand();
+        var aggregates = new List<Parser.Expressions.AggregateExpression>();
+        using var collectsAggregates = ParserScope.Enter(ref context.AggregateCollector, aggregates);
         var expression = Expression.Parse(context);
-        return context.ScalarOnlyColumnReference is null
-            ? expression
-            : throw Expression.ScalarOnlyOperandError(context);
+        if (context.ScalarOnlyColumnReference is not null)
+            throw Expression.ScalarOnlyOperandError(context);
+        // In the words of a WHERE's (probed 2026-12-29 against SQL Server 2025).
+        Selection.RefuseClauseAggregates(context.Batch, aggregates, static () => SimulatedSqlException.AggregateInWhereClause());
+        return expression;
     }
 
     /// <summary>

@@ -198,6 +198,8 @@ public sealed class ParseAndDateAdjustmentTests
     [DataRow("parse('true' as bit)", "bit", "PARSE")]
     [DataRow("parse('6F9619FF-8B86-D011-B42D-00C04FC964FF' as uniqueidentifier)", "uniqueidentifier", "PARSE")]
     [DataRow("try_parse('1' as varbinary(5))", "varbinary", "TRY_PARSE")]
+    [DataRow("parse('1' as nosuch using 'en-US')", "nosuch", "PARSE")]
+    [DataRow("try_parse('1' as nosuch(5))", "nosuch", "TRY_PARSE")]
     public void Parse_NonNumericNonDateTarget_Raises10761(string expression, string typeName, string function)
     {
         var ex = new Simulation().AssertSqlError($"select {expression}", 10761);

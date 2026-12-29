@@ -190,4 +190,13 @@ public sealed class DefaultClauseTests
             alter table t add constraint df default (-1) for b;
             select definition from sys.default_constraints where name = 'df'
             """));
+
+    /// <summary>An aggregate in a default is refused as one in a WHERE is (probed 2026-12-29 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table t (a int default sum(1))")]
+    [DataRow("create table t (a int default 1 + isnull(max(1), 0))")]
+    [DataRow("declare @t table (a int default count(*))")]
+    [DataRow("create type tt as table (a int default sum(1))")]
+    [DataRow("create table t (a int); alter table t add constraint d default sum(1) for a")]
+    public void Aggregate_Raises147(string statement) => _ = new Simulation().AssertSqlError(statement, 147);
 }

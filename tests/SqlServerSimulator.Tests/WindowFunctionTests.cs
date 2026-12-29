@@ -1204,4 +1204,26 @@ public sealed class WindowFunctionTests
             rows.Add($"{reader.GetInt32(0)} {reader.GetInt64(1)}");
         AreEqual(expected, string.Join(',', rows));
     }
+
+    /// <summary>
+    /// A window within another's arguments or its OVER is refused, one of a
+    /// subquery there not (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select lag(row_number() over (order by a)) over (order by a) from t")]
+    [DataRow("select sum(a) over (order by row_number() over (order by a)) from t")]
+    [DataRow("select sum(a) over (partition by 1 + row_number() over (order by a)) from t")]
+    [DataRow("select first_value(sum(a) over ()) over (order by a) from t")]
+    [DataRow("select row_number() over (order by a), row_number() over (order by a, rank() over (order by b)) from t")]
+    [DataRow("select percentile_cont(0.5) within group (order by row_number() over (order by a)) over () from t")]
+    [DataRow("select sum(a) + row_number() over (order by row_number() over (order by a)) from t group by a")]
+    [DataRow("select a from t order by rank() over (order by row_number() over (order by a))")]
+    public void WindowWithinAWindow_Raises4109(string query) =>
+        new Simulation().AssertSqlError("create table t (a int, b int); " + query, 4109, "Windowed functions cannot be used in the context of another windowed function or aggregate.");
+
+    [TestMethod]
+    [DataRow("select sum((select row_number() over (order by a))) over () from t", 2)]
+    [DataRow("select top 1 cast(row_number() over (order by (select max(x.r) from (select row_number() over (order by b) r from t) x)) as int) from t order by 1 desc", 2)]
+    public void WindowOfASubqueryWithinAWindow_Runs(string query, int expected) =>
+        AreEqual(expected, Convert.ToInt32(new Simulation().ExecuteScalar("create table t (a int, b int); insert t values (1, 2), (2, 1); " + query), System.Globalization.CultureInfo.InvariantCulture));
 }

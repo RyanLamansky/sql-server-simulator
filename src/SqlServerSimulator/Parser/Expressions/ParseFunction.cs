@@ -37,7 +37,14 @@ internal sealed class ParseFunction : Expression
         if (context.GetNextRequired() is Tokens.Operator { Character: '.' })
             throw SimulatedSqlException.InvalidParseTargetType($"{typeName.Value}.{context.GetNextRequired<Tokens.Name>().Value}", tryMode ? "TRY_PARSE" : "PARSE");
         context.RestoreCheckpoint(checkpoint);
-        (this.targetType, _) = Cast.ParseTargetTypeSpec(context, typeName);
+        try
+        {
+            (this.targetType, _) = Cast.ParseTargetTypeSpec(context, typeName);
+        }
+        catch (SimulatedSqlException unknown) when (unknown.Number == 243)
+        {
+            throw SimulatedSqlException.InvalidParseTargetType(typeName.Value, tryMode ? "TRY_PARSE" : "PARSE");
+        }
         if (!IsParseTarget(this.targetType))
             throw SimulatedSqlException.InvalidParseTargetType(this.targetType.SqlServerName ?? this.targetType.ToString()!, tryMode ? "TRY_PARSE" : "PARSE");
         // Optional USING 'culture'

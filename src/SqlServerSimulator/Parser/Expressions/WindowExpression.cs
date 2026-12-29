@@ -287,7 +287,16 @@ internal sealed class WindowExpression : Expression
             && this.Kind is WindowKind.Aggregate or WindowKind.FirstValue or WindowKind.LastValue or WindowKind.CumeDist;
 
     /// <summary>
-    /// Applies real's Msg 8728 gate to every window this query block parsed:
+    /// Msg 4109 where another window stands in this one's arguments or its
+    /// OVER, <c>LAG(ROW_NUMBER() OVER (…)) OVER (…)</c>; one of a subquery
+    /// there is that query's own (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private void RefuseNestedWindow() => this.Walk((node, _) =>
+        node is not WindowExpression || ReferenceEquals(node, this) ? true : throw SimulatedSqlException.WindowedFunctionInAggregate());
+
+    /// <summary>
+    /// Applies real's Msg 8728 gate to every window this query block parsed,
+    /// and Msg 4109 to one within another:
     /// a RANGE-framed window may not order by a MAX-typed (LOB) expression.
     /// Real settles this while compiling, so it fires over an empty rowset and
     /// inside a branch the statement never takes; the simulator matches by
@@ -307,6 +316,7 @@ internal sealed class WindowExpression : Expression
             return;
         foreach (var window in windows)
         {
+            window.RefuseNestedWindow();
             if (!window.HasRangeFrame)
                 continue;
             foreach (var term in window.OrderBy)

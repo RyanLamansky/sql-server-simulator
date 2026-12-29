@@ -33,7 +33,7 @@ DEFAULT expression FOR column        -- value parentheses optional
 The DEFAULT value's parentheses are optional (probe-confirmed): both `ADD CONSTRAINT df DEFAULT (0) FOR b` and the bare `ADD CONSTRAINT df DEFAULT 0 FOR b` are accepted, bind the default to the column, and store an equivalent parenthesized definition; inserts that omit the column pick it up.
 
 **A DEFAULT expression has no column scope at all.**
-A name inside one is **Msg 128** (`The name "v" is not permitted in this context. …`) and a subquery is **Msg 1046**, whichever the left-to-right reading meets first — the same `ParserContext.ScalarOnlyOperand` arming `PRINT`'s operand takes (see [`control-flow.md`](control-flow.md#the-operand-admits-only-scalar-expressions)).
+A name inside one is **Msg 128** (`The name "v" is not permitted in this context. …`) and a subquery is **Msg 1046**, whichever the left-to-right reading meets first, ahead of an aggregate's Msg 147 — the same `ParserContext.ScalarOnlyOperand` arming `PRINT`'s operand takes (see [`control-flow.md`](control-flow.md#the-operand-admits-only-scalar-expressions)).
 Real settles both while parsing, so they fire whatever the table holds: an empty table, a name that *is* a column of the table, and a name that is nothing at all all report the same Msg 128, at all three declaration sites (`CREATE TABLE`'s inline form, `ALTER TABLE … ADD <column> DEFAULT`, and the named-constraint `DEFAULT (v) FOR w`).
 
 Anonymous ADD (no `CONSTRAINT name`) auto-generates a name with the same FNV-1a-based scheme as CREATE TABLE inline: `PK__<t8>__<hex>` / `UQ__<t8>__<hex>`, and `FK__` / `CK__` / `DF__` cut as [`foreign-keys.md`](foreign-keys.md#auto-generated-fk-name) describes.
