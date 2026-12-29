@@ -808,6 +808,19 @@ public sealed class GroupingSetTests
     [DataRow("with c as (select 1 a from gs group by 1), d as (select 1 b) select b from d")]
     public void GroupingExpression_WithoutAColumn_RaisesMsg164(string sql) => _ = new Simulation().AssertSqlError(NestingSeed + sql, 164);
 
+    /// <summary>
+    /// What reads a grouped body reads each column as the row's set has it,
+    /// though it could be computed from one the set groups away; and a column
+    /// grouped by twice is read under either (probed 2026-12-29 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select y.b from (select a, b from (select h a, len(h) + 1 b from gs where id = 1) x group by rollup (b, a)) y", "2;2;NULL")]
+    [DataRow("select y.a, y.d from (select a, b + 1 d from (select g a, g + 5 b from gs where id = 1) x group by grouping sets ((b), (a))) y order by y.a", "NULL|7;1|NULL")]
+    [DataRow("with y as (select a, b from (select h a, len(h) b from gs) x group by rollup (b, a)) select count(*) from y where b = 1", "3")]
+    [DataRow("select g from gs group by cube (g, (g)) order by g", "NULL;1;1;1;2;2;2")]
+    public void GroupedBody_IsReadAsComputed(string sql, string expected) => AreEqual(expected, Render(sql));
+
     [TestMethod]
     [DataRow("select count(*) from gs group by rollup ((g) + 1, 1 + g)", "2;2;1;1;3")]
     [DataRow("select count(*) from gs group by grouping sets ((1) + g, ())", "2;1;3")]

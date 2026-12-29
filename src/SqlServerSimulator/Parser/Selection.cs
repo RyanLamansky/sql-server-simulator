@@ -3952,7 +3952,7 @@ internal sealed partial class Selection
         var columnsBefore = context.ColumnReferencesParsed;
         var key = Expression.Parse(context);
         lacksColumn |= context.ColumnReferencesParsed == columnsBefore;
-        return key;
+        return UnwrapParentheses(key);
     }
 
     /// <summary>

@@ -612,6 +612,7 @@ partial class Selection
         foreach (var owner in startupConstantOwners)
             ownsStartupConstant[owner] = true;
         selection.projectionDemand = collector.Finish(selection.Schema, outputColumnNames, expressions, selfRead, readsWholeRow, windowOperandTypes, windowResultTypes, ownsStartupConstant, LateralSlots(sources, joins));
+        selection.projectionDemand.GroupsBySets = fromClause.GroupingSetsWritten;
         selection.projectionDemand.OneRowAggregates = oneRowAggregates;
         selection.projectionDemand.FiltersNothing = fromClause.Excluders.Count == 0 && fromClause.Having is null
             && topExpression is null && fromClause.OffsetExpression is null && fromClause.FetchExpression is null
@@ -659,6 +660,14 @@ internal sealed class ProjectionDemand
     private readonly bool[]? ownsStartupConstant;
     private readonly bool[] lateral;
     private DeferredColumn?[]? templates;
+
+    /// <summary>
+    /// Whether the query groups by a <c>ROLLUP</c>, <c>CUBE</c> or <c>GROUPING
+    /// SETS</c>, whose reader takes each column as computed: one grouping
+    /// column is NULL in a row where another it could be computed from isn't,
+    /// or the reverse.
+    /// </summary>
+    public bool GroupsBySets;
     private bool templatesSettled;
 
     /// <summary>
@@ -854,7 +863,7 @@ internal sealed class ProjectionDemand
             return this.templates;
         var count = this.written.Length;
         DeferredColumn?[]? result = null;
-        if (!this.readsWholeRow)
+        if (!this.readsWholeRow && !this.GroupsBySets)
         {
             var plain = new (int Source, int Column)?[count];
             for (var j = 0; j < count; j++)
