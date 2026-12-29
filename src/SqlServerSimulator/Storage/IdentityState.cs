@@ -29,8 +29,9 @@ internal sealed class IdentityState(Int128 seed, Int128 increment, bool notForRe
     /// agents) — it exists purely to round-trip through
     /// <c>sys.identity_columns.is_not_for_replication</c> /
     /// <c>COLUMNPROPERTY(…, 'IsIdNotForRepl')</c> and the BACPAC model.
+    /// <c>ALTER COLUMN … { ADD | DROP } NOT FOR REPLICATION</c> changes it.
     /// </summary>
-    public readonly bool NotForReplication = notForReplication;
+    public bool NotForReplication = notForReplication;
 
     private Int128? highWaterMark;
 

@@ -1750,7 +1750,7 @@ partial class Simulation
 
     /// <summary>
     /// Parses <c>ALTER TABLE … ALTER COLUMN &lt;col&gt; { ADD | DROP }
-    /// { ROWGUIDCOL | SPARSE | PERSISTED | MASKED | HIDDEN }</c>.
+    /// { ROWGUIDCOL | SPARSE | PERSISTED | MASKED | HIDDEN | NOT FOR REPLICATION }</c>.
     /// ROWGUIDCOL picks the column <c>$ROWGUID</c> reads, and SPARSE is
     /// metadata, the row encoder already omitting NULLs, so either toggle is a
     /// marker flip with no storage effect.
@@ -1773,6 +1773,7 @@ partial class Simulation
         var attribute = context.GetNextRequired() switch
         {
             ReservedKeyword { Keyword: Keyword.RowGuidCol } => ColumnAttribute.RowGuidCol,
+            ReservedKeyword { Keyword: Keyword.Not } when TryConsumeNotForReplication(context) => ColumnAttribute.NotForReplication,
             UnquotedString { ContextualKeyword: ContextualKeyword.Sparse } => ColumnAttribute.Sparse,
             UnquotedString { ContextualKeyword: ContextualKeyword.Persisted } => ColumnAttribute.Persisted,
             UnquotedString { ContextualKeyword: ContextualKeyword.Masked } => ColumnAttribute.Masked,
@@ -1784,7 +1785,7 @@ partial class Simulation
         string? maskingFunctionText = null;
         if (attribute == ColumnAttribute.Masked && adding)
             maskingFunctionText = ParseMaskedWithClause(context);
-        else
+        else if (attribute != ColumnAttribute.NotForReplication)
             context.MoveNextOptional();
         // PERSISTED takes no NOT NULL here, unlike a column definition's.
         if (attribute == ColumnAttribute.Persisted && context.Token is ReservedKeyword { Keyword: Keyword.Not } persistedTrailer)
@@ -1805,7 +1806,7 @@ partial class Simulation
                 break;
             }
         }
-        var target = found ?? throw SimulatedSqlException.AlterColumnDoesNotExist(columnName, table.Name, state: attribute == ColumnAttribute.Persisted ? (byte)2 : (byte)1);
+        var target = found ?? throw SimulatedSqlException.AlterColumnDoesNotExist(columnName, table.Name, state: attribute switch { ColumnAttribute.Persisted => 2, ColumnAttribute.NotForReplication => 3, _ => 1 });
 
         if (attribute == ColumnAttribute.Persisted)
         {
@@ -1838,6 +1839,15 @@ partial class Simulation
                 table.Columns = columns;
                 table.RecomputeStorageProjections();
             }
+            return true;
+        }
+
+        // An identity column's alone, and repeating one is a no-op (probed
+        // 2026-12-29 against SQL Server 2025).
+        if (attribute == ColumnAttribute.NotForReplication)
+        {
+            var identity = target.Identity ?? throw SimulatedSqlException.NotForReplicationOnNonIdentityColumn(target.Name, table.Name);
+            identity.NotForReplication = adding;
             return true;
         }
 
@@ -1879,6 +1889,7 @@ partial class Simulation
         Masked,
         Persisted,
         Hidden,
+        NotForReplication,
     }
 
     /// <summary>

@@ -4527,6 +4527,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException UnrecognizedAlterTableOption(string optionName) =>
         new($"'{optionName}' is not a recognized ALTER TABLE option.", 155, 15, 1);
 
+    /// <summary>Mimics SQL Server error 4991: <c>ALTER COLUMN … { ADD | DROP } NOT FOR REPLICATION</c> of a column that isn't an identity.</summary>
+    internal static SimulatedSqlException NotForReplicationOnNonIdentityColumn(string columnName, string tableName) =>
+        new($"Cannot alter NOT FOR REPLICATION attribute on column '{columnName}' in table '{tableName}' because this column is not an identity column.", 4991, 16, 1);
+
     /// <summary>
     /// Mimics SQL Server error 4925: <c>ALTER TABLE … ALTER COLUMN … ADD
     /// ROWGUIDCOL</c> where the table already carries one, followed by Msg 1750.

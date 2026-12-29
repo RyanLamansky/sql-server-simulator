@@ -920,4 +920,23 @@ public sealed class IdentityTests
         simulation.ExecuteBatches("create table t (id int identity(7, 1) primary key, n int); create index ix on t (n); create table e (n int)");
         Assert.AreEqual(expected, simulation.ExecuteScalar($"insert t values (1), (2); {statement}; select concat(@@identity, '|', scope_identity())"));
     }
+
+    /// <summary>ALTER COLUMN adds and drops an identity's NOT FOR REPLICATION, undone with its transaction, and no other column's (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void AlterColumn_NotForReplication()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int, i int identity)");
+        const string Marked = "select columnproperty(object_id('t'), 'i', 'IsIdNotForRepl')";
+        _ = simulation.ExecuteNonQuery("alter table t alter column i add not for replication; alter table t alter column i add not for replication");
+        Assert.AreEqual(1, simulation.ExecuteScalar(Marked));
+        _ = simulation.ExecuteNonQuery("begin tran; alter table t alter column i drop not for replication; rollback");
+        Assert.AreEqual(1, simulation.ExecuteScalar(Marked));
+        _ = simulation.ExecuteNonQuery("alter table t alter column i drop not for replication");
+        Assert.AreEqual(0, simulation.ExecuteScalar(Marked));
+        Assert.AreEqual(1, simulation.ExecuteScalar("insert t values (1); select i from t"));
+        _ = simulation.AssertSqlError("alter table t alter column a add not for replication", 4991);
+        _ = simulation.AssertSqlError("alter table t alter column nosuch add not for replication", 4924);
+        _ = simulation.AssertSqlError("alter table t alter column i add not null", 156);
+    }
 }

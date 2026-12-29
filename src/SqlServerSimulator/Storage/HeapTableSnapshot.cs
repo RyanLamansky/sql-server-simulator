@@ -28,7 +28,7 @@ internal sealed class HeapTableSnapshot
     private readonly int maxColumnIdUsed;
     private readonly (int IndexId, int Partition, int IdPart)[] rowsetIds;
     private readonly HeapColumn[] columns;
-    private readonly (string Name, int ColumnId, bool IsRowGuidCol, bool IsSparse, Parser.Expression? Default, DefaultConstraint? DefaultConstraint, string? DefaultName, SensitivityClassification? Sensitivity)[] columnState;
+    private readonly (string Name, int ColumnId, bool IsRowGuidCol, bool IsSparse, Parser.Expression? Default, DefaultConstraint? DefaultConstraint, string? DefaultName, SensitivityClassification? Sensitivity, bool IdentityNotForReplication)[] columnState;
     private readonly Heap heap;
     private readonly HeapColumn[]? heapLayout;
     private readonly HeapTable? systemVersioning;
@@ -85,7 +85,7 @@ internal sealed class HeapTableSnapshot
         this.columns = table.Columns;
         this.columnState = Array.ConvertAll(table.Columns, column => (
             column.Name, column.ColumnId, column.IsRowGuidCol, column.IsSparse, column.Default, column.DefaultConstraint,
-            column.DefaultConstraint?.Name, column.Sensitivity));
+            column.DefaultConstraint?.Name, column.Sensitivity, column.Identity?.NotForReplication == true));
         this.heap = table.Heap;
         this.heapLayout = table.Heap.ReclaimColumns;
         this.systemVersioning = table.SystemVersioning;
@@ -160,6 +160,7 @@ internal sealed class HeapTableSnapshot
             column.Default = state.Default;
             column.DefaultConstraint = state.DefaultConstraint;
             column.Sensitivity = state.Sensitivity;
+            _ = column.Identity?.NotForReplication = state.IdentityNotForReplication;
             if (state.DefaultConstraint is { } defaultConstraint)
                 defaultConstraint.Name = state.DefaultName!;
         }

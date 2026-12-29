@@ -168,7 +168,7 @@ Two elements naming one constraint alike are Msg 8168 before anything is added (
 
 ## Column attributes
 
-`ALTER COLUMN col { ADD | DROP } { ROWGUIDCOL | SPARSE }` toggles a marker.
+`ALTER COLUMN col { ADD | DROP } { ROWGUIDCOL | SPARSE | NOT FOR REPLICATION }` toggles a marker, the last on an identity column alone (**Msg 4991** otherwise, probed 2026-12-29 against SQL Server 2025).
 `ROWGUIDCOL` names the column `$ROWGUID` reads, and `SPARSE` is metadata: a NULL takes the room in a row it would without it.
 `sys.columns.is_rowguidcol` / `is_sparse` and `COLUMNPROPERTY(…, 'IsSparse')` are what observe the toggle.
 A column definition takes `SPARSE` too (`CREATE TABLE`, `ADD`), nullable by default, with the same refusals below plus **Msg 1919** state 3 (and Msg 1750) for a key over it and **Msg 1791** (and Msg 1750) for a DEFAULT on it (probed 2026-09-25).

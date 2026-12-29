@@ -279,10 +279,11 @@ public sealed partial class SimulatedSqlException
     /// <summary>
     /// Mimics SQL Server error 15151 for an <c>ALTER SEQUENCE</c> denied by a
     /// missing ALTER permission on the sequence. Severity 16, state 1,
-    /// probe-confirmed wording (the same record a missing sequence earns).
+    /// probe-confirmed wording (the same record a missing sequence earns); it
+    /// ends the batch and its transaction (probed 2026-12-29 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException CannotAlterSequence(string name) =>
-        new($"Cannot alter the sequence '{name}', because it does not exist or you do not have permission.", 15151, 16, 1);
+        new($"Cannot alter the sequence '{name}', because it does not exist or you do not have permission.", 15151, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 15151 for a <c>DROP XML SCHEMA COLLECTION</c>

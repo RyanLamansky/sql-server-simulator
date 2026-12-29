@@ -1086,4 +1086,14 @@ public sealed class TryCatchTests
         _ = simulation.AssertSqlError("declare @tv table (a int); set xact_abort on; begin tran; begin try declare @x int = 1 / 0 end try begin catch select 1 a into z; delete @tv end catch", 3930);
         AreEqual(DBNull.Value, simulation.ExecuteScalar("select object_id('z')"));
     }
+
+    /// <summary>ALTER SEQUENCE of a missing one ends the batch and rolls back (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void AlterOfAMissingSequence_EndsTheBatch()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table log (v int)");
+        _ = simulation.AssertSqlError("begin tran; insert log values (1); alter sequence nosuch restart; insert log values (2); commit", 15151);
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from log"));
+    }
 }
