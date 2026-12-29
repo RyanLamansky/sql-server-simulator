@@ -160,6 +160,16 @@ public sealed class ClientContractTests
             $"{column.ColumnName} {column.DataTypeName} {column.NumericPrecision} {column.NumericScale} {column.IsReadOnly} {column.BaseColumnName}{column.IsKey}{column.IsExpression}")));
     }
 
+    /// <summary>A reader with no result set has no columns, as SqlClient's (compared 2026-12-29).</summary>
+    [TestMethod]
+    public void ColumnSchema_WithoutAResultSet_IsEmpty()
+    {
+        using var connection = Open();
+        using var reader = connection.CreateCommand("create table #none (a int)").ExecuteReader();
+        IsEmpty(reader.GetColumnSchema());
+        IsNull(reader.GetSchemaTable());
+    }
+
     // ---- the reader ----
 
     [TestMethod]

@@ -53,7 +53,7 @@ internal sealed class Parenthesized(Expression wrapped, bool written = true) : E
 
     internal override bool ResultReportsNumeric => this.Wrapped.ResultReportsNumeric;
 
-    internal override bool ResultIsNullable(NullabilityContext context) => this.Wrapped.ResultIsNullable(context);
+    internal override bool ResultIsNullable(NullabilityContext context) => this.GroupingKey != 0 || this.Wrapped.ResultIsNullable(context);
 
     internal override Expression DescribedOperand(NullabilityContext context) => this.Wrapped.DescribedOperand(context);
 }

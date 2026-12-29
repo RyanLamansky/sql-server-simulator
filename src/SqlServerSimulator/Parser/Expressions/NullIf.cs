@@ -128,7 +128,10 @@ internal sealed class NullIf : Expression
     // the constant 1) while `NULLIF(1, 1)` and any column-valued spelling stay
     // nullable — probe-confirmed against SQL Server 2025.
     internal override bool ResultIsNullable(NullabilityContext context) =>
-        !context.TryFold(this, out var folded) || folded.IsNull;
+        // An argument it is never equal to leaves the first one, which keeps
+        // its own nullability (probed 2026-12-29 against SQL Server 2025).
+        context.TryFold(this, out var folded) ? folded.IsNull || this.First.ResultIsNullable(context)
+        : !IsUntypedNullLiteral(this.b) || this.First.ResultIsNullable(context);
 
     // A constant NULL first argument folds the desugared CASE to NULL, which
     // leaves the second argument unread.

@@ -373,6 +373,35 @@ public sealed class ResultNullabilityTests
     public void FoldedCondition_ProjectsProbedNullability(string projection, bool expected)
         => AreEqual(expected, ProjectsNullable(projection), projection);
 
+    /// <summary>
+    /// NULLIF against NULL, or a constant its own never equals, is its first
+    /// argument (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("nullif(nn, null)", false)]
+    [DataRow("nullif(nu, null)", true)]
+    [DataRow("nullif(isnull(nu, 1), null)", false)]
+    [DataRow("nullif(getdate(), null)", false)]
+    [DataRow("nullif(5, null)", false)]
+    [DataRow("nullif(cast(5 as int), null)", true)]
+    [DataRow("nullif(cast('2024-01-03' as date), cast('2024-01-04' as date))", true)]
+    [DataRow("nullif(nn, 5)", true)]
+    public void NullIf_ThatLeavesItsFirstArgument_KeepsItsNullability(string projection, bool expected)
+        => AreEqual(expected, ProjectsNullable(projection), projection);
+
+    /// <summary>
+    /// An expression grouped under ROLLUP is nullable, so the table a SELECT
+    /// INTO makes holds its total row (probed 2026-12-29 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    public void GroupedExpression_UnderRollup_IsNullable()
+    {
+        var simulation = new Simulation();
+        AreEqual(2, simulation.ExecuteScalar(Seed + "select isnull(nu, 0) g, count(*) c into dest from nb group by rollup (isnull(nu, 0)); select count(*) from dest"));
+        AreEqual("YES", simulation.ExecuteScalar("select IS_NULLABLE from INFORMATION_SCHEMA.COLUMNS where TABLE_NAME = 'dest' and COLUMN_NAME = 'g'"));
+    }
+
     // --- Structural rules, unchanged by the per-built-in table ---
 
     [TestMethod]

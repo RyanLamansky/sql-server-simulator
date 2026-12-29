@@ -614,11 +614,10 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         return ResultSchemaTable.Build(result, this.connection?.CurrentDatabase.Name ?? string.Empty);
     }
 
-    /// <summary>The current result set's columns, as <see cref="GetSchemaTable"/> describes them.</summary>
+    /// <summary>The current result set's columns, as <see cref="GetSchemaTable"/> describes them; none when no result set is current.</summary>
     System.Collections.ObjectModel.ReadOnlyCollection<DbColumn> IDbColumnSchemaGenerator.GetColumnSchema()
     {
-        var table = this.GetSchemaTable() ?? throw NoCurrentRow();
-        return new([.. table.Rows.Cast<DataRow>().Select(row => new SimulatedDbColumn(row, browse: this.currentResult!.Browse is not null))]);
+        return this.GetSchemaTable() is not { } table ? new([]) : new([.. table.Rows.Cast<DataRow>().Select(row => new SimulatedDbColumn(row, browse: this.currentResult!.Browse is not null))]);
     }
 
     /// <inheritdoc/>
