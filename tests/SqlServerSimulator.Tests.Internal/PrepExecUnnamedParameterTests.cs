@@ -77,7 +77,7 @@ public sealed class PrepExecUnnamedParameterTests
         AddUInt32(payload, 4);
         payload.AddRange(body);
 
-        var requests = TdsRpcRequest.ParseMessage([.. payload], new Simulation().CreateDbConnection());
+        var requests = TdsRpcRequest.ParseMessage([.. payload], new Simulation().CreateDbConnection(), out _);
         HasCount(1, requests);
         return requests[0];
     }

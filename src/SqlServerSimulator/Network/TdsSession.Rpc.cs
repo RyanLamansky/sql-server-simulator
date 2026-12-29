@@ -24,9 +24,10 @@ internal sealed partial class TdsSession
         this.connection.Session.RequestActivity = ReadTraceActivity(message.Payload);
 
         List<TdsRpcRequest> requests;
+        SimulatedSqlException? refused;
         try
         {
-            requests = TdsRpcRequest.ParseMessage(message.Payload, this.connection!);
+            requests = TdsRpcRequest.ParseMessage(message.Payload, this.connection!, out refused);
         }
         catch (NotSupportedException ex)
         {
@@ -34,22 +35,11 @@ internal sealed partial class TdsSession
             writer.WriteDoneToken(Tds.TokenDoneProc, Tds.DoneError, 0, StatementDoneKind.Execute);
             return;
         }
-        catch (SimulatedSqlException ex)
-        {
-            // An RPC parameter whose wire form fails validation up front (an
-            // unknown CLR-UDT type name → Msg 8064, invalid spatial bytes →
-            // Msg 8023) is raised from the parser; surface it as a real error
-            // rather than letting it escape the session's crash boundary.
-            Simulation.NoteRefusedRequest(this.connection!, ex);
-            WriteErrors(writer, ex);
-            writer.WriteDoneToken(Tds.TokenDoneProc, Tds.DoneError, 0, StatementDoneKind.Execute);
-            return;
-        }
 
         this.databaseAtMessageStart = this.connection!.Database;
         for (var i = 0; i < requests.Count; i++)
         {
-            var moreRequests = i < requests.Count - 1;
+            var moreRequests = i < requests.Count - 1 || refused is not null;
             try
             {
                 await this.DispatchRpcAsync(requests[i], writer, moreRequests, cancellationToken).ConfigureAwait(true);
@@ -90,6 +80,16 @@ internal sealed partial class TdsSession
             }
 #pragma warning restore CA1031
         }
+
+        if (refused is null || this.connection.ExecutionCancellationRequested)
+            return;
+        // The transaction it ends is announced after it, or ODBC, whose
+        // manual-commit mode counts on the notice, rolls back one there no
+        // longer is (Msg 3903).
+        Simulation.NoteRefusedRequest(this.connection, refused);
+        WriteErrors(writer, refused);
+        this.WriteTransactionEnvChanges(writer);
+        writer.WriteDoneToken(Tds.TokenDone, Tds.DoneError, 0, StatementDoneKind.Batch);
     }
 
     private async ValueTask DispatchRpcAsync(TdsRpcRequest request, TdsTokenWriter writer, bool moreRequests, CancellationToken cancellationToken)
@@ -138,7 +138,7 @@ internal sealed partial class TdsSession
                     var bound = request.Parameters.Count >= 2
                         ? NameUnnamedParameters(request.Parameters, 2, ParseDeclarationNames(declaration!))
                         : [.. request.Parameters.Skip(1)];
-                    await this.ExecuteStatementRpcAsync(statement, declaration, bound, handleReturn: null, writer, moreRequests, cancellationToken).ConfigureAwait(true);
+                    await this.ExecuteStatementRpcAsync(statement, declaration, bound, request.Parameters.Count - bound.Count, handleReturn: null, writer, moreRequests, cancellationToken).ConfigureAwait(true);
                     break;
                 }
 
@@ -173,7 +173,7 @@ internal sealed partial class TdsSession
                     }
 
                     var bound = NameUnnamedParameters(request.Parameters, 1, prepared.ParameterNames);
-                    await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, handleReturn: null, writer, moreRequests, cancellationToken, byHandle: true).ConfigureAwait(true);
+                    await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, request.Parameters.Count - bound.Count, handleReturn: null, writer, moreRequests, cancellationToken, byHandle: true).ConfigureAwait(true);
                     break;
                 }
 
@@ -186,7 +186,7 @@ internal sealed partial class TdsSession
                     // native ODBC / OLE DB (name=''); name them from the prepared
                     // declaration so `@P1` binds, the same mapping sp_execute uses.
                     var bound = NameUnnamedParameters(request.Parameters, 3, prepared.ParameterNames);
-                    await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, (handleName, handle), writer, moreRequests, cancellationToken).ConfigureAwait(true);
+                    await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, request.Parameters.Count - bound.Count, (handleName, handle), writer, moreRequests, cancellationToken).ConfigureAwait(true);
                     break;
                 }
 
@@ -244,11 +244,17 @@ internal sealed partial class TdsSession
         }
     }
 
-    /// <summary>Runs a statement with bound wire parameters (sp_executesql / sp_execute / sp_prepexec).</summary>
+    /// <summary>
+    /// Runs a statement with bound wire parameters (sp_executesql / sp_execute /
+    /// sp_prepexec), which come after <paramref name="leading"/> arguments of
+    /// the procedure's own: an output one is returned under its place among
+    /// them all.
+    /// </summary>
     private async ValueTask ExecuteStatementRpcAsync(
         string statement,
         string? declaration,
         List<TdsRpcParameter> boundParameters,
+        int leading,
         (string Name, int Handle)? handleReturn,
         TdsTokenWriter writer,
         bool moreRequests,
@@ -274,7 +280,7 @@ internal sealed partial class TdsSession
         {
             var bound = AddParameter(command, boundParameters[i]);
             if (boundParameters[i].IsOutput)
-                outputs.Add((i, boundParameters[i], bound));
+                outputs.Add((leading + i, boundParameters[i], bound));
         }
 
         // A cancelled RPC skips its trailing RETURNSTATUS / RETURNVALUE /

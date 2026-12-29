@@ -96,7 +96,7 @@ public sealed class Utf8DownLevelWireTests
         var response = await client.RpcAsync([.. body], TestContext.CancellationToken);
 
         // The token, ordinal, name, status, user type and flags, then the type.
-        byte[] opening = [0xAC, 0, 0, 2, .. Encoding.Unicode.GetBytes("@o")];
+        byte[] opening = [0xAC, 2, 0, 2, .. Encoding.Unicode.GetBytes("@o")];
         var i = response.AsSpan().IndexOf(opening);
         IsGreaterThanOrEqualTo(0, i);
         i += 15;

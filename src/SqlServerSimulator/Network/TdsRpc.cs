@@ -35,9 +35,11 @@ internal sealed class TdsRpcRequest
     /// <summary>
     /// Parses a full RPC message payload: skips ALL_HEADERS (a leading uint32 LE
     /// total length covering the header block), then one or more RPC requests
-    /// separated by the 0xFF batch-flag byte (TDS 7.2+).
+    /// separated by the 0xFF batch-flag byte (TDS 7.2+), up to the first
+    /// <paramref name="refused"/> for a value it brings: real reads each as it
+    /// comes to it, those ahead having run (probed 2026-12-29).
     /// </summary>
-    public static List<TdsRpcRequest> ParseMessage(byte[] payload, SimulatedDbConnection connection)
+    public static List<TdsRpcRequest> ParseMessage(byte[] payload, SimulatedDbConnection connection, out SimulatedSqlException? refused)
     {
         var reader = new TdsValueReader(payload);
 
@@ -48,8 +50,16 @@ internal sealed class TdsRpcRequest
         reader.Position = (int)headerLength;
 
         var requests = new List<TdsRpcRequest>();
-        while (!reader.AtEnd)
-            requests.Add(ParseRequest(reader, connection));
+        refused = null;
+        try
+        {
+            while (!reader.AtEnd)
+                requests.Add(ParseRequest(reader, connection));
+        }
+        catch (SimulatedSqlException refusal)
+        {
+            refused = refusal;
+        }
 
         return requests;
     }
