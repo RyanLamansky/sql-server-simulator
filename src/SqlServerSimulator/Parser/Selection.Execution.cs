@@ -3411,6 +3411,14 @@ internal sealed partial class Selection
         FromSource[]? rewritten = null;
         for (var i = 0; i < sources.Length; i++)
         {
+            // A recursive member's own level, whose few rows then drive the join
+            // to the next wherever the FROM names them.
+            if (sources[i].SelfReference is { CurrentIterationRows: { } level })
+            {
+                rewritten ??= (FromSource[])sources.Clone();
+                rewritten[i] = sources[i].WithMaterializedRows(level);
+                continue;
+            }
             if (sources[i].LateralPlan is not { } plan)
                 continue;
             // The statement's memo when the slot is a leftmost one run again.

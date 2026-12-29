@@ -697,6 +697,14 @@ internal sealed class FromSource(
     public List<byte[]>? MaterializedRows;
 
     /// <summary>
+    /// The recursive CTE this source is the self-reference of, inside its own
+    /// recursive member: each level reads the rows of the one before
+    /// (<see cref="CteBinding.CurrentIterationRows"/>). Null for any other
+    /// source, and once those rows are in hand (<see cref="MaterializedRows"/>).
+    /// </summary>
+    public CteBinding? SelfReference;
+
+    /// <summary>
     /// Per column, whether the query reading this source has its body compute
     /// it: what the query reads anywhere, less the columns it evaluates itself
     /// (<see cref="DeferredColumns"/>) and plus the ones those read — set once

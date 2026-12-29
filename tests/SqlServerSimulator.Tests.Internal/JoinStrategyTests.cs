@@ -145,6 +145,24 @@ public sealed class JoinStrategyTests
     }
 
     /// <summary>
+    /// Each level of a recursion drives the join to the next from its own few
+    /// rows, wherever the FROM names them.
+    /// </summary>
+    [TestMethod]
+    [DataRow("from o join c on o.id = c.pid")]
+    [DataRow("from c join o on o.id = c.pid")]
+    [DataRow("from o, c where o.id = c.pid")]
+    [DataRow("from o join c on o.id = c.pid where o.id > 0")]
+    public void RecursiveMember_DrivesFromItsLevel(string from)
+    {
+        var strategies = CaptureStrategies(
+            "create table o (id int not null primary key, pid int null); insert o select value, nullif(value / 10, 0) from generate_series(1, 9000)",
+            $"with c as (select id, pid from o where id = 8765 union all select o.id, o.pid {from}) select id from c");
+        Contains("Inner:NestedLoopIndexSeek(keys=1)", strategies, string.Join(' ', strategies));
+        DoesNotContain("Inner:HashMatch(keys=1,residual=0)", strategies);
+    }
+
+    /// <summary>
     /// Explicit CROSS JOIN carrying an equi-predicate in WHERE is the same shape
     /// post-parse (JoinKind.Cross, null ON) and rewrites identically.
     /// </summary>

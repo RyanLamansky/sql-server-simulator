@@ -118,7 +118,7 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     /// iteration's output rows for each subsequent iteration. Empty
     /// terminates iteration.
     /// </summary>
-    public IEnumerable<byte[]>? CurrentIterationRows;
+    public List<byte[]>? CurrentIterationRows;
 
     /// <summary>
     /// MAXRECURSION cap for the recursive iteration. Default 100 matches

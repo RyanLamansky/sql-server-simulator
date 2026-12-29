@@ -1574,7 +1574,10 @@ internal sealed partial class Selection
                             storageOrdinals: null,
                             lobStore: null,
                             rows: SelfReferenceRows(cteBinding),
-                            writtenObjectName: cteBinding.Name);
+                            writtenObjectName: cteBinding.Name)
+                        {
+                            SelfReference = cteBinding,
+                        };
                     }
 
                     if (cteBinding.Plan is null)
