@@ -491,6 +491,15 @@ public sealed partial class SimulatedSqlException : DbException
     internal bool EndsBindReport { get; private init; }
 
     /// <summary>
+    /// Whether a bare <c>THROW</c> raised the error again, which makes a
+    /// statement's own of it: a TRY catches it whatever it was, and uncaught
+    /// under <c>XACT_ABORT</c> it rolls back whatever its severity (probed
+    /// 2026-12-29 against SQL Server 2025 for a dynamic batch's Msg 208 and a
+    /// <c>DROP</c>'s Msg 3701).
+    /// </summary>
+    internal bool Reraised { get; private init; }
+
+    /// <summary>
     /// Set on a conversion error raised while <c>ALTER TABLE … ALTER COLUMN</c>
     /// rewrites the column's values, which real follows with Msg 3621 though
     /// the error ends the batch, where the same error from an INSERT or UPDATE

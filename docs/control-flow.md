@@ -399,6 +399,9 @@ Statement adjacency requires `;` before THROW (probe-confirmed: `select 1 throw 
 `LastErrorExpression` reads `runtime.Batch.Connection.LastErrorNumber`, which a caught error sets like any other; which statements reset it is under [`@@ERROR`](#variables-declare--set--select-v--expr).
 
 **Grammar edges.**
+- `BEGIN TRY` and `END CATCH` each leave `@@ERROR` and `@@ROWCOUNT` at 0, where a block, an `IF` or a `WHILE` leaves what its last statement did (probed 2026-12-29).
+- A construct below a failed statement of a `TRY` is passed over whole (`PassTryCatchOver`).
+- A bare `THROW` raises the error as its own statement's (`SimulatedSqlException.Reraised`): an enclosing `TRY` catches it, a missing name's included, and uncaught it rolls back under `XACT_ABORT` whatever its severity, and without it where the error itself would have (Msg 245, 628) or had doomed the transaction (Msg 266), with no Msg 3998 after it, which a `THROW` with arguments does leave (probed 2026-12-29).
 - Empty TRY body (`BEGIN TRY END TRY ...`) → **Msg 102** ("Incorrect syntax near 'try'") — probe-confirmed wording.
   Empty CATCH body is legal.
 - TRY / CATCH are case-insensitive contextual identifiers (`BEGIN TrY ... END try ...` works).

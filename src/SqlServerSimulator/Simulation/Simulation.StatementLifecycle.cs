@@ -913,7 +913,7 @@ partial class Simulation
                     && (batch.CompilingForRun ? ex : WithoutViewRefusals(ex)) is { } reported)
                 {
                     bindErrors.Insert(Math.Min(this.gatheredBefore, bindErrors.Count), reported);
-                    batch.BindReportClosed = ex.Number == 6314 || ex.Errors.Any(static entry => entry.Number == 1750);
+                    batch.BindReportClosed = ex.Number is 213 or 6314 || ex.Errors.Any(static entry => entry.Number == 1750);
                 }
                 this.Ending = StatementEnding.GatheredBindError;
 
@@ -1346,7 +1346,7 @@ partial class Simulation
                     shown.LineNumber,
                     shown.Procedure.Length == 0 ? null : shown.Procedure,
                     caught.CatchReadsFirstEntry || caught.Errors.Count < 2 ? null : [.. caught.Errors.SkipLast(1)],
-                    caught.AbortsAsUnderXactAbort || caught.Number == 628);
+                    caught.AbortsAsUnderXactAbort || caught.Number is 266 or 628);
                 batch.ErrorSignaled = true;
             }
             connection.LastErrorNumber = caught.AtAtErrorNumber;

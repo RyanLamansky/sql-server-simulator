@@ -101,9 +101,9 @@ partial class Simulation
         var paths = batch.IsSkipping ? null : batch.Connection.DescribedPaths;
         var openBefore = paths?.Open == true;
 
-        // BEGIN TRY is a statement that touches no row.
+        // BEGIN TRY is a statement of its own, which succeeds and touches no row.
         if (!batch.IsSkipping)
-            batch.Connection.LastStatementRowCount = 0;
+            (batch.Connection.LastStatementRowCount, batch.Connection.LastErrorNumber) = (0, 0);
 
         batch.TryFrameDepth++;
         var outerShowplanRefusal = batch.ShowplanRefusalLine;
@@ -253,11 +253,14 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
         FunctionBodyShape.NoteSideEffect(batch, "END CATCH", FunctionBodyShape.ControlOperatorState, endCatch.LineNumber);
-        // The construct's end leaves @@ROWCOUNT at 0, caught error or none,
-        // where a block or an IF leaves its last statement's (probed
-        // 2026-10-08 against SQL Server 2025).
+        // The construct's end leaves @@ROWCOUNT and @@ERROR at 0, caught error
+        // or none, where a block or an IF leaves its last statement's (probed
+        // 2026-10-08 and 2026-12-29 against SQL Server 2025).
         if (!batch.IsSkipping)
+        {
             batch.Connection.LastStatementRowCount = 0;
+            (batch.CurrentStatement.SuppressErrorReset, batch.CurrentStatement.ErrorLeft) = (false, 0);
+        }
         if (frames)
             yield return StatementDone(batch, StatementDoneKind.EndCatch);
         if (StructuralExecutionTimes(batch, endCatch.LineNumber) is { } endCatchTimes)

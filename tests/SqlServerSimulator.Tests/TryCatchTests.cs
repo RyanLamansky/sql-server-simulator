@@ -709,4 +709,58 @@ public sealed class TryCatchTests
     [TestMethod]
     public void BeginTry_ResetsRowCount()
         => AreEqual(0, new Simulation().ExecuteScalar("declare @t table (x int); declare @seen int; insert @t values (1), (2); begin try set @seen = @@rowcount end try begin catch end catch; select @seen"));
+
+    /// <summary>
+    /// A bare THROW of a missing name's error, which a TRY round the statement
+    /// itself wouldn't catch, reaches the enclosing CATCH as any does (compared
+    /// 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec ('select * from nosuch')", 208)]
+    [DataRow("exec ('select nocol from sys.objects')", 207)]
+    public void RethrownMissingName_IsCaught(string statement, int number)
+        => AreEqual(number, new Simulation().ExecuteScalar($"begin try begin try {statement} end try begin catch ;throw; end catch end try begin catch select error_number() end catch"));
+
+    /// <summary>
+    /// XACT_ABORT leaves an uncaught Msg 266 alone and rolls back at a bare
+    /// THROW of any error, a missing object's DROP included (compared
+    /// 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("set xact_abort on; exec ('begin tran'); insert went values (1); commit", 266, 0, 1)]
+    [DataRow("set xact_abort on; begin tran; begin try drop table nosuch end try begin catch ;throw; end catch; insert went values (1)", 3701, 0, 0)]
+    [DataRow("begin tran; begin try drop table nosuch end try begin catch set xact_abort on; throw; end catch; insert went values (1)", 3701, 0, 0)]
+    [DataRow("begin try exec ('begin tran') end try begin catch ;throw; end catch; insert went values (1)", 266, 0, 0)]
+    [DataRow("set xact_abort on; begin tran; drop table nosuch; insert went values (1); commit", 3701, 0, 1)]
+    public void XactAbort_TellsWhatWasThrown(string script, int number, int open, int went)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table went (x int)").ExecuteNonQuery();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(script).ExecuteNonQuery());
+        AreEqual(number, error.Number);
+        HasCount(1, error.Errors);
+        AreEqual(open, connection.CreateCommand("select @@trancount").ExecuteScalar());
+        AreEqual(went, connection.CreateCommand("select count(*) from went").ExecuteScalar());
+    }
+
+    /// <summary>A TRY … CATCH begins and ends with @@ERROR at 0 (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("raiserror('low', 5, 1) with seterror; begin try set @seen = @@error end try begin catch end catch")]
+    [DataRow("begin try raiserror('low', 5, 1) with seterror end try begin catch end catch; set @seen = @@error")]
+    [DataRow("begin try exec ('raiserror(''low'', 5, 1) with seterror') end try begin catch end catch; set @seen = @@error")]
+    public void TryCatch_BeginsAndEndsWithoutAnError(string script)
+        => AreEqual(0, new Simulation().ExecuteScalar($"declare @seen int = -1; {script}; select @seen"));
+
+    /// <summary>A count of values that doesn't fit its table ends the report of what a batch can't bind (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select nocol from t; insert t values (1, 2); select nocol2 from t", "207,213")]
+    [DataRow("insert t values (1, 2); insert t values (1, 2, 3)", "213")]
+    [DataRow("insert t values (1, 2); select 1 +", "102")]
+    public void ColumnCountMismatch_EndsTheReport(string script, string numbers)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (k int)");
+        var error = ThrowsExactly<SimulatedSqlException>(() => simulation.ExecuteNonQuery(script));
+        AreEqual(numbers, string.Join(',', error.Errors.Select(static entry => entry.Number)));
+    }
 }
