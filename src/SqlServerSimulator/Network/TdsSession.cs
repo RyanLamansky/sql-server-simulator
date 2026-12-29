@@ -1384,6 +1384,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             if (this.connection!.ExecutionCancellationToken.IsCancellationRequested)
                 return true;
 
+            await this.SendWholePacketsAsync(writer, cancellationToken).ConfigureAwait(true);
             escaped?.Throw();
             var rendered = outcomes.Current;
             var outcome = rendered.Outcome;
@@ -1780,9 +1781,24 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// client (<see cref="SessionToken.SendingToClient"/>) only while the
     /// socket can't take them.
     /// </summary>
-    private async ValueTask FlushRowAsync(TdsTokenWriter writer, CancellationToken cancellationToken)
+    private ValueTask FlushRowAsync(TdsTokenWriter writer, CancellationToken cancellationToken) =>
+        this.AwaitSendAsync(writer.FlushAsync(final: false, cancellationToken));
+
+    /// <summary>
+    /// Sends the packets a batch's statements have filled with their DONEs, as
+    /// real does while the batch runs on: a client reading synchronously wakes
+    /// on each and sees its own cancel, which <c>System.Data.SqlClient</c>
+    /// otherwise holds back until the read returns, and a loop's DONEs don't
+    /// pile up (probed 2026-12-29 against SQL Server 2025). A MARS request
+    /// sends its own between statements (<see cref="SendWhatTheClientTakesAsync"/>).
+    /// </summary>
+    private ValueTask SendWholePacketsAsync(TdsTokenWriter writer, CancellationToken cancellationToken) =>
+        writer.DeferFlush || writer.CompletePacketsPending() == 0 ? ValueTask.CompletedTask : this.AwaitSendAsync(writer.FlushCompletePacketsAsync(cancellationToken));
+
+    // Waits for a send, the request reported waiting on its client only while
+    // the socket can't take it.
+    private async ValueTask AwaitSendAsync(ValueTask flush)
     {
-        var flush = writer.FlushAsync(final: false, cancellationToken);
         if (flush.IsCompleted)
         {
             await flush.ConfigureAwait(true);
