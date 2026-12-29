@@ -6533,9 +6533,10 @@ internal sealed partial class Selection
     // row-invariant, so `id = -1` / `id = @v + 1` seek too, and the recursion
     // still excludes a column of the plan's own FROM or a non-deterministic /
     // side-effecting function / subquery leaf (those decline). Any other call or
-    // CASE is stable when all it computes from is: `code = UPPER(@c)` and
-    // `id = COALESCE(@p, 0)` seek on real (probed 2026-12-29 against SQL Server
-    // 2025).
+    // CASE is stable when all it computes from is: `code = UPPER(@c)`,
+    // `id = COALESCE(@p, 0)` and `id = dbo.f(@p)`, whether real inlines the
+    // function or runs it, seek on real, a write waiting in X as by a constant
+    // (probed 2026-12-29 against SQL Server 2025).
     // <paramref name="allowCorrelatedColumnValue"/> is false at a site with no
     // enclosing scope to read a column from (a single-table mutation), where no
     // column reference can be a probe value at all.
@@ -6576,7 +6577,7 @@ internal sealed partial class Selection
                 listed.Add(subquery);
                 return true;
             }
-            state.Stable &= Repeats(node, shape)
+            state.Stable &= (node is UserFunctionCall || Repeats(node, shape))
                 && (node is not Reference reference || (state.allowCorrelatedColumnValue && IsEnclosingScopeReference(reference, state.source, state.planSources)));
             return state.Stable;
         });

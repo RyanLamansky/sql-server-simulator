@@ -1,0 +1,556 @@
+## update by literal, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = 5
+waits
+A: commit
+B?
+
+## delete by literal, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = 5
+waits
+A: commit
+B?
+
+## update by literal, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = 5
+waits
+A: commit
+B?
+
+## update by literal, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = 5
+A: commit
+B?
+
+## update by abs, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = abs(-5)
+waits
+A: commit
+B?
+
+## delete by abs, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = abs(-5)
+waits
+A: commit
+B?
+
+## update by abs, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = abs(-5)
+waits
+A: commit
+B?
+
+## update by abs, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = abs(-5)
+A: commit
+B?
+
+## update by len, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = len('abcde')
+waits
+A: commit
+B?
+
+## delete by len, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = len('abcde')
+waits
+A: commit
+B?
+
+## update by len, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = len('abcde')
+waits
+A: commit
+B?
+
+## update by len, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = len('abcde')
+A: commit
+B?
+
+## update by variable call, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = -5; update dbo.t set v = 1 where id = abs(@p)
+waits
+A: commit
+B?
+
+## delete by variable call, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = -5; delete dbo.t where id = abs(@p)
+waits
+A: commit
+B?
+
+## update by variable call, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: declare @p int = -5; update dbo.t set v = 1 where id = abs(@p)
+waits
+A: commit
+B?
+
+## update by variable call, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = -5; update dbo.t set v = 1 where id = abs(@p)
+A: commit
+B?
+
+## update by coalesce, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = 5; update dbo.t set v = 1 where id = coalesce(@p, 0)
+waits
+A: commit
+B?
+
+## delete by coalesce, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = 5; delete dbo.t where id = coalesce(@p, 0)
+waits
+A: commit
+B?
+
+## update by coalesce, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: declare @p int = 5; update dbo.t set v = 1 where id = coalesce(@p, 0)
+waits
+A: commit
+B?
+
+## update by coalesce, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = 5; update dbo.t set v = 1 where id = coalesce(@p, 0)
+A: commit
+B?
+
+## update by case, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = 5; update dbo.t set v = 1 where id = case when @p = 5 then 5 else 6 end
+waits
+A: commit
+B?
+
+## delete by case, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = 5; delete dbo.t where id = case when @p = 5 then 5 else 6 end
+waits
+A: commit
+B?
+
+## update by case, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: declare @p int = 5; update dbo.t set v = 1 where id = case when @p = 5 then 5 else 6 end
+waits
+A: commit
+B?
+
+## update by case, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = 5; update dbo.t set v = 1 where id = case when @p = 5 then 5 else 6 end
+A: commit
+B?
+
+## update by a function inlined, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fi (@i int) returns int as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = dbo.fi(5)
+waits
+A: commit
+B?
+
+## delete by a function inlined, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fi (@i int) returns int as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = dbo.fi(5)
+waits
+A: commit
+B?
+
+## update by a function inlined, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fi (@i int) returns int as begin return @i end
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = dbo.fi(5)
+waits
+A: commit
+B?
+
+## update by a function inlined, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fi (@i int) returns int as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = dbo.fi(5)
+A: commit
+B?
+
+## update by a function run, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = dbo.fr(5)
+waits
+A: commit
+B?
+
+## delete by a function run, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = dbo.fr(5)
+waits
+A: commit
+B?
+
+## update by a function run, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = dbo.fr(5)
+waits
+A: commit
+B?
+
+## update by a function run, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = dbo.fr(5)
+A: commit
+B?
+
+## update by a function of a variable, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = 5; update dbo.t set v = 1 where id = dbo.fr(@p)
+waits
+A: commit
+B?
+
+## delete by a function of a variable, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: declare @p int = 5; delete dbo.t where id = dbo.fr(@p)
+waits
+A: commit
+B?
+
+## update by a function of a variable, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: declare @p int = 5; update dbo.t set v = 1 where id = dbo.fr(@p)
+waits
+A: commit
+B?
+
+## update by a function of a variable, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = 5; update dbo.t set v = 1 where id = dbo.fr(@p)
+A: commit
+B?
+
+## update by a function reading, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fq (@i int) returns int with inline = off as begin return (select id from dbo.u where id = @i) end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = dbo.fq(5)
+waits
+A: commit
+B?
+
+## delete by a function reading, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fq (@i int) returns int with inline = off as begin return (select id from dbo.u where id = @i) end
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = dbo.fq(5)
+waits
+A: commit
+B?
+
+## update by a function reading, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fq (@i int) returns int with inline = off as begin return (select id from dbo.u where id = @i) end
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = dbo.fq(5)
+waits
+A: commit
+B?
+
+## update by a function reading, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fq (@i int) returns int with inline = off as begin return (select id from dbo.u where id = @i) end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = dbo.fq(5)
+A: commit
+B?
+
+## update by subquery, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u)
+waits
+A: commit
+B?
+
+## delete by subquery, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 5
+B: delete dbo.t where id = (select max(id) from dbo.u)
+waits
+A: commit
+B?
+
+## update by subquery, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u)
+waits
+A: commit
+B?
+
+## update by subquery, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u)
+A: commit
+B?
+
+## update by subquery less, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 4
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u) - 1
+waits
+A: commit
+B?
+
+## delete by subquery less, beside its row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 4
+B: delete dbo.t where id = (select max(id) from dbo.u) - 1
+waits
+A: commit
+B?
+
+## update by subquery less, beside a repeatable reader
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 4
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u) - 1
+waits
+A: commit
+B?
+
+## update by subquery less, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u) - 1
+A: commit
+B?
+
+## read by literal, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = 5
+B: select v from dbo.t where id > 5 and id < 8
+A: commit
+B?
+
+## serializable read by literal
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = 5
+locks
+A: commit
+
+## read by abs, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = abs(-5)
+B: select v from dbo.t where id > abs(-5) and id < 8
+A: commit
+B?
+
+## serializable read by abs
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = abs(-5)
+locks
+A: commit
+
+## read by len, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = len('abcde')
+B: select v from dbo.t where id > len('abcde') and id < 8
+A: commit
+B?
+
+## serializable read by len
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = len('abcde')
+locks
+A: commit
+
+## read by variable call, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = -5; select v from dbo.t where id = abs(@p)
+B: declare @p int = -5; select v from dbo.t where id > abs(@p) and id < 8
+A: commit
+B?
+
+## serializable read by variable call
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level serializable; begin tran; declare @p int = -5; select v from dbo.t where id = abs(@p)
+locks
+A: commit
+
+## read by coalesce, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = 5; select v from dbo.t where id = coalesce(@p, 0)
+B: declare @p int = 5; select v from dbo.t where id > coalesce(@p, 0) and id < 8
+A: commit
+B?
+
+## serializable read by coalesce
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level serializable; begin tran; declare @p int = 5; select v from dbo.t where id = coalesce(@p, 0)
+locks
+A: commit
+
+## read by case, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = 5; select v from dbo.t where id = case when @p = 5 then 5 else 6 end
+B: declare @p int = 5; select v from dbo.t where id > case when @p = 5 then 5 else 6 end and id < 8
+A: commit
+B?
+
+## serializable read by case
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: set transaction isolation level serializable; begin tran; declare @p int = 5; select v from dbo.t where id = case when @p = 5 then 5 else 6 end
+locks
+A: commit
+
+## read by a function inlined, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fi (@i int) returns int as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = dbo.fi(5)
+B: select v from dbo.t where id > dbo.fi(5) and id < 8
+A: commit
+B?
+
+## serializable read by a function inlined
+known: real holds Sch-S on the function to the transaction's end (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fi (@i int) returns int as begin return @i end
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = dbo.fi(5)
+locks
+A: commit
+
+## read by a function run, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = dbo.fr(5)
+B: select v from dbo.t where id > dbo.fr(5) and id < 8
+A: commit
+B?
+
+## serializable read by a function run
+known: real holds Sch-S on the function to the transaction's end (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = dbo.fr(5)
+locks
+A: commit
+
+## read by a function of a variable, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: declare @p int = 5; select v from dbo.t where id = dbo.fr(@p)
+B: declare @p int = 5; select v from dbo.t where id > dbo.fr(@p) and id < 8
+A: commit
+B?
+
+## serializable read by a function of a variable
+known: real holds Sch-S on the function to the transaction's end (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fr (@i int) returns int with inline = off as begin return @i end
+A: set transaction isolation level serializable; begin tran; declare @p int = 5; select v from dbo.t where id = dbo.fr(@p)
+locks
+A: commit
+
+## read by a function reading, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fq (@i int) returns int with inline = off as begin return (select id from dbo.u where id = @i) end
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = dbo.fq(5)
+B: select v from dbo.t where id > dbo.fq(5) and id < 8
+A: commit
+B?
+
+## serializable read by a function reading
+known: real holds Sch-S on the function to the transaction's end (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+S: create function dbo.fq (@i int) returns int with inline = off as begin return (select id from dbo.u where id = @i) end
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = dbo.fq(5)
+locks
+A: commit
+
+## read by subquery, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = (select max(id) from dbo.u)
+B: select v from dbo.t where id > (select max(id) from dbo.u) and id < 8
+A: commit
+B?
+
+## read by subquery less, beside another row's writer
+S: create table dbo.t (id int not null primary key, g int not null, v int not null); insert dbo.t select value, value * 10, 0 from generate_series(1, 200); create index ig on dbo.t (g); create table dbo.u (id int not null primary key); insert dbo.u values (4), (5)
+A: begin tran; update dbo.t set v = 2 where id = 100
+B: select v from dbo.t where id = (select max(id) from dbo.u) - 1
+B: select v from dbo.t where id > (select max(id) from dbo.u) - 1 and id < 8
+A: commit
+B?
+

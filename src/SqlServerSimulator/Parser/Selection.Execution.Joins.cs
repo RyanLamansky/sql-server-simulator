@@ -726,34 +726,28 @@ internal sealed partial class Selection
 
     /// <summary>
     /// Whether <paramref name="expression"/> reads a column of the sources
-    /// left of <paramref name="level"/> and nothing else, through node kinds
-    /// whose value follows from their operands alone: literals, arithmetic,
-    /// the conversions and the common date and string functions. A subquery,
-    /// a variable, a function reading session or clock state, or any other
-    /// node declines, leaving the conjunct to the nested loop.
+    /// left of <paramref name="level"/> and nothing else, through nodes that
+    /// answer the same however often they are asked, a T-SQL function's call
+    /// among them, which real runs once per left row as well (probed 2026-12-29
+    /// against SQL Server 2025). A subquery or a node that draws anew declines,
+    /// leaving the conjunct to the nested loop.
     /// </summary>
     private static bool ComputesOverLeftSources(Expression expression, FromSource[] sources, int level)
     {
         var state = (Sources: sources, Level: level, ReadsLeft: false, Qualifies: true);
-        expression.Walk(ref state, static (node, _, ref state) =>
+        expression.Walk(ref state, static (node, shape, ref state) =>
         {
-            switch (node)
+            if (node is Reference reference)
             {
-                case Reference reference:
-                    var (source, _) = FindSourceColumn(state.Sources, reference.ReferencedName);
-                    if (source < 0 || source >= state.Level)
-                        state.Qualifies = false;
-                    else
-                        state.ReadsLeft = true;
-                    return false;
-                case Value or Parenthesized or Expressions.Negate or Add or Subtract or Multiply or Divide or Modulus or Cast or ConvertExpression
-                    or DateAdd or DatePart or DateDiff.Standard or AbsoluteValue or Expressions.Left or Expressions.Right or Substring
-                    or Upper or Lower or LeftTrim or RightTrim or Trim or Replace or IsNullExpression or Coalesce:
-                    return state.Qualifies;
-                default:
+                var (source, _) = FindSourceColumn(state.Sources, reference.ReferencedName);
+                if (source < 0 || source >= state.Level)
                     state.Qualifies = false;
-                    return false;
+                else
+                    state.ReadsLeft = true;
+                return false;
             }
+            state.Qualifies &= node is UserFunctionCall || Repeats(node, shape);
+            return state.Qualifies;
         });
         return state.Qualifies && state.ReadsLeft;
     }

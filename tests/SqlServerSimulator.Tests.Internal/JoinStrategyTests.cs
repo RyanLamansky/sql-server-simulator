@@ -88,6 +88,8 @@ public sealed class JoinStrategyTests
     [DataRow("a.id + 9 = b.id")]
     [DataRow("b.id = a.id + 9")]
     [DataRow("b.a_id = abs(a.id)")]
+    [DataRow("b.a_id = len(concat(a.id, '-', a.id))")]
+    [DataRow("b.id = case when a.id > 1 then a.id else 9 end")]
     public void ComputedKeyOverTheLeftSources_TakesHashPath(string on)
         => Contains("Inner:HashMatch(keys=1,residual=0)", CaptureStrategies($"select a.id from a join b on {on}"));
 
@@ -96,6 +98,7 @@ public sealed class JoinStrategyTests
     [TestMethod]
     [DataRow("a.id = b.id - 9")]
     [DataRow("b.id = a.id + rand()")]
+    [DataRow("b.id = a.id + abs(checksum(newid())) % 2")]
     public void KeyTheHashCantTake_StaysNestedLoops(string on)
         => Contains("Inner:NestedLoops", CaptureStrategies($"select a.id from a join b on {on}"));
 

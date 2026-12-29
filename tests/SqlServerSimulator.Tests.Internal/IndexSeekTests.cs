@@ -128,6 +128,41 @@ public sealed class IndexSeekTests
         HasCount(expected, rows);
     }
 
+    // Real runs a function whose arguments are fixed once and seeks by its
+    // value, inlined or not, rather than calling it for every row.
+    [TestMethod]
+    [DataRow("select id from u where id = dbo.f(5)", 1)]
+    [DataRow("declare @p int = 5; select id from u where id between dbo.f(@p) and dbo.f(@p) + 2", 3)]
+    [DataRow("select x.id from (values (4), (6)) v (n) join u x on x.id = dbo.f(v.n)", 2)]
+    [DataRow("select v.n from (values (4), (6)) v (n) cross apply (select top (1) id from u where id = dbo.f(v.n)) x", 2)]
+    public void FunctionOfFixedValues_Seeks(string query, int expected)
+    {
+        var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        foreach (var batch in (string[])[TableOfAHundred, "create function dbo.f (@i int) returns int as begin return (select id from dbo.u where g = 1 and id = 1) + @i - 1 end"])
+        {
+            using var setup = connection.CreateCommand();
+            setup.CommandText = batch;
+            _ = setup.ExecuteNonQuery();
+        }
+        IndexSeekDiagnostics.Sink = [];
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = query;
+            using var reader = command.ExecuteReader();
+            var rows = 0;
+            while (reader.Read())
+                rows++;
+            AreEqual(expected, rows);
+            DoesNotContain("Scan(u)", IndexSeekDiagnostics.Sink, string.Join(' ', IndexSeekDiagnostics.Sink));
+        }
+        finally
+        {
+            IndexSeekDiagnostics.Sink = null;
+        }
+    }
+
     // A subquery with one value for the statement gives the seek it, as real's
     // plan runs it first.
     [TestMethod]

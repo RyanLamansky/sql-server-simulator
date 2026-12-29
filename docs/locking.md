@@ -1181,6 +1181,8 @@ Retained at table / schema granularity:
   A batch whose text compiled before under the current schema runs on its kept plan, as real's cached one does: the statements ahead run and the one reading the table waits where it stands.
   The table's own Sch-M once lasted only the redefining statement, the transaction's hold being the data half's, so the walk passed it and the statements ahead ran.
 
+- Not modeled yet: the Sch-S a `SERIALIZABLE` transaction holds to its end on a function its statement called (probed 2026-12-29 against SQL Server 2025, `scenarios/computed-values.txt`).
+
 - `LockResource` data carrier + `LockManager` (gate, Acquire / Release, re-entrance counting, cycle detection).
 - `SchemaObject.SchemaLock` field.
 - `SimulatedDbConnection.Spid` / `LockTimeoutMillis` / `CurrentExecutingThreadId` / `WaitingOnResource`.

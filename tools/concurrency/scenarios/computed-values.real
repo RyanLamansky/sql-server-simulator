@@ -1,0 +1,779 @@
+## update by literal, beside its row's writer #0d7e43fb
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = 5
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by literal, beside its row's writer #d3098ca2
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = 5
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by literal, beside a repeatable reader #d250f4fd
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = 5
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by literal, beside another row's writer #4c0a134c
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = 5
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by abs, beside its row's writer #56aecf9c
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = abs(-5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by abs, beside its row's writer #b950eab0
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = abs(-5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by abs, beside a repeatable reader #6478127d
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = abs(-5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by abs, beside another row's writer #a8daeefc
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = abs(-5)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by len, beside its row's writer #e2f48d77
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = len('abcde')
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by len, beside its row's writer #5a8f91e1
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = len('abcde')
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by len, beside a repeatable reader #80599be4
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = len('abcde')
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by len, beside another row's writer #1a57184e
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = len('abcde')
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by variable call, beside its row's writer #c362d550
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = -5; update dbo.t set v = 1 where id = abs(@p)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by variable call, beside its row's writer #03b4e381
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = -5; delete dbo.t where id = abs(@p)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by variable call, beside a repeatable reader #35ffd386
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: declare @p int = -5; update dbo.t set v = 1 where id = abs(@p)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by variable call, beside another row's writer #e213366e
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = -5; update dbo.t set v = 1 where id = abs(@p)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by coalesce, beside its row's writer #e8cd6786
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = 5; update dbo.t set v = 1 where id = coalesce(@p, 0)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by coalesce, beside its row's writer #26d35cc1
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = 5; delete dbo.t where id = coalesce(@p, 0)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by coalesce, beside a repeatable reader #6e727cd0
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: declare @p int = 5; update dbo.t set v = 1 where id = coalesce(@p, 0)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by coalesce, beside another row's writer #1ffc0f54
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = 5; update dbo.t set v = 1 where id = coalesce(@p, 0)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by case, beside its row's writer #6af9ce48
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = 5; update dbo.t set v = 1 where id = case when @p = 5 then 5 else 6 end
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by case, beside its row's writer #65993c8f
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = 5; delete dbo.t where id = case when @p = 5 then 5 else 6 end
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by case, beside a repeatable reader #1d65bdfa
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: declare @p int = 5; update dbo.t set v = 1 where id = case when @p = 5 then 5 else 6 end
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by case, beside another row's writer #0395249d
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = 5; update dbo.t set v = 1 where id = case when @p = 5 then 5 else 6 end
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by a function inlined, beside its row's writer #8222645c
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = dbo.fi(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by a function inlined, beside its row's writer #8c320e4a
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = dbo.fi(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function inlined, beside a repeatable reader #3937b430
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = dbo.fi(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function inlined, beside another row's writer #ebc0c215
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = dbo.fi(5)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by a function run, beside its row's writer #33ab234d
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = dbo.fr(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by a function run, beside its row's writer #696f35fd
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = dbo.fr(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function run, beside a repeatable reader #fa84d9b9
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = dbo.fr(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function run, beside another row's writer #8dbf9770
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = dbo.fr(5)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by a function of a variable, beside its row's writer #1afe174c
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = 5; update dbo.t set v = 1 where id = dbo.fr(@p)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by a function of a variable, beside its row's writer #f5d0a848
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: declare @p int = 5; delete dbo.t where id = dbo.fr(@p)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function of a variable, beside a repeatable reader #2c20ef55
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: declare @p int = 5; update dbo.t set v = 1 where id = dbo.fr(@p)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function of a variable, beside another row's writer #67de81fb
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = 5; update dbo.t set v = 1 where id = dbo.fr(@p)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by a function reading, beside its row's writer #ae1575d6
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = dbo.fq(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by a function reading, beside its row's writer #4d424d48
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = dbo.fq(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function reading, beside a repeatable reader #e129a0c3
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = dbo.fq(5)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by a function reading, beside another row's writer #b42ea18f
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = dbo.fq(5)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by subquery, beside its row's writer #ef300530
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u)
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by subquery, beside its row's writer #93b71fe7
+A: begin tran; update dbo.t set v = 2 where id = 5
+  A: 1 affected
+B: delete dbo.t where id = (select max(id) from dbo.u)
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by subquery, beside a repeatable reader #40df3da2
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by subquery, beside another row's writer #f6d3c5ce
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u)
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## update by subquery less, beside its row's writer #1f87d926
+A: begin tran; update dbo.t set v = 2 where id = 4
+  A: 1 affected
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u) - 1
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## delete by subquery less, beside its row's writer #526d6153
+A: begin tran; update dbo.t set v = 2 where id = 4
+  A: 1 affected
+B: delete dbo.t where id = (select max(id) from dbo.u) - 1
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by subquery less, beside a repeatable reader #42c673ac
+A: set transaction isolation level repeatable read; begin tran; select v from dbo.t where id = 4
+  A: 1 rows [0]
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u) - 1
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## update by subquery less, beside another row's writer #cf913389
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: update dbo.t set v = 1 where id = (select max(id) from dbo.u) - 1
+  B: 1 affected
+A: commit
+  A: done
+B?
+
+## read by literal, beside another row's writer #78467457
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = 5
+  B: 1 rows [0]
+B: select v from dbo.t where id > 5 and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by literal #a4704b15
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = 5
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by abs, beside another row's writer #9fe2b6c7
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = abs(-5)
+  B: 1 rows [0]
+B: select v from dbo.t where id > abs(-5) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by abs #c7396bd8
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = abs(-5)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by len, beside another row's writer #2a9263b0
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = len('abcde')
+  B: 1 rows [0]
+B: select v from dbo.t where id > len('abcde') and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by len #026d0d54
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = len('abcde')
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by variable call, beside another row's writer #db91a5e2
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = -5; select v from dbo.t where id = abs(@p)
+  B: 1 rows [0]
+B: declare @p int = -5; select v from dbo.t where id > abs(@p) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by variable call #8c7e38b2
+A: set transaction isolation level serializable; begin tran; declare @p int = -5; select v from dbo.t where id = abs(@p)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by coalesce, beside another row's writer #a353efc7
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = 5; select v from dbo.t where id = coalesce(@p, 0)
+  B: 1 rows [0]
+B: declare @p int = 5; select v from dbo.t where id > coalesce(@p, 0) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by coalesce #d801861b
+A: set transaction isolation level serializable; begin tran; declare @p int = 5; select v from dbo.t where id = coalesce(@p, 0)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by case, beside another row's writer #216ecb9a
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = 5; select v from dbo.t where id = case when @p = 5 then 5 else 6 end
+  B: 1 rows [0]
+B: declare @p int = 5; select v from dbo.t where id > case when @p = 5 then 5 else 6 end and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by case #8a308082
+A: set transaction isolation level serializable; begin tran; declare @p int = 5; select v from dbo.t where id = case when @p = 5 then 5 else 6 end
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by a function inlined, beside another row's writer #54a087a0
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = dbo.fi(5)
+  B: 1 rows [0]
+B: select v from dbo.t where id > dbo.fi(5) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by a function inlined #7586f1ca
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = dbo.fi(5)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A OBJECT Sch-S GRANT fi
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by a function run, beside another row's writer #d3850ec6
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = dbo.fr(5)
+  B: 1 rows [0]
+B: select v from dbo.t where id > dbo.fr(5) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by a function run #c2585749
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = dbo.fr(5)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A OBJECT Sch-S GRANT fr
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by a function of a variable, beside another row's writer #6d97a950
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: declare @p int = 5; select v from dbo.t where id = dbo.fr(@p)
+  B: 1 rows [0]
+B: declare @p int = 5; select v from dbo.t where id > dbo.fr(@p) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by a function of a variable #4d84fb6f
+A: set transaction isolation level serializable; begin tran; declare @p int = 5; select v from dbo.t where id = dbo.fr(@p)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A OBJECT IS GRANT t
+  A OBJECT Sch-S GRANT fr
+  A PAGE IS GRANT t.1 x1
+A: commit
+  A: done
+
+## read by a function reading, beside another row's writer #7c302da9
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = dbo.fq(5)
+  B: 1 rows [0]
+B: select v from dbo.t where id > dbo.fq(5) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## serializable read by a function reading #8921f4f3
+A: set transaction isolation level serializable; begin tran; select v from dbo.t where id = dbo.fq(5)
+  A: 1 rows [0]
+locks
+  A KEY S GRANT t.1 x1
+  A KEY S GRANT u.1 x1
+  A OBJECT IS GRANT t
+  A OBJECT IS GRANT u
+  A OBJECT Sch-S GRANT fq
+  A PAGE IS GRANT t.1 x1
+  A PAGE IS GRANT u.1 x1
+A: commit
+  A: done
+
+## read by subquery, beside another row's writer #493c36c3
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = (select max(id) from dbo.u)
+  B: 1 rows [0]
+B: select v from dbo.t where id > (select max(id) from dbo.u) and id < 8
+  B: 2 rows [0 0]
+A: commit
+  A: done
+B?
+
+## read by subquery less, beside another row's writer #bbcc9e7e
+A: begin tran; update dbo.t set v = 2 where id = 100
+  A: 1 affected
+B: select v from dbo.t where id = (select max(id) from dbo.u) - 1
+  B: 1 rows [0]
+B: select v from dbo.t where id > (select max(id) from dbo.u) - 1 and id < 8
+  B: 3 rows [0 0 0]
+A: commit
+  A: done
+B?
+
