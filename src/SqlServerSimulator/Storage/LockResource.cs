@@ -1253,6 +1253,13 @@ internal sealed class LockManager
         }
     }
 
+    /// <summary><see cref="HoldsRangeMode"/> for any session.</summary>
+    public bool HasRangeHolder(LockResource resource)
+    {
+        lock (this.gate)
+            return resource.Holders.Exists(static hold => hold.Mode is LockMode.RangeSharedShared or LockMode.RangeSharedUpdate or LockMode.RangeExclusiveExclusive);
+    }
+
     /// <summary>
     /// The plain mode a key-range mode's key part behaves as — the S, U or X
     /// another session's row lock on the anchored key is tested against.

@@ -87,6 +87,68 @@ internal sealed class KeyLockGroup
     /// <summary>Anchors interned per key tuple, leaking the way <see cref="HeapTable.RowLocks"/> does.</summary>
     public readonly ConcurrentDictionary<SqlValueKey, LockResource> Anchors = new();
 
+    // The keys whose range the session holding it took their rows off, which
+    // stand in real's index as ghosts till its transaction ends, in key order;
+    // one is dropped as it is next met, or as they grow many, once its range
+    // is let go.
+    private readonly SortedSet<SqlValueKey> ghosts = new(Comparer<SqlValueKey>.Create(HeapSeekCache.CompareKeys));
+    private int ghostCount;
+    private int ghostsKept = 1024;
+
+    /// <summary>
+    /// Notes that the row of <paramref name="key"/> goes from it by a
+    /// transaction still open, where <paramref name="session"/>, which takes it
+    /// off, holds the range on it: no other can, or the write would wait for
+    /// it. Called while the row still stands there.
+    /// </summary>
+    public void NoteLeaving(SqlValueKey key, LockManager manager, SessionToken session)
+    {
+        if (this.Find(key) is not { } resource || !manager.HoldsRangeMode(resource, session))
+            return;
+        lock (this.ghosts)
+        {
+            _ = this.ghosts.Add(key);
+            if (this.ghosts.Count > this.ghostsKept)
+            {
+                _ = this.ghosts.RemoveWhere(ghost => this.Find(ghost) is not { } left || !manager.HasRangeHolder(left));
+                this.ghostsKept = Math.Max(1024, this.ghosts.Count * 2);
+            }
+            Volatile.Write(ref this.ghostCount, this.ghosts.Count);
+        }
+    }
+
+    /// <summary>
+    /// The anchor of the first such key above <paramref name="below"/> and
+    /// ahead of <paramref name="next"/>, the next key standing or null for the
+    /// index's end: the one whose range a key inserted there lands in.
+    /// </summary>
+    public LockResource? NearestGhost(SqlValueKey below, SqlValueKey? next, LockManager manager)
+    {
+        if (Volatile.Read(ref this.ghostCount) == 0)
+            return null;
+        lock (this.ghosts)
+        {
+            while (this.ghosts.Count != 0 && HeapSeekCache.CompareKeys(this.ghosts.Max, below) > 0)
+            {
+                SqlValueKey? nearest = null;
+                foreach (var ghost in this.ghosts.GetViewBetween(below, this.ghosts.Max))
+                {
+                    if (HeapSeekCache.CompareKeys(ghost, below) == 0)
+                        continue;
+                    nearest = ghost;
+                    break;
+                }
+                if (nearest is not { } found || (next is { } above && HeapSeekCache.CompareKeys(found, above) >= 0))
+                    return null;
+                if (this.Find(found) is { } resource && manager.HasRangeHolder(resource))
+                    return resource;
+                _ = this.ghosts.Remove(found);
+                Volatile.Write(ref this.ghostCount, this.ghosts.Count);
+            }
+            return null;
+        }
+    }
+
     /// <summary>The anchor past the last key — real's <c>ffffffffffff</c> resource.</summary>
     public readonly LockResource Infinity;
 

@@ -1239,3 +1239,59 @@ locks
 A: commit
 B?
 B: commit
+
+## the least taken, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q)
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## the least merged away, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## the least moved, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; update q set k = 100 where k = (select min(k) from q)
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## the least read, then deleted, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; declare @m int = (select min(k) from q); delete q where k = @m
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## the first read, then deleted, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; declare @m int = (select top (1) k from q order by k); delete q where k = @m
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## a range read, its first deleted, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; select count(*) from q where k < 25; delete q where k = 10
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## all read, one deleted, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; select count(*) from q; delete q where k = 30
+B: insert q values (25, 1)
+A: select min(k), count(*) from q
+A: commit
+
+## both ends read, then a key inserted below it
+S: create table q (k int primary key, g int not null); insert q select value * 10, value % 2 from generate_series(1, 5)
+A: set transaction isolation level serializable; begin tran; select min(k), max(k) from q
+B: insert q values (5, 1)
+A: select min(k), count(*) from q
+A: commit

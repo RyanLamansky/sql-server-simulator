@@ -337,6 +337,8 @@ A MERGE under SERIALIZABLE or `WITH (HOLDLOCK)` locks per source row the next ke
 One with `WHEN NOT MATCHED BY SOURCE`, or whose ON pins no interval, takes the whole-key-space fallback above.
 
 A key a transaction inserts into a gap it itself range-locks splits that gap, so the new key takes **`RangeX-X`** to keep the lower half fenced (`TestGapLock`), as real's HOLDLOCK MERGE's insert shows.
+The range on a key its own transaction then deletes or moves stays with it, as on real's ghost: the insert tests the range of the nearest such key beside that of the next key standing, without which a `SERIALIZABLE` drain by the least key let a lesser one in behind it (probed 2026-12-29 against SQL Server 2025).
+Only the session holding a key's range can take its row off, so the keys are noted as that happens (`KeyLockGroup.NoteLeaving`), in key order: walking what every open transaction had deleted made a table reloaded in one quadratic.
 
 ### What an `IGNORE_DUP_KEY` check takes
 

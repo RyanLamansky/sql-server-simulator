@@ -800,6 +800,50 @@ public sealed class RaceTests
         }))], () => deadlock);
     }, sessions: 5);
 
+    /// <summary>
+    /// A SERIALIZABLE transaction that read the least or greatest key, and took
+    /// it or left it, meets none past it afterwards: the range it locked stays
+    /// with a key it deleted, as it does with real's ghost (probed 2026-12-29
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void SerializableEnds_Hold() => Race(uniqueOnly: true, static world =>
+    {
+        _ = world.Ask(0, $"delete t; {world.Fill}");
+        var least = world.Heads();
+        var end = least ? "min" : "max";
+        var find = world.Any([$"select {end}(k) from t", $"select top (1) k from t order by k{(least ? "" : " desc")}", $"select {end}(k) from t where k > 1"]);
+        var take = world.Any(
+        [
+            $"delete t output deleted.k where k = (select {end}(k) from t)", $"merge t using (select {end}(k) mk from t) s on t.k = s.mk when matched then delete output deleted.k;",
+            $"declare @k int = (select {end}(k) from t); delete t output deleted.k where k = @k", $"{find}; select 0 where 1 = 0", $"update t set k = 5000 - k output deleted.k where k = (select {end}(k) from t)",
+        ]);
+        string? wrong = null;
+        var (above, below) = (900, 10);
+        return ([.. Enumerable.Range(0, 3).Select(session => (Action)(() =>
+        {
+            try
+            {
+                if (session != 0)
+                {
+                    for (var i = 0; i < 3; i++)
+                        _ = world.Ask(session, $"insert t (k, g) values ({(least ? --below : ++above)}, {(least ? below : above)})");
+                    return;
+                }
+                var taken = world.Ask(0, $"set transaction isolation level serializable; begin tran; {take}");
+                var met = world.Ask(0, find);
+                var again = world.Ask(0, $"{find}; commit; set transaction isolation level read committed");
+                if (!met.SequenceEqual(again) || (taken is [var first, ..] && met is [var next] && (least ? next < first : next > first && next < 4000)))
+                    wrong = $"{take} took {string.Join(", ", taken)}, then {find} found {string.Join(", ", met)} and {string.Join(", ", again)} over {world.Shape}";
+            }
+            catch (SimulatedSqlException victim) when (victim.Number == 1205)
+            {
+                if (session == 0)
+                    _ = world.Ask(0, "if @@trancount > 0 rollback; set transaction isolation level read committed");
+            }
+        }))], () => wrong);
+    });
+
     /// <summary>What a SERIALIZABLE transaction read it reads again, no row gone, changed or come in.</summary>
     [TestMethod]
     public void SerializableReads_Repeat() => Race(uniqueOnly: false, static world =>

@@ -2007,6 +2007,14 @@ internal sealed partial class BatchContext
         {
             return;
         }
+        if (Volatile.Read(ref table.ActiveKeyRangeLocks) != 0)
+        {
+            foreach (var (_, group) in table.KeyLockGroups)
+            {
+                if (Volatile.Read(ref group.Holds) != 0)
+                    group.NoteLeaving(group.ReadKey(image), connection.Simulation.LockManager, connection.LockOwner);
+            }
+        }
         // The owner alone writes its map, so one lock stripe serves it, where
         // a processor's worth of stripes and their table were allocated for
         // every transaction's first delete of a table.
@@ -3424,23 +3432,41 @@ internal sealed partial class BatchContext
     // going (probed 2026-12-25 against SQL Server 2025). A key written into a gap this
     // session itself range-locks splits that gap, so the new key takes
     // RangeX-X to keep the lower half fenced, as real's does (probed
-    // 2026-09-28 against SQL Server 2025: a HOLDLOCK MERGE's insert).
+    // 2026-09-28 against SQL Server 2025: a HOLDLOCK MERGE's insert). A key a
+    // transaction still open took away stands there yet, as real's ghost does,
+    // with the range its reader locked: without it a SERIALIZABLE transaction
+    // that read the least key and deleted it let a lesser one in behind it
+    // (probed 2026-12-29 against SQL Server 2025).
     private void TestGapLock(HeapTable table, KeyLockGroup group, SqlValueKey key, KeyGapTest test)
     {
         var next = HeapSeekCache.For(table.Heap).NextKeyAbove(table.Heap, table.StoredColumns, table.Heap, group.Ordinals, group.Commons, key);
         test.NoteLanding(group, key, next);
         if (group.Find(key) is { } own)
             _ = this.TestKeyLock(table, own, LockMode.Exclusive, skipIfBlocked: false);
-        if (group.Find(next) is not { } resource)
-            return;
-        _ = this.TestKeyLock(table, resource, LockMode.RangeInsertNull, skipIfBlocked: false);
         var connection = this.Connection;
         var manager = connection.Simulation.LockManager;
-        if (!manager.HoldsRangeMode(resource, connection.LockOwner))
+        var splits = false;
+        while (group.NearestGhost(key, next, manager) is { } ghost)
+        {
+            var waits = manager.HasIncompatibleHolderOtherThan(ghost, LockMode.RangeInsertNull, connection.LockOwner);
+            TestRange(ghost);
+            // Another may stand past one whose transaction was waited out.
+            if (!waits)
+                break;
+        }
+        if (group.Find(next) is { } resource)
+            TestRange(resource);
+        if (!splits)
             return;
         var split = group.GetOrCreate(key);
         if (!manager.IsHeldBy(split, LockMode.RangeExclusiveExclusive, connection.LockOwner))
             this.AcquireTransactionLock(split, LockMode.RangeExclusiveExclusive);
+
+        void TestRange(LockResource above)
+        {
+            _ = this.TestKeyLock(table, above, LockMode.RangeInsertNull, skipIfBlocked: false);
+            splits |= manager.HoldsRangeMode(above, connection.LockOwner);
+        }
     }
 
     /// <summary>

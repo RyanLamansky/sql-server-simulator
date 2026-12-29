@@ -2378,3 +2378,91 @@ B?
 B: commit
   B: done
 
+## the least taken, then a key inserted below it #8f09806f
+A: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q)
+  A: 1 affected
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [20|4]
+A: commit
+  A: done
+  B: 1 affected
+
+## the least merged away, then a key inserted below it #1c8703c7
+A: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+  A: 1 affected
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [20|4]
+A: commit
+  A: done
+  B: 1 affected
+
+## the least moved, then a key inserted below it #1b9a80de
+A: set transaction isolation level serializable; begin tran; update q set k = 100 where k = (select min(k) from q)
+  A: 1 affected
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [20|5]
+A: commit
+  A: done
+  B: 1 affected
+
+## the least read, then deleted, then a key inserted below it #bdf0b29f
+A: set transaction isolation level serializable; begin tran; declare @m int = (select min(k) from q); delete q where k = @m
+  A: 1 affected
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [20|4]
+A: commit
+  A: done
+  B: 1 affected
+
+## the first read, then deleted, then a key inserted below it #653b8580
+A: set transaction isolation level serializable; begin tran; declare @m int = (select top (1) k from q order by k); delete q where k = @m
+  A: 1 affected
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [20|4]
+A: commit
+  A: done
+  B: 1 affected
+
+## a range read, its first deleted, then a key inserted below it #b1ce0d7b
+A: set transaction isolation level serializable; begin tran; select count(*) from q where k < 25; delete q where k = 10
+  A: 1 rows [2] 1 affected
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [20|4]
+A: commit
+  A: done
+  B: 1 affected
+
+## all read, one deleted, then a key inserted below it #c3b61078
+A: set transaction isolation level serializable; begin tran; select count(*) from q; delete q where k = 30
+  A: 1 rows [5] 1 affected
+B: insert q values (25, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [10|4]
+A: commit
+  A: done
+  B: 1 affected
+
+## both ends read, then a key inserted below it #50c297b8
+A: set transaction isolation level serializable; begin tran; select min(k), max(k) from q
+  A: 1 rows [10|50]
+B: insert q values (5, 1)
+  B waits
+A: select min(k), count(*) from q
+  A: 1 rows [10|5]
+A: commit
+  A: done
+  B: 1 affected
+
