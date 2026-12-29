@@ -18,7 +18,7 @@ partial class Simulation
     /// </summary>
     private static (int Tight, int Loose) StatementEndsOf(ParserContext parser, int start)
     {
-        var text = parser.Command.CommandText;
+        var text = parser.Command.SentText;
         var next = NextStatementStart(parser);
         var loose = next >= text.Length ? -1 : next - 1;
         if (parser.PreviousTokenEnd <= start)

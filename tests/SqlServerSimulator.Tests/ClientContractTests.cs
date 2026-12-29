@@ -1026,4 +1026,73 @@ public sealed class ClientContractTests
         connection.InfoMessage += (_, _) => command.Cancel();
         _ = Throws<SimulatedSqlException>(command.ExecuteScalar);
     }
+
+    /// <summary>KeyInfo and SchemaOnly put their SET statements around the command's text, as SqlClient does (compared 2026-12-29 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    [DataRow(CommandBehavior.KeyInfo, "create procedure p as select 1", 111)]
+    [DataRow(CommandBehavior.SchemaOnly, "create procedure p as select 1", 111)]
+    [DataRow(CommandBehavior.KeyInfo, "sp_who", 102)]
+    [DataRow(CommandBehavior.SchemaOnly, "selec 1", 102)]
+    [DataRow(CommandBehavior.KeyInfo, "select 1 a union", 156)]
+    public void KeyInfoAndSchemaOnly_WrapTheText(CommandBehavior behavior, string text, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand(text);
+        AreEqual(number, ThrowsExactly<SimulatedSqlException>(() => command.ExecuteReader(behavior)).Number);
+        AreEqual(text, command.CommandText);
+    }
+
+    /// <summary>A SchemaOnly batch that doesn't reach its end leaves the session under FMTONLY (compared 2026-12-29 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    [DataRow("select 1 a", false, 5)]
+    [DataRow("select 1 a -- x", false, null)]
+    [DataRow("select 1 a -- x", true, 5)]
+    [DataRow("declare @i int; select @i = convert(int, 'x')", false, null)]
+    [DataRow("declare @i int; select @i = convert(int, 'x')", true, 5)]
+    public void SchemaOnly_TakesItsOptionBackAtTheBatchsEnd(string text, bool parameterized, int? after)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand(text);
+        if (parameterized)
+            _ = command.Parameters.Add(new SimulatedDbParameter { ParameterName = "@p", Value = 1 });
+        try
+        {
+            using var reader = command.ExecuteReader(CommandBehavior.SchemaOnly);
+            IsFalse(reader.Read());
+        }
+        catch (SimulatedSqlException error)
+        {
+            AreEqual(245, error.Number);
+        }
+        using var next = connection.CreateCommand("select 5");
+        AreEqual(after, next.ExecuteScalar());
+    }
+
+    /// <summary>The text may change under an open reader, whose batch goes on as it was sent.</summary>
+    [TestMethod]
+    public void CommandText_ChangedUnderAnOpenReader()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select value from generate_series(1, 20000)\n\n\nselect 1 / 0");
+        using var reader = command.ExecuteReader();
+        IsTrue(reader.Read());
+        command.CommandText = "x";
+        while (reader.Read())
+        {
+        }
+        IsTrue(reader.NextResult());
+        AreEqual(4, ThrowsExactly<SimulatedSqlException>(() => reader.Read()).LineNumber);
+    }
+
+    /// <summary>SingleRow reads past the rest of its result set, but for an error that ends it (compared 2026-12-29 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    public void SingleRow_StillThrowsItsResultSetsError()
+    {
+        using var reader = new Simulation().CreateOpenConnection().CreateCommand("select 1 / (value - 3) a from generate_series(1, 5); select 1 / 0").ExecuteReader(CommandBehavior.SingleRow);
+        IsTrue(reader.Read());
+        _ = ThrowsExactly<SimulatedSqlException>(() => reader.Read());
+        AreEqual(1, reader.FieldCount);
+        IsFalse(reader.Read());
+        IsFalse(reader.NextResult());
+    }
 }

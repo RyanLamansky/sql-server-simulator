@@ -93,9 +93,8 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
 
     /// <summary>
     /// Set alongside <see cref="StreamsResultRows"/> by a consumer that reads
-    /// no rows — <see cref="ExecuteNonQuery"/>, and <see cref="ExecuteScalar"/>
-    /// past its first: a <c>SELECT</c>'s rows are produced and discarded as
-    /// they go rather than held whole, while a DML statement's <c>OUTPUT</c>
+    /// no rows, <see cref="ExecuteNonQuery"/>: a <c>SELECT</c>'s rows are
+    /// produced and discarded as they go rather than held whole, while a DML statement's <c>OUTPUT</c>
     /// rows and a trigger's are produced whole as before, since nothing reads
     /// them as they come.
     /// </summary>
@@ -115,6 +114,41 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         get;
         set => field = value ?? string.Empty;
     } = string.Empty;
+
+    /// <summary>
+    /// The text the running batch was sent with, which the client may change
+    /// <see cref="CommandText"/> from while a reader is still reading it.
+    /// </summary>
+    [AllowNull]
+    internal string SentText
+    {
+        get => field ?? this.CommandText;
+        private set;
+    }
+
+    /// <summary>
+    /// The text SqlClient sends for <paramref name="behavior"/>: a
+    /// <see cref="CommandBehavior.KeyInfo"/> or
+    /// <see cref="CommandBehavior.SchemaOnly"/> reader's is wrapped in the
+    /// <c>SET</c> statements that ask for it, so the command's own first
+    /// statement isn't its batch's, and a batch that fails before its end, or
+    /// ends in a <c>--</c> comment, leaves the option on for the session. A
+    /// command with parameters runs under <c>sp_executesql</c>, whose end takes
+    /// its options back (probed 2026-12-29 with SqlClient 8.0.0).
+    /// </summary>
+    private string TextFor(CommandBehavior behavior)
+    {
+        var (keyInfo, schemaOnly) = (behavior.HasFlag(CommandBehavior.KeyInfo), behavior.HasFlag(CommandBehavior.SchemaOnly));
+        if (this.CommandType != CommandType.Text || !(keyInfo || schemaOnly))
+            return this.CommandText;
+        var reset = this.Parameters.Count == 0;
+        return " SET FMTONLY OFF;"
+            + (keyInfo ? " SET NO_BROWSETABLE ON;" : null)
+            + (schemaOnly ? " SET FMTONLY ON;" : null)
+            + this.CommandText
+            + (reset && schemaOnly ? " SET FMTONLY OFF;" : null)
+            + (reset && keyInfo ? " SET NO_BROWSETABLE OFF;" : null);
+    }
 
     /// <inheritdoc/>
     public override int CommandTimeout
@@ -226,6 +260,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         bool? cancelledByTimeout = null;
         var compileError = new CompileErrorCount();
         var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteNonQuery), "closed"), command: this);
+        this.SentText = this.CommandText;
         // A SELECT's rows are produced and discarded as they go, as SqlClient
         // reads past them, rather than held whole.
         this.StreamsResultRows = this.DiscardsResultRows = true;
@@ -281,7 +316,8 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// SqlClient does from version 7 on: reading the rest of the batch, so an
     /// error in it throws instead of the value being returned. The messages
     /// fire as they come; an error ahead of the first result set carries every
-    /// error and message after it, and one behind it is thrown alone, whatever
+    /// error and message after it, up to a sorted result set, as
+    /// <c>ExecuteReader</c>'s does, and one behind it is thrown alone, whatever
     /// follows it going unseen (probed 2026-12-27 with SqlClient 8.0.0). An
     /// empty first result set yields <see langword="null"/> without consulting
     /// later result sets.
@@ -295,12 +331,14 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         SimulatedSqlException? later = null;
         object? scalar = null;
         var haveScalar = false;
+        var gathers = true;
         bool? cancelledByTimeout = null;
         var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"), command: this);
-        // The first row is read off the first window of a SELECT producing its
-        // rows as they go, and the rest produced and discarded, as SqlClient
-        // reads past them.
-        this.StreamsResultRows = this.DiscardsResultRows = true;
+        this.SentText = this.CommandText;
+        // The first row is read off the first window of a statement producing
+        // its rows as they go, and the rest produced and discarded, as
+        // SqlClient reads past them.
+        this.StreamsResultRows = true;
         this.HoldOutputs();
         this.ExecutionScope = null;
         try
@@ -313,10 +351,15 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
                         later ??= error.Exception;
                         break;
                     case SimulatedErrorOutcome error:
-                        (errors ??= []).Add(error.Exception);
+                        if (gathers)
+                            (errors ??= []).Add(error.Exception);
                         break;
                     case SimulatedInfoOutcome info when errors is not null:
-                        (messages ??= []).Add(info.Message);
+                        if (gathers)
+                            (messages ??= []).Add(info.Message);
+                        break;
+                    case SimulatedQueryResult { OrderColumns: not null } when errors is not null:
+                        gathers = false;
                         break;
                     case SimulatedInfoOutcome info when later is null:
                         this.Connection.RaiseInfoMessages([info.Message]);
@@ -349,7 +392,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         {
             cancelledByTimeout = this.CancelledByTimeout();
             call.Dispose();
-            this.StreamsResultRows = this.DiscardsResultRows = false;
+            this.StreamsResultRows = false;
             this.DeliverOutputs();
         }
 
@@ -483,14 +526,15 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         this.Validate(nameof(ExecuteReader));
         bool? cancelledByTimeout = null;
         var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteReader), "closed"), command: this);
-        // KeyInfo runs the batch in browse mode and SchemaOnly under FMTONLY,
-        // as SqlClient's `SET NO_BROWSETABLE ON` / `SET FMTONLY ON` around the
-        // command do.
+        this.SentText = this.TextFor(behavior);
+        // A procedure's call is no text to wrap: SqlClient sends the options
+        // it runs under ahead of it, and takes them back once it is read.
         var connection = this.Connection!;
-        var browse = behavior.HasFlag(CommandBehavior.KeyInfo) && !connection.NoBrowseTable;
+        var calls = this.CommandType == CommandType.StoredProcedure;
+        var browse = calls && behavior.HasFlag(CommandBehavior.KeyInfo) && !connection.NoBrowseTable;
         if (browse)
             connection.NoBrowseTable = true;
-        var schemaOnly = behavior.HasFlag(CommandBehavior.SchemaOnly) && !connection.FmtOnly;
+        var schemaOnly = calls && behavior.HasFlag(CommandBehavior.SchemaOnly) && !connection.FmtOnly;
         if (schemaOnly)
             connection.FmtOnly = true;
         void EndBehavior()

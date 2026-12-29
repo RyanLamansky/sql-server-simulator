@@ -366,7 +366,7 @@ partial class Simulation
             Tables = [.. tables],
             Modules = [.. reads.Where(static read => read is View or UserDefinedFunction).Select(static read => (read, read.Name))],
             IsApiCursor = batch.ApiServerCursor,
-            DeclaringText = batch.Parser.Command.CommandText,
+            DeclaringText = batch.Parser.Command.SentText,
             DeclaringStart = batch.CurrentStatement.StartIndex,
             DeclaringEnd = Math.Max(batch.CurrentStatement.StartIndex, batch.Parser.PreviousTokenEnd - 1),
             DeclaredLocal = localScope,

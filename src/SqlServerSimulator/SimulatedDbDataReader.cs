@@ -155,6 +155,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                     continue;
                 case SimulatedQueryResult query:
                     this.currentResult = query;
+                    this.gaveError = false;
                     this.cursor = query.CreateClientCursor();
                     // Rows that fit what a response gets ahead of its client
                     // have all gone out before it reads the first.
@@ -173,24 +174,28 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                     // metadata and arrives as a result set ending in the error
                     // instead (see SimulatedSqlResultSet.EndedByError). This is
                     // what lets EF Core's no-OUTPUT modification batches, which
-                    // never call Read, still observe the failure. Park at end
-                    // first so a caller that catches and probes the reader sees
-                    // it closed.
-                    this.currentResult = null;
-                    this.cursor = EmptyCursor.Instance;
+                    // never call Read, still observe the failure.
                     if (initial)
                         throw this.GatherRestOfBatch(error.Exception);
+                    // The reader stays on the result set before, past its rows
+                    // and with none (probed 2026-12-29 with SqlClient 8.0.0).
+                    this.cursor = new EndedCursor(this.cursor.FieldCount, hasRows: false);
+                    this.gaveError = true;
                     this.RunAhead(SessionRequest.BytesAheadOfClient);
                     throw error.Exception;
             }
         }
 
+        this.CountResult();
         this.currentResult = null;
         this.cursor = EmptyCursor.Instance;
         this.Consume();
         this.command?.DeliverOutputs();
         return false;
     }
+
+    /// <summary>Set once the error that ended the current result set, or that a <see cref="NextResult"/> met behind it, has been thrown.</summary>
+    private bool gaveError;
 
     private bool AdvanceOutcomes()
     {
@@ -400,16 +405,12 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// what it counted. <c>SET NOCOUNT ON</c> suppresses a statement's
     /// contribution, matching real (probe-confirmed against SQL Server 2025:
     /// the final value equals what <c>ExecuteNonQuery</c> returns for the same
-    /// batch, in every shape probed).
+    /// batch, in every shape probed). A statement whose <c>OUTPUT</c> rows the
+    /// reader is on counts once <see cref="Read"/> has said there are no more,
+    /// along with the ones behind it that send nothing but a count (probed
+    /// 2026-12-29 with SqlClient 8.0.0).
     /// </summary>
-    public override int RecordsAffected
-    {
-        get
-        {
-            this.CountSettledWrite();
-            return this.anyRecordsAffected ? this.recordsAffected : -1;
-        }
-    }
+    public override int RecordsAffected => this.anyRecordsAffected ? this.recordsAffected : -1;
 
     /// <inheritdoc/>
     public override bool GetBoolean(int ordinal)
@@ -878,9 +879,17 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                 : new InvalidOperationException("Invalid attempt to call Read when reader is closed.");
         }
         this.inParts = null;
-        if (this.gaveSingleRow)
+        if (this.gaveSingleRow && this.cursor is not EndedCursor)
         {
-            return this.ReadPastRest() is { } ended ? throw ended : false;
+            // The rest of the row's own result set is read past, an error that
+            // ends it still being thrown.
+            if (this.currentResult is { } single)
+                PassOver(single);
+            this.cursor.Dispose();
+            this.cursor = new EndedCursor(this.cursor.FieldCount, hasRows: true);
+            this.connection?.JoinBackgroundProduction();
+            while (!this.streamEnded && this.currentResult is SimulatedSqlResultSet { Stream.Complete: false })
+                this.PullRows();
         }
         if (this.cursor.MoveNext())
         {
@@ -891,12 +900,11 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         // A result set its own statement's error cut short: real sends that
         // error before the result set ends, so the Read after its last row
         // throws it rather than a later NextResult.
-        if (this.currentResult is SimulatedSqlResultSet { EndedByError: true, ErrorCaught: false } && this.MoveToNextOutcome(out var next))
+        if (!this.gaveError && this.currentResult is SimulatedSqlResultSet { EndedByError: true, ErrorCaught: false } && this.MoveToNextOutcome(out var next))
         {
             if (next is SimulatedErrorOutcome cutShort)
             {
-                this.currentResult = null;
-                this.cursor = EmptyCursor.Instance;
+                this.gaveError = true;
                 throw cutShort.Exception;
             }
             this.pendingOutcome = next;
@@ -911,6 +919,11 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                 _ = ahead.Dequeue();
                 this.connection?.RaiseInfoMessages([closing.Message]);
             }
+            // SqlClient reads every DONE there is before it says so, up to a
+            // call's return status.
+            this.CountResult();
+            while (this.ranAhead is { Count: > 0 } behind && behind.Peek() is SimulatedNonQuery or SimulatedProcScopeBoundary { IsEnter: true })
+                this.Accumulate(behind.Dequeue());
             // Past the last row of the batch's last result set, the client
             // has read the whole response.
             if (this.streamEnded && this.ranAhead is not { Count: > 0 })
@@ -983,15 +996,13 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// </summary>
     private void Accumulate(SimulatedStatementOutcome outcome)
     {
-        this.CountSettledWrite();
+        this.CountResult();
         if (!this.compileError.Admits(outcome))
             return;
-        if (outcome is SimulatedSqlResultSet { CountPending: true } writing)
-        {
-            this.uncountedWrite = writing;
-            return;
-        }
-        this.Count(outcome);
+        if (outcome is SimulatedQueryResult result)
+            this.uncounted = result;
+        else
+            this.Count(outcome);
     }
 
     private void Count(SimulatedStatementOutcome outcome)
@@ -1005,20 +1016,19 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     }
 
     /// <summary>
-    /// A DML statement's result set whose rows were still being written as
-    /// the reader reached it (<see cref="SimulatedSqlResultSet.CountPending"/>):
-    /// its count joins <see cref="RecordsAffected"/> once its last row is out,
-    /// as SqlClient counts a statement once its DONE arrives.
+    /// The result set the reader is on, whose count joins
+    /// <see cref="RecordsAffected"/> once the reader is past its rows, as
+    /// SqlClient counts a statement once its DONE arrives.
     /// </summary>
-    private SimulatedSqlResultSet? uncountedWrite;
+    private SimulatedQueryResult? uncounted;
 
-    /// <summary>Counts <see cref="uncountedWrite"/> once its statement has settled.</summary>
-    private void CountSettledWrite()
+    /// <summary>Counts the result set whose rows the reader is past.</summary>
+    private void CountResult()
     {
-        if (this.uncountedWrite is not { CountPending: false } settled)
+        if (this.uncounted is not { } ended)
             return;
-        this.uncountedWrite = null;
-        this.Count(settled);
+        this.uncounted = null;
+        this.Count(ended);
     }
 
     /// <summary>
@@ -1126,6 +1136,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             // An unmodeled feature (e.g. BEGIN DISTRIBUTED TRANSACTION)
             // reached during the drain — likewise swallowed.
         }
+        this.CountResult();
         this.cursor = EmptyCursor.Instance;
         return ended;
     }
@@ -1145,22 +1156,29 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// SqlClient raises: its errors first, then its messages. SqlClient hands
     /// out no reader then and drains the response, so the result sets that
     /// follow are read past, their statements' errors and messages joining the
-    /// exception (probed 2026-09-30 against SQL Server 2025).
+    /// exception (probed 2026-09-30 against SQL Server 2025), up to a sorted
+    /// one: the ORDER token after its columns ends what SqlClient gathers, and
+    /// the rest of the batch runs unreported (probed 2026-12-29 with SqlClient
+    /// 8.0.0).
     /// </summary>
     private SimulatedSqlException GatherRestOfBatch(SimulatedSqlException first)
     {
         List<SimulatedSqlException> errors = [first];
         List<SimulatedError> messages = [];
+        var gathers = true;
         while (this.MoveToNextOutcome(out var outcome))
         {
             this.Accumulate(outcome);
             PassOver(outcome);
             switch (outcome)
             {
-                case SimulatedInfoOutcome info:
+                case SimulatedQueryResult { OrderColumns: not null }:
+                    gathers = false;
+                    break;
+                case SimulatedInfoOutcome info when gathers:
                     messages.Add(info.Message);
                     break;
-                case SimulatedErrorOutcome error:
+                case SimulatedErrorOutcome error when gathers:
                     errors.Add(error.Exception);
                     break;
             }
@@ -1193,6 +1211,18 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         public override bool MoveNext() => throw ClosedReader("Read");
 
         public override SqlValue this[int ordinal] => throw ClosedReader("CheckDataIsReady");
+    }
+
+    /// <summary>The cursor of a result set whose rows are over but whose columns the reader still answers for.</summary>
+    private sealed class EndedCursor(int fieldCount, bool hasRows) : RowCursor
+    {
+        public override int FieldCount => fieldCount;
+
+        public override bool HasRows => hasRows;
+
+        public override bool MoveNext() => false;
+
+        public override SqlValue this[int ordinal] => throw NoCurrentRow();
     }
 
     /// <summary>Stand-in cursor used before any result-set is opened or after the last is exhausted.</summary>

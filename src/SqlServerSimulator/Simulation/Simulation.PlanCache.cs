@@ -296,10 +296,10 @@ public sealed partial class Simulation
     /// has a plan of its own, as on the server.
     /// </summary>
     private static PlanCacheKey? TryBuildPlanCacheKey(SimulatedDbCommand command)
-        => string.IsNullOrEmpty(command.CommandText) || command.Connection is not { } connection
+        => string.IsNullOrEmpty(command.SentText) || command.Connection is not { } connection
             ? null
             : BuildPlanCacheParameterSignature(command) is { } sig
-                ? PlanCacheKeyFor(connection, command.CommandText, sig)
+                ? PlanCacheKeyFor(connection, command.SentText, sig)
                 : null;
 
     /// <summary>

@@ -84,7 +84,7 @@ internal static class FipsFlagger
     private static void Flag(ParserContext context, int number, byte state, string kind, string name, int at, long? key = null)
     {
         var batch = context.Batch;
-        var line = Token.LineAt(context.Command.CommandText, at);
+        var line = Token.LineAt(context.Command.SentText, at);
         batch.FlagNonAnsi(key ?? (at * 2L), SimulatedSqlException.FipsNonAnsiWarning(batch, number, state, kind, name, line, line));
     }
 }

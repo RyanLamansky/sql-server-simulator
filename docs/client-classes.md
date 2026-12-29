@@ -22,7 +22,9 @@ Dapper's own suite, run in process, is what showed the gap.
 
 - A command may be given another connection, or none, and its connection, transaction and text are judged as it runs; a transaction that has completed is no longer the command's.
 - `SingleRow` and `SingleResult` decide what is read, not what runs: the rest of the batch runs and counts, its results and errors unseen.
+  A `SingleRow` reader's second `Read` still throws an error that ends its result set.
   `SchemaOnly` runs the batch under `SET FMTONLY ON` and `KeyInfo` under `SET NO_BROWSETABLE ON`, together as a data adapter asks for them.
+  Both are statements around the command's text (`SimulatedDbCommand.TextFor`), so `CREATE PROCEDURE` or a call without `EXEC` is refused there, and a batch that ends early or in a `--` comment leaves its option on for the session (probed 2026-12-29 with SqlClient 8.0.0).
   `CloseConnection` closes the connection with the reader, and at once where the command fails.
 - Output parameters and the return value reach a reader's caller once it is past the last result, or closed: read sooner an output parameter is empty, and any other as it was.
   One that a run-time error, a timeout or a cancel ends leaves them so, and one that doesn't compile returns them as they were sent, an output-only one NULL.
@@ -54,8 +56,6 @@ Dapper's own suite, run in process, is what showed the gap.
 
 ## Divergences
 
-- A syntax error's token can differ under `KeyInfo` or `SchemaOnly`, whose `SET` SqlClient puts ahead of the text in the batch.
-- `FieldCount` is 0 after `NextResult` raises an error, where SqlClient's keeps the last result's.
 - A stored procedure's name with blanks around it is found.
 - A reader neither closed nor read to its end refuses the next command until it is closed even once it has been garbage-collected, where SqlClient's connection notices that it is gone.
 - Two commands on two threads without `MultipleActiveResultSets` can wait for one another, where SqlClient's fail in one of several ways: neither is meant to be used so.

@@ -339,7 +339,7 @@ partial class Simulation
         if (batch.StatementPlanModule is { } module)
         {
             batch.StatementPlanModule = null;
-            connection.Simulation.AttachStatementPlans(batch, ModuleBodyKey(connection, module, context.Command.CommandText));
+            connection.Simulation.AttachStatementPlans(batch, ModuleBodyKey(connection, module, context.Command.SentText));
         }
         return batch.PlanCacheKey is { } key
             && connection.SessionIsolationLevel == System.Data.IsolationLevel.ReadCommitted

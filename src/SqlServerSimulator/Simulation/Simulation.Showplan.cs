@@ -55,7 +55,7 @@ partial class Simulation
     /// </summary>
     private static void NoteShowplanStatement(BatchContext batch, Token start, string type)
     {
-        var text = batch.Parser.Command.CommandText;
+        var text = batch.Parser.Command.SentText;
         var (tight, _) = StatementEndsOf(batch.Parser, start.StartIndex);
         var statement = text[start.StartIndex..(tight >= start.StartIndex ? tight + 1 : text.Length)];
         if (type == DeclareType)

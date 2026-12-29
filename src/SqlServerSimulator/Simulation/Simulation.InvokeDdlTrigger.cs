@@ -205,7 +205,7 @@ partial class Simulation
         // statement's end is the next token's start — the dispatch loop hasn't
         // consumed past the statement — or end of batch for a
         // body-to-end-of-batch statement such as CREATE VIEW.
-        var commandText = batch.Parser.Command.CommandText;
+        var commandText = batch.Parser.Command.SentText;
         var start = Math.Min(statement.StartIndex, commandText.Length);
         var end = Math.Min(batch.Parser.Token?.StartIndex ?? commandText.Length, commandText.Length);
         var extent = end > start ? CommandTextExtentOf(commandText[start..end]) : CommandTextExtent.Statement;
@@ -620,13 +620,13 @@ partial class Simulation
         {
             while (context.Token is Parser.Tokens.Operator { Character: ';' })
                 context.MoveNextOptional();
-            return context.Token?.StartIndex ?? context.Command.CommandText.Length;
+            return context.Token?.StartIndex ?? context.Command.SentText.Length;
         }
         catch (SimulatedSqlException)
         {
             // Text the tokenizer refuses lies past the separators; the
             // dispatch loop reports it in its own place.
-            return context.Token?.StartIndex ?? context.Command.CommandText.Length;
+            return context.Token?.StartIndex ?? context.Command.SentText.Length;
         }
         finally
         {

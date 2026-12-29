@@ -70,7 +70,7 @@ partial class Simulation
         // A dynamic batch's statements are placed for the statement events
         // alone, and by a walk of its own where one taken before them wasn't.
         var placesDynamic = dynamicKey is not null && ExtendedEvents.XeStatementEvents.AnyTaken(this);
-        if (this.CompiledBefore(remembered, schemaVersion) && !(placesDynamic && this.StatementEndIndex(compileBatch.Parser.Command.CommandText, 0) is null))
+        if (this.CompiledBefore(remembered, schemaVersion) && !(placesDynamic && this.StatementEndIndex(compileBatch.Parser.Command.SentText, 0) is null))
             return null;
 
         var errors = new List<SimulatedSqlException>();
@@ -104,7 +104,7 @@ partial class Simulation
             connection.CurrentDatabase = enteredDatabase;
             compileBatch.SendFipsWarnings();
             var syntax = IsRecoverableSyntaxError(parsePhase) || parsePhase.Number is 105 or 113;
-            var stoppedAt = compileBatch.Parser.Token?.StartIndex ?? compileBatch.Parser.Command.CommandText.Length;
+            var stoppedAt = compileBatch.Parser.Token?.StartIndex ?? compileBatch.Parser.Command.SentText.Length;
             var report = IsRecoverableSyntaxError(parsePhase) && compileBatch.Parser.Token is { } errorToken
                 ? this.WithRecoveredSyntaxErrors(compileBatch, parsePhase, errorToken, command =>
                 {
@@ -173,7 +173,7 @@ partial class Simulation
         // whose compile no key remembers — runs on real's cached plan, so
         // what its compile sends goes out the first time only.
         bool? firstUnderSchema = null;
-        if (failures is not null && (!sendsOnce || inlined.RecompilesEveryRun || (firstUnderSchema ??= this.SendsInliningFailures(enteredDatabase, compileBatch.Parser.Command.CommandText))))
+        if (failures is not null && (!sendsOnce || inlined.RecompilesEveryRun || (firstUnderSchema ??= this.SendsInliningFailures(enteredDatabase, compileBatch.Parser.Command.SentText))))
         {
             inliningFailures = new List<SimulatedSqlException>(failures.Count);
             foreach (var (_, failure) in failures)
@@ -195,20 +195,20 @@ partial class Simulation
                 // runs it on its cached plan after (probed 2026-10-17 against
                 // SQL Server 2025), recompiling none of its statements.
                 if (message.Number == SimulatedSqlException.TempdbDatabaseNameIgnoredMessageNumber && sendsOnce
-                    && !(firstUnderSchema ??= this.SendsInliningFailures(enteredDatabase, compileBatch.Parser.Command.CommandText)))
+                    && !(firstUnderSchema ??= this.SendsInliningFailures(enteredDatabase, compileBatch.Parser.Command.SentText)))
                 {
                     if (compileBatch.CompiledFor is { } cachedPlanRun)
                         cachedPlanRun.TemporaryNamesRecompiled = null;
                     continue;
                 }
                 if (message.Number != SimulatedSqlException.JoinOrderEnforcedMessageNumber || key is not null || !sendsOnce
-                    || (firstUnderSchema ??= this.SendsInliningFailures(enteredDatabase, compileBatch.Parser.Command.CommandText)))
+                    || (firstUnderSchema ??= this.SendsInliningFailures(enteredDatabase, compileBatch.Parser.Command.SentText)))
                 {
                     connection.PendingMessages.Enqueue(message);
                 }
             }
         }
-        if (compileBatch.StatementEnds is { } ends && this.NoteStatementEnds(compileBatch.Parser.Command.CommandText, ends) is { } filled
+        if (compileBatch.StatementEnds is { } ends && this.NoteStatementEnds(compileBatch.Parser.Command.SentText, ends) is { } filled
             && compileBatch.CompiledFor is { } running)
         {
             running.StatementEnds = filled;
@@ -231,7 +231,7 @@ partial class Simulation
     /// </summary>
     private static SimulatedSqlException? WithLexErrors(BatchContext compileBatch, SimulatedSqlException? syntax, int stoppedAt)
     {
-        var text = compileBatch.Parser.Command.CommandText;
+        var text = compileBatch.Parser.Command.SentText;
         List<SimulatedSqlException>? errors = null;
         var syntaxPlaced = syntax is null;
         var index = 0;
@@ -425,7 +425,7 @@ partial class Simulation
     /// </param>
     private SimulatedSqlException WithRecoveredSyntaxErrors(BatchContext compileBatch, SimulatedSqlException first, Parser.Token errorToken, Func<SimulatedDbCommand, BatchContext> buildRecovery, string? closingEnd = null)
     {
-        var text = compileBatch.Parser.Command.CommandText;
+        var text = compileBatch.Parser.Command.SentText;
         var connection = compileBatch.Connection;
         var enteredDatabase = connection.CurrentDatabase;
         var errors = new List<SimulatedSqlException> { first };

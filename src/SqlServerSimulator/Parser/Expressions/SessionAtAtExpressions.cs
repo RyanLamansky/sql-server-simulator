@@ -120,7 +120,7 @@ internal sealed class DbTsExpression : Expression
 internal sealed class ProcIdExpression : Expression
 {
     public override SqlValue Run(RuntimeContext runtime) =>
-        SqlValue.FromInt32(runtime.Batch.ModuleObjectId is var module and not 0 ? module : BuiltInResources.AdHocObjectIdOf(runtime.Batch.Parser.Command.CommandText));
+        SqlValue.FromInt32(runtime.Batch.ModuleObjectId is var module and not 0 ? module : BuiltInResources.AdHocObjectIdOf(runtime.Batch.Parser.Command.SentText));
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
 

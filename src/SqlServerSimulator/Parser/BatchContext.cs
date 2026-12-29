@@ -400,13 +400,13 @@ internal sealed partial class BatchContext
             foreach (var (position, warning) in identifiers)
             {
                 var (_, line) = statements.FindLast(statement => statement.Start <= position);
-                warning.LineNumber = (line > 0 ? line : Token.LineAt(this.Parser.Command.CommandText, position)) + this.LineOffset;
+                warning.LineNumber = (line > 0 ? line : Token.LineAt(this.Parser.Command.SentText, position)) + this.LineOffset;
             }
         }
         else if (this.fipsIdentifiers is { } unplaced)
         {
             foreach (var (position, warning) in unplaced)
-                warning.LineNumber = Token.LineAt(this.Parser.Command.CommandText, position) + this.LineOffset;
+                warning.LineNumber = Token.LineAt(this.Parser.Command.SentText, position) + this.LineOffset;
         }
         foreach (var (_, warning) in warnings.OrderBy(static entry => entry.Key))
             this.Connection.PendingMessages.Enqueue(warning);
@@ -1653,7 +1653,7 @@ internal sealed partial class BatchContext
     {
         if (this.moduleBodyOffset < 0)
         {
-            var at = this.ModuleDefinitionText?.IndexOf(this.Parser.Command.CommandText, StringComparison.Ordinal) ?? -1;
+            var at = this.ModuleDefinitionText?.IndexOf(this.Parser.Command.SentText, StringComparison.Ordinal) ?? -1;
             this.moduleBodyOffset = Math.Max(at, 0);
         }
         return this.moduleBodyOffset;

@@ -203,7 +203,7 @@ internal static class LockReports
         var innermost = true;
         for (var batch = connection.RunningBatch; batch is not null; batch = batch.CallerBatch)
         {
-            var text = batch.Parser.Command.CommandText;
+            var text = batch.Parser.Command.SentText;
             var start = Math.Clamp(batch.CurrentStatement.StartIndex, 0, text.Length);
             var last = StatementEnd(simulation, text, start);
             var statementLine = batch.CurrentStatement.StartLine + batch.LineOffset;

@@ -171,7 +171,7 @@ A CLR type — `hierarchyid`, the spatial pair, a user's — answers `GetDataTyp
 
 `GetSchemaTable` (`ResultSchemaTable.Build`) returns SqlClient's 31-column schema table — `ColumnSize`, `NumericPrecision` / `NumericScale` (255 where a type has none), `ProviderType` as `SqlDbType`, `DataType` and `ProviderSpecificDataType` (the `System.Data.SqlTypes` type, a CLR type resolved by its assembly-qualified name as SqlClient resolves it), `IsIdentity` / `IsAutoIncrement` / `IsReadOnly` from the column-character flags the endpoint writes to COLMETADATA, `IsLong` for the MAX and legacy LOB types — which is what `DataTable.Load` and `DataAdapter` read; without it both threw `NotSupportedException`.
 `SchemaTableDualReadTests` holds every cell equal to SqlClient's own table for the same result read over the TDS endpoint, which is how the per-type values were settled.
-`ExecuteReader(CommandBehavior.KeyInfo)` turns `NO_BROWSETABLE` on for the command and back off when the reader closes, as SqlClient's `SET NO_BROWSETABLE ON` / `OFF` wrapper does, so the table then carries the base table and column and the key / hidden / expression / alias flags (see [`tds-endpoint.md`](tds-endpoint.md#browse-mode-commandbehaviorkeyinfo)).
+`ExecuteReader(CommandBehavior.KeyInfo)` turns `NO_BROWSETABLE` on for the command and back off behind it, as SqlClient's `SET NO_BROWSETABLE ON` / `OFF` wrapper does, so the table then carries the base table and column and the key / hidden / expression / alias flags (see [`tds-endpoint.md`](tds-endpoint.md#browse-mode-commandbehaviorkeyinfo)).
 
 ## An `xml` value reads through `SqlXml`
 
@@ -203,9 +203,9 @@ What contributes:
 | a trigger body | no — and the firing statement keeps its own count |
 
 The simulator restores the flag at each of those scope exits, next to the `TEXTSIZE` / `QUOTED_IDENTIFIER` restores already there; the in-process front door treats a parameterized command as the ad-hoc scope SqlClient turns it into, which is what EF Core's modification batches (they open with `SET NOCOUNT ON`) depend on.
-The wider SET-option set is not scoped that way for a parameterized command — only `NOCOUNT` is.
+The other `SET` options revert with a parameterized command too.
 
-The value accumulates as the reader is advanced and is final once it is closed: a statement ahead of the current result set has already contributed, one behind it has not yet, and `Close` / `Dispose` runs the rest of the batch and folds in what it counted (`Close` is overridden for exactly that reason — `DbDataReader`'s base `Close` is a no-op).
+The value accumulates as the reader is advanced and is final once it is closed: a statement ahead of the current result set has already contributed, a DML statement whose `OUTPUT` rows the reader is on contributes once `Read` returns false, with the statements behind it that send nothing but a count (probed 2026-12-29 with SqlClient 8.0.0), and `Close` / `Dispose` runs the rest of the batch and folds in what it counted (`Close` is overridden for exactly that reason — `DbDataReader`'s base `Close` is a no-op).
 
 The wire renderer answers the same question with the two DONE-token fields real uses, both captured off SQL Server 2025's wire.
 `CurCmd` names the kind of statement that produced the token and is what a client keys on to leave a SELECT's count out of the sum — real tags a plain SELECT and a cursor `FETCH` `0x00C1`, and `SELECT INTO` / `INSERT` / `DELETE` / `UPDATE` / `MERGE` their own kinds (`0x00C2` / `0x00C3` / `0x00C4` / `0x00C5` / `0x0117`).
@@ -214,11 +214,8 @@ The simulator sends each statement's kind as real does; see [`tds-endpoint.md`](
 
 ### Divergences
 
-- **Mid-stream timing after a result set is exhausted.**
-  Real's client reads tokens ahead to the next result-set boundary, so once `Read` has returned false the counts of the *following* non-row-returning statements are already in; the simulator folds them on the `NextResult` that steps over them.
-  A batch's final value agrees, and a single-statement batch is unaffected.
-- **A short DML `OUTPUT`'s count lands early.**
-  One whose rows fit the first window has finished by the time the reader parks on it, so `RecordsAffected` reports the count at once (a longer one reads `-1` until its rows are drained); real learns it from the DONE that follows the rows, and reads `-1` until they are drained.
+- A `BEGIN`, `COMMIT` or `ROLLBACK TRANSACTION` behind a result set ends what SqlClient counts as `Read` returns false, and the counts past it join on the next advance; here they are in already.
+  A batch's final value agrees.
 
 ## Parameter values
 
@@ -257,8 +254,12 @@ The reader consumes the unified continue-on-error outcome stream (see [`control-
   Rows buffered for an ORDER BY are projected before sorting, so none precede the error there where real may deliver the rows it sorted ahead of the failing one.
 - **Any other failed statement** — DML, DDL, and a SELECT refused before its first row (a missing table, a permission) — sent no result-set envelope, so the error throws *eagerly* on the advance onto it: `ExecuteReader` (the constructor's advance) or `NextResult` throws rather than a later `Read`, as SqlClient does against real (probed 2026-09-25: `SELECT 1; SELECT * FROM missing` reads the 1 and `NextResult` throws Msg 208).
   This is what lets EF Core's no-OUTPUT modification batches — which never call `Read` — observe a failed write.
+  A write whose `OUTPUT` returns rows sends their columns as it starts, so its error comes with `Read` even where no row went out ahead of it, and `ExecuteScalar` throws it without its Msg 3621 (probed 2026-12-29).
+- **After an error the reader keeps the columns it had**: `FieldCount`, `GetName` and the rest answer for the result set whose rows failed, or for the last one before a failed statement, which then has no rows (probed 2026-12-29 with SqlClient 8.0.0).
+  SqlClient has let go of them where a message or a transaction's statement came between.
 
 `ExecuteNonQuery` / `ExecuteScalar` bypass this positional model: they drain the whole outcome stream and aggregate every error into one `SimulatedSqlException` thrown at completion (`ExecuteScalar` returns the first result set's first value only when the batch had no error).
+An error ahead of the first result set, which `ExecuteReader` and `ExecuteScalar` throw with what follows it, takes no more past a sorted result: SqlClient stops at its ORDER token, though the batch runs to its end (probed 2026-12-29 with SqlClient 8.0.0).
 Which informational messages ride along in an exception rather than firing as events is in [`errors.md`](errors.md#the-message-stream).
 
 **Dispose = drain**: closing the reader produces and discards the rest of the result it was parked on, then executes the batch's remaining statements (side effects persist) and swallows their errors — a disposed reader never throws.

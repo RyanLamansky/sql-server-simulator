@@ -692,4 +692,87 @@ public sealed class DataReaderTests
             return text.ToString();
         }
     }
+
+    private const string FilledTables = "create table t (id int primary key, n int check (n < 100)); insert t values (1, 10), (2, 20), (3, 30); ";
+
+    /// <summary>A sorted result set ends what an error ahead of the first result gathers, though the batch runs on (compared 2026-12-29 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    [DataRow("raiserror('a', 16, 1); select id from t; raiserror('b', 16, 1)", 2)]
+    [DataRow("raiserror('a', 16, 1); select id from t order by id; raiserror('b', 16, 1)", 1)]
+    [DataRow("raiserror('a', 16, 1); print 'p'; select id from t order by n; raiserror('b', 16, 1); print 'q'", 2)]
+    [DataRow("raiserror('a', 16, 1); select id from t; raiserror('b', 16, 1); select id from t order by n; print 'q'", 2)]
+    public void ErrorAheadOfTheFirstResult_GathersUpToASortedOne(string batch, int errors)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand(FilledTables);
+        _ = command.ExecuteNonQuery();
+        command.CommandText = batch + "; insert t values (4, 4)";
+        HasCount(errors, ThrowsExactly<SimulatedSqlException>(command.ExecuteReader).Errors);
+        command.CommandText = "select count(*) from t";
+        AreEqual(4, command.ExecuteScalar());
+        command.CommandText = batch;
+        HasCount(errors, ThrowsExactly<SimulatedSqlException>(command.ExecuteScalar).Errors);
+    }
+
+    /// <summary>A result set's own count, and the bare counts behind it, join once Read says there are no more rows (compared 2026-12-29 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    [DataRow("delete t output deleted.id where id = 1", -1, 1, 1)]
+    [DataRow("delete t output deleted.id where id = 1; update t set n = 1; select 5", -1, 3, 3)]
+    [DataRow("update t set n = 1; select 5; update t set n = 2; print 'x'; update t set n = 3", 3, 6, 9)]
+    [DataRow("select 5; exec ('update t set n = 1'); update t set n = 2", -1, 3, 6)]
+    public void RecordsAffected_JoinsWithTheEndOfTheRows(string batch, int opened, int read, int closed)
+    {
+        using var reader = new Simulation().ExecuteReader("set nocount on; " + FilledTables + "set nocount off; " + batch);
+        AreEqual(opened, reader.RecordsAffected);
+        IsTrue(reader.Read());
+        AreEqual(opened, reader.RecordsAffected);
+        IsFalse(reader.Read());
+        AreEqual(read, reader.RecordsAffected);
+        reader.Close();
+        AreEqual(closed, reader.RecordsAffected);
+    }
+
+    /// <summary>The reader still answers for the columns it had once an error is thrown (compared 2026-12-29 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    public void Error_LeavesTheColumns()
+    {
+        using var reader = new Simulation().ExecuteReader(FilledTables + "select 1 a, 2 b; raiserror('x', 16, 1); select id, 1 / (id - 2) from t; select 3 c");
+        IsTrue(reader.Read());
+        _ = ThrowsExactly<SimulatedSqlException>(() => reader.NextResult());
+        AreEqual(2, reader.FieldCount);
+        AreEqual("b", reader.GetName(1));
+        IsFalse(reader.HasRows);
+        IsFalse(reader.Read());
+        IsTrue(reader.NextResult());
+        IsTrue(reader.Read());
+        _ = ThrowsExactly<SimulatedSqlException>(() => reader.Read());
+        AreEqual(2, reader.FieldCount);
+        IsTrue(reader.HasRows);
+        _ = ThrowsExactly<InvalidOperationException>(() => reader.GetValue(0));
+        IsFalse(reader.Read());
+        IsTrue(reader.NextResult());
+        AreEqual("c", reader.GetName(0));
+        IsFalse(reader.NextResult());
+        AreEqual(0, reader.FieldCount);
+    }
+
+    /// <summary>A write that fails with its OUTPUT rows still unsent has opened its reader, and ExecuteScalar throws its error alone (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("insert t output inserted.id values (1, 1)")]
+    [DataRow("update t set n = 200 output inserted.id from t join (values (1), (2)) v (id) on v.id = t.id")]
+    [DataRow("set xact_abort on; update t set n = 200 output inserted.id from t join (values (1), (2)) v (id) on v.id = t.id")]
+    [DataRow("merge t using (values (1)) v (id) on v.id = t.id when matched then update set n = 200 output inserted.id;")]
+    public void FailedOutput_OpensItsReader(string batch)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand(FilledTables);
+        _ = command.ExecuteNonQuery();
+        command.CommandText = batch;
+        using (var reader = command.ExecuteReader())
+        {
+            AreEqual("id", reader.GetName(0));
+            _ = ThrowsExactly<SimulatedSqlException>(() => reader.Read());
+        }
+        HasCount(1, ThrowsExactly<SimulatedSqlException>(command.ExecuteScalar).Errors);
+    }
 }

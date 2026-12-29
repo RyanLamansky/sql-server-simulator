@@ -161,7 +161,7 @@ partial class Simulation
         if (keepsPlan)
         {
             List<SchemaObject> dependencies = parent is null ? [] : [parent];
-            AddBodyDependencies(database, body.Parser.Command.CommandText, dependencies, compileContext.InlinedCalls?.Calls);
+            AddBodyDependencies(database, body.Parser.Command.SentText, dependencies, compileContext.InlinedCalls?.Calls);
             plan = new ModulePlan(schemaVersion, generation, ModulePlan.Track(database, dependencies), compiledOnRun, refusedOptions, parent);
         }
         return failures;

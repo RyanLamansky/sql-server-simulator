@@ -133,7 +133,7 @@ partial class Simulation
         var bodyParens = Selection.CountWrappingParentheses(context);
         for (var i = 0; i < bodyParens; i++)
             context.MoveNextRequired();
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         var bodyStart = context.Token?.StartIndex
             ?? throw SimulatedSqlException.SyntaxErrorNear(context);
         context.BindingViewDefinition = true;

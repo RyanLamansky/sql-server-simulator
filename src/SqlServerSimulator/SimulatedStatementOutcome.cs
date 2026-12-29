@@ -11,8 +11,7 @@ abstract class SimulatedStatementOutcome
     /// <summary>
     /// The rows the statement changed, or returned when
     /// <see cref="CountsRowsReturned"/> says so; settled as its last row goes
-    /// out for a DML statement that writes its rows as it sends them
-    /// (<see cref="SimulatedSqlResultSet.CountPending"/>).
+    /// out for a DML statement that writes its rows as it sends them.
     /// </summary>
     public int RecordsAffected;
 

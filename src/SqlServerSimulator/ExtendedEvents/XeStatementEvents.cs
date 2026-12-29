@@ -38,7 +38,7 @@ internal static class XeStatementEvents
     /// </summary>
     public static XeStatement? Place(BatchContext batch, int start)
     {
-        var text = batch.Parser.Command.CommandText;
+        var text = batch.Parser.Command.SentText;
         // Nor the EXEC a system procedure's RPC runs as here.
         if (start >= text.Length || batch.StandsForRpc)
             return null;

@@ -147,7 +147,7 @@ partial class Simulation
         // result set (probed 2026-09-28 against SQL Server 2025).
         connection.LastStatementRowCount = 0;
         return suppressed is SimulatedSqlResultSet output
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>()) { ColumnNullability = output.ColumnNullability }
+            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.ColumnNullability }
             : new SimulatedNonQuery(0) { CountSuppressed = false };
     }
 

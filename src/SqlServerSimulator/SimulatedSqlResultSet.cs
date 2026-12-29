@@ -309,14 +309,6 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
     }
 
     /// <summary>
-    /// Set while a DML statement that writes its <c>OUTPUT</c> rows as it
-    /// sends them has rows still to go: its <see cref="SimulatedStatementOutcome.RecordsAffected"/>
-    /// settles with its last row, which is when a reader counts it, as
-    /// SqlClient counts a statement once its DONE arrives.
-    /// </summary>
-    public bool CountPending;
-
-    /// <summary>
     /// Set when the statement's own error cut these rows short. Real sends a
     /// SELECT's column metadata and each row as it produces it, so the rows
     /// before the failing one reach the client and the error arrives before

@@ -415,7 +415,7 @@ partial class Simulation
                     var (tight, loose) = StatementEndsOf(batch.Parser, statementToken.StartIndex);
                     if (ends.Record(statementToken.StartIndex, tight, loose))
                     {
-                        var text = batch.Parser.Command.CommandText;
+                        var text = batch.Parser.Command.SentText;
                         if (tight >= statementToken.StartIndex && tight < text.Length
                             && text.AsSpan(statementToken.StartIndex, tight - statementToken.StartIndex + 1) is var statement
                             && SecretStatements.MayCarry(statement) && SecretStatements.Label(statement) is { } label)
@@ -1063,6 +1063,10 @@ partial class Simulation
                 count.DoneKind = batch.CurrentStatement.DoneKind;
                 yield return count;
             }
+            else if (OutputCutShort(batch, propagated) is { } columns)
+            {
+                yield return columns;
+            }
         }
 
         /// <summary>
@@ -1305,6 +1309,8 @@ partial class Simulation
                 yield return new SimulatedInfoOutcome(CompileTime(batch, clock: null, batch.CurrentStatement.StartLine + batch.LineOffset, batch.ErrorProcedureName));
             foreach (var outcome in ProducedOutcomes(batch, outcomes))
                 yield return outcome;
+            if (OutputCutShort(batch, continuedError) is { } columns)
+                yield return columns;
             if (!continuedError.UnseenInProcess || connection.FramesEveryStatement)
                 yield return errorOutcome;
             if (continuedError.FollowingMessage is { } following)

@@ -28,9 +28,9 @@ partial class Simulation
     /// </remarks>
     private SimulatedSqlException? EncryptVariables(BatchContext batch, SimulatedDbCommand command)
     {
-        if (!this.DeclaresColumnEncryption || !command.CommandText.Contains('@', StringComparison.Ordinal))
+        if (!this.DeclaresColumnEncryption || !command.SentText.Contains('@', StringComparison.Ordinal))
             return null;
-        var key = (command.CommandText, batch.Connection.CurrentDatabase.Name);
+        var key = (command.SentText, batch.Connection.CurrentDatabase.Name);
         var schemaVersion = Volatile.Read(ref this.SchemaVersion);
         var recompiles = false;
         var ranBefore = this.encryptedVariables.TryGetValue(key, out var kept);
@@ -182,7 +182,7 @@ partial class Simulation
     /// </summary>
     private void EncryptBody(BatchContext body, Func<BatchContext> build, IEnumerable<(string Name, SqlType Type, Expression? Default)>? declared)
     {
-        if (!this.DeclaresColumnEncryption || !body.Parser.Command.CommandText.Contains('@', StringComparison.Ordinal))
+        if (!this.DeclaresColumnEncryption || !body.Parser.Command.SentText.Contains('@', StringComparison.Ordinal))
             return;
         // Each walk declares the body's own variables beside its parameters,
         // perhaps in one dictionary.

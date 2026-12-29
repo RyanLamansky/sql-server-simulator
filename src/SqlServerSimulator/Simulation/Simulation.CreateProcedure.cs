@@ -195,7 +195,7 @@ partial class Simulation
 
         // Capture body source from the first token after AS to end-of-batch
         // (or whatever the outer dispatch considers the statement boundary).
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         context.MoveNextOptional();
         if (context.Token is ReservedKeyword { Keyword: Keyword.External })
             return ParseClrProcedureTail(context, schema, procName, groupNumber, parameters, declarationErrors, executeAsClause, options.RefusedByExternalModule, isAlter, createOrAlter);
@@ -360,7 +360,7 @@ partial class Simulation
             return 1;
         if (context.GetNextRequired() is not Numeric number)
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var written = context.Command.CommandText[number.StartIndex..number.EndIndex];
+        var written = context.Command.SentText[number.StartIndex..number.EndIndex];
         if (!short.TryParse(written, out var groupNumber) || groupNumber < 1)
         {
             var error = SimulatedSqlException.InvalidProcedureNumber(number.LineNumber + context.Batch.LineOffset, written);

@@ -105,7 +105,7 @@ internal static class XeEvents
         }
         // A text that may carry a secret its walk hasn't yet masked waits
         // for the walk, which runs before any of its statements does.
-        if (!connection.Simulation.SecretsKnown(command.CommandText))
+        if (!connection.Simulation.SecretsKnown(command.SentText))
         {
             connection.Session.XePendingBatchStarting = command;
             return;
@@ -114,7 +114,7 @@ internal static class XeEvents
     }
 
     private static void BatchStarting(SimulatedDbConnection connection, SimulatedDbCommand command) =>
-        Fire(connection, XeEventKind.SqlBatchStarting, @event => Data(@event, ("batch_text", XeValue.FromUnicode(connection.Simulation.MaskedBatchText(command.CommandText) ?? command.CommandText))));
+        Fire(connection, XeEventKind.SqlBatchStarting, @event => Data(@event, ("batch_text", XeValue.FromUnicode(connection.Simulation.MaskedBatchText(command.SentText) ?? command.SentText))));
 
     /// <summary>
     /// Fires the <c>sql_batch_starting</c> <see cref="RequestStarting"/> held
@@ -166,7 +166,7 @@ internal static class XeEvents
             ("duration", XeValue.FromUnsigned((ulong)durationMicroseconds)),
             ("result", result),
             ("row_count", rows),
-            ("batch_text", XeValue.FromUnicode(connection.Simulation.MaskedBatchText(command.CommandText) ?? command.CommandText))));
+            ("batch_text", XeValue.FromUnicode(connection.Simulation.MaskedBatchText(command.SentText) ?? command.SentText))));
     }
 
     /// <summary>
@@ -178,7 +178,7 @@ internal static class XeEvents
     {
         if (command.CommandType == System.Data.CommandType.StoredProcedure)
         {
-            var name = command.CommandText.Trim();
+            var name = command.SentText.Trim();
             var dot = name.LastIndexOf('.');
             objectName = name[(dot + 1)..].Trim('[', ']');
             return true;
@@ -199,7 +199,7 @@ internal static class XeEvents
         var parameters = command.Parameters;
         if (command.CommandType == System.Data.CommandType.StoredProcedure)
         {
-            _ = builder.Append(command.CommandText.Trim()).Append(' ');
+            _ = builder.Append(command.SentText.Trim()).Append(' ');
             var first = true;
             foreach (SimulatedDbParameter parameter in parameters)
             {
@@ -210,7 +210,7 @@ internal static class XeEvents
             }
             return builder.ToString();
         }
-        _ = builder.Append("sp_executesql N'").Append(command.CommandText.Replace("'", "''", StringComparison.Ordinal))
+        _ = builder.Append("sp_executesql N'").Append(command.SentText.Replace("'", "''", StringComparison.Ordinal))
             .Append("',N'").Append(Declaration(parameters).Replace("'", "''", StringComparison.Ordinal)).Append('\'');
         foreach (SimulatedDbParameter parameter in parameters)
             _ = builder.Append(',').Append(ParameterName(parameter)).Append('=').Append(Literal(parameter));

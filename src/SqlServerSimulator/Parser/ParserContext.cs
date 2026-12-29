@@ -41,9 +41,9 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public readonly BatchContext Batch = batch;
 
-    private readonly string commandText = string.IsNullOrEmpty(command.CommandText) ?
+    private readonly string commandText = string.IsNullOrEmpty(command.SentText) ?
         throw new InvalidOperationException("ExecuteReader: CommandText property has not been initialized") :
-        command.CommandText;
+        command.SentText;
 
     /// <summary>
     /// The tokenizer position within <see cref="commandText"/>: the next
@@ -251,7 +251,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// body a reference in such a batch parses, so no other batch's bodies
     /// carry the columns.
     /// </summary>
-    public bool GraphIdentityPassthrough = command.CommandText?.Contains("MATCH", StringComparison.OrdinalIgnoreCase) == true;
+    public bool GraphIdentityPassthrough = command.SentText?.Contains("MATCH", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>
     /// Whether the derived table or view body parsing carries, behind its own
@@ -383,12 +383,12 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// hint checks can skip recording <see cref="JoinHintSites"/> for the
     /// common text that has none.
     /// </summary>
-    public bool CommandMentionsOption => this.commandMentionsOption ??= this.Command.CommandText.Contains("option", StringComparison.OrdinalIgnoreCase);
+    public bool CommandMentionsOption => this.commandMentionsOption ??= this.Command.SentText.Contains("option", StringComparison.OrdinalIgnoreCase);
 
     private bool? commandMentionsOption;
 
     /// <summary>Whether an <c>OPTION (RECOMPILE)</c> may follow what has parsed: the command text spells both words.</summary>
-    public bool CommandMentionsRecompile => this.CommandMentionsOption && this.Command.CommandText.Contains("recompile", StringComparison.OrdinalIgnoreCase);
+    public bool CommandMentionsRecompile => this.CommandMentionsOption && this.Command.SentText.Contains("recompile", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A <c>STRING_AGG</c> separator's Msg 8733 held until its SELECT
@@ -581,7 +581,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
         get
         {
             return (this.InHavingClause || this.InliningClause is InliningClause.SelectList or InliningClause.OrderBy)
-                && (this.mentionsGroupingSets ??= this.Command.CommandText is { } text && (Mentions(text, "ROLLUP") || Mentions(text, "CUBE") || Mentions(text, "GROUPING")));
+                && (this.mentionsGroupingSets ??= this.Command.SentText is { } text && (Mentions(text, "ROLLUP") || Mentions(text, "CUBE") || Mentions(text, "GROUPING")));
 
             static bool Mentions(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
         }

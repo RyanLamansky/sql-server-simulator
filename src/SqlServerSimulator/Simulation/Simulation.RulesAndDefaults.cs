@@ -74,7 +74,7 @@ partial class Simulation
 
         var objectId = context.CurrentDatabase.AllocateObjectId();
         var createDate = context.Batch.CurrentStatement.UtcNow;
-        var definition = context.Command.CommandText;
+        var definition = context.Command.SentText;
         if (rulePredicate is not null)
         {
             _ = schema.Rules.TryAdd(name.Leaf, new RuleObject(schema, name.Leaf, objectId, createDate, definition, rulePredicate));

@@ -27,11 +27,11 @@ partial class Simulation
         var end = parser.PreviousTokenEnd;
         // A MERGE's terminator is part of its text, as its capture reads it.
         if (parser.Token is Operator { Character: ';' } separator && separator.StartIndex == end
-            && FirstTokenIs(parser.Command.CommandText, start, "MERGE"))
+            && FirstTokenIs(parser.Command.SentText, start, "MERGE"))
         {
             end = separator.EndIndex;
         }
-        if (start < 0 || end <= start || end > parser.Command.CommandText.Length
+        if (start < 0 || end <= start || end > parser.Command.SentText.Length
             || QueryStoreKeyOf(batch, database, start, end, tokensFrom: null, out _, out _, out _) is not { } key)
         {
             return null;

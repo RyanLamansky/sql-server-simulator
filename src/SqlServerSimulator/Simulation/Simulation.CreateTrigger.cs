@@ -179,7 +179,7 @@ partial class Simulation
         if (context.Token is not ReservedKeyword { Keyword: Keyword.As })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         context.MoveNextOptional();
         var (bodyStart, bodyText, externalName) = ReadTriggerBody(context, commandText);
 
@@ -730,7 +730,7 @@ partial class Simulation
 
         // Same body-capture pattern as TryParseCreateTrigger above: consume
         // through end of batch, slice the raw text for sys.sql_modules.
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         context.MoveNextOptional();
         var (bodyStart, bodyText, externalName) = ReadTriggerBody(context, commandText);
 

@@ -133,7 +133,7 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException MustDeclareSetTarget(string name, Parser.ParserContext context)
     {
         var error = MustDeclareSetTarget(name);
-        error.Errors[0].LineNumber = Parser.Token.LineAt(context.Command.CommandText, Math.Max(context.PreviousTokenEnd - 1, 0));
+        error.Errors[0].LineNumber = Parser.Token.LineAt(context.Command.SentText, Math.Max(context.PreviousTokenEnd - 1, 0));
         return error;
     }
 

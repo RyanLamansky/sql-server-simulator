@@ -134,13 +134,13 @@ partial class Simulation
         // A batch carrying a secret is cached under its masked text — one
         // whose secret is a SELECT's, as real keeps none for a login's DDL
         // (probed 2026-10-16 against SQL Server 2025).
-        var masked = batch.Connection.Simulation.MaskedBatchText(command.CommandText);
-        if (masked is not null && !batch.Connection.Simulation.SecretsAreQueries(command.CommandText))
+        var masked = batch.Connection.Simulation.MaskedBatchText(command.SentText);
+        if (masked is not null && !batch.Connection.Simulation.SecretsAreQueries(command.SentText))
         {
             batch.CachedPlanDeclined = true;
             return null;
         }
-        var cachedText = masked ?? command.CommandText;
+        var cachedText = masked ?? command.SentText;
         plan = GetOrAddBatchPlan(batch, kind, cachedText, declaration, database, userId, out var created);
         _ = Interlocked.Increment(ref plan.UseCount);
         batch.CachedPlan = plan;
@@ -201,7 +201,7 @@ partial class Simulation
         if (batch.CachedPlanOrigin == CachedPlanOrigin.None || batch.CachedPlanDeclined || connection.NestingLevel != 0 || IsModuleBody(batch))
             return false;
         var simulation = connection.Simulation;
-        var text = batch.Parser.Command.CommandText;
+        var text = batch.Parser.Command.SentText;
         var start = Math.Clamp(batch.CurrentStatement.StartIndex, 0, text.Length);
         var end = ExtendedEvents.LockReports.StatementEnd(simulation, text, start);
         var through = end < 0 ? text.Length : Math.Min(end + 1, text.Length);
@@ -284,9 +284,9 @@ partial class Simulation
         var parser = batch.Parser;
         var settings = parser.Token switch
         {
-            ReservedKeyword { Keyword: Keyword.Set } set => FollowingCharacter(parser.Command.CommandText, set.EndIndex) != '@',
+            ReservedKeyword { Keyword: Keyword.Set } set => FollowingCharacter(parser.Command.SentText, set.EndIndex) != '@',
             ReservedKeyword { Keyword: Keyword.Commit or Keyword.Rollback or Keyword.Save } => true,
-            ReservedKeyword { Keyword: Keyword.Begin } begin => FollowingWordIs(parser.Command.CommandText, begin.EndIndex, "TRAN"),
+            ReservedKeyword { Keyword: Keyword.Begin } begin => FollowingWordIs(parser.Command.SentText, begin.EndIndex, "TRAN"),
             _ => false,
         };
         batch.CachedPlanStatements = settings ? CachedPlanStatements.SettingsOnly : CachedPlanStatements.Other;
@@ -348,7 +348,7 @@ partial class Simulation
             // A module's statements sit where its CREATE text has them, and a
             // prepared batch's past its declaration.
             var shift = target.Module is not null ? batch.ModuleBodyOffset()
-                : target.Key.Kind == CachedPlanKind.Prepared ? target.Text!.Length - batch.Parser.Command.CommandText.Length
+                : target.Key.Kind == CachedPlanKind.Prepared ? target.Text!.Length - batch.Parser.Command.SentText.Length
                 : 0;
             startOffset = 2 * (start + shift);
             endOffset = 2 * (end - 1 + shift);

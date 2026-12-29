@@ -1518,9 +1518,9 @@ public sealed partial class Simulation
                 var session = running.Session;
                 session.RequestStartUtc = DateTime.UtcNow;
                 session.RunningPlan = null;
-                session.BatchText = command.CommandText;
+                session.BatchText = command.SentText;
                 if (running.ExecutingRequest is { InProcess: false } overWire)
-                    running.Transport.OfRequest(overWire.RequestId).BatchText = command.CommandText;
+                    running.Transport.OfRequest(overWire.RequestId).BatchText = command.SentText;
                 session.StatementStartIndex = 0;
             }
             if (request is not null)
@@ -1566,7 +1566,7 @@ public sealed partial class Simulation
             var xeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             if (command.Connection is { } xeConnection)
             {
-                xeConnection.Session.XeSqlText = ExtendedEvents.XeEvents.IsRpc(command, out _) ? null : command.CommandText;
+                xeConnection.Session.XeSqlText = ExtendedEvents.XeEvents.IsRpc(command, out _) ? null : command.SentText;
                 xeConnection.Session.RequestEndedByError = false;
                 xeConnection.Session.Activity = null;
                 (xeConnection.XeCallRows, xeConnection.XeModuleRows) = (-1, 0);
@@ -1599,7 +1599,7 @@ public sealed partial class Simulation
                     if (outcome is SimulatedBulkTextRequest waiting && command.Connection is { } waitingOn)
                     {
                         waiting.Batch = outcomes;
-                        waiting.CommandText = command.CommandText;
+                        waiting.CommandText = command.SentText;
                         waitingOn.ParkedBulkText = waiting;
                         parking = true;
                         break;
@@ -2121,7 +2121,7 @@ public sealed partial class Simulation
     private static bool ScanParseTimeOptions(SimulatedDbCommand command, BatchContext batch)
     {
         var connection = command.Connection!;
-        var text = command.CommandText;
+        var text = command.SentText;
         if (!text.Contains("PARSEONLY", StringComparison.OrdinalIgnoreCase)
             && !text.Contains("QUOTED_IDENTIFIER", StringComparison.OrdinalIgnoreCase)
             && !text.Contains("ANSI_DEFAULTS", StringComparison.OrdinalIgnoreCase))
@@ -2284,7 +2284,7 @@ public sealed partial class Simulation
         var context = batch.Parser;
         context.MoveNextOptional();
         if (context.Token is not Name)
-            throw SimulatedSqlException.CouldNotFindStoredProcedure(command.CommandText);
+            throw SimulatedSqlException.CouldNotFindStoredProcedure(command.SentText);
         var procName = BatchContext.ParseObjectName(context);
 
         // System procedures (xp_msver, sp_getapplock, …) aren't in the user
@@ -3100,6 +3100,19 @@ public sealed partial class Simulation
         return count;
     }
 
+    /// <summary>
+    /// The empty result set of a write whose <c>OUTPUT</c> clause returns rows
+    /// and that <paramref name="error"/> ended as it ran, before any went out:
+    /// real sends its columns as the statement starts, so the client meets the
+    /// error reading rows rather than opening the reader (probed 2026-12-29
+    /// against SQL Server 2025). Null for any other statement or error.
+    /// </summary>
+    private static SimulatedSqlResultSet? OutputCutShort(BatchContext batch, SimulatedSqlException error) =>
+        !batch.IsSkipping && !batch.CreateTimeBinding && IsStatementTerminating(error) && !IsDeferredCompileError(error)
+            && batch.CurrentStatement is { WritesRows: true, SentWrittenRows: false, ClientOutputShape: var (schema, names) }
+            ? new SimulatedSqlResultSet(schema, names, Array.Empty<byte[]>()) { EndedByError = true }
+            : null;
+
     /// <summary>Real's Msg 8153, closing the statement whose aggregate skipped a NULL.</summary>
     private static SimulatedInfoOutcome NullEliminatedWarning(BatchContext batch) =>
         new(SimulatedSqlException.NullEliminatedMessage(batch), followsRows: true);
@@ -3850,7 +3863,7 @@ public sealed partial class Simulation
                 outcome = this.RunSelectStatement(batch, out var cutShort);
                 // A query run under a query notification request subscribes.
                 if (connection.PendingQueryNotification is { } notification && !batch.IsSkipping && cutShort is null)
-                    this.SubscribeQuery(batch, notification, context.Command.CommandText[selectStart..(context.Token?.StartIndex ?? context.Command.CommandText.Length)]);
+                    this.SubscribeQuery(batch, notification, context.Command.SentText[selectStart..(context.Token?.StartIndex ?? context.Command.SentText.Length)]);
                 if (outcome is not null)
                     yield return outcome;
                 if (cutShort is not null)
@@ -5872,18 +5885,15 @@ public sealed partial class Simulation
             scope.Complete();
             return written;
         }
-        written.CountPending = true;
         stream.PendingWrite = new PendingStatementWrite(
             () =>
             {
                 written.RecordsAffected = stream.RowCount;
-                written.CountPending = false;
                 scope.Complete();
             },
             () =>
             {
                 written.RecordsAffected = CutShortCount(written);
-                written.CountPending = false;
                 scope.Rewind();
             });
         batch.CurrentStatement.StreamingResult = stream;

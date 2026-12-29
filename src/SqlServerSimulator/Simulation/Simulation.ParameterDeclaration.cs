@@ -28,7 +28,7 @@ partial class Simulation
         for (var i = 0; i < parameters.Count; i++)
         {
             if (IsUnsupplied(parameters[i]))
-                return SimulatedSqlException.ParameterizedQueryExpectsParameter(SqlClientParameterDeclaration(parameters), command.CommandText, "@" + BareName(parameters[i]).ToString()).PinLine(0);
+                return SimulatedSqlException.ParameterizedQueryExpectsParameter(SqlClientParameterDeclaration(parameters), command.SentText, "@" + BareName(parameters[i]).ToString()).PinLine(0);
         }
         return null;
     }
@@ -121,7 +121,7 @@ partial class Simulation
                     _ = byName.TryGetValue(name, out supplied[i]);
                 }
                 if (declared[i].Default is null && (supplied[i] is not { } found || IsUnsupplied(found)))
-                    return SimulatedSqlException.ParameterizedQueryExpectsParameter(declaration, command.CommandText, "@" + name).PinLine(0);
+                    return SimulatedSqlException.ParameterizedQueryExpectsParameter(declaration, command.SentText, "@" + name).PinLine(0);
             }
 
             var sentCount = 0;

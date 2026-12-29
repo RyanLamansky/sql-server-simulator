@@ -269,7 +269,7 @@ partial class Simulation
         if (context.Token is not ReservedKeyword { Keyword: Keyword.Begin })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         context.MoveNextRequired(); // step past BEGIN
         // A function can't be natively compiled here, so its body can't open
         // with BEGIN ATOMIC (probed 2026-09-25 against SQL Server 2025).
@@ -436,7 +436,7 @@ partial class Simulation
         if (context.Token is not ReservedKeyword { Keyword: Keyword.Begin })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         context.MoveNextRequired(); // step past BEGIN
         // Only a natively compiled function's body opens with BEGIN ATOMIC,
         // and it has to (Msg 10782 / 10783, probed 2026-09-25 and 2026-10-02
@@ -624,7 +624,7 @@ partial class Simulation
         // parenthesized set-operation branch, `(SELECT …) UNION ALL (SELECT …)`,
         // takes the second form.
         context.MoveNextRequired();
-        var commandText = context.Command.CommandText;
+        var commandText = context.Command.SentText;
         var openedParen = Selection.CountWrappingParentheses(context) > 0;
         if (openedParen)
             context.MoveNextRequired();

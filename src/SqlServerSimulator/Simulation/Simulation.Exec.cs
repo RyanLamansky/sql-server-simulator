@@ -257,7 +257,7 @@ partial class Simulation
         {
             var beforeNumber = context.SaveCheckpoint();
             if (context.GetNextOptional() is Numeric number
-                && short.TryParse(context.Command.CommandText.AsSpan(number.StartIndex, number.EndIndex - number.StartIndex), out groupNumber)
+                && short.TryParse(context.Command.SentText.AsSpan(number.StartIndex, number.EndIndex - number.StartIndex), out groupNumber)
                 && groupNumber >= 1)
             {
                 context.MoveNextOptional();
@@ -750,9 +750,9 @@ partial class Simulation
         // (probed 2026-09-28 against SQL Server 2025).
         if (procedure.ClrEntry is not null && batch.Connection.FmtOnly)
         {
-            var statementEnd = context.Token?.StartIndex ?? context.Command.CommandText.Length;
+            var statementEnd = context.Token?.StartIndex ?? context.Command.SentText.Length;
             throw SimulatedSqlException.DescribeFirstResultSetClrProcedure(
-                context.Command.CommandText[batch.CurrentStatement.StartIndex..statementEnd].TrimEnd());
+                context.Command.SentText[batch.CurrentStatement.StartIndex..statementEnd].TrimEnd());
         }
 
         RefuseProcedureFromFunctionBody(batch, procedure.Name);

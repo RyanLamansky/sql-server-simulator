@@ -94,7 +94,7 @@ partial class Simulation
     private static void EndQueryStoreCapture(
         BatchContext batch, QueryStoreCapture capture, IoStatistics? io, int start, int end, byte executionType, long rowCount, ParserContext.Checkpoint? tokensFrom = null)
     {
-        var commandText = batch.Parser.Command.CommandText;
+        var commandText = batch.Parser.Command.SentText;
         if (start < 0 || end <= start || end > commandText.Length)
             return;
         var connection = batch.Connection;
@@ -172,7 +172,7 @@ partial class Simulation
     /// </summary>
     private static QueryStoreQueryKey? QueryStoreKeyOf(BatchContext batch, Database database, int start, int end, ParserContext.Checkpoint? tokensFrom, out QueryStoreShape shape, out long offsetStart, out long offsetEnd)
     {
-        var commandText = batch.Parser.Command.CommandText;
+        var commandText = batch.Parser.Command.SentText;
         var connection = batch.Connection;
         shape = connection.Simulation.QueryStoreShapeOf(commandText.AsSpan(start, end - start), database, batch.Parser, tokensFrom);
         offsetStart = offsetEnd = 0;
@@ -290,7 +290,7 @@ partial class Simulation
         }
         // A MERGE's terminator is part of its text (probed 2026-09-29).
         if (parser.Token is Operator { Character: ';' } separator && separator.StartIndex == end
-            && FirstTokenIs(parser.Command.CommandText, batch.CurrentStatement.StartIndex, "MERGE"))
+            && FirstTokenIs(parser.Command.SentText, batch.CurrentStatement.StartIndex, "MERGE"))
         {
             end = separator.EndIndex;
         }

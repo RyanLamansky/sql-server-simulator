@@ -124,7 +124,7 @@ partial class Simulation
     /// <summary>The statement being dispatched as a describe refusal quotes it, the cursor past its end.</summary>
     private static string StatementText(BatchContext batch)
     {
-        var text = batch.Parser.Command.CommandText.AsSpan(batch.CurrentStatement.StartIndex..Math.Max(batch.CurrentStatement.StartIndex, batch.Parser.PreviousTokenEnd));
+        var text = batch.Parser.Command.SentText.AsSpan(batch.CurrentStatement.StartIndex..Math.Max(batch.CurrentStatement.StartIndex, batch.Parser.PreviousTokenEnd));
         return text[..Math.Min(text.Length, DescribedStatementLength)].ToString();
     }
 
