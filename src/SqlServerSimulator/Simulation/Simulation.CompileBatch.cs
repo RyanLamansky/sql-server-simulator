@@ -47,6 +47,13 @@ partial class Simulation
     /// compile is remembered as a top-level batch's is under <paramref name="key"/>;
     /// what a compile sends is still settled as for a batch without one.
     /// </param>
+    /// <param name="cachedBody">
+    /// Whether this is a module body's recompile, its last plan no longer
+    /// standing for a schema change alone. Real then keeps the plan, as it does
+    /// one of a batch's text, and binds each statement again as it runs, so
+    /// what a statement can't bind any more is its own to raise, and nobody's
+    /// where a branch skips it (probed 2026-12-29 against SQL Server 2025).
+    /// </param>
     /// <returns>The error or errors that stop the batch, or <see langword="null"/> when it compiled.</returns>
     /// <remarks>
     /// Real keeps compiling the statements after one it defers, and so does the
@@ -55,7 +62,7 @@ partial class Simulation
     /// can't tell where that statement ended, so an error past it surfaces when
     /// its statement runs.
     /// </remarks>
-    private SimulatedSqlException? CompileBatch(BatchContext compileBatch, PlanCacheKey? key, out List<SimulatedSqlException>? inliningFailures, bool sendsOnce = true, PlanCacheKey? dynamicKey = null)
+    private SimulatedSqlException? CompileBatch(BatchContext compileBatch, PlanCacheKey? key, out List<SimulatedSqlException>? inliningFailures, bool sendsOnce = true, PlanCacheKey? dynamicKey = null, bool cachedBody = false)
     {
         inliningFailures = null;
         var schemaVersion = Volatile.Read(ref this.SchemaVersion);
@@ -138,6 +145,12 @@ partial class Simulation
         {
             SimulatedSqlException.DropBinderErrorsBehindDeclarations(errors);
             failures = null;
+        }
+        if (errors.Count > 0 && (cachedBody || (remembered is { } text && this.compiledBatches.TryGetValue(text, out _))) && errors.TrueForAll(IsDeferredCompileError))
+        {
+            if (remembered is { } standing)
+                this.compiledBatches.Set(standing, schemaVersion);
+            return null;
         }
         if (errors.Count > 0)
         {

@@ -141,7 +141,7 @@ partial class Simulation
 
         var schemaVersion = Volatile.Read(ref this.SchemaVersion);
         var compileContext = CompileContextFor(body, body.Parser.Command);
-        compileError = this.CompileBatch(compileContext, key: null, out var failures, sendsOnce: false);
+        compileError = this.CompileBatch(compileContext, key: null, out var failures, sendsOnce: false, cachedBody: !recompile && plan?.Generation == generation);
         if (compileError is not null)
         {
             body.StatementsCompiledOnRun = null;
@@ -306,7 +306,10 @@ internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlan
 {
     /// <summary>The schema version the plan was last found standing under, which spares a call under it the dependency check.</summary>
     private long schemaVersion = schemaVersion;
-    private readonly long generation = generation;
+
+    /// <summary>The plan cache's generation it compiled in, past which <c>DBCC FREEPROCCACHE</c> and its like have dropped it.</summary>
+    public readonly long Generation = generation;
+
     private readonly ModulePlanDependency[] dependencies = dependencies;
 
     /// <summary>The statements the body compiles as they run, shared by every call the plan serves.</summary>
@@ -319,7 +322,7 @@ internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlan
     /// </summary>
     public bool Stands(long currentSchemaVersion, long currentGeneration)
     {
-        if (currentGeneration != this.generation)
+        if (currentGeneration != this.Generation)
             return false;
         if (currentSchemaVersion == Volatile.Read(ref this.schemaVersion))
             return true;

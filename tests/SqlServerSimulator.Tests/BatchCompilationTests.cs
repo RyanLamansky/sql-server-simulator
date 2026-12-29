@@ -305,11 +305,12 @@ public sealed class BatchCompilationTests
     }
 
     /// <summary>
-    /// A batch that compiled is remembered under its text, so repeating it
-    /// skips the compile — until the schema changes.
+    /// A batch that compiled is remembered under its text, and once the schema
+    /// changes each statement binds again as it runs, those before the one that
+    /// no longer can having run (compared 2026-12-29 with SQL Server 2025).
     /// </summary>
     [TestMethod]
-    public void RepeatedBatch_RecompilesAfterSchemaChange()
+    public void RepeatedBatch_BindsEachStatementAgainAfterSchemaChange()
     {
         var (_, connection) = Open();
         const string Batch = "print 'first'; select a from t";
@@ -325,7 +326,52 @@ public sealed class BatchCompilationTests
         }
         var ex = Fails(connection, Batch);
         AreEqual(207, ex.Number);
+        AreEqual("first", string.Join(',', Messages(ex)));
+        // Text not run before compiles whole.
+        ex = Fails(connection, Batch + " ");
+        AreEqual(207, ex.Number);
         IsEmpty(Messages(ex));
+    }
+
+    /// <summary>
+    /// A module or a repeated batch whose table changed since it compiled
+    /// raises nothing for a statement it doesn't reach, and the missing
+    /// column's error where it does, what ran before it standing; compiled
+    /// afresh it's refused whole (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec p 0", "exec p 2", "exec p 0 with recompile")]
+    [DataRow("exec sp_executesql N'insert n values (1); if @a = 2 select e from u; insert n values (2)', N'@a int', 0", "exec sp_executesql N'insert n values (1); if @a = 2 select e from u; insert n values (2)', N'@a int', 2", "exec sp_executesql N'insert n values (1); if @a = 2 select e from u; insert n values (2);', N'@a int', 0")]
+    [DataRow("declare @a int = 0; insert n values (1); if @a = 2 select e from u; insert n values (2)", null, "declare @a int = 0; insert n values (1); if @a = 2 select e from u; insert n values (2);")]
+    [DataRow("insert v values (0)", null, null)]
+    public void CompiledBefore_RaisesOnlyWhatItReaches(string untaken, string? taken, string? afresh)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table u (k int, e int); create table n (i int); create table v (k int)",
+            "create proc p @a int as insert n values (1); if @a = 2 select e from u; insert n values (2)",
+            "create trigger tr on v after insert as insert n values (1); if (select max(k) from inserted) = 2 select e from u; insert n values (2)",
+            untaken,
+            "delete n; alter table u drop column e");
+        const string Ran = "select string_agg(i, ',') within group (order by i) from n; delete n";
+        for (var call = 0; call < 2; call++)
+        {
+            _ = simulation.ExecuteNonQuery(untaken);
+            AreEqual("1,2", simulation.ExecuteScalar(Ran));
+        }
+        if (taken is not null)
+        {
+            _ = simulation.AssertSqlError(taken, 207);
+            AreEqual("1", simulation.ExecuteScalar(Ran));
+        }
+        if (afresh is not null)
+        {
+            _ = simulation.AssertSqlError(afresh, 207);
+            AreEqual(DBNull.Value, simulation.ExecuteScalar(Ran));
+        }
+        _ = simulation.ExecuteNonQuery("alter table u add e int");
+        _ = simulation.ExecuteNonQuery(taken ?? untaken);
+        AreEqual("1,2", simulation.ExecuteScalar(Ran));
     }
 
     /// <summary>
