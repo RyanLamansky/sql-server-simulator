@@ -557,6 +557,29 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public int InliningBlock;
 
+    // Whether the batch's text may spell a ROLLUP, CUBE or GROUPING SETS; null until asked.
+    private bool? mentionsGroupingSets;
+
+    /// <summary>Whether a <c>HAVING</c> is being parsed, and no query nested in it.</summary>
+    public bool InHavingClause;
+
+    /// <summary>
+    /// Whether a call parsed here is wrapped as if in parentheses, so that a
+    /// query found to group by it under grouping sets reads the group's key
+    /// there (<see cref="Expressions.Parenthesized.GroupingKey"/>): in the
+    /// clauses that may, of a batch whose text spells such sets.
+    /// </summary>
+    public bool WrapsGroupingKeys
+    {
+        get
+        {
+            return (this.InHavingClause || this.InliningClause is InliningClause.SelectList or InliningClause.OrderBy)
+                && (this.mentionsGroupingSets ??= this.Command.CommandText is { } text && (Mentions(text, "ROLLUP") || Mentions(text, "CUBE") || Mentions(text, "GROUPING")));
+
+            static bool Mentions(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     /// <summary>
     /// The clause of <see cref="InliningBlock"/> being parsed, as far as real's
     /// scalar UDF inlining tells clauses apart.

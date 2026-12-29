@@ -404,6 +404,21 @@ internal sealed partial class Selection
                     : throw SimulatedSqlException.InvalidColumnName(name);
         }
 
+        // The current group's value of a grouping expression a clause reads
+        // within another (Parenthesized.GroupingKey).
+        Dictionary<Expression[], ShapeKey[]>? shapesOfSets = null;
+        SqlValue ReadGroupingKey(int place)
+        {
+            shapesOfSets ??= new(ReferenceEqualityComparer.Instance);
+            if (!shapesOfSets.TryGetValue(currentGroupingSet, out var shapes))
+                shapesOfSets[currentGroupingSet] = shapes = Array.ConvertAll(currentGroupingSet, grouping => GroupingKey(sources, Peel(grouping)));
+            var (shape, expression) = fromClause.ReadGroupingKeys[place];
+            return Array.IndexOf(shapes, shape) is >= 0 and var position
+                ? currentState.KeyValues[position]
+                : SqlValue.Null(expression.GetSqlType(batch, resolveColumnType));
+        }
+        Func<int, SqlValue>? readGroupingKey = fromClause.ReadGroupingKeys.Length == 0 ? null : ReadGroupingKey;
+
         static bool NamedIn(IEnumerable<Expression> groupingExpressions, MultiPartName name)
         {
             var found = false;
@@ -733,8 +748,10 @@ internal sealed partial class Selection
             {
                 var savedSetForWindows = batch.GroupingSetExpressions;
                 var savedAllForWindows = batch.AllGroupingExpressions;
+                var savedKeyForWindows = batch.GroupingKeyValue;
                 batch.GroupingSetExpressions = groupingSet;
                 batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
+                batch.GroupingKeyValue = readGroupingKey;
                 try
                 {
                     foreach (var state in InOrder(groups))
@@ -757,6 +774,7 @@ internal sealed partial class Selection
                 {
                     batch.GroupingSetExpressions = savedSetForWindows;
                     batch.AllGroupingExpressions = savedAllForWindows;
+                    batch.GroupingKeyValue = savedKeyForWindows;
                 }
 
                 continue;
@@ -774,8 +792,10 @@ internal sealed partial class Selection
                 // nested aggregate queries (correlated subqueries) clean.
                 var savedSet = batch.GroupingSetExpressions;
                 var savedAll = batch.AllGroupingExpressions;
+                var savedKey = batch.GroupingKeyValue;
                 batch.GroupingSetExpressions = groupingSet;
                 batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
+                batch.GroupingKeyValue = readGroupingKey;
 
                 try
                 {
@@ -848,6 +868,7 @@ internal sealed partial class Selection
                 {
                     batch.GroupingSetExpressions = savedSet;
                     batch.AllGroupingExpressions = savedAll;
+                    batch.GroupingKeyValue = savedKey;
                 }
             }
         }
@@ -858,7 +879,9 @@ internal sealed partial class Selection
         {
             var savedSetForWindows = batch.GroupingSetExpressions;
             var savedAllForWindows = batch.AllGroupingExpressions;
+            var savedKeyForWindows = batch.GroupingKeyValue;
             batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
+            batch.GroupingKeyValue = readGroupingKey;
             try
             {
                 // Re-points the group slot, restores that group's own grouping
@@ -951,6 +974,7 @@ internal sealed partial class Selection
             {
                 batch.GroupingSetExpressions = savedSetForWindows;
                 batch.AllGroupingExpressions = savedAllForWindows;
+                batch.GroupingKeyValue = savedKeyForWindows;
             }
         }
 
@@ -1060,6 +1084,150 @@ internal sealed partial class Selection
                 (keys ??= new ShapeKey?[expressions.Count])[i] = key;
         }
         return keys;
+    }
+
+    /// <summary>
+    /// The expressions the query groups by that one of its clauses reads
+    /// within another, each node reading one marked with its place in the
+    /// result (<see cref="Parenthesized.GroupingKey"/>); none that reads bare
+    /// grouping columns alone, which computes from them as a projection does
+    /// (<see cref="ProjectionGroupingKeys"/>).
+    /// </summary>
+    private static (ShapeKey Shape, Expression Expression)[] GroupingKeysReadWithin(
+        FromSource[] sources, List<Expression> expressions, FromClause fromClause, List<OrderBySpec> orderBy, List<WindowExpression> windows)
+    {
+        var bareGrouped = new HashSet<(int Source, int Column)>();
+        List<(ShapeKey Shape, Expression Expression)>? keys = null;
+        foreach (var grouping in fromClause.AllGroupingExpressions)
+        {
+            if (Peel(grouping) is not Reference bare)
+                (keys ??= []).Add((GroupingKey(sources, Peel(grouping)), grouping));
+            else if (TryResolveSourceColumn(sources, bare.ReferencedName) is { } id)
+                _ = bareGrouped.Add(id);
+        }
+        if (keys is null)
+            return [];
+
+        var read = false;
+        void Mark(ExpressionNode? root) => root?.Walk((node, _) =>
+        {
+            if (node is AggregateExpression or Grouping or GroupingId)
+                return false;
+            if (node is not Parenthesized wrapper)
+                return true;
+            var readsOnlyBareKeys = true;
+            wrapper.VisitColumnReferences(name => readsOnlyBareKeys &= TryResolveSourceColumn(sources, name) is { } id && bareGrouped.Contains(id));
+            if (readsOnlyBareKeys)
+                return false;
+            var shape = GroupingKey(sources, Peel(wrapper));
+            if (keys.FindIndex(key => key.Shape.Equals(shape)) is not (>= 0 and var place))
+                return true;
+            wrapper.GroupingKey = place + 1;
+            read = true;
+            return false;
+        });
+        foreach (var expression in expressions)
+            Mark(expression);
+        foreach (var window in windows)
+            Mark(window);
+        foreach (var term in orderBy)
+            Mark(term.Expr);
+        Mark(fromClause.Having);
+        return read ? [.. keys] : [];
+    }
+
+    // Marks the ordered aggregates real computes twice (AggregateExpression.WrittenTwice).
+    private static void NoteAggregatesWrittenTwice(List<AggregateExpression> aggregates, List<Expression> expressions, List<OrderBySpec> orderBy, BooleanExpression? having)
+    {
+        if (!aggregates.Exists(static aggregate => aggregate.OrderBy is { Count: > 0 }))
+            return;
+        foreach (var expression in expressions)
+            Note(expression);
+        foreach (var term in orderBy)
+            Note(term.Expr);
+        Note(having);
+
+        static void Note(ExpressionNode? root) => root?.Walk(static (node, _) =>
+        {
+            switch (node)
+            {
+                case Coalesce coalesce:
+                    foreach (var argument in coalesce.Arguments.AsSpan(0, coalesce.Arguments.Length - 1))
+                        Mark(argument);
+                    break;
+                case NullIf nullIf:
+                    Mark(nullIf.First);
+                    break;
+            }
+            return true;
+        });
+
+        static void Mark(Expression argument) => argument.Walk(static (node, _) =>
+        {
+            if (node is AggregateExpression aggregate)
+                aggregate.WrittenTwice = true;
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// The error by which real refuses to compute <paramref name="aggregates"/>
+    /// together, judged over those something reads; null when it does. Under
+    /// more than one grouping set a <c>STRING_AGG</c> or <c>CHECKSUM_AGG</c>
+    /// has no partial state a subtotal could merge (Msg 8710), save beside a
+    /// <c>DISTINCT</c> one, which has real aggregate each set by itself. And
+    /// the <c>WITHIN GROUP</c> orders of one query are each the beginning of
+    /// the longest (Msg 8711), where a computed term is the same as no other,
+    /// itself written again included, by <c>COALESCE</c> or <c>NULLIF</c> too
+    /// (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static SimulatedSqlException? AggregatesRefused(List<AggregateExpression> aggregates, FromSource[] sources, int groupingSets, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        if (groupingSets > 1
+            && aggregates.Exists(static aggregate => !aggregate.ResultUnread && !aggregate.Distinct && aggregate.Kind is AggregateKind.StringAgg or AggregateKind.ChecksumAgg)
+            && !aggregates.Exists(static aggregate => !aggregate.ResultUnread && aggregate.Distinct && aggregate.Kind is not (AggregateKind.Min or AggregateKind.Max)))
+        {
+            return SimulatedSqlException.SubaggregatesNotMergeable();
+        }
+
+        List<(object Term, bool Descending)>? longest = null;
+        foreach (var aggregate in aggregates)
+        {
+            if (aggregate is not { ResultUnread: false, Kind: AggregateKind.StringAgg or AggregateKind.JsonArrayAgg, OrderBy: { } written })
+                continue;
+            var order = new List<(object Term, bool Descending)>(written.Count);
+            foreach (var term in written)
+            {
+                if (term.Expr is not { } expression)
+                    return null;
+                var peeled = Peel(expression);
+                // A conversion to the column's own type is the column to real.
+                while (peeled.PureConversionOperand is { } converted && peeled.GetSqlType(batch, resolveColumnType) == converted.GetSqlType(batch, resolveColumnType))
+                    peeled = Peel(converted);
+                var key = peeled is not Reference reference ? peeled
+                    : TryResolveSourceColumn(sources, reference.ReferencedName) is { } column ? column
+                    : (object?)null;
+                if (key is null)
+                    return null;
+                if (!order.Exists(earlier => earlier.Term.Equals(key)))
+                    order.Add((key, term.Descending));
+            }
+            if (aggregate.WrittenTwice && order.Exists(static term => term.Term is Expression))
+                return SimulatedSqlException.IncompatibleAggregateOrders();
+            if (longest is null)
+            {
+                longest = order;
+                continue;
+            }
+            for (var i = 0; i < Math.Min(order.Count, longest.Count); i++)
+            {
+                if (order[i].Descending != longest[i].Descending || order[i].Term is Expression || !order[i].Term.Equals(longest[i].Term))
+                    return SimulatedSqlException.IncompatibleAggregateOrders();
+            }
+            if (order.Count > longest.Count)
+                longest = order;
+        }
+        return null;
     }
 
     private static Expression Peel(Expression expression)

@@ -1844,6 +1844,13 @@ internal sealed partial class BatchContext
     public IReadOnlyList<Expression>? AllGroupingExpressions;
 
     /// <summary>
+    /// Companion to <see cref="GroupingSetExpressions"/> — the current group's
+    /// value of the grouping expression at a place among the query's
+    /// <c>FromClause.ReadGroupingKeys</c>.
+    /// </summary>
+    public Func<int, SqlValue>? GroupingKeyValue;
+
+    /// <summary>
     /// How many parallel grouped accumulations this batch has open
     /// (<c>Selection.Execution.AggregateParallel.cs</c>). The engagement gate
     /// requires zero, so an aggregate reached from inside another aggregate's

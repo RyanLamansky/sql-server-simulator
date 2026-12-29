@@ -22,7 +22,7 @@ internal static class RunParseAudit
     /// the statement's first read clears, and the kind of write a target's
     /// alias was noted for, read only beside the alias, which is put back.
     /// </summary>
-    private static readonly string[] Unrestored = ["tokens", "commandMentionsOption", "lineMemoIndex", "lineMemoLine", "StatementVariables", "RemoteWriteAliasKind"];
+    private static readonly string[] Unrestored = ["tokens", "commandMentionsOption", "mentionsGroupingSets", "lineMemoIndex", "lineMemoLine", "StatementVariables", "RemoteWriteAliasKind"];
 
     /// <summary>The fields of <paramref name="walk"/>'s parser, batch and statement frame, as they stand.</summary>
     public static Dictionary<string, object?> Snapshot(BatchContext walk)

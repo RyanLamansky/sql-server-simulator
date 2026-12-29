@@ -227,6 +227,8 @@ partial class Simulation
             using (ParserScope.Enter(ref context.BrowseFlatten, flattensBodies))
                 body = ParseCteBodyRecordingReads(context, binding, renameList);
             var browseHidden = body.TrailingHiddenColumnCount;
+            // Due with the statement's own, whether a query reads the body or not.
+            (binding.HeldBindError, context.PendingBindError) = (context.PendingBindError, null);
 
             if (context.Token is not Operator { Character: ')' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);

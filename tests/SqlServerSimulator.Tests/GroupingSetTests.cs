@@ -744,18 +744,92 @@ public sealed class GroupingSetTests
     }
 
     /// <summary>
-    /// STRING_AGG has no partial state a subtotal could merge, so real refuses
-    /// it once the grouping expands past one set (Msg 8710) — every other
-    /// aggregate merges (probed 2026-10-01 against SQL Server 2025).
+    /// STRING_AGG and CHECKSUM_AGG have no partial state a subtotal could
+    /// merge, so real refuses one it computes once the grouping expands past
+    /// one set (Msg 8710), save beside a DISTINCT aggregate, whose plan merges
+    /// nothing (probed 2026-12-29 against SQL Server 2025).
     /// </summary>
     [TestMethod]
-    public void StringAgg_UnderMultipleGroupingSets_RaisesMsg8710()
+    public void AggregateThatCannotMerge_UnderMultipleGroupingSets_RaisesMsg8710()
     {
         _ = new Simulation().AssertSqlError(NestingSeed + "select g, string_agg(h, ',') from gs group by rollup(g)", 8710);
         _ = new Simulation().AssertSqlError(NestingSeed + "select g, string_agg(h, ',') from gs group by g with cube", 8710);
+        _ = new Simulation().AssertSqlError(NestingSeed + "select g, checksum_agg(id) from gs group by rollup(g)", 8710);
+        _ = new Simulation().AssertSqlError(NestingSeed + "select g, checksum_agg(id), max(distinct id) from gs group by rollup(g)", 8710);
+        _ = new Simulation().AssertSqlError(NestingSeed + "select x.a from (select g, string_agg(h, ',') a from gs group by rollup(g)) x", 8710);
         AreEqual("1|a,b;2|a", Render("select g, string_agg(h, ',') within group (order by id) from gs group by grouping sets ((g)) order by g"));
-        AreEqual("1|3;2|3;NULL|0", Render("select g, checksum_agg(id) from gs group by rollup(g) order by grouping(g), g"));
+        AreEqual("1|3;2|3;NULL|0", Render("select g, checksum_agg(distinct id) from gs group by rollup(g) order by grouping(g), g"));
+        AreEqual("1|3|2;2|3|1;NULL|0|2", Render("select g, checksum_agg(id), count(distinct h) from gs group by rollup(g) order by grouping(g), g"));
+        AreEqual("1;2;NULL", Render("select x.g from (select g, string_agg(h, ',') a from gs group by rollup(g)) x order by isnull(x.g, 9)"));
     }
+
+    /// <summary>
+    /// The WITHIN GROUP orders of one query are each the beginning of the
+    /// longest, or real refuses to compute them together (Msg 8711); a
+    /// computed term is the same as no other. An aggregate nothing reads
+    /// doesn't count (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("string_agg(h, ',') within group (order by h), string_agg(h, ',') within group (order by h desc)")]
+    [DataRow("string_agg(h, ',') within group (order by h, id), string_agg(h, ',') within group (order by id, h)")]
+    [DataRow("string_agg(h, ',') within group (order by h), string_agg(h, ';') within group (order by upper(h))")]
+    [DataRow("string_agg(h, ',') within group (order by id + 1), string_agg(h, ';') within group (order by id + 1)")]
+    [DataRow("json_arrayagg(h order by h), json_arrayagg(h order by id)")]
+    [DataRow("coalesce(string_agg(h, ',') within group (order by len(h)), '')")]
+    [DataRow("nullif('x' + string_agg(h, ',') within group (order by id + 1), '')")]
+    public void AggregateOrders_ThatNoOneOrderServes_RaiseMsg8711(string aggregates)
+    {
+        _ = new Simulation().AssertSqlError(NestingSeed + $"select {aggregates} from gs", 8711);
+        _ = new Simulation().AssertSqlError(NestingSeed + $"select g, {aggregates} from gs group by g", 8711);
+    }
+
+    [TestMethod]
+    [DataRow("select string_agg(h, ',') within group (order by h, id), string_agg(id, ',') within group (order by h), string_agg(g, '') within group (order by gs.h, h) from gs", "a,a,b|1,3,2|121")]
+    [DataRow("select string_agg(h, ',') within group (order by (id)), string_agg(id, ',') within group (order by cast(id as int)) from gs", "a,b,a|1,2,3")]
+    [DataRow("select coalesce(string_agg(h, ',') within group (order by h), ''), isnull(string_agg(h, ',') within group (order by h), '') from gs", "a,a,b|a,a,b")]
+    [DataRow("select isnull(string_agg(h, ',') within group (order by -id), '') from gs", "a,b,a")]
+    [DataRow("select x.a from (select string_agg(id, ',') within group (order by id) a, string_agg(id, ',') within group (order by id desc) b from gs) x", "1,2,3")]
+    [DataRow("select (select string_agg(id, ',') within group (order by id) from gs), (select string_agg(id, ',') within group (order by id desc) from gs)", "1,2,3|3,2,1")]
+    public void AggregateOrders_ThatOneOrderServes_AreComputed(string sql, string expected) => AreEqual(expected, Render(sql));
+
+    /// <summary>
+    /// Every expression of a ROLLUP, CUBE or GROUPING SETS names a column of
+    /// the query's own, in a CTE nothing reads too (probed 2026-12-29 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select 1 a from gs group by rollup (g, 1)")]
+    [DataRow("select 1 a from gs group by cube (g, month(cast('2024-02-04' as date)))")]
+    [DataRow("select 1 a from gs group by grouping sets ((g), (getdate()))")]
+    [DataRow("select 1 a from gs group by grouping sets (g, (g, 1))")]
+    [DataRow("select 1 a from gs group by rollup ((g, 1), h)")]
+    [DataRow("select (select count(*) from gs b group by rollup (b.g, a.g)) from gs a")]
+    [DataRow("with c as (select 1 a from gs group by 1) select 1 from gs")]
+    [DataRow("with c as (select 1 a from gs group by 1), d as (select 1 b) select b from d")]
+    public void GroupingExpression_WithoutAColumn_RaisesMsg164(string sql) => _ = new Simulation().AssertSqlError(NestingSeed + sql, 164);
+
+    [TestMethod]
+    [DataRow("select count(*) from gs group by rollup ((g) + 1, 1 + g)", "2;2;1;1;3")]
+    [DataRow("select count(*) from gs group by grouping sets ((1) + g, ())", "2;1;3")]
+    public void GroupingExpression_ThatBeginsWithAConstant_Groups(string sql, string expected) => AreEqual(expected, Render(sql));
+
+    /// <summary>
+    /// An expression the query groups by is NULL in the sets that group it
+    /// away wherever a clause reads it, inside another expression too, though
+    /// it would make a value of NULL columns (probed 2026-12-29 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select isnull(isnull(h, '?'), 'total'), count(*) from gn group by rollup (isnull(h, '?'))", "?|1;a|2;total|3")]
+    [DataRow("select case when coalesce(h, '?') is null then 'total' else 'one' end, count(*) from gn group by rollup (coalesce(h, '?'))", "one|1;one|2;total|3")]
+    [DataRow("select isnull(cast(isnull(g, 0) as varchar(9)), 'total'), count(*) from gn group by isnull(g, 0) with rollup", "0|1;1|2;total|3")]
+    [DataRow("select isnull(g, 0) + 1, concat(isnull(h, '?'), '!') from gn group by grouping sets ((isnull(g, 0)), (isnull(h, '?')))", "NULL|?!;NULL|a!;1|!;2|!")]
+    [DataRow("select count(*) from gn group by rollup (isnull(g, 0)) having isnull(g, 0) is null", "3")]
+    [DataRow("select isnull(g, 0) from gn group by rollup (isnull(g, 0)) order by case when isnull(g, 0) is null then 0 else 1 end, isnull(g, 0) desc", "NULL;1;0")]
+    [DataRow("select isnull(isnull(g, 0), 9), sum(count(*)) over (partition by case when isnull(g, 0) is null then 1 else 0 end) from gn group by rollup (isnull(g, 0)) order by 1", "0|3;1|3;9|3")]
+    [DataRow("select max(isnull(g, 0)), isnull(isnull(g, 0), max(isnull(g, 0)) + 100) from gn group by rollup (isnull(g, 0)) order by 2", "0|0;1|1;1|101")]
+    public void GroupingExpression_ReadInsideAnother_IsNullWhereGroupedAway(string sql, string expected) =>
+        AreEqual(expected, Render("create table gn (id int, g int, h varchar(9)); insert gn values (1, 1, 'a'), (2, 1, null), (3, null, 'a'); " + sql));
 
     /// <summary>A star's columns are the ones grouped however GROUP BY spells them.</summary>
     [TestMethod]

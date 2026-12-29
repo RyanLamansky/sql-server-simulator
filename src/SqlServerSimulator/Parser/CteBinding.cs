@@ -47,6 +47,9 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     /// <summary>The lock hints the body was parsed under (<see cref="BatchContext.InheritedLockHints"/>).</summary>
     public Selection.TableHintInfo LockHints;
 
+    /// <summary>A binding error the body's parse held (<see cref="ParserContext.PendingBindError"/>), raised once the statement has parsed.</summary>
+    public SimulatedSqlException? HeldBindError;
+
     /// <summary>Whether a branch of the body reads the CTE itself.</summary>
     public bool IsRecursive;
 

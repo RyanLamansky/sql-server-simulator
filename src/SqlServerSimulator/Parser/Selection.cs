@@ -822,6 +822,20 @@ internal sealed partial class Selection
         context.DefiningModuleQuery != DefiningModuleQuery.None
         && scope.Position is QueryPosition.Statement or QueryPosition.ParenthesizedModuleBody;
 
+    // The binding error the first of the statement's common table expressions
+    // to have one still owes.
+    private static SimulatedSqlException? HeldInPrefix(ParserContext context)
+    {
+        if (context.CteBindings is not { } bindings)
+            return null;
+        foreach (var (_, binding) in bindings)
+        {
+            if (binding.HeldBindError is { } held)
+                return held;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Parses a full query expression: a chain of set-op-combined SELECT
     /// branches optionally followed by a top-level ORDER BY. Set-op
@@ -1009,7 +1023,7 @@ internal sealed partial class Selection
             // which a well-formed query never leaves behind. That is the
             // trailing-token syntax error the dispatcher raises next, and real
             // reports it ahead of any binding error in the same batch.
-            if (context.PendingBindError is { } pending)
+            if ((HeldInPrefix(context) ?? context.PendingBindError) is { } pending)
             {
                 context.PendingBindError = null;
                 throw context.Token is Numeric or Literal
@@ -1524,6 +1538,7 @@ internal sealed partial class Selection
         using var queryBlock = context.EnterQueryBlock(aggregates, windows);
         using var inliningBlock = ParserScope.Enter(ref context.InliningBlock, context.Batch.InlinedCalls?.OpenBlock() ?? 0);
         using var inliningClause = ParserScope.Enter(ref context.InliningClause, InliningClause.Other);
+        using var having = ParserScope.Enter(ref context.InHavingClause, false);
         var bindErrors = context.Batch.BindErrors;
         bindErrors?.OpenScope(context.Token);
         try
@@ -1634,6 +1649,13 @@ internal sealed partial class Selection
         /// </summary>
         public bool GroupingSetsWritten;
 
+        /// <summary>
+        /// The expressions among <see cref="AllGroupingExpressions"/> that are
+        /// no bare column, by shape, where a clause reads one inside another
+        /// expression (<see cref="Expressions.Parenthesized.GroupingKey"/>).
+        /// </summary>
+        public (ShapeKey Shape, Expression Expression)[] ReadGroupingKeys = [];
+
         public BooleanExpression? Having;
 
         /// <summary>
@@ -1706,6 +1728,7 @@ internal sealed partial class Selection
                 GroupByAll = this.GroupByAll,
                 GroupByAllFilter = this.GroupByAllFilter,
                 GroupingSetsWritten = this.GroupingSetsWritten,
+                ReadGroupingKeys = this.ReadGroupingKeys,
                 OffsetExpression = this.OffsetExpression,
                 FetchExpression = this.FetchExpression,
             };
@@ -3427,6 +3450,7 @@ internal sealed partial class Selection
                 context.RecursiveBranchConstructs.GroupingOrAggregate = true;
                 // A HAVING settles a comparison against a folded-NULL constant
                 // the way a WHERE doesn't — see SettleFoldedNullComparisons.
+                using var having = ParserScope.Enter(ref context.InHavingClause, true);
                 fromClause.Having = BooleanExpression.SimplifyForFilter(
                     BooleanExpression.Parse(context.MoveNextRequiredReturnSelf()).SettleFoldedNullComparisons(context), context);
             }
@@ -3630,8 +3654,8 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// Whether every column a GROUP BY item names binds to an enclosing query
-    /// rather than to <paramref name="localSources"/>: Msg 164's "outer
+    /// Whether every column one of a GROUP BY item's expressions names binds to
+    /// an enclosing query rather than to <paramref name="localSources"/>: Msg 164's "outer
     /// reference" — the enclosing query's columns at any depth, a trigger's
     /// <c>inserted</c>, an <c>UPDATE</c>'s target alike (probed 2026-10-07
     /// against SQL Server 2025). A name binding nowhere answers false, leaving
@@ -3645,20 +3669,22 @@ internal sealed partial class Selection
         // The walk reaches every column the item names and none inside a
         // nested subquery, which binds in its own scope (and is Msg 144 here
         // anyway).
-        var namesOnlyOuter = true;
         foreach (var fragment in item)
         {
             foreach (var expression in fragment)
             {
+                bool? namesOnlyOuter = null;
                 expression.Walk((_, shape) =>
                 {
-                    if (namesOnlyOuter && shape.Column is { } column)
+                    if (namesOnlyOuter != false && shape.Column is { } column)
                         namesOnlyOuter = BindsOnlyOutside(column, localSources, outerTypeResolver);
-                    return namesOnlyOuter;
+                    return namesOnlyOuter != false;
                 });
+                if (namesOnlyOuter == true)
+                    return true;
             }
         }
-        return namesOnlyOuter;
+        return false;
     }
 
     private static bool BindsOnlyOutside(MultiPartName column, FromSource[] localSources, Func<MultiPartName, SqlType> outerTypeResolver)
@@ -3708,13 +3734,13 @@ internal sealed partial class Selection
             // parse time instead of walking the finished expression.
             var aggregatesBefore = context.AggregatesParsed;
             var subqueriesBefore = context.SubqueriesParsed;
-            var columnsBefore = context.ColumnReferencesParsed;
+            var lacksColumn = false;
 
             fromClause.GroupingSetsWritten |= context.Token is UnquotedString
             {
                 ContextualKeyword: ContextualKeyword.Rollup or ContextualKeyword.Cube or ContextualKeyword.Grouping,
             };
-            var contribution = ParseGroupByItem(context);
+            var contribution = ParseGroupByItem(context, ref lacksColumn);
             itemContributions.Add(contribution);
 
             // Both messages are held rather than thrown: real parses the whole
@@ -3733,8 +3759,9 @@ internal sealed partial class Selection
             foreach (var fragment in contribution)
                 contributesAnExpression |= fragment.Length > 0;
 
-            if (contributesAnExpression
-                && (context.ColumnReferencesParsed == columnsBefore || NamesOnlyOuterColumns(contribution, localSources, outerTypeResolver)))
+            // Each expression of a ROLLUP, CUBE or GROUPING SETS needs a column
+            // of its own (probed 2026-12-29 against SQL Server 2025).
+            if (contributesAnExpression && (lacksColumn || NamesOnlyOuterColumns(contribution, localSources, outerTypeResolver)))
             {
                 context.PendingBindError ??= SimulatedSqlException.GroupByExpressionHasNoLocalColumn();
             }
@@ -3870,15 +3897,16 @@ internal sealed partial class Selection
     /// included, Cartesian-combine (<c>GROUPING SETS ((g, ROLLUP(h)))</c> is
     /// <c>(g, h), (g)</c>), the empty <c>()</c>, or a bare expression (probed
     /// 2026-10-01 against SQL Server 2025). A GROUPING SETS inside another is
-    /// Msg 102 near <c>sets</c>.
+    /// Msg 102 near <c>sets</c>. <paramref name="lacksColumn"/> comes back true
+    /// when one of its expressions names no column.
     /// </summary>
-    private static List<Expression[]> ParseGroupByItem(ParserContext context)
+    private static List<Expression[]> ParseGroupByItem(ParserContext context, ref bool lacksColumn)
     {
         if (context.Token is UnquotedString { ContextualKeyword: var kw }
             && kw is ContextualKeyword.Rollup or ContextualKeyword.Cube or ContextualKeyword.Grouping)
         {
             if (kw != ContextualKeyword.Grouping)
-                return ParseRollupOrCube(context, cube: kw == ContextualKeyword.Cube);
+                return ParseRollupOrCube(context, cube: kw == ContextualKeyword.Cube, ref lacksColumn);
 
             if (context.GetNextRequired() is not UnquotedString { ContextualKeyword: ContextualKeyword.Sets })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -3888,7 +3916,7 @@ internal sealed partial class Selection
             do
             {
                 context.MoveNextRequired();
-                var member = ParseGroupingSetMember(context);
+                var member = ParseGroupingSetMember(context, ref lacksColumn);
                 if (fragments.Count + member.Count > MaxGroupingSets)
                     context.PendingBindError ??= SimulatedSqlException.TooManyGroupingSets();
                 else
@@ -3914,7 +3942,17 @@ internal sealed partial class Selection
             }
             context.RestoreCheckpoint(checkpoint);
         }
-        return [[Expression.Parse(context)]];
+        return [[ParseGroupingKey(context, ref lacksColumn)]];
+    }
+
+    // One expression of a GROUP BY item, noting in `lacksColumn` one that names
+    // no column.
+    private static Expression ParseGroupingKey(ParserContext context, ref bool lacksColumn)
+    {
+        var columnsBefore = context.ColumnReferencesParsed;
+        var key = Expression.Parse(context);
+        lacksColumn |= context.ColumnReferencesParsed == columnsBefore;
+        return key;
     }
 
     /// <summary>
@@ -3926,7 +3964,7 @@ internal sealed partial class Selection
     /// <see cref="MaxGroupingSets"/> the expansion is refused with a held
     /// Msg 10703 rather than built.
     /// </summary>
-    private static List<Expression[]> ParseRollupOrCube(ParserContext context, bool cube)
+    private static List<Expression[]> ParseRollupOrCube(ParserContext context, bool cube, ref bool lacksColumn)
     {
         if (context.GetNextRequired() is not Operator { Character: '(' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -3934,7 +3972,7 @@ internal sealed partial class Selection
         do
         {
             context.MoveNextRequired();
-            units.Add(ParseGroupingUnit(context));
+            units.Add(ParseGroupingUnit(context, ref lacksColumn));
         }
         while (context.Token is Operator { Character: ',' });
         if (context.Token is not Operator { Character: ')' })
@@ -3975,21 +4013,24 @@ internal sealed partial class Selection
     /// expressions, or an expression — a lone parenthesized one included,
     /// which reads on as an expression (<c>(g) + 1</c>).
     /// </summary>
-    private static Expression[] ParseGroupingUnit(ParserContext context)
+    private static Expression[] ParseGroupingUnit(ParserContext context, ref bool lacksColumn)
     {
         if (context.Token is Operator { Character: '(' })
         {
             var checkpoint = context.SaveCheckpoint();
             if (context.GetNextRequired() is Operator { Character: ')' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
-            var first = Expression.Parse(context);
+            // Alone in its parentheses it may only begin an expression.
+            var firstLacksColumn = false;
+            var first = ParseGroupingKey(context, ref firstLacksColumn);
             if (context.Token is Operator { Character: ',' })
             {
+                lacksColumn |= firstLacksColumn;
                 var list = new List<Expression> { first };
                 while (context.Token is Operator { Character: ',' })
                 {
                     context.MoveNextRequired();
-                    list.Add(Expression.Parse(context));
+                    list.Add(ParseGroupingKey(context, ref lacksColumn));
                 }
                 if (context.Token is not Operator { Character: ')' })
                     throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -3998,7 +4039,7 @@ internal sealed partial class Selection
             }
             context.RestoreCheckpoint(checkpoint);
         }
-        return [Expression.Parse(context)];
+        return [ParseGroupingKey(context, ref lacksColumn)];
     }
 
     private static bool NextIsOpenParenthesis(ParserContext context)
@@ -4018,12 +4059,12 @@ internal sealed partial class Selection
     /// that reads on past its <c>)</c> (<c>(a + 1) * 2</c>) is a bare
     /// expression.
     /// </summary>
-    private static List<Expression[]> ParseGroupingSetMember(ParserContext context)
+    private static List<Expression[]> ParseGroupingSetMember(ParserContext context, ref bool lacksColumn)
     {
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Rollup or ContextualKeyword.Cube } keyword
             && NextIsOpenParenthesis(context))
         {
-            return ParseRollupOrCube(context, cube: keyword.ContextualKeyword == ContextualKeyword.Cube);
+            return ParseRollupOrCube(context, cube: keyword.ContextualKeyword == ContextualKeyword.Cube, ref lacksColumn);
         }
 
         if (context.Token is Operator { Character: '(' })
@@ -4035,12 +4076,13 @@ internal sealed partial class Selection
                 return [[]];
             }
             List<List<Expression>> combined = [[]];
+            var elementLacksColumn = false;
             while (true)
             {
                 var element = context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Rollup or ContextualKeyword.Cube } nested
                     && NextIsOpenParenthesis(context)
-                    ? ParseRollupOrCube(context, cube: nested.ContextualKeyword == ContextualKeyword.Cube)
-                    : [[Expression.Parse(context)]];
+                    ? ParseRollupOrCube(context, cube: nested.ContextualKeyword == ContextualKeyword.Cube, ref elementLacksColumn)
+                    : [[ParseGroupingKey(context, ref elementLacksColumn)]];
                 if ((long)combined.Count * element.Count > MaxGroupingSets)
                 {
                     context.PendingBindError ??= SimulatedSqlException.TooManyGroupingSets();
@@ -4061,10 +4103,13 @@ internal sealed partial class Selection
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
             if (context.Token is null or Operator { Character: ',' or ')' })
+            {
+                lacksColumn |= elementLacksColumn;
                 return [.. combined.Select(static set => set.ToArray())];
+            }
             context.RestoreCheckpoint(checkpoint);
         }
-        return [[Expression.Parse(context)]];
+        return [[ParseGroupingKey(context, ref lacksColumn)]];
     }
 
     /// <summary>

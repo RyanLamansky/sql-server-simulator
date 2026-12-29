@@ -61,11 +61,18 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server's Msg 8710: an aggregate with no mergeable partial
-    /// state — <c>STRING_AGG</c> — in a query whose ROLLUP / CUBE / GROUPING
-    /// SETS expand to more than one grouping set.
+    /// state — <c>STRING_AGG</c>, <c>CHECKSUM_AGG</c> — in a query whose ROLLUP
+    /// / CUBE / GROUPING SETS expand to more than one grouping set.
     /// </summary>
     internal static SimulatedSqlException SubaggregatesNotMergeable() =>
         new("Aggregate functions that are used with CUBE, ROLLUP, or GROUPING SET queries must provide for the merging of subaggregates. To fix this problem, remove the aggregate function or write the query using UNION ALL over GROUP BY clauses.", 8710, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server's Msg 8711: two aggregates of one query, each with a
+    /// <c>WITHIN GROUP</c> order, that no one order of its rows serves.
+    /// </summary>
+    internal static SimulatedSqlException IncompatibleAggregateOrders() =>
+        new("Multiple ordered aggregate functions in the same scope have mutually incompatible orderings.", 8711, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server's Msg 324 — <c>INTERSECT ALL</c> (state 1) or

@@ -256,9 +256,15 @@ internal abstract class Expression : ExpressionNode
             Operator { Character: '+' } => ParseSignedOperand(context),
             Operator { Character: '-' } => Negate.Of(ParseSignedOperand(context)),
             Operator { Character: '~' } => new BitwiseNot(ParsePrimary(context.MoveNextRequiredReturnSelf())),
-            _ => ParsePostfix(ParseLeadingAtom(context), context, zoneName),
+            _ => ParsePostfix(ParseLeadingAtom(context), context, zoneName) is var primary && context.WrapsGroupingKeys ? AsGroupingKey(primary) : primary,
         };
     }
+
+    // `call` within a node that may read a group's key in its place.
+    private static Expression AsGroupingKey(Expression call) => call is Value or Reference or VariableReference or Parenthesized or AggregateExpression
+        or WindowExpression or ScalarSubqueryExpression or NextValueFor or Grouping or GroupingId
+        ? call
+        : new Parenthesized(call, written: false);
 
     /// <summary>
     /// Parses the operand of a leading unary <c>+</c> / <c>-</c>: the following

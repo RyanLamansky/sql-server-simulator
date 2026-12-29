@@ -2197,6 +2197,9 @@ internal sealed partial class Selection
             RejectUngroupedGroupingCalls(sources, expressions, orderBy);
         }
 
+        if (fromClause.GroupingSetsWritten)
+            fromClause.ReadGroupingKeys = GroupingKeysReadWithin(sources, expressions, fromClause, orderBy, windows);
+
         // An EXISTS body only counts rows, so real never evaluates its select
         // list — `EXISTS (SELECT 1/0 FROM t)` is true over a non-empty t
         // (probe-confirmed 2026-09-23). Once the list is bound and judged against
@@ -2209,13 +2212,12 @@ internal sealed partial class Selection
                 expressions[i] = new NamedExpression(new Value(SqlValue.Null(outputSchema[i])), outputColumnNames[i]);
         }
 
-        // STRING_AGG keeps no partial state a subtotal could merge, so real
-        // refuses it under ROLLUP / CUBE / GROUPING SETS once they expand past
-        // one set (Msg 8710); every other aggregate, the approximate pair and
-        // CHECKSUM_AGG included, merges (probed 2026-10-01 against SQL Server
-        // 2025).
-        if (fromClause.GroupingSets.Count > 1 && aggregates.Exists(static a => a.Kind == AggregateKind.StringAgg))
-            throw SimulatedSqlException.SubaggregatesNotMergeable();
+        // Real refuses these while optimizing, once the aggregates no reader
+        // reads are gone: a nested query's are judged as it runs.
+        NoteAggregatesWrittenTwice(aggregates, expressions, orderBy, fromClause.Having);
+        var refusesAggregates = AggregatesRefused(aggregates, sources, fromClause.GroupingSets.Count, parseBatch, resolveColumnType) is not null && !(scope.ProjectionUnread && fromClause.Having is null);
+        if (refusesAggregates && scope.Position is not (QueryPosition.Derived or QueryPosition.Inlined or QueryPosition.Exists))
+            throw AggregatesRefused(aggregates, sources, fromClause.GroupingSets.Count, parseBatch, resolveColumnType)!;
 
         var offsetExpression = fromClause.OffsetExpression;
         var fetchExpression = fromClause.FetchExpression;
@@ -2446,6 +2448,8 @@ internal sealed partial class Selection
                 // The windows a reader reads; one whose column nothing reads
                 // isn't computed.
                 var (liveWindows, liveOperandTypes, liveResultTypes) = self!.ComputedWindows(windows, windowOperandTypes, windowResultTypes);
+                if (refusesAggregates && AggregatesRefused(aggregates, sources, fromClause.GroupingSets.Count, batch, resolveColumnType) is { } refused)
+                    throw refused;
                 return aggregates.Count > 0 || fromClause.GroupingSets.Count > 0 || fromClause.Having is not null
                     ? AheadOfRowProjection(BuildAggregateProjectionRows(execSources, execJoins, resolveColumnType, projection, read, outputColumnNames, aggregateOrderBy, aggregates, liveWindows, liveOperandTypes, liveResultTypes, top, offsetCount, fetchCount, distinct, batch, outerResolver))
                     : liveWindows.Count > 0

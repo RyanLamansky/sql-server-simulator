@@ -158,6 +158,13 @@ internal sealed class AggregateExpression : Expression
     public IReadOnlyList<OrderBySpec>? OrderBy;
 
     /// <summary>
+    /// Whether real computes this ordered aggregate twice, as an argument of
+    /// the <c>COALESCE</c> or <c>NULLIF</c> it reads as a <c>CASE</c> naming it
+    /// in two places. Set once, while the query binds.
+    /// </summary>
+    public bool WrittenTwice;
+
+    /// <summary>
     /// For <see cref="AggregateKind.JsonObjectAgg"/>, the property-name
     /// expression (the left side of <c>key : value</c>); the value side is
     /// carried in <see cref="Operand"/>. Null for every other kind. Set once

@@ -1027,7 +1027,10 @@ Ownership is decided by walking the operand's column references, so **an express
 `FromClause.GroupingSets: List<Expression[]>` holds the flat grouping-set list — simple `GROUP BY a, b` parses as `[[a, b]]`, `GROUP BY ROLLUP(a, b)` as `[[a, b], [a], []]`, `GROUP BY CUBE(a, b)` as the 2^N power-set entries, `GROUP BY GROUPING SETS((a, b), (a), ())` verbatim.
 Mixed forms (`GROUP BY a, ROLLUP(b, c)`) Cartesian-combine each top-level item's fragments at parse time.
 A `GROUPING SETS` member may be a `ROLLUP` or `CUBE` (all of its sets) or a parenthesized composite whose elements, `ROLLUP` and `CUBE` included, combine the same way (`GROUPING SETS ((g, ROLLUP(h)))` is `(g, h), (g)`), and a `ROLLUP` / `CUBE` element may be a composite `(a, b)` that rolls up as one unit; an empty `()` inside `ROLLUP` and a `GROUPING SETS` inside another are Msg 102.
-Past 4096 sets the query is Msg 10703 — `CUBE` over twelve columns is the largest that passes — and `STRING_AGG` under more than one set is Msg 8710, every other aggregate merging (all probed 2026-10-01 against SQL Server 2025).
+Past 4096 sets the query is Msg 10703 — `CUBE` over twelve columns is the largest that passes — and a `STRING_AGG` or `CHECKSUM_AGG` something reads is Msg 8710 under more than one set.
+Beside a `DISTINCT` aggregate (`MIN` and `MAX` aside) real aggregates each set by itself and takes them, and every other aggregate merges (probed 2026-12-29 against SQL Server 2025).
+Real judges it once its optimizer has dropped what nothing reads, a `WHERE 1 = 0` among it, so a nested query's is raised as it runs here, and one under a contradiction too.
+`APPROX_COUNT_DISTINCT` and `APPROX_PERCENTILE_*` carry their estimate from one subtotal into the next there (a group of one row counts 3), which isn't reproduced.
 The legacy `GROUP BY <cols> WITH ROLLUP` / `WITH CUBE` modifier is equivalent to `GROUP BY ROLLUP(<cols>)` / `CUBE(<cols>)` — after the column list parses to its single Cartesian set, `RollupExpansion` / `CubeExpansion` re-expand it in place (probe-confirmed the row output matches the function forms).
 `FromClause.AllGroupingExpressions` is the union (first-seen order) used by GROUPING() validation.
 
@@ -1038,7 +1041,10 @@ Without GROUP BY the executor synthesizes a single empty grouping set `[[]]` and
 TOP / OFFSET / FETCH apply to the concatenated stream across all grouping sets, and so does any window in the query — see [Windows over ROLLUP / CUBE / GROUPING SETS](#windows-over-rollup--cube--grouping-sets).
 
 **GROUP BY a scalar expression** (e.g. `GROUP BY MONTH(d)`) projects and orders correctly: a column buried inside a grouping expression resolves against the group's first-seen **representative row** (`GroupState.Representative`) — within a non-empty group every grouping expression is constant, so any row yields the right value for a projection / HAVING / ORDER BY item that's functionally determined by the grouping (`SELECT MONTH(d) … GROUP BY MONTH(d)`, `MONTH(d) + 1`, etc.).
-Under a grouping-set form a projection matching a grouping expression by shape reads that expression's key, NULL in a set that groups it away — unless it reads only bare grouping columns, which compute from them, so over `GROUPING SETS ((a + 1), (a))` real computes `a + 1` from `a` while over `((a + b), (a))` `a + b` keeps its own key where `a` is grouped away (`ProjectionGroupingKeys`, probed 2026-09-24); HAVING and a windowed query still resolve column by column.
+Under a grouping-set form a projection matching a grouping expression by shape reads that expression's key, NULL in a set that groups it away — unless it reads only bare grouping columns, which compute from them, so over `GROUPING SETS ((a + 1), (a))` real computes `a + 1` from `a` while over `((a + b), (a))` `a + b` keeps its own key where `a` is grouped away (`ProjectionGroupingKeys`, probed 2026-09-24); HAVING and a windowed query resolve a chain of operators column by column.
+A call or `CASE` the query groups by reads its key inside another expression too, in the select list, `HAVING`, `ORDER BY` and a window's operands: `ISNULL(ISNULL(s, '?'), 'total')` over `ROLLUP (ISNULL(s, '?'))` is `total` in the total row (probed 2026-12-29).
+In a batch whose text spells such a grouping each call parses within a `Parenthesized` node, which reads the key once the query has bound (`Selection.GroupingKeysReadWithin`).
+A correlated subquery reading such an expression of the enclosing query computes it from the NULL columns, where real reads the key.
 The representative fallback fires only for non-empty grouping sets, preserving the ROLLUP/CUBE grand-total NULL.
 
 **GROUP BY containment (Msg 8120 select-list / 8121 HAVING / 8127 ORDER BY)** is enforced at parse time on the cached plan build (`Selection.Execution.cs` `ValidateGroupByReferences`), whenever the query is an aggregate query (any aggregate, GROUP BY, or HAVING present).
@@ -1064,7 +1070,7 @@ NULL operand rows skip both ORDER BY input and output.
 The result widens to the family maximum — `varchar(8000)` / `nvarchar(4000)`, MAX staying MAX — and a numeric or date/time operand converts to `nvarchar(4000)` the way a default-style `CAST` would; every other type is Msg 8116 (`StringAggAggregator.ResultType`, probed 2026-09-23).
 **A bounded (non-MAX) operand whose concatenation exceeds 8000 bytes raises Msg 9829** (`"STRING_AGG aggregation result exceeded the limit of 8000 bytes. Use LOB types to avoid result truncation."`, probe-confirmed against SQL Server 2025; state 0 for a `varchar` result, 1 for an `nvarchar` one, probed 2026-10-01) rather than truncating — the byte count uses UTF-16 width for `nvarchar` and the result collation's ANSI code page for `varchar`; a `varchar(max)` / `nvarchar(max)` operand streams unbounded and skips the check (and, retyped through the operand, rides PLP over the TDS wire).
 Non-`STRING_AGG` aggregate with `WITHIN GROUP` → **Msg 10757**; ORDER BY ordinal in this context → **Msg 5308** (distinct from projection-level ORDER BY which accepts ordinals); `WITHIN` is contextual (not reserved).
-Cross-aggregate Msg 8711 isn't modeled (EF doesn't emit).
+Two ordered aggregates of one query need orders of which one begins the other (`WITHIN GROUP (ORDER BY a)` beside `(ORDER BY a, b)`), or it is **Msg 8711**; a computed term matches no other, itself written twice included, which `COALESCE` and `NULLIF` do to their arguments (`Selection.AggregatesRefused`, probed 2026-12-29).
 
 ### `GROUP BY ALL`
 
