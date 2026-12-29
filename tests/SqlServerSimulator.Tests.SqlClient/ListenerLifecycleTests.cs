@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Net.Sockets;
 using Microsoft.Data.SqlClient;
 using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 
@@ -45,16 +46,32 @@ public sealed class ListenerLifecycleTests
     public async Task Dispose_ReleasesPort_ForRebind()
     {
         var simulation = new Simulation();
-        var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
-        var port = listener.Port;
-        await listener.DisposeAsync();
-
-        await using var rebound = await simulation.ListenLocalAsync(port, TestContext.CancellationToken);
-        AreEqual(port, rebound.Port);
+        await using var rebound = await Rebound(attempts: 5);
 
         await using var connection = await Wire.OpenAsync(rebound, TestContext.CancellationToken);
         await using var command = new SqlCommand("select 1", connection);
         AreEqual(1, await command.ExecuteScalarAsync(TestContext.CancellationToken));
+
+        // A port let go may be taken by a test running beside this one, for a
+        // connection of its own, which another port won't be every time.
+        async Task<SimulatedNetworkListener> Rebound(int attempts)
+        {
+            while (true)
+            {
+                var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+                var port = listener.Port;
+                await listener.DisposeAsync();
+                try
+                {
+                    var again = await simulation.ListenLocalAsync(port, TestContext.CancellationToken);
+                    AreEqual(port, again.Port);
+                    return again;
+                }
+                catch (SocketException taken) when (taken.SocketErrorCode == SocketError.AddressAlreadyInUse && --attempts > 0)
+                {
+                }
+            }
+        }
     }
 
     [TestMethod]
