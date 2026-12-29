@@ -873,26 +873,32 @@ internal static partial class BuiltInResources
     }
 
     /// <summary>
-    /// Projects one <c>sysobjects</c> row per schema object (tables, views,
-    /// procedures, functions, triggers) plus one row per table PK/UNIQUE ('K'),
-    /// CHECK ('C '), and FK ('F ') constraint — mirroring the sys.objects row
-    /// set with the legacy sysobjects <c>type</c> codes. <c>id = object_id</c>,
-    /// <c>uid = schema_id</c>; columns SSMS doesn't read surface as 0.
+    /// Projects one <c>sysobjects</c> row per schema object and one per
+    /// constraint of a table, DEFAULTs included, as sys.objects lists them.
+    /// <c>xtype</c> is that view's type; the older <c>type</c> calls a PRIMARY
+    /// KEY or UNIQUE constraint <c>K</c>. <c>sysstat</c> is a code per type, a
+    /// trigger's <c>deltrig</c> its parent, and a table's <c>deltrig</c>,
+    /// <c>instrig</c> and <c>updtrig</c> its first trigger for the action, of
+    /// either kind (probed 2026-12-29 against SQL Server 2025).
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSysobjects(Parser.BatchContext batch, Database database)
     {
-        _ = batch;
         var zeroSmall = SqlValue.FromInt16(0);
         var zeroInt = SqlValue.FromInt32(0);
+        var primaryKeyType = SqlValue.FromChar(charTwo, "PK");
+        var uniqueType = SqlValue.FromChar(charTwo, "UQ");
         var keyType = SqlValue.FromChar(charTwo, "K ");
         var checkType = SqlValue.FromChar(charTwo, "C ");
+        var defaultType = SqlValue.FromChar(charTwo, "D ");
         var fkType = SqlValue.FromChar(charTwo, "F ");
 
-        SqlValue[] Row(string name, int id, SqlValue typeCode, int schemaId, int parentObj, DateTime crdate, DateTime refdate, short status = 0, int category = 0) =>
+        SqlValue[] Row(
+            string name, int id, SqlValue typeCode, int schemaId, int parentObj, DateTime crdate, DateTime refdate,
+            short userstat = 0, short sysstat = 0, int category = 0, SqlValue? xtype = null, int deltrig = 0, int instrig = 0, int updtrig = 0) =>
         [
             SqlValue.FromSystemName(name),
             SqlValue.FromInt32(id),
-            typeCode,
+            xtype ?? typeCode,
             SqlValue.FromInt16((short)schemaId),
             zeroSmall,
             zeroInt,
@@ -904,14 +910,14 @@ internal static partial class BuiltInResources
             zeroInt,
             zeroInt,
             typeCode,
-            SqlValue.FromInt16(status),
-            SqlValue.FromInt16(status),
+            SqlValue.FromInt16(userstat),
+            SqlValue.FromInt16(sysstat),
             zeroSmall,
             SqlValue.FromDateTime(refdate),
             zeroInt,
-            zeroInt,
-            zeroInt,
-            zeroInt,
+            SqlValue.FromInt32(deltrig),
+            SqlValue.FromInt32(instrig),
+            SqlValue.FromInt32(updtrig),
             zeroInt,
             SqlValue.FromInt32(category),
             zeroSmall,
@@ -921,16 +927,34 @@ internal static partial class BuiltInResources
         {
             foreach (var obj in schema.SchemaObjects().OrderBy(o => o.ObjectId))
             {
-                var parentObj = obj is Trigger trigger ? trigger.Parent.ObjectId : 0;
-                yield return Row(obj.Name, obj.ObjectId, SqlValue.FromChar(charTwo, obj.ObjectTypeCode), obj.SchemaId, parentObj, obj.CreateDate, obj.ModifyDate);
+                var typeCode = SqlValue.FromChar(charTwo, obj.ObjectTypeCode);
+                if (obj is not HeapTable t)
+                {
+                    var parentObj = obj is Trigger trigger ? trigger.Parent.ObjectId : 0;
+                    yield return Row(obj.Name, obj.ObjectId, typeCode, obj.SchemaId, parentObj, obj.CreateDate, obj.ModifyDate, sysstat: SysstatOf(obj.ObjectTypeCode), deltrig: parentObj);
+                    continue;
+                }
 
-                if (obj is not HeapTable t) continue;
+                var triggers = Simulation.TriggersAttachedTo(batch, t);
+                int FirstFor(TriggerActions action) => triggers.Where(trigger => (trigger.Actions & action) != 0).Select(static trigger => trigger.ObjectId).DefaultIfEmpty().Min();
+                yield return Row(
+                    t.Name, t.ObjectId, typeCode, t.SchemaId, 0, t.CreateDate, t.ModifyDate, userstat: 1, sysstat: SysstatOf(t.ObjectTypeCode),
+                    deltrig: FirstFor(TriggerActions.Delete), instrig: FirstFor(TriggerActions.Insert), updtrig: FirstFor(TriggerActions.Update));
                 foreach (var key in t.KeyConstraints)
-                    yield return Row(key.Name, key.ObjectId, keyType, t.SchemaId, t.ObjectId, t.CreateDate, t.ModifyDate);
+                {
+                    yield return Row(
+                        key.Name, key.ObjectId, keyType, t.SchemaId, t.ObjectId, t.CreateDate, t.ModifyDate, sysstat: 9,
+                        xtype: key.Kind == KeyConstraintKind.PrimaryKey ? primaryKeyType : uniqueType);
+                }
                 foreach (var chk in t.CheckConstraints)
-                    yield return Row(chk.Name, chk.ObjectId, checkType, t.SchemaId, t.ObjectId, t.CreateDate, t.ModifyDate);
+                    yield return Row(chk.Name, chk.ObjectId, checkType, t.SchemaId, t.ObjectId, t.CreateDate, t.ModifyDate, sysstat: 10);
+                foreach (var column in t.Columns)
+                {
+                    if (column.DefaultConstraint is { } df)
+                        yield return Row(df.Name, df.ObjectId, defaultType, t.SchemaId, t.ObjectId, df.CreateDate, df.ModifyDate, sysstat: 6, category: 2048);
+                }
                 foreach (var fk in t.OutgoingForeignKeys)
-                    yield return Row(fk.Name, fk.ObjectId, fkType, t.SchemaId, t.ObjectId, t.CreateDate, t.ModifyDate);
+                    yield return Row(fk.Name, fk.ObjectId, fkType, t.SchemaId, t.ObjectId, t.CreateDate, t.ModifyDate, sysstat: 11);
             }
         }
         // The system tables and shipped queues, category 2 and a system base
@@ -939,13 +963,25 @@ internal static partial class BuiltInResources
         foreach (var table in SystemTableObjects(database))
         {
             var created = table.CreateDate ?? SysDatabasesCreateDate;
-            yield return Row(table.Name, table.ObjectId, SqlValue.FromChar(charTwo, table.TypeCode), Database.SysSchemaId, table.ParentObjectId, created, created,
-                table.IsInternal ? (short)0 : (short)1, 2);
+            var stat = table.IsInternal ? (short)0 : (short)1;
+            yield return Row(table.Name, table.ObjectId, SqlValue.FromChar(charTwo, table.TypeCode), Database.SysSchemaId, table.ParentObjectId, created, created, stat, stat, category: 2);
         }
         var queueType = SqlValue.FromChar(charTwo, "SQ");
         foreach (var queue in database.ServiceBroker.SystemQueues)
-            yield return Row(queue.Name, queue.ObjectId, queueType, queue.SchemaId, 0, queue.CreateDate, queue.CreateDate, 0, 2);
+            yield return Row(queue.Name, queue.ObjectId, queueType, queue.SchemaId, 0, queue.CreateDate, queue.CreateDate, category: 2);
     }
+
+    // sysobjects.sysstat for an object of the type.
+    private static short SysstatOf(string typeCode) => typeCode.TrimEnd() switch
+    {
+        "D" => 6,
+        "P" => 4,
+        "R" => 7,
+        "TR" => 8,
+        "U" => 3,
+        "V" => 2,
+        _ => 0,
+    };
 
     /// <summary>
     /// Projects <c>sysusers</c> over <see cref="Database.Principals"/> — the

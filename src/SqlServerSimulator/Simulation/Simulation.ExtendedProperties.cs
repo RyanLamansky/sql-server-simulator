@@ -320,11 +320,15 @@ partial class Simulation
                 ? (new ExtendedPropertyKey(20, dataSpaceId, 0, propertyName), level0Name)
                 : throw SimulatedSqlException.ExtendedPropertyHostMissing(level0Name, state: 1);
         }
-        if (BuiltInToken.Equals(level0Type, "USER"))
+        // With a level beneath it a user stands for the schema of its name, the
+        // owner SQL Server 2000 scripts write (N'user', N'dbo', N'table', …).
+        var userIsSchema = BuiltInToken.Equals(level0Type, "USER") && level1Type is not null
+            && database.Principals.ContainsKey(level0Name) && database.Schemas.ContainsKey(level0Name);
+        if (BuiltInToken.Equals(level0Type, "USER") && !userIsSchema)
         {
             // Class 4 = DATABASE_PRINCIPAL. The built-in principals and the
-            // roles are state 2, and a user hosts nothing beneath it (state
-            // 27) — the level1 slot is a pre-2005 owner's, not a schema's.
+            // roles are state 2, and one naming no schema hosts nothing
+            // beneath it (state 27).
             if (!database.Principals.TryGetValue(level0Name, out var user))
                 throw SimulatedSqlException.ExtendedPropertyTargetMissing(level0Name, state: 1);
             if (user.PrincipalId < 5 || user.IsFixedRole || user.TypeCode == "R")
@@ -333,7 +337,7 @@ partial class Simulation
                 ? (new ExtendedPropertyKey(4, user.PrincipalId, 0, propertyName), user.Name)
                 : throw SimulatedSqlException.ExtendedPropertyTargetMissing($"{user.Name}.{level1Name}", state: 27);
         }
-        if (!BuiltInToken.Equals(level0Type, "SCHEMA"))
+        if (!userIsSchema && !BuiltInToken.Equals(level0Type, "SCHEMA"))
             throw SimulatedSqlException.InvalidExtendedPropertyLevel(procLabel, state: 3);
         if (!database.Schemas.TryGetValue(level0Name, out var schema))
             throw SimulatedSqlException.ExtendedPropertyTargetMissing(level0Name, state: 4);

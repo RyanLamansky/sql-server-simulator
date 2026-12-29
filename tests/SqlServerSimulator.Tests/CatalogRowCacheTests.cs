@@ -230,4 +230,23 @@ public sealed class CatalogRowCacheTests
         AreEqual(0, sim.ExecuteScalar(Check.Replace("{0}", "missing")));
         _ = sim.AssertSqlError(Check.Replace("{0}", "fresh"), 1222);
     }
+
+    /// <summary>
+    /// What old scripts ask sysobjects for: a key is PK or UQ in xtype and K in
+    /// type, a DEFAULT constraint is listed, and a table names its first
+    /// trigger for each action (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void Sysobjects_ListsConstraintsAndTriggers()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int constraint pk primary key, u int constraint uq unique, d int constraint df default 1, c int constraint ck check (c > 0), f int constraint fk references t (id))",
+            "create trigger t1 on t after insert, update as return",
+            "create trigger t2 on t after insert, delete as return");
+        AreEqual("ck:C /C /10 df:D /D /6 fk:F /F /11 pk:PK/K /9 uq:UQ/K /9", sim.ExecuteScalar(
+            "select string_agg(concat(name, ':', xtype, '/', type, '/', sysstat), ' ') within group (order by name) from sysobjects where parent_obj = object_id('t') and xtype <> 'TR'"));
+        AreEqual("t2 t1 t1", sim.ExecuteScalar("select concat_ws(' ', object_name(deltrig), object_name(instrig), object_name(updtrig)) from sysobjects where name = 't'"));
+        AreEqual("t", sim.ExecuteScalar("select object_name(deltrig) from sysobjects where name = 't1'"));
+    }
 }

@@ -35,7 +35,8 @@ Both are terminal — later levels don't apply — and probe-confirmed against S
 `class_desc` for 20 is `DATASPACE`.
 These two land through the BACPAC loader (AW's `[SqlDatabaseDdlTrigger].[ddlDatabaseTriggerLog].[MS_Description]` + `[SqlFilegroup].[PRIMARY].[MS_Description]`); both are reachable from SQL too, once `ALTER DATABASE … ADD FILEGROUP` or `CREATE TRIGGER … ON DATABASE` has made the object.
 
-**Level 0** may also be `USER` (class 4 DATABASE_PRINCIPAL, a database user — never a built-in principal or a role, and never with a level 1 beneath it).
+**Level 0** may also be `USER` (class 4 DATABASE_PRINCIPAL, a database user — never a built-in principal or a role).
+With a level 1 beneath it a user stands for the schema of its name, as SQL Server 2000's scripts write the owner: `N'user', N'dbo', N'table', N't'` (accepted by SQL Server 2025, seen 2026-12-29 through SqlSugar's tests); one naming no schema is Msg 15135 state 27.
 
 **Level 1** under a schema: `TABLE` / `VIEW` / `PROCEDURE` / `FUNCTION` / `SEQUENCE` / `SYNONYM` / `RULE` / `DEFAULT` / `QUEUE` (class 1; a queue takes no level 2, Msg 15600 state 12, probed 2026-10-19 against SQL Server 2025), `TYPE` (class 6 TYPE, major_id = `user_type_id`, alias and table types alike), and `XML SCHEMA COLLECTION` (class 10, major_id = `xml_collection_id`).
 

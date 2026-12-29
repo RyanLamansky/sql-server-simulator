@@ -269,4 +269,18 @@ public sealed class ExtendedPropertyTargetTests
     [TestMethod]
     public void TypeId_ResolvesAnAliasType()
         => AreEqual("at", new Simulation().ExecuteScalar("create type at from int; select type_name(type_id('dbo.at'))"));
+
+    /// <summary>A user above a table is the schema of its name, as scripts from SQL Server 2000 have it.</summary>
+    [TestMethod]
+    [DataRow("'user', 'dbo', 'table', 't'", "0")]
+    [DataRow("N'USER', N'dbo', N'TABLE', N't', N'COLUMN', N'id'", "1")]
+    public void UserAboveATable_IsItsSchema(string target, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int)");
+        AreEqual(expected, sim.ExecuteScalar($"exec sp_addextendedproperty N'MS_Description', N'x', {target}; select cast(minor_id as varchar) from sys.extended_properties where major_id = object_id('t')"));
+        _ = sim.ExecuteNonQuery($"exec sp_updateextendedproperty N'MS_Description', N'y', {target}");
+        _ = sim.ExecuteNonQuery($"exec sp_dropextendedproperty N'MS_Description', {target}");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.extended_properties"));
+    }
 }
