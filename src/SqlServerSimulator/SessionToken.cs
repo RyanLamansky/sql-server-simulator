@@ -104,8 +104,8 @@ internal sealed class SessionToken(int spid)
 
     /// <summary>
     /// The nonclustered index a seek under <c>UPDLOCK</c> or <c>XLOCK</c> of the
-    /// session comes to its rows by, while it runs, for the lock of each to
-    /// keep (<see cref="LockResource.CameBy"/>).
+    /// session came to a row by, while it locks it, for the lock to keep
+    /// (<see cref="LockResource.CameBy"/>).
     /// </summary>
     public KeyLockGroup? SeekThrough;
 

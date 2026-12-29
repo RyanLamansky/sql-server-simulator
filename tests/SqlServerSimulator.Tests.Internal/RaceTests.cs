@@ -96,6 +96,9 @@ public sealed class RaceTests
             return [.. Enumerable.Range(0, count).Select(_ => this.One(this.theme))];
         }
 
+        /// <summary>One of <paramref name="options"/>, as it stands.</summary>
+        public string Any(string[] options) => options[this.random.Next(options.Length)];
+
         /// <summary>One of <paramref name="options"/>, filled in as <see cref="Pick"/> does.</summary>
         public string One(params string[] options) =>
             options[this.random.Next(options.Length)].Replace("{k}", this.Key()).Replace("{j}", this.Key()).Replace("{by}", ((this.random.Next(-3, 9) * 10) + 5).ToString(CultureInfo.InvariantCulture));
@@ -210,7 +213,7 @@ public sealed class RaceTests
     /// <paramref name="rounds"/> races over its table, which costs more to make
     /// than a race over a few rows does to run.
     /// </summary>
-    private static void Race(bool uniqueOnly, Func<World, (Action[] Sessions, Func<string?> Wrong)> round, int? rows = null, int rounds = 8)
+    private static void Race(bool uniqueOnly, Func<World, (Action[] Sessions, Func<string?> Wrong)> round, int? rows = null, int rounds = 8, int sessions = 3)
     {
         var failures = new SortedDictionary<int, string>();
         var next = From - 1;
@@ -247,12 +250,12 @@ public sealed class RaceTests
             string? wrong = null;
             try
             {
-                using var world = new World(seed, 3, uniqueOnly, rows);
+                using var world = new World(seed, sessions, uniqueOnly, rows);
                 var length = 300;
                 for (var i = 0; i < rounds && wrong is null; i++)
                 {
-                    var (sessions, look) = round(world);
-                    var outcome = RaceSchedule.Run(unchecked((seed * 397) ^ (i * 7919)), length, sessions);
+                    var (scripts, look) = round(world);
+                    var outcome = RaceSchedule.Run(unchecked((seed * 397) ^ (i * 7919)), length, scripts);
                     wrong = outcome.Stalled ? "every session waited for another" + string.Concat(outcome.Errors.Select(static error => "\n" + error)) : look();
                     length = outcome.Steps;
                 }
@@ -837,38 +840,55 @@ public sealed class RaceTests
     /// Sessions that each look a key up under a lock, insert it when it isn't
     /// there and delete it again never deadlock, as on real, whose
     /// locks they queue for in one order (Orleans' grain directory), with the
-    /// key apart from the clustered one as with it the same.
+    /// key apart from the clustered one as with it the same, where they all go
+    /// about it alike (72 mixes of shape, level, keys and idiom, probed
+    /// 2026-12-29 against SQL Server 2025).
     /// </summary>
     [TestMethod]
     public void Registrations_NeverDeadlock() => Race(uniqueOnly: true, static world =>
     {
         string? deadlock = null;
-        var writes = world.Pick(
-            9,
+        string[] idioms =
+        [
             "begin tran; if not exists (select 1 from t with (updlock, holdlock) where k = {k}) insert t (k, g) values ({k}, {k}); commit",
+            "begin tran; if exists (select 1 from t with (updlock, holdlock) where k = {k}) update t set v = v + 1 where k = {k} else insert t (k, g) values ({k}, {k}); commit",
             "merge t with (holdlock) using (select {k} k) s on s.k = t.k when matched then update set v = t.v + 1 when not matched then insert (k, g, v) values (s.k, s.k, 1)",
             "begin tran; update t with (updlock, serializable) set v = v + 1 where k = {k}; if @@rowcount = 0 insert t (k, g) values ({k}, {k}); commit",
-            "begin tran; declare @v int = (select v from t with (updlock) where k = {k}); delete t where k = {k}; commit");
+            "begin tran; declare @v int = (select v from t with (updlock) where k = {k}); delete t where k = {k}; commit",
+        ];
+        var delete = "delete t where k = {k}";
+        // Different ones do deadlock on real over a key apart from the clustered one.
+        if (world.Shape.Contains("nonclustered"))
+            idioms = [world.Any(idioms)];
+        // All on one key, or each on its own.
+        if (world.Heads())
+        {
+            var key = world.One("{k}");
+            idioms = Array.ConvertAll(idioms, idiom => idiom.Replace("{k}", key));
+            delete = delete.Replace("{k}", key);
+        }
+        var writes = world.Pick(10, idioms);
         for (var i = 0; i < writes.Length; i++)
         {
             if (world.Heads())
-                writes[i] = world.One("delete t where k = {k}");
+                writes[i] = world.One(delete);
         }
-        return ([.. Enumerable.Range(0, 3).Select(session => (Action)(() =>
+        var level = world.Heads() ? "serializable" : "read committed";
+        return ([.. Enumerable.Range(0, 5).Select(session => (Action)(() =>
         {
-            foreach (var write in writes.Where((_, i) => i % 3 == session))
+            foreach (var write in writes.Where((_, i) => i % 5 == session))
             {
                 try
                 {
-                    _ = world.Ask(session, $"set xact_abort on; {write};");
+                    _ = world.Ask(session, $"set xact_abort on; set transaction isolation level {level}; {write};");
                 }
                 catch (SimulatedSqlException victim) when (victim.Number == 1205)
                 {
-                    deadlock ??= $"a deadlock over {world.Shape}, beside {string.Join(" | ", writes)}";
+                    deadlock ??= $"a deadlock at {level} over {world.Shape}, beside {string.Join(" | ", writes)}";
                 }
             }
         }))], () => deadlock);
-    });
+    }, sessions: 5);
 
     /// <summary>No two rows end with one key, whether an index finds it or it takes a scan, over a computed column or with a NULL in it.</summary>
     [TestMethod]

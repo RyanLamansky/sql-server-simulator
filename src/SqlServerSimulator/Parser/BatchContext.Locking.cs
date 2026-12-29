@@ -1109,8 +1109,8 @@ internal sealed partial class BatchContext
                 || this.EscalatedModeOf(table) is not null
                 || table.Heap.ReadSlotBytes(pageIndex, slotIndex) is not { } lockedImage
                 || !this.IsRowKeyHeldAgainst(table, lockedImage, mode, purpose)
-                || !table.RowLocks.TryGetValue((pageIndex, slotIndex), out var held)
-                || this.Connection.Simulation.LockManager.HoldCount(held, mode, this.Connection.LockOwner) > 1)
+                || LastHoldOf(this.TransactionLocks, table, (pageIndex, slotIndex), mode, this.Connection.LockOwner) is not (>= 0 and var held)
+                || this.Connection.Simulation.LockManager.HoldCount(this.TransactionLocks[held].Resource, mode, this.Connection.LockOwner) > 1)
             {
                 return;
             }
@@ -1310,20 +1310,23 @@ internal sealed partial class BatchContext
 
     /// <summary>
     /// Takes the U a write's walk holds on <paramref name="key"/> of the index
-    /// it comes by while it waits for <paramref name="row"/>, unless the row's
-    /// writer came by it too (<see cref="IsWrittenThrough"/>), one that got the
-    /// row while the key was waited for included; null when it holds nothing.
+    /// it comes by while it waits for the row at <paramref name="address"/>,
+    /// unless the row's writer came by it too (<see cref="IsWrittenThrough"/>),
+    /// one that got the row while the key was waited for included; null when it
+    /// holds nothing.
     /// </summary>
-    private LockResource? HoldKeyWhileWaiting(HeapTable table, LockResource? row, KeyLockGroup index, SqlValueKey key)
+    private LockResource? HoldKeyWhileWaiting(HeapTable table, (int Page, int Slot) address, KeyLockGroup index, SqlValueKey key)
     {
-        if (row is not null && this.IsWrittenThrough(table, row, index))
+        if (MeetsAtKey())
             return null;
         var indexKey = index.GetOrCreate(key);
         this.AcquireOnTable(table, indexKey, LockMode.Update, this.Connection.LockOwner);
-        if (row is null || !this.IsWrittenThrough(table, row, index))
+        if (!MeetsAtKey())
             return indexKey;
         this.Connection.Simulation.LockManager.Release(indexKey, LockMode.Update, this.Connection.LockOwner);
         return null;
+
+        bool MeetsAtKey() => table.RowLocks.TryGetValue(address, out var row) && this.IsWrittenThrough(table, row, index);
     }
 
     // Waits for the row in mode and keeps it, U held meanwhile on the key
@@ -1331,7 +1334,7 @@ internal sealed partial class BatchContext
     private void AcquireContestedTargetRow(HeapTable table, int pageIndex, int slotIndex, LockMode mode, KeyLockGroup? throughIndex, byte[]? rowBytes)
     {
         var indexKey = throughIndex is not null && rowBytes is not null
-            ? this.HoldKeyWhileWaiting(table, table.RowLocks.GetValueOrDefault((pageIndex, slotIndex)), throughIndex, throughIndex.ReadKey(rowBytes))
+            ? this.HoldKeyWhileWaiting(table, (pageIndex, slotIndex), throughIndex, throughIndex.ReadKey(rowBytes))
             : null;
         try
         {
@@ -1770,7 +1773,7 @@ internal sealed partial class BatchContext
         {
             return this.AwaitRowWriters(table, resource, mode, (throughIndex.Describe(key), throughIndex.IndexId));
         }
-        var indexKey = this.HoldKeyWhileWaiting(table, resource, throughIndex, key);
+        var indexKey = this.HoldKeyWhileWaiting(table, address, throughIndex, key);
         try
         {
             return this.AwaitRowWriters(table, resource, mode);
@@ -1849,20 +1852,32 @@ internal sealed partial class BatchContext
     public void ReleaseRowLockAcquisition(HeapTable table, int pageIndex, int slotIndex, LockMode mode, bool countedForEscalation = true) =>
         _ = this.TryReleaseRowLockAcquisition(table, pageIndex, slotIndex, mode, countedForEscalation);
 
+    // Where in `held` the session's latest lock of the row at `address` in `mode`
+    // is, or -1. A deleted row's lock is no longer found by its address
+    // (HeapTable.RetireRowLock), and one waited for is held all the same.
+    private static int LastHoldOf(List<(LockResource Resource, LockMode Mode, SessionToken Owner)> held, HeapTable table, (int Page, int Slot) address, LockMode mode, SessionToken owner)
+    {
+        for (var i = held.Count - 1; i >= 0; i--)
+        {
+            if (held[i].Mode == mode && held[i].Resource.RowAddress == address && ReferenceEquals(held[i].Resource.OwningTable, table) && ReferenceEquals(held[i].Owner, owner))
+                return i;
+        }
+        return -1;
+    }
+
     // ReleaseRowLockAcquisition, reporting whether there was one to give back.
     private bool TryReleaseRowLockAcquisition(HeapTable table, int pageIndex, int slotIndex, LockMode mode, bool countedForEscalation = true)
     {
-        if (!table.RowLocks.TryGetValue((pageIndex, slotIndex), out var resource))
-            return false;
         var connection = this.Connection;
         var held = connection.CurrentTransaction?.HeldLocks ?? this.StatementSchemaLocks;
         // The U a write reads its target in may be the statement's, whatever the
         // transaction.
         var index = -1;
-        if (mode == LockMode.Update && (this.WritesPastLocks(table) || ReferenceEquals(this.writtenBody?.BaseTable, table)) && (index = this.TargetReadLocks().LastIndexOf((resource, mode, connection.LockOwner))) >= 0)
+        if (mode == LockMode.Update && (this.WritesPastLocks(table) || ReferenceEquals(this.writtenBody?.BaseTable, table)) && (index = LastHoldOf(this.TargetReadLocks(), table, (pageIndex, slotIndex), mode, connection.LockOwner)) >= 0)
             held = this.TargetReadLocks();
-        if (index < 0 && (index = held.LastIndexOf((resource, mode, connection.LockOwner))) < 0)
+        if (index < 0 && (index = LastHoldOf(held, table, (pageIndex, slotIndex), mode, connection.LockOwner)) < 0)
             return false;
+        var resource = held[index].Resource;
         held.RemoveAt(index);
         connection.Simulation.LockManager.Release(resource, mode, connection.LockOwner);
         if (countedForEscalation && this.CurrentStatement.LockTallies is { } tallies && tallies.TryGetValue(table, out var tally) && !tally.RowsKeyLocked)
@@ -2897,7 +2912,7 @@ internal sealed partial class BatchContext
         for (var pass = 1; pass <= Simulation.MaxTargetWalks; pass++)
         {
             var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-            if (!this.LockFenceKeys(table, group, commons, intervals, mode, kind, lookupRows, pass > 1 ? this.KeysLockedSince(before, group) : null, out var missed))
+            if (!this.LockFenceKeys(table, group, commons, intervals, mode, kind, lookupRows, pass > 1 ? this.KeysLockedSince(before, group) : null, generation, out var missed))
                 return;
             if (Volatile.Read(ref table.Heap.MutationGeneration) != generation)
                 continue;
@@ -3050,22 +3065,24 @@ internal sealed partial class BatchContext
     private List<(LockResource Resource, LockMode Mode, SessionToken Owner)> TransactionLocks =>
         this.Connection.CurrentTransaction?.HeldLocks ?? this.StatementSchemaLocks;
 
-    // The key locks of `group` the session has taken since it held `before` locks.
+    // The key locks of `group` the session has taken since it held `before`
+    // locks, and those on the rows of its table: all a fence's own, a key's rows
+    // locked with it.
     private List<(LockResource Resource, LockMode Mode)> KeysLockedSince(int before, KeyLockGroup group)
     {
         var held = this.TransactionLocks;
         var keys = new List<(LockResource Resource, LockMode Mode)>();
         for (var i = before; i < held.Count; i++)
         {
-            if (ReferenceEquals(held[i].Resource.KeyGroup, group))
+            if (ReferenceEquals(held[i].Resource.KeyGroup, group) || (held[i].Resource.RowAddress is not null && ReferenceEquals(held[i].Resource.OwningTable, group.Table)))
                 keys.Add((held[i].Resource, held[i].Mode));
         }
         return keys;
     }
 
     /// <summary>
-    /// Gives back the keys a fence's earlier passes locked, as a later one is
-    /// about to wait. A key that came or went meanwhile sends a pass down the
+    /// Gives back the keys a fence's earlier passes locked, and their rows, as a
+    /// later one is about to wait. A key that came or went meanwhile sends a pass down the
     /// index or up it, so that two sessions each holding their first key while
     /// they waited for the other's deadlocked, where on real, which keeps its
     /// lock on a deleted key, they only ever move down (Orleans' grain
@@ -3082,7 +3099,7 @@ internal sealed partial class BatchContext
     // lock on any. With `earlier`, what the passes before took, it looks up
     // only the rows of keys it takes itself.
     private bool LockFenceKeys(
-        HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows, List<(LockResource Resource, LockMode Mode)>? earlier, out bool missed)
+        HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows, List<(LockResource Resource, LockMode Mode)>? earlier, long listedAt, out bool missed)
     {
         missed = false;
         var again = earlier is not null;
@@ -3136,9 +3153,10 @@ internal sealed partial class BatchContext
         }
 
         var acquired = 0;
-        foreach (var (key, requestMode, rids, lookup) in requests)
+        foreach (var (key, requestMode, listed, lookup) in requests)
         {
-            var taken = this.TakeKeyAnchor(table, group, key, rids, requestMode, earlier);
+            var rids = listed;
+            var taken = this.TakeKeyAnchor(table, group, key, ref rids, listedAt, requestMode, earlier);
             if (taken)
                 acquired++;
             if (lookup && (taken || !again))
@@ -3192,9 +3210,12 @@ internal sealed partial class BatchContext
     /// nothing of the key: its owner may write the row again, or delete it,
     /// which a lock on the key would keep it from. Whether it took the lock.
     /// Before it waits for anything it lets go of <paramref name="earlier"/>
-    /// (<see cref="LetGoOfEarlierKeys"/>).
+    /// (<see cref="LetGoOfEarlierKeys"/>). Once it has the key it looks again for
+    /// a writer of its rows, those that carry it by then when the heap changed
+    /// since <paramref name="listedAt"/>, where they were found, which
+    /// <paramref name="rids"/> then names.
     /// </summary>
-    private bool TakeKeyAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, (int Page, int Slot)[] rids, LockMode mode, List<(LockResource Resource, LockMode Mode)>? earlier = null)
+    private bool TakeKeyAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, ref (int Page, int Slot)[] rids, long listedAt, LockMode mode, List<(LockResource Resource, LockMode Mode)>? earlier = null)
     {
         var connection = this.Connection;
         var manager = connection.Simulation.LockManager;
@@ -3202,9 +3223,14 @@ internal sealed partial class BatchContext
         var anchored = key is { } k ? Normalize(group, k) : (SqlValueKey?)null;
         var resource = group.GetOrCreate(anchored);
         var taken = false;
-        // One an earlier pass took is this pass's from here on. Whoever has
-        // locked a row under a key the session holds is waiting for the key.
-        _ = earlier?.Remove((resource, mode));
+        // One an earlier pass took is this pass's from here on, its rows with
+        // it. Whoever has locked a row under a key the session holds is waiting
+        // for the key.
+        if (earlier is { Count: > 0 } && earlier.Remove((resource, mode)))
+        {
+            var own = rids;
+            _ = earlier.RemoveAll(held => held.Resource.RowAddress is { } address && Array.IndexOf(own, address) >= 0);
+        }
         if (manager.IsHeldBy(resource, mode, session))
             return false;
         for (var attempt = 1; ; attempt++)
@@ -3233,6 +3259,9 @@ internal sealed partial class BatchContext
             if (!free && earlier is not null)
                 this.LetGoOfEarlierKeys(earlier);
             this.AcquireTransactionLock(resource, mode, this.NamedNoWait(table));
+            // The key may stand on another row by now.
+            if (anchored is { } stands && Volatile.Read(ref table.Heap.MutationGeneration) != listedAt)
+                rids = RowsUnder(table, group, stands);
             if (free)
                 manager.Release(resource, mode, session);
             taken = true;
@@ -3260,16 +3289,19 @@ internal sealed partial class BatchContext
         var keyPart = LockManager.KeyPartOf(mode);
         if (this.EscalatedModeOf(table) is { } escalated && (escalated == LockMode.Exclusive || keyPart == LockMode.Shared))
             return;
-        (int Page, int Slot)[] rids = [];
-        if (key is { } anchored)
-        {
-            var heap = table.Heap;
-            List<(int Page, int Slot)> found = [];
-            _ = HeapSeekCache.For(heap).Seek(heap, table.StoredColumns, heap, group.Ordinals, group.Commons, Normalize(group, anchored), found);
-            rids = [.. found];
-        }
-        if (this.TakeKeyAnchor(table, group, key, rids, mode, earlier))
+        var generation = Volatile.Read(ref table.Heap.MutationGeneration);
+        var rids = key is { } anchored ? RowsUnder(table, group, Normalize(group, anchored)) : [];
+        if (this.TakeKeyAnchor(table, group, key, ref rids, generation, mode, earlier))
             this.CountLocksForEscalation(table, 1, exclusive: keyPart != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
+    }
+
+    // The rows that carry `key`, as Normalize states it, in `group`'s index.
+    private static (int Page, int Slot)[] RowsUnder(HeapTable table, KeyLockGroup group, SqlValueKey key)
+    {
+        var heap = table.Heap;
+        List<(int Page, int Slot)> found = [];
+        _ = HeapSeekCache.For(heap).Seek(heap, table.StoredColumns, heap, group.Ordinals, group.Commons, key, found);
+        return [.. found];
     }
 
     // An anchor found through a seek-cache entry keyed in the predicate's
@@ -4466,12 +4498,14 @@ internal sealed partial class BatchContext
                 }
                 return;
             }
+            var generation = Volatile.Read(ref heap.MutationGeneration);
             if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } image)
                 return;
             var key = group.ReadKey(image);
             if (manager.IsHeldBy(group.GetOrCreate(key), mode, session))
                 return;
-            if (this.TakeKeyAnchor(table, group, key, [(pageIndex, slotIndex)], mode))
+            (int Page, int Slot)[] rids = [(pageIndex, slotIndex)];
+            if (this.TakeKeyAnchor(table, group, key, ref rids, generation, mode))
                 this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
             if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } locked || group.ReadKey(locked).Equals(key))
                 return;
@@ -4498,7 +4532,8 @@ internal sealed partial class BatchContext
         var connection = this.Connection;
         if (connection.Simulation.LockManager.IsHeldBy(group.GetOrCreate(Normalize(group, walked)), mode, connection.LockOwner))
             return;
-        if (this.TakeKeyAnchor(table, group, walked, [(pageIndex, slotIndex)], mode))
+        (int Page, int Slot)[] rids = [(pageIndex, slotIndex)];
+        if (this.TakeKeyAnchor(table, group, walked, ref rids, generation, mode))
             this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
         // A write landing during the wait may have moved the row off the key.
         if (Volatile.Read(ref table.Heap.MutationGeneration) != generation)

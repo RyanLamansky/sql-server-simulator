@@ -5597,12 +5597,10 @@ internal sealed partial class Selection
         // What it goes by once others write the table; `last` is the last row
         // read in its place, which the read has come to.
         var rest = last is null ? null : new SeekRest(table, batch, listing, waits, walked is null ? null : (walked, last.Value.Address)) { ListsAgain = true };
-        var owner = batch.Connection.LockOwner;
-        var enclosing = owner.SeekThrough;
+        var through = plan.RowMode is LockMode.Update or LockMode.Exclusive ? listing.Order.NonclusteredLocks(table) : null;
         var judgesCover = plan is { RowMode: null, NoLockReader: false, SerializableRangeMode: null, Target: null, WriteTargetAddresses: null, LockingRead: false };
         try
         {
-            owner.SeekThrough = plan.RowMode is LockMode.Update or LockMode.Exclusive ? listing.Order.NonclusteredLocks(table) : null;
             for (var position = 0; ;)
             {
                 // In that order: a writer ending between the two has moved the heap on.
@@ -5648,8 +5646,18 @@ internal sealed partial class Selection
                 byte[]? bytes = null;
                 if (prior is not null)
                 {
-                    if (!(rest?.Touch(address, plan, seen!, last) ?? batch.TouchRowForRead(table, page, slot, plan)))
-                        continue;
+                    if (through is not null)
+                        batch.Connection.LockOwner.SeekThrough = through;
+                    try
+                    {
+                        if (!(rest?.Touch(address, plan, seen!, last) ?? batch.TouchRowForRead(table, page, slot, plan)))
+                            continue;
+                    }
+                    finally
+                    {
+                        if (through is not null)
+                            batch.Connection.LockOwner.SeekThrough = null;
+                    }
                     bytes = noted || heap.WriteSequence == sequence ? prior
                         : heap.ReadLiveRow(page, slot) is { } read ? batch.SettleReadCommitted(table, page, slot, plan, read, sequence)
                         : null;
@@ -5731,7 +5739,6 @@ internal sealed partial class Selection
         finally
         {
             rest?.End();
-            owner.SeekThrough = enclosing;
         }
         if (qualifying)
             tuple[0] = null;
