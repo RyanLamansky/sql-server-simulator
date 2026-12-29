@@ -235,6 +235,7 @@ partial class Selection
                     {
                         // Read again under the key's lock, which no write of what
                         // the index carries gets past.
+                        batch.AwaitKeyInFlight(table, group, key, page, slot, mode);
                         bytes = noted ? prior : heap.ReadLiveRow(page, slot);
                     }
                     else if (prior is not null)

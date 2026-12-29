@@ -1,0 +1,813 @@
+## page, beside first #afdc00ff
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## page, beside between #038fba01
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## page, beside past #e8b14c31
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## page, beside middle #a772c85b
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## page, beside under middle #4e7cd316
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## page, beside last #a5016836
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page, beside other status #a3c0a9e4
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page, beside taken #d2e78239
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## page, beside joins far #a7e77e14
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## page, beside far deleted #31b1308c
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down, beside first #adcaa6f9
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down, beside between #65c0a2f0
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down, beside past #7c0c5816
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down, beside middle #92d55f6f
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down, beside under middle #f6b7c1c9
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down, beside last #88fefe1a
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## page down, beside other status #8a363c2f
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down, beside taken #7116c71e
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down, beside joins far #a8ab1ebf
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down, beside far deleted #d18db92e
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 order by k desc
+  A: 3 rows [2000 1990 1980]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## page from, beside first #873eda86
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page from, beside between #d942ef00
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## page from, beside past #cf002201
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## page from, beside middle #75047426
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## page from, beside under middle #4b3544c7
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## page from, beside last #06ea25b4
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page from, beside other status #9b689fa6
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page from, beside taken #475954e7
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B: 1 affected
+A: rollback
+  A: done
+
+## page from, beside joins far #a604c8c0
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## page from, beside far deleted #b090d10b
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k > 1000 order by k
+  A: 3 rows [1010 1020 1030]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down from, beside first #e05677b3
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down from, beside between #bdab898d
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down from, beside past #13ef54f9
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down from, beside middle #9160033d
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down from, beside under middle #0600bb77
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## page down from, beside last #2327935c
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down from, beside other status #fbf573e2
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down from, beside taken #44a77492
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down from, beside joins far #fffe8f71
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## page down from, beside far deleted #03b6ccd7
+A: set transaction isolation level serializable; begin tran; select top (3) k from q where st = 0 and k <= 1000 order by k desc
+  A: 3 rows [1000 990 980]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## page for update, beside first #ff46b149
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## page for update, beside between #d2e74065
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## page for update, beside past #951410db
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## page for update, beside middle #ac9a8e39
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## page for update, beside under middle #4462b917
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## page for update, beside last #7fdc2313
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page for update, beside other status #c3602ac5
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## page for update, beside taken #5dcce319
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## page for update, beside joins far #ed7b47ea
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## page for update, beside far deleted #35b3f514
+A: set transaction isolation level serializable; begin tran; select top (3) k from q with (updlock) where st = 0 order by k
+  A: 3 rows [10 20 30]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## least, beside first #5e7c85f3
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## least, beside between #70f835d1
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## least, beside past #14cef3ef
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## least, beside middle #b10592f0
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## least, beside under middle #f5278e30
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## least, beside last #f9f13547
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## least, beside other status #63c77727
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## least, beside taken #67eb85ea
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B: 1 affected
+A: rollback
+  A: done
+
+## least, beside joins far #fc17ca81
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## least, beside far deleted #b8256258
+A: set transaction isolation level serializable; begin tran; select min(k) from q where st = 0
+  A: 1 rows [10]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## greatest, beside first #5fbe6e34
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## greatest, beside between #f0584625
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## greatest, beside past #09018033
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## greatest, beside middle #c3c2eb38
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## greatest, beside under middle #865fabbc
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## greatest, beside last #6ef328dd
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## greatest, beside other status #3472db5f
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## greatest, beside taken #0487c2d7
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B: 1 affected
+A: rollback
+  A: done
+
+## greatest, beside joins far #08199bdc
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## greatest, beside far deleted #9523bb3e
+A: set transaction isolation level serializable; begin tran; select max(k) from q where st = 0
+  A: 1 rows [2000]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## whole order, beside first #dff2dca6
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## whole order, beside between #8f516ed0
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## whole order, beside past #133e948e
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## whole order, beside middle #34603cd4
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## whole order, beside under middle #9fb0e6ee
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## whole order, beside last #eba23cad
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## whole order, beside other status #f6c7f1b4
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## whole order, beside taken #65bc026a
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## whole order, beside joins far #27d294d4
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## whole order, beside far deleted #0fa9243d
+A: set transaction isolation level serializable; begin tran; select top (3) st, k from q order by st, k
+  A: 3 rows [0|10 0|20 0|30]
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain, beside first #edaec9f2
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## drain, beside between #8abf313b
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain, beside past #ec77d377
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain, beside middle #06f5f750
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain, beside under middle #08cb8a81
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain, beside last #adbaf64d
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain, beside other status #401f3a0b
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain, beside taken #844f5c9c
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## drain, beside joins far #36f3d9d3
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain, beside far deleted #e1b56eb4
+A: set transaction isolation level serializable; begin tran; update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+  A: 3 affected
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain by cte, beside first #65ba811b
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (-5, 0)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## drain by cte, beside between #2670035c
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (25, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (25). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain by cte, beside past #28c405b5
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (45, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (45). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain by cte, beside middle #1bf6438d
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (1015, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1015). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain by cte, beside under middle #7240d659
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (985, 0)
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (985). The statement has been terminated.
+A: rollback
+  A: done
+
+## drain by cte, beside last #f62b7458
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (9999, 0)
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain by cte, beside other status #0dbe0c0a
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; insert q (k, st) values (26, 1)
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain by cte, beside taken #17cd440d
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; update q set st = 1 where k = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## drain by cte, beside joins far #deadc474
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; update q set st = 0 where k = 1505
+  B: 1 affected
+A: rollback
+  A: done
+
+## drain by cte, beside far deleted #e83c5ecf
+A: set transaction isolation level serializable; begin tran; with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+  A: 3 affected
+B: set lock_timeout 300; delete q where k = 1700
+  B: 1 affected
+A: rollback
+  A: done
+

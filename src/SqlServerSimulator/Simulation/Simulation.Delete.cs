@@ -229,7 +229,7 @@ partial class Simulation
         }
 
         var onBase = OnBaseColumns(table, where, sourceView, out var wholeOnBase);
-        if (positionedCursor is null)
+        if (positionedCursor is null && !FencesAsBodyReads(context.Batch, sourceView, serializableHint))
             Selection.SettleSerializableWriteFence(table, onBase, serializableHint, context.Batch);
 
         var storedColumns = table.StoredColumns;

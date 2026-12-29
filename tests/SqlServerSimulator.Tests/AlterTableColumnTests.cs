@@ -1264,8 +1264,8 @@ public sealed class AlterTableColumnTests
 
         // A SERIALIZABLE reader of a range of ix holds off the row that would come into it.
         using var reader = simulation.CreateOpenConnection();
-        _ = reader.CreateCommand("set transaction isolation level serializable; begin tran; select a from t where a between 2 and 3 order by a").ExecuteScalar();
-        _ = simulation.AssertSqlError("set lock_timeout 0; update t set a = 2 where id = 3", 1222);
+        _ = reader.CreateCommand("set transaction isolation level serializable; begin tran; select a from t where a between 2 and 9 order by a").ExecuteScalar();
+        _ = simulation.AssertSqlError("set lock_timeout 0; update t set a = 7 where id = 3", 1222);
     }
 
     [TestMethod]

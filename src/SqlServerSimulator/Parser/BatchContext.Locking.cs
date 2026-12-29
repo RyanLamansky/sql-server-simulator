@@ -127,7 +127,7 @@ internal sealed partial class BatchContext
         if (!this.WritesPastLocks(table) && Storage.VersionStore.WriterSnapshotXid(this, table) is not null)
             return plan;
         if (!this.WritesPastLocks(table))
-            return plan.SerializableRangeMode is null && plan.Pages is null ? plan.ForWrittenBody(plan.SkipBlockedRows, kept: false) : plan;
+            return plan.Pages is not null ? plan : plan.SerializableRangeMode is null ? plan.ForWrittenBody(plan.SkipBlockedRows, kept: false) : plan.ForKeyEnd();
         if (!plan.SkipBlockedRows && body.BodyReadsPast)
             return plan;
         return plan.SerializableRangeMode is null
@@ -4634,6 +4634,25 @@ internal sealed partial class BatchContext
         // A write landing during the wait may have moved the row off the key.
         if (Volatile.Read(ref table.Heap.MutationGeneration) != generation)
             this.HoldFencedRowKey(table, group, pageIndex, slotIndex, mode);
+    }
+
+    /// <summary>
+    /// Waits out the transaction that put the row at <paramref name="pageIndex"/>
+    /// / <paramref name="slotIndex"/> under <paramref name="key"/>, for a walk
+    /// that reads the row by that alone and had the key's lock already, with
+    /// another row of the same key: two in a clustered key that isn't unique
+    /// share one here, where real's differ by their uniquifiers.
+    /// </summary>
+    internal void AwaitKeyInFlight(HeapTable table, KeyLockGroup group, SqlValueKey? key, int pageIndex, int slotIndex, LockMode mode)
+    {
+        var (manager, session) = (this.Connection.Simulation.LockManager, this.Connection.LockOwner);
+        if (key is { } walked && Volatile.Read(ref table.ActiveDataWriters) != 0
+            && table.RowLocks.TryGetValue((pageIndex, slotIndex), out var rowLock) && manager.HasIncompatibleHolderOtherThan(rowLock, mode, session)
+            && this.IsKeyInFlight(table, group, Normalize(group, walked), (pageIndex, slotIndex), rowLock))
+        {
+            this.AcquireOnTable(table, rowLock, mode, session);
+            manager.Release(rowLock, mode, session);
+        }
     }
 
     /// <summary>

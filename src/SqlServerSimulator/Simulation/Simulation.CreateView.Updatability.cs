@@ -443,6 +443,16 @@ partial class Simulation
     private static bool IsRowSelective([NotNullWhen(true)] View? view) => view is { IsWindowed: true } or { IsRowLimited: true };
 
     /// <summary>
+    /// Whether the body of <paramref name="view"/>, read once for the rows a
+    /// write through it reaches, locks the range it reads itself, for a session
+    /// at SERIALIZABLE: three rows and the key past them for a <c>TOP (3)</c>
+    /// in an index's order, where the write's own fence is of the whole table. A
+    /// body with a window reads the range whole, and takes that fence.
+    /// </summary>
+    private static bool FencesAsBodyReads(BatchContext batch, View? view, bool? serializableHint) =>
+        view is { IsRowLimited: true, IsWindowed: false } && serializableHint is null && batch.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Serializable;
+
+    /// <summary>
     /// The rows a windowed or row-limited view or CTE yields, keyed by the base
     /// row each came from, for an UPDATE / DELETE / MERGE through it: real
     /// writes to exactly those rows and reads the derived columns (a

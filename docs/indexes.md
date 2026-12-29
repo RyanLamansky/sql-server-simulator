@@ -471,7 +471,7 @@ An `OR` with an `IS NULL` disjunct scans too, and so does a `MERGE` whose `ON` a
 An ungrouped query whose every aggregate is a `MIN` or `MAX` of a column an index leads — after the columns its WHERE pins to fixed values — over one table whose WHERE that index's seek consumes whole (the pins, and a range or `BETWEEN` on the aggregated column) reads each answer as a `TOP (1)` over the ordered seek, ascending for `MIN` and descending for `MAX`, taking the first row holding a value (`Selection.TryReadIndexEnds`, through `TryApplyOrderedScan`, whose ordered view leaves NULL keys out).
 That is real's plan for one such aggregate at any table size, which meets no NULL and so sends no Msg 8153 where a scan of the same rows would; a WHERE leaving anything of the seek is real's scan, warning of the NULLs it aggregates away, and so is `MIN` beside `MAX` over a nullable column on a small table, so those keep the scan here, while several over columns holding no NULL answer alike either way (probed 2026-10-26 against SQL Server 2025, 3 to 3,000 rows).
 Real folds `MIN(k) … WHERE k IS NULL` to NULL without reading the table, sending neither the warning nor an IO line; here it scans and warns.
-A read keeping its locks locks the one row it finds, a `SERIALIZABLE` one the range to it, over the clustered key; over another index it fences the whole of that (probed 2026-12-29 against SQL Server 2025).
+A read keeping its locks locks the one row it finds, a `SERIALIZABLE` one the range to it (probed 2026-12-29 against SQL Server 2025).
 A loop stepping through a table by `SELECT @x = MIN(id) FROM t WHERE id > @x` over 8,000 rows took 6.6 s and takes 0.5 s, against real's 65 ms (measured 2026-10-26, Release).
 
 ### UPDATE / DELETE target seeking

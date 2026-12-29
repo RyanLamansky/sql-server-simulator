@@ -927,18 +927,25 @@ public sealed class KeyRangeLockTests
 
     /// <summary>
     /// A SERIALIZABLE read by a nonclustered index in the order its remaining
-    /// columns give fences the keys its predicate bounds, so that one queue's
-    /// reader leaves the others alone.
+    /// columns give fences the keys it reads, so that one queue's reader leaves
+    /// the others alone, and a <c>TOP (1)</c> what comes after its row (probed
+    /// 2026-12-29 against SQL Server 2025).
     /// </summary>
     [TestMethod]
-    public void AnOrderedReadOfOneIndexPrefix_FencesThatPrefix()
+    [DataRow("select top 1 id", 1, 1)]
+    [DataRow("select top 3 id", 3, 1)]
+    [DataRow("select min(id)", 1, 1)]
+    [DataRow("select id", 51, 0)]
+    public void AnOrderedReadOfOneIndexPrefix_FencesWhatItReads(string select, int keys, int past)
     {
         var sim = new Simulation();
         _ = sim.ExecuteNonQuery("create table t (id int not null primary key, queue int not null, index iq (queue)); insert t select value * 2, value % 4 from generate_series(1, 200)");
         using var reader = sim.CreateOpenConnection();
-        AreEqual(4, reader.CreateCommand("begin tran; select top 1 id from t with (holdlock) where queue = 2 order by id").ExecuteScalar());
+        AreEqual(4, reader.CreateCommand($"begin tran; {select} from t with (holdlock) where queue = 2{(select.Contains("min", StringComparison.Ordinal) ? "" : " order by id")}").ExecuteScalar());
+        AreEqual(keys, reader.CreateCommand("select count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY'").ExecuteScalar());
         AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert t values (1001, 0)"));
-        _ = sim.AssertSqlError("set lock_timeout 0; insert t values (1003, 2)", 1222);
+        _ = sim.AssertSqlError("set lock_timeout 0; insert t values (1, 2)", 1222);
+        AreEqual(past, sim.ExecuteScalar("set lock_timeout 0; begin try insert t values (1003, 2); select 1 end try begin catch select 0 end catch"));
     }
 
     /// <summary>

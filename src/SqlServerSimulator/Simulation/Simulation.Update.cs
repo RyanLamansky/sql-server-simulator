@@ -781,7 +781,7 @@ partial class Simulation
         var setMasks = DataMasking.Applying(context.Batch, plan.SetMasks);
         var enforceConstraints = !ReplacedByInsteadOfTrigger(context.Batch, table, sourceView);
         var onBase = OnBaseColumns(table, where, sourceView, out var wholeOnBase);
-        if (positionedCursor is null)
+        if (positionedCursor is null && !FencesAsBodyReads(context.Batch, sourceView, serializableHint))
             Selection.SettleSerializableWriteFence(table, onBase, serializableHint, context.Batch);
 
         var affected = new List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)>();

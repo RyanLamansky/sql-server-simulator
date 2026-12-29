@@ -1,0 +1,26 @@
+-- A SERIALIZABLE page in a nonclustered index's order locks the keys it reads and the one past them, no more
+@read: page = select top (3) k from q where st = 0 order by k
+@read: page down = select top (3) k from q where st = 0 order by k desc
+@read: page from = select top (3) k from q where st = 0 and k > 1000 order by k
+@read: page down from = select top (3) k from q where st = 0 and k <= 1000 order by k desc
+@read: page for update = select top (3) k from q with (updlock) where st = 0 order by k
+@read: least = select min(k) from q where st = 0
+@read: greatest = select max(k) from q where st = 0
+@read: whole order = select top (3) st, k from q order by st, k
+@read: drain = update d set v = v + 1 from (select top (3) k, v from q where st = 0 order by k) d
+@read: drain by cte = with d as (select top (3) k, v from q where st = 0 order by k) update d set v = v + 1
+@other: first = insert q (k, st) values (-5, 0)
+@other: between = insert q (k, st) values (25, 0)
+@other: past = insert q (k, st) values (45, 0)
+@other: middle = insert q (k, st) values (1015, 0)
+@other: under middle = insert q (k, st) values (985, 0)
+@other: last = insert q (k, st) values (9999, 0)
+@other: other status = insert q (k, st) values (26, 1)
+@other: taken = update q set st = 1 where k = 20
+@other: joins far = update q set st = 0 where k = 1505
+@other: far deleted = delete q where k = 1700
+## {read}, beside {other}
+S: create table q (k int not null primary key, st int not null, v int not null default 0, index ist (st, k) include (v)); insert q (k, st) select value * 5, value % 2 from generate_series(1, 400)
+A: set transaction isolation level serializable; begin tran; {read}
+B: set lock_timeout 300; {other}
+A: rollback

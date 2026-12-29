@@ -2305,10 +2305,10 @@ internal sealed partial class Selection
         // a range on the first order column into the scan bounds. Pinned columns
         // are consumed; everything else stays residual.
         var firstOrderOrdinal = fullPrefix[pinnedLength];
-        // A SERIALIZABLE read in the clustered key's order walks the keys it
+        // A SERIALIZABLE read in an index's order walks the keys it
         // reads, each locked as it reaches it (WalkKeyFence) — an IN list on
         // the order column too, whose keys the walk reads in order.
-        var serializableWalk = SerializableWalkGroup(table, plan, fullPrefix);
+        var serializableWalk = SerializableWalkGroup(source, table, batch, plan, fullPrefix);
         var walkFamily = false;
         var consumed = new HashSet<int>();
         for (var i = 0; i < pinnedLength; i++)
@@ -2507,9 +2507,9 @@ internal sealed partial class Selection
             IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
             return true;
         }
-        // Any other SERIALIZABLE read in the clustered key's order — a range,
-        // a pinned prefix, an IN list, a descending scan — walks its keys.
-        if (serializableWalk is { } rowGroup)
+        // Any other SERIALIZABLE read in an index's order — a range, a pinned
+        // prefix, an IN list, a descending scan — walks its keys.
+        if (serializableWalk is { } walkedGroup)
         {
             SqlType[] walkCommons;
             List<KeyFenceInterval> walked;
@@ -2518,7 +2518,7 @@ internal sealed partial class Selection
                 if (ComputeKeyFence(source, table, batch, outerResolver,
                     CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver),
                     CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver)) is not { } fence
-                    || !ReferenceEquals(fence.Group, rowGroup))
+                    || !ReferenceEquals(fence.Group, walkedGroup))
                 {
                     return false;
                 }
@@ -2526,14 +2526,14 @@ internal sealed partial class Selection
             }
             else
             {
-                walkCommons = (SqlType[])rowGroup.Commons.Clone();
+                walkCommons = (SqlType[])walkedGroup.Commons.Clone();
                 Array.Copy(commons, walkCommons, commons.Length);
                 walked = [new KeyFenceInterval(lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, uniquePoint: false)];
             }
             plan.Fence!.Settled = true;
             skipped = 0;
             IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
-            orderedSources = SeekedSource(source, WalkKeyFence(table, batch, plan, rowGroup, walkCommons, walked, descending), seekOrdinals, orderedSeeks);
+            orderedSources = SeekedSource(source, WalkKeyFence(table, batch, plan, walkedGroup, walkCommons, walked, descending, AnsweredBy(source, table, batch, walkedGroup)), seekOrdinals, orderedSeeks);
             return true;
         }
         var cache = continuedByKey ? HeapSeekCache.ContinuationsFor(table.Heap) : HeapSeekCache.For(table.Heap);
@@ -2587,15 +2587,31 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// The clustered key a SERIALIZABLE read in the order of
+    /// The clustered key or the index a SERIALIZABLE read in the order of
     /// <paramref name="ordinals"/> walks (<see cref="WalkKeyFence"/>), or null
-    /// for any other read: they lead the key, which the walk can read.
+    /// for any other read: they lead the key, which the walk can read. Of
+    /// several indexes, one that answers the query alone.
     /// </summary>
-    private static KeyLockGroup? SerializableWalkGroup(HeapTable table, DataLockPlan plan, int[] ordinals) =>
-        plan.SerializableRangeMode is not null && KeyLockGroup.RowGroupOf(table) is { } group && WalksKeyFence(table, plan, group)
-            && ordinals.Length <= group.Ordinals.Length && ordinals.AsSpan().SequenceEqual(group.Ordinals.AsSpan(0, ordinals.Length))
-            ? group
-            : null;
+    private static KeyLockGroup? SerializableWalkGroup(FromSource source, HeapTable table, BatchContext batch, DataLockPlan plan, int[] ordinals)
+    {
+        if (plan.SerializableRangeMode is null || batch.ResolveSnapshotXidForRead(table, plan) is not null)
+            return null;
+        if (KeyLockGroup.RowGroupOf(table) is { } clustered && Leads(clustered))
+            return clustered;
+        KeyLockGroup? walked = null;
+        foreach (var owner in EnumerateKeyOwners(table))
+        {
+            if (KeyLockGroup.For(table, owner) is not { } group || !Leads(group))
+                continue;
+            if (AnsweredBy(source, table, batch, group))
+                return group;
+            walked ??= group;
+        }
+        return walked;
+
+        bool Leads(KeyLockGroup group) =>
+            ordinals.Length <= group.Ordinals.Length && ordinals.AsSpan().SequenceEqual(group.Ordinals.AsSpan(0, ordinals.Length)) && WalksKeyFence(table, plan, group);
+    }
 
     /// <summary>
     /// The ORDER BY elimination above for a join whose sort reads only its
