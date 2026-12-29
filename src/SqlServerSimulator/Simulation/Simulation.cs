@@ -3163,10 +3163,11 @@ public sealed partial class Simulation
     /// 2026-10-06).
     /// A <c>RECEIVE … WHERE</c> naming a missing or no conversation (Msg 8418,
     /// 8420 or 8426 at state 20) earns it where those numbers elsewhere earn
-    /// none (probed 2026-10-20).
+    /// none (probed 2026-10-20). An error a bare <c>THROW</c> raises again
+    /// earns none, a trigger's included (probed 2026-12-29).
     /// </summary>
-    private static bool IsStatementTerminationNoticed(BatchContext batch, SimulatedSqlException error) =>
-        error.Number is 1505 or 4457
+    private static bool IsStatementTerminationNoticed(BatchContext batch, SimulatedSqlException error) => !error.Reraised &&
+        (error.Number is 1505 or 4457
         || (error.Number is 8418 or 8420 or 8426 && error.State == 20)
         || (error.Number == 3908 && batch.CurrentStatement.WritesRows)
         || ((batch.CurrentStatement.WritesText || error.EndedTextWrite) && error.Number is 518 or 3960 or 4002 or 4022 or 7116 or 7123 or 7125 or 7133 or 7135)
@@ -3175,7 +3176,7 @@ public sealed partial class Simulation
             && (batch.CurrentStatement.WritesRows || error.EndedFunctionWrite || batch.Connection.FiringTriggers.Count > 0)
             && ((error.Number == 1222 && error.State != 56) || error.Number is 127 or 220 or 232 or 242 or 244 or 248 or 512 or 513 or 515 or 517 or 547 or 550 or 2601 or 2627 or 2628 or 3991 or 3992 or 6263 or 6522 or 6549 or 8115 or 8134 or 4457 or 8152 or 8705 or 13921 or 16929 or 16931 or 16932 or 16933 or 16947 or 33504
                 || (error.Number == 208 && error.RaisedRunningFunctionBody && !error.EndedTriggerBody)
-                || (error.Number == 3930 && error.EndedTriggerBody)));
+                || (error.Number == 3930 && error.EndedTriggerBody))));
 
     /// <summary>
     /// True for the parse-time error real SQL Server defers to bind time —
@@ -5669,6 +5670,42 @@ public sealed partial class Simulation
     }
 
     /// <summary>
+    /// Whether the statement at the cursor is an <c>INSERT … EXEC</c>. Leaves
+    /// the cursor where it found it.
+    /// </summary>
+    private static bool InsertsExecuted(ParserContext context)
+    {
+        if (context.Token is not ReservedKeyword { Keyword: Keyword.Insert })
+            return false;
+        var checkpoint = context.SaveCheckpoint();
+        try
+        {
+            var depth = 0;
+            while (context.GetNextOptional() is { } token)
+            {
+                switch (token)
+                {
+                    case Operator { Character: '(' }:
+                        depth++;
+                        continue;
+                    case Operator { Character: ')' }:
+                        depth--;
+                        continue;
+                    case ReservedKeyword { Keyword: Keyword.Exec or Keyword.Execute }:
+                        return depth == 0;
+                    case Operator { Character: ';' } or ReservedKeyword { Keyword: not (Keyword.Into or Keyword.Top or Keyword.Percent or Keyword.With) } when depth == 0:
+                        return false;
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            context.RestoreCheckpoint(checkpoint);
+        }
+    }
+
+    /// <summary>
     /// Ends the transaction a loopback server's call feeding an
     /// <c>INSERT … EXEC</c> began (<see cref="BatchContext.InsertExecTransaction"/>)
     /// with the statement: committed with it, or rolled back when it failed.
@@ -5914,10 +5951,12 @@ public sealed partial class Simulation
         // A table-variable target takes no transaction; its parser clears this.
         context.Batch.CurrentStatement.TransactedWrite = true;
         // A table variable stands outside the transaction, so a doomed one
-        // lets it be written (probed 2026-10-02 against SQL Server 2025).
+        // lets it be written (probed 2026-10-02 against SQL Server 2025), and
+        // an INSERT … EXEC runs what it executes before it's refused (probed
+        // 2026-12-29).
         if (!context.Batch.IsSkipping
             && (context.Connection.CurrentTransaction is { Doomed: true } || context.Connection is { CurrentTransaction: null, TriggerStatementUndoLog: not null, TriggerUnitDoomed: true })
-            && !WritesTableVariable(context))
+            && !WritesTableVariable(context) && !InsertsExecuted(context))
         {
             RejectWriteInDoomedTransaction(context.Connection);
         }

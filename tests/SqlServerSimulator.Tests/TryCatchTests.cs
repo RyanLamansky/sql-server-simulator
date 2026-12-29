@@ -909,4 +909,30 @@ public sealed class TryCatchTests
         AreEqual(208, simulation.AssertSqlError("exec p", 208).Number);
         AreEqual(1, simulation.ExecuteScalar("select count(*) from note"));
     }
+
+    /// <summary>
+    /// In a doomed transaction an INSERT … EXEC runs what it executes and is
+    /// refused its write after; one the batch skips is refused nothing
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t exec ('print ''in''; select 1'); print 'on'", "3930,3998|in,on")]
+    [DataRow("insert t exec ('print ''in''; select 1 where 1 = 0'); print 'on'", "3930,3998|in,on")]
+    [DataRow("insert into t (a) exec p; print 'on'", "3930,3930,3998|in,on")]
+    [DataRow("insert t exec missing; print 'on'", "2812,3998|on")]
+    [DataRow("insert t exec ('select 1; throw 50009, ''ie'', 1'); print 'on'", "50009,3998|")]
+    [DataRow("if 1 = 0 insert t exec ('select 1'); print 'on'", "3998|on")]
+    [DataRow("begin try declare @a int = convert(int, 'x'); begin try print 'n' end try begin catch insert t exec ('select 1') end catch end try begin catch print error_number() end catch", "3998|245")]
+    [DataRow("insert t (a) values (1); print 'on'", "3930,3998|on")]
+    public void InsertExec_InADoomedTransaction(string script, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int)", "create proc p as print 'in'; insert t values (2); select 1");
+        using var connection = simulation.CreateOpenConnection();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("declare @x int; begin tran; begin try set @x = convert(int, 'x') end try begin catch set @x = 1 end catch; " + script).ExecuteNonQuery());
+        AreEqual(
+            expected,
+            string.Join(',', error.Errors.Where(static entry => entry.Class > 0).Select(static entry => entry.Number)) + "|" + string.Join(',', error.Errors.Where(static entry => entry.Class == 0).Select(static entry => entry.Message)));
+        AreEqual(0, connection.CreateCommand("select count(*) from t").ExecuteScalar());
+    }
 }

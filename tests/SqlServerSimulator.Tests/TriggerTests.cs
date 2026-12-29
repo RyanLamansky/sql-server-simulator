@@ -1605,4 +1605,16 @@ public sealed class TriggerTests
         }
         AreEqual(expected, connection.CreateCommand("select n from note").ExecuteScalar());
     }
+
+    [TestMethod]
+    [Description("An error a trigger body throws again brings no Msg 3621 for the firing statement, where the error itself does (compared 2026-12-29 with SQL Server 2025).")]
+    [DataRow("begin try select 1 / 0 end try begin catch throw end catch", "8134")]
+    [DataRow("select 1 / 0", "8134,3621")]
+    public void ErrorThrownAgainInABody_EndsNoStatement(string body, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int)", $"create trigger tr on t after insert as {body}");
+        var error = simulation.AssertSqlError("insert t values (1)", 8134);
+        AreEqual(expected, string.Join(',', error.Errors.Select(static entry => entry.Number)));
+    }
 }

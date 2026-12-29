@@ -2423,8 +2423,9 @@ partial class Simulation
                     throw callerEnded;
                 throw SimulatedSqlException.InsertExecRowsRefused(afterReportedError: sentError);
             }
-            // A unit the body doomed refuses the INSERT's own write.
-            else
+            // A doomed unit, by the body or before it, refuses the INSERT's
+            // own write.
+            else if (!batch.IsSkipping)
             {
                 RejectWriteInDoomedTransaction(connection);
             }
