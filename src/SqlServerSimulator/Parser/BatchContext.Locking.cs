@@ -2950,10 +2950,11 @@ internal sealed partial class BatchContext
     /// guard the wrong gap once a rollback puts it back (probed 2026-12-25
     /// against SQL Server 2025). Waits in <paramref name="mode"/>. The one key of
     /// a <paramref name="uniquePoint"/>, when it is there, is all that is
-    /// locked, and nothing past it is waited for.
+    /// locked, and nothing past it is waited for. Before it waits it lets go of
+    /// <paramref name="earlier"/> (<see cref="LetGoOfEarlierKeys"/>).
     /// </summary>
     private List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)>? SettledFenceKeys(
-        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode, int cap, bool uniquePoint = false)
+        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode, int cap, bool uniquePoint = false, List<(LockResource Resource, LockMode Mode)>? earlier = null)
     {
         var heap = table.Heap;
         var cache = HeapSeekCache.For(heap);
@@ -2963,7 +2964,7 @@ internal sealed partial class BatchContext
             var generation = Volatile.Read(ref heap.MutationGeneration);
             var keys = cache.KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, commons, lower, lowerInclusive, upper, upperInclusive, cap);
             if (keys is null || reads == Simulation.MaxTargetWalks
-                || (!this.AwaitKeysTakenAway(table, group, commons, lower, lowerInclusive, uniquePoint && keys.Count == 2 ? upper : keys[^1].Key, lastInclusive: true, mode, generation) && Volatile.Read(ref table.KeysPutBack) == putBack))
+                || (!this.AwaitKeysTakenAway(table, group, commons, lower, lowerInclusive, uniquePoint && keys.Count == 2 ? upper : keys[^1].Key, lastInclusive: true, mode, generation, letsGoSince: null, earlier) && Volatile.Read(ref table.KeysPutBack) == putBack))
             {
                 return keys;
             }
@@ -3008,7 +3009,7 @@ internal sealed partial class BatchContext
     // whether there was one, so that the keys, listed as of `generation`, are
     // to be listed again. One whose row stands under it is among them, unless
     // the transaction moved it back there since.
-    private bool AwaitKeysTakenAway(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? last, bool lastInclusive, LockMode mode, long generation, int? letsGoSince = null)
+    private bool AwaitKeysTakenAway(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? last, bool lastInclusive, LockMode mode, long generation, int? letsGoSince = null, List<(LockResource Resource, LockMode Mode)>? earlier = null)
     {
         if (table.SupersededKeyImages.IsEmptyLockFree())
             return false;
@@ -3034,8 +3035,13 @@ internal sealed partial class BatchContext
 
         bool Await(LockResource resource)
         {
-            if (letsGoSince is { } mark && this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, mode, this.Connection.LockOwner))
-                this.LetGoOfKeysSince(mark, group);
+            if ((letsGoSince is not null || earlier is { Count: > 0 }) && this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, mode, this.Connection.LockOwner))
+            {
+                if (earlier is not null)
+                    this.LetGoOfEarlierKeys(earlier);
+                else
+                    this.LetGoOfKeysSince(letsGoSince!.Value, group);
+            }
             return this.AwaitRowWritersOf(table, resource, mode);
         }
     }
@@ -3076,8 +3082,9 @@ internal sealed partial class BatchContext
         for (var pass = 1; pass <= Simulation.MaxTargetWalks; pass++)
         {
             var generation = Volatile.Read(ref table.Heap.MutationGeneration);
+            var earlier = pass > 1 ? this.KeysLockedSince(before, group) : null;
             this.LockFenceAnchor(
-                table, group, this.SettledFenceKeys(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, int.MaxValue)![^1].Key, mode, pass > 1 ? this.KeysLockedSince(before, group) : null);
+                table, group, this.SettledFenceKeys(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, int.MaxValue, earlier: earlier)![^1].Key, mode, earlier);
             if (Volatile.Read(ref table.Heap.MutationGeneration) == generation)
                 return;
         }
@@ -3145,11 +3152,11 @@ internal sealed partial class BatchContext
         foreach (var interval in intervals)
         {
             var anchors = this.SettledFenceKeys(table, group, commons,
-                interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, interval.UniquePoint);
+                interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, interval.UniquePoint, earlier);
             for (var reads = 1; interval.UniquePoint && anchors is { Count: 1 } && reads < Simulation.MaxTargetWalks && this.AwaitHolderOfGoneKey(table, group, interval.Lower!.Value, PointMode(mode, kind), earlier); reads++)
             {
                 anchors = this.SettledFenceKeys(table, group, commons,
-                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, uniquePoint: true);
+                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, uniquePoint: true, earlier);
             }
             if (anchors is null)
             {
@@ -3159,7 +3166,7 @@ internal sealed partial class BatchContext
                     return false;
                 capped = true;
                 anchors = this.SettledFenceKeys(table, group, commons,
-                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, int.MaxValue)!;
+                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, int.MaxValue, earlier: earlier)!;
             }
 
             if (interval.UniquePoint && anchors.Count == 2)
