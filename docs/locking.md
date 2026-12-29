@@ -412,9 +412,8 @@ And the blocking matrix, session A holding a SERIALIZABLE `k BETWEEN 15 AND 25` 
   Real can scan a small table rather than seek it and then locks every key of the clustered index: probed, a nonclustered seek over four rows, a three-row `BETWEEN` over a 2000-row nonclustered index, a 300-row heap with a nonclustered index and an `EXISTS` driven from the inner table all ran as scans there, where the simulator seeks and locks only the keys the seek reaches.
   Blocking follows the chosen path on both engines, so a shape real scans blocks more there.
   **Settled — don't re-pitch:** real doesn't guarantee its access path — its optimizer picks scan or seek by cost — so its lock footprint isn't a contract to match.
-- **A nonclustered read takes its lookup row S even when the index covers the query**, where real's covering seek reads no base row — so an update of a column the query never read waits here and proceeds on real.
-  Taking it always keeps the non-covering case, the common one, from admitting a write real refuses.
-  **Settled — don't re-pitch:** whether real's plan covers is its optimizer's choice, not a guarantee.
+- **A read an index answers alone still locks the row under `UPDLOCK`, `XLOCK` or `REPEATABLE READ`, and a whole-table count waits for it**, where real's plan reads the index alone, so an update of a column the query never read waits here and proceeds on real.
+  A seek at `READ COMMITTED` and a range-locked one don't (`Selection.AnsweredBy`, `DataLockPlan.IndexAlone`): the first waits for a row's writer only where that has written the row's entry in the index, and the second locks its keys and no row, as the check `IF NOT EXISTS (SELECT 1 FROM t WITH (UPDLOCK, HOLDLOCK) WHERE code = @c)` does on real (probed 2026-12-29 against SQL Server 2025: `tools/concurrency/scenarios/index-looks.txt`, `index-only.txt`).
 - **The `UPDLOCK` / `XLOCK` row lock stays on top of the key lock**, where real folds the two into one key lock; the readers and writers that take a row lock meet it there.
   `sys.dm_tran_locks` folds them back (`LockDmvs.FoldRowLocksIntoKeyLocks`), reporting the one key lock in the combined mode — `RangeX-X` for a written key — as real does.
 - **A writer meeting a key lock fenced while it waited for its row gives the row back; real deadlocks.**

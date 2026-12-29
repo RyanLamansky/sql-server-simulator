@@ -3004,8 +3004,9 @@ internal sealed partial class BatchContext
     }
 
     // Whether another session's open transaction put the row at `rid`, whose
-    // lock it holds, under `key` of a nonclustered index, whose own key lock
-    // real then holds: a write of the row's other columns leaves that free.
+    // lock it holds, under `key` of a nonclustered index, or changed another
+    // column its entry there carries, whose own key lock real then holds: a write
+    // of the row's other columns leaves that free.
     private bool IsKeyInFlight(HeapTable table, KeyLockGroup group, SqlValueKey key, (int Page, int Slot) rid, LockResource rowLock)
     {
         var session = this.Connection.LockOwner;
@@ -3015,9 +3016,10 @@ internal sealed partial class BatchContext
         {
             if (ReferenceEquals(owner, session) || !images.TryGetValue(rid, out var superseded))
                 continue;
+            var live = table.Heap.ReadLiveRow(rid.Page, rid.Slot);
             foreach (var image in superseded)
             {
-                if (!group.ReadKey(image).Equals(key))
+                if (live is null ? !group.ReadKey(image).Equals(key) : group.RowChanges(image, live))
                     return true;
             }
         }
@@ -4759,6 +4761,11 @@ internal sealed partial class BatchContext
         // 2026-10-25 against SQL Server 2025).
         if (passesClean && !manager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, connection.LockOwner, holder => ChangedWhileOpen(table, holder)))
             return true;
+        if (plan.IndexAlone is { } index && table.Heap.ReadLiveRow(pageIndex, slotIndex) is { } entry
+            && !this.IsKeyInFlight(table, index, index.ReadKey(entry), (pageIndex, slotIndex), resource))
+        {
+            return true;
+        }
         if (plan.SkipBlockedRows)
             return false;
         // Wait for the row's writers to drain. Transient acquire-release

@@ -36,7 +36,6 @@ B: select {top} k, g from t where g = 1
 @other: the third changed = update t set v = 41 where k = 4
 @other: the third moved in another index = update t set v = 65 where k = 4
 ## rows sharing a key, all, beside {other}, which ends in {then}
-known: a write of columns the index lacks holds up a read of it (docs/locking.md, Divergences)
 S: create table t (k int not null primary key, v int not null, g int not null, index iv (v), index ig (g)); insert t select value, value * 10, value % 2 + iif(value in (2, 4, 6), 1, 0) from generate_series(1, 9)
 A: begin tran; {other}
 B: select k, g from t where g = 1

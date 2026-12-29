@@ -204,7 +204,7 @@ internal sealed partial class Selection
                 if (planSources is not null)
                     seekedCandidates = CountFencedRows(table, keyFence);
                 return new SeekOutcome(RowSecurity.FilterRows(table,
-                    WalkKeyFence(table, batch, plan, keyFence.Group, keyFence.Commons, keyFence.Intervals, descending: false), batch));
+                    WalkKeyFence(table, batch, plan, keyFence.Group, keyFence.Commons, keyFence.Intervals, descending: false, AnsweredBy(source, table, batch, keyFence.Group)), batch));
             }
             SettleSerializablePhantomFence(table, plan, batch, keyFence);
         }
@@ -4120,6 +4120,10 @@ internal sealed partial class Selection
         /// <summary>The heap's <see cref="Heap.MutationGeneration"/> ahead of the listing.</summary>
         public readonly long ListedAt = listedAt;
 
+        /// <summary>The nonclustered index the rows were listed by, when it carries every column the query reads (<see cref="AnsweredBy"/>); null otherwise.</summary>
+        public KeyLockGroup? IndexAlone(HeapTable table, BatchContext batch) =>
+            this.source is { } read && this.Order.NonclusteredLocks(table) is { } index && AnsweredBy(read, table, batch, index) ? index : null;
+
         /// <summary>The columns the rows were listed by (<see cref="ColumnsSoughtBy"/>), or every one for a union of seeks.</summary>
         public ulong SoughtBy => conjuncts is not null || this.bounds is null ? ulong.MaxValue : ColumnsSoughtBy(this.equalities, this.bounds);
 
@@ -5595,6 +5599,7 @@ internal sealed partial class Selection
         var rest = last is null ? null : new SeekRest(table, batch, listing, waits, walked is null ? null : (walked, last.Value.Address)) { ListsAgain = true };
         var owner = batch.Connection.LockOwner;
         var enclosing = owner.SeekThrough;
+        var judgesCover = plan is { RowMode: null, NoLockReader: false, SerializableRangeMode: null, Target: null, WriteTargetAddresses: null, LockingRead: false };
         try
         {
             owner.SeekThrough = plan.RowMode is LockMode.Update or LockMode.Exclusive ? listing.Order.NonclusteredLocks(table) : null;
@@ -5630,6 +5635,12 @@ internal sealed partial class Selection
                 // A row another request of the statement's transaction wrote
                 // since the statement began reads as the statement found it.
                 var noted = ownWrites.TryRead(batch, table, address, out var found);
+                if (judgesCover && BatchContext.HasWriters(table))
+                {
+                    judgesCover = false;
+                    if (listing.IndexAlone(table, batch) is { } index)
+                        plan = plan.OfIndex(index);
+                }
                 // The sequence says whether the image read before the row's lock
                 // was had is still it.
                 var sequence = heap.WriteSequence;

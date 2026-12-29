@@ -342,12 +342,12 @@ public sealed class KeyReinsertConcurrencyTests
     public async Task RangeGrownWhileItsReadWaits_IsReadToItsEnd(string column)
     {
         var sim = new Simulation();
-        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null, index iv (v)); insert t select value * 10, value * 10 from generate_series(1, 4000)");
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null, w int not null default 0, index iv (v)); insert t (k, v) select value * 10, value * 10 from generate_series(1, 4000)");
         using var holder = sim.CreateOpenConnection();
         using var reader = sim.CreateOpenConnection();
         _ = holder.CreateCommand("begin tran; update t set v = v where k = 100").ExecuteNonQuery();
-        var blocked = await sim.StartBlocked(reader, $"select k from t where {column} between 1 and 9000", TestContext.CancellationToken);
-        _ = holder.CreateCommand("insert t select value * 10 + 5, value * 10 + 5 from generate_series(1, 890); commit").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, $"select k, w from t where {column} between 1 and 9000", TestContext.CancellationToken);
+        _ = holder.CreateCommand("insert t (k, v) select value * 10 + 5, value * 10 + 5 from generate_series(1, 890); commit").ExecuteNonQuery();
         var read = (await blocked).Cast<int>().ToList();
         CollectionAssert.IsSubsetOf(Enumerable.Range(1, 900).Select(static n => n * 10).ToArray(), read);
         CollectionAssert.AllItemsAreUnique(read);

@@ -70,7 +70,6 @@ B: update vw set v = 5 from vw join s on vw.k = s.k
 A: rollback
 
 ## a covering read of a changed row
-known: a nonclustered read takes its lookup row's lock though the index covers it (docs/locking.md, Key-range locks)
 S: create table t (k int primary key, w int not null, p char(500) not null default 'x'); insert t (k, w) select value, value from generate_series(1, 400); create index ix on t (w)
 A: begin tran; update t set p = 'z' where k = 7
 B: select w from t with (index (ix)) where w = 7

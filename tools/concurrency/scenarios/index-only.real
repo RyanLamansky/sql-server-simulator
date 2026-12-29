@@ -1,0 +1,379 @@
+## a count, beside a write of another column #36e1fb57
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t where code = 20
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a count, beside a write of the index's key #4ffe5964
+A: begin tran; update t set code = 25 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+B: commit
+  B: done
+
+## a count, beside a write of a delete #8ee7deee
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+B: commit
+  B: done
+
+## a count of a range, beside a write of another column #48bc9a92
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t where code between 15 and 25
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a count of a range, beside a write of the index's key #3a716da1
+A: begin tran; update t set code = 25 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t where code between 15 and 25
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+B: commit
+  B: done
+
+## a count of a range, beside a write of a delete #3bc2d4a0
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t where code between 15 and 25
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+B: commit
+  B: done
+
+## the clustered key, beside a write of another column #dcbbe80e
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select id from t where code = 20
+  B: 1 rows [2]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## the clustered key, beside a write of the index's key #af0a0614
+A: begin tran; update t set code = 25 where id = 2
+  A: 1 affected
+B: begin tran; select id from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+B: commit
+  B: done
+
+## the clustered key, beside a write of a delete #6b37cc2c
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select id from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+B: commit
+  B: done
+
+## an included column, beside a write of another column #93d8e28e
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select inc from t where g = 2
+  B: 1 rows [2]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an included column, beside a write of the index's key #82740922
+A: begin tran; update t set code = 25 where id = 2
+  A: 1 affected
+B: begin tran; select inc from t where g = 2
+  B: 1 rows [2]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## an included column, beside a write of a delete #be7fcecb
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select inc from t where g = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+B: commit
+  B: done
+
+## another column, beside a write of another column #0e5ca8db
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select v from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+B: commit
+  B: done
+
+## another column, beside a write of the index's key #f308f5f4
+A: begin tran; update t set code = 25 where id = 2
+  A: 1 affected
+B: begin tran; select v from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+B: commit
+  B: done
+
+## another column, beside a write of a delete #28191eb6
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select v from t where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+B: commit
+  B: done
+
+## a count, and then a write of another column #c7ea7649
+B: begin tran; select count(*) from t where code = 20
+  B: 1 rows [1]
+A: update t set v = 5 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## a count, and then a write of the index's key #bc3977da
+B: begin tran; select count(*) from t where code = 20
+  B: 1 rows [1]
+A: update t set code = 25 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## a count, and then a write of a delete #7092add5
+B: begin tran; select count(*) from t where code = 20
+  B: 1 rows [1]
+A: delete t where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## a count of a range, and then a write of another column #58ac1891
+B: begin tran; select count(*) from t where code between 15 and 25
+  B: 1 rows [1]
+A: update t set v = 5 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## a count of a range, and then a write of the index's key #65f0ca49
+B: begin tran; select count(*) from t where code between 15 and 25
+  B: 1 rows [1]
+A: update t set code = 25 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## a count of a range, and then a write of a delete #2045172b
+B: begin tran; select count(*) from t where code between 15 and 25
+  B: 1 rows [1]
+A: delete t where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## the clustered key, and then a write of another column #2e08d902
+B: begin tran; select id from t where code = 20
+  B: 1 rows [2]
+A: update t set v = 5 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## the clustered key, and then a write of the index's key #8b26f4a3
+B: begin tran; select id from t where code = 20
+  B: 1 rows [2]
+A: update t set code = 25 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## the clustered key, and then a write of a delete #9c24625d
+B: begin tran; select id from t where code = 20
+  B: 1 rows [2]
+A: delete t where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## an included column, and then a write of another column #2e0353ce
+B: begin tran; select inc from t where g = 2
+  B: 1 rows [2]
+A: update t set v = 5 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## an included column, and then a write of the index's key #2f00d3ea
+B: begin tran; select inc from t where g = 2
+  B: 1 rows [2]
+A: update t set code = 25 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## an included column, and then a write of a delete #6e37cff7
+B: begin tran; select inc from t where g = 2
+  B: 1 rows [2]
+A: delete t where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## another column, and then a write of another column #61517081
+B: begin tran; select v from t where code = 20
+  B: 1 rows [2]
+A: update t set v = 5 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## another column, and then a write of the index's key #9c442c32
+B: begin tran; select v from t where code = 20
+  B: 1 rows [2]
+A: update t set code = 25 where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## another column, and then a write of a delete #70716fbd
+B: begin tran; select v from t where code = 20
+  B: 1 rows [2]
+A: delete t where id = 2
+  A: 1 affected
+B: commit
+  B: done
+A?
+
+## a count under UPDLOCK, beside a write of another column #596ea3a7
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock) where code = 20
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a count under REPEATABLEREAD, beside a write of another column #e832e27e
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t with (repeatableread) where code = 20
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a count of all, beside a write of another column #faa94f84
+A: begin tran; update t set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t
+  B: 1 rows [3]
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## a count under UPDLOCK, beside a delete #1c3dc6d5
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock) where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+B: commit
+  B: done
+
+## a count under REPEATABLEREAD, beside a delete #6ca16996
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t with (repeatableread) where code = 20
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+B: commit
+  B: done
+
+## a count of all, beside a delete #b39c5baf
+A: begin tran; delete t where id = 2
+  A: 1 affected
+B: begin tran; select count(*) from t
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [3]
+B?
+B: commit
+  B: done
+

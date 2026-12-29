@@ -24,7 +24,8 @@ internal readonly struct DataLockPlan(
     bool heldByStatement = false,
     CursorReadSite? site = null,
     TargetRead? target = null, long? writeTargetSnapshot = null,
-    bool leavesSnapshot = false)
+    bool leavesSnapshot = false,
+    KeyLockGroup? indexAlone = null)
 {
     /// <summary>
     /// Lock mode to acquire per touched row, or <c>null</c> when no row-
@@ -149,6 +150,18 @@ internal readonly struct DataLockPlan(
     /// <summary>This plan with <see cref="LeavesSnapshot"/> set.</summary>
     public DataLockPlan LeavingSnapshot() =>
         new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, this.LockingRead, this.SnapshotConflictCheck, this.WriteTargetAddresses, this.Pages, leavesSnapshot: true);
+
+    /// <summary>
+    /// The nonclustered index that carries every column the query reads of the
+    /// table, by which a plain <c>READ COMMITTED</c> seek comes to its rows:
+    /// real's plan reads it alone, and so waits for a row's writer only where
+    /// that has written the row's entry there.
+    /// </summary>
+    public readonly KeyLockGroup? IndexAlone = indexAlone;
+
+    /// <summary>This plan of a plain <c>READ COMMITTED</c> read, with <see cref="IndexAlone"/> set.</summary>
+    public DataLockPlan OfIndex(KeyLockGroup index) =>
+        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, pages: this.Pages, site: this.Site, leavesSnapshot: this.LeavesSnapshot, indexAlone: index);
 
     /// <summary>
     /// Whether the row locks go with the statement rather than its

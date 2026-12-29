@@ -1,0 +1,40 @@
+-- Reads an index answers by itself, beside a write of the row
+@r: a count = select count(*) from t where code = 20
+@r: a count of a range = select count(*) from t where code between 15 and 25
+@r: the clustered key = select id from t where code = 20
+@r: an included column = select inc from t where g = 2
+@r: another column = select v from t where code = 20
+@w: another column = update t set v = 5 where id = 2
+@w: the index's key = update t set code = 25 where id = 2
+@w: a delete = delete t where id = 2
+@l: a count under UPDLOCK = select count(*) from t with (updlock) where code = 20
+@l: a count under REPEATABLEREAD = select count(*) from t with (repeatableread) where code = 20
+@l: a count of all = select count(*) from t
+## {r}, beside a write of {w}
+S: create table t (id int not null primary key, code int not null unique, v int not null, g int, inc int, index ix (g) include (inc)); insert t values (1, 10, 1, 1, 1), (2, 20, 2, 2, 2), (3, 30, 3, 3, 3)
+A: begin tran; {w}
+B: begin tran; {r}
+A: rollback
+B?
+B: commit
+## {r}, and then a write of {w}
+S: create table t (id int not null primary key, code int not null unique, v int not null, g int, inc int, index ix (g) include (inc)); insert t values (1, 10, 1, 1, 1), (2, 20, 2, 2, 2), (3, 30, 3, 3, 3)
+B: begin tran; {r}
+A: {w}
+B: commit
+A?
+## {l}, beside a write of another column
+known: the row is locked, or waited for, where real's plan reads the index alone
+S: create table t (id int not null primary key, code int not null unique, v int not null, g int, inc int, index ix (g) include (inc)); insert t values (1, 10, 1, 1, 1), (2, 20, 2, 2, 2), (3, 30, 3, 3, 3)
+A: begin tran; update t set v = 5 where id = 2
+B: begin tran; {l}
+A: rollback
+B?
+B: commit
+## {l}, beside a delete
+S: create table t (id int not null primary key, code int not null unique, v int not null, g int, inc int, index ix (g) include (inc)); insert t values (1, 10, 1, 1, 1), (2, 20, 2, 2, 2), (3, 30, 3, 3, 3)
+A: begin tran; delete t where id = 2
+B: begin tran; {l}
+A: rollback
+B?
+B: commit

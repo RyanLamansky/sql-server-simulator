@@ -45,10 +45,17 @@ partial class Selection
     /// lower level rejects: changed so that it passes, it would be a phantom
     /// (probed 2026-12-26 against SQL Server 2025).
     /// </para>
+    /// <para>
+    /// With <paramref name="keysAlone"/>, a nonclustered index that carries
+    /// every column the query reads (<see cref="AnsweredBy"/>), the row under a
+    /// key is neither locked nor waited for, so a session changing its other
+    /// columns goes on beside the read, whichever came first
+    /// (probed 2026-12-29 against SQL Server 2025).
+    /// </para>
     /// </remarks>
     private static IEnumerable<byte[]> WalkKeyFence(
         HeapTable table, BatchContext batch, DataLockPlan plan, KeyLockGroup group, SqlType[] commons,
-        List<KeyFenceInterval> intervals, bool descending)
+        List<KeyFenceInterval> intervals, bool descending, bool keysAlone = false)
     {
         var mode = plan.SerializableRangeMode!.Value;
         var heap = table.Heap;
@@ -191,7 +198,13 @@ partial class Selection
                             continue;
                     }
                     byte[]? bytes = null;
-                    if (prior is not null)
+                    if (prior is not null && keysAlone)
+                    {
+                        // Read again under the key's lock, which no write of what
+                        // the index carries gets past.
+                        bytes = noted ? prior : heap.ReadLiveRow(page, slot);
+                    }
+                    else if (prior is not null)
                     {
                         // Read through a nonclustered index, the row is looked
                         // up under the S real's lookup takes.
@@ -314,6 +327,29 @@ partial class Selection
             _ = seen.Add(current.Address);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="group"/>'s index, a nonclustered one, carries
+    /// every column the query reads of <paramref name="source"/>, so that
+    /// real's plan reads it alone.
+    /// </summary>
+    private static bool AnsweredBy(FromSource source, HeapTable table, BatchContext batch, KeyLockGroup group)
+    {
+        if (group.IsRowGroup || source.ReadColumns is not { } read || RowSecurity.For(batch, table) is { Filter: not null })
+            return false;
+        var locator = KeyLockGroup.ClusteredOwner(table) switch
+        {
+            KeyConstraint key => key.FullOrdinals,
+            Storage.Index index => index.KeyFullOrdinals,
+            _ => [],
+        };
+        return group.Owner switch
+        {
+            KeyConstraint key => LeafCovers(table, key.FullOrdinals, [], locator, read),
+            Storage.Index index => LeafCovers(table, index.KeyFullOrdinals, index.IncludedColumnOrdinals, locator, read),
+            _ => false,
+        };
     }
 
     // Whether `key` lies inside `interval`.

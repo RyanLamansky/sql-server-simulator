@@ -1,0 +1,21 @@
+-- A look for a key that a nonclustered index answers by itself, beside a session that holds the row and writes it again
+@h: by the clustered key = update t set v = 5 where id = 2
+@h: by the index = update t set v = 5 where code = 20
+@h: by a read of the index = select v from t with (updlock) where code = 20
+@n: a delete by the clustered key = delete t where id = 2
+@n: a delete by the index = delete t where code = 20
+@n: a new key by the clustered key = update t set code = 25 where id = 2
+@n: a new key by the index = update t set code = 25 where code = 20
+@n: another column = update t set v = 6 where id = 2
+@w: an upsert's look = select count(*) from t with (updlock, holdlock) where code = 20
+@w: a serializable count = select count(*) from t with (holdlock) where code = 20
+## held {h}, looked for by {w}, then {n}
+S: create table t (id int not null primary key, code int not null unique, v int not null); insert t values (1, 10, 1), (2, 20, 2), (3, 30, 3)
+A: begin tran; {h}
+B: begin tran; {w}
+A: {n}
+B: {w}
+B: commit
+A?
+A: commit
+O: select id, code, v from t order by id
