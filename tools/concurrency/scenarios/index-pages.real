@@ -1851,3 +1851,1082 @@ A: rollback
 B: select top (2) st, k from q where st >= 0 order by st, k
   B: 2 rows [0|NULL 1|9]
 
+## page up at SERIALIZABLE beside first deleted #30698f2c
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id > 5 order by id
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up at SERIALIZABLE beside third deleted #50acf9c7
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id > 5 order by id
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up at SERIALIZABLE beside middle deleted #08650cf0
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up at SERIALIZABLE beside last deleted #a6beac68
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up at SERIALIZABLE beside middle moved #329616cf
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up at SERIALIZABLE beside two deleted #65c197c6
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id > 5 order by id
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id > 5 order by id
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page down at SERIALIZABLE beside first deleted #2ea8bbb7
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down at SERIALIZABLE beside third deleted #385a2ec2
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down at SERIALIZABLE beside middle deleted #0162e75d
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down at SERIALIZABLE beside last deleted #4f1c7cfb
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id < 95 order by id desc
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down at SERIALIZABLE beside middle moved #1bbc18ff
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down at SERIALIZABLE beside two deleted #27d29438
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where id < 95 order by id desc
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where id < 95 order by id desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## least at SERIALIZABLE beside first deleted #478f17b2
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select min(id) from q where id > 5
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select min(id) from q where id > 5
+  B: 1 rows [10]
+B: rollback
+  B: done
+
+## least at SERIALIZABLE beside third deleted #9f1c3517
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select min(id) from q where id > 5
+  B: 1 rows [10]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select min(id) from q where id > 5
+  B: 1 rows [10]
+B: rollback
+  B: done
+
+## least at SERIALIZABLE beside middle deleted #f611fe04
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select min(id) from q where id > 5
+  B: 1 rows [10]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select min(id) from q where id > 5
+  B: 1 rows [10]
+B: rollback
+  B: done
+
+## least at SERIALIZABLE beside last deleted #20a26e02
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select min(id) from q where id > 5
+  B: 1 rows [10]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select min(id) from q where id > 5
+  B: 1 rows [10]
+B: rollback
+  B: done
+
+## least at SERIALIZABLE beside middle moved #89c21792
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select min(id) from q where id > 5
+  B: 1 rows [10]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select min(id) from q where id > 5
+  B: 1 rows [10]
+B: rollback
+  B: done
+
+## least at SERIALIZABLE beside two deleted #f64f6b8d
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select min(id) from q where id > 5
+  B: 1 rows [10]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select min(id) from q where id > 5
+  B: 1 rows [10]
+B: rollback
+  B: done
+
+## greatest at SERIALIZABLE beside first deleted #a85d1e1a
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(id) from q where id < 95
+  B: 1 rows [90]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(id) from q where id < 95
+  B: 1 rows [90]
+B: rollback
+  B: done
+
+## greatest at SERIALIZABLE beside third deleted #1e9b3d75
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(id) from q where id < 95
+  B: 1 rows [90]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(id) from q where id < 95
+  B: 1 rows [90]
+B: rollback
+  B: done
+
+## greatest at SERIALIZABLE beside middle deleted #f44da69f
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(id) from q where id < 95
+  B: 1 rows [90]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(id) from q where id < 95
+  B: 1 rows [90]
+B: rollback
+  B: done
+
+## greatest at SERIALIZABLE beside last deleted #c434e525
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(id) from q where id < 95
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(id) from q where id < 95
+  B: 1 rows [90]
+B: rollback
+  B: done
+
+## greatest at SERIALIZABLE beside middle moved #235959bf
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(id) from q where id < 95
+  B: 1 rows [90]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(id) from q where id < 95
+  B: 1 rows [90]
+B: rollback
+  B: done
+
+## greatest at SERIALIZABLE beside two deleted #afc7706a
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(id) from q where id < 95
+  B: 1 rows [90]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(id) from q where id < 95
+  B: 1 rows [90]
+B: rollback
+  B: done
+
+## page up by st at SERIALIZABLE beside first deleted #68547691
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st >= 1 order by st
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up by st at SERIALIZABLE beside third deleted #519cb4f5
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st >= 1 order by st
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up by st at SERIALIZABLE beside middle deleted #b26d4f27
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up by st at SERIALIZABLE beside last deleted #2e2a07f6
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up by st at SERIALIZABLE beside middle moved #c9793fb4
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st >= 1 order by st
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page up by st at SERIALIZABLE beside two deleted #97642fb5
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st >= 1 order by st
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st >= 1 order by st
+  B: 3 rows [10|1 20|2 30|3]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE beside first deleted #d3bdaacb
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE beside third deleted #3e5907cb
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE beside middle deleted #c5155737
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE beside last deleted #a5caabe1
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st < 10 order by st desc
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE beside middle moved #9bc0453d
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE beside two deleted #db412ce6
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select top (3) id, st from q where st < 10 order by st desc
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select top (3) id, st from q where st < 10 order by st desc
+  B: 3 rows [90|9 80|8 70|7]
+B: rollback
+  B: done
+
+## greatest st at SERIALIZABLE beside first deleted #8270198a
+A: begin tran; delete q where id = 10
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(st) from q where st < 10
+  B: 1 rows [9]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(st) from q where st < 10
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## greatest st at SERIALIZABLE beside third deleted #906703ee
+A: begin tran; delete q where id = 30
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(st) from q where st < 10
+  B: 1 rows [9]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(st) from q where st < 10
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## greatest st at SERIALIZABLE beside middle deleted #31dc79d5
+A: begin tran; delete q where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(st) from q where st < 10
+  B: 1 rows [9]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(st) from q where st < 10
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## greatest st at SERIALIZABLE beside last deleted #801f952f
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(st) from q where st < 10
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(st) from q where st < 10
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## greatest st at SERIALIZABLE beside middle moved #e4da7b33
+A: begin tran; update q set st = 2 where id = 50
+  A: 1 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(st) from q where st < 10
+  B: 1 rows [9]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(st) from q where st < 10
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## greatest st at SERIALIZABLE beside two deleted #b53bd919
+A: begin tran; delete q where id in (20, 80)
+  A: 2 affected
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; select max(st) from q where st < 10
+  B: 1 rows [9]
+B: if @@trancount = 0 begin tran
+  B: done
+C: set lock_timeout 300; insert q values (45, 5)
+  C: 1 affected
+A: rollback
+  A: done
+B: select max(st) from q where st < 10
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## page down by st at SERIALIZABLE below a key moved in flight #7647f56f
+A: begin tran; update q set st = 20 where id = 50
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (3) id, st from q where st <= 9 order by st desc
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [90|9 80|8 70|7]
+
+## greatest st at SERIALIZABLE below a key moved in flight #724b3372
+A: begin tran; update q set st = 20 where id = 50
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select max(st) from q where st <= 9
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [9]
+
+## covered at SERIALIZABLE beside a write of another column, a row in among those read #15c4580b
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B: 4 rows [12 9 5 1]
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write of another column, a row in ahead of them #cafde4fc
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B: 4 rows [12 9 5 1]
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write of another column, a row in below #707fd88e
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B: 4 rows [12 9 5 1]
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C waits
+A: commit
+  A: done
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write of the key, a row in among those read #cf2f2c5c
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12 9 5 1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write of the key, a row in ahead of them #a27ad676
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12 9 5 1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write of the key, a row in below #a229d946
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [12 9 5 1 0]
+B: rollback
+  B: done
+
+## covered at SERIALIZABLE beside a write deleted, a row in among those read #e654b8b9
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 3 rows [12 9 5]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write deleted, a row in ahead of them #0c00d692
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 3 rows [12 9 5]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered at SERIALIZABLE beside a write deleted, a row in below #b060131b
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C: 1 affected
+A: commit
+  A: done
+  B: 4 rows [12 9 5 0]
+B: rollback
+  B: done
+
+## covered in U at SERIALIZABLE beside a write of another column, a row in among those read #0c4ec1b1
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B: 4 rows [12 9 5 1]
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write of another column, a row in ahead of them #57ecab90
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B: 4 rows [12 9 5 1]
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write of another column, a row in below #98373e52
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B: 4 rows [12 9 5 1]
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C waits
+A: commit
+  A: done
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write of the key, a row in among those read #b03cd4ac
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12 9 5 1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write of the key, a row in ahead of them #bdc158e2
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12 9 5 1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write of the key, a row in below #2d773078
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [12 9 5 1 0]
+B: rollback
+  B: done
+
+## covered in U at SERIALIZABLE beside a write deleted, a row in among those read #3b0958f7
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 3 rows [12 9 5]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write deleted, a row in ahead of them #c3081385
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 3 rows [12 9 5]
+B: rollback
+  B: done
+  C: 1 affected
+
+## covered in U at SERIALIZABLE beside a write deleted, a row in below #422a9b60
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select k from t with (updlock) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C: 1 affected
+A: commit
+  A: done
+  B: 4 rows [12 9 5 0]
+B: rollback
+  B: done
+
+## whole rows at SERIALIZABLE beside a write of another column, a row in among those read #ccf7c4d7
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 1|0|1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write of another column, a row in ahead of them #1f18c4cd
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 1|0|1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write of another column, a row in below #895ce7a7
+A: begin tran; update t set v = 0 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 1|0|1]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write of the key, a row in among those read #98898a7a
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 1|1|2]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write of the key, a row in ahead of them #5db53cb2
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 1|1|2]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write of the key, a row in below #190a6306
+A: begin tran; update t set w = 2 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C: 1 affected
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 1|1|2]
+B: rollback
+  B: done
+
+## whole rows at SERIALIZABLE beside a write deleted, a row in among those read #29a976d1
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (11, 11, 11)
+  C waits
+A: commit
+  A: done
+  B: 3 rows [12|12|12 9|9|9 5|5|5]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write deleted, a row in ahead of them #69c20811
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (13, 13, 13)
+  C waits
+A: commit
+  A: done
+  B: 3 rows [12|12|12 9|9|9 5|5|5]
+B: rollback
+  B: done
+  C: 1 affected
+
+## whole rows at SERIALIZABLE beside a write deleted, a row in below #6a55bfcc
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select top (4) * from t with (index (ix)) order by w desc
+  B waits
+C: set lock_timeout 300; insert t values (0, 0, 0)
+  C: 1 affected
+A: commit
+  A: done
+  B: 4 rows [12|12|12 9|9|9 5|5|5 0|0|0]
+B: rollback
+  B: done
+
+## the greatest below a key deleted in flight #bedc2119
+A: begin tran; delete q where id = 90
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select max(st) from q where st < 9
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [8]
+

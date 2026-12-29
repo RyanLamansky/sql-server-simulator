@@ -309,13 +309,13 @@ public sealed class UncommittedKeyMoveTests
     }
 
     /// <summary>
-    /// A <c>SERIALIZABLE</c> read that locks its whole range as it begins, as
-    /// one ordered by another index does, holds the keys that arrived while it
-    /// waited for the first of them too: no row lands beside them until it ends.
+    /// A <c>SERIALIZABLE</c> read in an index's order holds the keys that
+    /// arrived while it waited for one ahead of them too: no row lands beside
+    /// them until it ends.
     /// </summary>
     [TestMethod]
-    [DataRow("select k from t order by w")]
-    [DataRow("select k from t with (updlock) order by w desc")]
+    [DataRow("select k from t with (index (ix)) where v >= 0 order by w")]
+    [DataRow("select k from t with (updlock, index (ix)) where v >= 0 order by w")]
     public async Task SerializableRead_HoldsAKeyThatArrivedAsItLockedItsRange(string read)
     {
         var sim = Rows();
@@ -329,6 +329,27 @@ public sealed class UncommittedKeyMoveTests
         _ = sim.AssertSqlError("set lock_timeout 0; insert t values (10, 10, 10)", 1222);
         _ = reader.CreateCommand("rollback").ExecuteNonQuery();
         AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert t values (10, 10, 10)"));
+    }
+
+    /// <summary>
+    /// A <c>SERIALIZABLE</c> read down an index holds what it has read while it
+    /// waits for a row further on, and one the index answers alone doesn't wait
+    /// for a write of another column.
+    /// </summary>
+    [TestMethod]
+    public async Task SerializableRead_DownAnIndex_HoldsWhatItHasRead()
+    {
+        var sim = Rows();
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = 0 where k = 1").ExecuteNonQuery();
+        _ = reader.CreateCommand("set lock_timeout 0; set transaction isolation level serializable; begin tran").ExecuteNonQuery();
+        CollectionAssert.AreEqual(new[] { 12, 9, 5, 1 }, Extensions.FirstColumn(reader, "select k from t order by w desc"));
+        _ = reader.CreateCommand("rollback; set lock_timeout -1; begin tran").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, "select k from t with (index (ix)) where v >= 0 order by w desc", TestContext.CancellationToken);
+        _ = sim.AssertSqlError("set lock_timeout 0; insert t values (11, 11, 11)", 1222);
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        CollectionAssert.AreEqual(new[] { 12, 9, 5, 1 }, await blocked);
     }
 
     /// <summary>

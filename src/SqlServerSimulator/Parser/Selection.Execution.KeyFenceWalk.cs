@@ -95,7 +95,7 @@ partial class Selection
             // Its keys are listed a run at a time, a few at first, so that a
             // page costs what it reads and not its whole range.
             var limit = FirstKeyRun;
-            var keys = KeysFrom(interval, interval, limit, out var generation, out var more);
+            var keys = KeysFrom(interval, interval, limit, waitsForAll: false, out var generation, out var more);
             // The page the seek lands on, which the key past the interval's
             // lock doesn't name.
             if (!descending && interval.Lower is { } landing)
@@ -137,14 +137,13 @@ partial class Selection
                     // The next run of keys, from where the walk stands: a run
                     // that has moved it nowhere, its rows gone or read before,
                     // is read past by a longer one.
-                    limit = last is { } reached && (runFrom is not { } from || HeapSeekCache.CompareKeys(reached, from) != 0)
-                        ? Math.Min(limit * 2, LongestKeyRun)
-                        : limit > int.MaxValue / 8 ? int.MaxValue : limit * 8;
+                    var moved = last is { } reached && (runFrom is not { } from || HeapSeekCache.CompareKeys(reached, from) != 0);
+                    limit = moved ? Math.Min(limit * 2, LongestKeyRun) : limit > int.MaxValue / 8 ? int.MaxValue : limit * 8;
                     runFrom = last;
                     var rest = atBound ? interval
                         : descending ? new KeyFenceInterval(interval.Lower, interval.LowerInclusive, last, upperInclusive: false, uniquePoint: false)
                         : new KeyFenceInterval(last, lowerInclusive: false, interval.Upper, interval.UpperInclusive, uniquePoint: false);
-                    keys = KeysFrom(interval, rest, limit, out generation, out more);
+                    keys = KeysFrom(interval, rest, limit, waitsForAll: !moved, out generation, out more);
                     position = -1;
                 }
                 else
@@ -299,10 +298,11 @@ partial class Selection
 
         // The next keys of `rest`, what is left of `interval`, in the order the
         // walk reads them, as they stood at `generation`, and whether there are
-        // more. One another session's delete in flight took away is waited out
-        // first, as real's seek waits on the deleted key's lock: the delete may
-        // put the key back.
-        List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysFrom(KeyFenceInterval interval, KeyFenceInterval rest, int limit, out long generation, out bool more)
+        // more. They stop short of one another session's delete in flight took
+        // away, which is waited out once it is the next, as real's seek waits on
+        // the deleted key's lock: the delete may put the key back. With
+        // `waitsForAll` every such key of the run is waited out at once.
+        List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysFrom(KeyFenceInterval interval, KeyFenceInterval rest, int limit, bool waitsForAll, out long generation, out bool more)
         {
             for (var reads = 1; ; reads++)
             {
@@ -314,11 +314,34 @@ partial class Selection
                 var putBack = Volatile.Read(ref table.KeysPutBack);
                 generation = Volatile.Read(ref heap.MutationGeneration);
                 var keys = cache.KeysBetween(heap, schema, heap, ordinals, commons, rest.Lower, rest.LowerInclusive, rest.Upper, rest.UpperInclusive, descending, limit, out more);
-                var run = !more ? rest
-                    : descending ? new KeyFenceInterval(keys[^1].Key, lowerInclusive: true, rest.Upper, rest.UpperInclusive, uniquePoint: false)
-                    : new KeyFenceInterval(rest.Lower, rest.LowerInclusive, keys[^1].Key, upperInclusive: true, uniquePoint: false);
-                if (!interval.UniquePoint && reads != MaxKeyRereads && (AwaitDeletesInside(run) || Volatile.Read(ref table.KeysPutBack) != putBack))
-                    continue;
+                var run = more ? UpTo(keys[^1].Key) : rest;
+                if (!interval.UniquePoint && reads != MaxKeyRereads)
+                {
+                    var ahead = 0;
+                    if (DeletesInside(run) is { } deletes)
+                    {
+                        var nearest = deletes[0].Key;
+                        while (!waitsForAll && ahead < keys.Count && Precedes(keys[ahead].Key!.Value, nearest))
+                            ahead++;
+                        if (ahead == 0)
+                        {
+                            foreach (var (key, resource) in deletes)
+                            {
+                                if (waitsForAll || HeapSeekCache.CompareKeys(key, nearest) == 0)
+                                    _ = batch.AwaitRowWritersOf(table, resource, mode);
+                            }
+                            continue;
+                        }
+                    }
+                    if (Volatile.Read(ref table.KeysPutBack) != putBack)
+                        continue;
+                    if (ahead != 0)
+                    {
+                        keys.RemoveRange(ahead, keys.Count - ahead);
+                        run = UpTo(keys[^1].Key);
+                        more = true;
+                    }
+                }
                 // The rows another request of the statement's transaction wrote
                 // since the statement began stand where the statement found them.
                 if (batch.OwnWritesOf(table) is { } own)
@@ -331,24 +354,38 @@ partial class Selection
                 }
                 return keys;
             }
+
+            KeyFenceInterval UpTo(SqlValueKey? key) => descending
+                ? new(key, lowerInclusive: true, rest.Upper, rest.UpperInclusive, uniquePoint: false)
+                : new(rest.Lower, rest.LowerInclusive, key, upperInclusive: true, uniquePoint: false);
         }
 
-        // Waits out each delete another session has in flight of a key inside
-        // `interval`; whether there was one.
-        bool AwaitDeletesInside(KeyFenceInterval interval)
+        // Whether the walk reads `key` before `other`.
+        bool Precedes(SqlValueKey key, SqlValueKey other) => HeapSeekCache.CompareKeys(key, other) is var compared && (descending ? compared > 0 : compared < 0);
+
+        // The keys inside `interval` other sessions' deletes in flight have
+        // taken away, each with its row's lock, the first the walk reaches
+        // ahead of the rest; null for none.
+        List<(SqlValueKey Key, LockResource Lock)>? DeletesInside(KeyFenceInterval interval)
         {
             if (OtherSessionsDeletedRows(table, batch, new(ordinals, commons, interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive)) is not { } deleted)
-                return false;
-            var waited = false;
+                return null;
+            List<(SqlValueKey Key, LockResource Lock)>? inside = null;
             foreach (var (image, resource) in deleted)
             {
-                if (HeapSeekCache.TryComputeEntryKey(image, ordinals, commons, schema, heap, out var key) && Inside(interval, key))
+                if (!HeapSeekCache.TryComputeEntryKey(image, ordinals, commons, schema, heap, out var key) || !Inside(interval, key))
+                    continue;
+                // The walk meets the row itself where only its other columns were written.
+                if (resource.RowAddress is var (page, slot) && heap.ReadLiveRow(page, slot) is { } live
+                    && HeapSeekCache.TryComputeEntryKey(live, ordinals, commons, schema, heap, out var stands) && HeapSeekCache.CompareKeys(stands, key) == 0)
                 {
-                    _ = batch.AwaitRowWritersOf(table, resource, mode);
-                    waited = true;
+                    continue;
                 }
+                (inside ??= []).Add((key, resource));
+                if (Precedes(key, inside[0].Key))
+                    (inside[0], inside[^1]) = (inside[^1], inside[0]);
             }
-            return waited;
+            return inside;
         }
 
         // The keys inside `interval` between where the walk stands and

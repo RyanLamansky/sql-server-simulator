@@ -64,3 +64,60 @@ A: begin tran; {gone}
 B: set lock_timeout 300; set transaction isolation level {at}; {look}
 A: rollback
 B: {look}
+
+-- A page waits on a delete or a move in flight only once it comes to the key taken away
+@reads: page up = select top (3) id, st from q where id > 5 order by id
+@reads: page down = select top (3) id, st from q where id < 95 order by id desc
+@reads: least = select min(id) from q where id > 5
+@reads: greatest = select max(id) from q where id < 95
+@reads: page up by st = select top (3) id, st from q where st >= 1 order by st
+@reads: page down by st = select top (3) id, st from q where st < 10 order by st desc
+@reads: greatest st = select max(st) from q where st < 10
+@takes: first deleted = delete q where id = 10
+@takes: third deleted = delete q where id = 30
+@takes: middle deleted = delete q where id = 50
+@takes: last deleted = delete q where id = 90
+@takes: middle moved = update q set st = 2 where id = 50
+@takes: two deleted = delete q where id in (20, 80)
+## {reads} at SERIALIZABLE beside {takes}
+S: create table q (id int not null primary key, st int not null, index ist (st)); insert q select value * 10, value from generate_series(1, 9)
+A: begin tran; {takes}
+B: set lock_timeout 300; set transaction isolation level serializable; begin tran; {reads}
+B: if @@trancount = 0 begin tran
+C: set lock_timeout 300; insert q values (45, 5)
+A: rollback
+B: {reads}
+B: rollback
+
+-- The key moved is the one past the range, whose gap the read locks
+@tops: page down by st = select top (3) id, st from q where st <= 9 order by st desc
+@tops: greatest st = select max(st) from q where st <= 9
+## {tops} at SERIALIZABLE below a key moved in flight
+S: create table q (id int not null primary key, st int not null, index ist (st)); insert q select value * 10, value from generate_series(1, 9)
+A: begin tran; update q set st = 20 where id = 50
+B: set transaction isolation level serializable; begin tran; {tops}
+A: rollback
+
+-- A walk down an index holds the keys it has read while it waits for one further on
+@walk: covered = select k from t order by w desc
+@walk: covered in U = select k from t with (updlock) order by w desc
+@walk: whole rows = select top (4) * from t with (index (ix)) order by w desc
+@holds: of another column = update t set v = 0 where k = 1
+@holds: of the key = update t set w = 2 where k = 1
+@holds: deleted = delete t where k = 1
+@lands: among those read = (11, 11, 11)
+@lands: ahead of them = (13, 13, 13)
+@lands: below = (0, 0, 0)
+## {walk} at SERIALIZABLE beside a write {holds}, a row in {lands}
+S: create table t (k int not null primary key, v int not null, w int not null, index ix (w)); insert t values (1, 1, 1), (5, 5, 5), (9, 9, 9), (12, 12, 12)
+A: begin tran; {holds}
+B: set transaction isolation level serializable; begin tran; {walk}
+C: set lock_timeout 300; insert t values {lands}
+A: commit
+B: rollback
+
+## the greatest below a key deleted in flight
+S: create table q (id int not null primary key, st int not null, index ist (st)); insert q select value * 10, value from generate_series(1, 9)
+A: begin tran; delete q where id = 90
+B: set transaction isolation level serializable; begin tran; select max(st) from q where st < 9
+A: rollback

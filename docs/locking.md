@@ -661,7 +661,7 @@ So does every other `SERIALIZABLE` scan that can't seek: one a predicate no key 
 
 A `SERIALIZABLE` seek locks each key as it reaches it too (`Selection.WalkKeyFence`): it produces its rows by walking the keys of its intervals — a range, an equality prefix of a composite key, each value of an `IN` list, a read in the order of the clustered key or an index either way, for a page or a `MIN` or `MAX` as well — rather than locking them all and then reading (probed 2026-10-09 against SQL Server 2025, every shape two rows into 2,007-byte rows: twenty keys held, a write behind the position waiting, an insert ahead going in and read when the seek got there).
 A `TOP (3) … WHERE status = 0 ORDER BY id` through an index on the status so locks three keys.
-The walk lists its keys a run at a time (`KeysFrom`), so a page costs what it reads and not its range, and waits only for the deletes in flight among them.
+The walk lists its keys a run at a time (`KeysFrom`), so a page costs what it reads and not its range, and stops each run short of a key another session's delete in flight took away, so it waits for that one only when it comes to it, holding what it has read.
 A queue drained through such a body, a view's, CTE's or derived table's, takes them in `RangeS-U`, the write adding no fence of its own (`FencesAsBodyReads`), where a table-wide one had each session wait out the last (probed 2026-12-29: `tools/concurrency/scenarios/index-pages.txt`).
 Which anchors outside the rows it locks follows the direction:
 - **ascending**, the key past each interval once it has read the interval — the infinity anchor when none is — even when the upper bound is a key it read;
@@ -805,7 +805,7 @@ A clustered scan whose heap is in key order walks the heap until a row is delete
 A scan of 200,000 rows beside two sessions inserting 125,000 a second took 0.34 s, reading what came in ahead of it as real's does, and 0.18 s when it read the rows it found as it began; beside updates, or deletes and reinserts, it is no slower (measured 2026-12-25, Release).
 Waiting instead for a moment with nothing in flight, then listing, and listing again whenever a listed row had gone, returned rows twice in half the reads beside three sessions deleting and reinserting keys, and over a descending key, whose order came with no keys to follow, missed a row in nine of ten (12 rows, measured 2026-12-25).
 
-Two `SERIALIZABLE` shapes differ: one waits out every delete in flight before it starts, so its `TOP` waits on a key it wouldn't reach, and one descending from the end gets past key moves that deadlock or block real's.
+A `SERIALIZABLE` read descending from the end gets past key moves that deadlock or block real's.
 
 ### Writers racing to one new key
 
