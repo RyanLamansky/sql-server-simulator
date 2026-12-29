@@ -12,6 +12,8 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class BatchEndingErrorTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     private static DbConnection WithLog(params ReadOnlySpan<string> batches)
     {
         var simulation = new Simulation();
@@ -39,6 +41,57 @@ public sealed class BatchEndingErrorTests
     }
 
     private const string FiringTable = "create table t (a int)";
+
+    /// <summary>
+    /// A function asked for its value ahead of any row, for a seek, raises what
+    /// it does there, as on real, though no row the rest of the WHERE keeps
+    /// would have asked: its error has ended the transaction by then, and the
+    /// batch once ran on outside it (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select count(*) from t where v = 99 and id = dbo.f(0)")]
+    [DataRow("select count(*) from t where v = 99 and id > dbo.f(0)")]
+    [DataRow("select count(*) from t where v = 99 and id in (dbo.f(0), 2)")]
+    [DataRow("select count(*) from t where v = 99 and id = (select dbo.f(0))")]
+    [DataRow("declare @z int = 0; select count(*) from t where v = 99 and id = dbo.f(@z)")]
+    [DataRow("select count(*) from t where v = 99 and 1 = dbo.f(0)")]
+    [DataRow("update t set v = 1 where v = 99 and id = dbo.f(0)")]
+    [DataRow("delete t where v = 99 and id = dbo.f(0)")]
+    [DataRow("select count(*) from (values (0)) z (n) join t on t.id = dbo.f(z.n) and t.v = 99")]
+    public void FunctionAskedAheadOfItsRow_RaisesItsError(string statement)
+    {
+        using var connection = WithLog(
+            "create table t (id int not null primary key, v int not null); insert t select value, 0 from generate_series(1, 200)", "create function dbo.f (@n int) returns int as begin return 1 / @n end");
+        var error = Throws<SimulatedSqlException>(() => connection.CreateCommand($"set xact_abort on; begin tran; insert log values (1); {statement}; insert log values (2); commit").ExecuteNonQuery());
+        AreEqual(8134, error.Number);
+        AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
+        IsEmpty(Steps(connection));
+    }
+
+    /// <summary>A deadlock ends its victim wherever it waited, a function a seek asks for its value too, rather than leave it writing outside its transaction.</summary>
+    [TestMethod]
+    [DataRow("update t set v = 1 where id = dbo.keyof(1)")]
+    [DataRow("select v from t where id > dbo.keyof(1)")]
+    [DataRow("update t set v = 1 where id = (select dbo.keyof(1))")]
+    [DataRow("delete t from t join (values (1)) s (n) on t.id = dbo.keyof(s.n)")]
+    public async Task DeadlockInAFunctionASeekAsks_EndsItsVictim(string statement)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table log (step int); create table t (id int not null primary key, v int not null); insert t select value, 0 from generate_series(1, 200)",
+            "create table held (id int not null primary key, k int not null); insert held values (1, 5); create table r (id int not null primary key, k int not null); insert r values (1, 0), (2, 0), (3, 0)",
+            "create function dbo.keyof (@n int) returns int as begin return (select k from held where id = @n) end");
+        using var winner = simulation.CreateOpenConnection();
+        using var victim = simulation.CreateOpenConnection();
+        _ = winner.CreateCommand("set deadlock_priority high; begin tran; update held set k = 5 where id = 1").ExecuteNonQuery();
+        _ = victim.CreateCommand("begin tran; insert log values (1); update r set k = 1 where id = 1").ExecuteNonQuery();
+        var waits = await simulation.StartBlocked(winner, "update r set k = 2 where id = 1", this.TestContext.CancellationToken);
+        AreEqual(1205, Throws<SimulatedSqlException>(() => victim.CreateCommand(statement).ExecuteNonQuery()).Number);
+        _ = await waits;
+        _ = winner.CreateCommand("commit").ExecuteNonQuery();
+        IsEmpty(Steps(victim));
+        AreEqual(200, victim.CreateCommand("select count(*) from t where v = 0").ExecuteScalar());
+    }
 
     [TestMethod]
     public void TriggerBody_StartsUnderXactAbort()

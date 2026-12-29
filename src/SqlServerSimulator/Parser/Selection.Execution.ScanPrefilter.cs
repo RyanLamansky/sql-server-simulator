@@ -354,7 +354,7 @@ partial class Selection
         {
             probe = valueSide.Run(runtime);
         }
-        catch (SimulatedSqlException)
+        catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
         {
             return null;
         }
@@ -393,7 +393,7 @@ partial class Selection
                 {
                     answer = pushed[c].Run(runtime);
                 }
-                catch (SimulatedSqlException)
+                catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
                 {
                     break;
                 }
@@ -597,7 +597,7 @@ partial class Selection
                 {
                     answer = conjunct.Run(runtime);
                 }
-                catch (SimulatedSqlException)
+                catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
                 {
                     // The residual WHERE decides — and raises, if the join
                     // produces a tuple from this row at all. Dropping it here on

@@ -1705,7 +1705,7 @@ internal sealed partial class Selection
             pattern = patternExpr.Run(runtime);
             escape = escapeExpr?.Run(runtime) ?? SqlValue.Null(SqlType.Varchar);
         }
-        catch (SimulatedSqlException)
+        catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
         {
             return BoundEval.Decline;
         }
@@ -1884,7 +1884,7 @@ internal sealed partial class Selection
                 name => outerResolver is { } resolve ? resolve(name) : SqlValue.Null(SqlType.Int32),
                 batch));
         }
-        catch (SimulatedSqlException)
+        catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
         {
             return BoundEval.Decline;
         }
@@ -5410,7 +5410,7 @@ internal sealed partial class Selection
             {
                 value = valueSide.Run(new RuntimeContext(outerResolver ?? NullForEveryName, batch));
             }
-            catch (SimulatedSqlException)
+            catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
             {
                 unusable = true;
                 continue;
@@ -5865,7 +5865,7 @@ internal sealed partial class Selection
                 if (conjunct.Run(runtime) != true)
                     return false;
             }
-            catch (SimulatedSqlException)
+            catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
             {
                 return true;
             }

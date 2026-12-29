@@ -2907,7 +2907,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 {
                     values = new InnerColumnValues(inner.Execute(runtime.Batch, probe.Resolver), type);
                 }
-                catch (Exception ex) when (ex is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
+                catch (Exception ex) when (ex is SimulatedSqlException { MayBeAskedAgain: true } or NotSupportedException)
                 {
                     // The body raises for this statement either way; let the
                     // per-row evaluation be what surfaces it, in row order.

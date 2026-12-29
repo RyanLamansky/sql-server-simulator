@@ -170,6 +170,11 @@ partial class Simulation
                 // scalar UDF bodies.
             }
         }
+        catch (SimulatedSqlException error)
+        {
+            error.RaisedInFunction = true;
+            throw;
+        }
         finally
         {
             EndCachedModuleCall(innerBatch, planCall);

@@ -119,6 +119,19 @@ public sealed partial class SimulatedSqlException : DbException
     /// </summary>
     internal bool EndedLockWait => this.Number is 1222 or 1205;
 
+    /// <summary>Whether a statement of a function's body raised this, which by then has ended or doomed the transaction as a statement's error does.</summary>
+    internal bool RaisedInFunction;
+
+    /// <summary>
+    /// Whether a read that asks for a value ahead of the row that needs it, for
+    /// a seek or a hash, may let the error go for that row to raise. One that
+    /// has acted on the transaction it may not, since the row, if there is one,
+    /// then asks outside it: swallowed, a deadlock's victim wrote on after its
+    /// rollback. Real asks a function first as well and raises what it does
+    /// (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    internal bool MayBeAskedAgain => !this.EndedLockWait && !this.RaisedInFunction;
+
     /// <summary>
     /// A value from 1 to 25 that indicates the severity level of the error. The default is 0.
     /// Mirrors <c>SqlException.Class</c>.

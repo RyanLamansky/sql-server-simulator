@@ -113,12 +113,20 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         for (var i = 0; i < argCount; i++)
             isDefault[i] = this.arguments[i] is null;
 
-        return runtime.Batch.Connection.Simulation.InvokeScalarFunction(
-            runtime.Batch,
-            this.function,
-            values,
-            isDefault,
-            tables);
+        try
+        {
+            return runtime.Batch.Connection.Simulation.InvokeScalarFunction(
+                runtime.Batch,
+                this.function,
+                values,
+                isDefault,
+                tables);
+        }
+        catch (SimulatedSqlException error)
+        {
+            error.RaisedInFunction = true;
+            throw;
+        }
     }
 
     internal override string DebugDisplay() =>

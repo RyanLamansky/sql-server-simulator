@@ -1461,7 +1461,7 @@ internal sealed partial class Selection
             {
                 return TryComputeKeyInto(keys, runtime, rightSide, scratch, out var key) ? key : null;
             }
-            catch (SimulatedSqlException error) when (!error.EndedLockWait)
+            catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
             {
                 return new SqlValueKey([]);
             }

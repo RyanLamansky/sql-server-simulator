@@ -335,7 +335,7 @@ internal static class SemiJoinProbe
         {
             index = Materialize(runtime.Batch, shape, probe.Resolver);
         }
-        catch (Exception ex) when (ex is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
+        catch (Exception ex) when (ex is SimulatedSqlException { MayBeAskedAgain: true } or NotSupportedException)
         {
             // The key plan reads rows the correlated inner would have filtered
             // out, so an error it raises need not be one any outer row reaches.

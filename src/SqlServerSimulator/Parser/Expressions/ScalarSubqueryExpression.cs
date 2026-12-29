@@ -84,7 +84,7 @@ internal sealed class ScalarSubqueryExpression(Selection inner) : Expression
         {
             _ = this.Run(new RuntimeContext(outerResolver, batch));
         }
-        catch (Exception error) when (error is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
+        catch (Exception error) when (error is SimulatedSqlException { MayBeAskedAgain: true } or NotSupportedException)
         {
             this.readsOuterRow |= error is SimulatedSqlException { Number: 207 or 4104 };
             return false;
