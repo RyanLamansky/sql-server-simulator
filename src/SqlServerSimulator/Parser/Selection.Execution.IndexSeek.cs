@@ -3233,6 +3233,10 @@ internal sealed partial class Selection
         BatchContext batch,
         Func<MultiPartName, SqlValue>? outerResolver)
     {
+        var conjuncts = new List<BooleanExpression>();
+        foreach (var excluder in excluders)
+            excluder.CollectConjuncts(conjuncts);
+        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts);
         if (excluders.Count == 0)
         {
             // Nothing to narrow, but a small source written after a large one
@@ -3242,14 +3246,10 @@ internal sealed partial class Selection
             int[]? small = null;
             long driverRows = sources[0].BackingTable!.Heap.RowCount;
             CountSmallSources(sources, sources, joins, [], ref small, driverRows, batch);
-            return small is not null && ReorderJoinChain(sources, joins, [], small, driverRows) is { } smallDriven
+            return small is not null && ReorderJoinChain(sources, joins, [], small, driverRows, batch) is { } smallDriven
                 ? smallDriven
                 : (sources, joins);
         }
-
-        var conjuncts = new List<BooleanExpression>();
-        foreach (var excluder in excluders)
-            excluder.CollectConjuncts(conjuncts);
 
         FromSource[]? narrowed = null;
         int[]? seekedCandidates = null;
@@ -3334,7 +3334,50 @@ internal sealed partial class Selection
         if (DriveIntoWideSeek(current, sources, joins, conjuncts, seekedCandidates, writtenDriverRows, batch) is var (driven, drivenJoins, _))
             return (driven, drivenJoins);
         CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
-        return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows) ?? (current, joins);
+        return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows, batch) ?? (current, joins);
+    }
+
+    /// <summary>
+    /// <paramref name="joins"/> with each <c>LEFT</c> or <c>RIGHT</c> join an
+    /// inner one whose unmatched rows none of the statement's would come of: the
+    /// WHERE's <paramref name="conjuncts"/>, or the <c>ON</c> of an inner join
+    /// after it, ask something of a column it would have filled with NULL that
+    /// a NULL doesn't answer. So <c>o LEFT JOIN x ON x.k = o.id WHERE x.v = 1</c> is
+    /// read from the one row of <c>x</c>, as real reads it.
+    /// </summary>
+    private static JoinSpec[] InnerWhereUnmatchedRowsFail(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> conjuncts)
+    {
+        if (!Array.Exists(joins, static join => join.Kind is JoinKind.Left or JoinKind.Right) || ContainsJoinGroup(joins))
+            return joins;
+        var asked = new bool[sources.Length];
+        foreach (var conjunct in conjuncts)
+        {
+            NoteEdge(conjunct);
+            for (var i = 0; i < sources.Length; i++)
+            {
+                asked[i] |= IsSourceLocalSargable(sources[i], conjunct, sources)
+                    || (conjunct.TryGetNullTest(out var subject, out var negated) && negated && TryIdentifyIndexableColumn(sources[i], subject, out _));
+            }
+        }
+        JoinSpec[]? rewritten = null;
+        for (var level = joins.Length - 1; level >= 0; level--)
+        {
+            var join = joins[level];
+            if (join.Kind == JoinKind.Left ? asked[level + 1] : join.Kind == JoinKind.Right && Array.IndexOf(asked, true, 0, level + 1) >= 0)
+                (rewritten ??= (JoinSpec[])joins.Clone())[level] = join = new(JoinKind.Inner, join.OnPredicate);
+            if (join is not { Kind: JoinKind.Inner, OnPredicate: { } on })
+                continue;
+            var joined = new List<BooleanExpression>();
+            on.CollectConjuncts(joined);
+            joined.ForEach(NoteEdge);
+        }
+        return rewritten ?? joins;
+
+        void NoteEdge(BooleanExpression conjunct)
+        {
+            if (TryExtractEquiEdge(conjunct, sources, out var edge))
+                asked[edge.LeftSource] = asked[edge.RightSource] = true;
+        }
     }
 
     // What a seek narrowed, for a join to seek by its key instead: a base table
@@ -3372,7 +3415,7 @@ internal sealed partial class Selection
         {
             if (!filtered[i] || sources[i].BackingTable is not { } table
                 || (writtenDriverRows <= SeekOuterBufferCap && writtenDriverRows * SeekInnerRowsPerOuterRow <= table.Heap.RowCount)
-                || !SeeksAPartner(i, edges ??= PrefixEdges(sources[..count], joins, whereConjuncts, hasCross), sources))
+                || !SeeksAPartner(i, edges ??= PrefixEdges(sources[..count], joins, whereConjuncts, hasCross, batch), sources))
             {
                 continue;
             }
@@ -3510,7 +3553,7 @@ internal sealed partial class Selection
             if ((seekedCandidates is not null && seekedCandidates[i] >= 0)
                 || !ReferenceEquals(current[i], written[i])
                 || RowsInAll(current[i]) is not { } rows || rows > SeekOuterRowCap || (long)rows * ratio > writtenDriverRows
-                || !SeeksAPartner(i, edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross), current))
+                || !SeeksAPartner(i, edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross, batch), current))
             {
                 continue;
             }
@@ -3551,7 +3594,7 @@ internal sealed partial class Selection
         {
             if (!ReferenceEquals(current[small], written[small]) || RowsInAll(current[small]) is not { } rows || rows > SeekOuterRowCap)
                 continue;
-            foreach (var edge in edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross))
+            foreach (var edge in edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross, batch))
             {
                 var (partner, column) = edge.LeftSource == small ? (edge.RightSource, edge.RightColumn)
                     : edge.RightSource == small ? (edge.LeftSource, edge.LeftColumn)
@@ -3559,7 +3602,7 @@ internal sealed partial class Selection
                 // A key compared as another type than its own may have no seek
                 // by it, where the whole table would be read; and a range a
                 // SERIALIZABLE read owes was fenced by the seek given back.
-                if (partner < 0 || !KeySeeksBeat(rows, seekedCandidates[partner])
+                if (partner < 0 || edge.Computed || !KeySeeksBeat(rows, seekedCandidates[partner])
                     || written[partner] is not { BackingTable: { } table, LateralPlan: null, HeapPlan.SerializableRangeMode: null } whole
                     || !TryIdentifyIndexableColumn(whole, column, out var ordinal) || !HoldsUniqueKey(table, [ordinal])
                     || !TryPromoteEquiKeyTypes(current, edge.LeftColumn, edge.RightColumn, out var compared)
@@ -3574,7 +3617,7 @@ internal sealed partial class Selection
                 (counts[partner], counts[small]) = (-1, rows);
                 if (small == 0 && partner == 1 && DrivesAsWritten(given, joins, counts, count))
                     return (given, joins, given);
-                if (ReorderJoinChain(given, joins, whereConjuncts, counts, writtenDriverRows) is var (sources, reordered)
+                if (ReorderJoinChain(given, joins, whereConjuncts, counts, writtenDriverRows, batch) is var (sources, reordered)
                     && ReferenceEquals(sources[0], given[small]) && ReferenceEquals(sources[1], whole))
                 {
                     return (sources, reordered, given);
@@ -3615,7 +3658,7 @@ internal sealed partial class Selection
     /// conjuncts', and the WHERE's too where a CROSS level lets the reorder
     /// read them as edges.
     /// </summary>
-    private static List<JoinEdge> PrefixEdges(FromSource[] prefix, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, bool hasCross)
+    private static List<JoinEdge> PrefixEdges(FromSource[] prefix, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, bool hasCross, BatchContext batch)
     {
         var edges = new List<JoinEdge>();
         var conjuncts = new List<BooleanExpression>();
@@ -3625,7 +3668,7 @@ internal sealed partial class Selection
             conjuncts.AddRange(whereConjuncts);
         foreach (var conjunct in conjuncts)
         {
-            if (TryExtractEquiEdge(conjunct, prefix, out var edge))
+            if (TryExtractEquiEdge(conjunct, prefix, out var edge) || TryExtractComputedEdge(conjunct, prefix, batch, out edge))
                 edges.Add(edge);
         }
         return edges;
@@ -3641,7 +3684,7 @@ internal sealed partial class Selection
     {
         foreach (var edge in edges)
         {
-            var (partner, column) = edge.LeftSource == source ? (edge.RightSource, edge.RightColumn)
+            var (partner, column) = edge.LeftSource == source && !edge.Computed ? (edge.RightSource, edge.RightColumn)
                 : edge.RightSource == source ? (edge.LeftSource, edge.LeftColumn)
                 : (-1, null!);
             if (partner >= 0 && sources[partner] is { BackingTable: { } table, LateralPlan: null, HeapPlan: not null } candidate
@@ -3719,6 +3762,7 @@ internal sealed partial class Selection
         var conjuncts = new List<BooleanExpression>();
         foreach (var predicate in narrowing)
             predicate.CollectConjuncts(conjuncts);
+        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts);
         FromSource[]? narrowed = null;
         int[]? seekedCandidates = null;
         // The slots whose rows reach the join through a lazy filter.
@@ -3767,7 +3811,7 @@ internal sealed partial class Selection
         if (DriveIntoWideSeek(current, sources, joins, conjuncts, seekedCandidates, writtenDriverRows, batch) is var (driven, drivenJoins, from))
             return (driven, drivenJoins, from[Array.IndexOf(current, target)]);
         CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
-        return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows) is var (reorderedSources, reorderedJoins)
+        return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows, batch) is var (reorderedSources, reorderedJoins)
             ? (reorderedSources, reorderedJoins, target)
             : (current, joins, target);
     }
@@ -3837,7 +3881,7 @@ internal sealed partial class Selection
     /// </para>
     /// </summary>
     private static (FromSource[] Sources, JoinSpec[] Joins)? ReorderJoinChain(
-        FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, int[]? seekedCandidates, long writtenDriverRows)
+        FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, int[]? seekedCandidates, long writtenDriverRows, BatchContext batch)
     {
         var count = CommutingPrefixLength(joins, out var hasCross);
         if (count < 2)
@@ -3897,7 +3941,7 @@ internal sealed partial class Selection
             on.CollectConjuncts(conjuncts);
             foreach (var conjunct in conjuncts)
             {
-                if (TryExtractEquiEdge(conjunct, prefix, out var edge))
+                if (TryExtractEquiEdge(conjunct, prefix, out var edge) || TryExtractComputedEdge(conjunct, prefix, batch, out edge))
                     edges.Add(edge);
                 else if (SourcesReadByMovableConjunct(conjunct, prefix) is { } read)
                     residuals.Add((conjunct, read));
@@ -3912,8 +3956,11 @@ internal sealed partial class Selection
             // conjunct becomes one edge however many places carry it.
             foreach (var conjunct in whereConjuncts)
             {
-                if (!edges.Exists(edge => ReferenceEquals(edge.Conjunct, conjunct)) && TryExtractEquiEdge(conjunct, prefix, out var edge))
+                if (!edges.Exists(edge => ReferenceEquals(edge.Conjunct, conjunct))
+                    && (TryExtractEquiEdge(conjunct, prefix, out var edge) || TryExtractComputedEdge(conjunct, prefix, batch, out edge)))
+                {
                     edges.Add(edge);
+                }
             }
         }
 
@@ -4066,11 +4113,15 @@ internal sealed partial class Selection
     /// it to whichever step completes the pair.
     /// </summary>
     private sealed class JoinEdge(
-        int leftSource, Reference leftColumn, int rightSource, Reference rightColumn, BooleanExpression conjunct)
+        int leftSource, Reference leftColumn, int rightSource, Reference rightColumn, BooleanExpression conjunct, bool computed = false)
     {
         public readonly int LeftSource = leftSource;
         public readonly Reference LeftColumn = leftColumn;
         public readonly int RightSource = rightSource;
+
+        /// <summary>Whether the right side is an expression (<see cref="TryExtractComputedEdge"/>), <see cref="RightColumn"/> then only one it reads.</summary>
+        public readonly bool Computed = computed;
+
         public readonly Reference RightColumn = rightColumn;
         public readonly BooleanExpression Conjunct = conjunct;
     }
@@ -4099,6 +4150,32 @@ internal sealed partial class Selection
             return false;
 
         edge = new JoinEdge(sourceA, refA, sourceB, refB, conjunct);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="TryExtractEquiEdge"/> for a column equated with an expression
+    /// over another source's row, <c>o.id = CAST(s.value AS int)</c>, which
+    /// connects the two for the join order as a pair of columns does: a join
+    /// from the computed side seeks the other by it.
+    /// </summary>
+    private static bool TryExtractComputedEdge(BooleanExpression conjunct, FromSource[] sources, BatchContext batch, [NotNullWhen(true)] out JoinEdge? edge)
+    {
+        edge = null;
+        if (!conjunct.TryGetEqualityOperands(out var a, out var b) || SourcesReadByMovableConjunct(conjunct, sources) is not { Count: 2 })
+            return false;
+        var (column, computed) = a is Reference refA ? (refA, b) : (b as Reference, a);
+        if (column is null || computed is Reference)
+            return false;
+        var own = FindSourceColumn(sources, column.ReferencedName).SourceIndex;
+        List<(int Source, MultiPartName Name)> read = [];
+        computed.VisitColumnReferences(name => read.Add((FindSourceColumn(sources, name).SourceIndex, name)));
+        if (own < 0 || read.Count == 0 || read[0].Source < 0 || read[0].Source == own || read.Exists(one => one.Source != read[0].Source)
+            || !TryPromoteComputedKeyTypes(computed, column, sources, batch, out _))
+        {
+            return false;
+        }
+        edge = new JoinEdge(own, column, read[0].Source, new Reference(read[0].Name), conjunct, computed: true);
         return true;
     }
 
@@ -4135,7 +4212,7 @@ internal sealed partial class Selection
         foreach (var edge in edges)
         {
             var own = edge.LeftSource == candidate && placedAt[edge.RightSource] >= 0 ? edge.LeftColumn
-                : edge.RightSource == candidate && placedAt[edge.LeftSource] >= 0 ? edge.RightColumn
+                : edge.RightSource == candidate && placedAt[edge.LeftSource] >= 0 && !edge.Computed ? edge.RightColumn
                 : null;
             if (own is not null && TryIdentifyIndexableColumn(source, own, out var ordinal))
                 _ = ordinals.Add(ordinal);

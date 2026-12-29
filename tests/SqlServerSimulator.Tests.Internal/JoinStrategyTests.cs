@@ -461,13 +461,14 @@ public sealed class JoinStrategyTests
             "select r.id from r join q on q.id = r.q_id join p on p.id = q.p_id where p.id = 5 and q.p_id < 40")));
 
     /// <summary>
-    /// An outer join anywhere in the chain declines the reorder — its rows depend
-    /// on which side is preserved, which commuting would change.
+    /// An outer join whose unmatched rows may stay declines the reorder of what
+    /// it joins — its rows depend on which side is preserved, which commuting
+    /// would change.
     /// </summary>
     [TestMethod]
     public void OuterJoinInTheChain_DeclinesTheReorder()
         => IsNull(ReorderOf(CaptureStrategies(ChainSetup,
-            "select r.id from r left join q on q.id = r.q_id join p on p.id = q.p_id where p.id = 5")));
+            "select r.id from r left join q on q.id = r.q_id join p on p.id = r.id where p.id = 5")));
 
     /// <summary>
     /// A non-equi ON conjunct isn't a join-graph edge, so the reorder has nothing
@@ -678,6 +679,53 @@ public sealed class JoinStrategyTests
             statement);
         AreEqual(reorder, ReorderOf(trace));
         AreEqual(byKey, trace.Contains("Inner:NestedLoopIndexSeek(keys=1)"));
+    }
+
+    /// <summary>
+    /// So does one the large source's key is equated with an expression over,
+    /// whichever is written first (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select o.amt from o join string_split('3,7', ',') s on o.id = cast(s.value as int)")]
+    [DataRow("select o.amt from o join #ids i on o.id = i.id + 1")]
+    [DataRow("select o.amt from o, #ids i where o.id = i.id + 1")]
+    [DataRow("select o.amt from o join #ids i on abs(i.id) = o.id where o.amt >= 0")]
+    [DataRow("update o set amt = 0 from o join #ids i on o.id = i.id + 1")]
+    [DataRow("delete o from o join string_split('3,7', ',') s on o.id = cast(s.value as int)")]
+    public void SmallSourceJoinedByAnExpression_Drives(string statement)
+    {
+        var trace = CaptureStrategies(SmallSecondSetup, statement);
+        Contains("Reorder(1,0)", trace);
+        Contains("Inner:NestedLoopIndexSeek(keys=1)", trace);
+    }
+
+    /// <summary>
+    /// An outer join whose unmatched rows the WHERE turns away, or the ON of an
+    /// inner join after it, reads as an inner one and starts from its small
+    /// side; one whose unmatched rows may stay doesn't.
+    /// </summary>
+    [TestMethod]
+    [DataRow("o left join #ids i on i.id = o.id where i.id > 0", "Inner", "3")]
+    [DataRow("o left join #ids i on i.id = o.id where i.id is not null", "Inner", "3")]
+    [DataRow("#ids i right join o on i.id = o.id where i.id between 1 and 5000", "Inner", "3")]
+    [DataRow("o left join #ids i on i.id = o.id join #ids j on j.id = i.id", "Inner", "3")]
+    [DataRow("o left join #ids i on i.id = o.id left join #ids j on j.id = i.id where j.id = 7", "Inner", "1")]
+    [DataRow("o left join #ids i on i.id = o.id where i.id is null", "Left", "2997")]
+    [DataRow("o left join #ids i on i.id = o.id where isnull(i.id, 1) > 0", "Left", "3000")]
+    [DataRow("o left join #ids i on i.id = o.id where o.amt >= 0", "Left", "3000")]
+    [DataRow("o full join #ids i on i.id = o.id where i.id > 0", "Full", "3")]
+    // The inner join before it says nothing of the rows the RIGHT join leaves unmatched.
+    [DataRow("#ids i join #ids j on j.id = i.id right join o on o.id = i.id where o.id between 1 and 10", "Right", "10")]
+    public void OuterJoin_IsAnInnerOneWhereItsUnmatchedRowsFail(string from, string kind, string rows)
+    {
+        const string setup = "create table o (id int not null primary key, amt int not null); insert o select value, value from generate_series(1, 3000); create table #ids (id int not null); insert #ids values (3), (7), (2000);";
+        var trace = CaptureStrategies(setup, $"select o.id from {from}");
+        AreEqual(kind != "Inner", trace.Exists(step => !step.StartsWith("Inner:", StringComparison.Ordinal) && step.Contains(':', StringComparison.Ordinal)), string.Join(' ', trace));
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"{setup} select count(*) from {from}";
+        AreEqual(rows, command.ExecuteScalar()!.ToString());
     }
 
     /// <summary>

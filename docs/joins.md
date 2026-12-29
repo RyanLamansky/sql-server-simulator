@@ -256,6 +256,10 @@ It engages only when every one of these holds:
 - There is a reason to move: a driver (below), or a `Cross` level.
   A pure INNER chain with no driver keeps its written order outright.
 
+**An outer join whose unmatched rows the statement turns away is an inner one** (`InnerWhereUnmatchedRowsFail`), and commutes as one: the `WHERE`, or the `ON` of an inner join after it, asks of a column it fills with NULL what no NULL answers.
+`o LEFT JOIN x ON x.k = o.id WHERE x.v = 1` over 100,000 rows of `o` and two of `x` took 27 ms and takes 0.05, real taking 0.33 (measured 2026-12-29, Release).
+An inner join *before* a `RIGHT JOIN` says nothing of the rows that one leaves unmatched, which come after it.
+
 **The driver** is the best **non-leftmost** narrowed prefix source (`CanDrive`): one seeking at most `SeekOuterRowCap` rows, or up to `SeekOuterBufferCap` where the written driver reads `SeekInnerRowsPerOuterRow` times more — the ratio at which `EquiJoinSeekOrHash` keeps seeking the next link, so the narrowed outer still seeks where the written one would have scanned.
 The written driver's count is its own seek's, or its table's row count when nothing narrowed it; a prefiltered written driver (whose lazy stream has no count) admits only the 128-row rule.
 A filtered source — the scan prefilter's or a seek's filter — counts once a sample of its first `SeekOuterRowCap` + 1 rows runs dry, taken where the written driver would hash over it and the join from it would seek a partner per row (see [`indexes.md`](indexes.md#a-filtered-source-is-counted-by-a-sample)); one whose filter keeps more never drives.
@@ -267,6 +271,7 @@ A `WHERE` on the written driver that no seek can use changes nothing in that cou
 Where one of a table's own indexes does narrow it, but to no fewer rows than the small source has, that list is given back and the table sought by its unique key instead, whichever of the two is written first (`DriveIntoWideSeek`).
 It is given back only where the resulting order seeks that table next: an `ON` holding a subquery or a function call keeps the written order, a key compared as another type may not be sought by it, and the whole table read in place of the list would cost more and wait on rows the list leaves out.
 A table read with a `SERIALIZABLE` or `HOLDLOCK` hint keeps its own seek, whose key range is what it locks.
+The pair may be joined on an expression over the small side, `o.id = CAST(s.value AS int)` beside a `STRING_SPLIT` (`TryExtractComputedEdge`), which the join from it seeks by.
 Written second, its join hashed over it and probed with every row of the written driver; driving, it seeks the few rows its own name.
 The ratio is fitted to real's own choice, so the rows leave in the order real's plan returns them: joining a 3,000-row clustered table to a heap on its key, SQL Server 2025 looped over the heap's 40 rows and seeked the table, and merged at 50; over 30,000 rows it looped at 100 and hashed at 200 (probed 2026-10-17).
 A procedure's `SELECT … FROM Orders o JOIN @ids i ON i.Id = o.Id` with three ids against 3,000 orders written out of key order went from 459 to 38 µs a call, the `#temp` spelling from 457 to 58 µs (measured 2026-10-17, Release, load average 2–5).
