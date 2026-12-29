@@ -1662,7 +1662,9 @@ partial class Simulation
         }
         catch (SimulatedSqlException arity) when (context.Batch.BindErrors is { } report && (context.Token is null || report.Covers(context.Token)))
         {
-            report.Record(arity, context.Token?.StartIndex ?? (report.Command.Length - 1), BindClause.InsertArity);
+            // At the statement's line, which the cursor is past by now.
+            if (!report.RecordInStatementClause(arity, BindClause.InsertArity))
+                report.Record(arity, context.Token?.StartIndex ?? (report.Command.Length - 1), BindClause.InsertArity);
         }
     }
 

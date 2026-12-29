@@ -782,7 +782,9 @@ partial class Simulation
                 // A syntax error at the end of the text names the last token,
                 // and reports its line (probed 2026-10-15 against SQL Server
                 // 2025: `select 1` then `+` on line 4 is Msg 102 at line 4).
-                var diagnosticLine = ex.Class == 15 && !ex.RaisedByRaiserror
+                // An INSERT … SELECT's count against its column list is of the
+                // statement, though of that class.
+                var diagnosticLine = ex.Class == 15 && !ex.RaisedByRaiserror && ex.Number is not (120 or 121)
                     ? (batch.Parser.Token ?? batch.Parser.LastToken)?.LineNumber ?? batch.CurrentStatement.StartLine
                     : batch.CurrentStatement.StartLine;
                 ex.ResolveDiagnostics(diagnosticLine, batch.LineOffset, batch.ErrorProcedureName);

@@ -827,4 +827,20 @@ public sealed class TryCatchTests
     [DataRow("declare @x decimal(5, 2) = 1000; select @x")]
     public void VariableOverflow_WithWarningsOff_IsNull(string script)
         => AreEqual(DBNull.Value, new Simulation().ExecuteScalar("set ansi_warnings off; set arithabort off; " + script));
+
+    /// <summary>An INSERT's wrong number of values is reported at its own line, whatever they are (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("insert t values (@i, 2)", 213)]
+    [DataRow("insert t (k) values (@i, 2)", 110)]
+    [DataRow("insert t (k) select @i, 2", 121)]
+    [DataRow("insert t select @i, 2", 213)]
+    [DataRow("insert t values (1, 2)", 213)]
+    public void ColumnCountMismatch_IsAtItsStatementsLine(string insert, int number)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (k int)");
+        var error = ThrowsExactly<SimulatedSqlException>(() => simulation.ExecuteNonQuery($"declare @i int = 1\n{insert}\nselect 1"));
+        AreEqual(number, error.Number);
+        AreEqual(2, error.LineNumber);
+    }
 }
