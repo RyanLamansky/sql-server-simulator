@@ -1100,7 +1100,7 @@ partial class Simulation
         // under its padded internal name (probed 2026-10-04 against SQL
         // Server 2025: tempdb..sp_help '#t').
         var database = batch.CurrentDatabase;
-        if (BatchContext.IsLocalTempName(name.Leaf) && database.Collation.Equals(database.Name, TempdbDatabaseName)
+        if ((BatchContext.IsLocalTempName(name.Leaf) || BatchContext.IsGlobalTempName(name.Leaf)) && database.Collation.Equals(database.Name, TempdbDatabaseName)
             && batch.TryResolveTable(name, out var temp) && database.Schemas.TryGetValue(Database.DefaultSchemaName, out var tempSchema))
         {
             target = new HelpTarget(tempSchema, temp, temp.InternalName ?? temp.Name);
