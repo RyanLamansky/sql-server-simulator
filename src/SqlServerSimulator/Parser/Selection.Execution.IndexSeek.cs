@@ -85,7 +85,9 @@ internal sealed partial class Selection
     /// <paramref name="keyedOrdinals"/> names the storage ordinals of the
     /// columns the seek positioned on, every candidate already answering the
     /// conjuncts on them; null when the seek can't say (a union of seeks, a
-    /// fenced key walk) or declined.
+    /// fenced key walk) or declined. <paramref name="planJoins"/>, the joins
+    /// among <paramref name="planSources"/>, lets an <c>IS NULL</c> seek a
+    /// source none of them fills with NULLs.
     /// </summary>
     private static FromSource[] MaybeApplyIndexSeek(
         FromSource[] sources,
@@ -96,13 +98,14 @@ internal sealed partial class Selection
         FromSource[]? planSources,
         out int seekedCandidates,
         out int[]? keyedOrdinals,
-        bool where = false)
+        bool where = false,
+        JoinSpec[]? planJoins = null)
     {
         seekedCandidates = -1;
         keyedOrdinals = null;
         if (sources.Length != 1 || joins.Length != 0)
             return sources;
-        var outcome = NarrowedRows(sources[0], excluders, batch, outerResolver, planSources, out seekedCandidates, out keyedOrdinals, where);
+        var outcome = NarrowedRows(sources[0], excluders, batch, outerResolver, planSources, out seekedCandidates, out keyedOrdinals, where, planJoins: planJoins);
         if (outcome.Rows is not { } rows)
             return sources;
         var seeked = SeekedSource(sources[0], rows, outcome.SeekOrdinals, outcome.Seeks, outcome.Equality);
@@ -139,7 +142,8 @@ internal sealed partial class Selection
         out int seekedCandidates,
         out int[]? keyedOrdinals,
         bool where = false,
-        SeekConjunctShape? shape = null)
+        SeekConjunctShape? shape = null,
+        JoinSpec[]? planJoins = null)
     {
         seekedCandidates = -1;
         keyedOrdinals = null;
@@ -234,7 +238,7 @@ internal sealed partial class Selection
         RowLockQualifier? qualifier = null;
         // A join's IS NULL may be asked of a side the join fills with NULLs,
         // and a range fence has no interval for one.
-        var nulls = !scansByHint && planSources is null && plan is { SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null }
+        var nulls = !scansByHint && (planSources is null || (planJoins is not null && !IsNullExtended(planJoins, Array.IndexOf(planSources, source)))) && plan is { SerializableRangeMode: null, Pages: null, WriteTargetSnapshot: null }
             ? NullSeek.Find(source, table, conjuncts, batch, outerResolver, equalities)
             : null;
         if (nulls is not null && !plan.RowTxScoped && nulls.SpansTooMuch())
@@ -276,6 +280,8 @@ internal sealed partial class Selection
         {
             IndexSeekDiagnostics.Sink?.Add($"Seek({table.Name})");
             IndexSeekDiagnostics.Sink?.Add($"NullSeek({table.Name},{nulls.Sought.Length})");
+            if (planSources is not null)
+                (seekedCandidates, keyedOrdinals) = (nulls.Count(int.MaxValue), nulls.Sought);
             return new SeekOutcome(RowSecurity.FilterRows(table, nullRows, batch), nulls.Sought, equality: true);
         }
         var spanGate = planSources is null && snapshotXid is null && qualifier is null
@@ -3250,7 +3256,7 @@ internal sealed partial class Selection
                 narrowing = [.. excluders, .. keys];
             }
             var seeked = MaybeApplyIndexSeek(
-                [sources[i]], NoJoins, narrowing, batch, outerResolver, planSources: sources, out var candidates, out var keyed);
+                [sources[i]], NoJoins, narrowing, batch, outerResolver, planSources: sources, out var candidates, out var keyed, planJoins: joins);
             if (ReferenceEquals(seeked[0], sources[i]))
             {
                 if (TryPrefilterJoinSource(sources[i], conjuncts, sources, joins, batch, outerResolver) is { } prefiltered)
@@ -3689,7 +3695,7 @@ internal sealed partial class Selection
             if (!IsSeekNarrowingTarget(sources[i]))
                 continue;
             var seeked = MaybeApplyIndexSeek(
-                [sources[i]], NoJoins, narrowing, batch, outerResolver: null, planSources: sources, out var candidates, out _);
+                [sources[i]], NoJoins, narrowing, batch, outerResolver: null, planSources: sources, out var candidates, out _, planJoins: joins);
             var replacement = ReferenceEquals(seeked[0], sources[i])
                 ? TryPrefilterJoinSource(sources[i], conjuncts, sources, joins, batch, outerResolver: null)
                 : seeked[0];
@@ -6220,9 +6226,8 @@ internal sealed partial class Selection
 
         if (NullSeek.Find(source, table, conjuncts, batch, outerResolver: null, equalities) is { } nulls && !nulls.SpansTooMuch())
         {
-            candidates = nulls.Addresses();
+            candidates = nulls.ListForWrite(source, out listing);
             IndexUsageAccounting.NoteRead(batch, table, nulls.Sought, seek: true, equality: true);
-            listing = new(source, null, null, null, new([], thenClustered: true, ClusteredScan.OrderAsScanned(table, candidates)), listedAt, nulls: nulls);
             return true;
         }
 

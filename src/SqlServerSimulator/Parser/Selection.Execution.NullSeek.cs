@@ -146,6 +146,15 @@ partial class Selection
             return found;
         }
 
+        /// <summary>Where the rows a write judges stand, in the order it reads its target, with what lists them again once others write the table.</summary>
+        public List<(int Page, int Slot)> ListForWrite(FromSource? source, out SeekListing listing)
+        {
+            var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
+            var found = this.Addresses();
+            listing = new(source, null, null, null, new([], thenClustered: true, ClusteredScan.OrderAsScanned(table, found)), listedAt, nulls: this);
+            return found;
+        }
+
         /// <summary>Whether it finds a row that <paramref name="image"/> is of.</summary>
         public bool Finds(byte[] image) =>
             HeapSeekCache.CompareKeys(HeapSeekCache.ComputeKey(image, this.Sought, this.soughtTypes, table.StoredColumns, table.Heap), probe) == 0;
@@ -156,6 +165,12 @@ partial class Selection
         /// </summary>
         public IEnumerable<byte[]>? Read(BatchContext batch, DataLockPlan plan, RowLockQualifier? qualifier, bool backward = false)
         {
+            // A joined write's target, whose rows in flight settle as they are read.
+            if (plan.WriteTargetAddresses is not null)
+            {
+                var listed = this.ListForWrite(source: null, out var listing);
+                return ReadSeek(table, batch, plan, listed, qualifier, seeks: 1, listing);
+            }
             var snapshotXid = batch.ResolveSnapshotXidForRead(table, plan);
             var generation = Volatile.Read(ref table.Heap.MutationGeneration);
             if (snapshotXid is { } snapshot)

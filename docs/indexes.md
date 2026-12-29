@@ -459,12 +459,12 @@ AdventureWorks ships with `READ_COMMITTED_SNAPSHOT ON`, as Azure SQL Database se
 
 ### IS NULL seeks
 
-`WHERE done IS NULL` seeks an index that has the column, after the columns the WHERE pins ahead of it to one value each (`kind = 3 AND done IS NULL` of an index on both), in reads and in the target of an `UPDATE`, `DELETE` or `MERGE` (`Selection.NullSeek`).
+`WHERE done IS NULL` seeks an index that has the column, after the columns the WHERE pins ahead of it to one value each (`kind = 3 AND done IS NULL` of an index on both), in reads, joins' among them, and in the target of an `UPDATE` or `DELETE` (`Selection.NullSeek`).
 The entries other seeks are served from hold no row whose leading column is NULL, so it reads the whole index as that stands, as a page of a nullable column's order does.
 Its rows come in the index's own order, so a queue's `TOP (10) … WHERE done IS NULL ORDER BY id` reads ten of them and sorts nothing, and it waits for no row whose column holds a value.
 Over 100,000 rows of which 20 are NULL such a read went from 17 ms to 0.13 and an `UPDATE` from 32 to 0.23, real taking 0.33 (measured 2026-12-29, Release).
-It declines, for the scan, where a non-covering index has more than the [span gate's](#the-span-gate) share of rows NULL, under `SERIALIZABLE`, whose fence has no interval for a NULL, and in a join, whose `IS NULL` may be asked of a side the join fills.
-An `OR` with an `IS NULL` disjunct scans too.
+It declines, for the scan, where a non-covering index has more than the [span gate's](#the-span-gate) share of rows NULL, under `SERIALIZABLE`, whose fence has no interval for a NULL, and of a source some outer join fills with NULLs (`IsNullExtended`), which such a predicate is asked of too.
+An `OR` with an `IS NULL` disjunct scans too, and so does a `MERGE` whose `ON` asks one of the target.
 
 ### MIN / MAX read off an index's end
 

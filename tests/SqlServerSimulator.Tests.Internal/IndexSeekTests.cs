@@ -3966,11 +3966,30 @@ public sealed class IndexSeekTests
         IsFalse(trace.Exists(static step => step.StartsWith("NullSeek", StringComparison.Ordinal)), string.Join(' ', trace));
     }
 
+    /// <summary>A join's IS NULL seeks a source no outer join fills with NULLs, and a filled one is left to the join (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select a.id from t a join t b on b.id = a.id + 1 where a.done is null", true, "250,500,750,1000,1250,1500,1750")]
+    [DataRow("select a.id from t a left join t b on b.id = a.id + 1 where a.done is null", true, "250,500,750,1000,1250,1500,1750,2000")]
+    [DataRow("select a.id from t a cross apply (select b.id from t b where b.id = a.id + 1) x where a.done is null and a.id < 600", true, "250,500")]
+    [DataRow("select a.id from t a where a.done is null and not exists (select * from t b where b.id = a.id + 1)", true, "2000")]
+    [DataRow("select a.id from t a left join t b on b.id = a.id + 1990 where b.done is null and a.id between 8 and 12", false, "10,11,12")]
+    [DataRow("select count(*) from t a right join t b on b.id = a.id + 1990 where a.done is null", false, "1990")]
+    [DataRow("select count(*) from t a full join t b on b.id = a.id + 1990 where a.done is null", false, "1998")]
+    [DataRow("select count(*) from t a outer apply (select b.done from t b where b.id = a.id + 1990) x where x.done is null", false, "1991")]
+    public void IsNull_InAJoin(string query, bool seeks, string expected)
+    {
+        var (trace, rows) = Run(Queue, query);
+        AreEqual(expected, string.Join(',', rows));
+        AreEqual(seeks, trace.Exists(static step => step.StartsWith("NullSeek", StringComparison.Ordinal)), string.Join(' ', trace));
+    }
+
     [TestMethod]
     [DataRow("update t set kind = 77 where done is null", 8)]
     [DataRow("update t set done = '20250101' where done is null and kind = 0", 8)]
     [DataRow("update top (3) t set done = '20250101' where done is null", 3)]
     [DataRow("delete t where done is null", 8)]
+    [DataRow("update a set done = '20250101' from t a join t b on b.id = a.id - 1 where a.done is null", 8)]
+    [DataRow("delete a from t a left join t b on b.id = a.id + 1 where a.done is null and b.id is null", 1)]
     [DataRow("delete t where done is null and id < 600", 2)]
     [DataRow("merge t using (values (0)) s (k) on t.kind = s.k and t.done is null when matched then update set done = '20250101';", 8)]
     public void IsNull_FindsAWritesRows(string write, int affected)
