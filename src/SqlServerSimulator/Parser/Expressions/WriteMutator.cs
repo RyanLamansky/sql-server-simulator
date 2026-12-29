@@ -62,14 +62,23 @@ internal sealed class WriteMutator(Expression column, string columnName, Express
             var bytes = current.AsBytes;
             var (keep, skip) = Span(bytes.Length, startAt, countOf, replacement.IsNull);
             var inserted = replacement.IsNull ? [] : replacement.CoerceTo(current.Type).AsBytes;
+            NoteLogged(runtime, inserted.Length, keep == bytes.Length);
             return SqlValue.FromVarbinary([.. bytes.AsSpan(0, keep), .. inserted, .. bytes.AsSpan(skip)]);
         }
 
         var text = current.AsString;
         var (prefix, resume) = Span(text.Length, startAt, countOf, replacement.IsNull);
         var middle = replacement.IsNull ? string.Empty : replacement.CoerceTo(current.Type).AsString;
+        NoteLogged(runtime, middle.Length * (current.Type is NVarcharSqlType ? 2 : 1), prefix == text.Length);
         return SqlValue.FromString(current.Type, string.Concat(text.AsSpan(0, prefix), middle, text.AsSpan(resume)));
     }
+
+    // What real logs of the write, for a deadlock's choice of victim: what it
+    // puts there, and for an append the value's new end besides, which outweighs
+    // three small rows inserted and not thirty (probed 2026-12-29 against SQL
+    // Server 2025).
+    private static void NoteLogged(RuntimeContext runtime, int written, bool appends) =>
+        runtime.Batch.CurrentStatement.LoggedInPlace = (runtime.Batch.CurrentStatement.LoggedInPlace ?? 0) + written + (appends ? 800 : 0);
 
     /// <summary>
     /// The units of a <paramref name="total"/>-long value kept ahead of the

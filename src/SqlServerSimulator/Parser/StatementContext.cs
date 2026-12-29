@@ -838,6 +838,9 @@ internal sealed class StatementContext
     /// <summary>Whether the statement is an <c>INSERT … VALUES</c>, whose rows reach an empty table's pages as real's insert of a row set does rather than its bulk path (<see cref="Storage.InsertGroup"/>).</summary>
     public bool InsertsTuples;
 
+    /// <summary>What the statement logs of the large values it changes in place (<see cref="Expressions.WriteMutator"/>), which is what it writes there rather than the values; null while it changes none so.</summary>
+    public int? LoggedInPlace;
+
     /// <summary>
     /// Freezes the current time for one run of the statement's text and
     /// clears the caches that run fills — once per run, a re-read for the
@@ -871,6 +874,7 @@ internal sealed class StatementContext
         this.CountedIndexUses = null;
         this.IndexWrites = null;
         this.InsertsTuples = false;
+        this.LoggedInPlace = null;
     }
 }
 

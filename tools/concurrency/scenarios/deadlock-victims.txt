@@ -70,3 +70,26 @@ A: update k set v = 9 where id = 2
 A?
 B?
 O: select id, v from k with (nolock) order by id
+
+@m: an int beside a large value = update m set n = 1
+@m: the key beside a large value = update m set id = 2
+@m: an int beside two values off the row = update f set n = 1
+@m: two characters written at the end = update m set body.write(N'yy', null, 0)
+@m: two characters written over = update m set body.write(N'yy', 5, 2)
+@m: a large value anew = update m set body = replicate(cast(N'z' as nvarchar(max)), 100000)
+@m: an int beside it, by a merge = merge m using (values (1)) s (id) on s.id = m.id when matched then update set n = 1;
+@m: a large value anew, by a merge = merge m using (values (1)) s (id) on s.id = m.id when matched then update set body = replicate(cast(N'z' as nvarchar(max)), 100000);
+@m: a value off the row anew = update f set a = replicate('c', 5000)
+@y3: three rows = insert w (id, s) select value, 'a' from generate_series(51, 53)
+@y3: sixty rows = insert w (id, s) select value, 'a' from generate_series(51, 110)
+## what a large value counts, {m} against {y3}
+S: create table k (id int primary key, v int); insert k values (1, 1), (2, 2); create table w (id int primary key, s varchar(4000)); create table m (id int primary key, n int not null, body nvarchar(max)); insert m values (1, 0, replicate(cast(N'x' as nvarchar(max)), 100000)); create table f (id int primary key, n int not null, a varchar(5000), b varchar(5000)); insert f values (1, 0, replicate('a', 5000), replicate('b', 5000))
+A: begin tran; {m}
+B: begin tran; {y3}
+A: update k set v = 9 where id = 1
+B: update k set v = 9 where id = 2
+B: update k set v = 9 where id = 1
+A: update k set v = 9 where id = 2
+A?
+B?
+O: select id, v from k with (nolock) order by id

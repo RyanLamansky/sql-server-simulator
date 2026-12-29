@@ -187,10 +187,24 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// <summary>How many nonclustered indexes the <c>UPDATE</c> under way assigns a column of, each row's old and new entry there counting in <see cref="LogLength"/>.</summary>
     public int IndexesRewritten;
 
+    /// <summary>
+    /// How many images of the bytes it puts off a row the statement under way
+    /// logs: none of a value it leaves as it was, which storing the row again
+    /// puts off it anew.
+    /// </summary>
+    public int OffRowImages;
+
+    /// <summary>What the statement under way logs of a row's values it changes in place.</summary>
+    public int RewrittenInPlace;
+
+    /// <summary>Ends what the statement under way said of the rows it rewrites.</summary>
+    public void EndRewrites() => (this.IndexesRewritten, this.OffRowImages, this.RewrittenInPlace) = (0, 0, 0);
+
     // What a rewrite of a row logs past its header: what the row grew or shrank
-    // by, the bytes put off it, and its entries in the indexes rewritten.
+    // by, the bytes assigned that stand off it, and its entries in the indexes
+    // rewritten.
     private int RewriteLength(Heap heap, int oldLength, int newLength) =>
-        Math.Abs(newLength - oldLength) + heap.TakeOffRowLength() + (232 * this.IndexesRewritten);
+        Math.Abs(newLength - oldLength) + (heap.TakeOffRowLength() * this.OffRowImages) + this.RewrittenInPlace + (232 * this.IndexesRewritten);
 
     // Whether the session's database logs what is written to the heap, as
     // tempdb does a temp table's.

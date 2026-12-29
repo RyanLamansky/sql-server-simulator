@@ -1316,7 +1316,9 @@ partial class Simulation
             var rewritten = RowEncoder.EncodeRow(table.StoredColumns, storedNew, table.Heap);
             var gaps = this.lockableTable ? ProbeForRewrite(batch, table, page, slot, rewritten) : null;
             var versionKept = this.lockableTable && CaptureMergeVersion(batch, table, page, slot, VersionWriteKind.Update, rewritten);
+            NoteRewrites(batch, this.undoLog, table, this.updatedColumnOrdinals, this.pendingUpdates.Count);
             UpdateCheckedRow(batch, table, this.affected, 0, rewritten, storedNew, this.undoLog, reclaimSuperseded: !versionKept, this.keyGuard, gaps);
+            this.undoLog?.EndRewrites();
             ClusteredScan.NoteKeyAssignment(table, this.updatedColumnOrdinals, (page, slot), this.undoLog);
             EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE", updatedOrdinals: this.updatedColumnOrdinals);
             EnforceLandedRowChecks(table, newValues, batch, "MERGE");
@@ -1834,6 +1836,7 @@ partial class Simulation
             var setsKey = tracking is not null && TableChangeTracking.SetsKey(keyOrdinals, updatedColumnOrdinals);
             List<(SqlValue[] OldKey, SqlValue[] NewKey)>? keyMoves = null;
             var lobColumns = LegacyLobColumnsAmong(destinationTable, updatedColumnOrdinals);
+            NoteRewrites(context.Batch, undoLog, destinationTable, updatedColumnOrdinals, pendingUpdates.Count);
             for (var u = 0; u < pendingUpdates.Count; u++)
             {
                 var (page, slot, oldValues, newValues, _) = pendingUpdates[u];
@@ -1853,6 +1856,7 @@ partial class Simulation
                 ClusteredScan.NoteKeyAssignment(destinationTable, updatedColumnOrdinals, (page, slot), undoLog);
                 EnforceLandedRowChecks(destinationTable, newValues, context.Batch, "MERGE");
             }
+            undoLog?.EndRewrites();
             tracking?.RecordKeyMoves(context.Batch, destinationTable, keyMoves);
             NoteColumnsAssigned(context.Batch, destinationTable, updatedColumnOrdinals, pendingUpdates.Count);
             IndexUsageAccounting.NoteWrite(context.Batch, destinationTable, WriteKind.Update, pendingUpdates.Count, updatedColumnOrdinals);

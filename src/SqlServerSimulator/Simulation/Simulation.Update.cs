@@ -1795,6 +1795,28 @@ partial class Simulation
         rows.RemoveRange(kept, rows.Count - kept);
     }
 
+    // Tells the log what each row the statement is about to rewrite logs beside
+    // the row, by the columns it assigns: its entries in the indexes that carry
+    // them, and the bytes put off the row for one that may stand there, a large
+    // value's as it is written anew and any other's as it was and as it is, or
+    // what a `.WRITE` puts in place of some.
+    private static void NoteRewrites(BatchContext batch, UndoLog? undoLog, HeapTable table, IReadOnlyList<int> setOrdinals, int rows)
+    {
+        if (undoLog is null)
+            return;
+        undoLog.IndexesRewritten = NonclusteredIndexesWritten(table, setOrdinals);
+        if (batch.CurrentStatement.LoggedInPlace is { } inPlace)
+        {
+            undoLog.RewrittenInPlace = inPlace / Math.Max(rows, 1);
+            return;
+        }
+        foreach (var ordinal in setOrdinals)
+        {
+            if (table.Columns[ordinal] is { Type.IsFixedLength: false } column)
+                undoLog.OffRowImages = Math.Max(undoLog.OffRowImages, column.IsLob ? 1 : 2);
+        }
+    }
+
     /// <summary>Whether assigning the columns at <paramref name="setOrdinals"/> changes a column one of <paramref name="table"/>'s nonclustered indexes carries.</summary>
     private static bool WritesNonclusteredIndex(HeapTable table, int[] setOrdinals) => NonclusteredIndexesWritten(table, setOrdinals) != 0;
 
@@ -1950,7 +1972,7 @@ partial class Simulation
         EnforceKeysForUpdate(table, affected, context.Batch);
 
         var undoLog = table.IsTableVariable ? context.Batch.CurrentTableVarUndoLog : context.Batch.CurrentUndoLog;
-        _ = undoLog?.IndexesRewritten = NonclusteredIndexesWritten(table, updatedColumnOrdinals);
+        NoteRewrites(context.Batch, undoLog, table, updatedColumnOrdinals, affected.Count);
         // System-versioned UPDATE: copy each affected row's pre-update state
         // to the history sibling before tombstoning the current row. History
         // rows carry the row's original ROW START and a fresh ROW END = the
@@ -2010,7 +2032,7 @@ partial class Simulation
             // CHECK calls sees this row's new image and the rows before it.
             EnforceLandedRowChecks(table, fullNew, context.Batch, "UPDATE");
         }
-        _ = undoLog?.IndexesRewritten = 0;
+        undoLog?.EndRewrites();
         // Outgoing FK check on the post-update rows (UPDATE may have rewritten
         // the child's FK columns to point at a parent that doesn't exist).
         if (!table.OutgoingForeignKeys.IsEmpty)
