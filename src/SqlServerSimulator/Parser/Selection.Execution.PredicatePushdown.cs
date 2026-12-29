@@ -434,9 +434,12 @@ partial class Selection
     private static Selection? BuildPushedProjection(ProjectionPushdown shape, List<BooleanExpression> templates)
     {
         var bound = RebindTemplates(templates, ordinal => BodyColumnReference(shape.Expressions, ordinal), shape.Schema);
-        if (bound is null)
-            return null;
+        return bound is null ? null : BuildNarrowedProjection(shape, bound, more => BuildPushedProjection(shape, [.. templates, .. more]));
+    }
 
+    // The plan of a plain body with `bound`, over its own FROM, added to its WHERE.
+    private static Selection BuildNarrowedProjection(ProjectionPushdown shape, List<BooleanExpression> bound, Func<List<BooleanExpression>, Selection?>? pushdown)
+    {
         List<BooleanExpression> excluders = [BooleanExpression.MergedFilter(shape.Excluders, bound)];
         OrderForSeeks(shape.Sources, shape.Joins, excluders, binding: false);
         var startupFilter = StartupFilter.Of(shape.Sources, excluders);
@@ -461,7 +464,7 @@ partial class Selection
             })
         {
             CarriesRowAddresses = shape.Sources.Length == 1,
-            PredicatePushdown = more => BuildPushedProjection(shape, [.. templates, .. more]),
+            PredicatePushdown = pushdown,
             PushdownReadsWholeRows = shape.Distinct,
             projectedSources = shape.Sources,
         };

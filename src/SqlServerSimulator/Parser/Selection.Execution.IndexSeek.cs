@@ -1038,6 +1038,7 @@ internal sealed partial class Selection
         Func<MultiPartName, SqlValue>? outerResolver = null)
     {
         var equalities = new Dictionary<int, Expression[]>();
+        List<BooleanExpression>? asking = null;
         foreach (var conjunct in conjuncts)
         {
             if (conjunct.TryGetEqualityOperands(out var left, out var right))
@@ -1054,8 +1055,19 @@ internal sealed partial class Selection
                 _ = TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue, planSources);
                 continue;
             }
-            if (probeTable is not null && probeBatch is not null)
-                _ = TryRecordSubqueryProbeFamily(source, probeTable, probeBatch, outerResolver, conjunct, equalities);
+            if (probeTable is not null && probeBatch is not null && conjunct.AsksASubquery)
+                (asking ??= []).Add(conjunct);
+        }
+
+        // Once every other is known: a seek of few rows asks a large body of each
+        // sooner than it is listed.
+        foreach (var conjunct in asking ?? [])
+        {
+            if (!conjunct.LooksUpEachRow || !HasSeekableLeadingPrefix(probeTable!, equalities)
+                || SeeksMoreThan(source, probeTable!, probeBatch!, outerResolver, equalities, [], SemiJoinProbe.PerRowEvaluationsBeforeBuild))
+            {
+                _ = TryRecordSubqueryProbeFamily(source, probeTable!, probeBatch!, outerResolver, conjunct, equalities);
+            }
         }
 
         return equalities;

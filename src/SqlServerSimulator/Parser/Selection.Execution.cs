@@ -2564,6 +2564,7 @@ internal sealed partial class Selection
                 var pushdownShape = new ProjectionPushdown(
                     outputSchema, outputColumnNames, sources, joins, expressions, fromClause.Excluders, orderBy, distinct);
                 selection.PredicatePushdown = templates => BuildPushedProjection(pushdownShape, templates);
+                selection.plainShape = pushdownShape;
                 selection.PushdownReadsWholeRows = distinct;
                 selection.projectedSources = sources;
             }

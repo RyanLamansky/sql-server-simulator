@@ -144,6 +144,14 @@ Over 100,000 rows a `DELETE` by an `EXISTS` that finds nothing took 38 ms and ta
 Django's related-filter `UPDATE … WHERE id IN (SELECT U0.id …)` updating one row of 1,000 went from 168 µs to 8.6 µs, and the same write as an `EXISTS` from 432 µs to 8.5 µs (measured 2026-10-08, ADO.NET, one case per process, median of three).
 `SubqueryDrivenWriteTests` runs each shape against a keyed table and an unindexed copy and compares what the two send and leave behind.
 
+### A few rows ask a large `IN` body one by one
+
+`x [NOT] IN (SELECT col FROM t [WHERE …])` over a column that holds no NULL and leads a key or index is answered for the first rows by a seek of `x` in it, as real's nested loop answers it, and only past 128 rows, or one for every 64 of the table's, by listing the column once for the statement (`Selection.ValueLookup`).
+A table of up to 256 rows is listed at once, and so is a body whose comparison no index is sorted by.
+Nor is such a body run for the values to [drive](#a-small-uncorrelated-in-set-drives-the-read) a read from where an index tells they are too many, or another condition seeks few rows.
+Over 100,000 and 200,000 rows `WHERE id = 77 AND id NOT IN (SELECT order_id FROM lines)` took 45 ms and takes 0.03, twenty rows of a customer 75 and 0.3, and `IF 77 IN (SELECT id FROM orders)` 18 and 0.14, real taking 0.35 for each (measured 2026-12-29, Release).
+A column that may hold a NULL is listed, since one there makes a miss UNKNOWN.
+
 ### Divergences
 
 The materializing first execution reads the inner plan to completion, where the pre-existing per-row walk short-circuited on the first match.

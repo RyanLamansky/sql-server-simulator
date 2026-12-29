@@ -3973,6 +3973,28 @@ public sealed class IndexSeekTests
     }
 
     /// <summary>
+    /// An IN over a large table's column asks its index of each of a few rows,
+    /// and lists the column for many, for one that may hold a NULL, and where no
+    /// index is sorted as the two compare.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id from t where id in (5, 6, 1998) and id not in (select k from u)", 3, "5,1998")]
+    [DataRow("select id from t where id = 6 and id in (select k from u)", 1, "6")]
+    [DataRow("select id from t where id in (6, 12) and id not in (select k from u where v = 0)", 2, "6")]
+    [DataRow("select case when 6 in (select k from u) then 1 else 0 end", 1, "1")]
+    [DataRow("select id from t where id = 6 and cast(id as bigint) in (select k from u)", 1, "6")]
+    [DataRow("select count(*) from t where id + 0 in (select k from u)", 128, "999")]
+    [DataRow("select id from t where id = 6 and id not in (select n from u)", 0, "")]
+    [DataRow("select id from t where id = 6 and '6' in (select c from u)", 1, "6")]
+    [DataRow("select id from t where id = 6 and 6 in (select c from u)", 0, "6")]
+    public void AnInOverALargeTable_AsksEachRow(string query, int asked, string expected)
+    {
+        var (trace, rows) = Run(Queue + "create table u (k int not null, n int null, v int not null, c varchar(9) not null, index ik (k), index inn (n), index ic (c)); insert u select value * 2, nullif(value, 9), value % 6, cast(value * 2 as varchar(9)) from generate_series(1, 3000); delete u where k = 1998", query);
+        AreEqual(expected, string.Join(',', rows));
+        HasCount(asked, trace.FindAll(static step => step == "Seek(u)"), string.Join(' ', trace));
+    }
+
+    /// <summary>
     /// The rows a subquery names are sought beside a condition that names many,
     /// as one side of an OR, and where there are none, as in real's plans
     /// (compared 2026-12-29 with SQL Server 2025).

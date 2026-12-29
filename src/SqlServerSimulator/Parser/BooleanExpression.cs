@@ -1703,6 +1703,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// <summary>Whether <see cref="TryMaterializeSemiJoinFamily"/> may answer: an <c>EXISTS</c> correlating on one equality no NULL satisfies.</summary>
     internal virtual bool CorrelatesOnOneKey => false;
 
+    /// <summary>Whether this is an <c>IN (SELECT …)</c> that few rows ask sooner than its body is listed (<see cref="Selection.ValueLookup"/>).</summary>
+    internal virtual bool LooksUpEachRow => false;
+
     /// <summary>Whether this is an <c>IN (SELECT …)</c> or an <c>EXISTS</c> that may name the rows it is true of (<see cref="TryMaterializeProbeFamily"/>, <see cref="TryMaterializeSemiJoinFamily"/>).</summary>
     internal virtual bool AsksASubquery => this.CorrelatesOnOneKey;
 
@@ -2786,6 +2789,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
                     : this.TestGroup(group, src);
             }
 
+            if (inner.SemiJoin is null && inner.LookupByValue() is { } lookup && UncorrelatedSubqueryCache.HasRun(runtime.Batch, this) is null
+                && lookup.Contains(runtime, src) is { } listed)
+            {
+                return listed != negated;
+            }
+
             var memo = UncorrelatedSubqueryCache.Open(runtime, this);
             if (memo.Result is { } cached)
                 return this.Test((InnerColumnValues)cached, src);
@@ -2906,6 +2915,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override bool AsksASubquery => !negated;
 
+        internal override bool LooksUpEachRow => inner.SemiJoin is null && inner.LookupByValue() is { IsLarge: true };
+
         internal override bool TryMaterializeProbeFamily(
             BatchContext batch,
             Func<MultiPartName, SqlValue> outerResolver,
@@ -2915,6 +2926,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
         {
             pairs = null;
             if (negated || subjectType(source) is not { } type)
+                return false;
+            if (inner.SemiJoin is null && UncorrelatedSubqueryCache.HasRun(batch, this) is null && inner.LookupByValue()?.ListsMoreThan(cap) == true)
                 return false;
 
             var runtime = new RuntimeContext(outerResolver, batch);
