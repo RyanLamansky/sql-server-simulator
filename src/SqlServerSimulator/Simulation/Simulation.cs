@@ -3690,6 +3690,16 @@ public sealed partial class Simulation
             DisarmCtePrefixPlan(context, TakeCtePrefixPlan(context));
             throw;
         }
+        // No other statement takes one (probed 2026-12-29 against SQL Server 2025).
+        switch (context.Token)
+        {
+            case ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge } or Operator { Character: '(' } or null:
+                break;
+            case ReservedKeyword keyword:
+                throw SimulatedSqlException.SyntaxErrorNearKeyword(keyword);
+            default:
+                throw SimulatedSqlException.SyntaxErrorNear(context);
+        }
         batch.BindErrors?.AddCtePrefix(withToken, context.Token);
         context.CtePrefixLeadsSelectStatement = context.Token is ReservedKeyword { Keyword: Keyword.Select } or Operator { Character: '(' };
     }

@@ -713,4 +713,19 @@ public sealed class CommonTableExpressionTests
     public void BranchOrderByBesideTop_OrdersItsOwnRows()
         => AreEqual("2,5", new Simulation().ExecuteScalar(
             "with c as (select top 1 a from (values (1), (2)) v(a) order by a desc union all select 5) select string_agg(a, ',') within group (order by a) from c"));
+
+    /// <summary>Only a query or a write takes a prefix (probed 2026-12-29 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("print 1", 156)]
+    [DataRow("if 1 = 1 select 1", 156)]
+    [DataRow("exec sp_who", 156)]
+    [DataRow("declare @x int", 156)]
+    [DataRow("set nocount on", 156)]
+    [DataRow("begin select a from c end", 156)]
+    [DataRow("create table q (a int)", 156)]
+    [DataRow("truncate table t", 156)]
+    [DataRow("commit", 156)]
+    [DataRow("throw", 102)]
+    public void PrefixOnAnotherStatement_IsASyntaxError(string statement, int number) =>
+        new Simulation().AssertSqlError("with c as (select 1 a) " + statement, number);
 }
