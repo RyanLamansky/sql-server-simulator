@@ -4836,7 +4836,9 @@ internal sealed partial class Selection
             Consider(index.KeyStorageOrdinals, index, index.IsClustered, whole: index is { IsUnique: true, Filter: null });
         if (nullSought >= 0)
         {
-            (width, seeks, keyed) = (1, 1, [nullSought]);
+            // Its rows, none, still have an order, which the read asks for as
+            // it looks over what others have written since.
+            (width, seeks, keyed, order) = (1, 1, [nullSought], new([], thenClustered: true, unplaced: 0));
             return true;
         }
 
