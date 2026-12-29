@@ -1724,12 +1724,12 @@ internal sealed partial class Selection
         var graphIdentityHidden = !browse && !browseFlattened && browsePassesRows && parseBatch.Parser.GraphIdentityPassthrough
             && scope.Position is QueryPosition.Derived or QueryPosition.Inlined
             && topExpression is null && fromClause.OffsetExpression is null && intoTarget is null && !isAssignmentOnly
-            && !parseBatch.Parser.LaterSetOperationBranch
+            && !parseBatch.Parser.LaterSetOperationBranch && !parseBatch.Parser.InParenthesizedBranch
             && parseBatch.Parser.Token is not Tokens.ReservedKeyword { Keyword: Keyword.Union or Keyword.Except or Keyword.Intersect }
             ? AppendGraphIdentityColumns(sources, expressions, out graphIdentityTable)
             : 0;
         var carrierHidden = !browse && !browseFlattened && graphIdentityHidden == 0 && browsePassesRows && parseBatch.Parser.CarriesDeferredReads
-            && intoTarget is null && !isAssignmentOnly && !parseBatch.Parser.LaterSetOperationBranch
+            && intoTarget is null && !isAssignmentOnly && !parseBatch.Parser.LaterSetOperationBranch && !parseBatch.Parser.InParenthesizedBranch
             && (scope.Position, parseBatch.Parser.Token) is (QueryPosition.Derived, Tokens.Operator { Character: ')' }) or (QueryPosition.Inlined, null)
             ? AppendCarrierColumns(sources, expressions)
             : 0;

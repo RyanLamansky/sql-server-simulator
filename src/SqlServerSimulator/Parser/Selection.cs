@@ -1338,6 +1338,7 @@ internal sealed partial class Selection
         if (context.GetNextRequired() is not (ReservedKeyword { Keyword: Keyword.Select } or Operator { Character: '(' }))
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var parenthesized = scope.InParentheses();
+        using var branch = ParserScope.Enter(ref context.InParenthesizedBranch, true);
         var inner = ParseUnionExceptChain(context, parenthesized);
 
         // An ORDER BY after a chain the parentheses hold orders that chain,

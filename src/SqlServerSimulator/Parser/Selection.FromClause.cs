@@ -1055,6 +1055,7 @@ internal sealed partial class Selection
         Selection lateralPlan;
         using (ParserScope.Save(ref context.OuterMaskResolver))
         using (ParserScope.Enter(ref context.CarriesDeferredReads, !context.BrowseFlattenFrom && context.MayCarryDeferredReads))
+        using (ParserScope.Enter(ref context.InParenthesizedBranch, false))
         {
             if (context.Batch.Connection.Simulation.TracksColumnReads)
                 context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, savedOuterMask);
@@ -2331,6 +2332,7 @@ internal sealed partial class Selection
         using (ParserScope.Enter(ref context.BrowseFlatten, derivedFlattens))
         using (ParserScope.Enter(ref context.ForceSeekDeferrable, true))
         using (ParserScope.Enter(ref context.CarriesDeferredReads, !derivedFlattens && context.MayCarryDeferredReads))
+        using (ParserScope.Enter(ref context.InParenthesizedBranch, false))
         {
             derivedSelection = ParseNestedQueryRejectingNextValueFor(context,
                 QueryScope.Nested(QueryPosition.Derived, context.OuterTypeResolver ?? scope.OuterTypeResolver));

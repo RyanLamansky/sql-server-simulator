@@ -49,7 +49,7 @@ internal sealed partial class Selection
     /// branch, an <c>INTO</c> or an assignment.
     /// </summary>
     private static bool FlattensForBrowse(ParserContext context, MultiPartName? intoTarget, bool isAssignmentOnly) =>
-        context.BrowseFlattenBody && intoTarget is null && !isAssignmentOnly
+        context.BrowseFlattenBody && !context.InParenthesizedBranch && intoTarget is null && !isAssignmentOnly
         && context.Token is not ReservedKeyword { Keyword: Keyword.Union or Keyword.Except or Keyword.Intersect };
 
     /// <summary>

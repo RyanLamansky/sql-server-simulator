@@ -170,6 +170,19 @@ public sealed class ApplyBodyOuterScopeTests
     public void BodysCarriedColumns_AreNotItsReaders(string sql, string expected) => AreEqual(expected, Render(sql));
 
     /// <summary>
+    /// Nor are they a branch's of a set operation, which a query in parentheses
+    /// may turn out to be (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select * from ((select v + 1 x from o) union (select 5)) y order by x", "5;101;102;301")]
+    [DataRow("select * from ((select v + 1 x from o) union all select k from c) y order by x", "1;2;3;101;102;301")]
+    [DataRow("select x from (((select v + 1 x from o)) except (select 101)) y order by x", "102;301")]
+    [DataRow("select * from ((select top 1 v + 1 v from o order by v) union (select 5)) y order by v", "5;101")]
+    [DataRow("select c.k, y.x from c cross apply ((select c.x + o.v x from o where o.k = c.k) union (select 5)) y order by 1, 2", "1|5;1|110;1|111;2|5;3|5;3|330")]
+    [DataRow("select * from ((select v + 1 x from o)) y order by x", "101;102;301")]
+    public void ParenthesizedBranch_HasItsOwnColumnsAlone(string sql, string expected) => AreEqual(expected, Render(sql));
+
+    /// <summary>
     /// An ORDER BY names a derived table's own column, whatever columns that
     /// one is computed from (probed 2026-12-29 against SQL Server 2025).
     /// </summary>

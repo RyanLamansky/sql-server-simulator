@@ -160,6 +160,13 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public bool LaterSetOperationBranch;
 
+    /// <summary>
+    /// Whether the query parsing is in parentheses of its own within the body
+    /// of its derived table, view or <c>APPLY</c>, past which a set operation
+    /// may join it to queries of as many columns: it carries no hidden ones.
+    /// </summary>
+    public bool InParenthesizedBranch;
+
     /// <summary>The <c>ALTER TABLE</c> statement being parsed's record of what it does, for its event; null outside one or while skipping.</summary>
     public AlterTableActions? AlterTableActions;
 
