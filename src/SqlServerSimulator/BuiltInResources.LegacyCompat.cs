@@ -925,7 +925,7 @@ internal static partial class BuiltInResources
 
         foreach (var (_, schema) in database.Schemas)
         {
-            foreach (var obj in schema.SchemaObjects().OrderBy(o => o.ObjectId))
+            foreach (var obj in schema.SchemaObjects().Concat(TempCatalogTables(schema, batch)).OrderBy(o => o.ObjectId))
             {
                 var typeCode = SqlValue.FromChar(charTwo, obj.ObjectTypeCode);
                 if (obj is not HeapTable t)
@@ -938,7 +938,7 @@ internal static partial class BuiltInResources
                 var triggers = Simulation.TriggersAttachedTo(batch, t);
                 int FirstFor(TriggerActions action) => triggers.Where(trigger => (trigger.Actions & action) != 0).Select(static trigger => trigger.ObjectId).DefaultIfEmpty().Min();
                 yield return Row(
-                    t.Name, t.ObjectId, typeCode, t.SchemaId, 0, t.CreateDate, t.ModifyDate, userstat: 1, sysstat: SysstatOf(t.ObjectTypeCode),
+                    t.CatalogName, t.ObjectId, typeCode, t.SchemaId, 0, t.CreateDate, t.ModifyDate, userstat: 1, sysstat: SysstatOf(t.ObjectTypeCode),
                     deltrig: FirstFor(TriggerActions.Delete), instrig: FirstFor(TriggerActions.Insert), updtrig: FirstFor(TriggerActions.Update));
                 foreach (var key in t.KeyConstraints)
                 {

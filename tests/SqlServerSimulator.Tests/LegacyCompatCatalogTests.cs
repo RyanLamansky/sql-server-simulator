@@ -181,4 +181,33 @@ public sealed class LegacyCompatCatalogTests
         // Switching to master, the unqualified name resolves.
         AreEqual(2052, new Simulation().ExecuteScalar<int>("use master; select count(*) from spt_values"));
     }
+
+    /// <summary>The check older scripts drop a temp table by, which found none in <c>tempdb..sysobjects</c> (probed 2026-12-29 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("tempdb..sysobjects where id = object_id('tempdb..#t')")]
+    [DataRow("tempdb.dbo.sysobjects where id = object_id(N'tempdb..#t') and xtype = 'U'")]
+    [DataRow("tempdb..sysobjects where name like '#t[_]%' and type = 'U'")]
+    [DataRow("tempdb.sys.objects where object_id = object_id('tempdb..#t')")]
+    public void TempTable_IsFoundAndDropped(string check)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        for (var run = 0; run < 2; run++)
+        {
+            _ = connection.CreateCommand($"if exists (select * from {check}) drop table #t").ExecuteNonQuery();
+            _ = connection.CreateCommand("create table #t (a int not null primary key, b int default 1 check (b > 0), c int unique)").ExecuteNonQuery();
+            AreEqual(1, connection.CreateCommand($"select count(*) from {check}").ExecuteScalar());
+        }
+    }
+
+    /// <summary>A temp table's constraints are numbered in <c>tempdb</c> with it, where the session's database numbered them and one could have the table's id.</summary>
+    [TestMethod]
+    public void TempTableConstraints_HaveIdsOfTheirOwn()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table #t (a int not null primary key, b int default 1 check (b > 0), c int unique)").ExecuteNonQuery();
+        _ = connection.CreateCommand("alter table #t add d int not null default 2 check (d > 0) unique; create table #u (a int not null)").ExecuteNonQuery();
+        _ = connection.CreateCommand("alter table #u add constraint pu primary key (a); alter table #u add constraint cu check (a > 0); alter table #u add constraint du default 3 for a").ExecuteNonQuery();
+        AreEqual(12, connection.CreateCommand("select count(distinct object_id) from tempdb.sys.objects where name like '#[tu]%' or parent_object_id in (object_id('tempdb..#t'), object_id('tempdb..#u'))").ExecuteScalar());
+        AreEqual("C D PK UQ", connection.CreateCommand("select string_agg(rtrim(xtype), ' ') within group (order by xtype) from (select distinct xtype from tempdb..sysobjects where parent_obj = object_id('tempdb..#t')) x").ExecuteScalar());
+    }
 }

@@ -360,7 +360,7 @@ partial class Simulation
         RejectCheckOverNonPersistedComputedColumn(table.Names, table.Name, table.Columns, predicate);
         var column = SingleCheckedColumn(table.Names, predicate);
         var name = explicitName ?? AutoCheckName(table.Name, column, table.CheckConstraints.Items.Length);
-        var constraint = new CheckConstraint(name, predicate, column, context.CurrentDatabase.AllocateObjectId(), context.Batch.CurrentStatement.UtcNow)
+        var constraint = new CheckConstraint(name, predicate, column, TableDatabaseFor(context.Batch, table.Name, table.OwningDatabase ?? context.CurrentDatabase).AllocateObjectId(), context.Batch.CurrentStatement.UtcNow)
         {
             IsSystemNamed = explicitName is null,
             IsNotTrusted = withNoCheck || notForReplication,
@@ -601,7 +601,7 @@ partial class Simulation
                 throw SimulatedSqlException.MoreThanOneClusteredIndex(table.Name, existingClustered);
         }
 
-        var constraint = new KeyConstraint(kind, name, storageOrdinals, fullOrdinals, context.CurrentDatabase.AllocateObjectId(), isClustered, indexOptions, context.Batch.CurrentStatement.UtcNow, [.. descending]);
+        var constraint = new KeyConstraint(kind, name, storageOrdinals, fullOrdinals, TableDatabaseFor(context.Batch, table.Name, table.OwningDatabase ?? context.CurrentDatabase).AllocateObjectId(), isClustered, indexOptions, context.Batch.CurrentStatement.UtcNow, [.. descending]);
         var placement = PlacementFor(context.Batch, table, constraint.WrittenDataSpace);
         var filegroup = FilegroupFor(context.Batch, table, constraint.WrittenDataSpace);
         RequirePartitionColumnInUniqueKey(placement, table, fullOrdinals, name, isConstraint: true);
@@ -710,7 +710,7 @@ partial class Simulation
         targetColumn.DefaultConstraint = new DefaultConstraint(
             name,
             expression,
-            context.CurrentDatabase.AllocateObjectId(),
+            TableDatabaseFor(context.Batch, table.Name, table.OwningDatabase ?? context.CurrentDatabase).AllocateObjectId(),
             isSystemNamed: explicitName is null,
             definition: definition,
             createDate: context.Batch.CurrentStatement.UtcNow);

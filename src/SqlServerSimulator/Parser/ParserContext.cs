@@ -171,12 +171,12 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public string? VariablesRefusedIn;
 
     /// <summary>
-    /// The collation a string column defined without <c>COLLATE</c> takes in
-    /// the table whose columns are parsing — its database's, tempdb's for a
-    /// temporary table — and null where it is the session database's, as in
-    /// a table variable or a table type.
+    /// The database of the table whose columns are parsing, tempdb for a
+    /// temporary table, whose collation a string column defined without
+    /// <c>COLLATE</c> takes and which numbers their constraints; null where it is
+    /// the session's, as in a table variable or a table type.
     /// </summary>
-    public Collation? ColumnCollation;
+    public Database? ColumnsDatabase;
 
     /// <summary>
     /// The levels real's compile counts for the expressions around the one

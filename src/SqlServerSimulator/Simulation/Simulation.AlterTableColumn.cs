@@ -144,7 +144,7 @@ partial class Simulation
         public void ParseOne(ParserContext context)
         {
             using var declared = ParserScope.Enter(ref context.DeclaredColumnTypes, DeclaredColumnTypesOf(context, this.Table.Columns, this.HeapColumns));
-            using var collation = ParserScope.Enter(ref context.ColumnCollation, ColumnCollationFor(context.Batch, this.Table.Name, this.Table.OwningDatabase ?? context.Batch.CurrentDatabase));
+            using var database = ParserScope.Enter(ref context.ColumnsDatabase, TableDatabaseFor(context.Batch, this.Table.Name, this.Table.OwningDatabase ?? context.Batch.CurrentDatabase));
             ParseOneColumnIntoLists(
                 context,
                 this.Table.Name,
@@ -325,11 +325,12 @@ partial class Simulation
         // reuses the id of a previously dropped column (probe-confirmed).
         table.AssignColumnIds();
 
+        var tableDatabase = TableDatabaseFor(context.Batch, table.Name, table.OwningDatabase ?? context.CurrentDatabase);
         try
         {
             if (shiftedKeys.Count > 0)
             {
-                var resolved = ResolveKeyConstraints(table.Name, combined, shiftedKeys, context.CurrentDatabase, context.Batch.CurrentStatement.UtcNow);
+                var resolved = ResolveKeyConstraints(table.Name, combined, shiftedKeys, tableDatabase, context.Batch.CurrentStatement.UtcNow);
                 foreach (var kc in resolved)
                 {
                     table.KeyConstraints.Add(kc);
@@ -339,7 +340,7 @@ partial class Simulation
 
             if (pendingChecks.Count > 0)
             {
-                var checks = ResolveCheckConstraints(table.Name, pendingChecks, context.CurrentDatabase, context.Batch.CurrentStatement.UtcNow);
+                var checks = ResolveCheckConstraints(table.Name, pendingChecks, tableDatabase, context.Batch.CurrentStatement.UtcNow);
                 foreach (var ck in checks)
                     table.CheckConstraints.Add(ck);
             }

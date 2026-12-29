@@ -147,7 +147,7 @@ partial class Simulation
         if (BatchContext.IsLocalTempName(tableName.Leaf) && tableName.Leaf.Length > 116)
             throw SimulatedSqlException.TempTableNameTooLong(tableName.Leaf);
 
-        var columnCollation = ColumnCollationFor(context.Batch, tableName.Leaf, context.Batch.DatabaseForName(tableName));
+        var tableDatabase = TableDatabaseFor(context.Batch, tableName.Leaf, context.Batch.DatabaseForName(tableName));
 
         // `AS NODE` / `AS EDGE` follows the column list, which an edge table
         // may leave out altogether.
@@ -169,10 +169,10 @@ partial class Simulation
         {
             graphKind = PeekGraphTableKind(context);
             if (graphKind != GraphTableKind.None)
-                heapColumns.AddRange(GraphColumns.Create(graphKind, tableName.Leaf, columnCollation));
+                heapColumns.AddRange(GraphColumns.Create(graphKind, tableName.Leaf, tableDatabase.Collation));
             using (ParserScope.Enter(ref context.VariablesRefusedIn, "CREATE TABLE"))
             using (ParserScope.Enter(ref context.ColumnIndexOptions, IndexOptionStatement.CreateTable))
-            using (ParserScope.Enter(ref context.ColumnCollation, columnCollation))
+            using (ParserScope.Enter(ref context.ColumnsDatabase, tableDatabase))
             {
                 if (!ParseColumnList(context, tableName.Leaf, isTableVariable: false, isTableType: false, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingPeriod, pendingForeignKeys, pendingIndexes, pendingEdgeConstraints))
                     return false;
@@ -187,7 +187,7 @@ partial class Simulation
         else
         {
             graphKind = ConsumeGraphTableClause(context, hasColumnList: false);
-            heapColumns.AddRange(GraphColumns.Create(graphKind, tableName.Leaf, columnCollation));
+            heapColumns.AddRange(GraphColumns.Create(graphKind, tableName.Leaf, tableDatabase.Collation));
         }
         // A CONNECTION constraint on a table that isn't an edge table stops
         // the batch while it compiles, so nothing ahead of it runs and an
@@ -469,9 +469,9 @@ partial class Simulation
         RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, heapColumns!, pendingKeys, pendingChecks, pendingForeignKeys, isTempTable ? context.Connection : null, pendingEdgeConstraints);
         ValidateTableDeclaration(createTargetDatabase, tableName.Leaf, memoryOptimization, heapColumns, pendingKeys, pendingIndexes);
 
-        var (keyObjectIds, indexObjectIds) = AllocateDeclarationObjectIds(context.CurrentDatabase, pendingKeys, pendingIndexes);
-        var keyConstraints = ResolveKeyConstraints(tableName.Leaf, heapColumns!, pendingKeys, context.CurrentDatabase, context.Batch.CurrentStatement.UtcNow, keyObjectIds, tableName.ToString());
-        var checkConstraints = ResolveCheckConstraints(tableName.Leaf, pendingChecks, context.CurrentDatabase, context.Batch.CurrentStatement.UtcNow);
+        var (keyObjectIds, indexObjectIds) = AllocateDeclarationObjectIds(tableDatabase, pendingKeys, pendingIndexes);
+        var keyConstraints = ResolveKeyConstraints(tableName.Leaf, heapColumns!, pendingKeys, tableDatabase, context.Batch.CurrentStatement.UtcNow, keyObjectIds, tableName.ToString());
+        var checkConstraints = ResolveCheckConstraints(tableName.Leaf, pendingChecks, tableDatabase, context.Batch.CurrentStatement.UtcNow);
 
         // History-table pre-validation when SYSTEM_VERSIONING = ON: the parent
         // must have PeriodColumns, and the history table's schema must
@@ -2598,16 +2598,17 @@ partial class Simulation
     }
 
     /// <summary>
-    /// The collation a string column defined without <c>COLLATE</c> takes in
-    /// a table named <paramref name="tableName"/> going in <paramref name="database"/>:
-    /// tempdb's for a temporary table and the database's own otherwise, as a
+    /// The database a table named <paramref name="tableName"/> going in
+    /// <paramref name="database"/> is really in, tempdb for a temporary one: its
+    /// collation is that of a string column defined without <c>COLLATE</c>, as a
     /// table created through a three-part name compares by its target's
-    /// (probed 2026-10-25 against SQL Server 2025).
+    /// (probed 2026-10-25 against SQL Server 2025), and it numbers the table's
+    /// constraints.
     /// </summary>
-    internal static Collation ColumnCollationFor(BatchContext batch, string tableName, Database database) =>
+    internal static Database TableDatabaseFor(BatchContext batch, string tableName, Database database) =>
         BatchContext.IsLocalTempName(tableName) || BatchContext.IsGlobalTempName(tableName)
-            ? batch.Connection.Simulation.Databases[TempdbDatabaseName].Collation
-            : database.Collation;
+            ? batch.Connection.Simulation.Databases[TempdbDatabaseName]
+            : database;
 
     /// <summary>
     /// Parses a single column definition starting at the column-name token
@@ -3207,10 +3208,10 @@ partial class Simulation
             // / hash, and so expression resolution sees Implicit-rank
             // coercibility on column references. A column without an explicit
             // COLLATE clause takes its table's database's default
-            // (ParserContext.ColumnCollation), or the session database's.
+            // (ParserContext.ColumnsDatabase), or the session database's.
             var resolvedCollation =
                 (columnCollation is not null ? Collation.TryGet(columnCollation) : null)
-                ?? context.ColumnCollation
+                ?? context.ColumnsDatabase?.Collation
                 ?? context.Batch.Connection.CurrentDatabase.Collation;
             if (!context.Batch.IsSkipping && SqlType.RefusesCollation(resolvedType, resolvedCollation))
                 throw SimulatedSqlException.LegacyLobCollationNotSupported(columnName.Value, resolvedType, resolvedCollation, state: 1);
@@ -3284,7 +3285,7 @@ partial class Simulation
             newColumn.DefaultConstraint = new DefaultConstraint(
                 inlineDefaultName ?? AutoDefaultName(tableName, columnName.Value),
                 defaultExpression,
-                context.Batch.IsSkipping ? 0 : context.CurrentDatabase.AllocateObjectId(),
+                context.Batch.IsSkipping ? 0 : (context.ColumnsDatabase ?? context.CurrentDatabase).AllocateObjectId(),
                 isSystemNamed: inlineDefaultName is null,
                 definition: defaultDefinition,
                 createDate: context.Batch.CurrentStatement.UtcNow);
