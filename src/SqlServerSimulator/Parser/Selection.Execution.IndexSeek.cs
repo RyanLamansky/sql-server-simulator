@@ -2354,8 +2354,9 @@ internal sealed partial class Selection
         {
             if (conjunct.TryGetEqualityOperands(out var eqLeft, out var eqRight))
             {
-                if (IsUnconsumedLeadingSeek(source, table, eqLeft, eqRight, consumed)
+                if ((IsUnconsumedLeadingSeek(source, table, eqLeft, eqRight, consumed)
                     || IsUnconsumedLeadingSeek(source, table, eqRight, eqLeft, consumed))
+                    && !MeetsRowsSoonerInOrder(source, table, batch, outerResolver, plan, conjuncts, conjunct, consumed, firstOrderOrdinal, rowsWanted))
                 {
                     return false;
                 }
@@ -2976,6 +2977,44 @@ internal sealed partial class Selection
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether walking an index in the order asked for comes to the rows wanted
+    /// sooner than seeking <paramref name="competing"/> and sorting what that
+    /// finds: <c>SELECT TOP (1) … WHERE status = 3 ORDER BY created DESC</c>,
+    /// where one row in five has the status, passes five. Real walks where the
+    /// rows it expects to pass are few beside the table's pages, each a lookup
+    /// (probed 2026-12-29 against SQL Server 2025: 50 of them over 200 pages and
+    /// 350 over 1,000 but not over 50 and 500 over 1,000, and five over any
+    /// table). A <c>WHERE</c> asking anything else that no index counts sorts.
+    /// </summary>
+    private static bool MeetsRowsSoonerInOrder(
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, DataLockPlan plan,
+        List<BooleanExpression> conjuncts, BooleanExpression competing, HashSet<int> consumed, int firstOrderOrdinal, long rowsWanted)
+    {
+        const int AlwaysPassed = 8;
+        var rows = table.Heap.RowCount;
+        if (rowsWanted >= rows || plan is not { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null })
+            return false;
+        foreach (var conjunct in conjuncts)
+        {
+            if (ReferenceEquals(conjunct, competing) || BoundsColumn(source, conjunct, firstOrderOrdinal))
+                continue;
+            if (!conjunct.TryGetEqualityOperands(out var left, out var right)
+                || !((TryIdentifyIndexableColumn(source, left, out var pinned) || TryIdentifyIndexableColumn(source, right, out pinned)) && consumed.Contains(pinned)))
+            {
+                return false;
+            }
+        }
+        if (ComputeKeyFence(source, table, batch, outerResolver, CollectColumnEqualities(source, [competing], allowCorrelatedColumnValue: true), []) is not { Intervals: [var sought] } fence)
+            return false;
+        var found = HeapSeekCache.For(table.Heap).Count(
+            table.Heap, table.StoredColumns, table.Heap, fence.Group.Ordinals, fence.Commons, sought.Lower, sought.LowerInclusive, sought.Upper, sought.UpperInclusive, rows);
+        if (found == 0)
+            return false;
+        var passed = rowsWanted * rows / found;
+        return passed <= AlwaysPassed || passed * 5 < (long)table.Heap.Pages.Count * 2;
     }
 
     // True when `columnSide` is a leading key column of THIS source carrying a

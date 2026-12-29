@@ -3951,6 +3951,28 @@ public sealed class IndexSeekTests
     }
 
     /// <summary>
+    /// A page in an index's order of rows another index finds many of is read by
+    /// walking the order, few rows passed for each wanted, and of rows it finds
+    /// few of by seeking and sorting them, as real chooses (probed 2026-12-29
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select top (1) id from t where fifth = 3 order by d desc", true, "4998")]
+    [DataRow("select top (1) id from t where fifth = 3 and d < '20200102' order by d desc", true, "1438")]
+    [DataRow("select top (30) id from t where fifth = 3 order by d desc", false, null)]
+    [DataRow("select top (1) id from t where rare = 3 order by d desc", false, "4003")]
+    [DataRow("select top (1) id from t where rare = 4000 order by d", false, "")]
+    [DataRow("select top (1) id from t where fifth = 3 and note = 'x' order by d desc", false, "4998")]
+    [DataRow("select id from t where fifth = 3 order by d desc", false, null)]
+    public void APageOfManyRows_WalksItsOrder(string query, bool walks, string? expected)
+    {
+        var (trace, rows) = Run("create table t (id int not null primary key, fifth int not null, rare int not null, d datetime2 not null, note char(20) not null default 'x', index i5 (fifth), index ir (rare), index idd (d)); insert t (id, fifth, rare, d) select value, value % 5, value % 1000, dateadd(minute, value, '20200101') from generate_series(1, 5000)", query);
+        AreEqual(walks, trace.Contains("OrderedScan(t)"), string.Join(' ', trace));
+        if (expected is not null)
+            AreEqual(expected, string.Join(',', rows));
+    }
+
+    /// <summary>
     /// The rows a subquery names are sought beside a condition that names many,
     /// as one side of an OR, and where there are none, as in real's plans
     /// (compared 2026-12-29 with SQL Server 2025).
