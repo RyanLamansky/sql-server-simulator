@@ -286,4 +286,17 @@ public sealed class QuotedIdentifierTests
     public void UnquotedIdentifier_AllowsAtDollarHashInBody(string alias)
         => AreEqual(7, new Simulation().ExecuteScalar<int>(
             $"select {alias}.n from (select 7 as n) as {alias}"));
+
+    /// <summary>A lone underscore names anything an unquoted word can (probed 2026-12-29 against SQL Server 2025); it was taken for a keyword.</summary>
+    [TestMethod]
+    [DataRow("create table t (_ int); insert t (_) values (3); select _ from t where _ = 3")]
+    [DataRow("create table _ (_ int); insert _ values (3); select _._ from _ order by _")]
+    [DataRow("with _ as (select 3 a) select _.a from _")]
+    [DataRow("select _.a from (select 3 a) _")]
+    [DataRow("select 3 _")]
+    [DataRow("goto _; _: select 3")]
+    [DataRow("declare @_ int = 3; select @_")]
+    [DataRow("declare @@_ int = 3; select @@_")]
+    public void LoneUnderscore_IsAName(string batch)
+        => Assert.AreEqual(3, new Simulation().ExecuteScalar(batch));
 }
