@@ -764,24 +764,33 @@ public sealed class RaceTests
 
     /// <summary>
     /// Sessions that each take a queue's least key in one statement never
-    /// deadlock, since none keeps the key it read shared while it waits to
-    /// write it: 0 in some 1,200 at SERIALIZABLE on real (probed 2026-12-29
-    /// against SQL Server 2025). REPEATABLE READ's do here
-    /// (docs/locking.md, Key-range locks).
+    /// deadlock, whatever their level, since each reads that key for update
+    /// (<c>Selection.FindsByOwnKeyEnd</c>): 0 in some 1,200 at SERIALIZABLE on
+    /// real (probed 2026-12-29 against SQL Server 2025).
     /// </summary>
     [TestMethod]
     public void LeastKeys_AreTakenWithoutDeadlock() => Race(uniqueOnly: true, static world =>
     {
-        var level = world.Any(["serializable", "read committed"]);
-        var take = world.Any(["delete t where k = (select min(k) from t)", "delete t output deleted.k where k = (select min(k) from t where v = 0)", "update t set v = 1 where k = (select min(k) from t where v = 0)"]);
+        // A queue run dry in between, as often as not.
+        _ = world.Ask(0, $"delete t; {world.Fill}; delete t where k > {world.Any(["0", "10", "30", "1000"])}");
+        var level = world.Any(["serializable", "repeatable read", "read committed"]);
+        var take = world.Any(["delete t where k = (select min(k) from t)", "delete t output deleted.k where k = (select min(k) from t where v = 0)", "update t set v = 1 where k = (select min(k) from t where v = 0)", "merge t using (select min(k) mk from t) s on t.k = s.mk when matched then delete;", "delete t from t join (select min(k) mk from t) s on s.mk = t.k", "begin tran; declare @k int = (select min(k) from t with (updlock)); delete t where k = @k; commit", "update t set v = v + 1 where k = (select max(k) from t)", "update t set v = v + 1 where k = (select min(k) from t)", "merge t using (select max(k) mk from t) s on t.k = s.mk when matched then update set v = v + 1;"]);
+        if (world.Heads() && !take.StartsWith("begin", StringComparison.Ordinal))
+            take = $"begin tran; {take}; commit";
         string? deadlock = null;
-        return ([.. Enumerable.Range(0, 3).Select(session => (Action)(() =>
+        var (added, below) = (900, 10);
+        var (atEnd, looks) = (world.Heads(), world.Heads());
+        string Adds(int key) => looks
+            ? $"if not exists (select * from t with (updlock, holdlock) where k = {key}) insert t (k, g) values ({key}, {key})"
+            : $"insert t (k, g) values ({key}, {key})";
+        return ([.. Enumerable.Range(0, 5).Select(session => (Action)(() =>
         {
             for (var i = 0; i < 3; i++)
             {
                 try
                 {
-                    _ = world.Ask(session, $"set transaction isolation level {level}; {take}");
+                    // The last two add to the queue meanwhile, at one end of it.
+                    _ = world.Ask(session, $"set transaction isolation level {level}; {(session < 3 ? take : Adds(atEnd ? ++added : --below))}");
                 }
                 catch (SimulatedSqlException victim) when (victim.Number == 1205)
                 {
@@ -789,7 +798,7 @@ public sealed class RaceTests
                 }
             }
         }))], () => deadlock);
-    });
+    }, sessions: 5);
 
     /// <summary>What a SERIALIZABLE transaction read it reads again, no row gone, changed or come in.</summary>
     [TestMethod]

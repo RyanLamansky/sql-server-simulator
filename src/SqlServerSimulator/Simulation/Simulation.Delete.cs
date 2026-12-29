@@ -618,6 +618,8 @@ partial class Simulation
             RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), []);
 
         Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
+        if (Selection.JoinFindsByOwnKeyEnd(table, sources, targetIndex, joins, where))
+            context.Batch.CurrentStatement.KeyEndRead = table;
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
         // Settled ahead of the target's read, over the FROM clause as written,

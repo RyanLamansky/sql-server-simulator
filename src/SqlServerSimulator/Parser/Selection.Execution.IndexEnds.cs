@@ -17,8 +17,9 @@ internal sealed partial class Selection
     /// over a nullable column scan a small table as one, warning of its
     /// NULLs, so those keep the scan, and several over columns that hold none
     /// read alike either way (probed 2026-10-26 against SQL Server 2025).
-    /// Null for any other shape, a read taking locks of its own, and one the
-    /// ordered seek declines.
+    /// A locking read locks the one row, and a SERIALIZABLE one the range to it
+    /// (probed 2026-12-29). Null for any other shape and one the ordered seek
+    /// declines.
     /// </summary>
     private static SqlValue?[]? TryReadIndexEnds(
         FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, List<AggregateExpression> aggregates,
@@ -26,7 +27,10 @@ internal sealed partial class Selection
     {
         if (sources.Length != 1 || joins.Length != 0 || aggregates.Count == 0
             || sources[0] is not { BackingTable: { } table, LateralPlan: null, HeapPlan: { } planned }
-            || batch.PlanForRead(table, planned) is not { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null, RowTxScoped: false })
+            || batch.PlanForRead(table, planned) is not { Pages: null, WriteTargetAddresses: null } plan
+            // The ends share the source's one fence, so that the second would
+            // count the first's keys as locked; real scans a small table for them.
+            || (plan.SerializableRangeMode is not null && aggregates.Count > 1))
         {
             return null;
         }
@@ -41,7 +45,9 @@ internal sealed partial class Selection
                 || !TryIdentifyIndexableColumn(source, aggregate.Operand!, out var ordinal)
                 || (aggregates.Count > 1 && source.StoredSchema[ordinal].Nullable)
                 || !TryFindOrderedSeekPrefix(table, pins, [ordinal], out var prefix, out var pinnedLength, out _)
-                || !SeekConsumesWhere(source, conjuncts, prefix.AsSpan(0, pinnedLength), ordinal))
+                // A write finding its row by the end reads on to the first row
+                // its WHERE keeps, whatever that asks.
+                || !(ReferenceEquals(batch.CurrentStatement.KeyEndRead, table) || SeekConsumesWhere(source, conjuncts, prefix.AsSpan(0, pinnedLength), ordinal)))
             {
                 return null;
             }

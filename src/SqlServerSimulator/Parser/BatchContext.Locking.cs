@@ -115,6 +115,11 @@ internal sealed partial class BatchContext
         plan.Fence?.RenewFor(this.ConditionRuns);
         if (plan.Site is { } site && this.CursorReads is { } reads)
             return reads.PlanOf(site);
+        if (ReferenceEquals(this.CurrentStatement.KeyEndRead, table) && plan is { NoLockReader: false, WriteTargetAddresses: null, Pages: null }
+            && Simulation.IsLockableTable(table) && !table.IsMemoryOptimized && Storage.VersionStore.WriterSnapshotXid(this, table) is null)
+        {
+            return plan.ForKeyEnd();
+        }
         if (this.writtenBody is not { } body || !ReferenceEquals(body.BaseTable, table) || plan.NoLockReader || !Simulation.IsLockableTable(table) || table.IsMemoryOptimized)
             return plan;
         // A SNAPSHOT transaction's body picks its rows as the snapshot sees them,
@@ -1104,13 +1109,14 @@ internal sealed partial class BatchContext
             // goes on to write deadlocks with it. A key lock taken in
             // that gap gives the row back — unless the session held it
             // already, when the reader waited on it — and waits for the key.
-            if ((purpose == RowLockPurpose.Read && byStatement) || attempt == Simulation.MaxTargetWalks
+            if ((purpose == RowLockPurpose.Read && byStatement && !ReferenceEquals(this.CurrentStatement.KeyEndRead, table)) || attempt == Simulation.MaxTargetWalks
                 || Volatile.Read(ref table.ActiveKeyRangeLocks) == 0
                 || this.EscalatedModeOf(table) is not null
                 || table.Heap.ReadSlotBytes(pageIndex, slotIndex) is not { } lockedImage
                 || !this.IsRowKeyHeldAgainst(table, lockedImage, mode, purpose)
-                || LastHoldOf(this.TransactionLocks, table, (pageIndex, slotIndex), mode, this.Connection.LockOwner) is not (>= 0 and var held)
-                || this.Connection.Simulation.LockManager.HoldCount(this.TransactionLocks[held].Resource, mode, this.Connection.LockOwner) > 1)
+                || (byStatement ? this.TargetReadLocks() : this.TransactionLocks) is not { } taken
+                || LastHoldOf(taken, table, (pageIndex, slotIndex), mode, this.Connection.LockOwner) is not (>= 0 and var held)
+                || this.Connection.Simulation.LockManager.HoldCount(taken[held].Resource, mode, this.Connection.LockOwner) > 1)
             {
                 return;
             }
@@ -1873,7 +1879,7 @@ internal sealed partial class BatchContext
         // The U a write reads its target in may be the statement's, whatever the
         // transaction.
         var index = -1;
-        if (mode == LockMode.Update && (this.WritesPastLocks(table) || ReferenceEquals(this.writtenBody?.BaseTable, table)) && (index = LastHoldOf(this.TargetReadLocks(), table, (pageIndex, slotIndex), mode, connection.LockOwner)) >= 0)
+        if (mode == LockMode.Update && (this.WritesPastLocks(table) || ReferenceEquals(this.writtenBody?.BaseTable, table) || ReferenceEquals(this.CurrentStatement.KeyEndRead, table)) && (index = LastHoldOf(this.TargetReadLocks(), table, (pageIndex, slotIndex), mode, connection.LockOwner)) >= 0)
             held = this.TargetReadLocks();
         if (index < 0 && (index = LastHoldOf(held, table, (pageIndex, slotIndex), mode, connection.LockOwner)) < 0)
             return false;

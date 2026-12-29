@@ -184,6 +184,17 @@ internal readonly struct DataLockPlan(
             lockingRead: true, heldByStatement: !(this.RowTxScoped || kept));
 
     /// <summary>
+    /// This plan of the read a write takes its row from, the least or greatest
+    /// value of the column it finds the row by
+    /// (<see cref="StatementContext.KeyEndRead"/>): in U, or RangeS-U where it
+    /// fences, kept to the statement's end or the transaction's as it was.
+    /// </summary>
+    public DataLockPlan ForKeyEnd() =>
+        new(this.RowMode == LockMode.Exclusive ? LockMode.Exclusive : LockMode.Update, rowTxScoped: true, this.SkipBlockedRows, noLockReader: false,
+            this.SerializableRangeMode is LockMode.RangeSharedShared ? LockMode.RangeSharedUpdate : this.SerializableRangeMode, this.Fence,
+            lockingRead: true, heldByStatement: !this.RowTxScoped && this.SerializableRangeMode is null, site: this.Site);
+
+    /// <summary>
     /// The plan a single-table <c>UPDATE</c> or <c>DELETE</c> reads its target
     /// by: a row another session is writing waited for as
     /// <paramref name="target"/> says, or, <paramref name="readsPast"/>, passed.

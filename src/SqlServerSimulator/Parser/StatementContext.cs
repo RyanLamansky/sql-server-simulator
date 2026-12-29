@@ -258,6 +258,9 @@ internal sealed class StatementContext
     /// </summary>
     public HashSet<(Storage.HeapTable, Storage.LockMode)>? WholeFences;
 
+    /// <summary>The table this write finds its row in by the least or greatest value of a column (<see cref="Selection.FindsByOwnKeyEnd"/>), whose other read of it is then for update.</summary>
+    public Storage.HeapTable? KeyEndRead;
+
     /// <summary>
     /// Latched once an <c>IGNORE_DUP_KEY</c> index or constraint has made this
     /// statement skip a duplicate row, so the severity-0 Msg 3604 rides the
@@ -869,6 +872,7 @@ internal sealed class StatementContext
         this.KeepsRowLocks = false;
         this.EscalatedTables = null;
         this.WholeFences = null;
+        this.KeyEndRead = null;
         this.RemoteWrite = null;
         this.RemoteWriteAlias = null;
         this.CountedIndexUses = null;

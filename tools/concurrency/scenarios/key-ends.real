@@ -1,0 +1,2380 @@
+## least key, repeatable read #1a367b88
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q
+  A: 1 rows [10]
+locks
+  A KEY S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q
+  A: 1 rows [5]
+A: commit
+  A: done
+
+## least key, repeatable read, its row being written #92de6b44
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [10]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key, repeatable read #f389ca87
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q
+  A: 1 rows [600]
+locks
+  A KEY S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select max(k) from q
+  A: 1 rows [2000]
+A: commit
+  A: done
+
+## greatest key, repeatable read, its row being written #ded02c75
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [600]
+  B: done
+A?
+A: commit
+  A: done
+
+## both keys, repeatable read, its row being written #df422ab9
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select min(k), max(k) from q
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [10|600]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key past a bound, repeatable read #4c1561d3
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q where k > 105
+  A: 1 rows [110]
+locks
+  A KEY S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q where k > 105
+  A: 1 rows [107]
+A: commit
+  A: done
+
+## least key past a bound, repeatable read, its row being written #8a14283e
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q where k > 105
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [110]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key to a bound, repeatable read #432569a0
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q where k < 105
+  A: 1 rows [100]
+locks
+  A KEY S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select max(k) from q where k < 105
+  A: 1 rows [100]
+A: commit
+  A: done
+
+## greatest key to a bound, repeatable read, its row being written #7f31b79f
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q where k < 105
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [100]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of an index, repeatable read, its row being written #dd7750b7
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select min(v) from q
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [2]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of an index, repeatable read, its row being written #88bd5280
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select max(v) from q
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [60]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of a group, repeatable read, its row being written #3331c752
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q where g = 2
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [580]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of none, repeatable read, its row being written #9f69e9fc
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q where k > 5000
+  A: 1 rows [NULL]
+waits
+  none
+B: rollback
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest and one, repeatable read #a3a77afa
+A: set transaction isolation level repeatable read; begin tran; select isnull(max(k), 0) + 1 from q
+  A: 1 rows [601]
+locks
+  A KEY S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select isnull(max(k), 0) + 1 from q
+  A: 1 rows [2001]
+A: commit
+  A: done
+
+## greatest and one, repeatable read, its row being written #7be7ed59
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select isnull(max(k), 0) + 1 from q
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [601]
+  B: done
+A?
+A: commit
+  A: done
+
+## the row of the greatest, repeatable read #01afd900
+A: set transaction isolation level repeatable read; begin tran; select v from q where k = (select max(k) from q)
+  A: 1 rows [60]
+locks
+  A KEY S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select v from q where k = (select max(k) from q)
+  A: 1 rows [500]
+A: commit
+  A: done
+
+## the row of the greatest, repeatable read, its row being written #96e92649
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level repeatable read; begin tran; select v from q where k = (select max(k) from q)
+  A waits
+waits
+  A LCK_M_S behind B
+B: rollback
+  A: 1 rows [60]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key, serializable #36ccf144
+A: set transaction isolation level serializable; begin tran; select min(k) from q
+  A: 1 rows [10]
+locks
+  A KEY RangeS-S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q
+  A: 1 rows [10]
+A: commit
+  A: done
+
+## greatest key, serializable #0e1adfda
+A: set transaction isolation level serializable; begin tran; select max(k) from q
+  A: 1 rows [600]
+locks
+  A KEY RangeS-S GRANT q.1 x2
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select max(k) from q
+  A: 1 rows [600]
+A: commit
+  A: done
+
+## greatest key, serializable, its row being written #b7e05408
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select max(k) from q
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [600]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key past a bound, serializable #61cf59e2
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 105
+  A: 1 rows [110]
+locks
+  A KEY RangeS-S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B waits
+A: select min(k) from q where k > 105
+  A: 1 rows [110]
+A: commit
+  A: done
+  B: 1 affected
+
+## least key past a bound, serializable, its row being written #d47e9a7f
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 105
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [110]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key to a bound, serializable #e27d5500
+A: set transaction isolation level serializable; begin tran; select max(k) from q where k < 105
+  A: 1 rows [100]
+locks
+  A KEY RangeS-S GRANT q.1 x2
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B waits
+A: select max(k) from q where k < 105
+  A: 1 rows [100]
+A: commit
+  A: done
+  B: 1 affected
+
+## greatest key to a bound, serializable, its row being written #2680ffc7
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select max(k) from q where k < 105
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [100]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of an index, serializable, its row being written #7baf50ff
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select min(v) from q
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [2]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of an index, serializable, its row being written #6e6c4fb5
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select max(v) from q
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [60]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of a group, serializable, its row being written #2b073a13
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select max(k) from q where g = 2
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [580]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of none, serializable #126a53ce
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 5000
+  A: 1 rows [NULL]
+locks
+  A KEY RangeS-S GRANT q.1 x1
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q where k > 5000
+  A: 1 rows [NULL]
+A: commit
+  A: done
+
+## least of none, serializable, its row being written #791a79e1
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 5000
+  A: 1 rows [NULL]
+waits
+  none
+B: rollback
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest and one, serializable #b165d5ab
+A: set transaction isolation level serializable; begin tran; select isnull(max(k), 0) + 1 from q
+  A: 1 rows [601]
+locks
+  A KEY RangeS-S GRANT q.1 x2
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select isnull(max(k), 0) + 1 from q
+  A: 1 rows [601]
+A: commit
+  A: done
+
+## greatest and one, serializable, its row being written #3b64c487
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select isnull(max(k), 0) + 1 from q
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [601]
+  B: done
+A?
+A: commit
+  A: done
+
+## the row of the greatest, serializable #50ade668
+A: set transaction isolation level serializable; begin tran; select v from q where k = (select max(k) from q)
+  A: 1 rows [60]
+locks
+  A KEY RangeS-S GRANT q.1 x2
+  A OBJECT IS GRANT q
+  A PAGE IS GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select v from q where k = (select max(k) from q)
+  A: 1 rows [60]
+A: commit
+  A: done
+
+## the row of the greatest, serializable, its row being written #9b2800e1
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: set transaction isolation level serializable; begin tran; select v from q where k = (select max(k) from q)
+  A waits
+waits
+  A LCK_M_RS_S behind B
+B: rollback
+  A: 1 rows [60]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key, updlock #d30b90a9
+A: begin tran; select min(k) from q with (updlock)
+  A: 1 rows [10]
+locks
+  A KEY U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q with (updlock)
+  A: 1 rows [5]
+A: commit
+  A: done
+
+## least key, updlock, its row being written #15595ba9
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k) from q with (updlock)
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [10]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key, updlock #aa014afe
+A: begin tran; select max(k) from q with (updlock)
+  A: 1 rows [600]
+locks
+  A KEY U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select max(k) from q with (updlock)
+  A: 1 rows [2000]
+A: commit
+  A: done
+
+## greatest key, updlock, its row being written #5a61d52e
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(k) from q with (updlock)
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [600]
+  B: done
+A?
+A: commit
+  A: done
+
+## both keys, updlock, its row being written #5854798d
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k), max(k) from q with (updlock)
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [10|600]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key past a bound, updlock #ef4739f4
+A: begin tran; select min(k) from q with (updlock) where k > 105
+  A: 1 rows [110]
+locks
+  A KEY U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q with (updlock) where k > 105
+  A: 1 rows [107]
+A: commit
+  A: done
+
+## least key past a bound, updlock, its row being written #e3724d26
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k) from q with (updlock) where k > 105
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [110]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key to a bound, updlock #c8a0dd62
+A: begin tran; select max(k) from q with (updlock) where k < 105
+  A: 1 rows [100]
+locks
+  A KEY U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select max(k) from q with (updlock) where k < 105
+  A: 1 rows [100]
+A: commit
+  A: done
+
+## greatest key to a bound, updlock, its row being written #ea2ed66e
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(k) from q with (updlock) where k < 105
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [100]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of an index, updlock, its row being written #7ef40a71
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(v) from q with (updlock)
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [2]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of an index, updlock, its row being written #560ed731
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(v) from q with (updlock)
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [60]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of a group, updlock, its row being written #09c6a3f1
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(k) from q with (updlock) where g = 2
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [580]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of none, updlock, its row being written #6ea03a9a
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k) from q with (updlock) where k > 5000
+  A: 1 rows [NULL]
+waits
+  none
+B: rollback
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest and one, updlock #42e4b39e
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock)
+  A: 1 rows [601]
+locks
+  A KEY U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select isnull(max(k), 0) + 1 from q with (updlock)
+  A: 1 rows [2001]
+A: commit
+  A: done
+
+## greatest and one, updlock, its row being written #dcae63f6
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock)
+  A waits
+waits
+  A LCK_M_U behind B
+B: rollback
+  A: 1 rows [601]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key, updlock and holdlock #2a736174
+A: begin tran; select min(k) from q with (updlock, holdlock)
+  A: 1 rows [10]
+locks
+  A KEY RangeS-U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q with (updlock, holdlock)
+  A: 1 rows [10]
+A: commit
+  A: done
+
+## least key, updlock and holdlock, its row being written #cdf661fc
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k) from q with (updlock, holdlock)
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [10]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key, updlock and holdlock #0f5cbc53
+A: begin tran; select max(k) from q with (updlock, holdlock)
+  A: 1 rows [600]
+locks
+  A KEY RangeS-U GRANT q.1 x2
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select max(k) from q with (updlock, holdlock)
+  A: 1 rows [600]
+A: commit
+  A: done
+
+## greatest key, updlock and holdlock, its row being written #3ec6facb
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(k) from q with (updlock, holdlock)
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [600]
+  B: done
+A?
+A: commit
+  A: done
+
+## both keys, updlock and holdlock, its row being written #df073f8d
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k), max(k) from q with (updlock, holdlock)
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [10|600]
+  B: done
+A?
+A: commit
+  A: done
+
+## least key past a bound, updlock and holdlock #8069d788
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 105
+  A: 1 rows [110]
+locks
+  A KEY RangeS-U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B waits
+A: select min(k) from q with (updlock, holdlock) where k > 105
+  A: 1 rows [110]
+A: commit
+  A: done
+  B: 1 affected
+
+## least key past a bound, updlock and holdlock, its row being written #c1d70019
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 105
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [110]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest key to a bound, updlock and holdlock #66722d80
+A: begin tran; select max(k) from q with (updlock, holdlock) where k < 105
+  A: 1 rows [100]
+locks
+  A KEY RangeS-U GRANT q.1 x2
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B: 1 affected
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B waits
+A: select max(k) from q with (updlock, holdlock) where k < 105
+  A: 1 rows [100]
+A: commit
+  A: done
+  B: 1 affected
+
+## greatest key to a bound, updlock and holdlock, its row being written #3ca37a1e
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(k) from q with (updlock, holdlock) where k < 105
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [100]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of an index, updlock and holdlock, its row being written #574ef211
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(v) from q with (updlock, holdlock)
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [2]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of an index, updlock and holdlock, its row being written #6ce83505
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(v) from q with (updlock, holdlock)
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [60]
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest of a group, updlock and holdlock, its row being written #09ba0b90
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select max(k) from q with (updlock, holdlock) where g = 2
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [580]
+  B: done
+A?
+A: commit
+  A: done
+
+## least of none, updlock and holdlock #0e4e54b5
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 5000
+  A: 1 rows [NULL]
+locks
+  A KEY RangeS-U GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B: 1 affected
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select min(k) from q with (updlock, holdlock) where k > 5000
+  A: 1 rows [NULL]
+A: commit
+  A: done
+
+## least of none, updlock and holdlock, its row being written #00631257
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 5000
+  A: 1 rows [NULL]
+waits
+  none
+B: rollback
+  B: done
+A?
+A: commit
+  A: done
+
+## greatest and one, updlock and holdlock #9428291f
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock, holdlock)
+  A: 1 rows [601]
+locks
+  A KEY RangeS-U GRANT q.1 x2
+  A OBJECT IX GRANT q
+  A PAGE IU GRANT q.1 x1
+B: set lock_timeout 300; insert q values (5, 0, 2)
+  B: 1 affected
+B: insert q values (2000, 500, 2)
+  B waits
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: update q set g = 3 where k = 300
+  B: 1 affected
+B: delete q where k = 10
+  B: 1 affected
+B: delete q where k = 600
+  B waits
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: insert q values (107, 9999, 2)
+  B: 1 affected
+A: select isnull(max(k), 0) + 1 from q with (updlock, holdlock)
+  A: 1 rows [601]
+A: commit
+  A: done
+
+## greatest and one, updlock and holdlock, its row being written #5ca1a191
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+  B: 6 affected
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock, holdlock)
+  A waits
+waits
+  A LCK_M_RS_U behind B
+B: rollback
+  A: 1 rows [601]
+  B: done
+A?
+A: commit
+  A: done
+
+## update by the key itself of the greatest, repeatable read #5236231e
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; update q set v = (select max(k) from q) where k = 10
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.3 x2
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete one past the least, repeatable read #5e781ab5
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q) + 10
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete to the least, repeatable read #cee3b29e
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k <= (select min(k) from q)
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least of a unique index, repeatable read #775a0007
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where u = (select min(u) from q)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least with a filter, repeatable read #ddd137e2
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q where g < 4)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least past a bound, repeatable read #7757f0f6
+A: begin tran; update q set v = 5 where k = 60
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q where k > 50)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the greatest, repeatable read #1a8c8233
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select max(k) from q)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## update by the greatest, repeatable read #8a100abc
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; update q set v = 1 where k = (select max(k) from q)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.3 x2
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least and a test, repeatable read #9f3239f2
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q) and g = 1
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete from a heap, repeatable read #946c8a09
+A: begin tran; update h set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete h where k = (select min(k) from h)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT h.2 x1
+  B OBJECT IX GRANT h
+  B PAGE IX GRANT h.0 x1
+  B PAGE IX GRANT h.2 x1
+  B RID X GRANT h.0 x1
+B: commit
+  B: done
+
+## delete by a group's least, repeatable read #4f4a0efc
+A: begin tran; update gq set v = 5 where g = 1 and k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete gq where g = 1 and k = (select min(k) from gq where g = 1)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT gq.1 x1
+  B OBJECT IX GRANT gq
+  B PAGE IX GRANT gq.1 x1
+B: commit
+  B: done
+
+## delete by a greatest and a least, repeatable read #cb00013d
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q) or k = (select max(k) from q)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT q.1 x2
+  B KEY X GRANT q.2 x2
+  B KEY X GRANT q.3 x2
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least as computed, repeatable read #5544d7e3
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = isnull((select min(k) from q), 0)
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by a variable's cast, repeatable read #bd08e4c9
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select cast(min(k) as bigint) from q)
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## merge by the least and a test, repeatable read #33caf5e8
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk and q.g = 1 when matched then update set v = 1;
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: commit
+  B: done
+
+## merge with an insert, repeatable read #d7eacdde
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk + 1 when not matched then insert (k, v, g, u) values (s.mk + 1, 0, 0, 0);
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## insert past the greatest, repeatable read #4789ece1
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; insert q (k, v, g, u) select max(k) + 10, 0, 0, 5 from q
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## select the least, repeatable read #eaa3c958
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select min(k) from q
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 rows [10]
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B OBJECT IS GRANT q
+  B PAGE IS GRANT q.1 x1
+B: commit
+  B: done
+
+## select the least with updlock, repeatable read #9f674147
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select min(k) from q with (updlock)
+  B waits
+waits
+  B LCK_M_U behind A
+A: rollback
+  A: done
+  B: 1 rows [10]
+B?
+locks
+  B KEY U GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+B: commit
+  B: done
+
+## select the row of the least, repeatable read #06d6c068
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; select * from q where k = (select min(k) from q)
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 rows [10|1|1|1001]
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B OBJECT IS GRANT q
+  B PAGE IS GRANT q.1 x1
+B: commit
+  B: done
+
+## assign the least, repeatable read #bd22e521
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level repeatable read; begin tran; declare @k int = (select min(k) from q); select @k
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: 1 rows [10]
+B?
+locks
+  B KEY S GRANT q.1 x1
+  B OBJECT IS GRANT q
+  B PAGE IS GRANT q.1 x1
+B: commit
+  B: done
+
+## update by the key itself of the greatest, serializable #84a87069
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update q set v = (select max(k) from q) where k = 10
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY RangeS-S GRANT q.1 x2
+  B KEY X GRANT q.1 x1
+  B KEY X GRANT q.3 x2
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least with a filter, serializable #adc4d2db
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q where g < 4)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY RangeX-X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the least past a bound, serializable #50f59652
+A: begin tran; update q set v = 5 where k = 60
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q where k > 50)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY RangeX-X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## delete by the greatest, serializable #435d47ba
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete q where k = (select max(k) from q)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY RangeS-U GRANT q.1 x1
+  B KEY RangeX-X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## update by the greatest, serializable #2eeec4fe
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update q set v = 1 where k = (select max(k) from q)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY RangeS-U GRANT q.1 x1
+  B KEY RangeX-X GRANT q.1 x1
+  B KEY X GRANT q.3 x2
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## insert past the greatest, serializable #04e3c0b1
+A: begin tran; update q set v = 5 where k = 2000
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert q (k, v, g, u) select max(k) + 10, 0, 0, 5 from q
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY RangeS-S GRANT q.1 x2
+  B KEY RangeX-X GRANT q.1 x1
+  B KEY X GRANT q.2 x1
+  B KEY X GRANT q.3 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+  B PAGE IX GRANT q.2 x1
+  B PAGE IX GRANT q.3 x1
+B: commit
+  B: done
+
+## select the least with updlock, serializable #207ebd80
+A: begin tran; update q set v = 5 where k = 10
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select min(k) from q with (updlock)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 1 rows [10]
+B?
+locks
+  B KEY RangeS-U GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+B: commit
+  B: done
+
+## delete by its least key, serializable #8a1f081e
+A: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q)
+  A: 1 affected
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY RangeS-U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## update by its least key, serializable #6df236fd
+A: set transaction isolation level serializable; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+  A: 1 affected
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level serializable; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+  B waits
+waits
+  B LCK_M_RS_U behind A
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY RangeS-U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## delete by its least key, repeatable read #60992b2e
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q)
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## delete by its first key, repeatable read #42c87c08
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select top (1) k from q order by k)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select top (1) k from q order by k)
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## update by its least key, repeatable read #f862f70c
+A: set transaction isolation level repeatable read; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## delete by another table's key, repeatable read #62347327
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from p)
+  A: 1 affected
+locks
+  A KEY S GRANT p.1 x1
+  A KEY X GRANT q.1 x1
+  A OBJECT IS GRANT p
+  A OBJECT IX GRANT q
+  A PAGE IS GRANT p.1 x1
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from p)
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY S GRANT p.1 x1
+  A KEY X GRANT q.1 x1
+  A OBJECT IS GRANT p
+  A OBJECT IX GRANT q
+  A PAGE IS GRANT p.1 x1
+  A PAGE IX GRANT q.1 x1
+  B KEY S GRANT p.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IS GRANT p
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT p.1 x1
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 0 affected
+B?
+B: commit
+  B: done
+
+## delete by a key looked up, repeatable read #b8813f99
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select k from q where k = 30)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select k from q where k = 30)
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 0 affected
+B?
+B: commit
+  B: done
+
+## delete by an in, repeatable read #d3e4e5a7
+A: set transaction isolation level repeatable read; begin tran; delete q where k in (select top (1) k from q order by k)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q where k in (select top (1) k from q order by k)
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## delete by its least key, read committed #36e537e2
+A: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from q)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from q)
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## delete by its first key, read committed #96a37c95
+A: set transaction isolation level read committed; begin tran; delete q where k = (select top (1) k from q order by k)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level read committed; begin tran; delete q where k = (select top (1) k from q order by k)
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## update by its least key, read committed #8c3d59f6
+A: set transaction isolation level read committed; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level read committed; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## delete by another table's key, read committed #c966a618
+A: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from p)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from p)
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IS GRANT p
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 0 affected
+B?
+B: commit
+  B: done
+
+## delete by a key looked up, read committed #b7705989
+A: set transaction isolation level read committed; begin tran; delete q where k = (select k from q where k = 30)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level read committed; begin tran; delete q where k = (select k from q where k = 30)
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 0 affected
+B?
+B: commit
+  B: done
+
+## delete by an in, read committed #9aab2017
+A: set transaction isolation level read committed; begin tran; delete q where k in (select top (1) k from q order by k)
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level read committed; begin tran; delete q where k in (select top (1) k from q order by k)
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the least key as the source, serializable #8e7e9973
+A: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+  A: 1 affected
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+  B waits
+waits
+  B LCK_M_RS_U behind A
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY RangeS-U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the least key in the ON, serializable #e36c6feb
+A: set transaction isolation level serializable; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+  A: 1 affected
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level serializable; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+  B waits
+waits
+  B LCK_M_RS_U behind A
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY RangeS-U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the least key updated, serializable #3a23b967
+A: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+  A: 1 affected
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+  B waits
+waits
+  B LCK_M_RS_U behind A
+locks
+  A KEY RangeX-X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY RangeS-U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the least key as the source, repeatable read #0c218013
+A: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the first key as the source, repeatable read #a46018e9
+A: set transaction isolation level repeatable read; begin tran; merge q using (select top (1) k from q order by k) s on q.k = s.k when matched then delete;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; merge q using (select top (1) k from q order by k) s on q.k = s.k when matched then delete;
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the least key in the ON, repeatable read #c2ed057c
+A: set transaction isolation level repeatable read; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## the least key updated, repeatable read #0c3c5c05
+A: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## a delete joined to the least key, repeatable read #ec6a1daa
+A: set transaction isolation level repeatable read; begin tran; delete q from q join (select min(k) mk from q) s on q.k = s.mk;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q from q join (select min(k) mk from q) s on q.k = s.mk;
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## a delete joined to the first key, repeatable read #2bc76f55
+A: set transaction isolation level repeatable read; begin tran; delete q from q join (select top (1) k from q order by k) s on q.k = s.k;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; delete q from q join (select top (1) k from q order by k) s on q.k = s.k;
+  B waits
+waits
+  B LCK_M_S behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY S WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IS GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## an update joined to the least key, repeatable read #8c7a6def
+A: set transaction isolation level repeatable read; begin tran; update q set v = 1 from q join (select min(k) mk from q where v = 0) s on q.k = s.mk;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; update q set v = 1 from q join (select min(k) mk from q where v = 0) s on q.k = s.mk;
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+
+## a common table expression's least key, repeatable read #a39ef22a
+A: set transaction isolation level repeatable read; begin tran; with s as (select min(k) mk from q) delete q from q join s on q.k = s.mk;
+  A: 1 affected
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+B: set transaction isolation level repeatable read; begin tran; with s as (select min(k) mk from q) delete q from q join s on q.k = s.mk;
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT q.1 x1
+  A OBJECT IX GRANT q
+  A PAGE IX GRANT q.1 x1
+  B KEY U WAIT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IU GRANT q.1 x1
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: commit
+  B: done
+

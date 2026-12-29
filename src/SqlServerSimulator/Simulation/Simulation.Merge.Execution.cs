@@ -50,9 +50,14 @@ partial class Simulation
         }
         return Execute();
 
-        SimulatedStatementOutcome Execute() => ExecuteMerge(
-            context, plan.Names, destinationTable, plan.SourceView, plan.TargetAlias, plan.MaterializeSource, plan.SourceAlias, plan.SourceColumnNames, plan.SourceSchema, plan.SourceDeferred,
-            plan.OnPredicate, plan.WhenClauses, DataMasking.Applying(context.Batch, plan.WriteMasks), plan.Output, plan.SerializableHint, viewRowsTarget, joinWrite, plan.Top);
+        SimulatedStatementOutcome Execute()
+        {
+            if (plan.ReadsKeyEnd)
+                context.Batch.CurrentStatement.KeyEndRead = destinationTable;
+            return ExecuteMerge(
+                context, plan.Names, destinationTable, plan.SourceView, plan.TargetAlias, plan.MaterializeSource, plan.SourceAlias, plan.SourceColumnNames, plan.SourceSchema, plan.SourceDeferred,
+                plan.OnPredicate, plan.WhenClauses, DataMasking.Applying(context.Batch, plan.WriteMasks), plan.Output, plan.SerializableHint, viewRowsTarget, joinWrite, plan.Top);
+        }
     }
 
     /// <summary>

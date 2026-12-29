@@ -1,0 +1,1241 @@
+## least key, repeatable read
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q
+A: commit
+
+## least key, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key, repeatable read
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q
+A: commit
+
+## greatest key, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q
+waits
+B: rollback
+A?
+A: commit
+
+## both keys, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select min(k), max(k) from q
+waits
+B: rollback
+A?
+A: commit
+
+## least key past a bound, repeatable read
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q where k > 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q where k > 105
+A: commit
+
+## least key past a bound, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q where k > 105
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key to a bound, repeatable read
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q where k < 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q where k < 105
+A: commit
+
+## greatest key to a bound, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q where k < 105
+waits
+B: rollback
+A?
+A: commit
+
+## least of an index, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select min(v) from q
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of an index, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select max(v) from q
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of a group, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select max(k) from q where g = 2
+waits
+B: rollback
+A?
+A: commit
+
+## least of none, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select min(k) from q where k > 5000
+waits
+B: rollback
+A?
+A: commit
+
+## greatest and one, repeatable read
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level repeatable read; begin tran; select isnull(max(k), 0) + 1 from q
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select isnull(max(k), 0) + 1 from q
+A: commit
+
+## greatest and one, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select isnull(max(k), 0) + 1 from q
+waits
+B: rollback
+A?
+A: commit
+
+## the row of the greatest, repeatable read
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level repeatable read; begin tran; select v from q where k = (select max(k) from q)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select v from q where k = (select max(k) from q)
+A: commit
+
+## the row of the greatest, repeatable read, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level repeatable read; begin tran; select v from q where k = (select max(k) from q)
+waits
+B: rollback
+A?
+A: commit
+
+## least key, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select min(k) from q
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q
+A: commit
+
+## greatest key, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select max(k) from q
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q
+A: commit
+
+## greatest key, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select max(k) from q
+waits
+B: rollback
+A?
+A: commit
+
+## least key past a bound, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q where k > 105
+A: commit
+
+## least key past a bound, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 105
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key to a bound, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select max(k) from q where k < 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q where k < 105
+A: commit
+
+## greatest key to a bound, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select max(k) from q where k < 105
+waits
+B: rollback
+A?
+A: commit
+
+## least of an index, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select min(v) from q
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of an index, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select max(v) from q
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of a group, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select max(k) from q where g = 2
+waits
+B: rollback
+A?
+A: commit
+
+## least of none, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 5000
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q where k > 5000
+A: commit
+
+## least of none, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select min(k) from q where k > 5000
+waits
+B: rollback
+A?
+A: commit
+
+## greatest and one, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select isnull(max(k), 0) + 1 from q
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select isnull(max(k), 0) + 1 from q
+A: commit
+
+## greatest and one, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select isnull(max(k), 0) + 1 from q
+waits
+B: rollback
+A?
+A: commit
+
+## the row of the greatest, serializable
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: set transaction isolation level serializable; begin tran; select v from q where k = (select max(k) from q)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select v from q where k = (select max(k) from q)
+A: commit
+
+## the row of the greatest, serializable, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: set transaction isolation level serializable; begin tran; select v from q where k = (select max(k) from q)
+waits
+B: rollback
+A?
+A: commit
+
+## least key, updlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select min(k) from q with (updlock)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q with (updlock)
+A: commit
+
+## least key, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k) from q with (updlock)
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key, updlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select max(k) from q with (updlock)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q with (updlock)
+A: commit
+
+## greatest key, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(k) from q with (updlock)
+waits
+B: rollback
+A?
+A: commit
+
+## both keys, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k), max(k) from q with (updlock)
+waits
+B: rollback
+A?
+A: commit
+
+## least key past a bound, updlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select min(k) from q with (updlock) where k > 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q with (updlock) where k > 105
+A: commit
+
+## least key past a bound, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k) from q with (updlock) where k > 105
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key to a bound, updlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select max(k) from q with (updlock) where k < 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q with (updlock) where k < 105
+A: commit
+
+## greatest key to a bound, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(k) from q with (updlock) where k < 105
+waits
+B: rollback
+A?
+A: commit
+
+## least of an index, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(v) from q with (updlock)
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of an index, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(v) from q with (updlock)
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of a group, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(k) from q with (updlock) where g = 2
+waits
+B: rollback
+A?
+A: commit
+
+## least of none, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k) from q with (updlock) where k > 5000
+waits
+B: rollback
+A?
+A: commit
+
+## greatest and one, updlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select isnull(max(k), 0) + 1 from q with (updlock)
+A: commit
+
+## greatest and one, updlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock)
+waits
+B: rollback
+A?
+A: commit
+
+## least key, updlock and holdlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select min(k) from q with (updlock, holdlock)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q with (updlock, holdlock)
+A: commit
+
+## least key, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k) from q with (updlock, holdlock)
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key, updlock and holdlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select max(k) from q with (updlock, holdlock)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q with (updlock, holdlock)
+A: commit
+
+## greatest key, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(k) from q with (updlock, holdlock)
+waits
+B: rollback
+A?
+A: commit
+
+## both keys, updlock and holdlock, its row being written
+known: the wait is reported as the row lock rather than the key range
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k), max(k) from q with (updlock, holdlock)
+waits
+B: rollback
+A?
+A: commit
+
+## least key past a bound, updlock and holdlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q with (updlock, holdlock) where k > 105
+A: commit
+
+## least key past a bound, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 105
+waits
+B: rollback
+A?
+A: commit
+
+## greatest key to a bound, updlock and holdlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select max(k) from q with (updlock, holdlock) where k < 105
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select max(k) from q with (updlock, holdlock) where k < 105
+A: commit
+
+## greatest key to a bound, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(k) from q with (updlock, holdlock) where k < 105
+waits
+B: rollback
+A?
+A: commit
+
+## least of an index, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(v) from q with (updlock, holdlock)
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of an index, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(v) from q with (updlock, holdlock)
+waits
+B: rollback
+A?
+A: commit
+
+## greatest of a group, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select max(k) from q with (updlock, holdlock) where g = 2
+waits
+B: rollback
+A?
+A: commit
+
+## least of none, updlock and holdlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 5000
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select min(k) from q with (updlock, holdlock) where k > 5000
+A: commit
+
+## least of none, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select min(k) from q with (updlock, holdlock) where k > 5000
+waits
+B: rollback
+A?
+A: commit
+
+## greatest and one, updlock and holdlock
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock, holdlock)
+locks
+B: set lock_timeout 300; insert q values (5, 0, 2)
+B: insert q values (2000, 500, 2)
+B: update q set g = 3 where k = 300
+B: delete q where k = 10
+B: delete q where k = 600
+B: insert q values (107, 9999, 2)
+A: select isnull(max(k), 0) + 1 from q with (updlock, holdlock)
+A: commit
+
+## greatest and one, updlock and holdlock, its row being written
+S: create table q (k int primary key, v int null, g int not null); insert q select value * 10, nullif(value, 1), value % 4 from generate_series(1, 60); create index iv on q (v); create index ig on q (g, k)
+B: begin tran; update q set v = 77, g = 2 where k in (10, 20, 110, 100, 600, 580)
+A: begin tran; select isnull(max(k), 0) + 1 from q with (updlock, holdlock)
+waits
+B: rollback
+A?
+A: commit
+
+## update by the key itself of the greatest, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level repeatable read; begin tran; update q set v = (select max(k) from q) where k = 10
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete one past the least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q) + 10
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete to the least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k <= (select min(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least of a unique index, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where u = (select min(u) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least with a filter, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q where g < 4)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least past a bound, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 60
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q where k > 50)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the greatest, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select max(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## update by the greatest, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level repeatable read; begin tran; update q set v = 1 where k = (select max(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least and a test, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q) and g = 1
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete from a heap, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update h set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete h where k = (select min(k) from h)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by a group's least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update gq set v = 5 where g = 1 and k = 1
+B: set transaction isolation level repeatable read; begin tran; delete gq where g = 1 and k = (select min(k) from gq where g = 1)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by a greatest and a least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q) or k = (select max(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least as computed, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k = isnull((select min(k) from q), 0)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by a variable's cast, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select cast(min(k) as bigint) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## merge by the least and a test, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk and q.g = 1 when matched then update set v = 1;
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## merge with an insert, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk + 1 when not matched then insert (k, v, g, u) values (s.mk + 1, 0, 0, 0);
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## insert past the greatest, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level repeatable read; begin tran; insert q (k, v, g, u) select max(k) + 10, 0, 0, 5 from q
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## select the least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; select min(k) from q
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## select the least with updlock, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; select min(k) from q with (updlock)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## select the row of the least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; select * from q where k = (select min(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## assign the least, repeatable read
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level repeatable read; begin tran; declare @k int = (select min(k) from q); select @k
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## update by the key itself of the greatest, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level serializable; begin tran; update q set v = (select max(k) from q) where k = 10
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least with a filter, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q where g < 4)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the least past a bound, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 60
+B: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q where k > 50)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by the greatest, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level serializable; begin tran; delete q where k = (select max(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## update by the greatest, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level serializable; begin tran; update q set v = 1 where k = (select max(k) from q)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## insert past the greatest, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 2000
+B: set transaction isolation level serializable; begin tran; insert q (k, v, g, u) select max(k) + 10, 0, 0, 5 from q
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## select the least with updlock, serializable
+S: create table q (k int primary key, v int not null, g int not null, u int not null unique); insert q select value * 10, value, value % 4, value + 1000 from generate_series(1, 200); create index iv on q (v); exec ('create view vq as select k, v from q'); exec ('create view vm as select min(k) mk from q'); create table h (k int not null unique, v int not null); insert h select value * 10, 0 from generate_series(1, 200); create table gq (g int not null, k int not null, v int not null, primary key (g, k)); insert gq select value % 4, value, 0 from generate_series(1, 200)
+A: begin tran; update q set v = 5 where k = 10
+B: set transaction isolation level serializable; begin tran; select min(k) from q with (updlock)
+waits
+A: rollback
+B?
+locks
+B: commit
+
+## delete by its least key, serializable
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q)
+locks
+B: set transaction isolation level serializable; begin tran; delete q where k = (select min(k) from q)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## update by its least key, serializable
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level serializable; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+locks
+B: set transaction isolation level serializable; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by its least key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q)
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from q)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by its first key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select top (1) k from q order by k)
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select top (1) k from q order by k)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## update by its least key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level repeatable read; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+locks
+B: set transaction isolation level repeatable read; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by another table's key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from p)
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select min(k) from p)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by a key looked up, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level repeatable read; begin tran; delete q where k = (select k from q where k = 30)
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q where k = (select k from q where k = 30)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by an in, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level repeatable read; begin tran; delete q where k in (select top (1) k from q order by k)
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q where k in (select top (1) k from q order by k)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by its least key, read committed
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from q)
+locks
+B: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from q)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by its first key, read committed
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level read committed; begin tran; delete q where k = (select top (1) k from q order by k)
+locks
+B: set transaction isolation level read committed; begin tran; delete q where k = (select top (1) k from q order by k)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## update by its least key, read committed
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level read committed; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+locks
+B: set transaction isolation level read committed; begin tran; update q set v = 1 where k = (select min(k) from q where v = 0)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by another table's key, read committed
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from p)
+locks
+B: set transaction isolation level read committed; begin tran; delete q where k = (select min(k) from p)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by a key looked up, read committed
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level read committed; begin tran; delete q where k = (select k from q where k = 30)
+locks
+B: set transaction isolation level read committed; begin tran; delete q where k = (select k from q where k = 30)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## delete by an in, read committed
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+S: create table p (k int primary key); insert p values (10)
+A: set transaction isolation level read committed; begin tran; delete q where k in (select top (1) k from q order by k)
+locks
+B: set transaction isolation level read committed; begin tran; delete q where k in (select top (1) k from q order by k)
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the least key as the source, serializable
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+locks
+B: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the least key in the ON, serializable
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level serializable; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+locks
+B: set transaction isolation level serializable; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the least key updated, serializable
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+locks
+B: set transaction isolation level serializable; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the least key as the source, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+locks
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q) s on q.k = s.mk when matched then delete;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the first key as the source, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; merge q using (select top (1) k from q order by k) s on q.k = s.k when matched then delete;
+locks
+B: set transaction isolation level repeatable read; begin tran; merge q using (select top (1) k from q order by k) s on q.k = s.k when matched then delete;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the least key in the ON, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+locks
+B: set transaction isolation level repeatable read; begin tran; merge q using (values (1)) s (x) on q.k = (select min(k) from q) when matched then delete;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## the least key updated, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+locks
+B: set transaction isolation level repeatable read; begin tran; merge q using (select min(k) mk from q where v = 0) s on q.k = s.mk when matched then update set v = 1;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## a delete joined to the least key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; delete q from q join (select min(k) mk from q) s on q.k = s.mk;
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q from q join (select min(k) mk from q) s on q.k = s.mk;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## a delete joined to the first key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; delete q from q join (select top (1) k from q order by k) s on q.k = s.k;
+locks
+B: set transaction isolation level repeatable read; begin tran; delete q from q join (select top (1) k from q order by k) s on q.k = s.k;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## an update joined to the least key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; update q set v = 1 from q join (select min(k) mk from q where v = 0) s on q.k = s.mk;
+locks
+B: set transaction isolation level repeatable read; begin tran; update q set v = 1 from q join (select min(k) mk from q where v = 0) s on q.k = s.mk;
+waits
+locks
+A: commit
+B?
+B: commit
+
+## a common table expression's least key, repeatable read
+S: create table q (k int primary key, v int not null); insert q select value * 10, 0 from generate_series(1, 200)
+A: set transaction isolation level repeatable read; begin tran; with s as (select min(k) mk from q) delete q from q join s on q.k = s.mk;
+locks
+B: set transaction isolation level repeatable read; begin tran; with s as (select min(k) mk from q) delete q from q join s on q.k = s.mk;
+waits
+locks
+A: commit
+B?
+B: commit

@@ -266,9 +266,9 @@ The table's clustered key is its **row group**: its anchors are a row's identity
 A nonclustered index's anchors meet only a write that changes a column the index row carries (key, `INCLUDE` or clustered key), since real's update of a column no index names takes no lock on that index.
 
 A bound or an equality by an uncorrelated subquery's value fences the keys that value names, for a write as for a read, since a write fencing the whole table deadlocked with another that had read by its own key first (`scenarios/fences-by-value.txt`, probed 2026-12-29 against SQL Server 2025).
-One over the written table itself, a queue's `DELETE q WHERE k = (SELECT MIN(k) FROM q)`, is asked only once the whole table is fenced, or two sessions that had both read the least key, sharing its lock, would deadlock over writing it.
-Real reads a `MIN` or `MAX` of the key for update, locking that key alone in `RangeS-U`, at any level, so its drainers queue for it; under `REPEATABLE READ` they can deadlock here, the subquery's S being held to the end.
-Real reads a `TOP (1)` or an `IN` for the same in S (probed 2026-12-29 against SQL Server 2025).
+A write asked only that a column equal its own `MIN` or `MAX`, a queue's `DELETE q WHERE k = (SELECT MIN(k) FROM q)`, a `MERGE` or a join by it, reads that end for update at every level, in U or `RangeS-U`, and takes the row from it, so sessions draining one queue wait for each other there and never deadlock (`Selection.FindsByOwnKeyEnd`).
+With anything more asked or computed (`+ 10`, a cast, a test beside it), or a `TOP (1)`, real reads the end in S and the row again, and two drainers can deadlock; under `SERIALIZABLE` such a write here has the whole table fenced before its subquery is asked, so they queue (probed 2026-12-29 against SQL Server 2025, 27 forms).
+A drain through a view, by `IN` or `EXISTS`, or of one group by a correlated `MIN` reads in S here where real reads for update.
 Real's plan for a `BETWEEN` of two subqueries seeks by one of them and locks every key on that side, where the interval alone is locked here, and an `EXISTS` over a few keys, which real seeks by them, is asked row by row here under `SERIALIZABLE`, over the whole key space.
 
 ### What the reader takes

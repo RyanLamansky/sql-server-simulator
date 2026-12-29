@@ -229,16 +229,18 @@ internal sealed partial class Selection
         // read seeks or scans (probed 2026-09-28 against SQL Server 2025).
         // A read with nothing sargable to judge its rows by scans as it always
         // has, its own WHERE's repeatable conjuncts qualifying the rows there.
+        // One comparing a sought column with a subquery's one value, which the
+        // statement has read already, judges them too: real seeks by it.
         RowLockQualifier? qualifier = null;
         if (plan.RowTxScoped)
         {
             if (batch.ResolveSnapshotXidForRead(table, plan) is not null
-                || (qualifier = RowLockQualifier.For(source, conjuncts, outerResolver, where)) is null)
+                || (qualifier = RowLockQualifier.For(source, conjuncts, outerResolver, where, ComparesSought)) is null)
             {
                 IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
                 return default;
             }
-            if (scansByHint || RowLockQualifier.For(source, conjuncts, outerResolver) is null)
+            if (scansByHint || RowLockQualifier.For(source, conjuncts, outerResolver, sought: ComparesSought) is null)
                 return QualifiedScan(table, plan, batch, scanFences, qualifier);
         }
 
@@ -382,6 +384,8 @@ internal sealed partial class Selection
         }
         IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
         return default;
+
+        bool ComparesSought(BooleanExpression conjunct) => ComparesSoughtColumn(source, conjunct, equalities, bounds);
 
         // Waits out the deletes others have in flight of the keys sought, one
         // after which a SERIALIZABLE UPDLOCK seek reads the row put back
@@ -566,13 +570,14 @@ internal sealed partial class Selection
         public readonly BooleanExpression[] Conjuncts = conjuncts;
         public readonly Func<MultiPartName, SqlValue>? OuterResolver = outerResolver;
 
-        public static RowLockQualifier? For(FromSource source, List<BooleanExpression> conjuncts, Func<MultiPartName, SqlValue>? outerResolver, bool where = false)
+        public static RowLockQualifier? For(
+            FromSource source, List<BooleanExpression> conjuncts, Func<MultiPartName, SqlValue>? outerResolver, bool where = false, Predicate<BooleanExpression>? sought = null)
         {
             List<BooleanExpression>? sargable = null;
             FromSource[] one = [source];
             foreach (var conjunct in conjuncts)
             {
-                if (IsSourceLocalSargable(source, conjunct, one) || (where && IsRepeatableScanPredicate(conjunct)))
+                if (IsSourceLocalSargable(source, conjunct, one) || (where && IsRepeatableScanPredicate(conjunct)) || sought?.Invoke(conjunct) == true)
                     (sargable ??= []).Add(conjunct);
             }
             return sargable is null ? null : new RowLockQualifier(source, [.. sargable], outerResolver);
@@ -593,6 +598,26 @@ internal sealed partial class Selection
             conjunct.Walk(ref repeatable, static (node, shape, ref repeatable) => repeatable &= Repeats(node, shape));
             return repeatable;
         }
+    }
+
+    // Whether the conjunct is a comparison `equalities` or `bounds` took its
+    // seek's value from.
+    private static bool ComparesSoughtColumn(
+        FromSource source, BooleanExpression conjunct, Dictionary<int, Expression[]> equalities, Dictionary<int, RangeBoundExprs> bounds)
+    {
+        if (conjunct.TryGetEqualityOperands(out var left, out var right))
+            return IsKey(left, right) || IsKey(right, left);
+        if (conjunct.TryGetRangeOperands(out left, out _, out right))
+            return IsBound(left, right) || IsBound(right, left);
+        return conjunct.TryGetBetweenOperands(out var value, out var lower, out var upper) && IsBound(value, lower) && IsBound(value, upper);
+
+        bool IsKey(Expression column, Expression value) =>
+            TryIdentifyIndexableColumn(source, column, out var ordinal) && equalities.TryGetValue(ordinal, out var keys)
+                && keys is [{ } key] && ReferenceEquals(key, value);
+
+        bool IsBound(Expression column, Expression value) =>
+            TryIdentifyIndexableColumn(source, column, out var ordinal) && bounds.TryGetValue(ordinal, out var bound)
+                && (ReferenceEquals(bound.Lower, value) || ReferenceEquals(bound.Upper, value));
     }
 
     // Whether the node itself, whatever its children do, answers the same
@@ -1083,13 +1108,13 @@ internal sealed partial class Selection
     // …)`, `id > (SELECT MAX(…) …) - 10`, whose value real's plan has before it
     // seeks by it (probed 2026-12-29 against SQL Server 2025). Each is run once
     // for the statement here, for the residual WHERE to read again, so the
-    // column has to lead a key or index, over a table with more rows than the
-    // seek could save reading.
+    // column has to lead a key or index. A small table is sought too: a scan
+    // would wait for, and lock, rows the seek never meets.
     private static bool IsSubqueryValue(
         FromSource source, int ordinal, Expression valueSide, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
         bool allowCorrelatedColumnValue, FromSource[]? planSources)
     {
-        if (table.Heap.RowCount <= UnionSeekProbeCap || !LeadsSomeKeyOrIndex(table, ordinal))
+        if (table.Heap.RowCount == 0 || !LeadsSomeKeyOrIndex(table, ordinal))
             return false;
         List<ScalarSubqueryExpression> subqueries = [];
         if (!ComputesFromStableValues(valueSide, source, allowCorrelatedColumnValue, planSources, subqueries) || subqueries.Count == 0)
@@ -5959,6 +5984,8 @@ internal sealed partial class Selection
     /// </summary>
     internal static void SettleSerializableWriteFence(HeapTable table, BooleanExpression? where, bool? serializableHint, BatchContext batch, string? qualifier = null)
     {
+        if (!batch.IsSkipping && FindsByOwnKeyEnd(table, qualifier, where))
+            batch.CurrentStatement.KeyEndRead = table;
         if (!WriterFences(table, serializableHint, batch) || (where is not null && ReadsNoTarget(table, where, batch)))
             return;
         if (where is null || !TryFenceWriterInterval(table, where, qualifier, outerResolver: null, LockMode.RangeExclusiveExclusive, batch))
@@ -6021,8 +6048,8 @@ internal sealed partial class Selection
         // A subquery over the table itself, a queue's `k = (SELECT MIN(k) …)`,
         // is asked only once the whole of it is fenced: two sessions that had
         // each read the least key first, sharing its lock, would deadlock over
-        // writing it. Real reads that one for update.
-        if (ReadsInSubquery(predicate, table))
+        // writing it. One read for update has them queue there instead.
+        if (batch.CurrentStatement.KeyEndRead is null && ReadsInSubquery(predicate, table))
             return false;
         var source = BuildBaseTableSeekSource(table, qualifier);
         var conjuncts = new List<BooleanExpression>();
@@ -6134,12 +6161,11 @@ internal sealed partial class Selection
         foreach (var predicate in EmbedVariables([where], batch))
             predicate.CollectConjuncts(conjuncts);
 
-        // A small uncorrelated `col IN (SELECT …)` drives the write from its
-        // values as it drives a read — over a target holding more rows than the
-        // seeks could save reading, since running the subquery first costs more
-        // than judging a handful of rows
+        // A small uncorrelated `col IN (SELECT …)`, or a subquery's one value,
+        // drives the write from its values as it drives a read, so that it
+        // waits for no row the seek never meets — over a target holding any
         // (measured 2026-10-08: a DELETE over an empty table, 3.8 → 4.7 µs).
-        var drivesFromSubqueries = table.Heap.RowCount > UnionSeekProbeCap;
+        var drivesFromSubqueries = table.Heap.RowCount != 0;
         var equalities = CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
         RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);

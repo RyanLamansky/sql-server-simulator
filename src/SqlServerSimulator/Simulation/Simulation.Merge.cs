@@ -326,7 +326,8 @@ partial class Simulation
         var plan = new MergePlan(
             destinationName, triggerTarget, destinationTable, sourceView, targetAlias, materializeSource, sourceAlias, sourceColumnNames, sourceSchema, sourceDeferred,
             names, onPredicate, whenClauses, writeMasks, output, serializableHint, viewRowsTarget, joinWrite, top,
-            sourceReads.Count == 0 ? null : sourceReads, sourceReadColumns.Count == 0 ? null : sourceReadColumns);
+            sourceReads.Count == 0 ? null : sourceReads, sourceReadColumns.Count == 0 ? null : sourceReadColumns,
+            Selection.FindsByOwnKeyEnd(destinationTable, targetAlias, onPredicate, matchSources is [var single] ? single : null));
         // Which INSTEAD OF triggers take the actions is settled above from
         // their enabled state, which no schema change records, so a target
         // carrying any keeps its statements parsing.
@@ -367,8 +368,12 @@ partial class Simulation
         JoinViewMergePlan? joinWrite,
         Selection.DmlTopLimit? top,
         List<ReferencedSecurable>? sourceReads,
-        Dictionary<int, ColumnReadTarget>? sourceReadColumns) : DmlStatementPlan
+        Dictionary<int, ColumnReadTarget>? sourceReadColumns,
+        bool readsKeyEnd) : DmlStatementPlan
     {
+        /// <summary>Whether the source is the least or greatest value of the target column the ON equates it with (<see cref="Selection.FindsByOwnKeyEnd"/>).</summary>
+        public readonly bool ReadsKeyEnd = readsKeyEnd;
+
         public readonly MultiPartName DestinationName = destinationName;
         public readonly SchemaObject TriggerTarget = triggerTarget;
         public readonly HeapTable DestinationTable = destinationTable;
