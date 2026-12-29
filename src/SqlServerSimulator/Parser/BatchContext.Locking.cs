@@ -1139,10 +1139,9 @@ internal sealed partial class BatchContext
         var manager = connection.Simulation.LockManager;
         foreach (var (_, group) in table.KeyLockGroups)
         {
-            if (Volatile.Read(ref group.Holds) != 0
-                && (purpose != RowLockPurpose.UpdatePreImage || group.IsRowGroup)
+            if (this.WriteTestOf(table, group, purpose) is { } mode
                 && group.Find(group.ReadKey(image)) is { } resource
-                && manager.HasIncompatibleHolderOtherThan(resource, LockMode.Exclusive, connection.LockOwner))
+                && manager.HasIncompatibleHolderOtherThan(resource, mode, connection.LockOwner))
             {
                 return true;
             }
@@ -1295,17 +1294,44 @@ internal sealed partial class BatchContext
         && Simulation.IsLockableTable(table)
         && this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, mode, this.Connection.LockOwner);
 
+    /// <summary>
+    /// Whether the session that holds <paramref name="row"/>, of
+    /// <paramref name="table"/>, in U or X is in the statement that came to it
+    /// through <paramref name="index"/>. Real's took the row's key there first
+    /// and has it still, so whoever comes by the same index waits for the key
+    /// and holds nothing. Here the writer hasn't locked the key: it is the row
+    /// that is waited for, and holding the key meanwhile would keep the writer
+    /// from it, a deadlock real never meets (probed 2026-12-29 against SQL
+    /// Server 2025).
+    /// </summary>
+    private bool IsWrittenThrough(HeapTable table, LockResource row, KeyLockGroup index) =>
+        this.Connection.Simulation.LockManager.WriterOf(row, this.Connection.LockOwner)?.TargetWalk?.ComesThrough(table, index) == true;
+
+    /// <summary>
+    /// Takes the U a write's walk holds on <paramref name="key"/> of the index
+    /// it comes by while it waits for <paramref name="row"/>, unless the row's
+    /// writer came by it too (<see cref="IsWrittenThrough"/>), one that got the
+    /// row while the key was waited for included; null when it holds nothing.
+    /// </summary>
+    private LockResource? HoldKeyWhileWaiting(HeapTable table, LockResource? row, KeyLockGroup index, SqlValueKey key)
+    {
+        if (row is not null && this.IsWrittenThrough(table, row, index))
+            return null;
+        var indexKey = index.GetOrCreate(key);
+        this.AcquireOnTable(table, indexKey, LockMode.Update, this.Connection.LockOwner);
+        if (row is null || !this.IsWrittenThrough(table, row, index))
+            return indexKey;
+        this.Connection.Simulation.LockManager.Release(indexKey, LockMode.Update, this.Connection.LockOwner);
+        return null;
+    }
+
     // Waits for the row in mode and keeps it, U held meanwhile on the key
-    // rowBytes carries in throughIndex.
+    // rowBytes carries in throughIndex (HoldKeyWhileWaiting).
     private void AcquireContestedTargetRow(HeapTable table, int pageIndex, int slotIndex, LockMode mode, KeyLockGroup? throughIndex, byte[]? rowBytes)
     {
-        var session = this.Connection.LockOwner;
-        LockResource? indexKey = null;
-        if (throughIndex is not null && rowBytes is not null)
-        {
-            indexKey = throughIndex.GetOrCreate(throughIndex.ReadKey(rowBytes));
-            this.AcquireOnTable(table, indexKey, LockMode.Update, session);
-        }
+        var indexKey = throughIndex is not null && rowBytes is not null
+            ? this.HoldKeyWhileWaiting(table, table.RowLocks.GetValueOrDefault((pageIndex, slotIndex)), throughIndex, throughIndex.ReadKey(rowBytes))
+            : null;
         try
         {
             this.AcquireRowLock(table, pageIndex, slotIndex, mode, countForEscalation: false);
@@ -1313,7 +1339,7 @@ internal sealed partial class BatchContext
         finally
         {
             if (indexKey is not null)
-                this.Connection.Simulation.LockManager.Release(indexKey, LockMode.Update, session);
+                this.Connection.Simulation.LockManager.Release(indexKey, LockMode.Update, this.Connection.LockOwner);
         }
     }
 
@@ -1411,9 +1437,9 @@ internal sealed partial class BatchContext
             this.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, purpose);
             this.LetGoOfTargetRow(table, target);
         }
-        else if (target.Hold == TargetRowHold.None)
+        else
         {
-            this.AcquireRowLock(table, pageIndex, slotIndex, LockMode.Update, countForEscalation: false);
+            this.HoldTargetRowInUpdate(table, target);
         }
         target.Hold = TargetRowHold.None;
         if (target.Snapshot is not null)
@@ -1434,6 +1460,36 @@ internal sealed partial class BatchContext
         rowBytes = current;
         target.KeptChanged = true;
         return false;
+    }
+
+    // Takes the U a statement that reads every row before it writes any keeps
+    // the row it met in, or keeps what its wait left it, not while another
+    // session holds the row's key in the index the walk comes by: that one may
+    // be about to lock the row.
+    private void HoldTargetRowInUpdate(HeapTable table, TargetRead target)
+    {
+        var (pageIndex, slotIndex) = target.Met;
+        for (var attempt = 1; ; attempt++)
+        {
+            LockResource? key = null;
+            if (Volatile.Read(ref table.ActiveKeyRangeLocks) != 0 && target.IndexOf(table) is { } index && Volatile.Read(ref index.Holds) != 0
+                && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } image)
+            {
+                key = index.Find(index.ReadKey(image));
+            }
+            if (key is not null && attempt < Simulation.MaxTargetWalks
+                && this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(key, LockMode.Update, this.Connection.LockOwner))
+            {
+                this.LetGoOfTargetRow(table, target);
+                _ = this.TestKeyLock(table, key, LockMode.Update, skipIfBlocked: false);
+            }
+            else if (target.Hold != TargetRowHold.None)
+            {
+                return;
+            }
+            this.AcquireRowLock(table, pageIndex, slotIndex, LockMode.Update, countForEscalation: false);
+            target.Hold = TargetRowHold.Update;
+        }
     }
 
     /// <summary>
@@ -1713,16 +1769,15 @@ internal sealed partial class BatchContext
         {
             return this.AwaitRowWriters(table, resource, mode, (throughIndex.Describe(key), throughIndex.IndexId));
         }
-        var session = this.Connection.LockOwner;
-        var indexKey = throughIndex.GetOrCreate(key);
-        this.AcquireOnTable(table, indexKey, LockMode.Update, session);
+        var indexKey = this.HoldKeyWhileWaiting(table, resource, throughIndex, key);
         try
         {
             return this.AwaitRowWriters(table, resource, mode);
         }
         finally
         {
-            this.Connection.Simulation.LockManager.Release(indexKey, LockMode.Update, session);
+            if (indexKey is not null)
+                this.Connection.Simulation.LockManager.Release(indexKey, LockMode.Update, this.Connection.LockOwner);
         }
     }
 
@@ -3129,7 +3184,8 @@ internal sealed partial class BatchContext
     /// session holds it already, and, on the clustered key, waits out another
     /// session's lock on the rows it anchors (<paramref name="rids"/>), which
     /// real meets as the key lock itself, as on a nonclustered one it does a
-    /// key that session's transaction brought. So that lock is waited for holding
+    /// key that session's transaction brought or came to the row by
+    /// (<see cref="IsWrittenThrough"/>). So that lock is waited for holding
     /// nothing of the key: its owner may write the row again, or delete it,
     /// which a lock on the key would keep it from. Whether it took the lock.
     /// Before it waits for anything it lets go of <paramref name="earlier"/>
@@ -3154,7 +3210,7 @@ internal sealed partial class BatchContext
             foreach (var rid in rids)
             {
                 if (table.RowLocks.TryGetValue(rid, out var rowLock) && manager.HasIncompatibleHolderOtherThan(rowLock, mode, session)
-                    && (group.IsRowGroup || this.IsKeyInFlight(table, group, anchored!.Value, rid, rowLock)))
+                    && (group.IsRowGroup || this.IsWrittenThrough(table, rowLock, group) || this.IsKeyInFlight(table, group, anchored!.Value, rid, rowLock)))
                 {
                     if (taken && attempt < Simulation.MaxTargetWalks)
                     {
@@ -3278,18 +3334,25 @@ internal sealed partial class BatchContext
         return true;
     }
 
+    // The mode a write of a row for `purpose` tests the row's key in `group`
+    // in, or null for not at all: a delete X in every index somebody holds a key
+    // lock in, an update's pre-image X in the clustered key alone (the rewrite
+    // site tests a nonclustered index once it knows the update touches it) and
+    // U in the index it comes to the row by, as real's read of its target does.
+    private LockMode? WriteTestOf(HeapTable table, KeyLockGroup group, RowLockPurpose purpose) =>
+        Volatile.Read(ref group.Holds) == 0 ? null
+        : purpose != RowLockPurpose.UpdatePreImage || group.IsRowGroup ? LockMode.Exclusive
+        : ReferenceEquals(this.Connection.LockOwner.TargetWalk?.IndexOf(table), group) ? LockMode.Update
+        : null;
+
     // The tests of the row a write takes away against every index somebody
-    // holds a key lock in: a delete tests the lock on its key, an update's
-    // pre-image only the clustered key's (the rewrite site tests a
-    // nonclustered index once it knows the update touches it).
+    // holds a key lock in.
     private void TestKeyLocksForWrite(HeapTable table, byte[] image, RowLockPurpose purpose)
     {
         foreach (var (_, group) in table.KeyLockGroups)
         {
-            if (Volatile.Read(ref group.Holds) == 0 || (purpose == RowLockPurpose.UpdatePreImage && !group.IsRowGroup))
-                continue;
-            if (group.Find(group.ReadKey(image)) is { } resource)
-                _ = this.TestKeyLock(table, resource, LockMode.Exclusive, skipIfBlocked: false);
+            if (this.WriteTestOf(table, group, purpose) is { } mode && group.Find(group.ReadKey(image)) is { } resource)
+                _ = this.TestKeyLock(table, resource, mode, skipIfBlocked: false);
         }
     }
 

@@ -1,3 +1,4 @@
+using SqlServerSimulator.Parser;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
@@ -90,6 +91,13 @@ internal sealed class SessionToken(int spid)
     /// keeps every version it may read.
     /// </summary>
     public long StatementSnapshotXid = long.MaxValue;
+
+    /// <summary>
+    /// The read an <c>UPDATE</c> or <c>DELETE</c> of the session makes of its
+    /// target, while it runs, so that who meets one of its rows can tell by
+    /// which index it came to it (<see cref="TargetRead.ComesThrough"/>).
+    /// </summary>
+    public TargetRead? TargetWalk;
 
     /// <summary>
     /// The earliest <see cref="StatementEpoch"/> among the session's MARS

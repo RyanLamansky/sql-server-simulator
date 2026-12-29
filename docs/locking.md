@@ -300,19 +300,23 @@ The seek cache's order holds no such row, so a read of the whole key locks each 
 `IS NULL`, and `= NULL` under `ANSI_NULLS OFF`, place no seek and hold the whole key, where real holds only that gap (probed 2026-12-25 against SQL Server 2025).
 
 Real meets another session's write of a key as a conflict on the key lock itself, where the simulator's writers hold their X on the row, so an anchor and the rows on it are locked as one (`BatchContext.TakeKeyAnchor`): the row's writer is waited out first, holding nothing of the key, since that writer may yet write the row again or delete it, and the key is let go again when a writer took the row meanwhile.
-On a nonclustered key only a transaction that brought the row there is waited for; one writing the row's other columns holds nothing there on real either.
+On a nonclustered key only a transaction that brought the row there is waited for, or a statement that came to the row by that index (`BatchContext.IsWrittenThrough`); one writing the row's other columns by another way holds nothing there on real either.
 
 **A key in flight counts as standing.**
 The key that closes a gap can be one an open transaction has just inserted, or has deleted and may put back, and the key past it would then guard the wrong gap after a rollback; real waits there (probed 2026-12-25 against SQL Server 2025, `LCK_M_RS_S` on a missing key's next key, whichever way that key's transaction ends).
 Every listing of keys to lock, or of keys that arrived in a gap just locked, therefore waits out the keys taken away among them and is read again (`BatchContext.SettledFenceKeys`, `SettledKeysBetween`), and a range's end is locked again whenever the key closing it changed during the wait (`LockFenceEnd`).
 
 **Sessions that look one key up and insert or delete it never deadlock on real**, whatever the idiom — `MERGE … WITH (HOLDLOCK)`, `IF NOT EXISTS (… WITH (UPDLOCK, HOLDLOCK)) INSERT`, `UPDATE … IF @@ROWCOUNT = 0 INSERT` — because the one lock per key, kept on the ghost a delete leaves, makes them queue in one order (none in 60,000 rounds of eight sessions, probed 2026-12-28 against SQL Server 2025, where the simulator had one in about a thousand).
-Without ghosts, and with a clustered key's lock in two parts, four rules stand in for that order; `RaceTests.Registrations_NeverDeadlock` looks for a gap in them:
+A unique key kept apart from the clustered one is no different (none in some 2,700 operations of six sessions, probed 2026-12-29).
+Without ghosts, and with the row's lock apart from its keys', five rules stand in for that order; `RaceTests.Registrations_NeverDeadlock` looks for a gap in them:
 
 - Listing the keys again after a wait, a session about to wait for another first gives back what its earlier passes took (`LetGoOfEarlierKeys`), since a key that came meanwhile sends it down the index and one that went sends it up; what needs no wait it takes beside them, as real holds both.
 - A miss waits for a session that locked the very key before its row went (`AwaitHolderOfGoneKey`), and looks for one again once it has fenced the gap; that session gives the key back if it finds the gap fenced.
 - A key the session holds already is not asked for again, nor are its rows: whoever has locked one since is waiting for the key.
 - A write's walk that waited for a row and kept it gives it back before it waits for the key (`IsKeyHeldAgainstWrite`).
+- Whoever comes to a row by a nonclustered index and finds its writer came by the same one waits for the row holding nothing of the key (`BatchContext.IsWrittenThrough`): real's writer took the key first, so there the two meet at the key.
+  A writer that came another way does deadlock with one waiting so, on real too.
+  Letting the writer pass the key of a session that waits for its row instead broke a `SERIALIZABLE` read: that session may have read the row before, and be waiting to read it again.
 
 A `READ COMMITTED` read passes a row locked in X that nothing has been written to since the holder began ([What the writer probes](#what-the-writer-probes)); a `SERIALIZABLE` one never does, or it would read ahead of a writer that has the row and is about to write it.
 

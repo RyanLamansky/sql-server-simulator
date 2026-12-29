@@ -836,16 +836,13 @@ public sealed class RaceTests
     /// <summary>
     /// Sessions that each look a key up under a range lock, insert it when it
     /// isn't there and delete it again never deadlock, as on real, whose
-    /// locks they queue for in one order (Orleans' grain directory). With the
-    /// key apart from the clustered one, a delete's row and key cross a
-    /// lookup's key and row, on real too.
+    /// locks they queue for in one order (Orleans' grain directory), with the
+    /// key apart from the clustered one as with it the same.
     /// </summary>
     [TestMethod]
     public void Registrations_NeverDeadlock() => Race(uniqueOnly: true, static world =>
     {
         string? deadlock = null;
-        if (world.Shape.Contains("nonclustered"))
-            return ([static () => { }], () => null);
         var writes = world.Pick(
             9,
             "begin tran; if not exists (select 1 from t with (updlock, holdlock) where k = {k}) insert t (k, g) values ({k}, {k}); commit",

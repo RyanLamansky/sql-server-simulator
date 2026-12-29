@@ -805,6 +805,8 @@ partial class Simulation
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
         var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, wholeOnBase && !IsLimited(context.Batch, top) ? onBase : null) : null, top);
+        if (!context.Batch.IsSkipping)
+            context.Connection.LockOwner.TargetWalk = target;
         var rows = context.Batch.IsSkipping ? []
             : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
             : IsRowSelective(sourceView) ? []

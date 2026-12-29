@@ -270,6 +270,17 @@ internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long
         where is null ? (LockMode.Update, null)
         : Selection.WhereIsClusteredKeySeek(table, where, top) ? (LockMode.Exclusive, null)
         : (LockMode.Update, Selection.MutationSeekIndex(table, where));
+
+    /// <summary>
+    /// Whether the read reaches <paramref name="target"/>'s rows through
+    /// <paramref name="group"/>, a nonclustered index, asked by another session
+    /// and so worked out apart from <see cref="Waits"/>.
+    /// </summary>
+    public bool ComesThrough(HeapTable target, KeyLockGroup group) =>
+        ReferenceEquals(table, target) && where is not null && !Selection.WhereIsClusteredKeySeek(table, where, top) && ReferenceEquals(Selection.MutationSeekIndex(table, where), group);
+
+    /// <summary>The nonclustered index the read reaches <paramref name="target"/>'s rows through, or null.</summary>
+    public KeyLockGroup? IndexOf(HeapTable target) => ReferenceEquals(table, target) ? this.Waits.ThroughIndex : null;
 }
 
 /// <summary>

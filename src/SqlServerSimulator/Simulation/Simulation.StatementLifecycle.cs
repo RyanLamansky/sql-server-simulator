@@ -171,6 +171,9 @@ partial class Simulation
         /// the loop's end had the version store keep all the loop wrote.
         /// </summary>
         private long enclosingSnapshot;
+
+        /// <summary>The target read of the statement this one is nested in (<see cref="SessionToken.TargetWalk"/>), put back as this one leaves.</summary>
+        private TargetRead? enclosingWalk;
         private IoStatistics? enclosingIo;
         private FunctionBodyShape? shape;
         private bool opensConditional;
@@ -358,6 +361,7 @@ partial class Simulation
             // meanwhile.
             this.announcedReader = connection.Simulation.LobReclamation.Enter(connection.Session);
             this.enclosingSnapshot = Volatile.Read(ref connection.Session.StatementSnapshotXid);
+            this.enclosingWalk = connection.LockOwner.TargetWalk;
             // SET STATISTICS IO: the statement gathers its own reads, its caller's
             // put aside until it completes.
             // Query Store times the statement and counts its reads the same way,
@@ -442,6 +446,7 @@ partial class Simulation
             if (this.announcedReader)
                 LobReclamation.Leave(connection.Session);
             LeaveSnapshot(connection.Session, this.announcedReader ? long.MaxValue : this.enclosingSnapshot);
+            connection.LockOwner.TargetWalk = this.enclosingWalk;
             if (this.ReportsStatistics)
                 connection.StatementIo = this.enclosingIo;
             if (this.opensConditional)

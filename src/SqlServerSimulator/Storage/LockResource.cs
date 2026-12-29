@@ -868,6 +868,20 @@ internal sealed class LockManager
         }
     }
 
+    /// <summary>The session other than <paramref name="other"/> that holds <paramref name="row"/> in U or X, or null.</summary>
+    public SessionToken? WriterOf(LockResource row, SessionToken other)
+    {
+        lock (this.gate)
+        {
+            foreach (var hold in row.Holders)
+            {
+                if (hold.Mode is LockMode.Update or LockMode.Exclusive && !ReferenceEquals(hold.Owner, other))
+                    return hold.Owner;
+            }
+            return null;
+        }
+    }
+
     /// <summary>
     /// Releases each of <paramref name="held"/>, last to first, and empties it.
     /// The keys of indexed views go after everything else: whoever waits for one
