@@ -237,7 +237,9 @@ internal static class XmlQueryEngine
                 previousWasAtomic = false;
                 continue;
             }
-            _ = text.Append(previousWasAtomic ? " " : string.Empty).Append(XmlQueryValues.StringValue(item));
+            if (previousWasAtomic)
+                _ = text.Append(' ');
+            Parser.Selection.AppendForXmlText(text, XmlQueryValues.StringValue(item), isAttribute: false);
             previousWasAtomic = true;
         }
         return text.ToString();

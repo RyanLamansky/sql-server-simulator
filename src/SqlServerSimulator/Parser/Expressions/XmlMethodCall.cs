@@ -414,8 +414,21 @@ internal sealed class XmlMethodCall : Expression
                 var selected = XmlQueryEngine.EvaluateScalar(input.AsString, this.xquery!, this.BuildAccessorScope(runtime), runtime.Batch.XmlNodeDocuments);
                 return selected is null ? SqlValue.Null(this.valueType)
                     : this.valueType is VarbinarySqlType or BinarySqlType or RowVersionSqlType ? Base64Value(selected, this.valueType)
+                    : this.valueType is { Category: SqlTypeCategory.DateTime } and not DateTimeOffsetSqlType ? InstantValue(selected, this.valueType)
                     : Cast.ApplyCoercion(SqlValue.FromString(SqlType.NVarchar, selected), this.valueType, this.valueMaxLength);
         }
+    }
+
+    /// <summary>
+    /// A date or time target without an offset reads the text as a
+    /// <c>datetimeoffset</c> and takes its UTC instant, so one written
+    /// <c>2024-01-02T00:30:00+01:00</c> is the day before (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static SqlValue InstantValue(string text, SqlType target)
+    {
+        var written = SqlValue.FromString(SqlType.NVarchar, text).CoerceTo(SqlType.GetDateTimeOffset(7));
+        return SqlValue.FromDateTime2(SqlType.GetDateTime2(7), written.AsDateTimeOffset.UtcDateTime).CoerceTo(target);
     }
 
     /// <summary>

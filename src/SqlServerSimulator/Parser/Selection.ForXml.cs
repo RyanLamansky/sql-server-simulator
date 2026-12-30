@@ -771,11 +771,31 @@ partial class Selection
 
     /// <summary>
     /// The serialized fragment as one result row — a typed <c>xml</c> value
-    /// under the TYPE option, else the <c>nvarchar(max)</c> string form.
+    /// under the TYPE option, whose empty elements are written short as an
+    /// instance's are, else the <c>nvarchar(max)</c> string form.
     /// </summary>
     private static byte[] ForXmlRow(string document, ForXmlOptions options) => options.Typed
-        ? RowEncoder.EncodeRow([SqlType.Xml], [SqlValue.FromXml(document)])
+        ? RowEncoder.EncodeRow([SqlType.Xml], [SqlValue.FromXml(ClosingEmptyElementsShort(document))])
         : RowEncoder.EncodeRow([SqlType.NVarcharMax], [SqlValue.FromNVarchar(SqlType.NVarcharMax, document)]);
+
+    // <b></b> as <b/>. A tag's own < is the last one ahead of its >, since a
+    // value has none written out.
+    private static string ClosingEmptyElementsShort(string document)
+    {
+        StringBuilder? shortened = null;
+        var copied = 0;
+        for (var at = document.IndexOf("></", StringComparison.Ordinal); at >= 0; at = document.IndexOf("></", at + 1, StringComparison.Ordinal))
+        {
+            var open = document.LastIndexOf('<', at);
+            if (open < 0 || document[open + 1] is '/' or '!' or '?' || document[at - 1] == '/')
+                continue;
+            var close = document.IndexOf('>', at + 1);
+            _ = (shortened ??= new(document.Length)).Append(document, copied, at - copied).Append("/>");
+            copied = close + 1;
+            at = close;
+        }
+        return shortened is null ? document : shortened.Append(document, copied, document.Length - copied).ToString();
+    }
 
     /// <summary>
     /// The row an empty input rowset produces under the TYPE option: one NULL
@@ -966,14 +986,25 @@ partial class Selection
     /// <summary>
     /// A column's text in element or attribute position: escaped, except
     /// that a <c>json</c> value's text goes in exactly as it is, quotes and
-    /// markup characters included (probed 2026-10-02 against SQL Server 2025).
+    /// markup characters included (probed 2026-10-02 against SQL Server 2025),
+    /// and that an element's text of whitespace alone writes its last character
+    /// as a reference, to survive being parsed again (probed 2026-12-30).
     /// </summary>
     private static void AppendForXmlValueText(StringBuilder sb, string text, SqlType columnType, bool isAttribute)
     {
         if (columnType is JsonSqlType)
+        {
             _ = sb.Append(text);
+        }
+        else if (!isAttribute && text.Length != 0 && !text.AsSpan().ContainsAnyExcept(" \t\n\r"))
+        {
+            AppendForXmlText(sb, text[..^1], isAttribute: false);
+            _ = sb.Append("&#x").Append(((int)text[^1]).ToString("X2", CultureInfo.InvariantCulture)).Append(';');
+        }
         else
+        {
             AppendForXmlText(sb, text, isAttribute);
+        }
     }
 
     /// <summary>

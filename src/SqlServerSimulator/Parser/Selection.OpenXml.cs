@@ -252,7 +252,7 @@ internal sealed partial class Selection
             values[i] = column.MetaProperty is { } meta
                 ? MetaPropertyValue(document, rowNode, meta, consumed, column.Type)
                 : matches[i] is { } match
-                    ? SqlValue.FromNVarchar(column.Type is XmlSqlType && match.NodeType == XmlNodeType.Element ? match.OuterXml : NodeText(match)).CoerceTo(column.Type)
+                    ? OpenXmlValue(column.Type is XmlSqlType && match.NodeType == XmlNodeType.Element ? match.OuterXml : NodeText(match), column.Type)
                     : SqlValue.Null(column.Type);
         }
         return RowEncoder.EncodeRow(schema, values);
@@ -307,8 +307,15 @@ internal sealed partial class Selection
             "XMLTEXT" => PreparedXmlDocument.Serialize(rowNode, consumed),
             _ => throw new InvalidOperationException($"'@mp:{meta}' passed OpenXmlColumn.IsMetaProperty without a reading."),
         };
-        return string.IsNullOrEmpty(text) ? SqlValue.Null(type) : SqlValue.FromNVarchar(text).CoerceTo(type);
+        return string.IsNullOrEmpty(text) ? SqlValue.Null(type) : OpenXmlValue(text, type);
     }
+
+    // A date and time reads as value() reads one (probed 2026-12-30 against
+    // SQL Server 2025).
+    private static SqlValue OpenXmlValue(string text, SqlType type) =>
+        type is { Category: SqlTypeCategory.DateTime } and not DateTimeOffsetSqlType
+            ? XmlMethodCall.InstantValue(text, type)
+            : SqlValue.FromNVarchar(text).CoerceTo(type);
 
     /// <summary>
     /// Parses an <c>OPENXML(…) [WITH (…)]</c> source. Enters with

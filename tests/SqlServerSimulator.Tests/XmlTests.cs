@@ -1269,4 +1269,34 @@ public sealed class XmlTests
         AreEqual(message, ex.Errors[0].Message);
         AreEqual(6338, ex.Errors[^1].Number);
     }
+
+    /// <summary>What random XML method calls found wrong (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("declare @x xml = '<a id=\"1\"><b>t</b></a>'; select @x.value('(/a/./b/.)[1]', 'varchar(9)')", "t")]
+    [DataRow("declare @x xml = '<a id=\"1\"><b>t</b></a>'; select @x.value('(a//./@id)[1]', 'varchar(9)')", "1")]
+    [DataRow("declare @x xml = '<a id=\"1\"><b>t</b></a>'; select cast(@x.query('/.') as nvarchar(max))", "<a id=\"1\"><b>t</b></a>")]
+    [DataRow("declare @x xml = '<a>&lt;q&gt;</a>'; select cast(@x.query('string(/a[1])') as nvarchar(max))", "&lt;q&gt;")]
+    [DataRow("select cast((select '' b, 1 c for xml path('r'), type) as nvarchar(max))", "<r><b/><c>1</c></r>")]
+    [DataRow("select cast((select '' [@a], '' [b/c], 'x' d for xml path('r'), type) as nvarchar(max))", "<r a=\"\"><b><c/></b><d>x</d></r>")]
+    [DataRow("select char(9) [data()] for xml path('')", "&#x09;")]
+    [DataRow("select '  ' x for xml path('')", "<x> &#x20;</x>")]
+    [DataRow("select char(9) + 'a' x for xml path('')", "<x>\ta</x>")]
+    public void Call_Answers(string batch, string expected) => Assert.AreEqual(expected, new Simulation().ExecuteScalar(batch));
+
+    /// <summary>A date or time read out of XML is the text's UTC instant (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("2024-01-02T00:30:05+01:00", "datetime", "2024-01-01 23:30:05.000")]
+    [DataRow("2024-01-02T00:30:05+01:00", "datetime2(0)", "2024-01-01 23:30:05")]
+    [DataRow("2024-01-02T00:30:05+01:00", "date", "2024-01-01")]
+    [DataRow("2024-01-02T00:30:05+01:00", "smalldatetime", "2024-01-01 23:30:00.000")]
+    [DataRow("2024-01-02T00:30:05+01:00", "datetimeoffset(0)", "2024-01-02 00:30:05 +01:00")]
+    [DataRow("2024-01-02T00:30:05", "datetime", "2024-01-02 00:30:05.000")]
+    [DataRow("23:30:00+01:00", "time(0)", "22:30:00")]
+    public void DateOutOfXml_IsTheUtcInstant(string text, string type, string expected)
+    {
+        var simulation = new Simulation();
+        Assert.AreEqual(expected, simulation.ExecuteScalar($"declare @x xml = '<a>{text}</a>'; select convert(varchar(50), @x.value('(/a)[1]', '{type}'), 121)"));
+        Assert.AreEqual(expected, simulation.ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, N'<r><a>{text}</a></r>'; select convert(varchar(50), v, 121) from openxml(@h, '/r/a') with (v {type} '.')"));
+        _ = simulation.AssertSqlError("declare @x xml = '<a>2.5-3</a>'; select @x.value('(/a)[1]', 'datetime')", 241);
+    }
 }

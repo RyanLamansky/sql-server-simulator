@@ -753,7 +753,7 @@ internal sealed class XmlQueryParser(
                 steps.Add(DescendantOrSelfStep(descendants));
                 steps.Add(this.ParseStep(descendants, XmlOccurrence.Many));
             }
-            else if (this.StartsStep())
+            else if (this.StartsStep() || this.Current == '.')
             {
                 steps.Add(this.ParseStep(reached, occurrence));
             }
@@ -947,6 +947,14 @@ internal sealed class XmlQueryParser(
             this.index += 2;
             var parentType = from?.Parent();
             return new XmlStep(XmlAxis.Parent, XmlNodeTestKind.Node, string.Empty, string.Empty, this.ParsePredicates(schemaType: parentType)) { SchemaType = parentType };
+        }
+
+        // A dot past a slash is the node itself (probed 2026-12-30 against SQL
+        // Server 2025: /a/./b, //., and /. for the document).
+        if (this.Current == '.')
+        {
+            this.index++;
+            return new XmlStep(XmlAxis.Self, XmlNodeTestKind.Node, string.Empty, string.Empty, this.ParsePredicates(schemaType: from)) { SchemaType = from };
         }
 
         var axis = XmlAxis.Child;

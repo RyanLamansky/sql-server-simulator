@@ -142,6 +142,7 @@ An `import` of the XML namespace predefines `xml:lang`, `xml:space` and `xml:bas
 
 The argument is a compile-time literal everywhere, so **an expression compiles once while the SQL statement parses** — which is also where SQL Server settles its static XQuery diagnostics, so those fire there too and over an empty rowset.
 Evaluation walks an `XPathNavigator` over the parsed instance, positioned on the context item [the value model](#the-value-model-documents-and-fragments) picks: the document node, or the node a `.nodes()` row references.
+A date or time target without an offset takes the text's UTC instant: `2024-01-02T00:30:00+01:00` is `2024-01-01 23:30` as a `datetime` and `2024-01-01` as a `date`, in `.value()` and `OPENXML` alike and not in `OPENJSON`, and text that isn't a `datetimeoffset`'s is Msg 241 (`XmlMethodCall.InstantValue`, probed 2026-12-30 against SQL Server 2025).
 An empty or whitespace-only argument is **Msg 6306** (`Invalid XQuery expression passed to XML data type method.`) in every method, `.modify()` included.
 
 ### The XQuery subset
