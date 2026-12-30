@@ -54,7 +54,7 @@ partial class Simulation
         List<ParserContext.Checkpoint> constraintStarts = [];
         List<string>? primaryKeyColumns = null;
         List<string>? constraintNames = null;
-        var primaryKeys = 0;
+        var (primaryKeys, clusteredKeys) = (0, 0);
         var onlineBefore = context.OnlineIndexBuildsParsed;
         var items = 0;
         while (true)
@@ -78,11 +78,13 @@ partial class Simulation
                 // 2026-10-01 against SQL Server 2025).
                 if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint } && context.GetNextOptional() is Name named)
                 {
-                    if ((constraintNames ??= []).Exists(name => batch.CurrentDatabase.Collation.Equals(name, named.Value)))
+                    if ((constraintNames ??= []).Exists(name => context.DeclaredNames.Equals(name, named.Value)))
                         throw SimulatedSqlException.DuplicateNameInStatement(named.Value);
                     constraintNames.Add(named.Value);
                     context.RestoreCheckpoint(start);
                 }
+                clusteredKeys += IsClusteredKeyAhead(context) ? 1 : 0;
+                context.RestoreCheckpoint(start);
                 primaryKeys += NotePrimaryKeyColumns(context, ref primaryKeyColumns) ? 1 : 0;
                 context.RestoreCheckpoint(start);
                 var wasSkipping = batch.SkipModeFlag;
@@ -110,6 +112,8 @@ partial class Simulation
         // 2026-12-30 against SQL Server 2025).
         if (primaryKeys + (columns?.PendingKeys.FindAll(static key => key.Kind == KeyConstraintKind.PrimaryKey).Count ?? 0) > 1)
             throw SimulatedSqlException.MultiplePrimaryKey(tableName.Leaf);
+        if (clusteredKeys + (columns?.PendingKeys.FindAll(static key => key.Clustered == true).Count ?? 0) > 1)
+            throw SimulatedSqlException.MultipleClusteredConstraints(tableName.Leaf);
         if (batch.IsSkipping)
         {
             // The list binds as the batch compiles, against the table as it
@@ -118,7 +122,7 @@ partial class Simulation
             if (batch.CompilingForRun && batch.TryResolveTable(tableName, out var compiled))
             {
                 if (columns is not null)
-                    BindAddedColumns(context, columns, primaryKeyColumns, constraintNames);
+                    _ = BindAddedColumns(context, columns, primaryKeyColumns, constraintNames);
                 else
                     RejectNullablePrimaryKeyColumns(compiled, primaryKeyColumns, added: null);
                 HeapColumn?[] visible = [.. compiled.Columns, .. columns?.HeapColumns ?? []];
@@ -157,6 +161,24 @@ partial class Simulation
         }
         context.RestoreCheckpoint(end);
         return true;
+    }
+
+    /// <summary>
+    /// Whether the element at the cursor is a key written <c>CLUSTERED</c>.
+    /// Leaves the cursor anywhere; the caller restores it.
+    /// </summary>
+    private static bool IsClusteredKeyAhead(ParserContext context)
+    {
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint })
+        {
+            _ = context.GetNextRequired();
+            context.MoveNextRequired();
+        }
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Primary })
+            context.MoveNextRequired();
+        else if (context.Token is not ReservedKeyword { Keyword: Keyword.Unique })
+            return false;
+        return context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Clustered };
     }
 
     /// <summary>

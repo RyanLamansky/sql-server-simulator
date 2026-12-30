@@ -95,6 +95,7 @@ public sealed class DeferredCompileRefusalTests
     [DataRow("if 1 = 0 alter table u add constraint pku primary key (id)", 8111)]
     [DataRow("alter table u add g int null, constraint pku primary key (g)", 8111)]
     [DataRow("alter table u add constraint k1 primary key (id), constraint k2 primary key (id)", 8110)]
+    [DataRow("create index ix on u (id) where nosuch > 1", 207)]
     [DataRow("alter table u add g xml unique", 1919)]
     [DataRow("alter table u add g as id + 1 primary key", 1711)]
     [DataRow("alter table u add g int check (id > 0)", 8141)]

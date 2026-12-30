@@ -387,7 +387,7 @@ Per-column backfill values:
 |-------------|----------------------------|
 | Nullable | NULL — DEFAULT only applies to future INSERTs, unless it says `WITH VALUES` |
 | Nullable with `DEFAULT … WITH VALUES` | DEFAULT expression, as for NOT NULL |
-| NOT NULL with DEFAULT | DEFAULT expression evaluated once at ALTER time, snapshotted to every row |
+| NOT NULL with DEFAULT | DEFAULT expression evaluated once at ALTER time for every row, unless it draws a value per row |
 | NOT NULL IDENTITY | Sequential allocation: seed, seed+increment, seed+2·increment, … in heap-scan order |
 | NOT NULL ROWVERSION / TIMESTAMP | Per-row from the database-scoped rowversion counter |
 | NOT NULL without DEFAULT/IDENTITY/ROWVERSION on non-empty table | Msg 4901 (probe-confirmed) |
@@ -396,8 +396,8 @@ Per-column backfill values:
 `WITH VALUES` belongs to an added column's DEFAULT alone: on a column without one, in CREATE TABLE and in a table variable's declaration real reads `VALUES` as Msg 156 (probed 2026-09-24 against SQL Server 2025).
 After `ADD … DEFAULT … FOR column` it parses and changes nothing, the column's rows keeping their values (probed 2026-10-01).
 
-The DEFAULT-evaluated-once rule is a probe-confirmed SQL Server quirk: `ALTER TABLE t ADD created datetime NOT NULL DEFAULT GETUTCDATE()` produces a single timestamp for every existing row, not a per-row evaluation.
-The simulator matches.
+A clock reading or a bare `RAND()` is the statement's, so `ALTER TABLE t ADD created datetime NOT NULL DEFAULT GETUTCDATE()` gives every existing row one timestamp, while `NEWID()`, `NEWSEQUENTIALID()`, `CRYPT_GEN_RANDOM()` and `NEXT VALUE FOR`, and any expression reading one (`RAND(CHECKSUM(NEWID()))`), give each row its own (probed 2026-10-04 and 2026-12-30 against SQL Server 2025).
+A NOT NULL column's constant converts to its type even over an empty table, so one it can't read refuses the `ALTER` there too (probed 2026-12-30).
 
 ### Error paths — ADD COLUMN
 

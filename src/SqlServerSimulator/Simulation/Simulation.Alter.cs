@@ -2240,6 +2240,8 @@ partial class Simulation
 
     private static bool ParseAlterTable(ParserContext context)
     {
+        // The names it writes compare as its table's database compares them.
+        using var columnsDatabase = ParserScope.Save(ref context.ColumnsDatabase);
         context.MoveNextRequired();
         if (context.Token is not Name)
             return false;
@@ -2247,6 +2249,8 @@ partial class Simulation
         if (tableName.Count == 4)
             throw AlterTableNameNamesServer(context, tableName);
         tableName = BatchContext.TemporaryTableName(context, tableName);
+        if (context.Batch.TryResolveTable(tableName, out var named))
+            context.ColumnsDatabase = TableDatabaseFor(context.Batch, named.Name, named.OwningDatabase ?? context.Batch.CurrentDatabase);
 
         // Sch-M for the ALTER's lifetime — acquired here at the dispatcher
         // entry so every sub-parser (ADD / DROP / ALTER COLUMN / ADD CONSTRAINT

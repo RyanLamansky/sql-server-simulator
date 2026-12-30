@@ -3195,6 +3195,8 @@ partial class Simulation
             actualNullable = nullable == true;
         }
 
+        if (columnCollation is not null && aliasType is not null)
+            throw SimulatedSqlException.CollateOnAliasType();
         // Any non-string column is Msg 447 at state 1 (probed 2026-10-01).
         if (columnCollation is not null && resolvedType.Category != SqlTypeCategory.String)
             throw SimulatedSqlException.CollateClauseRequiresString(resolvedType.SqlServerName, 1);

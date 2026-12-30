@@ -104,6 +104,8 @@ internal sealed class QuoteName : Expression
         // implicitly (Msg 257, probed 2026-09-25 against SQL Server 2025).
         if (type is XmlSqlType or SqlVariantSqlType)
             throw SimulatedSqlException.ImplicitConversionNotAllowed(type.SqlServerName, "nvarchar");
+        if (type == SqlType.RowVersion)
+            throw SimulatedSqlException.OperandTypeClash("timestamp", "nvarchar");
         // A delimiter whose collation disagrees with the name's leaves the
         // result's unresolved, which its consumer reports (probed 2026-10-02
         // against SQL Server 2025: Msg 451 naming quotename in a select list).

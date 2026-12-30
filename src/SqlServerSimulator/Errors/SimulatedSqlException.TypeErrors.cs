@@ -1006,6 +1006,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException CollateClauseRequiresString(string operandTypeName, byte state = 0) =>
         new($"Expression type {operandTypeName} is invalid for COLLATE clause.", 447, 16, state);
 
+    /// <summary>Mimics SQL Server error 452: a column of an alias type declares a <c>COLLATE</c> (probed 2026-12-30 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException CollateOnAliasType() =>
+        new("COLLATE clause cannot be used on user-defined data types.", 452, 16, 1);
+
     /// <summary>
     /// Msg 447 state 1 for a <c>COLLATE</c> on an <c>OPENJSON … WITH</c>
     /// column that isn't a string, which real follows with an informational

@@ -276,7 +276,13 @@ partial class Simulation
             RejectDuplicateIndexColumns(context.Batch.CurrentDatabase.Collation, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, inline: false);
 
         if (context.Batch.IsSkipping)
+        {
+            // A filter binds as the batch compiles, where the key's columns
+            // wait for the statement (probed 2026-12-30 against SQL Server 2025).
+            if (filter is not null && context.Batch.CompilingForRun && context.Batch.TryResolveTable(targetTableName, out var filtered))
+                _ = BindFilterColumns(context.Batch, filtered, filter);
             return BindTableToChange(context.Batch, targetTableName);
+        }
 
         if (context.Batch.TryResolveSynonym(targetTableName, out _))
             throw SimulatedSqlException.IndexOnNonTableObject(targetTableName.ToString());

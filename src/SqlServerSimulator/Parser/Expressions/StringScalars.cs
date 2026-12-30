@@ -49,6 +49,17 @@ internal static class StringScalars
     }
 
     /// <summary>
+    /// <see cref="CoerceToVarchar"/> for an argument beside others that may
+    /// make the result <paramref name="national"/>: a binary's bytes are then
+    /// UTF-16's, two to a character (probed 2026-12-30 against SQL Server
+    /// 2025: <c>REPLACE(0x4142, N'A', N'C')</c> is one character).
+    /// </summary>
+    public static SqlValue CoerceToText(SqlValue value, bool national, BatchContext batch, string functionLowerName, int argumentIndex = 1) =>
+        national && value.Type is VarbinarySqlType or BinarySqlType
+            ? value.CoerceTo(SqlType.NVarchar)
+            : CoerceToVarchar(value, batch, functionLowerName, argumentIndex);
+
+    /// <summary>
     /// Raises Msg 8116 when <paramref name="value"/> carries one of the legacy
     /// LOB types, naming the type, the 1-based <paramref name="argumentIndex"/>
     /// and <paramref name="functionLowerName"/>. Companion to

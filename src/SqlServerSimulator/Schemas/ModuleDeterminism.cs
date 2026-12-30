@@ -99,6 +99,8 @@ internal static partial class ModuleDeterminism
         "CONTEXT_INFO",
         "CRYPT_GEN_RANDOM",
         "CURRENT_REQUEST_ID",
+        "CURRENT_TIMEZONE",
+        "CURRENT_TIMEZONE_ID",
         "CURRENT_TRANSACTION_ID",
         "CURSOR_STATUS",
         "DATABASEPROPERTYEX",

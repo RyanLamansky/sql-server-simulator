@@ -169,6 +169,10 @@ internal abstract partial class Collation
             return -1;
         }
 
+        // A NUL past the last matched character isn't the match's, though one
+        // inside it is (probed 2026-12-30 against SQL Server 2025).
+        while (matchLength > 1 && subject[from + found + matchLength - 1] == '\0' && needle[^1] != '\0')
+            matchLength--;
         return from + found;
     }
 

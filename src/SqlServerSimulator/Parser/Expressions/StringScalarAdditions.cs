@@ -121,11 +121,11 @@ internal sealed class Translate : Expression
         var resultType = this.boundResultType ?? ResolveResultType(input.Type, chars.Type, translations.Type, runtime.Batch);
         if (input.IsNull || chars.IsNull || translations.IsNull)
             return SqlValue.Null(resultType);
-        var charsStr = chars.CoerceTo(SqlType.NVarchar).AsString;
-        var transStr = translations.CoerceTo(SqlType.NVarchar).AsString;
-        var inputStr = input.CoerceTo(SqlType.NVarchar).AsString;
-        var collation = StringScalars.CollationFor(runtime.Batch, input.Type, chars.Type, translations.Type);
         var national = SqlType.IsNationalStringCategory(resultType);
+        var charsStr = StringScalars.CoerceToText(chars, national, runtime.Batch, "translate", argumentIndex: 2).AsString;
+        var transStr = StringScalars.CoerceToText(translations, national, runtime.Batch, "translate", argumentIndex: 3).AsString;
+        var inputStr = StringScalars.CoerceToText(input, national, runtime.Batch, "translate").AsString;
+        var collation = StringScalars.CollationFor(runtime.Batch, input.Type, chars.Type, translations.Type);
         if (collation.IsSupplementaryCharacterAware)
             return SqlValue.FromString(resultType, TranslateByCodePoint(inputStr, charsStr, transStr, collation, national));
         if (charsStr.Length != transStr.Length)

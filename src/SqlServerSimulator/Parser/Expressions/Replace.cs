@@ -39,9 +39,10 @@ internal sealed class Replace : Expression
         StringScalars.RejectLegacyLob(rawNew, "replace", argumentIndex: 3);
         if (rawInput.IsNull || rawOld.IsNull || rawNew.IsNull)
             return SqlValue.Null(ResultType(rawInput.Type, rawOld.Type, rawNew.Type, runtime.Batch));
-        var i = StringScalars.CoerceToVarchar(rawInput, runtime.Batch, "replace", argumentIndex: 1);
-        var o = StringScalars.CoerceToVarchar(rawOld, runtime.Batch, "replace", argumentIndex: 2);
-        var n = StringScalars.CoerceToVarchar(rawNew, runtime.Batch, "replace", argumentIndex: 3);
+        var national = SqlType.IsNationalStringCategory(ResultType(rawInput.Type, rawOld.Type, rawNew.Type, runtime.Batch));
+        var i = StringScalars.CoerceToText(rawInput, national, runtime.Batch, "replace", argumentIndex: 1);
+        var o = StringScalars.CoerceToText(rawOld, national, runtime.Batch, "replace", argumentIndex: 2);
+        var n = StringScalars.CoerceToText(rawNew, national, runtime.Batch, "replace", argumentIndex: 3);
         var collation = StringScalars.CollationFor(runtime.Batch, rawInput.Type, rawOld.Type, rawNew.Type);
         var oldString = StringScalars.TextUnder(o, collation);
         // SQL Server returns the input unchanged for an empty search string.

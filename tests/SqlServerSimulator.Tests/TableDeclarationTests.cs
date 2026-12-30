@@ -204,6 +204,44 @@ public sealed class TableDeclarationTests
         AreEqual((byte)2, sim.AssertSqlError("alter table t alter column i int null", 8147).State);
     }
 
+    /// <summary>Each existing row draws its own random default, where one RAND() or clock reading is the statement's (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("uniqueidentifier not null default newid()", 3)]
+    [DataRow("uniqueidentifier null default newid() with values", 3)]
+    [DataRow("uniqueidentifier null default newid()", 0)]
+    [DataRow("uniqueidentifier not null default newsequentialid()", 3)]
+    [DataRow("float not null default rand(checksum(newid()))", 3)]
+    [DataRow("varbinary(8) not null default crypt_gen_random(8)", 3)]
+    [DataRow("float not null default rand()", 1)]
+    [DataRow("datetime2 not null default sysdatetime()", 1)]
+    [DataRow("uniqueidentifier not null default newid() primary key", 3)]
+    public void AnAddedColumnsDefault_FillsExistingRows(string column, int distinct)
+        => AreEqual(distinct, new Simulation().ExecuteScalar($"create table t (a int); insert t values (1), (2), (3); alter table t add g {column}; select count(distinct g) from t"));
+
+    [TestMethod]
+    [DataRow("alter table t add b int constraint df default 2", "2714 1750")]
+    [DataRow("alter table t add x int, constraint u unique clustered (a), constraint v unique clustered (a)", "8112")]
+    [DataRow("alter table t add x int not null default 'y'", "245")]
+    [DataRow("create table z (a ty collate Latin1_General_CS_AS)", "452")]
+    [DataRow("alter table t add c as current_timezone_id() persisted", "4936")]
+    public void ADeclarationOrAddition_IsRefused(string statement, string numbers)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create type ty from varchar(9)");
+        _ = sim.ExecuteNonQuery("create table t (a int constraint df default 1)");
+        AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery(statement))));
+    }
+
+    [TestMethod]
+    public void AnAlterOfAnotherDatabasesTable_ComparesNamesAsThatDatabaseDoes()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create database cs collate Latin1_General_CS_AS");
+        _ = sim.ExecuteNonQuery("create table cs.dbo.t (a int, A int, constraint C1 check (a > 0), constraint c1 check (A > 0))");
+        _ = sim.ExecuteNonQuery("alter table cs.dbo.t add constraint u unique (A, a); alter table cs.dbo.t drop constraint C1, c1");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from cs.sys.check_constraints"));
+    }
+
     /// <summary>A computed column has a value for every row, so one that can't be NULL joins a table with rows.</summary>
     [TestMethod]
     [DataRow("c as isnull(a, 0) persisted")]
@@ -263,6 +301,16 @@ public sealed class TableDeclarationTests
         IsTrue(reader.NextResult());
         IsTrue(reader.Read());
     }
+
+    [TestMethod]
+    [DataRow("translate(0x41620063FF, 'A', 'B')", 5)]
+    [DataRow("replace(cast(0x4100 as varbinary(10)), 0x41, 0x42)", 2)]
+    [DataRow("replace(0x4142, N'A', N'C')", 2)]
+    [DataRow("replace(N'A' + nchar(0), N'A', N'B')", 4)]
+    [DataRow("replace(N'A' + nchar(0) + N'B', N'AB', N'x')", 2)]
+    [DataRow("substring(cast(0x4142434445464748 as rowversion), 2, 10)", 7)]
+    public void AReplacement_KeepsEveryByteItDoesNotMatch(string expression, int length)
+        => AreEqual(length, new Simulation().ExecuteScalar($"select datalength({expression})"));
 
     [TestMethod]
     public void Concat_OfARowVersionAndNvarchar_IsMsg206()

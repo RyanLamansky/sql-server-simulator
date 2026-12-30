@@ -213,7 +213,8 @@ partial class Simulation
             break;
         }
 
-        BindAddedColumns(context, added, primaryKeyColumns, constraintNames);
+        foreach (var name in BindAddedColumns(context, added, primaryKeyColumns, constraintNames))
+            AssertConstraintNameUnique(table, name);
 
         var existingCount = table.Columns.Length;
         var newColumns = new HeapColumn[heapColumns.Count];
@@ -386,7 +387,8 @@ partial class Simulation
     /// runs (probed 2026-12-30 against SQL Server 2025). A column the table
     /// already has, and what its rows or indexes refuse, wait for the run.
     /// </summary>
-    private static void BindAddedColumns(ParserContext context, AddedColumns added, List<string>? primaryKeyColumns, List<string>? constraintNames)
+    /// <returns>The names the definitions give their constraints, the table's others to be told apart from as the statement runs.</returns>
+    private static List<string> BindAddedColumns(ParserContext context, AddedColumns added, List<string>? primaryKeyColumns, List<string>? constraintNames)
     {
         var table = added.Table;
         var heapColumns = added.HeapColumns;
@@ -399,7 +401,8 @@ partial class Simulation
             if (heapColumns.FindIndex(column => collation.Equals(column!.Name, heapColumns[i]!.Name)) < i)
                 throw SimulatedSqlException.DuplicateColumnInTable(heapColumns[i]!.Name, table.Name, 3);
         }
-        foreach (var name in ConstraintNamesOf(collation, heapColumns, added.PendingKeys, added.PendingChecks, added.PendingForeignKeys, []))
+        var names = ConstraintNamesOf(collation, heapColumns, added.PendingKeys, added.PendingChecks, added.PendingForeignKeys, []);
+        foreach (var name in names)
         {
             if (constraintNames?.Exists(other => collation.Equals(other, name)) == true)
                 throw SimulatedSqlException.DuplicateNameInStatement(name);
@@ -422,6 +425,7 @@ partial class Simulation
             RejectUnusableKeys(table.Name, table.Name, visible!,
                 [.. added.PendingKeys.Select(key => key with { FullOrdinals = [.. key.FullOrdinals.Select(ordinal => ordinal + table.Columns.Length)] })]);
         }
+        return names;
     }
 
     /// <summary>
@@ -613,14 +617,25 @@ partial class Simulation
         // A heap holding only deleted rows' slots is rewritten too: those
         // slots keep the layout they were written under (RecomputeStorageProjections).
         if (table.Heap.RowCount == 0)
+        {
+            // A NOT NULL column's constant is converted all the same (probed
+            // 2026-12-30 against SQL Server 2025).
+            foreach (var column in newColumns)
+            {
+                if (column is { Nullable: false, Default: { IsWrittenConstant: true } constant })
+                    _ = constant.Run(new RuntimeContext(NoColumnResolver, context.Batch)).CoerceTo(column.Type);
+            }
             return;
+        }
 
         // Pre-evaluate the backfilled DEFAULT expressions once (constant snapshot —
         // probe-confirmed that GETDATE() in a DEFAULT backfill produces a
         // single timestamp for every existing row).
         var backfillValues = new SqlValue?[newColumns.Length];
-        // …except a sequence draw, which each existing row takes its own of
-        // (probed 2026-10-04 against SQL Server 2025).
+        // …except a sequence draw or a random value, which each existing row
+        // takes its own of — NEWID() and whatever reads it, where RAND() alone
+        // is the statement's (probed 2026-10-04 and 2026-12-30 against SQL
+        // Server 2025).
         var drawsPerRow = new bool[newColumns.Length];
         var batch = context.Batch;
         var runtime = new RuntimeContext(NoColumnResolver, batch);
@@ -641,7 +656,7 @@ partial class Simulation
                 continue;
             defaultExpr.Walk((node, _) =>
             {
-                drawsPerRow[i] |= node is Parser.Expressions.NextValueFor;
+                drawsPerRow[i] |= node is Parser.Expressions.NextValueFor or Parser.Expressions.NewId or Parser.Expressions.NewSequentialId or Parser.Expressions.CryptGenRandom;
                 return true;
             });
             if (!drawsPerRow[i])
