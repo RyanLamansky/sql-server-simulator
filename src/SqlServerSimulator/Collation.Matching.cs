@@ -66,6 +66,20 @@ internal abstract partial class Collation
     /// </summary>
     internal virtual bool BeginsTableMatch(ReadOnlySpan<char> s, int index) => true;
 
+    /// <summary>Whether <paramref name="s"/>[<paramref name="i"/>] and the character after it are one character to every search.</summary>
+    internal virtual bool JoinsAt(ReadOnlySpan<char> s, int i) => false;
+
+    /// <summary>
+    /// Whether <c>LIKE N'e%'</c>, a literal and one <c>%</c>, is true of text
+    /// whose next character is a mark on the literal's last letter, as it is
+    /// from version 100, but for the names that tailor marks of their own, and
+    /// in no other pattern (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal bool PrefixPatternsSplitMarks => this.Weightless is { IsVersion100: true }
+        && !this.Name.StartsWith("Vietnamese_", StringComparison.OrdinalIgnoreCase)
+        && !this.Name.StartsWith("Indic_General_", StringComparison.OrdinalIgnoreCase)
+        && !this.Name.StartsWith("Bengali_", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// The index in <paramref name="subject"/> at or after
     /// <paramref name="start"/> where <paramref name="needle"/> first matches

@@ -399,6 +399,31 @@ partial class Simulation
         public readonly long LockWaitedBefore = lockWaitedBefore;
     }
 
+    private static CachedPlanKey ModulePlanKey(SimulatedDbConnection connection, SchemaObject module, CachedPlanKind kind, Database database) =>
+        new(kind, database.Id, module.ObjectId, text: null, declaration: null, SetOptionsOf(connection, connection.QuotedIdentifiers),
+            connection.Language.LangId, DateFormatCode(connection.DateFormat), connection.DateFirst);
+
+    /// <summary>
+    /// Whether the cache holds a plan a call of <paramref name="procedure"/>
+    /// under the session's options would run, which decides what a call
+    /// refused for its arguments leaves behind (<see cref="InvokeProcedure"/>).
+    /// </summary>
+    private static bool HasCachedPlan(SimulatedDbConnection connection, Procedure procedure)
+    {
+        var module = procedure.Module;
+        var (quotedIdentifiers, ansiNulls) = (connection.QuotedIdentifiers, connection.AnsiNulls);
+        (connection.QuotedIdentifiers, connection.AnsiNulls) = (module.UsesQuotedIdentifier, module.UsesAnsiNulls);
+        try
+        {
+            return connection.Simulation.CachedPlans.Find(ModulePlanKey(connection, module, CachedPlanKind.Proc, procedure.Schema.Database)) is { } plan
+                && ReferenceEquals(plan.Module, module) && ReferenceEquals(plan.Text, module.DefinitionText);
+        }
+        finally
+        {
+            (connection.QuotedIdentifiers, connection.AnsiNulls) = (quotedIdentifiers, ansiNulls);
+        }
+    }
+
     /// <summary>
     /// Begins a call of <paramref name="module"/> — a procedure, a DML trigger,
     /// or a function the optimizer doesn't inline — running in
@@ -409,18 +434,18 @@ partial class Simulation
     /// under) starts its statements' measures over under a new plan
     /// generation, as real's recompiled statements do (probed 2026-10-15
     /// against SQL Server 2025). Null for a natively compiled module, whose
-    /// calls real doesn't measure.
+    /// calls real doesn't measure, and for a call that is only described,
+    /// which leaves no plan (probed 2026-12-30 against SQL Server 2025).
     /// </summary>
     internal static CachedModuleCall? BeginCachedModuleCall(BatchContext caller, BatchContext body, SchemaObject module, CachedPlanKind kind, object? compiledBody)
     {
-        if (caller.IsSkipping || module.IsNativelyCompiled)
-            return null;
         var connection = body.Connection;
+        if (caller.IsSkipping || module.IsNativelyCompiled || connection.DescribedPaths is not null)
+            return null;
         // A temporary procedure's plan is tempdb's, though its body runs bound
         // in another database (probed 2026-10-16 against SQL Server 2025).
         var database = module is Procedure { TemporaryBindingDatabase: not null } temporary ? temporary.Schema.Database : connection.CurrentDatabase;
-        var key = new CachedPlanKey(kind, database.Id, module.ObjectId, text: null, declaration: null, SetOptionsOf(connection, connection.QuotedIdentifiers),
-            connection.Language.LangId, DateFormatCode(connection.DateFormat), connection.DateFirst);
+        var key = ModulePlanKey(connection, module, kind, database);
         var registry = connection.Simulation.CachedPlans;
         var now = caller.CurrentStatement.UtcNow;
         var plan = registry.Find(key);

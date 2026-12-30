@@ -300,7 +300,10 @@ partial class Simulation
             context.Batch.BumpRowStamp();
             var rowValues = UnsuppliedViewRow(destinationView);
             for (var i = 0; i < destinationColumns.Length; i++)
-                rowValues[triggerOrdinals[i]] = CoerceForInsert(sourceRow[i], viewColumns[triggerOrdinals[i]]);
+            {
+                var column = viewColumns[triggerOrdinals[i]];
+                rowValues[triggerOrdinals[i]] = CoerceForInsert(EnforceMaxLength(sourceRow[i], column, ViewColumnWidth(column), destinationView, context.Connection, reportsValue: true), column);
+            }
             insertedRows.Add(rowValues);
             _ = output?.ProjectRow(context.Batch, insertedValues: rowValues, deletedValues: null);
         }

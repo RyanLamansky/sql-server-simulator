@@ -235,4 +235,15 @@ public sealed class SetRowCountTests
             declare @n int = @@rowcount; set rowcount 0;
             select concat(@n, '|', string_agg(concat(id, ':', v), ',') within group (order by id)) from mt
             """));
+
+    /// <summary>A statement's own FOR JSON or untyped FOR XML document serializes the rows inside the cap, one that is a value in it all of them (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select id from t order by id for json path", "[{\"id\":1},{\"id\":2}]")]
+    [DataRow("select top 3 id from t order by id for json auto, root('r')", "{\"r\":[{\"id\":1},{\"id\":2}]}")]
+    [DataRow("select id from t order by id for xml path", "<row><id>1</id></row><row><id>2</id></row>")]
+    [DataRow("select (select id from t order by id for json path) a", "[{\"id\":1},{\"id\":2},{\"id\":3}]")]
+    [DataRow("select id, (select id from t order by id for json path) a from t order by id for json path", "[{\"id\":1,\"a\":[{\"id\":1},{\"id\":2},{\"id\":3}]},{\"id\":2,\"a\":[{\"id\":1},{\"id\":2},{\"id\":3}]}]")]
+    [DataRow("select cast((select id from t order by id for xml path, type) as varchar(99))", "<row><id>1</id></row><row><id>2</id></row><row><id>3</id></row>")]
+    public void ForClause_SerializesTheCappedRows(string query, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"create table t (id int primary key); insert t values (1), (2), (3); set rowcount 2; {query}"));
 }

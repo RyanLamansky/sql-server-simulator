@@ -25,6 +25,7 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
 - **AFTER INSERT / UPDATE / DELETE** plus the **FOR-synonym-for-AFTER** spelling — table parents only.
   AFTER on a view raises Msg 8197 at state 6, a missing parent's state 4 (probed 2026-09-30).
 - **INSTEAD OF INSERT / UPDATE / DELETE** — replaces the would-be DML with the trigger body.
+  The row it is handed has taken its columns' declared widths, a view's as a table's: a string too long is Msg 2628 naming the view before the body runs, or cut under `ANSI_WARNINGS OFF` (compared 2026-12-30 with SQL Server 2025).
   The heap-write phase is skipped; identity allocation is skipped (INSERTED's identity column shows the type's typed default — 0 for int — rather than the next sequential value); NOT NULL / CHECK / key constraints are not enforced on the suppressed write; AFTER triggers on the same action don't fire.
   DEFAULT-clause evaluation and computed columns still run so INSERTED carries the would-be values (probe-confirmed).
   The pseudo-tables keep an identity column `NOT NULL`, null a `rowversion` column only for an `INSERT`, and an `INSTEAD OF UPDATE` on a table reports the SET list through `UPDATE(col)` / `COLUMNS_UPDATED()` as an AFTER trigger does; `INSERT … DEFAULT VALUES` through a view fires its `INSTEAD OF INSERT` over one row (probed 2026-10-04 against SQL Server 2025).

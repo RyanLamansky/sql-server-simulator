@@ -102,6 +102,7 @@ internal sealed partial class Selection
     private static IEnumerable<byte[]> StreamDocument(Selection document, SqlType type, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var pending = new StringBuilder();
+        batch.CurrentStatement.ForClauseRowLimit = batch.Connection.RowCountLimit;
         foreach (var piece in document.documentPieces!(batch, outerResolver))
         {
             var start = 0;
@@ -130,12 +131,17 @@ internal sealed partial class Selection
     /// The rows a FOR JSON / FOR XML clause serializes, recording their count
     /// for the statement once they run out. A principal without <c>UNMASK</c>
     /// serializes the masked values (probed 2026-09-27 against SQL Server 2025).
+    /// <c>SET ROWCOUNT</c> limits them for a statement's own document, not for
+    /// one that is a value in it (probed 2026-12-30).
     /// </summary>
     private static IEnumerable<byte[]> ForClauseSourceRows(Selection inner, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var count = 0;
+        // The statement's document starts reading ahead of any inside it.
+        var limit = batch.CurrentStatement.ForClauseRowLimit;
+        batch.CurrentStatement.ForClauseRowLimit = 0;
         var masking = DataMasking.Applying(batch, inner.ColumnMasks);
-        foreach (var row in inner.Execute(batch, outerResolver).RowBytes)
+        foreach (var row in inner.Execute(batch, outerResolver).WithRowCountLimit(limit).RowBytes)
         {
             count++;
             yield return masking is null

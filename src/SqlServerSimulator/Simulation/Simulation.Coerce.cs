@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using SqlServerSimulator.Parser;
+using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 using StoredIndex = SqlServerSimulator.Storage.Index;
 
@@ -69,9 +70,22 @@ partial class Simulation
     /// Server 2025).
     /// </para>
     /// </remarks>
-    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, HeapTable table, SimulatedDbConnection connection, bool reportsValue = true)
+    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, HeapTable table, SimulatedDbConnection connection, bool reportsValue = true) =>
+        EnforceMaxLength(source, column, column.MaxLength, table, connection, reportsValue);
+
+    /// <summary>The declared width of a view's string or binary column, which its type alone carries; null for one without.</summary>
+    private static int? ViewColumnWidth(HeapColumn column) => column.Type switch
     {
-        if (source.IsNull || column.MaxLength is not int max || max == SqlType.MaxLengthSentinel)
+        CharSqlType fixedLength => fixedLength.length,
+        NCharSqlType fixedLength => fixedLength.length,
+        BinarySqlType fixedLength => fixedLength.length,
+        var type => Selection.IntoColumnMaxLength(type),
+    };
+
+    /// <summary><see cref="EnforceMaxLength(SqlValue, HeapColumn, HeapTable, SimulatedDbConnection, bool)"/> for a view's column too, which an <c>INSTEAD OF</c> trigger's row is of.</summary>
+    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, int? maxLength, SchemaObject target, SimulatedDbConnection connection, bool reportsValue)
+    {
+        if (source.IsNull || maxLength is not int max || max == SqlType.MaxLengthSentinel)
             return source;
 
         int actual;
@@ -129,7 +143,7 @@ partial class Simulation
         // does every one an ALTER COLUMN cuts (probed 2026-09-23).
         var isBinary = column.Type is VarbinarySqlType or BinarySqlType;
         throw SimulatedSqlException.StringOrBinaryWouldBeTruncated(
-            QualifyForTruncationMessage(table),
+            target is View view ? $"{view.Schema.Database.Name}.{view.Schema.Name}.{view.Name}" : QualifyForTruncationMessage((HeapTable)target),
             column.Name,
             isBinary || !reportsValue ? string.Empty : source.AsString,
             max,
@@ -251,7 +265,7 @@ partial class Simulation
     /// source-type-keyed Msg 220 / 232 / 237 family via
     /// <see cref="SimulatedSqlException.TryConversionOverflow"/>, or the
     /// generic Msg 8115 where the chooser declines. Truncation of
-    /// strings/bytes is handled separately by <see cref="EnforceMaxLength"/>
+    /// strings/bytes is handled separately by <see cref="EnforceMaxLength(SqlValue, HeapColumn, HeapTable, SimulatedDbConnection, bool)"/>
     /// before this method runs.
     /// </summary>
     private static SqlValue CoerceForInsert(SqlValue source, SqlType targetType)

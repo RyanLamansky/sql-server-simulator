@@ -75,17 +75,12 @@ internal sealed class WeightlessCharacters
     /// </summary>
     internal readonly char Filler;
 
-    /// <summary>
-    /// Whether <c>LIKE N'e%'</c>, a literal and one <c>%</c>, is true of text
-    /// whose next character is a mark on the literal's last letter, as it is
-    /// from version 100 and in no other pattern (probed 2026-12-30 against SQL
-    /// Server 2025).
-    /// </summary>
-    internal readonly bool PrefixPatternsSplitMarks;
+    /// <summary>Whether these are the characters of version 100 or a later one.</summary>
+    internal readonly bool IsVersion100;
 
     private WeightlessCharacters(int version, CompareInfo info, CompareOptions options)
     {
-        this.PrefixPatternsSplitMarks = version >= 100;
+        this.IsVersion100 = version >= 100;
         var accentInsensitive = (options & CompareOptions.IgnoreNonSpace) != 0;
         var real = new bool[0x10000];
         Mark(real, version switch { >= 140 => Weightless140, 100 => Weightless100, 90 => Weightless90, _ => Weightless80 });

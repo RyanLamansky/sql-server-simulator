@@ -1596,6 +1596,22 @@ public sealed class StoredProcedureTests
         using var connection = WithCallables().CreateOpenConnection();
         _ = connection.CreateCommand($"set xact_abort {option}; begin tran").ExecuteNonQuery();
         AreEqual(2812, CallByName(connection, "nosuch").Error!.Number);
+        AreEqual($"2812 {transactions}", connection.CreateCommand("select concat(@@error, ' ', @@trancount)").ExecuteScalar());
+    }
+
+    /// <summary>The plan that counts is one the call would run: another session's SET options have their own, and a cleared cache none (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("set arithabort off; exec dbo.q 1; set arithabort on", 1)]
+    [DataRow("exec sp_describe_first_result_set N'exec dbo.q 1'", 1)]
+    [DataRow("exec dbo.q 1; dbcc freeproccache", 1)]
+    [DataRow("exec dbo.q 1 with recompile", 1)]
+    [DataRow("exec dbo.q 1; alter table lg add extra int null", 0)]
+    public void RefusedCall_CountsThePlanItWouldRun(string before, int transactions)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        _ = connection.CreateCommand("create procedure dbo.q @a int as select @a a").ExecuteNonQuery();
+        _ = connection.CreateCommand(before).ExecuteNonQuery();
+        AreEqual(8144, Throws<SimulatedSqlException>(() => connection.CreateCommand("begin tran; exec dbo.q 1, 2").ExecuteNonQuery()).Number);
         AreEqual(transactions, connection.CreateCommand("select @@trancount").ExecuteScalar());
     }
 }

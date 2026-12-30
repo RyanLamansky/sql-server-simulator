@@ -117,6 +117,9 @@ internal sealed class StatementContext
     /// </summary>
     public int ForClauseSourceRows;
 
+    /// <summary>The <c>SET ROWCOUNT</c> limit a statement's own FOR JSON / FOR XML document takes as it starts reading its rows, 0 for none.</summary>
+    public long ForClauseRowLimit;
+
     /// <summary>
     /// Fully-drained catalog-view rows, keyed by the view and the database it
     /// was scoped to (both by reference identity), so every later read of the

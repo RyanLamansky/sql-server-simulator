@@ -1879,7 +1879,10 @@ public sealed partial class Simulation
         if ((command.ParameterDeclaration is { } declaration ? DeclareParameters(command, declaration) : UnsuppliedParameter(command)) is { } unsupplied)
         {
             if (command.Connection is { } unsuppliedConnection)
+            {
+                ApplyXactAbortPromotion(unsuppliedConnection, unsupplied);
                 unsuppliedConnection.LastErrorNumber = unsupplied.Number;
+            }
             ReturnUncompiled(command, unsupplied);
             yield return new SimulatedErrorOutcome(unsupplied);
             yield break;

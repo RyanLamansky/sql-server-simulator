@@ -97,7 +97,7 @@ internal sealed class LikeMatcher
     /// <summary>False only for <c>PATINDEX</c> with a leading <c>%</c>: the reported position is where the rest of the pattern starts matching.</summary>
     private readonly bool anchorStart;
 
-    /// <summary>Whether the pattern is a literal and one <c>%</c>, which may end inside a character (<see cref="WeightlessCharacters.PrefixPatternsSplitMarks"/>).</summary>
+    /// <summary>Whether the pattern is a literal and one <c>%</c>, which may end inside a character (<see cref="Collation.PrefixPatternsSplitMarks"/>).</summary>
     private readonly bool splitsMarks;
 
     /// <summary>False only for <c>PATINDEX</c> with a trailing <c>%</c>.</summary>
@@ -118,7 +118,7 @@ internal sealed class LikeMatcher
         this.compareInfo = collation.LinguisticMatching?.Info;
         this.surrogates = collation.SurrogateMatching;
         this.weightless = collation.Weightless;
-        this.splitsMarks = anchorStart && this.weightless is { PrefixPatternsSplitMarks: true }
+        this.splitsMarks = anchorStart && collation.PrefixPatternsSplitMarks
             && segments is [{ Kind: SegmentKind.Literal }, { Kind: SegmentKind.Any }] or [{ Kind: SegmentKind.Literal }]
             && (segments.Length == 2 || !anchorEnd);
         this.caseSensitive = collation.CaseSensitive;
@@ -342,6 +342,8 @@ internal sealed class LikeMatcher
     private int MatchLiteral(ReadOnlySpan<char> s, int pos, string run, bool ascii)
     {
         var rest = s[pos..];
+        if (pos == 0 && this.anchorStart && !ascii && this.weightless is not null && ReferenceEquals(run, this.segments[0].Text) && this.OpensWithOtherMarks(s, run))
+            return -1;
         // The ordinal path is exact when the run and the stretch of subject it
         // could touch are printable ASCII and the collation folds nothing but
         // case there: no expansion crosses the boundary and no combining mark
@@ -357,23 +359,53 @@ internal sealed class LikeMatcher
                 : -1
             : this.collation.IsPrefix(rest, run, out var matched) && IsCharacterBoundary(s, pos + matched)
                 ? matched
-                : pos == 0 && this.splitsMarks ? this.MatchAheadOfMark(rest, run) : -1;
+                : this.MatchAheadOfMark(rest, run, pos == 0 && this.splitsMarks);
     }
 
     /// <summary>
-    /// The length of the text ahead of a mark that is the whole of
-    /// <paramref name="run"/>, for a pattern
-    /// <see cref="WeightlessCharacters.PrefixPatternsSplitMarks"/> describes,
-    /// or <c>-1</c>.
+    /// The length of the text that is the whole of <paramref name="run"/>
+    /// ahead of a mark, or <c>-1</c> for none. The mark is a character of its
+    /// own, which <see cref="CompareInfo"/> won't part from the letter before
+    /// it, or any, for a pattern
+    /// <see cref="Collation.PrefixPatternsSplitMarks"/> describes
+    /// (<paramref name="splitsAny"/>).
     /// </summary>
-    private int MatchAheadOfMark(ReadOnlySpan<char> s, string run)
+    private int MatchAheadOfMark(ReadOnlySpan<char> s, string run, bool splitsAny)
     {
-        for (var i = 1; i < s.Length; i++)
+        // The run's own letters, each with a mark the text may spell apart.
+        var limit = Math.Min(s.Length, (run.Length * 2) + 1);
+        for (var i = 1; i < limit; i++)
         {
-            if (IsCombiningMark(s[i], this.weightless) && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
+            if (s[i] >= '\u0300'
+                && (this.IsStandingMark(s[i]) || (splitsAny && IsCombiningMark(s[i], this.weightless)))
+                && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
+            {
                 return i;
+            }
         }
         return -1;
+    }
+
+    private bool IsStandingMark(char c) => this.weightless?.IsStandingMark(c) == true;
+
+    /// <summary>
+    /// Whether the subject and the literal an anchored pattern opens with
+    /// start with different marks: one with no letter before it is a character
+    /// there, though a search passes over it (probed 2026-12-30 against SQL
+    /// Server 2025: <c>NCHAR(3656) + N'a' LIKE N'a%'</c> is false).
+    /// </summary>
+    private bool OpensWithOtherMarks(ReadOnlySpan<char> s, string run)
+    {
+        var (inSubject, inRun) = (this.LeadingMarks(s), this.LeadingMarks(run));
+        return !s[..inSubject].SequenceEqual(run.AsSpan(0, inRun));
+    }
+
+    private int LeadingMarks(ReadOnlySpan<char> s)
+    {
+        var count = 0;
+        while (count < s.Length && s[count] >= '\u0300' && IsCombiningMark(s[count], this.weightless) && !this.IsWeightlessAt(s, count))
+            count++;
+        return count;
     }
 
     /// <summary>
@@ -419,7 +451,8 @@ internal sealed class LikeMatcher
         // A binary collation compares code units and groups nothing, which is
         // what its `_` does too (probe-confirmed on Latin1_General_BIN2:
         // `N'e' + NCHAR(0x0301) LIKE N'__'` answers yes).
-        return this.compareInfo is null ? 1 : 1 + this.TrailingMarks(s, pos + 1);
+        var letters = this.collation.JoinsAt(s, pos) ? 2 : 1;
+        return this.compareInfo is null ? 1 : letters + this.TrailingMarks(s, pos + letters);
     }
 
     /// <summary>
@@ -461,7 +494,7 @@ internal sealed class LikeMatcher
     /// </summary>
     private bool IsCharacterBoundary(ReadOnlySpan<char> s, int i) =>
         i >= s.Length
-        || !(IsCombiningMark(s[i], this.weightless) || (i > 0 && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i])));
+        || !(this.collation.JoinsAt(s, i - 1) || IsCombiningMark(s[i], this.weightless) || (i > 0 && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i])));
 
     private int TrailingMarks(ReadOnlySpan<char> s, int from)
     {

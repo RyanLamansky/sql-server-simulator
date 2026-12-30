@@ -267,6 +267,19 @@ partial class Simulation
             return true;
         }
 
+        // A view's row takes its columns' widths before the trigger sees it, as
+        // a table's does (probed 2026-12-30 against SQL Server 2025).
+        if (parent is View && insertedRows is { Count: > 0 })
+        {
+            var widths = Array.ConvertAll(pseudoColumns, ViewColumnWidth);
+            for (var r = 0; r < insertedRows.Count; r++)
+            {
+                var row = insertedRows[r] = (SqlValue[])insertedRows[r].Clone();
+                for (var i = 0; i < pseudoColumns.Length; i++)
+                    row[i] = EnforceMaxLength(row[i], pseudoColumns[i], widths[i], parent, outerBatch.Connection, reportsValue: true);
+            }
+        }
+
         // An INSERT's rowversion reads as NULL, where an UPDATE's keeps the
         // row's (probed 2026-10-04 against SQL Server 2025).
         if (action == TriggerActions.Insert && insertedRows is { Count: > 0 })

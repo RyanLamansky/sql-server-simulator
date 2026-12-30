@@ -440,4 +440,25 @@ public sealed class CollationBehaviorTests
     public void BinaryCollation_SortTies()
         => AreEqual("B,a,a,b", new Simulation().ExecuteScalar(
             "select string_agg(v, ',') within group (order by v) from (values (cast('a' as varchar(5)) collate Latin1_General_BIN), ('a'), ('B'), ('b')) x(v)"));
+
+    /// <summary>
+    /// A Thai name sorts a word by its consonant ahead of the vowel written
+    /// before it, as a dictionary does, and the two are one character to a
+    /// search; any other name takes them as they stand (compared 2026-12-30
+    /// with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("Thai_CI_AS", "กเ กแ กม กเม กา เกม แก ไก่ ขา คน เฮ")]
+    [DataRow("Thai_100_CI_AS", "กเ กแ กม กเม กา เกม แก ไก่ ขา คน เฮ")]
+    [DataRow("Latin1_General_CI_AS", "เกม เฮ แก ไก่ กเ กเม กแ กม กา ขา คน")]
+    public void ThaiLeadingVowel_SortsBehindItsConsonant(string collation, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar(
+            $"select string_agg(w, ' ') within group (order by w collate {collation}) from (values (N'เกม'), (N'กเ'), (N'กม'), (N'กเม'), (N'แก'), (N'กแ'), (N'ไก่'), (N'ขา'), (N'คน'), (N'กา'), (N'เฮ')) v(w)"));
+
+    [TestMethod]
+    [DataRow("Thai_CI_AS", "0 0 1 0 1 1 6")]
+    [DataRow("Latin1_General_CI_AS", "1 2 1 1 1 0 4")]
+    public void ThaiLeadingVowel_IsPartOfItsConsonant(string collation, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar(
+            $"select concat_ws(' ', charindex(N'เ', w), charindex(N'ก', w), charindex(N'เก', w), iif(w like N'เ%', 1, 0), iif(w like N'เก%', 1, 0), iif(w like N'__', 1, 0), datalength(replace(w, N'ก', N''))) from (select N'เกม' collate {collation} w) q"));
 }

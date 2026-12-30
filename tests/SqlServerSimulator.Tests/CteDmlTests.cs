@@ -264,4 +264,20 @@ public sealed class CteDmlTests
         AreEqual(affected, simulation.ExecuteScalar($"with w as (select * from v) {write}; select @@rowcount"));
         AreEqual(left, simulation.ExecuteScalar("select isnull(string_agg(concat(a, ',', b), ';') within group (order by a), '') from t"));
     }
+
+    /// <summary>A computed column the star of a windowed or limited CTE takes along is computed only where the write names it (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("with q as (select *, row_number() over (order by id) rn from f) update q set a = 9 where rn > 5", 0)]
+    [DataRow("with q as (select *, row_number() over (order by id) rn from f) delete q where rn > 1", 2)]
+    [DataRow("with q as (select top (1) * from f order by id) update q set a = 7", 1)]
+    [DataRow("with q as (select *, row_number() over (order by id) rn from f) update q set a = e where rn = 1", -8134)]
+    public void ComputedColumnNothingNames_StaysUncomputed(string write, int affected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table f (id int, a int, e as 1 / (id - 1), dbl as a * 2)", "insert f (id, a) values (1, 1), (2, 2147483647), (3, 3)");
+        if (affected < 0)
+            _ = simulation.AssertSqlError(write, -affected);
+        else
+            AreEqual(affected, simulation.ExecuteScalar($"{write}; select @@rowcount"));
+    }
 }

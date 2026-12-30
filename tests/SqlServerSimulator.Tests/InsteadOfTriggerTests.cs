@@ -909,4 +909,29 @@ public sealed class InsteadOfTriggerTests
             _ = sim.ExecuteNonQuery(insert);
         AreEqual(error == 0 ? expected : "", sim.ExecuteScalar("select isnull(string_agg(what, '|'), '') from h"));
     }
+
+    /// <summary>A view's row takes its columns' widths before the trigger sees it, as a table's does, though not their nullability (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("insert v (id, name) values (1, 'toolong')", "2628")]
+    [DataRow("insert v (id, name, two) values (1, 'a', 'abc')", "2628")]
+    [DataRow("insert v (id, name, bin) values (1, 'a', 0x010203)", "2628")]
+    [DataRow("update v set name = 'toolong'", "2628")]
+    [DataRow("merge v using (select 9 id) s on v.id = s.id when not matched then insert (id, name) values (s.id, 'toolong');", "2628")]
+    [DataRow("set ansi_warnings off; insert v (id, name) values (1, 'toolong')", "1/tool")]
+    [DataRow("set ansi_warnings off; update v set name = 'toolong'", "5/tool")]
+    [DataRow("insert v (id, name) values (null, null)", "/")]
+    [DataRow("insert v (id, name) values (1, 'ab  ')", "1/ab  ")]
+    public void ViewsRow_TakesItsColumnsWidths(string write, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table b (id int not null primary key, name varchar(4) not null, bin binary(2) null); insert b values (5, 'five', null); create table h (what varchar(99))",
+            "create view v as select id, name, bin, cast(name as varchar(2)) two from b",
+            "create trigger tr on v instead of insert, update as insert h select concat(id, '/', name) from inserted");
+        if (int.TryParse(expected, out var error))
+            Assert.Contains("table 'simulated.dbo.v', column", sim.AssertSqlError(write, error).Message);
+        else
+            _ = sim.ExecuteNonQuery(write);
+        AreEqual(error == 0 ? expected : "", sim.ExecuteScalar("select isnull(string_agg(what, '|'), '') from h"));
+    }
 }

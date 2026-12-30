@@ -46,6 +46,8 @@ partial class Simulation
             if (ending is not null)
             {
                 ApplyXactAbortPromotion(batch.Connection, ending);
+                // A refused table-valued argument raises two.
+                batch.Connection.LastErrorNumber = ending.Errors.Last(static error => error.Class > 10).Number;
                 ExceptionDispatchInfo.Throw(ending);
             }
         }

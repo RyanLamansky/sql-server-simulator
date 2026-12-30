@@ -372,6 +372,7 @@ internal abstract partial class Collation
             this.table = version is >= 100 ? unicode100 : unicode80;
             this.caseSensitive = inner.CaseSensitive;
             this.accentSensitive = inner.AccentSensitive;
+            this.joinsLeadingVowels = inner.Name.StartsWith("Thai_", StringComparison.OrdinalIgnoreCase);
             this.varcharBody = SortOrderFor(inner.Name) is var (sortOrder, caseLevel, prefersUppercase)
                 ? new Latin1GeneralTableCollation(inner, sortOrder, caseLevel, prefersUppercase)
                 : inner.Name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase) ? inner.ForVarcharStorage() : null;
@@ -440,6 +441,18 @@ internal abstract partial class Collation
 
         internal override int AnsiCodePage => this.inner.AnsiCodePage;
 
+        // Under a Thai name a vowel written ahead of its consonant is one
+        // character with it, the consonant weighing first and the vowel above
+        // every one written behind: the dictionary's order, ก กา เก แก ไก ขา.
+        // Under every other name it is a letter of its own ahead of the
+        // consonants (probed 2026-12-30 against SQL Server 2025).
+        private readonly bool joinsLeadingVowels;
+
+        internal override bool JoinsAt(ReadOnlySpan<char> s, int i) =>
+            this.joinsLeadingVowels && i >= 0 && i + 1 < s.Length && s[i] is >= '\u0E40' and <= '\u0E44' && s[i + 1] is >= '\u0E01' and <= '\u0E2E';
+
+        private int LeadingVowelWeight(char vowel) => this.table.HighestPrimary + 1 + vowel - '\u0E40';
+
         internal override bool IsSupplementaryCharacterAware => this.inner.IsSupplementaryCharacterAware;
 
         internal override (CompareInfo Info, CompareOptions Options)? LinguisticMatching => this.inner.LinguisticMatching;
@@ -484,6 +497,8 @@ internal abstract partial class Collation
 
         internal override bool BeginsTableMatch(ReadOnlySpan<char> s, int index)
         {
+            if (this.JoinsAt(s, index - 1))
+                return false;
             var entry = this.table.Lookup(s[index]);
             if (entry.Kind != WeightKind.Absent)
                 return entry.Kind is not (WeightKind.Weightless or WeightKind.Diacritic);
@@ -539,6 +554,9 @@ internal abstract partial class Collation
 
             private int spelledStart;
 
+            // The weight of a leading vowel whose consonant went out, 0 for none.
+            private int pendingVowel;
+
             internal bool Minimal;
 
             internal int Primary;
@@ -567,6 +585,11 @@ internal abstract partial class Collation
                 if (this.expansion is not null)
                 {
                     this.Expanded();
+                    return true;
+                }
+                if (this.pendingVowel != 0)
+                {
+                    (this.Primary, this.Secondary, this.pendingVowel) = (this.pendingVowel, 0, 0);
                     return true;
                 }
 
@@ -601,6 +624,11 @@ internal abstract partial class Collation
                     {
                         case WeightKind.Weighted:
                             var accents = 0;
+                            if (!spelled && this.owner.JoinsAt(this.s, start))
+                            {
+                                this.pendingVowel = this.owner.LeadingVowelWeight(ch);
+                                entry = this.table.Lookup(this.s[this.index++]);
+                            }
                             if (!spelled && this.index < this.s.Length && this.s[this.index] >= FirstMark)
                                 entry = this.owner.WithMarks(this.s, ref this.index, entry, out accents);
                             (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (false, entry.Primary, (entry.Secondary * MarkSpan) + accents, 0, entry.Case);
@@ -1271,6 +1299,9 @@ internal abstract partial class Collation
 
             private int resumeIndex;
 
+            // The weight of a leading vowel whose consonant went out, 0 for none.
+            private int pendingVowel;
+
             internal int Primary;
 
             internal int Secondary;
@@ -1302,6 +1333,11 @@ internal abstract partial class Collation
                     this.EmitExpanded();
                     return Element.Table;
                 }
+                if (this.pendingVowel != 0)
+                {
+                    (this.Primary, this.Secondary, this.pendingVowel) = (this.pendingVowel, 0, 0);
+                    return Element.Table;
+                }
 
                 while (true)
                 {
@@ -1319,6 +1355,11 @@ internal abstract partial class Collation
                     {
                         case WeightKind.Weighted:
                             var accents = 0;
+                            if (this.owner.JoinsAt(this.s, this.index - 1))
+                            {
+                                this.pendingVowel = this.owner.LeadingVowelWeight(ch);
+                                entry = this.table.Lookup(this.s[this.index++]);
+                            }
                             if (this.index < this.s.Length && this.s[this.index] >= FirstMark)
                                 entry = this.owner.WithMarks(this.s, ref this.index, entry, out accents);
                             this.Primary = entry.Primary;
@@ -1518,6 +1559,8 @@ internal abstract partial class Collation
 
             public readonly WeightEntry Space;
 
+            public readonly int HighestPrimary;
+
             /// <summary>Whether two ASCII characters that are one letter weigh one accent, so that only their case tells them apart.</summary>
             public readonly bool AsciiTiesByLetter;
 
@@ -1538,6 +1581,7 @@ internal abstract partial class Collation
                 this.Expansions = expansions;
                 this.LegacySortOrder = legacySortOrder;
                 this.Space = entries[' '];
+                this.HighestPrimary = entries.Values.Max(static entry => entry.Primary);
                 this.Repertoire = [.. entries.Keys];
                 this.AsciiTiesByLetter = true;
                 var ascii = this.Low.AsSpan(0, 0x80);

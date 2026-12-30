@@ -487,7 +487,7 @@ partial class Simulation
             templates = Selection.TargetTemplates(sources, [], where, targetIndex: 0, batch);
         }
         var passes = templates is null ? null : Selection.RowTest(templates, batch);
-        foreach (var (row, address) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes: null, out _, sources, targetIndex: 0, templates, where)))
+        foreach (var (row, address) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, ColumnsStatementNames(context, view), out _, sources, targetIndex: 0, templates, where, defers: false)))
         {
             // A row the WHERE turns away by its number is let go unwritten.
             if (passes is null || Passes(passes, row))
@@ -512,6 +512,43 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Which of <paramref name="view"/>'s columns the statement could read:
+    /// those its text names anywhere, or null for all of them where it holds a
+    /// qualified <c>*</c>. A computed column a CTE's <c>SELECT *</c> takes
+    /// along stays unread, and unevaluated, as on real (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    private static bool[]? ColumnsStatementNames(ParserContext context, View view)
+    {
+        var text = context.Command.SentText.AsSpan(context.Batch.CurrentStatement.StartIndex);
+        for (var rest = text; rest.IndexOf('.') is >= 0 and var dot; rest = rest[(dot + 1)..])
+        {
+            if (rest[(dot + 1)..].TrimStart().StartsWith('*'))
+                return null;
+        }
+        var named = new bool[view.OutputColumns.Length];
+        for (var i = 0; i < named.Length; i++)
+        {
+            var name = view.OutputColumns[i].Name;
+            // A quote in a name is doubled in the text, so it isn't looked for.
+            named[i] = name.AsSpan().ContainsAny(']', '"') || NamesWord(text, name);
+        }
+        return named;
+
+        static bool NamesWord(ReadOnlySpan<char> text, string word)
+        {
+            for (var rest = text; rest.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) is >= 0 and var at; rest = rest[(at + 1)..])
+            {
+                if ((at == 0 || !IsPartOfAName(rest[at - 1])) && (at + word.Length >= rest.Length || !IsPartOfAName(rest[at + word.Length])))
+                    return true;
+            }
+            return false;
+        }
+
+        static bool IsPartOfAName(char c) => char.IsLetterOrDigit(c) || c is '_' or '#' or '$' or '@';
+    }
+
+    /// <summary>
     /// The rows a single-base view or CTE yields, each with the address of the
     /// base row it shows: the body runs once, carrying the address through
     /// every stage (<see cref="Selection.ExecuteWithRowAddresses"/>), so a row
@@ -532,14 +569,16 @@ partial class Simulation
     /// <paramref name="computes"/> loses them. The body reads by
     /// <paramref name="templates"/> (<see cref="Selection.TargetTemplates"/>)
     /// and no further than the row numbers <paramref name="where"/> asks for.
+    /// Without <paramref name="defers"/> the body computes every column
+    /// <paramref name="computes"/> names itself.
     /// </summary>
-    private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view, bool[]? computes, out DeferredColumn?[]? deferred, FromSource[] sources, int targetIndex, List<BooleanExpression>? templates, BooleanExpression? where)
+    private static List<(SqlValue[] Row, (int Page, int Slot)? Address)> ViewRowsWithAddresses(BatchContext batch, View view, bool[]? computes, out DeferredColumn?[]? deferred, FromSource[] sources, int targetIndex, List<BooleanExpression>? templates, BooleanExpression? where, bool defers = true)
     {
         var body = batch.Connection.Simulation.ParseViewBodyPlan(batch, view);
         deferred = null;
         if (computes is not null)
         {
-            if (body.DeferrableColumns() is { } offered)
+            if (defers && body.DeferrableColumns() is { } offered)
             {
                 for (var c = 0; c < computes.Length && c < offered.Length; c++)
                 {

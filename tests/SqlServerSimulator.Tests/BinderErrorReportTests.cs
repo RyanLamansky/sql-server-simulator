@@ -526,4 +526,13 @@ public sealed partial class BinderErrorReportTests
     [DataRow("declare @x xml = '<a/>'; select @x.value('/a', 'int'); select @x.value('/b', 'int')", "2389:1:value()")]
     [DataRow("declare @x xml = '<r/>'; set @x.modify('replace value of (/r)[1] with 2'); set @x.modify('replace value of /r/text() with 2')", "2356:1:replace value of")]
     public void XQueryCompileErrorEndsTheReport(string statement, string expected) => AreEqual(expected, Report(statement));
+
+    /// <summary>An OUTPUT to the client of a triggered target ends the report (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void OutputOfATriggeredTargetEndsTheReport()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table w (id int, v int)", "create trigger tw on w after insert as return");
+        AreEqual("334:1:w", Render(Throws<SimulatedSqlException>(() => simulation.ExecuteNonQuery("insert w output inserted.id values (1, 1); insert w output inserted.id values (2, 1); select nosuch from w"))));
+    }
 }

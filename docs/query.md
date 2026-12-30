@@ -410,6 +410,7 @@ Probed against SQL Server 2025 (2026-08-06).
   A DML statement's own `TOP`, `PERCENT` included, **replaces** it instead: `UPDATE TOP (2)` and `MERGE TOP (2)` under `ROWCOUNT 1` change two rows, `DELETE TOP (4)` under `ROWCOUNT 2` deletes four (probed 2026-10-11 against SQL Server 2025).
 - **The cap is on what the statement emits, not what it reads**: `SELECT COUNT(*)` under `ROWCOUNT 3` still answers over the whole table and reports one row.
 - `@@ROWCOUNT` reports the capped count.
+- **A statement's own `FOR JSON` or untyped `FOR XML` document** holds the rows inside the cap; one that is a value in the statement, `TYPE` included, holds them all (probed 2026-12-30 against SQL Server 2025).
 - Every row-emitting shape takes it — a plain `SELECT`, an `OFFSET … FETCH`, a `SELECT … INTO`, a `SELECT @v = …` assignment (which then keeps the last row inside the cap), and `INSERT` / `UPDATE` / `DELETE` / `MERGE`.
 - A `MERGE` counts the **actions** it takes, in the order it takes them: a source row every `WHEN` clause declines costs nothing, and a `NOT MATCHED BY SOURCE` delete counts like any other action (probed 2026-09-25).
   Which rows fill the cap follows each engine's processing order — real's comes from its join plan (key order over a primary key), the simulator's is target order and then the unmatched source rows.

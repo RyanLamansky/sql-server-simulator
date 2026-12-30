@@ -131,7 +131,7 @@ partial class Simulation
         // compiling it, which leaves @@ROWCOUNT alone and numbers a few states
         // apart. Too many arguments for a plan end the batch and its
         // transaction (probed 2026-12-30 against SQL Server 2025).
-        var hasPlan = procedure.ClrEntry is not null || procedure.CompiledPlan is not null;
+        bool HasPlan() => procedure.ClrEntry is not null || HasCachedPlan(connection, procedure);
 
         // A binding error reports line 0 and names the procedure as the EXEC
         // spelled it (probed 2026-09-23).
@@ -146,16 +146,16 @@ partial class Simulation
             }
             error.PreserveDiagnostics(0, attributionName);
             error.RaisedBindingArguments = true;
-            error.RefusedAheadOfCompile = !hasPlan;
+            error.RefusedAheadOfCompile = !HasPlan();
             return error;
         }
 
         if (arguments.Count > 0 && procedure.Parameters.Length == 0)
-            throw BindingError(SimulatedSqlException.ArgumentsSuppliedToParameterlessRoutine(procedure.Name, state: hasPlan ? (byte)1 : (byte)2));
+            throw BindingError(SimulatedSqlException.ArgumentsSuppliedToParameterlessRoutine(procedure.Name, state: HasPlan() ? (byte)1 : (byte)2));
         if (arguments.Count > procedure.Parameters.Length)
         {
             var tooMany = BindingError(SimulatedSqlException.TooManyArgumentsToFunction(procedure.Name));
-            tooMany.AbortsAsUnderXactAbort = procedure.CompiledPlan is not null;
+            tooMany.AbortsAsUnderXactAbort = procedure.ClrEntry is null && !tooMany.RefusedAheadOfCompile;
             throw tooMany;
         }
 
@@ -269,7 +269,6 @@ partial class Simulation
         // assign or convert Msg 206 / 8114, so `@a = 1, @a = 'x'` is Msg 8143
         // where `@a = 'x', @a = 1` is Msg 8114 (probed 2026-10-06 against SQL
         // Server 2025).
-        var conversionState = hasPlan ? (byte)1 : (byte)5;
         var coercedValues = new SqlValue?[procedure.Parameters.Length];
         var firstSpellings = new string?[procedure.Parameters.Length];
         string? unknownArgument = null;
@@ -306,11 +305,24 @@ partial class Simulation
                     AssignmentRules.RequireAssignable(arg.Value.Type, TypeOf(param));
                 if (arg.OutputSlot is { } receiving)
                     AssignmentRules.RequireAssignable(TypeOf(param), receiving.DeclaredType);
-                coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, conversionState,
+                coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName,
                     sourceName: arg.IsNumericLiteral ? "numeric" : null);
             }
             catch (SimulatedSqlException refused)
             {
+                // Only a value that doesn't convert asks whether a plan would
+                // have taken it, and converts again to say so.
+                if (refused.Number == 8114 && HasPlan())
+                {
+                    try
+                    {
+                        _ = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, conversionState: 1, sourceName: arg.IsNumericLiteral ? "numeric" : null);
+                    }
+                    catch (SimulatedSqlException running)
+                    {
+                        refused = running;
+                    }
+                }
                 throw BindingError(refused);
             }
         }
@@ -351,7 +363,7 @@ partial class Simulation
                 continue;
             }
             var coerced = coercedValues[i]
-                ?? BindParameterValue(boundValues[i]!.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, conversionState);
+                ?? BindParameterValue(boundValues[i]!.Value, TypeOf(param), param.DeclaredMaxLength, attributionName);
             var slot = new VariableSlot(TypeOf(param), declaredMaxLength: param.DeclaredMaxLength, SqlValue.Null(TypeOf(param)), parameter: null)
             {
                 SpelledNumeric = param.SpelledNumeric,
