@@ -515,8 +515,6 @@ internal sealed class ObjectId : Expression
         if (string.IsNullOrEmpty(input))
             return false;
         var segments = new List<string>(4);
-        var leadingEmpty = true;
-        var schemaOmitted = false;
         var position = 0;
         while (true)
         {
@@ -562,35 +560,28 @@ internal sealed class ObjectId : Expression
             }
 
             var last = position >= input.Length;
-            if (segment.Length == 0)
-            {
-                // An omitted server or database leads; an omitted schema sits
-                // in the middle; nothing may trail.
-                if (last)
-                    return false;
-                if (!leadingEmpty)
-                {
-                    segments.Add(Database.DefaultSchemaName);
-                    schemaOmitted = true;
-                }
-            }
-            else
-            {
-                leadingEmpty = false;
+            // An omitted server or database leads; an omitted schema sits in
+            // the middle; nothing may trail.
+            if (segment.Length == 0 && last)
+                return false;
+            if (segment.Length > 0 || segments.Count > 0)
                 segments.Add(segment);
-            }
             if (last)
                 break;
             position++;
         }
-        if (segments.Count is 0 or > 4)
+        if (segments.Count > 4)
             return false;
+        // A server's omitted database stays omitted, and its schema with it.
+        var schemaOmitted = segments.Count > 2 && segments[^2].Length == 0 && segments[^3].Length > 0;
+        if (schemaOmitted)
+            segments[^2] = Database.DefaultSchemaName;
         // A name in a string is never a table variable's, @ or not.
         result = segments is [['@', ..] only] ? new MultiPartName(only, delimited: true) : new MultiPartName(segments[0]);
         for (var i = 1; i < segments.Count; i++)
             result = result.WithAddedPart(segments[i]);
         // `db..name` searches as an unqualified name does in that database.
-        if (schemaOmitted && segments.Count == 3)
+        if (schemaOmitted)
             result = result.WithOmissions(0, schema: true);
         return true;
     }

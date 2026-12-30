@@ -387,6 +387,14 @@ partial class SimulatedSqlException
         new($"Could not find stored procedure '{name}'.", 2812, 16, 62);
 
     /// <summary>
+    /// Mimics SQL Server error 203: <c>EXEC @v</c> whose string is no name at
+    /// all, <c>x[p]</c> or an empty one (probed 2026-12-30 against SQL Server
+    /// 2025).
+    /// </summary>
+    internal static SimulatedSqlException NotAValidIdentifier(string name) =>
+        new($"The name '{name}' is not a valid identifier.", 203, 16, 2);
+
+    /// <summary>
     /// Mimics SQL Server error 8199: <c>EXEC @v</c> names its procedure through
     /// a variable that isn't a character string. Probe-confirmed against SQL
     /// Server 2025 (2026-09-23), Class 16, State 1.

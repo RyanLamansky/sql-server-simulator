@@ -98,8 +98,8 @@ partial class Simulation
     /// parsed the way a written name is and reported as the string spells it —
     /// probe-confirmed against SQL Server 2025 (2026-09-23), system procedures
     /// included. A variable of another type is Msg 8199 even in a branch that
-    /// doesn't run; a NULL or unparsable value is Msg 2812 naming the string
-    /// (<c>''</c> for NULL).
+    /// doesn't run; a NULL is Msg 2812 for <c>''</c> and an unparsable value
+    /// Msg 203.
     /// </summary>
     private static MultiPartName ProcedureNameFromVariable(BatchContext batch, string variableName)
     {
@@ -108,10 +108,12 @@ partial class Simulation
             throw SimulatedSqlException.ExecuteProcedureNameNotString();
         if (batch.IsSkipping)
             return new MultiPartName("");
-        var text = slot.Value.IsNull ? "" : slot.Value.AsString;
+        if (slot.Value.IsNull)
+            throw SimulatedSqlException.CouldNotFindStoredProcedure("");
+        var text = slot.Value.AsString;
         return Parser.Expressions.ObjectId.TryParseObjectName(text, out var parsed)
             ? parsed
-            : throw SimulatedSqlException.CouldNotFindStoredProcedure(text);
+            : throw SimulatedSqlException.NotAValidIdentifier(text);
     }
 
     /// <summary>
@@ -286,6 +288,9 @@ partial class Simulation
             batch.CurrentStatement.SuppressErrorReset = true;
             yield break;
         }
+
+        if (!batch.IsSkipping)
+            RequireCalledDatabase(batch, called);
 
         // System procedures route to built-in handlers before generic
         // resolution. ResolveSystemProcedureName does the collation-aware
@@ -692,7 +697,7 @@ partial class Simulation
         var temporary = BatchContext.IsLocalTempName(procName.Leaf) || BatchContext.IsGlobalTempName(procName.Leaf);
         var writtenName = temporary ? procName.Leaf : CalledName(procName);
         procName = batch.ExpandSynonym(procName);
-        if (!batch.TryResolveProcedure(procName, out var procedure))
+        if (!batch.TryResolveProcedure(procName, out var procedure) && !TryResolveFunctionToRun(batch, procName, out procedure))
         {
             // A temporary table of the name is named as tempdb holds it.
             if (temporary)
@@ -701,40 +706,7 @@ partial class Simulation
                     ? SimulatedSqlException.ExecOfNonProcedureObject(temporaryTable.CatalogName, "table")
                     : SimulatedSqlException.CouldNotFindStoredProcedure(procName.Leaf);
             }
-            // EXEC runs a scalar function as it runs a procedure, its value
-            // the `@rc =` variable's, and finds a one-part name as it finds a
-            // procedure's (probed 2026-10-04 and 2026-10-06 against SQL
-            // Server 2025).
-            if (!insertExecSource && resultSets is null && batch.TryResolveFunctionName(procName, out var scalarCandidate) && scalarCandidate is Schemas.ScalarFunction scalar)
-            {
-                var result = this.InvokeScalarFunctionByExec(batch, scalar, arguments);
-                if (returnCodeVar is not null)
-                {
-                    var slot = batch.GetVariableSlot(returnCodeVar);
-                    slot.Assign(Parser.Expressions.Cast.ApplyCoercion(result, slot.DeclaredType, slot.DeclaredMaxLength));
-                }
-                yield break;
-            }
-            // An aggregate and a table-valued function are named by kind
-            // (probed 2026-09-28 and 2026-10-06 against SQL Server 2025).
-            _ = batch.TryResolveFunctionName(procName, out var function);
-            // A system view or table-valued function is named by its leaf
-            // however it was written (probed 2026-10-11 against SQL Server 2025).
-            if (function is null)
-            {
-                if (BatchContext.IsSystemTableValuedFunction(procName))
-                    throw SimulatedSqlException.ExecOfFunctionObject(procName.Leaf, "table valued");
-                if (batch.TryResolveCatalogView(procName, out var catalogView, out _))
-                    throw SimulatedSqlException.ExecOfNonProcedureObject(catalogView.Name, "view");
-            }
-            throw function switch
-            {
-                Schemas.ClrAggregateFunction => SimulatedSqlException.ExecOfFunctionObject(function.Name, "aggregate"),
-                Schemas.InlineTableValuedFunction or Schemas.MultiStatementTableValuedFunction or Schemas.ClrTableValuedFunction => SimulatedSqlException.ExecOfFunctionObject(function.Name, "table valued"),
-                _ => NonProcedureKind(batch, procName) is { } kind
-                    ? SimulatedSqlException.ExecOfNonProcedureObject(procName.Leaf, kind)
-                    : SimulatedSqlException.CouldNotFindStoredProcedure(procName.WithoutOmittedLeading().Written),
-            };
+            throw NotAProcedure(batch, procName);
         }
         if (groupNumber > 1 && procedure.ClrEntry is null)
         {
@@ -755,7 +727,8 @@ partial class Simulation
                 context.Command.SentText[batch.CurrentStatement.StartIndex..statementEnd].TrimEnd());
         }
 
-        RefuseProcedureFromFunctionBody(batch, procedure.Name);
+        if (procedure.Function is null)
+            RefuseProcedureFromFunctionBody(batch, procedure.Name);
         var resultSetsSink = ResultSetsSinkFor(batch, resultSets, insertExecSource);
         var invocation = this.InvokeProcedure(
             batch, procedure, arguments, returnCodeVar, execSynonym is null ? writtenName : $"{procedure.Schema.Name}.{procedure.Name}", execSynonym,
@@ -767,6 +740,44 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Refuses a call into a database that doesn't exist, whatever it names
+    /// there but a temporary procedure, which any database finds.
+    /// </summary>
+    private static void RequireCalledDatabase(BatchContext batch, MultiPartName procName)
+    {
+        if (procName.Count == 3 && procName[0].Length > 0 && !procName.Leaf.StartsWith('#') && !batch.Connection.Simulation.Databases.ContainsKey(procName[0]))
+            throw SimulatedSqlException.DatabaseDoesNotExist(procName[0], endsBatch: true, state: 4);
+    }
+
+    /// <summary>
+    /// What <c>EXEC</c> raises for a name that finds nothing it runs: Msg 2809
+    /// when it is another object's, Msg 2812 when it is none's.
+    /// </summary>
+    private static SimulatedSqlException NotAProcedure(BatchContext batch, MultiPartName procName)
+    {
+        // An aggregate and a table-valued function are named by kind
+        // (probed 2026-09-28 and 2026-10-06 against SQL Server 2025).
+        _ = batch.TryResolveFunctionName(procName, out var function);
+        // A system view or table-valued function is named by its leaf
+        // however it was written (probed 2026-10-11 against SQL Server 2025).
+        if (function is null)
+        {
+            if (BatchContext.IsSystemTableValuedFunction(procName))
+                return SimulatedSqlException.ExecOfFunctionObject(procName.Leaf, "table valued");
+            if (batch.TryResolveCatalogView(procName, out var catalogView, out _))
+                return SimulatedSqlException.ExecOfNonProcedureObject(catalogView.Name, "view");
+        }
+        return function switch
+        {
+            Schemas.ClrAggregateFunction => SimulatedSqlException.ExecOfFunctionObject(function.Name, "aggregate"),
+            Schemas.InlineTableValuedFunction or Schemas.MultiStatementTableValuedFunction or Schemas.ClrTableValuedFunction => SimulatedSqlException.ExecOfFunctionObject(function.Name, "table valued"),
+            _ => NonProcedureKind(batch, procName) is { } kind
+                ? SimulatedSqlException.ExecOfNonProcedureObject(procName.Leaf, kind)
+                : SimulatedSqlException.CouldNotFindStoredProcedure(procName.WithoutOmittedLeading().Written),
+        };
+    }
+
+    /// <summary>
     /// A scalar or multi-statement function's body may <c>EXEC</c> only a
     /// function or an extended procedure — <c>sp_set_session_context</c>
     /// among them — and anything else is Msg 557 as the call runs (probed
@@ -774,7 +785,7 @@ partial class Simulation
     /// </summary>
     private static void RefuseProcedureFromFunctionBody(BatchContext batch, string procedureName)
     {
-        if (!batch.IsSkipping && (batch.UdfFrame is not null || batch.MultiStatementTvfBody)
+        if (!batch.IsSkipping && (batch.UdfFrame is not null || batch.ProcFrame is { Function: not null } || batch.MultiStatementTvfBody)
             && !procedureName.StartsWith("xp_", StringComparison.OrdinalIgnoreCase)
             && !procedureName.Equals("sp_set_session_context", StringComparison.OrdinalIgnoreCase))
         {
@@ -783,63 +794,16 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Runs a scalar function an <c>EXEC</c> names, binding its arguments as a
-    /// procedure's bind — by position, then by name — with an omitted or
-    /// <c>DEFAULT</c> argument taking the parameter's default.
+    /// The scalar function <paramref name="name"/> names, as the procedure
+    /// <c>EXEC</c> runs it as, a one-part name found as a procedure's is
+    /// (probed 2026-10-04 and 2026-10-06 against SQL Server 2025).
     /// </summary>
-    private SqlValue InvokeScalarFunctionByExec(BatchContext batch, Schemas.ScalarFunction function, List<ProcArgument> arguments)
+    private static bool TryResolveFunctionToRun(BatchContext batch, MultiPartName name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Schemas.Procedure? procedure)
     {
-        var parameters = function.Parameters;
-        var values = new SqlValue[parameters.Length];
-        var isDefault = new bool[parameters.Length];
-        var supplied = new bool[parameters.Length];
-        var declaredName = $"{function.Schema.Name}.{function.Name}";
-        var position = 0;
-        var spellings = new string?[parameters.Length];
-        string? repeated = null;
-        foreach (var argument in arguments)
-        {
-            int index;
-            if (argument.Name is null)
-            {
-                index = position++;
-            }
-            else
-            {
-                index = Array.FindIndex(parameters, parameter => batch.CurrentDatabase.Collation.Equals(parameter.Name, argument.Name));
-                if (index < 0)
-                    throw SimulatedSqlException.TooManyArgumentsToFunction(declaredName);
-            }
-            if (index >= parameters.Length)
-                throw SimulatedSqlException.TooManyArgumentsToFunction(declaredName);
-            if (supplied[index])
-            {
-                repeated ??= spellings[index];
-                continue;
-            }
-            supplied[index] = true;
-            spellings[index] = argument.Name ?? parameters[index].Name.TrimStart('@');
-            isDefault[index] = argument.IsDefault;
-            values[index] = argument.IsDefault ? SqlValue.Null(parameters[index].Type) : argument.Value;
-        }
-        for (var i = 0; i < parameters.Length; i++)
-        {
-            if (supplied[i])
-                continue;
-            if (parameters[i].Default is null)
-                throw SimulatedSqlException.ProcedureExpectsParameter(declaredName, parameters[i].Name.TrimStart('@'));
-            isDefault[i] = true;
-            values[i] = SqlValue.Null(parameters[i].Type);
-        }
-        // A repeated name is reported under the function, at line 0, as a
-        // procedure's is (probed 2026-10-06 against SQL Server 2025).
-        if (repeated is not null)
-        {
-            var error = SimulatedSqlException.ParameterSuppliedMultipleTimes(repeated);
-            error.PreserveDiagnostics(0, function.Name);
-            throw error;
-        }
-        return this.InvokeScalarFunction(batch, function, values, isDefault);
+        procedure = batch.TryResolveFunctionName(name, out var function) && function is Schemas.ScalarFunction scalar
+            ? scalar.ProcedureForm(Volatile.Read(ref batch.Connection.Simulation.SchemaVersion))
+            : null;
+        return procedure is not null;
     }
 
     /// <summary>
@@ -853,6 +817,7 @@ partial class Simulation
         {
             return batch.TryResolveSynonym(name, out _)
                 || batch.TryResolveProcedure(name, out _)
+                || batch.TryResolveFunctionName(name, out _)
                 || (name.Count <= 2 && batch.CurrentDatabase.Collation.Equals(name.Leaf, batch.ErrorProcedureName));
         }
         catch (SimulatedSqlException)

@@ -46,6 +46,12 @@ internal sealed class ProcFrame(string procedureName, bool isDynamicSql = false)
     /// </summary>
     public int? ReturnCode;
 
+    /// <summary>The scalar function whose body an <c>EXEC</c> runs, whose <c>RETURN</c> gives <see cref="ReturnedValue"/>; null for a procedure's.</summary>
+    public Schemas.ScalarFunction? Function;
+
+    /// <summary>What a scalar function's <c>RETURN</c> gave, null when an error kept it from giving any.</summary>
+    public SqlValue? ReturnedValue;
+
     /// <summary>
     /// The highest severity among the errors the body's own statements raised,
     /// caught by its own <c>TRY</c> or not; 0 when none did. Errors a nested

@@ -293,13 +293,14 @@ partial class SimulatedSqlException
     /// probe-confirmed against SQL Server 2025: literal database name in
     /// single quotes, full sentence with the "Make sure that the name is
     /// entered correctly." suffix. Class 16 State 1. A <c>USE</c>'s
-    /// (<paramref name="fromUse"/>) met running a dynamic batch acts as under
+    /// (<paramref name="endsBatch"/>) met running a dynamic batch acts as under
     /// <c>XACT_ABORT</c>: the caller's batch ends and its transaction rolls
     /// back unless a <c>TRY</c> around the call catches it (probed 2026-10-02
-    /// against SQL Server 2025).
+    /// against SQL Server 2025), as does an <c>EXEC</c> naming one, at state 4
+    /// (probed 2026-12-30).
     /// </summary>
-    internal static SimulatedSqlException DatabaseDoesNotExist(string databaseName, bool fromUse = false) =>
-        new($"Database '{databaseName}' does not exist. Make sure that the name is entered correctly.", 911, 16, 1) { AbortsAsUnderXactAbort = fromUse };
+    internal static SimulatedSqlException DatabaseDoesNotExist(string databaseName, bool endsBatch = false, byte state = 1) =>
+        new($"Database '{databaseName}' does not exist. Make sure that the name is entered correctly.", 911, 16, state) { AbortsAsUnderXactAbort = endsBatch };
 
     /// <summary>
     /// Mimics SQL Server error 5011: <c>ALTER DATABASE &lt;name&gt;</c> names a

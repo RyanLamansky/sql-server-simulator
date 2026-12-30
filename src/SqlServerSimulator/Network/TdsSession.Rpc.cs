@@ -348,13 +348,20 @@ internal sealed partial class TdsSession
         if (this.rpcEndingError is not null)
         {
             this.rpcEndingError = null;
+            // Msg 266 ends a call that returned, its status sent ahead of the
+            // error (captured 2026-12-30 from SQL Server 2025).
+            if (command.ReturnCode is not null)
+                WriteOutputReturnValues(writer, outputs, this.connection!.CurrentDatabase.Name);
             if (!moreRequests)
                 this.WriteSessionEnvChangesIfAny(writer);
             writer.WriteDoneToken(Tds.TokenDoneProc, (ushort)(Tds.DoneError | (moreRequests ? Tds.DoneMore : Tds.DoneFinal)), 0, StatementDoneKind.Execute);
             return;
         }
 
-        writer.WriteReturnStatus(returnParameter.Value is int returnCode ? returnCode : 0);
+        if (command.FunctionResult is { } result)
+            TdsTypeCodec.WriteFunctionValue(writer, result.Function, result.Value, this.connection!.CurrentDatabase.Name);
+        else
+            writer.WriteReturnStatus(returnParameter.Value is int returnCode ? returnCode : 0);
         WriteOutputReturnValues(writer, outputs, this.connection!.CurrentDatabase.Name);
 
         if (!moreRequests)

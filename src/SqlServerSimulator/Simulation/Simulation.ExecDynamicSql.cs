@@ -445,17 +445,17 @@ partial class Simulation
                     if (boundOutputSlots[i] is not null && !param.IsOutput)
                         throw SimulatedSqlException.ParameterNotDeclaredOutput(param.Name).PinLine(0);
                     var parameterType = param.Type;
-                    if (!boundIsUntypedNull[i])
+                    try
                     {
-                        try
-                        {
+                        if (!boundIsUntypedNull[i])
                             AssignmentRules.RequireAssignable(bound[i]!.Value.Type, parameterType);
-                        }
-                        catch (SimulatedSqlException refused)
-                        {
-                            // At line 0, as every other binding error.
-                            throw refused.PinLine(0);
-                        }
+                        if (boundOutputSlots[i] is { } receiving)
+                            AssignmentRules.RequireAssignable(parameterType, receiving.DeclaredType);
+                    }
+                    catch (SimulatedSqlException refused)
+                    {
+                        // At line 0, as every other binding error.
+                        throw refused.PinLine(0);
                     }
                     var slot = param.NewSlot(parameterType);
                     slot.Assign(BindParameterValue(bound[i]!.Value, parameterType, param.DeclaredMaxLength, procedure: ""));

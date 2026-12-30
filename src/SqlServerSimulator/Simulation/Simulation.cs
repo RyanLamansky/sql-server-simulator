@@ -2256,177 +2256,6 @@ public sealed partial class Simulation
         && batch.ProcFrame is not { IsDynamicSql: false };
 
     /// <summary>
-    /// Procedure-call entrypoint for <see cref="CommandType.StoredProcedure"/>:
-    /// resolves <see cref="DbCommand.CommandText"/> as a procedure name,
-    /// binds each <see cref="DbCommand.Parameters"/> entry to a declared
-    /// parameter by name (or by direction for
-    /// <see cref="ParameterDirection.ReturnValue"/>), and invokes
-    /// the procedure. Output / InputOutput parameter values write back to
-    /// <c>DbParameter.Value</c> at exit (mirroring SqlClient); the ReturnValue
-    /// parameter captures the procedure's <c>RETURN</c> code (default 0).
-    /// </summary>
-    private IEnumerable<SimulatedStatementOutcome> InvokeFromCommandTypeStoredProcedure(SimulatedDbCommand command, bool continueOnError)
-    {
-        // Build a transient outer batch to host the call. This batch's
-        // variable dict isn't used for parameter binding (procs read from
-        // their child batch's own variable dict, seeded from boundValues);
-        // but it's the home for the temporary writeback slots. The body runs
-        // on past a statement-terminating error as one a batch's EXEC calls
-        // does (probed 2026-09-28 against SQL Server 2025 over RPC).
-        var batch = new BatchContext(command) { ContinueOnError = continueOnError, InRpcProcedure = true };
-        // The Sch-S its name took holds the procedure for the call, and those
-        // of its tables' types them, and this batch, which no dispatch loop
-        // ends, gives them back as the call ends or is refused.
-        try
-        {
-            foreach (var outcome in InvokeFromCommandTypeStoredProcedure(command, batch))
-                yield return outcome;
-        }
-        finally
-        {
-            batch.ReleaseStatementSchemaLocks();
-        }
-    }
-
-    private IEnumerable<SimulatedStatementOutcome> InvokeFromCommandTypeStoredProcedure(SimulatedDbCommand command, BatchContext batch)
-    {
-        var context = batch.Parser;
-        context.MoveNextOptional();
-        if (context.Token is not Name)
-            throw SimulatedSqlException.CouldNotFindStoredProcedure(command.SentText);
-        var procName = BatchContext.ParseObjectName(context);
-
-        // System procedures (xp_msver, sp_getapplock, …) aren't in the user
-        // procedure namespace TryResolveProcedure searches — their dispatch
-        // lives in ParseExec's system-proc switch, which consumes arguments by
-        // parsing EXEC text. DacFx invokes xp_msver by name over TDS RPC, so
-        // route a name-form system-proc call through a synthesized top-level
-        // EXEC whose arguments are the RPC parameters literalized positionally.
-        // Positional (not named) synthesis is required because RPC callers may
-        // repeat a parameter name — DacFx passes five @optname parameters to
-        // xp_msver — which named-argument synthesis would reject as duplicates.
-        if (ResolveSystemProcedureName(batch.CurrentDatabase.Collation, procName.Leaf) is { } systemProcName)
-        {
-            foreach (var outcome in InvokeSystemProcedureFromRpc(batch.Connection, systemProcName, procName, command.Parameters))
-                yield return outcome;
-            yield break;
-        }
-
-        // Synonym targets expand to their base name here for the same reason
-        // the EXEC-statement path does — see ParseExec, including carrying the
-        // synonym through as the EXECUTE check's securable.
-        var rpcSynonym = batch.TryResolveSynonym(procName, out var resolvedSynonym) ? resolvedSynonym : null;
-        var writtenName = procName.ToString();
-        procName = batch.ExpandSynonym(procName);
-        if (!batch.TryResolveProcedure(procName, out var procedure))
-        {
-            // Called by RPC, the miss is attributed to the name at line 1
-            // (probed 2026-09-28 against SQL Server 2025).
-            var missing = SimulatedSqlException.CouldNotFindStoredProcedure(procName.ToString());
-            missing.PreserveDiagnostics(1, procName.ToString());
-            throw missing;
-        }
-
-        // Translate each non-ReturnValue parameter into a ProcArgument. The
-        // ReturnValue-direction parameter (at most one) gets pulled out and
-        // its writeback happens after the call completes.
-        var arguments = new List<ProcArgument>();
-        var returnValueWriteback = (SimulatedDbParameter?)null;
-        for (var argumentIndex = 0; argumentIndex < command.Parameters.Count; argumentIndex++)
-        {
-            var parameter = command.Parameters[argumentIndex];
-            if (parameter.Direction is ParameterDirection.ReturnValue)
-            {
-                returnValueWriteback = parameter;
-                continue;
-            }
-
-            var pname = parameter.ParameterName.StartsWith('@') ? parameter.ParameterName[1..] : parameter.ParameterName;
-
-            // Native DB-Lib RPC (pymssql / FreeTDS and other DB-Library
-            // clients) sends procedure arguments positionally with empty
-            // names; an empty name binds by position (null ProcArgument name),
-            // a supplied name binds by name — the same positional/named split
-            // EXEC's arguments take. The output-slot dictionary key falls back
-            // to the ordinal when the name is empty so writeback stays unique.
-            var argumentName = pname.Length == 0 ? null : pname;
-
-            if (TableValuedParameterBinding.CarriesTable(parameter))
-            {
-                var declared = argumentName is null
-                    ? arguments.Count < procedure.Parameters.Length ? procedure.Parameters[arguments.Count] : null
-                    : Array.Find(procedure.Parameters, declared => batch.CurrentDatabase.Collation.Equals(declared.Name, argumentName));
-                var table = TableValuedParameterBinding.ForProcedure(batch, parameter, procedure, declared);
-                arguments.Add(new ProcArgument(argumentName, isDefault: false, value: SqlValue.Null(SqlType.Int32), outputSlot: null, tableValue: table));
-                continue;
-            }
-
-            var bound = parameter.Bound ?? ParameterBinding.Bind(parameter, batch.CurrentDatabase);
-
-            // For OUTPUT-direction parameters we need a live VariableSlot in
-            // the outer batch so InvokeProcedure can write back through it.
-            // The slot's DeclaredType drives the coercion on writeback.
-            VariableSlot? outputSlot = null;
-            if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
-            {
-                outputSlot = new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter);
-                batch.Variables[OutputSlotKey(argumentIndex, pname)] = outputSlot;
-            }
-            // A C# null (not DBNull) input is a parameter SqlClient sends with
-            // its default flag and no value, which binds as an omitted
-            // argument: the procedure's declared default, or Msg 201.
-            var omitted = parameter.Value is null && parameter.Direction is not ParameterDirection.Output;
-            arguments.Add(new ProcArgument(argumentName, isDefault: omitted, bound.Value, outputSlot));
-        }
-
-        // ReturnValue slot: lives in the outer batch's Variables under an
-        // internal name so the InvokeProcedure writeback path can target it.
-        // The dot prefix means user @-variables can't collide.
-        string? returnCodeVarName = null;
-        if (returnValueWriteback is not null)
-        {
-            returnCodeVarName = ".rc";
-            batch.Variables[returnCodeVarName] = new VariableSlot(SqlType.Int32, declaredMaxLength: null, SqlValue.FromInt32(0), returnValueWriteback);
-        }
-
-        var attributionName = rpcSynonym is null ? writtenName : $"{procedure.Schema.Name}.{procedure.Name}";
-        foreach (var outcome in InvokeProcedure(batch, procedure, arguments, returnCodeVarName, attributionName, rpcSynonym, streams: batch.SendsAsStatementsEnd))
-            yield return outcome;
-
-        // Output param writeback: the per-argument OutputSlot.Value was
-        // updated by InvokeProcedure. Copy back to each DbParameter.Value. The
-        // slot key must match the binding side — position-derived for the
-        // empty-named positional (DB-Lib) params, name-derived otherwise.
-        for (var argumentIndex = 0; argumentIndex < command.Parameters.Count; argumentIndex++)
-        {
-            var parameter = command.Parameters[argumentIndex];
-            if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
-            {
-                var pname = parameter.ParameterName.StartsWith('@') ? parameter.ParameterName[1..] : parameter.ParameterName;
-                if (batch.Variables.TryGetValue(OutputSlotKey(argumentIndex, pname), out var slot))
-                {
-                    var value = TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize);
-                    ParameterBinding.WriteBack(parameter, value);
-                }
-            }
-        }
-
-        // ReturnValue writeback: the .rc slot was written by InvokeProcedure.
-        if (returnValueWriteback is not null && batch.Variables.TryGetValue(".rc", out var rcSlot))
-        {
-            command.ReturnCode = rcSlot.Value.AsInt32;
-            ParameterBinding.WriteBack(returnValueWriteback, rcSlot.Value);
-        }
-
-        // Output-slot key: the declared name for a named argument, else an
-        // ordinal-derived sentinel (positional DB-Lib params share the empty
-        // name, so keying by name alone would collide). Leading-dot sentinels
-        // can't collide with a real @-variable name.
-        static string OutputSlotKey(int argumentIndex, string parameterName) =>
-            parameterName.Length == 0 ? ".pos" + argumentIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) : parameterName;
-    }
-
-    /// <summary>
     /// Dispatches a name-form RPC call to a modeled system procedure by
     /// synthesizing an equivalent top-level <c>EXEC &lt;name&gt; &lt;args&gt;</c>
     /// batch, then running it through the standard statement dispatch so the
@@ -3312,10 +3141,12 @@ public sealed partial class Simulation
     {
         if (ex.RaisedUnderXactAbort is not null)
             return;
-        // Outside a transaction a DROP that times out on another session's
-        // change ends alone, with XACT_ABORT on too (probed 2026-12-30 against
-        // SQL Server 2025).
-        if (ex is { Number: 1222, EndsDefinitionTransaction: true } && connection is { CurrentTransaction: null, TriggerNestLevel: 0 })
+        // A DROP that times out on another session's change ends what must
+        // stand or fall with it, a trigger's firing statement and an INSERT …
+        // EXEC among it, and outside all of those itself alone, with
+        // XACT_ABORT on too (probed 2026-12-30 against SQL Server 2025).
+        var inTransaction = connection.CurrentTransaction is not null || connection.TriggerNestLevel > 0 || connection.InsertExecActive;
+        if (ex is { Number: 1222, EndsDefinitionTransaction: true } && !inTransaction)
             return;
         // An error out of a DDL trigger's body is caught under the option of
         // the statement it fired for.
@@ -3340,7 +3171,7 @@ public sealed partial class Simulation
         // under XACT_ABORT, dooming it when caught, from a procedure body too
         // (probed 2026-09-28 against SQL Server 2025).
         var arithmeticAbort = ex.AbortsByArithmetic = connection.Arithabort && !connection.AnsiWarnings && ex.Number is 220 or 232 or 8115 or 8134 && !ex.IsIdentityOverflow;
-        var definitionAbort = ex.EndsDefinitionTransaction && connection.CurrentTransaction is not null;
+        var definitionAbort = ex.EndsDefinitionTransaction && inTransaction;
         // An error inside a natively compiled module's atomic block rolls the
         // block back — its own transaction, or its savepoint in the caller's
         // (ParseBeginAtomicBlock) — and, uncaught, ends the batch, leaving the

@@ -241,7 +241,8 @@ Probed against SQL Server 2025.
 - **DEFAULT keyword required for omission.**
   `fn()` raises Msg 313 even when every parameter has a declared default — the `DEFAULT` keyword is the only legal omission (re-evaluated per call in the child batch), and for a parameter with no default it passes NULL.
 - **WITH RETURNS NULL ON NULL INPUT**: any NULL argument, a `DEFAULT` that resolves to NULL included, short-circuits the body and returns typed NULL; with `CALLED ON NULL INPUT` beside it, **Msg 1052**.
-- **`EXEC [@r =] schema.fn args`** runs a scalar function, binding arguments as a procedure call does and assigning its value to `@r` (probed 2026-10-04 against SQL Server 2025).
+- **`EXEC [@r =] fn args`** runs a scalar function as a procedure (`ScalarFunction.ProcedureForm`): its arguments bind and are refused as one's, its body runs on past an error, reported under the function's name at the body's line where a call in an expression ends the calling statement, and `@r` gets its value, NULL when the `RETURN` itself failed.
+  An `INSERT … EXEC` of one inserts nothing (compared 2026-12-30 with SQL Server 2025).
 - **Header refusals**: an `OUTPUT` parameter is Msg 181, a `text` / `ntext` / `image` return type Msg 2733 naming it, a `sys` or `INFORMATION_SCHEMA` schema Msg 2760, and `EXECUTE AS` a missing user Msg 15151 — for a scalar and a multi-statement function alike.
 - **WITH SCHEMABINDING** records on `UserDefinedFunction.IsSchemaBound`, surfacing through `sys.sql_modules.is_schema_bound` / `OBJECTPROPERTY(id,'IsSchemaBound')`, gating `OBJECTPROPERTY(id,'IsDeterministic')` (see [`catalog-views.md`](catalog-views.md#isdeterministic)), and enrolling the body's references in the dependency gate — [Schema binding](#schema-binding-with-schemabinding).
   `ENCRYPTION` and the rest of the clause are [The `WITH` option clause](#the-with-option-clause).
@@ -747,6 +748,7 @@ A temporary procedure (`#p` / `##p`) lives in `tempdb` and binds in the database
 - **Unqualified names work**: `EXEC p1` resolves to `dbo.p1` (probe-confirmed; matches view-routing relaxation).
 - **EXEC missing proc** → **Msg 2812** (`"Could not find stored procedure 'X'."`) — distinct error from Msg 208 / 3701; State 62 verbatim.
   A module body calling one is still created, and its `CREATE` sends an informational **Msg 2007** per call (`The module 'p' depends on the missing object 'x'. …`) at the `CREATE`'s line, untaken branches included — not for a `#` procedure, a synonym, the module itself (`BatchContext.MissingProcedureReferences`, probed 2026-10-02 against SQL Server 2025) or a name a variable holds (`EXEC @proc …`, probed 2026-10-16).
+- **A database that doesn't exist** in the name is **Msg 911** state 4 as the call runs, for a system procedure too, ending the batch and its transaction as under `XACT_ABORT` (probed 2026-12-30 against SQL Server 2025).
 - **EXEC in expression position** (`SELECT EXEC p`) → Msg 156 via the standard non-statement-start path.
 
 **Error matrix at EXEC**:
@@ -755,7 +757,7 @@ A temporary procedure (`#p` / `##p`) lives in `tempdb` and binds in the database
 - Then each argument binds in the order written, at line 0 under the procedure: a second argument for a parameter — named, or naming one a positional argument took — is **Msg 8143** (`"Parameter '@X' was supplied multiple times."`, the first spelling), an `OUTPUT` the parameter doesn't declare **Msg 8162**, a value that won't assign or convert **Msg 206** / **8114**; an unknown name stops the repeated-name check and is **Msg 8145** once the walk ends.
   So a repeated name to a one-parameter procedure is the count's Msg 8144, `@a = 1, @a = 'x'` is Msg 8143 where `@a = 'x', @a = 1` is Msg 8114, and `@z = 1, @a = 1, @a = 2` is Msg 8145 (probed 2026-10-06 against SQL Server 2025).
   Each is the `EXEC`'s own run-time error, though an argument's Msg 206 or 257 is a number real otherwise raises only compiling a statement: a `TRY` around the call catches it, and uncaught it ends the statement but not the batch (probed 2026-10-26 against SQL Server 2025).
-  `EXEC @r = f …` of a scalar function finds a one-part name as a procedure call does and reports a repeated name the same way, under the function.
+  An `EXEC` of a scalar function raises them the same way, under the function, its conversion failures at state 1.
 - **Msg 119** (mixing named-then-positional) — verbatim wording probe-confirmed; its parameter number counts `sp_executesql`'s statement and declaration arguments.
 - `sp_executesql`'s values are constants as an `EXEC` argument's are — a literal, a negated number, a bare identifier read as a string, an `@@` function — but a leading `+` is Msg 102, and `OUTPUT` after a constant (an `@@` function included, for any procedure) is **Msg 179** (probed 2026-10-16 against SQL Server 2025).
 - `sp_executesql` refuses a declaration naming a parameter twice (**Msg 134**) or declaring one `NOT NULL` (**Msg 11555**) (probed 2026-10-04 against SQL Server 2025).
@@ -763,6 +765,7 @@ A temporary procedure (`#p` / `##p`) lives in `tempdb` and binds in the database
 - **Msg 8114** state 5 for an argument that won't convert names a written number with a decimal point or past `int`'s range as `numeric`, the type real gives the literal (probed 2026-10-04 against SQL Server 2025).
 - `VARYING` straight after a scalar parameter's type — a procedure's or a function's — is Msg 102 near `'varying'` in lower case; after a default it is Msg 156 at the keyword (probed 2026-10-06 against SQL Server 2025).
 - **Msg 8162** state 2, at line 0 under the procedure, for a variable passed `OUTPUT` to a parameter not declared `OUTPUT`, and the procedure doesn't run; **Msg 179** for a constant passed `OUTPUT`, as the batch compiles — for `sp_executesql`'s arguments too (probed 2026-10-02).
+  An `OUTPUT` argument's variable must take the parameter's type implicitly too, or the call is Msg 257 or 206 and the body never runs — `sp_executesql`'s as a procedure's (compared 2026-12-30 with SQL Server 2025).
 
 **OUTPUT parameters**:
 - Procedure parameters declared with `OUTPUT` / `OUT` get `ProcedureParameter.IsOutput = true`; the EXEC argument's optional `OUTPUT` keyword binds the caller's `@variable` slot (captured live, not by value) into `ProcArgument.OutputSlot`.
@@ -810,6 +813,9 @@ Used by tooling that introspects the calling proc from inside its own body (e.g.
 
 **`CommandType.StoredProcedure` entrypoint**: `SimulatedDbCommand.CommandType` accepts `StoredProcedure`; on execute, `CreateResultSetsForCommand` short-circuits the parser path and routes directly to `InvokeProcedure` with arguments translated from `DbParameterCollection`.
 Each `DbParameter` binds to a proc parameter by name (the `@` prefix is stripped if present); `ParameterDirection.Output` / `InputOutput` writeback paths and the optional `ParameterDirection.ReturnValue` capture mirror the EXEC-text behavior.
+The name isn't T-SQL (`ReadCalledName`, probed 2026-12-30 against SQL Server 2025): each part is delimited whole or taken as it stands, so `dbo.odd name` calls `[odd name]` while `p 5`, ` p` and `exec p` are Msg 2812 naming them, a `;2` behind it picks a numbered procedure, and one real can't read (`x[p]`, `p.`) is Msg 2812 for `''`.
+It may name a scalar function, whose value comes back as the return value, of its own type whatever the parameter asked for, or a linked server's procedure.
+A call that ends in Msg 266 has returned, so its output parameters and return value are set beside the error.
 
 **Catalog surface**:
 - `sys.objects` `type='P '` (char(2) trailing-space padded) / `type_desc='SQL_STORED_PROCEDURE'`.
@@ -929,7 +935,8 @@ See [`permissions.md`](permissions.md#ddl-statement-gates).
 ## `EXEC @variable`
 
 `EXEC @v [args]` invokes the procedure a character-string variable names — parsed as a written name would be, system procedures included, and reported under that spelling (probed 2026-09-23, `Simulation.ProcedureNameFromVariable`).
-A variable of any other type is **Msg 8199**, and a NULL or unparsable value is **Msg 2812** naming the string.
+A variable of any other type is **Msg 8199**, a NULL **Msg 2812** for `''`, and a string that is no name, `x[p]` or an empty one, **Msg 203** (probed 2026-12-30).
+The string is read as `CommandType.StoredProcedure`'s is, without the `;` number.
 
 ## Dynamic SQL (`EXEC (@sql)` / `sp_executesql`)
 Two re-tokenizing paths in `Simulation.ExecDynamicSql.cs`.

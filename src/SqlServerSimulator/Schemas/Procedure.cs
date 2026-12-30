@@ -63,6 +63,16 @@ internal sealed class Procedure(
     public override string ObjectTypeDescription => this.ClrEntry is null ? "SQL_STORED_PROCEDURE" : "CLR_STORED_PROCEDURE";
 
     /// <summary>
+    /// The scalar function this is the procedure form of, which is how
+    /// <c>EXEC</c> runs it (<see cref="ScalarFunction.ProcedureForm"/>); null
+    /// for a procedure.
+    /// </summary>
+    public ScalarFunction? Function;
+
+    /// <summary>The object its locks, permissions, owner and plans belong to: itself, or the function it is the form of.</summary>
+    public SchemaObject Module => this.Function is { } function ? function : this;
+
+    /// <summary>
     /// The bound method of a CLR procedure (<c>AS EXTERNAL NAME</c>), which
     /// runs in place of a body; <see langword="null"/> for a T-SQL procedure.
     /// A CLR procedure's <see cref="BodyText"/> is empty and it has no

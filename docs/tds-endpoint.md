@@ -309,7 +309,9 @@ Dispatch (`TdsSession.Rpc.cs`):
   The output-slot writeback key falls back to the parameter ordinal when the name is empty so two positional OUTPUT params don't collide on the shared empty name (`StoredProcedureTests.CommandType_StoredProcedure_UnnamedParameters_BindPositionally`; DB-Library's positional shape surfaces in-process as an empty `SimulatedDbParameter.ParameterName`, which — mirroring ADO.NET — reads back as the empty string, never null).
 - **Response shape**: per statement outcome DONEINPROC (0xFF, always `DONE_MORE` since trailing tokens follow), then RETURNSTATUS, RETURNVALUE per output parameter (name-matched by the client; the value in its declared type), then DONEPROC final.
   A RETURNVALUE's ordinal is the parameter's place among all the call's arguments, `sp_executesql`'s text and declaration ahead of it, which mssql-jdbc reads (captured 2026-12-29).
+  Its flags are all clear, and a scalar function called by name answers with one in place of the RETURNSTATUS: unnamed, status 2, the return type's user type (captured 2026-12-30 from SQL Server 2025).
   Errors: ERROR token(s) + DONEPROC with `DONE_ERROR`.
+  Msg 266 sits between the RETURNSTATUS and the output parameters.
   A call refused for a value it brings (Msg 8023) closes with a batch's DONE, after the ENVCHANGE for the transaction the refusal ends: ODBC's manual-commit mode otherwise rolls back one it still believes open, Msg 3903.
 - Output-parameter writeback happens when the engine's outcome enumerator is fully drained — the streaming loop always drains, which is what makes RETURNVALUE correct.
 

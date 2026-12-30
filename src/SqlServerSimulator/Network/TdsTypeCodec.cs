@@ -500,15 +500,23 @@ internal static class TdsTypeCodec
     public static void WriteReturnValue(TdsTokenWriter writer, ushort ordinal, string name, SqlValue value, string databaseName = "")
         => WriteReturnValue(writer, ordinal, name, value.Type, value, databaseName);
 
-    private static void WriteReturnValue(TdsTokenWriter writer, ushort ordinal, string name, SqlType wireType, SqlValue sqlValue, string databaseName = "")
+    /// <summary>
+    /// The RETURNVALUE a scalar function called by RPC answers with, in place
+    /// of a RETURNSTATUS: unnamed, status 2, the return type's own user type
+    /// and no flags (captured 2026-12-30 from SQL Server 2025).
+    /// </summary>
+    public static void WriteFunctionValue(TdsTokenWriter writer, Schemas.ScalarFunction function, SqlValue value, string databaseName)
+        => WriteReturnValue(writer, 0, "", value.Type, value, databaseName, function);
+
+    private static void WriteReturnValue(TdsTokenWriter writer, ushort ordinal, string name, SqlType wireType, SqlValue sqlValue, string databaseName = "", Schemas.ScalarFunction? function = null)
     {
         writer.EnterComposite();
         writer.WriteByte(Tds.TokenReturnValue);
         writer.WriteUInt16(ordinal);
         writer.WriteBVarchar(name);
-        writer.WriteByte(1);
-        writer.WriteUInt32(0);
-        writer.WriteByte(0x09);
+        writer.WriteByte(function is null ? (byte)1 : (byte)2);
+        writer.WriteUInt32(function is null ? 0 : UserTypeOf(writer, wireType, function.ReturnAliasType));
+        writer.WriteByte(0);
         var encrypted = writer.ColumnEncryption ? wireType as EncryptedSqlType : null;
         writer.WriteByte(encrypted is null ? (byte)0 : (byte)FlagEncrypted);
 

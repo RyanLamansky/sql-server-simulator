@@ -1285,7 +1285,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     continue;
                 case SimulatedReturnStatus:
                     // Rendered where the exit it precedes would be.
-                    yield return new(outcome, scopes.Entered > 1 || outcome.InModule || rpc);
+                    yield return new(outcome, scopes.Entered > (rpc ? 0 : 1) || outcome.InModule);
                     continue;
             }
             if (scopes.Resumed > 0)

@@ -169,6 +169,47 @@ internal sealed class ScalarFunction(
     /// </summary>
     public volatile Dictionary<int, Parser.BodyExpressionPlan> BodyExpressions = [];
 
+    private Tuple<long, Procedure>? procedureForm;
+
+    /// <summary>
+    /// The function as the procedure <c>EXEC</c> runs it as: its arguments
+    /// bind as a procedure's, and its body runs on past an error and reports
+    /// it under the function's name at its own line, where a call in an
+    /// expression ends the calling statement (probed 2026-12-30 against SQL
+    /// Server 2025). Kept, with the plan it compiled to, until
+    /// <paramref name="schemaVersion"/> moves.
+    /// </summary>
+    public Procedure ProcedureForm(long schemaVersion)
+    {
+        if (this.procedureForm is { } kept && kept.Item1 == schemaVersion)
+            return kept.Item2;
+        var form = new Procedure(
+            this.Schema,
+            this.Name,
+            this.ObjectId,
+            Array.ConvertAll(this.Parameters, static parameter => new ProcedureParameter(parameter.Name, parameter.Type, parameter.DeclaredMaxLength, parameter.Default, isOutput: false, parameter.TableType)
+            {
+                SpelledNumeric = parameter.SpelledNumeric,
+                AliasType = parameter.AliasType,
+                XmlSchemaCollection = parameter.XmlSchemaCollection,
+                XmlDocument = parameter.XmlDocument,
+            }),
+            this.BodyText,
+            this.CreateDate,
+            this.BodyLineOffset)
+        {
+            Function = this,
+            DefinitionText = this.DefinitionText,
+            ExecuteAsClause = this.ExecuteAsClause,
+            ExecuteAsPrincipalId = this.ExecuteAsPrincipalId,
+            UsesQuotedIdentifier = this.UsesQuotedIdentifier,
+            UsesAnsiNulls = this.UsesAnsiNulls,
+            IsNativelyCompiled = this.IsNativelyCompiled,
+        };
+        this.procedureForm = Tuple.Create(schemaVersion, form);
+        return form;
+    }
+
     private readonly Lock keepingBodyExpressions = new();
 
     /// <summary>Files <paramref name="plan"/> for the expression starting at <paramref name="start"/>, replacing any stale one.</summary>

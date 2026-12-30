@@ -692,6 +692,8 @@ public sealed class StoredProcedureTests
     [TestMethod]
     [DataRow("declare @n sysname; exec @n", 2812, "Could not find stored procedure ''.")]
     [DataRow("declare @n nvarchar(50) = N'select 1'; exec @n", 2812, "Could not find stored procedure 'select 1'.")]
+    [DataRow("declare @n nvarchar(50) = N'x[p]'; exec @n", 203, "The name 'x[p]' is not a valid identifier.")]
+    [DataRow("declare @n nvarchar(50) = N''; exec @n", 203, "The name '' is not a valid identifier.")]
     [DataRow("declare @n int = 5; exec @n", 8199, "In EXECUTE <procname>, procname can only be a literal or variable of type char, varchar, nchar, or nvarchar.")]
     public void ExecVariable_Refusals(string sql, int number, string message)
         => new Simulation().AssertSqlError(sql, number, message);
@@ -1315,5 +1317,200 @@ public sealed class StoredProcedureTests
             """).ExecuteNonQuery());
         AreEqual("134/134,8178/8178,137/137", connection.CreateCommand(
             "select string_agg(concat(r, '/', e), ',') within group (order by n) from #s").ExecuteScalar());
+    }
+
+    /// <summary>An OUTPUT argument's variable must take the parameter's type implicitly, or the body never runs (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("declare @o int; exec dbo.p 1, @o output", 257)]
+    [DataRow("declare @o varbinary(9); exec dbo.p 1, @o output", 257)]
+    [DataRow("declare @o int; exec sp_executesql N'insert log values (1)', N'@b datetime output', @o output", 257)]
+    [DataRow("declare @o varchar(30); exec dbo.p 1, @o output", 0)]
+    [DataRow("declare @o int; exec dbo.p 1, @o", 0)]
+    public void OutputArgument_IsCheckedOnItsWayBackToo(string call, int error)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table log (a int)", "create procedure dbo.p @a int, @b datetime = null output as insert log values (1); set @b = '2024-02-03'");
+        if (error == 0)
+            _ = sim.ExecuteNonQuery(call);
+        else
+            _ = sim.AssertSqlError(call, error);
+        AreEqual(error == 0 ? 1 : 0, sim.ExecuteScalar("select count(*) from log"));
+    }
+
+    private static Simulation WithCallables()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create schema s9",
+            "create procedure dbo.p as return 1",
+            "create procedure [odd name] as return 2",
+            "create procedure s9.p as return 3",
+            "create procedure dbo.p;2 as return 4",
+            "create synonym dbo.syn for s9.p",
+            "create table dbo.lg (a int)",
+            "create function dbo.f(@a int, @b int = 7) returns int as begin return @a * 10 + @b end",
+            """
+            create function dbo.g(@a int) returns int as
+            begin
+              declare @x int = 3;
+              set @x = 1 / @a;
+              return @x + 5
+            end
+            """,
+            "create function dbo.v(@a varchar(9)) returns varchar(20) as begin return @a + '!' end",
+            "create function dbo.t(@a int) returns table as return select @a a",
+            "create procedure dbo.leaves @o int output as set @o = @o + 1; begin tran; return 3");
+        return sim;
+    }
+
+    private static DbParameter Argument(DbCommand command, string name, object value, ParameterDirection direction)
+    {
+        var parameter = command.CreateParameter();
+        (parameter.ParameterName, parameter.Value, parameter.Direction) = (name, value, direction);
+        _ = command.Parameters.Add(parameter);
+        return parameter;
+    }
+
+    private static (object? Returned, SimulatedSqlException? Error) CallByName(DbConnection connection, string name, params (string Name, object Value)[] arguments)
+    {
+        using var command = connection.CreateCommand(name);
+        command.CommandType = CommandType.StoredProcedure;
+        var returned = Argument(command, "@returned", 0, ParameterDirection.ReturnValue);
+        foreach (var (argument, value) in arguments)
+            _ = Argument(command, argument, value, ParameterDirection.Input);
+        try
+        {
+            _ = command.ExecuteNonQuery();
+            return (returned.Value, null);
+        }
+        catch (SimulatedSqlException error)
+        {
+            return (returned.Value, error);
+        }
+    }
+
+    /// <summary>A called name is read as it stands, not as T-SQL (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("odd name", 2)]
+    [DataRow("dbo.odd name", 2)]
+    [DataRow("\"odd name\"", 2)]
+    [DataRow("[dbo].[odd name]", 2)]
+    [DataRow("s9.p", 3)]
+    [DataRow("p ", 1)]
+    [DataRow(".p", 1)]
+    [DataRow("..p", 1)]
+    [DataRow("...p", 1)]
+    [DataRow("simulated..p", 1)]
+    [DataRow("SIMULATED.simulated.s9.p", 3)]
+    [DataRow("SIMULATED..s9.p", 3)]
+    [DataRow("SIMULATED...p", 1)]
+    [DataRow("p;1", 1)]
+    [DataRow("p;2", 4)]
+    [DataRow("[p];2", 4)]
+    [DataRow("syn", 3)]
+    public void CommandType_StoredProcedure_ReadsItsName(string name, int expected)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        AreEqual<(object?, SimulatedSqlException?)>((expected, null), CallByName(connection, name));
+    }
+
+    [TestMethod]
+    [DataRow(" p", 2812, "Could not find stored procedure ' p'.", " p")]
+    [DataRow("p 5", 2812, "Could not find stored procedure 'p 5'.", "p 5")]
+    [DataRow("s9. p", 2812, "Could not find stored procedure 's9. p'.", "s9. p")]
+    [DataRow("exec p", 2812, "Could not find stored procedure 'exec p'.", "exec p")]
+    [DataRow("p--", 2812, "Could not find stored procedure 'p--'.", "p--")]
+    [DataRow("p;3", 2812, "Could not find stored procedure 'p'.", "p")]
+    [DataRow("p;x", 2812, "Could not find stored procedure 'p;x'.", "p;x")]
+    [DataRow("p.", 2812, "Could not find stored procedure ''.", "")]
+    [DataRow("x[p]", 2812, "Could not find stored procedure ''.", "")]
+    [DataRow("[p", 2812, "Could not find stored procedure ''.", "")]
+    [DataRow("lg", 2809, "The request for procedure 'lg' failed because 'lg' is a table object.", "lg")]
+    [DataRow("t", 2809, "The request for procedure 't' failed because 't' is a table valued function object.", "t")]
+    [DataRow("nodb..p", 911, "Database 'nodb' does not exist. Make sure that the name is entered correctly.", "")]
+    [DataRow("nodb..sp_who", 911, "Database 'nodb' does not exist. Make sure that the name is entered correctly.", "")]
+    public void CommandType_StoredProcedure_RefusesItsName(string name, int number, string message, string procedure)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        var error = CallByName(connection, name).Error!;
+        AreEqual((number, message, procedure, 1), (error.Number, error.Message, error.Procedure, error.LineNumber));
+    }
+
+    /// <summary>A scalar function is called as a procedure, its value the return value whatever type was asked for (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void CommandType_StoredProcedure_CallsAScalarFunction()
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        AreEqual<(object?, SimulatedSqlException?)>((51, null), CallByName(connection, "dbo.f", ("@a", 5), ("@b", 1)));
+        AreEqual<(object?, SimulatedSqlException?)>((57, null), CallByName(connection, "f", ("@a", 5)));
+        AreEqual<(object?, SimulatedSqlException?)>((DBNull.Value, null), CallByName(connection, "f", ("@a", DBNull.Value)));
+        AreEqual<(object?, SimulatedSqlException?)>(("12!", null), CallByName(connection, "v", ("@a", "12")));
+
+        var (returned, error) = CallByName(connection, "dbo.g", ("@a", 0));
+        AreEqual((8, 8134, "dbo.g", 4), ((int)returned!, error!.Number, error.Procedure, error.LineNumber));
+        foreach (var (arguments, number) in new[] { (Array.Empty<(string, object)>(), 201), ([("@z", 1)], 201), ([("@a", 1), ("@z", 1)], 8145), ([("@a", 1), ("@b", 1), ("@c", 1)], 8144), ([("@a", "x")], 8114) })
+        {
+            error = CallByName(connection, "f", arguments).Error!;
+            AreEqual((number, "f", 0), (error.Number, error.Procedure, error.LineNumber));
+        }
+    }
+
+    /// <summary>A call that leaves a transaction open is Msg 266 and returns all the same (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void CommandType_StoredProcedure_ReturnsBehindMsg266()
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        using var command = connection.CreateCommand("leaves");
+        command.CommandType = CommandType.StoredProcedure;
+        var output = Argument(command, "@o", 1, ParameterDirection.InputOutput);
+        var returned = Argument(command, "@r", 0, ParameterDirection.ReturnValue);
+        AreEqual(266, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+        AreEqual((2, 3), ((int)output.Value!, (int)returned.Value!));
+    }
+
+    /// <summary>
+    /// <c>EXEC</c> runs a scalar function as a procedure: its arguments bind as
+    /// one's, and its body runs on past an error, which it reports at its own
+    /// line (compared 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec @r = f 1", "17", "")]
+    [DataRow("exec @r = f @b = 3, @a = 4", "43", "")]
+    [DataRow("exec @r = dbo.g 0", "8", "8134 dbo.g 4")]
+    [DataRow("exec @r = f", "", "201 f 0")]
+    [DataRow("exec @r = f @c = 1", "", "201 f 0")]
+    [DataRow("exec @r = f 1, @c = 1", "", "8145 f 0")]
+    [DataRow("exec @r = f 1, 2, 3", "", "8144 f 0")]
+    [DataRow("exec @r = dbo.f 'x'", "", "8114 dbo.f 0")]
+    [DataRow("declare @x int = 1; exec @r = f @x output", "", "8162 f 0")]
+    [DataRow("declare @u uniqueidentifier; exec @u = f 1", "", "206 f 0")]
+    [DataRow("insert lg exec f 1", "", "")]
+    public void Exec_RunsAScalarFunctionAsAProcedure(string call, string returned, string error)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        _ = connection.CreateCommand("create table #r (r varchar(9))").ExecuteNonQuery();
+        var raised = "";
+        try
+        {
+            _ = connection.CreateCommand($"declare @r int; {call}; insert #r values (concat(@r, ''))").ExecuteNonQuery();
+        }
+        catch (SimulatedSqlException refused)
+        {
+            raised = $"{refused.Number} {refused.Procedure} {refused.LineNumber}";
+        }
+        AreEqual((returned, error), ((string)connection.CreateCommand("select r from #r").ExecuteScalar()!, raised));
+    }
+
+    /// <summary>A database that doesn't exist ends the batch and its transaction (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec nodb.dbo.p")]
+    [DataRow("exec nodb..sp_who")]
+    [DataRow("declare @p sysname = 'nodb..p'; exec @p")]
+    public void Exec_InAMissingDatabase_EndsTheBatch(string call)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        var error = Throws<SimulatedSqlException>(() => connection.CreateCommand($"begin tran; {call}; insert lg values (1)").ExecuteNonQuery());
+        AreEqual((911, (byte)4, 0), (error.Number, error.State, (int)connection.CreateCommand("select @@trancount + count(*) from lg").ExecuteScalar()!));
+        AreEqual(911, connection.CreateCommand($"begin try {call} end try begin catch select error_number() end catch").ExecuteScalar());
     }
 }

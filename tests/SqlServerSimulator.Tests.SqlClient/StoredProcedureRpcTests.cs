@@ -182,4 +182,54 @@ public sealed class StoredProcedureRpcTests
 
         AreEqual(201, ex.Number);
     }
+
+    /// <summary>
+    /// A scalar function answers with its value, typed as it returns it and
+    /// NULL behind an error, where a procedure answers with a status
+    /// (captured 2026-12-30 from SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public async Task ScalarFunction_ReturnsItsValue()
+    {
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create function dbo.f(@a varchar(9)) returns varchar(20) as begin return @a + '!' end");
+        Wire.ExecInProc(simulation, "create function dbo.d(@a int) returns decimal(9, 2) as begin return 1.5 / @a end");
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+
+        async Task<(object?, int)> Call(string name, object argument)
+        {
+            await using var command = ProcCommand(name, connection);
+            _ = command.Parameters.AddWithValue("@a", argument);
+            var returned = command.Parameters.Add(new SqlParameter("@r", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue });
+            try
+            {
+                _ = await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
+                return (returned.Value, 0);
+            }
+            catch (SqlException error)
+            {
+                return (returned.Value, error.Number);
+            }
+        }
+
+        AreEqual<(object?, int)>(("hey!", 0), await Call("dbo.f", "hey"));
+        AreEqual<(object?, int)>((0.75m, 0), await Call("d", 2));
+        AreEqual<(object?, int)>((DBNull.Value, 8134), await Call("d", 0));
+    }
+
+    /// <summary>A call that ends in Msg 266 returned, and sends what it returns (captured 2026-12-30 from SQL Server 2025).</summary>
+    [TestMethod]
+    public async Task LeavingATransactionOpen_StillReturns()
+    {
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create procedure dbo.p @o int output as set @o = @o + 1; begin tran; return 3");
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var command = ProcCommand("dbo.p", connection);
+        var output = command.Parameters.Add(new SqlParameter("@o", 1) { Direction = ParameterDirection.InputOutput });
+        var returned = command.Parameters.Add(new SqlParameter("@r", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue });
+        AreEqual(266, (await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync(TestContext.CancellationToken))).Number);
+        AreEqual<(object?, object?)>((2, 3), (output.Value, returned.Value));
+    }
 }

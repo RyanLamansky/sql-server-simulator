@@ -458,6 +458,23 @@ public sealed class DefinitionLockTests
         _ = changer.CreateCommand("rollback").ExecuteNonQuery();
     }
 
+    /// <summary>A module INSERT … EXEC runs loses its writes with a DROP that times out in it, XACT_ABORT or not (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("insert dbo.log exec dbo.called")]
+    [DataRow("set xact_abort on; insert dbo.log exec dbo.called")]
+    [DataRow("insert dbo.log exec('insert dbo.log values (''ahead'') drop function dbo.zzf insert dbo.log values (''after'') select 5')")]
+    public void DropTimeout_InInsertExec_EndsTheBatch(string call)
+    {
+        var sim = Functions();
+        sim.ExecuteBatches("create procedure dbo.called as insert dbo.log values ('ahead') drop function dbo.zzf insert dbo.log values ('after') select 'sent'");
+        using var changer = sim.CreateOpenConnection();
+        using var session = sim.CreateOpenConnection();
+        _ = changer.CreateCommand("begin tran; drop function dbo.zzf").ExecuteNonQuery();
+        AreEqual(1222, Throws<SimulatedSqlException>(() => session.CreateCommand($"set lock_timeout 50; {call}; insert dbo.log values ('next')").ExecuteNonQuery()).Number);
+        AreEqual(0, session.CreateCommand("select count(*) + @@trancount from dbo.log").ExecuteScalar());
+        _ = changer.CreateCommand("rollback").ExecuteNonQuery();
+    }
+
     /// <summary>
     /// Two transactions each altering the function the other altered
     /// deadlock, the one closing the cycle the victim; the other's change goes

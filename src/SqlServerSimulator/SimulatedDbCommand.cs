@@ -40,6 +40,9 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// </summary>
     internal int? ReturnCode;
 
+    /// <summary>The value of the scalar function the command called by name, which the TDS endpoint returns in place of a return status.</summary>
+    internal (Schemas.ScalarFunction Function, Storage.SqlValue Value)? FunctionResult;
+
     /// <summary>
     /// The parameter declaration string an RPC <c>sp_executesql</c> /
     /// <c>sp_execute</c> / <c>sp_prepexec</c> call carried, set by the TDS

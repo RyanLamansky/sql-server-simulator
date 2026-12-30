@@ -13,7 +13,7 @@ partial class Simulation
     /// expressions raise Msg 102 via <see cref="ParserContext.GetNextRequired{T}"/>'s
     /// type-mismatch check (matches probe-confirmed real-server behavior).
     /// Missing database raises Msg 911 via
-    /// <see cref="SimulatedSqlException.DatabaseDoesNotExist(string, bool)"/>;
+    /// <see cref="SimulatedSqlException.DatabaseDoesNotExist"/>;
     /// the dispatch loop's mid-batch error handling aborts subsequent
     /// statements, also matching the real server.
     /// </summary>
@@ -47,12 +47,12 @@ partial class Simulation
             {
                 context.Connection.CurrentDatabase = context.Connection.Simulation.Databases.TryGetValue(nameToken.Value, out var compileTarget)
                     ? compileTarget
-                    : throw SimulatedSqlException.DatabaseDoesNotExist(nameToken.Value, fromUse: true);
+                    : throw SimulatedSqlException.DatabaseDoesNotExist(nameToken.Value, endsBatch: true);
             }
             return;
         }
 
-        SwitchDatabase(context.Connection, nameToken.Value, fromUse: true);
+        SwitchDatabase(context.Connection, nameToken.Value, endsBatch: true);
         // Sent even when the database doesn't change (probed 2026-09-23), but
         // not from a dynamic batch (probed 2026-10-02 against SQL Server 2025).
         if (batch.ProcFrame is not { IsDynamicSql: true })
@@ -72,13 +72,13 @@ partial class Simulation
     /// <c>CURRENT_USER</c> follows the switch), and a login with no user there
     /// gets Msg 916 with the session left put.
     /// </summary>
-    internal static void SwitchDatabase(SimulatedDbConnection connection, string databaseName, bool fromUse = false)
+    internal static void SwitchDatabase(SimulatedDbConnection connection, string databaseName, bool endsBatch = false)
     {
         var security = connection.Security;
         if (security.RunsAsApplicationRole)
             throw SimulatedSqlException.CannotChangeDatabaseUnderApplicationRole();
         if (!connection.Simulation.Databases.TryGetValue(databaseName, out var target))
-            throw SimulatedSqlException.DatabaseDoesNotExist(databaseName, fromUse);
+            throw SimulatedSqlException.DatabaseDoesNotExist(databaseName, endsBatch);
         target.RejectWhenOffline(connection);
         if (!PermissionEnforcement.Bypasses(connection, target))
         {

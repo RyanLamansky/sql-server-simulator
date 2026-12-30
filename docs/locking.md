@@ -1229,7 +1229,7 @@ An `IF` condition's locks must not last into its branch, either: two transaction
 A definition statement's lock timeout reports state 56 where an object holds the name, 51 where none does, and 47 for a table, synonym, sequence or type's `CREATE`.
 What it ends goes by the statement (`DefinitionTimeout`, probed 2026-12-30 against SQL Server 2025; see [`transactions.md`](transactions.md#set-xact_abort)):
 - a `CREATE`, an `ALTER`, a `DROP TYPE`, a `TRUNCATE` or a `SELECT … INTO` ends the batch and rolls back as under `XACT_ABORT`, and one a `CATCH` takes leaves the transaction doomed;
-- another object's `DROP` ends its statement alone, but inside a transaction, uncaught, the batch and the transaction (`SimulatedSqlException.EndsDefinitionTransaction`);
+- another object's `DROP` ends its statement alone, but inside a transaction, a trigger or what an `INSERT … EXEC` runs, uncaught, the batch and the transaction (`SimulatedSqlException.EndsDefinitionTransaction`);
 - a `DROP TABLE`, a `DROP SCHEMA`, a `CREATE SYNONYM`, a transfer and a rename end their statement alone.
 
 A foreign key's wait for the table it references is followed by the constraint's Msg 1750, which ends the batch.

@@ -1006,7 +1006,7 @@ internal sealed partial class BatchContext
         if (!called && (name.SchemaOmitted || name[1].Length == 0 || name[2].Length == 0))
             throw SimulatedSqlException.LocalSchemaOrCatalogInvalid();
         return name[1].Length == 0
-            ? new MultiPartName(name.Leaf)
+            ? name[2].Length == 0 ? new MultiPartName(name.Leaf) : new MultiPartName(name[2]).WithAddedPart(name.Leaf)
             : new MultiPartName(name[1]).WithAddedPart(name[2]).WithAddedPart(name.Leaf).WithOmissions(0, name.SchemaOmitted);
     }
 
@@ -1393,6 +1393,13 @@ internal sealed partial class BatchContext
                 // 2026-10-06 against SQL Server 2025).
                 if (name.Count == 4)
                     throw SimulatedSqlException.TooManyNamePrefixes($"{name}.{next.Value}", 3);
+                // `server..schema.object` omits the server's database, not a
+                // schema (probed 2026-12-30 against SQL Server 2025).
+                if (schemaOmitted && name.Count == 3)
+                {
+                    name = new MultiPartName(name[0]).WithAddedPart(string.Empty).WithAddedPart(name.Leaf);
+                    schemaOmitted = false;
+                }
                 name = name.WithAddedPart(next.Value);
                 continue;
             }

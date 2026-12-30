@@ -729,6 +729,7 @@ partial class Simulation
             }
             if (!batch.IsSkipping)
             {
+                batch.CurrentStatement.DoneKind = StatementDoneKind.Select;
                 if (batch.UdfFrame is { } udfFrame)
                 {
                     var raw = valueExpr.Run(new RuntimeContext(
@@ -738,6 +739,22 @@ partial class Simulation
                     // return type is its overflow error (Msg 220 for an int
                     // into tinyint), never a raw .NET overflow.
                     udfFrame.ReturnedValue = Parser.Expressions.Cast.ApplyCoercion(raw, udfFrame.ReturnType, targetMaxLength: null);
+                }
+                else if (batch.ProcFrame is { Function: { } function } functionFrame)
+                {
+                    // The body ends here even when an error keeps the value.
+                    try
+                    {
+                        var raw = valueExpr.Run(new RuntimeContext(
+                            name => throw SimulatedSqlException.MustDeclareScalarVariable(name.Leaf),
+                            batch));
+                        functionFrame.ReturnedValue = Parser.Expressions.Cast.ApplyCoercion(raw, function.ReturnType, function.ReturnMaxLength).PaddedToFixedLength();
+                        batch.Connection.LastErrorNumber = 0;
+                    }
+                    finally
+                    {
+                        batch.ReturnSignaled = true;
+                    }
                 }
                 else
                 {

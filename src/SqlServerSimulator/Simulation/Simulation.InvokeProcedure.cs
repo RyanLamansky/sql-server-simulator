@@ -37,6 +37,11 @@ partial class Simulation
     /// <item>Recursion past 32 fires Msg 217.</item>
     /// </list>
     /// <para>
+    /// A scalar function runs as a procedure too
+    /// (<see cref="ScalarFunction.ProcedureForm"/>), its value the return
+    /// variable's and no return status sent.
+    /// </para>
+    /// <para>
     /// <c>attributionName</c> is what an error raised in the body reports as
     /// its <c>Procedure</c> and <c>ERROR_PROCEDURE()</c> reads: the
     /// invocation's own spelling, brackets dropped and case kept, so
@@ -90,7 +95,7 @@ partial class Simulation
             try
             {
                 PermissionEnforcement.CheckObject(outerBatch, procedure.Schema.Database, "EXECUTE", procedure.ObjectId, procedure.SchemaId,
-                    procedure.Name, procedure.Schema.Name, procedure: attributionName, securable: procedure);
+                    procedure.Name, procedure.Schema.Name, procedure: attributionName, securable: procedure.Module);
             }
             // A login with no user in the procedure's database is refused at
             // the calling statement instead, unattributed (probed 2026-09-28).
@@ -108,7 +113,7 @@ partial class Simulation
 
         // A parameter its body compares with or writes to an encrypted column
         // takes that column's ciphertext.
-        var encryption = this.EncryptionOf(outerBatch, procedure);
+        var encryption = this.EncryptionOf(outerBatch, procedure.Module);
         SqlType TypeOf(ProcedureParameter parameter) =>
             encryption is not null && encryption.TryGetValue(parameter.Name, out var encrypted) ? encrypted.Of(parameter.Type) : parameter.Type;
 
@@ -253,6 +258,7 @@ partial class Simulation
         // assign or convert Msg 206 / 8114, so `@a = 1, @a = 'x'` is Msg 8143
         // where `@a = 'x', @a = 1` is Msg 8114 (probed 2026-10-06 against SQL
         // Server 2025).
+        var conversionState = procedure is { ClrEntry: null, Function: null } ? (byte)5 : (byte)1;
         var coercedValues = new SqlValue?[procedure.Parameters.Length];
         var firstSpellings = new string?[procedure.Parameters.Length];
         string? unknownArgument = null;
@@ -280,24 +286,41 @@ partial class Simulation
             // A supplied value meets the parameter's one-way assignment rule
             // as the call runs, reported at line 0 under the procedure
             // (probed 2026-10-06 against SQL Server 2025).
-            if (!arg.IsUntypedNull)
+            // An OUTPUT argument's variable meets it the other way too, ahead
+            // of the body: a datetime parameter into an int variable is Msg 257
+            // (probed 2026-12-30).
+            try
             {
-                try
-                {
+                if (!arg.IsUntypedNull)
                     AssignmentRules.RequireAssignable(arg.Value.Type, TypeOf(param));
-                }
-                catch (SimulatedSqlException clash)
-                {
-                    throw BindingError(clash);
-                }
+                if (arg.OutputSlot is { } receiving)
+                    AssignmentRules.RequireAssignable(TypeOf(param), receiving.DeclaredType);
             }
-            // A CLR procedure's conversion failure carries state 1 (probed
-            // 2026-09-28 against SQL Server 2025).
-            coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, procedure.ClrEntry is null ? (byte)5 : (byte)1,
+            catch (SimulatedSqlException clash)
+            {
+                throw BindingError(clash);
+            }
+            // A CLR procedure's conversion failure carries state 1, as a
+            // function's does (probed 2026-09-28 and 2026-12-30 against SQL
+            // Server 2025).
+            coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, conversionState,
                 sourceName: arg.IsNumericLiteral ? "numeric" : null);
         }
         if (unknownArgument is not null)
             throw BindingError(SimulatedSqlException.NotAParameterForProcedure(unknownArgument, procedure.Name));
+        // The variable a function's value goes to takes it as an OUTPUT
+        // argument takes a parameter's.
+        if (procedure.Function is { } returning && returnCodeVariableName is not null)
+        {
+            try
+            {
+                AssignmentRules.RequireAssignable(returning.ReturnType, outerBatch.GetVariableSlot(returnCodeVariableName).DeclaredType);
+            }
+            catch (SimulatedSqlException clash)
+            {
+                throw BindingError(clash);
+            }
+        }
 
         // Seed the child batch's variable dictionary with the bound values,
         // coerced to each parameter's declared type. TVP parameters land in
@@ -320,7 +343,7 @@ partial class Simulation
                 continue;
             }
             var coerced = coercedValues[i]
-                ?? BindParameterValue(boundValues[i]!.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, procedure.ClrEntry is null ? (byte)5 : (byte)1);
+                ?? BindParameterValue(boundValues[i]!.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, conversionState);
             var slot = new VariableSlot(TypeOf(param), declaredMaxLength: param.DeclaredMaxLength, SqlValue.Null(TypeOf(param)), parameter: null)
             {
                 SpelledNumeric = param.SpelledNumeric,
@@ -352,7 +375,7 @@ partial class Simulation
         // CommandText, so we skip the dispatch entirely — the proc behaves
         // as if a no-op body ran (default RETURN code 0, no result sets,
         // no output-param mutations).
-        var procFrame = new ProcFrame(procedure.Name);
+        var procFrame = new ProcFrame(procedure.Name) { Function = procedure.Function };
         List<SimulatedStatementOutcome> outcomes = [];
         var ranToTheEnd = false;
         SimulatedSqlException? bodyError = null;
@@ -400,7 +423,9 @@ partial class Simulation
                 enteredTranCount = connection.OpenTranCount;
                 bodyError = RunClrProcedure(outerBatch, procedure, clrEntry, variables, procFrame, outcomes, attributionName);
             }
-            else if (string.IsNullOrEmpty(procedure.BodyText))
+            // RETURNS NULL ON NULL INPUT runs no body for a NULL.
+            else if (string.IsNullOrEmpty(procedure.BodyText)
+                || (procedure.Function is { ReturnsNullOnNullInput: true } && variables.Values.Any(static variable => variable.Value.IsNull)))
             {
                 connection.Security.RevertTo(savedImpersonationDepth);
             }
@@ -429,7 +454,7 @@ partial class Simulation
                     LineOffset = procedure.BodyLineOffset,
                     ErrorProcedureName = attributionName,
                     ContinueOnError = ContinuesCalledBatch(outerBatch),
-                    OwnershipChainOwnerId = Ownership.EffectiveOwnerId(procedure.Schema.Database, procedure),
+                    OwnershipChainOwnerId = Ownership.EffectiveOwnerId(procedure.Schema.Database, procedure.Module),
                     ModuleObjectId = procedure.ObjectId,
                     ModuleDefinitionText = procedure.DefinitionText,
                     ModuleSchema = procedure.TemporaryBindingDatabase is null ? procedure.Schema : null,
@@ -504,12 +529,12 @@ partial class Simulation
                     // included, holds none, and another session drops or
                     // alters the procedure meanwhile (probed 2026-10-09
                     // against SQL Server 2025).
-                    _ = outerBatch.ReleaseStatementLock(procedure.SchemaLock, LockMode.SchemaStability);
+                    _ = outerBatch.ReleaseStatementLock(procedure.Module.SchemaLock, LockMode.SchemaStability);
                     // A procedure compiled afresh for every call keeps no plan
                     // (probed 2026-10-15 against SQL Server 2025: neither one
                     // created WITH RECOMPILE nor EXEC … WITH RECOMPILE leaves one).
                     if (!recompiles)
-                        planCall = BeginCachedModuleCall(outerBatch, innerBatch, procedure, CachedPlanKind.Proc, procedure.CompiledPlan);
+                        planCall = BeginCachedModuleCall(outerBatch, innerBatch, procedure.Module, CachedPlanKind.Proc, procedure.CompiledPlan);
                     var parser = innerBatch.Parser;
                     parser.MoveNextOptional();
                     if (innerBatch.CallerStreams)
@@ -637,12 +662,14 @@ partial class Simulation
         if (bodyCompleted && returnCodeVariableName is not null)
         {
             var rcSlot = outerBatch.GetVariableSlot(returnCodeVariableName);
-            var rc = procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue;
+            var returned = procedure.Function is { } function
+                ? procFrame.ReturnedValue ?? SqlValue.Null(function.ReturnType)
+                : SqlValue.FromInt32(procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue);
             // A status the variable can't hold is Msg 8114 state 3, the
             // variable kept (probed 2026-10-02 against SQL Server 2025).
             try
             {
-                rcSlot.Value = BindParameterValue(SqlValue.FromInt32(rc), rcSlot.DeclaredType, rcSlot.DeclaredMaxLength, attributionName, conversionState: 3);
+                rcSlot.Value = BindParameterValue(returned, rcSlot.DeclaredType, rcSlot.DeclaredMaxLength, attributionName, conversionState: 3);
             }
             catch (SimulatedSqlException failure)
             {
@@ -677,12 +704,12 @@ partial class Simulation
             throw writebackError;
         if (connection.ReportsTranCount(enteredTranCount) && !endedUnderImplicitTransactions)
         {
-            if (framesScope)
+            if (framesScope || outerBatch.Parser.Command.CommandType == System.Data.CommandType.StoredProcedure)
                 yield return new SimulatedReturnStatus(procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue) { InModule = outerBatch.ProcFrame is not null || outerBatch.TriggerFrame is not null };
             throw SimulatedSqlException.TransactionCountMismatch(enteredTranCount, connection.OpenTranCount, attributionName);
         }
         if (framesScope)
-            yield return ScopeExit(outerBatch, procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue);
+            yield return ScopeExit(outerBatch, procedure.Function is null ? procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue : null);
     }
 
     /// <summary>
