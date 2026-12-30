@@ -62,7 +62,7 @@ partial class Selection
         var (input, pattern, flags, inputType, nullable) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_MATCHES");
         SqlType[] schema = [SqlType.BigInt, SqlType.Int32, SqlType.Int32, inputType, SqlType.Json];
         string[] columnNames = ["match_id", "start_position", "end_position", "match_value", "substring_matches"];
-        return MaskedByArguments(context, new Selection(schema, columnNames,
+        return OverArguments(context, new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             (batch, outerResolver) => EnumerateRegexpMatchRows(input, pattern, flags, schema, inputType, batch, outerResolver))
@@ -81,7 +81,7 @@ partial class Selection
         var (input, pattern, flags, inputType, nullable) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_SPLIT_TO_TABLE");
         SqlType[] schema = [inputType, SqlType.BigInt];
         string[] columnNames = ["value", "ordinal"];
-        return MaskedByArguments(context, new Selection(schema, columnNames,
+        return OverArguments(context, new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             (batch, outerResolver) => EnumerateRegexpSplitRows(input, pattern, flags, schema, inputType, batch, outerResolver))

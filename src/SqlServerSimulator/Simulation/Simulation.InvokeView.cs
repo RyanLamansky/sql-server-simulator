@@ -25,6 +25,7 @@ partial class Simulation
     /// <see cref="BindViewColumns"/> settled. A body that has grown past it
     /// since CREATE has its extra trailing columns dropped from every row.
     /// </param>
+    /// <param name="plan">Where the reference keeps the body from one run to the next.</param>
     /// <param name="pushedPredicates">
     /// WHERE conjunct templates the referencing statement pushed into this
     /// reference, applied to the body plan once it is parsed (a view's own
@@ -63,6 +64,7 @@ partial class Simulation
         BatchContext outerBatch,
         View view,
         int columnCount,
+        InlinedBodyPlan plan,
         List<BooleanExpression>? pushedPredicates = null,
         InheritedSystemTime? systemTime = null,
         bool browseFlatten = false,
@@ -75,7 +77,7 @@ partial class Simulation
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
             throw SimulatedSqlException.MaximumNestingLevelExceeded();
-        var rows = InvokeViewCore(outerBatch, view, columnCount, pushedPredicates, systemTime ?? outerBatch.InheritedSystemTime, browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, readerDemand, lockHints);
+        var rows = InvokeViewCore(outerBatch, view, columnCount, plan, pushedPredicates, systemTime ?? outerBatch.InheritedSystemTime, browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, readerDemand, lockHints);
         return ReferenceEquals(view.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, view.Schema.Database, rows);
@@ -314,6 +316,7 @@ partial class Simulation
         BatchContext outerBatch,
         View view,
         int columnCount,
+        InlinedBodyPlan plan,
         List<BooleanExpression>? pushedPredicates,
         InheritedSystemTime? systemTime,
         bool browseFlatten,
@@ -362,7 +365,11 @@ partial class Simulation
             parser.BrowseFlatten = browseFlatten;
             parser.GraphIdentityPassthrough = graphIdentity;
             parser.CarriesDeferredReads = parser.InCarryingBody = carriesDeferredReads;
-            var bodySelection = ParseBodyQuery(parser, position: QueryPosition.Inlined);
+            // The columns the reference's query never reads go uncomputed —
+            // before the pushdowns below, whose plans read the same select
+            // list. A system time binds as the value one run gave it.
+            var bodySelection = this.InlinedBody(
+                innerBatch, systemTime is null ? plan : new InlinedBodyPlan(), readerDemand, static parser => ParseBodyQuery(parser, position: QueryPosition.Inlined));
             // A view body is inlined into the referencing statement, so its
             // reads reach no ordinary check site — and a same-database one
             // sharing the view's owner is chained anyway. What isn't chained is
@@ -370,9 +377,6 @@ partial class Simulation
             // that boundary) or of an object with another owner: the caller
             // needs its own rights there (probe-confirmed).
             PermissionEnforcement.CheckModuleBodyReads(outerBatch, view, view.Schema.Database, bodySelection);
-            // The columns the reference's query never reads go uncomputed —
-            // before the pushdowns below, whose plans read the same select list.
-            _ = bodySelection.AcceptDemand(readerDemand);
             // A referencing statement's pushed WHERE conjuncts land here, after
             // the body bound (so its own errors report as they always did) and
             // after the permission check (which reads the body as written). A

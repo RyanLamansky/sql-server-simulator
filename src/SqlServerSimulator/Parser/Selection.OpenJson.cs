@@ -528,7 +528,7 @@ internal sealed partial class Selection
             context.MoveNextOptional();
         }
 
-        return MaskedByArguments(context, FromOpenJson(jsonInput, docPath, withColumns, valueCollation, context.CurrentDatabase.CaseSensitiveNames), jsonInput, docPath);
+        return OverArguments(context, FromOpenJson(jsonInput, docPath, withColumns, valueCollation, context.CurrentDatabase.CaseSensitiveNames), jsonInput, docPath);
     }
 
     /// <summary>

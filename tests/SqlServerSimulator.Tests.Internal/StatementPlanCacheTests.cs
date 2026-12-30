@@ -253,4 +253,28 @@ public sealed class StatementPlanCacheTests
         Execute(connection, "exec a");
         AreEqual(2L, simulation.SelectPlanHits);
     }
+
+    /// <summary>
+    /// A value or condition a module evaluates replays from the call after the
+    /// one that recorded it; a batch's does where it holds a subquery.
+    /// </summary>
+    [TestMethod]
+    [DataRow("create function f (@x int) returns int as begin return (select v from dbo.t where id = @x) end", "select sum(dbo.f(id)) from t", 5L)]
+    [DataRow("create function f (@s varchar(9)) returns varchar(9) as begin return upper(@s) end", "select max(dbo.f('a')) from t", 5L)]
+    [DataRow("create procedure p as if exists (select 1 from t) print 'a'; declare @n int = (select count(*) from t); set @n = len('abc')", "exec p", 6L)]
+    [DataRow("", "if exists (select 1 from t) print 'a'", 2L)]
+    [DataRow("", "declare @n int = 1; set @n = @n + 1; if @n = 2 print 'a'", 0L)]
+    [DataRow("create procedure p with recompile as if exists (select 1 from t) print 'a'", "exec p", 0L)]
+    public void ValuesAndConditions_Replay(string before, string text, long hits)
+    {
+        var simulation = new Simulation();
+        using var connection = simulation.CreateDbConnection();
+        connection.Open();
+        Execute(connection, Setup);
+        if (before.Length > 0)
+            Execute(connection, before);
+        for (var run = 0; run < 3; run++)
+            Execute(connection, text);
+        AreEqual(hits, simulation.ValuePlanHits);
+    }
 }

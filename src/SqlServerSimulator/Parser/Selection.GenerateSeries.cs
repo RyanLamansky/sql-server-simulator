@@ -247,7 +247,7 @@ internal sealed partial class Selection
         // SQL Server 2025).
         var nullable = MakesNullable(stopExpr) || (stepExpr is not null && MakesNullable(stepExpr));
         bool MakesNullable(Expression argument) => !Expression.IsUntypedNullLiteral(argument) && ArgumentIsNullable(context, argument, typeResolver);
-        return MaskedByArguments(context, FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType, nullable), startExpr, stopExpr, stepExpr);
+        return OverArguments(context, FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType, nullable), startExpr, stopExpr, stepExpr);
     }
 
     private static SimulatedSqlException VoidClash(Expression argument, SqlType type) =>

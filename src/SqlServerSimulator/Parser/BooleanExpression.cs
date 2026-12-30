@@ -2704,7 +2704,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return !keyHasNull && index.ContainsKey(key);
             }
 
-            var memo = UncorrelatedSubqueryCache.Open(runtime, this);
+            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: inner.SemiJoin is null);
             if (memo.Result is { } cached)
                 return (bool)cached;
 
@@ -2957,14 +2957,14 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return listed != negated;
             }
 
-            var memo = UncorrelatedSubqueryCache.Open(runtime, this);
+            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: inner.SemiJoin is null);
             if (memo.Result is { } cached)
                 return this.Test((InnerColumnValues)cached, src);
             if (memo.Probe is not { } probe)
                 return this.ScanPerRow(runtime, src);
 
             var values = new InnerColumnValues(inner.Execute(runtime.Batch, probe.Resolver), src.Type);
-            memo.Remember(runtime, this, values);
+            memo.Remember(runtime, this, values, values.Values.Length, values.RowCount);
             return this.Test(values, src);
         }
 
@@ -3110,11 +3110,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
             pairs = null;
             if (negated || subjectType(source) is not { } type)
                 return false;
-            if (inner.SemiJoin is null && UncorrelatedSubqueryCache.HasRun(batch, this) is null && inner.LookupByValue()?.ListsMoreThan(cap) == true)
+            var ran = UncorrelatedSubqueryCache.HasRun(batch, this);
+            if (ran == false || (ran is null && inner.SemiJoin is null && inner.LookupByValue()?.ListsMoreThan(cap) == true))
                 return false;
 
             var runtime = new RuntimeContext(outerResolver, batch);
-            var memo = UncorrelatedSubqueryCache.Open(runtime, this);
+            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: inner.SemiJoin is null);
             InnerColumnValues values;
             if (memo.Result is { } cached)
             {
@@ -3133,7 +3134,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                     return false;
                 }
 
-                memo.Remember(runtime, this, values);
+                memo.Remember(runtime, this, values, values.Values.Length, values.RowCount);
                 // A body that read the enclosing row (or drew a per-call-varying
                 // built-in) produced values good for one row only.
                 if (!probe.CanReplay(runtime))
@@ -3177,11 +3178,14 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class InnerColumnValues
     {
-        /// <summary>Every non-NULL inner value, in the order the plan produced them.</summary>
+        /// <summary>Every non-NULL inner value, in the order the plan produced them, each once where <see cref="Hashed"/> tells them apart.</summary>
         internal readonly SqlValue[] Values;
 
         /// <summary>Whether any inner row was NULL.</summary>
         internal readonly bool SawNull;
+
+        /// <summary>How many rows the plan gave.</summary>
+        internal readonly int RowCount;
 
         /// <summary>The inner projection's declared type, which every entry in <see cref="Values"/> carries.</summary>
         internal readonly SqlType ColumnType;
@@ -3215,14 +3219,19 @@ internal abstract partial class BooleanExpression : ExpressionNode
             }
 
             this.Values = [.. values];
+            this.RowCount = values.Count;
             this.Promoted = this.ColumnType;
             if (this.Values.Length == 0 || !QualifiesForHashing(sourceType, this.ColumnType))
                 return;
 
             this.Promoted = SqlType.PromoteToCompare(sourceType, this.ColumnType);
-            this.Hashed = BuildProbeSet(this.Values, this.Promoted);
-            if (this.Hashed is not null)
-                this.HashedFor = sourceType;
+            var distinct = new List<SqlValue>();
+            this.Hashed = BuildProbeSet(this.Values, this.Promoted, distinct);
+            if (this.Hashed is null)
+                return;
+            this.HashedFor = sourceType;
+            if (distinct.Count < this.Values.Length)
+                this.Values = [.. distinct];
         }
 
         /// <summary>
@@ -3248,8 +3257,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
         /// (returning <see langword="null"/>) if any value won't sit there —
         /// a value the promoted type can't hold has to raise where the
         /// row-order walk would raise it, not while a probe set is being built.
+        /// <paramref name="distinct"/> takes the first of each value.
         /// </summary>
-        internal static HashSet<SqlValue>? BuildProbeSet(SqlValue[] values, SqlType promoted)
+        internal static HashSet<SqlValue>? BuildProbeSet(SqlValue[] values, SqlType promoted, List<SqlValue>? distinct = null)
         {
             var set = new HashSet<SqlValue>(values.Length);
             foreach (var value in values)
@@ -3269,7 +3279,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 // would probe against a set it can't match.
                 if (coerced.Type != promoted)
                     return null;
-                _ = set.Add(coerced);
+                if (set.Add(coerced))
+                    distinct?.Add(value);
             }
             return set;
         }
@@ -3318,7 +3329,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 values.Add(RowDecoder.DecodeColumn(columns, rowBytes, 0));
 
             var materialized = new SubqueryValues([.. values]);
-            memo.Remember(runtime, this, materialized);
+            memo.Remember(runtime, this, materialized, values.Count);
             return this.Combine(materialized, lhs, operatorName, compare);
         }
 

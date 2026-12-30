@@ -124,14 +124,15 @@ Every other statement family the dispatch switch routes to **parses and executes
 | `INSERT … VALUES` / `SELECT` / `DEFAULT VALUES`, `UPDATE` / `DELETE` with or without a `FROM` clause, `MERGE` from a `VALUES` list, a table, a common table expression or a query — into a table or through a view, its `OUTPUT` clause, subqueries and a `WITH` prefix included | **Admitted per statement** | In any batch or module body, beside statements with no plan; the gates are [below](#what-a-statement-plan-declines). |
 | `INSERT … EXEC`, a write through a view with a trigger down its chain, a write whose target is a common table expression, a statement under `WITH CHANGE_TRACKING_CONTEXT` | Declined | `INSERT … EXEC` runs its source as it parses — the body it runs keeps its statements' plans ([below](#module-bodies)); the rest are [below](#what-a-statement-plan-declines). |
 | `SET` (the whole family), `DECLARE`, `SET @v`, `RETURN` | Declined | A `SET` carries a session effect, not a plan; it parses every time (the pair EF emits costs about a microsecond with the token memo), and a batch holding one keeps its statement plans. |
-| DDL, `EXEC`, control-flow conditions, transactions, cursors | Declined | DDL bumps `SchemaVersion` (it invalidates rather than caches); an `IF` / `WHILE` condition parses as its statement runs, though the statements it governs keep their plans; the rest have no plan object either. |
+| A `RETURN`'s, `SET`'s or `DECLARE`'s value, an `IF`'s or `WHILE`'s condition | **Admitted per value** | In a module's body, and in a batch where it holds a subquery (`Simulation.ParseValueByPlan`); a scalar function keeps one whose parse has no effects by itself (`ParseBodyExpression`). |
+| DDL, `EXEC`, transactions, cursors | Declined | DDL bumps `SchemaVersion` (it invalidates rather than caches); the rest have no plan object either. |
 
 Everything in the declined column still gets the token memo, which is the part of the front half that can be shared with no replay-safety question at all — because parsing still runs, so nothing parse-time is reused across executions.
 
 ## Statement plans
 
 A statement plan is cached **per statement**, not per batch: `Simulation.statementPlanSets` maps the batch's `PlanCacheKey` — or a module body's ([below](#module-bodies)) — to a `StatementPlanSet`, which maps the ordinal in the text's memoized token sequence where a statement starts to a `StatementPlanEntry`.
-The batch looks its set up once as it starts, and the dispatch loop runs as it always does — every `SET`, `DECLARE` and condition parses — until an `INSERT` / `UPDATE` / `DELETE` / `MERGE` arm reaches `RunDmlStatement`, or the `SELECT` arm `RunSelectStatement`, which finds the entry for the statement starting at the cursor.
+The batch looks its set up once as it starts, and the dispatch loop runs as it always does — every `SET`, `DECLARE` and condition parses or takes its own value's entry — until an `INSERT` / `UPDATE` / `DELETE` / `MERGE` arm reaches `RunDmlStatement`, or the `SELECT` arm `RunSelectStatement`, which finds the entry for the statement starting at the cursor.
 A `SELECT`'s plan is its `Selection`, its split point the end of its parse: the replay jumps the cursor, retakes the parse's locks and flags (`StatementPlanEntry.ReplayParse`), and carries on through the rest of the arm — the trailing-token check, the read permission check, the rows — as the parsed statement does.
 
 **The split point.**
@@ -727,6 +728,18 @@ A body's saving is its statements' parse, as a batch's DML plans' is, so it scal
 The `RETURN`-only function and the trigger have no statement a plan serves ([below](#not-modeled--future)).
 The sqllogictest replays, whose texts are unique, didn't move — `refs/random` 51.0 / 50.7 s before against 50.6–51.7 s after, `refs/index` 66.3 / 65.7 s against 66.4–67.7 s — nor did EF Core 10.0.2's functional classes in process (stored-procedure updates 3 s, bulk updates 2 s, graph updates 11 s, Northwind miscellaneous 27–28 s, the same outcomes either way).
 
+Values, conditions, bodies read per row and rows an `APPLY` runs for (Release, this container, best of two, before → after, real beside; measured 2026-12-30):
+
+| Shape | Before | After | Real |
+|---|---|---|---|
+| `RETURN (SELECT … WHERE key = @x)`, per call | 96 µs | 15 µs | 1 µs |
+| `RETURN CASE WHEN EXISTS (…) …`, per call | 71 µs | 15 µs | 1 µs |
+| `CROSS APPLY` of a multi-statement function, 2,000 rows calling it with 50 values | 4,950 ms | 143 ms | 1,330 ms |
+| … of an inline aggregate, 500 rows with 50 values | 1,190 ms | 145 ms | 43 ms |
+| `EXISTS` on a range of the outer row's group, 2,000 rows over 20,000 | 290 ms | 27 ms | 60 ms |
+| `x IN (SELECT … WHERE q.g < p.g)`, 1,000 rows over 20,000 | 3,750 ms | 240 ms | 4 ms |
+| `CROSS APPLY (SELECT TOP 1 … ORDER BY …)` by a unique key, 20,000 rows | 80 ms | 80 ms | 20 ms |
+
 ### The compile walk against the run
 
 A throwaway build that skipped `CompileBatch` outright bounds what sharing the walk's parse with the run could win (one process per case, 2 s warm-up then 2 s timed, measured 2026-10-08):
@@ -991,7 +1004,6 @@ A replayed SELECT batch remembers its plan on its parse-cache entry (`BatchConte
 
 - **DML plans for the declined shapes** — a write through a view with a trigger down its chain, the `INSERT … EXEC` statement itself (its body's statements replay), a write whose target is a common table expression, and `WITH CHANGE_TRACKING_CONTEXT`; [what each costs](#the-residue-a-views-output-a-secured-target-an-insert--exec-body-a-with-prefix) is mostly its execution rather than its parse.
 - **Plans for a statement reading a table variable or a `#temp` table across batches**: the plan binds the instance its batch or session holds, so a batch declaring its table variable again parses — EF Core's `SELECT … FROM @inserted0` beside a triggered table's `MERGE` each time, ~8 µs of a `SaveChanges` — where reading the table by name, as an `OUTPUT … INTO` target is, would share the plan.
-- **Plans for `RETURN`, `SET`, `DECLARE` and conditions** — see the [backlog](backlog.md#complex-query-execution--perf-residuals) for what each would take.
 - **Plans for a multi-statement function's writes to its return table**, which is a new table each call, as the pseudo-tables once were for each firing.
 - **`SET` / `DECLARE` as recordable effects**, which is what a batch mixing them with a SELECT would need to cache as a SELECT sequence; the DML statement plans don't need it, since they sit beside statements that still parse.
 - Parameter-sniffing-style value-dependent plan selection (the simulator has no cost-based optimizer, so this doesn't apply).

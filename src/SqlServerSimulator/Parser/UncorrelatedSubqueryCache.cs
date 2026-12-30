@@ -51,8 +51,10 @@ namespace SqlServerSimulator.Parser;
 /// it read (<see cref="KeyedSite"/>): a correlated aggregate over a handful of
 /// groups runs once per group rather than once per row. A later execution that
 /// reads a name outside the key starts the memo over under the wider key.
-/// <c>EXISTS</c> and <c>IN</c> keep their per-row runs for the switch to a
-/// hash semi-join that counts them (<c>SemiJoinProbe</c>).
+/// An <c>EXISTS</c> or <c>IN</c> whose body a hash semi-join can answer keeps
+/// its per-row runs for the switch to one, which counts them
+/// (<c>SemiJoinProbe</c>). An <c>APPLY</c>'s right side replays its rows the
+/// same way, within one enumeration of its join (<c>Selection.AppliedRows</c>).
 /// </para>
 /// <para>
 /// Results live on <see cref="StatementContext.SubqueryResults"/> rather than
@@ -87,19 +89,28 @@ internal static class UncorrelatedSubqueryCache
         var entry = runtime.Batch.CurrentStatement.SubqueryResults is { } memo && memo.TryGetValue(site, out var found)
             ? found
             : null;
+        var opened = OpenEntry(runtime, entry, replaysByKey);
+        if (opened.Result is null)
+            runtime.Batch.Connection.SubqueryPlanExecutions++;
+        return opened;
+    }
+
+    /// <summary><see cref="Open"/> for a caller that holds the site's <paramref name="entry"/> itself, null before its first run.</summary>
+    internal static SubqueryMemo OpenEntry(RuntimeContext runtime, object? entry, bool replaysByKey)
+    {
         if (entry is KeyedSite keyed)
         {
+            if (keyed.Exhausted)
+                return new SubqueryMemo(null, null);
             var key = keyed.KeyOf(runtime.ResolveColumn);
-            if (keyed.Results.TryGetValue(key, out var replayed))
-                return new SubqueryMemo(replayed, null);
-            runtime.Batch.Connection.SubqueryPlanExecutions++;
-            return new SubqueryMemo(null, new OuterRowProbe(runtime, replaysByKey: true, key));
+            if (!keyed.Results.TryGetValue(key, out var replayed))
+                return new SubqueryMemo(null, new OuterRowProbe(runtime, replaysByKey: true, key));
+            keyed.Replays++;
+            return new SubqueryMemo(replayed, null);
         }
-        if (entry is not null && !ReferenceEquals(entry, PerRowSite))
-            return new SubqueryMemo(entry, null);
-
-        runtime.Batch.Connection.SubqueryPlanExecutions++;
-        return new SubqueryMemo(null, entry is null ? new OuterRowProbe(runtime, replaysByKey) : null);
+        return entry is not null && !ReferenceEquals(entry, PerRowSite)
+            ? new SubqueryMemo(entry, null)
+            : new SubqueryMemo(null, entry is null ? new OuterRowProbe(runtime, replaysByKey) : null);
     }
 
     /// <summary>
@@ -118,14 +129,24 @@ internal static class UncorrelatedSubqueryCache
     /// them deterministically, and the <see cref="PerRowSite"/> marker
     /// otherwise.
     /// </summary>
-    internal static void Store(RuntimeContext runtime, object site, OuterRowProbe probe, object result)
+    internal static void Store(RuntimeContext runtime, object site, OuterRowProbe probe, object result, (int Kept, int Run) rows)
     {
         var memo = runtime.Batch.CurrentStatement.SubqueryResults ??= new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
-        memo[site] = probe.DrewVolatile(runtime) ? PerRowSite
-            : probe.Key is null && probe.ConsultedNothing ? result
-            : probe.ReplaysByKey ? KeyedSite.File(memo.GetValueOrDefault(site) as KeyedSite, probe, runtime, result) ?? PerRowSite
-            : PerRowSite;
+        memo[site] = Settle(runtime, memo.GetValueOrDefault(site), probe, result, rows);
     }
+
+    /// <summary>
+    /// What a site's <paramref name="entry"/> becomes once a probed execution
+    /// came to <paramref name="result"/>, by <paramref name="rows"/> as many as
+    /// it holds and as many as the plan gave where a run that keeps nothing may
+    /// stop at an earlier one (see <see cref="Store"/>); one whose result is
+    /// too large to keep passes null and runs per row from there.
+    /// </summary>
+    internal static object Settle(RuntimeContext runtime, object? entry, OuterRowProbe probe, object? result, (int Kept, int Run) rows) =>
+        result is null || probe.DrewVolatile(runtime) ? PerRowSite
+            : probe.Key is null && probe.ConsultedNothing ? result
+            : probe.ReplaysByKey ? KeyedSite.File(entry as KeyedSite, probe, runtime, result, rows) ?? PerRowSite
+            : PerRowSite;
 
     /// <summary>
     /// A site whose plan read the outer row: its results by the values of the
@@ -139,8 +160,19 @@ internal static class UncorrelatedSubqueryCache
         /// <summary>The most names a key reads before the site runs per row.</summary>
         public const int MaxNames = 8;
 
-        /// <summary>The most results a site keeps; a key past them runs its plan without filing it.</summary>
-        private const int Capacity = 1024;
+        /// <summary>The most results a site keeps, and the most rows they hold among them; a key past either runs its plan without filing it.</summary>
+        private const int Capacity = 1024, RowCapacity = 1_000_000;
+
+        /// <summary>The most rows a site's plan gives, while none of its results is read again, for results to keep that a run per outer row could have stopped short of.</summary>
+        private const int RunCapacity = 500_000;
+
+        private int kept, run;
+
+        /// <summary>How many rows a kept result has answered for.</summary>
+        public int Replays;
+
+        /// <summary>Whether the site has kept or run all it may and none was ever read again, so that looking for one is only a cost.</summary>
+        public bool Exhausted => this.Replays == 0 && (this.Results.Count >= Capacity || this.run >= RunCapacity);
 
         public readonly MultiPartName[] Names = names;
 
@@ -165,12 +197,16 @@ internal static class UncorrelatedSubqueryCache
         /// <see cref="SqlValue.IsIdenticalTo"/> doesn't settle (see
         /// <see cref="Keys"/>).
         /// </summary>
-        public static KeyedSite? File(KeyedSite? site, OuterRowProbe probe, RuntimeContext runtime, object result)
+        public static KeyedSite? File(KeyedSite? site, OuterRowProbe probe, RuntimeContext runtime, object result, (int Kept, int Run) rows)
         {
             if (site is not null && probe.Key is { } key && probe.ConsultedWithin(site.Names))
             {
-                if (site.Results.Count < Capacity)
+                site.run += rows.Run;
+                if (site.Results.Count < Capacity && site.kept < RowCapacity)
+                {
                     site.Results[key] = result;
+                    site.kept += rows.Kept;
+                }
                 return site;
             }
 
@@ -186,6 +222,7 @@ internal static class UncorrelatedSubqueryCache
                     return null;
             }
             grown.Results[grownKey] = result;
+            (grown.kept, grown.run) = rows;
             return grown;
         }
 
@@ -249,11 +286,14 @@ internal readonly struct SubqueryMemo(object? result, OuterRowProbe? probe)
     /// <summary>
     /// Files <paramref name="result"/> against <paramref name="site"/> when
     /// this execution was watched; a no-op for the already-known-per-row case.
+    /// The result holds <paramref name="kept"/> rows, of the
+    /// <paramref name="run"/> the plan gave where a run that keeps nothing may
+    /// stop at an earlier one.
     /// </summary>
-    internal void Remember(RuntimeContext runtime, object site, object result)
+    internal void Remember(RuntimeContext runtime, object site, object result, int kept = 1, int run = 0)
     {
         if (this.Probe is { } probe)
-            UncorrelatedSubqueryCache.Store(runtime, site, probe, result);
+            UncorrelatedSubqueryCache.Store(runtime, site, probe, result, (kept, run));
     }
 }
 

@@ -211,6 +211,6 @@ internal sealed partial class Selection
         };
         var (collation, coercibility) = GeneratedTextCollation(valueColumnType, context.CurrentDatabase);
         valueColumnType = valueColumnType.WithCollation(collation, coercibility);
-        return MaskedByArguments(context, FromStringSplit(input, separator, emitOrdinal, valueColumnType, ArgumentIsNullable(context, input, typeResolver)), input, separator);
+        return OverArguments(context, FromStringSplit(input, separator, emitOrdinal, valueColumnType, ArgumentIsNullable(context, input, typeResolver)), input, separator);
     }
 }

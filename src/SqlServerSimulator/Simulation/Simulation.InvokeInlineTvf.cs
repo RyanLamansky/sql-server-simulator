@@ -27,9 +27,9 @@ partial class Simulation
     /// recursion).
     /// </para>
     /// <para>
-    /// The body is re-parsed on every call. The freshly parsed Selection
-    /// captures the child batch's <see cref="VariableSlot"/> references, so
-    /// per-call argument values flow through cleanly. The outer resolver
+    /// The body is parsed by the first call and kept by the reference
+    /// (<paramref name="plan"/>) for the later ones, each finding the
+    /// parameters in its own batch. The outer resolver
     /// passed to the body's Execute is null — TVF bodies in real SQL Server
     /// can't reach back into the caller's column scope; only the
     /// parameters carry outer values in.
@@ -42,6 +42,7 @@ partial class Simulation
         Expression?[] arguments,
         MultiPartName writtenName,
         int columnCount,
+        InlinedBodyPlan plan,
         bool[]? readerDemand = null,
         bool browseFlatten = false,
         Selection.TableHintInfo lockHints = default)
@@ -60,7 +61,7 @@ partial class Simulation
 
         // The body binds and runs in the function's own database, one row at a
         // time, since the referencing statement consumes it lazily.
-        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, readerDemand, browseFlatten, lockHints);
+        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, plan, readerDemand, browseFlatten, lockHints);
         return ReferenceEquals(function.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, function.Schema.Database, rows);
@@ -110,6 +111,7 @@ partial class Simulation
         HeapTable?[]? tableArguments,
         MultiPartName writtenName,
         int columnCount,
+        InlinedBodyPlan plan,
         bool[]? readerDemand,
         bool browseFlatten,
         Selection.TableHintInfo lockHints)
@@ -168,13 +170,12 @@ partial class Simulation
             var parser = innerBatch.Parser;
             parser.MoveNextRequired();
             parser.BrowseFlatten = browseFlatten;
-            var bodySelection = ParseInlineTvfBody(parser, function, writtenName);
+            // The columns the reference's query never reads go uncomputed.
+            var bodySelection = this.InlinedBody(innerBatch, plan, readerDemand, parser => ParseInlineTvfBody(parser, function, writtenName));
             // Inlined like a view body, so the same chain-breaks apply: reads
             // into another database, or of an object with another owner,
             // answer to the caller's rights.
             PermissionEnforcement.CheckModuleBodyReads(outerBatch, function, function.Schema.Database, bodySelection);
-            // The columns the reference's query never reads go uncomputed.
-            _ = bodySelection.AcceptDemand(readerDemand);
             foreach (var rowBytes in LeadingColumns(bodySelection.Execute(innerBatch, outerResolver: null), columnCount))
                 yield return rowBytes;
         }

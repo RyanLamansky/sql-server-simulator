@@ -233,6 +233,9 @@ partial class Simulation
         var outerRuntime = new RuntimeContext(
             outerResolver ?? (name => throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString())),
             outerBatch);
+        // Its code may answer the same arguments differently, so its rows are
+        // never another call's.
+        outerBatch.Connection.VolatileEvaluations++;
         var method = function.Entry.Method!;
         var clrParameters = method.GetParameters();
         var values = new object?[clrParameters.Length];

@@ -629,33 +629,38 @@ internal sealed partial class Selection
             VolatileColumns = VolatileProjection.Of([.. tuples.SelectMany(tuple => tuple)], fixesValues: tuples.Count > 1),
             IsSingleConstantRow = tuples.Count == 1,
             IsConstantValues = tuples.TrueForAll(static tuple => Array.TrueForAll(tuple, static value => value.IsWrittenConstant)),
-            freeNames = ValuesReach(tuples),
+            freeNames = ReachOfValues(tuples.SelectMany(static tuple => tuple)),
         }.TakingReaderDemand(null).DeferringValues(tuples);
         return self;
     }
 
     /// <summary>
-    /// The names a <c>VALUES</c> list's cells read — every one an enclosing or
-    /// <c>APPLY</c>-left row's — or null when a cell holds a subquery.
+    /// The names a <c>VALUES</c> list's cells or a function call's arguments
+    /// read — every one an enclosing or <c>APPLY</c>-left row's — or null when
+    /// one holds a subquery whose own reach isn't known.
     /// </summary>
-    private static MultiPartName[]? ValuesReach(List<Expression[]> tuples)
+    private static MultiPartName[]? ReachOfValues(params IEnumerable<Expression?> values)
     {
-        var names = new List<MultiPartName>();
-        var known = true;
-        foreach (var tuple in tuples)
+        var reach = (Names: new List<MultiPartName>(), Known: true);
+        foreach (var value in values)
         {
-            foreach (var cell in tuple)
+            value?.Walk(ref reach, static (_, shape, ref reach) =>
             {
-                cell.Walk((_, shape) =>
+                if (shape.Column is { } name)
+                    reach.Names.Add(name);
+                foreach (var local in shape.Locals)
                 {
-                    if (shape.Column is { } name)
-                        names.Add(name);
-                    known &= !shape.Locals.Exists(static local => local is Selection);
-                    return true;
-                });
-            }
+                    if (local is not Selection subquery)
+                        continue;
+                    if (ReachOf(subquery) is { } names)
+                        reach.Names.AddRange(names);
+                    else
+                        reach.Known = false;
+                }
+                return reach.Known;
+            });
         }
-        return known ? [.. names] : null;
+        return reach.Known ? [.. reach.Names] : null;
     }
 
     /// <summary>

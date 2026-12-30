@@ -1,4 +1,6 @@
 using SqlServerSimulator.Parser;
+using SqlServerSimulator.Parser.Expressions;
+using SqlServerSimulator.Parser.Tokens;
 
 namespace SqlServerSimulator;
 
@@ -31,8 +33,7 @@ partial class Simulation
         where T : ExpressionNode
     {
         var batch = context.Batch;
-        if (batch.UdfFrame is not { Function: { } function }
-            || batch.CreateTimeBinding
+        if (batch.CreateTimeBinding
             || batch.BindErrors is not null
             || batch.DependencySink is not null
             || batch.FunctionBodyShape is not null
@@ -41,6 +42,8 @@ partial class Simulation
         {
             return parse(context);
         }
+        if (batch.UdfFrame is not { Function: { } function })
+            return context.Connection.Simulation.ParseValueByPlan(context, database, parse);
         var connection = context.Connection;
         var start = context.SaveCheckpoint();
         var schemaVersion = Volatile.Read(ref connection.Simulation.SchemaVersion);
@@ -62,7 +65,7 @@ partial class Simulation
         }
         var blocked = context.SimpleParameterizationBlocked;
         var messages = connection.PendingMessages.Count;
-        var parsed = parse(context);
+        var parsed = connection.Simulation.ParseValueByPlan(context, database, parse);
         if (!batch.IsSkipping
             && context.HoldsTokenSequence
             && connection.PendingMessages.Count == messages
@@ -73,5 +76,95 @@ partial class Simulation
                 parsed, context.SaveCheckpoint(), schemaVersion, database, context, context.SimpleParameterizationBlocked && !blocked));
         }
         return parsed;
+    }
+
+    /// <summary>
+    /// Parses the value or condition at the cursor, or replays the statement
+    /// plan an earlier run's parse of it filed — which, unlike a tree
+    /// <see cref="ParseBodyExpression"/> keeps, takes its locks and checks its
+    /// permissions again: <c>RETURN (SELECT …)</c>, <c>IF EXISTS (…)</c>,
+    /// <c>SET @d = DATEADD(…)</c>. In a module's body any of them, and
+    /// elsewhere one that holds a subquery, whose parse is worth a batch's
+    /// set of plans.
+    /// </summary>
+    private T ParseValueByPlan<T>(ParserContext context, Database database, Func<ParserContext, T> parse)
+        where T : ExpressionNode
+    {
+        var batch = context.Batch;
+        if (!MayCacheStatementPlan(context) || (batch is { UdfFrame: null, ProcFrame: null, TriggerFrame: null } && !HoldsSubquery(context)))
+            return parse(context);
+        var start = context.SaveCheckpoint();
+        var entry = this.CurrentStatementPlan(context, start);
+        if (entry is { Value: T kept } && context.CanJumpTo(entry.End))
+        {
+            context.JumpTo(entry.End);
+            if (entry.ReplayParse(context))
+            {
+                _ = Interlocked.Increment(ref this.ValuePlanHits);
+                return kept;
+            }
+            context.RestoreCheckpoint(start);
+        }
+        if (entry is not null)
+            return parse(context);
+
+        var enteredSessionScoped = batch.HasSessionScopedReference;
+        batch.HasSessionScopedReference = false;
+        var schemaVersion = Volatile.Read(ref this.SchemaVersion);
+        var recording = BeginStatementRecording(batch);
+        try
+        {
+            var parsed = parse(context);
+            // One whose parse has no effects a function keeps by itself, at no
+            // replay's cost.
+            if (batch.UdfFrame is not null && BooleanExpression.ParsesWithoutEffects(parsed))
+                return parsed;
+            if (recording.TakeParse(context, batch.ReplayLockLog, batch.CurrentStatement) && !ReadsMaskedVariable(parsed))
+                recording.Value = parsed;
+            else
+                recording.Declined = true;
+            return parsed;
+        }
+        finally
+        {
+            batch.ReplayLockLog = null;
+            batch.HasSessionScopedReference |= enteredSessionScoped;
+            EndStatementTempTables(batch);
+            this.EndStatementRecording(batch, recording, start, schemaVersion, database);
+        }
+    }
+
+    // A variable's mask is what this run assigned it.
+    private static bool ReadsMaskedVariable(ExpressionNode parsed)
+    {
+        var masked = false;
+        parsed.Walk(ref masked, static (node, _, ref masked) => !(masked |= node is VariableReference { Mask: not null }));
+        return masked;
+    }
+
+    /// <summary>Whether a <c>SELECT</c> stands in parentheses ahead of where the statement at the cursor ends.</summary>
+    private static bool HoldsSubquery(ParserContext context)
+    {
+        var start = context.SaveCheckpoint();
+        var depth = 0;
+        var found = false;
+        while (!found && context.Token is { } token && (depth > 0 || !IsStatementBoundary(token)))
+        {
+            switch (token)
+            {
+                case Operator { Character: '(' }:
+                    depth++;
+                    break;
+                case Operator { Character: ')' }:
+                    depth--;
+                    break;
+                case ReservedKeyword { Keyword: Keyword.Select }:
+                    found = true;
+                    break;
+            }
+            context.MoveNextOptional();
+        }
+        context.RestoreCheckpoint(start);
+        return found;
     }
 }

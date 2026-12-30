@@ -302,7 +302,7 @@ In-process, the failure is an error like any other, so `ExecuteReader` raises it
 ## Inline table-valued functions
 `CREATE FUNCTION schema.name(@p type [= default], ...) RETURNS TABLE [WITH SCHEMABINDING | ENCRYPTION] AS RETURN [(] <SELECT> [)]`, called from a FROM clause.
 Stored as `InlineTableValuedFunction` alongside `ScalarFunction` under the abstract `UserDefinedFunction` base in `Schema.Functions`.
-Body re-parsed per call inside a child `BatchContext` with parameters seeded as variables, returned as a synthetic `Selection.ForInlineTvf` wrapped in a `FromSource.LateralPlan`.
+Body runs inside a child `BatchContext` with parameters seeded as variables, returned as a synthetic `Selection.ForInlineTvf` wrapped in a `FromSource.LateralPlan`; the reference keeps the parsed body from one run to the next, as a view's does (`InlinedBodyPlan`), each run taking its locks and permission checks again.
 Same 32-level recursion cap (Msg 217) as scalar UDFs.
 Probed against SQL Server 2025.
 

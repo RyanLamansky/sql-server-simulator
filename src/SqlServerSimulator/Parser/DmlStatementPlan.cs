@@ -24,8 +24,9 @@ internal abstract class DmlStatementPlan
 /// <summary>
 /// Armed on the batch around a statement's parse when the plan cache may keep
 /// its plan: a DML statement's split point fills it with the plan, a
-/// <c>SELECT</c>'s parse with its <see cref="Selection"/>, and either with what
-/// else the parse did that a replay has to do again.
+/// <c>SELECT</c>'s parse with its <see cref="Selection"/>, a value's or
+/// condition's with its tree, and each with what else the parse did that a
+/// replay has to do again.
 /// </summary>
 internal sealed class StatementPlanRecording(int messagesAtStart)
 {
@@ -34,6 +35,9 @@ internal sealed class StatementPlanRecording(int messagesAtStart)
 
     /// <summary>The <c>SELECT</c> statement's plan, set when a replay reproduces it.</summary>
     public Selection? Query;
+
+    /// <summary>The tree of a <c>RETURN</c>'s, <c>SET</c>'s or <c>DECLARE</c>'s value or an <c>IF</c>'s or <c>WHILE</c>'s condition, set when a replay reproduces it.</summary>
+    public ExpressionNode? Value;
 
     /// <summary>Set when the statement's parse settled on a shape a replay can't reproduce.</summary>
     public bool Declined;
@@ -114,11 +118,12 @@ internal sealed class StatementPlanRecording(int messagesAtStart)
 }
 
 /// <summary>
-/// One cached statement: its plan — a DML statement's <see cref="Plan"/> or a
-/// <c>SELECT</c>'s <see cref="Query"/> — where its text ends, and what its
+/// One cached statement: its plan — a DML statement's <see cref="Plan"/>, a
+/// <c>SELECT</c>'s <see cref="Query"/>, or the <see cref="Value"/> another
+/// kind of statement evaluates — where its text ends, and what its
 /// parse did besides building the plan — the locks it took and the
 /// statement-frame flags it set — which a replay repeats in that order before
-/// running the plan. An entry with neither plan records that the statement
+/// running the plan. An entry with no plan records that the statement
 /// parsed to a shape a replay can't reproduce, so later runs under the same
 /// schema parse it without recording again.
 /// </summary>
@@ -126,6 +131,7 @@ internal sealed class StatementPlanEntry(StatementPlanRecording recording, long 
 {
     public readonly DmlStatementPlan? Plan = recording.Plan;
     public readonly Selection? Query = recording.Query;
+    public readonly ExpressionNode? Value = recording.Value;
     public readonly ParserContext.Checkpoint End = recording.End;
 
     /// <summary>
@@ -176,7 +182,7 @@ internal sealed class StatementPlanEntry(StatementPlanRecording recording, long 
     }
 
     /// <summary>Whether the statement recorded no plan, its shape being one a replay can't reproduce.</summary>
-    public bool IsDeclined => this.Plan is null && this.Query is null;
+    public bool IsDeclined => this.Plan is null && this.Query is null && this.Value is null;
 
     /// <summary>
     /// Repeats what the statement's parse did against <paramref name="context"/>'s

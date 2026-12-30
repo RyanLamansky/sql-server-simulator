@@ -170,7 +170,8 @@ public sealed class MaterializedSourceNarrowingTests
         // union: the first execution filters its rows, the rest look them up,
         // and each keeps what the filter keeps — v = 1 included, which passes
         // more than half of the first 4,096 rows and so keeps the remaining
-        // 1,904 unfiltered.
+        // 1,904 unfiltered. Each body reads its row's id, so that none replays
+        // another's rows.
         using var connection = new Simulation().CreateDbConnection();
         connection.Open();
         using (var command = connection.CreateCommand())
@@ -190,12 +191,12 @@ public sealed class MaterializedSourceNarrowingTests
         var (seeks, _, sums) = Run(connection, """
             select x.s from k cross apply (
                 select sum(d.w) as s from single t cross join (select v, w from u union all select v, w from u where w < 0) d
-                where d.v = k.v and d.w > 10) x
+                where d.v = k.v and d.w > 10 and t.id > 0 * k.id) x
             """);
         var (filtered, _, expected) = Run(connection, """
             select x.s from k cross apply (
                 select sum(d.w) as s from single t cross join (select v, w from u union all select v, w from u where w < 0) d
-                where d.v + 0 = k.v and d.w > 10) x
+                where d.v + 0 = k.v and d.w > 10 and t.id > 0 * k.id) x
             """);
 
         IsEmpty(filtered.FindAll(static s => s.StartsWith("MaterializedLookup(", StringComparison.Ordinal)));
@@ -222,9 +223,9 @@ public sealed class MaterializedSourceNarrowingTests
         }
 
         var (seeks, _, rows) = Run(connection, $"""
-            select sum(x.qty) from (select cust_id from cust union all select 1) c cross apply (
+            select sum(x.qty) from (select cust_id, 0 n from cust union all select 1, 1) c cross apply (
                 select l.qty from line l join {OrdersUnion} o on l.ord_id = o.ord_id
-                where o.cust_id = c.cust_id and o.code = 5) x
+                where o.cust_id = c.cust_id and o.code = 5 and l.qty > 0 * c.n) x
             """);
         AreEqual(1005, rows[0]);
         HasCount(20, seeks.FindAll(static s => s == "MaterializedLookup(o)"));

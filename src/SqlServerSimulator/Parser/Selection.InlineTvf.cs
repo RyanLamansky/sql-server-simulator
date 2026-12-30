@@ -57,13 +57,14 @@ partial class Selection
         // The plan the closure belongs to, whose reader demand each run hands
         // the body; assigned once the plan exists.
         Selection? self = null;
+        var body = new InlinedBodyPlan();
         self = new Selection(
             schema,
             columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, outerResolver) =>
-                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, columns.Length, self!.ReaderDemand, browseFlatten, lockHints))
+                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, columns.Length, body, self!.ReaderDemand, browseFlatten, lockHints))
         {
             // An identity column reads through the function as an ordinary
             // updatable one (probed 2026-09-26 against SQL Server 2025).

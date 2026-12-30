@@ -29,6 +29,12 @@ partial class Simulation
     /// <summary>Test-observable: <c>SELECT</c> statements that recorded a statement plan as they parsed.</summary>
     internal long SelectPlanRecordings;
 
+    /// <summary>Test-observable: values and conditions that ran from a cached statement plan.</summary>
+    internal long ValuePlanHits;
+
+    /// <summary>Test-observable: values and conditions that recorded a statement plan as they parsed.</summary>
+    internal long ValuePlanRecordings;
+
     /// <summary>Test-observable: statements whose run replayed the compile walk's parse of them rather than parsing again.</summary>
     internal long WalkPlanReplays;
 
@@ -295,12 +301,12 @@ partial class Simulation
     {
 #if DEBUG
         EndPrincipalWatch(recording);
-        if (recording.Plan is not null || recording.Query is not null)
+        if (recording.Plan is not null || recording.Query is not null || recording.Value is not null)
             PlanCacheCaptureAudit.VerifyPrincipalIndependent(recording.PrincipalRead, batch.PlanCacheKey!.Value.CommandText);
 #endif
         if (batch.StatementBindsFiringPseudoTables)
             return;
-        if ((recording.Plan is not null || recording.Query is not null || recording.Declined) && Volatile.Read(ref this.SchemaVersion) == schemaVersion)
+        if ((recording.Plan is not null || recording.Query is not null || recording.Value is not null || recording.Declined) && Volatile.Read(ref this.SchemaVersion) == schemaVersion)
             this.PublishStatementPlan(batch, start.MemoPosition, new StatementPlanEntry(recording, schemaVersion, database));
     }
 
@@ -343,8 +349,7 @@ partial class Simulation
         }
         return batch.PlanCacheKey is { } key
             && connection.SessionIsolationLevel == System.Data.IsolationLevel.ReadCommitted
-            && !connection.ImplicitTransactions && !connection.NoExec && connection.Showplan == ShowplanMode.None && !connection.ParseOnly && !connection.FmtOnly
-            && !connection.StatisticsIo && !connection.StatisticsTime && !connection.NoBrowseTable
+            && KeepsPlans(connection)
             && key.QuotedIdentifiers == context.QuotedIdentifiers
             && key.DateText.Equals(connection.DateTextSettings)
             && key.AnsiNulls == connection.AnsiNulls
@@ -354,6 +359,62 @@ partial class Simulation
             // An EXECUTE AS earlier in the batch changes the default schema an
             // unqualified name searches.
             && string.Equals(key.DefaultSchemaName, batch.DefaultSchemaName, StringComparison.Ordinal);
+    }
+
+    // Whether the session holds none of the settings under which a parse does what no replay repeats.
+    private static bool KeepsPlans(SimulatedDbConnection connection) =>
+        !connection.ImplicitTransactions && !connection.NoExec && connection.Showplan == ShowplanMode.None && !connection.ParseOnly && !connection.FmtOnly
+        && !connection.StatisticsIo && !connection.StatisticsTime && !connection.NoBrowseTable;
+
+    /// <summary>
+    /// The body a reference to a view or inline function runs in
+    /// <paramref name="inner"/>, its columns outside <paramref name="demand"/>
+    /// left uncomputed: the one <paramref name="plan"/> keeps of an earlier run,
+    /// its locks and permission checks taken again, or else
+    /// <paramref name="parse"/>'s, kept for the next when a replay reproduces it.
+    /// </summary>
+    private Selection InlinedBody(BatchContext inner, InlinedBodyPlan plan, bool[]? demand, Func<ParserContext, Selection> parse)
+    {
+        var context = inner.Parser;
+        var connection = inner.Connection;
+        if (!KeepsPlans(connection) || context.CurrentDatabase is not { } database)
+            return Demanded(parse(context));
+        if (this.Current(context, plan.Find(demand, connection)) is { Query: { } kept } entry && entry.ReplayParse(context))
+            return kept;
+
+        var schemaVersion = Volatile.Read(ref this.SchemaVersion);
+        var recording = BeginStatementRecording(inner);
+        try
+        {
+            var body = parse(context);
+            var taken = recording.TakeParse(context, inner.ReplayLockLog, inner.CurrentStatement);
+            _ = Demanded(body);
+            if (taken && Volatile.Read(ref this.SchemaVersion) == schemaVersion)
+            {
+                recording.Query = body;
+#if DEBUG
+                EndPrincipalWatch(recording);
+                PlanCacheCaptureAudit.VerifyPrincipalIndependent(recording.PrincipalRead, inner.Parser.Command.SentText);
+                PlanCacheCaptureAudit.Verify([body], inner.Parser.Command.SentText, recording.TempTables);
+#endif
+                plan.Keep(new StatementPlanEntry(recording, schemaVersion, database), demand, connection);
+            }
+            return body;
+        }
+        finally
+        {
+            inner.ReplayLockLog = null;
+            EndStatementTempTables(inner);
+#if DEBUG
+            EndPrincipalWatch(recording);
+#endif
+        }
+
+        Selection Demanded(Selection body)
+        {
+            _ = body.AcceptDemand(demand);
+            return body;
+        }
     }
 
     /// <summary>
@@ -425,7 +486,7 @@ partial class Simulation
     private void PublishStatementPlan(BatchContext batch, int start, StatementPlanEntry entry)
     {
 #if DEBUG
-        if ((entry.Plan ?? (object?)entry.Query) is { } plan)
+        if ((entry.Plan ?? entry.Query ?? (object?)entry.Value) is { } plan)
             PlanCacheCaptureAudit.Verify([plan], batch.PlanCacheKey!.Value.CommandText, entry.TempTables);
 #endif
         if (batch.StatementPlans is not { } set)
@@ -444,6 +505,8 @@ partial class Simulation
             _ = Interlocked.Increment(ref this.DmlPlanRecordings);
         else if (entry.Query is not null)
             _ = Interlocked.Increment(ref this.SelectPlanRecordings);
+        else if (entry.Value is not null)
+            _ = Interlocked.Increment(ref this.ValuePlanRecordings);
     }
 
     /// <summary>

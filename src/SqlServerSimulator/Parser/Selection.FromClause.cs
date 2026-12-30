@@ -535,13 +535,15 @@ internal sealed partial class Selection
         _ = argument?.GetSqlType(context.Batch, outerTypeResolver ?? (static name => throw SimulatedSqlException.UnboundColumnReference(name)));
 
     /// <summary>
-    /// <paramref name="plan"/>, a built-in rowset function's, with every
+    /// <paramref name="plan"/>, a built-in rowset function's, reading what its
+    /// <paramref name="arguments"/> read of the outer rows, with every
     /// column masked by <c>default()</c> where one of
     /// <paramref name="arguments"/> reads a masked column, as a user
     /// function's are (unprobed, the stricter reading).
     /// </summary>
-    private static Selection MaskedByArguments(ParserContext context, Selection plan, params ReadOnlySpan<Expression?> arguments)
+    private static Selection OverArguments(ParserContext context, Selection plan, params Expression?[] arguments)
     {
+        plan.freeNames = ReachOfValues(arguments);
         if (ArgumentMask(context, arguments) is { } mask)
             Array.Fill(plan.ColumnMasks = new DataMask?[plan.Schema.Length], mask);
         return plan;

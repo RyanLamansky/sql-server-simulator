@@ -42,7 +42,10 @@ partial class Selection
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, outerResolver) =>
-                outerBatch.Connection.Simulation.InvokeMultiStatementTvf(outerBatch, outerResolver, function, arguments));
+                outerBatch.Connection.Simulation.InvokeMultiStatementTvf(outerBatch, outerResolver, function, arguments))
+        {
+            freeNames = ReachOfValues(arguments),
+        };
     }
 
     /// <summary>
@@ -69,6 +72,9 @@ partial class Selection
             columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            rowSource: (outerBatch, outerResolver) => Simulation.InvokeClrTableFunction(outerBatch, outerResolver, function, arguments));
+            rowSource: (outerBatch, outerResolver) => Simulation.InvokeClrTableFunction(outerBatch, outerResolver, function, arguments))
+        {
+            freeNames = ReachOfValues(arguments),
+        };
     }
 }

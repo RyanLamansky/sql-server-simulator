@@ -74,6 +74,7 @@ partial class Selection
     /// <paramref name="columns"/> as a browse statement's do.
     /// </param>
     /// <param name="lockHints">The lock hints of the reference and of those it is itself read through, for the tables the body reads.</param>
+    /// <param name="body">Where the reference keeps the body it parsed, when this plan is another of the same reference's.</param>
     internal static Selection ForView(
         View view,
         HeapColumn[]? columns = null,
@@ -82,8 +83,10 @@ partial class Selection
         bool browseFlatten = false,
         List<RowNumberBound>? rowNumberBounds = null,
         bool graphIdentity = false,
-        TableHintInfo lockHints = default)
+        TableHintInfo lockHints = default,
+        InlinedBodyPlan? body = null)
     {
+        body ??= new InlinedBodyPlan();
         columns ??= view.OutputColumns;
         // Hidden columns past the recorded ones, of neither kind above, are
         // the ones the body carries for its reader (see ParserContext.CarriesDeferredReads).
@@ -104,11 +107,11 @@ partial class Selection
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, _) => RowSecurity.FilterViewRows(
-                view, columns, outerBatch.Connection.Simulation.InvokeView(outerBatch, view, columns.Length, pushedPredicates, InheritedFor(systemTime, outerBatch), browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, RowSecurity.ViewReaderDemand(view, self!.ReaderDemand, outerBatch), lockHints), outerBatch))
+                view, columns, outerBatch.Connection.Simulation.InvokeView(outerBatch, view, columns.Length, body, pushedPredicates, InheritedFor(systemTime, outerBatch), browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, RowSecurity.ViewReaderDemand(view, self!.ReaderDemand, outerBatch), lockHints), outerBatch))
         {
             PredicatePushdown = templates => ForView(
-                view, columns, pushedPredicates is null ? templates : [.. pushedPredicates, .. templates], systemTime, browseFlatten, rowNumberBounds, graphIdentity, lockHints).TakingReaderDemand(self!.ReaderDemand),
-            ViewRowNumberBoundPushdown = bounds => ForView(view, columns, pushedPredicates, systemTime, browseFlatten, bounds, graphIdentity, lockHints).TakingReaderDemand(self!.ReaderDemand),
+                view, columns, pushedPredicates is null ? templates : [.. pushedPredicates, .. templates], systemTime, browseFlatten, rowNumberBounds, graphIdentity, lockHints, body).TakingReaderDemand(self!.ReaderDemand),
+            ViewRowNumberBoundPushdown = bounds => ForView(view, columns, pushedPredicates, systemTime, browseFlatten, bounds, graphIdentity, lockHints, body).TakingReaderDemand(self!.ReaderDemand),
             // Whether the body groups can't be known here — it isn't parsed
             // until the reference executes — but CREATE VIEW already classified
             // it: the updatability rejection names the aggregate / GROUP BY

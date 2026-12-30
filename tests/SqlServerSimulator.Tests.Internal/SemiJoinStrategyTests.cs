@@ -19,6 +19,9 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class SemiJoinStrategyTests
 {
+    /// <summary>How many keys the outer rows correlate on, each of which a body no hash answers for runs once for.</summary>
+    private const long DistinctKeys = 40;
+
     /// <summary>
     /// <paramref name="outerRows"/> outer rows against a 40-row inner, with the
     /// correlation key indexed on both sides — the shape whose per-row path is a
@@ -282,53 +285,53 @@ public sealed class SemiJoinStrategyTests
     }
 
     [TestMethod]
-    public void AggregateBody_StaysPerRow()
+    public void AggregateBody_RunsPerKey()
     {
         using var connection = OpenWithRows(400);
         var (trace, executions, _) = Run(connection,
             "select id from outer_rows o where exists (select count(*) from inner_rows i where i.k = o.k having count(*) > 1)");
         IsEmpty(trace);
-        AreEqual(400L, executions);
+        AreEqual(DistinctKeys, executions);
     }
 
     [TestMethod]
-    public void TopBody_StaysPerRow()
+    public void TopBody_RunsPerKey()
     {
         using var connection = OpenWithRows(400);
         var (trace, executions, _) = Run(connection,
             "select id from outer_rows o where exists (select top (1) 1 from inner_rows i where i.k = o.k)");
         IsEmpty(trace);
-        AreEqual(400L, executions);
+        AreEqual(DistinctKeys, executions);
     }
 
     [TestMethod]
-    public void DistinctBody_StaysPerRow()
+    public void DistinctBody_RunsPerKey()
     {
         using var connection = OpenWithRows(400);
         var (trace, executions, _) = Run(connection,
             "select id from outer_rows o where o.v in (select distinct i.v from inner_rows i where i.k = o.k)");
         IsEmpty(trace);
-        AreEqual(400L, executions);
+        AreEqual(DistinctKeys, executions);
     }
 
     /// <summary>
-    /// A body whose lock footprint is load-bearing keeps its per-row execution:
+    /// A body whose lock footprint is load-bearing keeps its correlated executions:
     /// one pass would <c>UPDLOCK</c> every row of the table for the rest of the
     /// transaction, where the correlated executions lock only what they matched.
     /// </summary>
     [TestMethod]
-    public void LockHintedBody_StaysPerRow()
+    public void LockHintedBody_RunsPerKey()
     {
         using var connection = OpenWithRows(400);
         var (trace, executions, _) = Run(connection,
             "select id from outer_rows o where exists (select 1 from inner_rows i with (updlock) where i.k = o.k)");
         IsEmpty(trace);
-        AreEqual(400L, executions);
+        AreEqual(DistinctKeys, executions);
     }
 
     /// <summary>The same for a session whose isolation level makes every read tx-scoped.</summary>
     [TestMethod]
-    public void RepeatableReadSession_StaysPerRow()
+    public void RepeatableReadSession_RunsPerKey()
     {
         using var connection = OpenWithRows(400);
         var (trace, executions, _) = Run(connection,
@@ -337,17 +340,17 @@ public sealed class SemiJoinStrategyTests
             select id from outer_rows o where exists (select 1 from inner_rows i where i.k = o.k)
             """);
         IsEmpty(trace);
-        AreEqual(400L, executions);
+        AreEqual(DistinctKeys, executions);
     }
 
     [TestMethod]
-    public void NonEquiCorrelation_StaysPerRow()
+    public void NonEquiCorrelation_RunsPerKey()
     {
         using var connection = OpenWithRows(400);
         var (trace, executions, _) = Run(connection,
             "select id from outer_rows o where exists (select 1 from inner_rows i where i.k < o.k)");
         IsEmpty(trace);
-        AreEqual(400L, executions);
+        AreEqual(DistinctKeys, executions);
     }
 
     /// <summary>
@@ -457,7 +460,7 @@ public sealed class SemiJoinStrategyTests
         // 40 inner rows would fit the cap; the cross join widens the value set
         // to 80, and the whole family then declines.
         var (trace, _) = RunSeek(connection,
-            "select id from outer_rows o where o.id in (select i.tag from inner_rows i cross join inner_rows j where j.tag < 2)");
+            "select id from outer_rows o where o.id in (select i.tag + 40 * j.tag from inner_rows i cross join inner_rows j where j.tag < 2)");
         Contains("Scan(outer_rows)", trace);
     }
 

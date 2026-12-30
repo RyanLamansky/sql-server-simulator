@@ -390,6 +390,45 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// An <c>APPLY</c>'s right side over one enumeration of its join: its rows
+    /// kept by the values it read of the left row, or for good when it read
+    /// none, for a later left row that reads the same (see
+    /// <see cref="UncorrelatedSubqueryCache"/>) — a multi-statement function
+    /// called with three values over a thousand rows runs three times, as real's
+    /// spool has it.
+    /// </summary>
+    private sealed class AppliedRows
+    {
+        /// <summary>The most rows one run's result keeps, and how many values a row counts as among what a site keeps.</summary>
+        private const int MaxRows = 10_000, RowWeight = 4;
+
+        private object? entry;
+
+        /// <summary>The rows <paramref name="plan"/> gives for the left row <paramref name="runtime"/> reads.</summary>
+        public IEnumerable<byte[]> For(Selection plan, RuntimeContext runtime)
+        {
+            var memo = UncorrelatedSubqueryCache.OpenEntry(runtime, this.entry, replaysByKey: true);
+            return memo.Result is List<byte[]> kept ? kept
+                : memo.Probe is { } probe ? this.Keeping(plan, runtime, probe)
+                : plan.Execute(runtime.Batch, runtime.ResolveColumn).RowBytes;
+        }
+
+        // Filed only once the reader has taken every row.
+        private IEnumerable<byte[]> Keeping(Selection plan, RuntimeContext runtime, OuterRowProbe probe)
+        {
+            List<byte[]>? kept = [];
+            foreach (var row in plan.Execute(runtime.Batch, probe.Resolver).RowBytes)
+            {
+                if (kept?.Count == MaxRows)
+                    kept = null;
+                kept?.Add(row);
+                yield return row;
+            }
+            this.entry = UncorrelatedSubqueryCache.Settle(runtime, this.entry, probe, kept, ((kept?.Count ?? 0) * RowWeight, 0));
+        }
+    }
+
+    /// <summary>
     /// What the right side of the <c>APPLY</c> at <paramref name="level"/> finds
     /// a name through: the sources it sees, then the enclosing queries — never
     /// itself or a source written after it, which an enclosing query's may
@@ -445,12 +484,13 @@ internal sealed partial class Selection
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve)
     {
+        var applied = join.Kind is JoinKind.CrossApply or JoinKind.OuterApply ? new AppliedRows() : null;
         foreach (var _ in left)
         {
             batch.ThrowIfCancelled();
-            var rows = right.LateralPlan is { } plan
-                ? plan.Execute(batch, resolve).RowBytes
-                : right.RowsFor(batch);
+            var rows = right.LateralPlan is not { } plan ? right.RowsFor(batch)
+                : applied is null ? plan.Execute(batch, resolve).RowBytes
+                : applied.For(plan, new RuntimeContext(resolve, batch));
             foreach (var row in rows)
             {
                 tuple[level] = row;
@@ -477,12 +517,13 @@ internal sealed partial class Selection
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve)
     {
+        var applied = join.Kind is JoinKind.CrossApply or JoinKind.OuterApply ? new AppliedRows() : null;
         foreach (var _ in left)
         {
             batch.ThrowIfCancelled();
-            var rows = right.LateralPlan is { } plan
-                ? plan.Execute(batch, resolve).RowBytes
-                : right.RowsFor(batch);
+            var rows = right.LateralPlan is not { } plan ? right.RowsFor(batch)
+                : applied is null ? plan.Execute(batch, resolve).RowBytes
+                : applied.For(plan, new RuntimeContext(resolve, batch));
             var matched = false;
             foreach (var row in rows)
             {

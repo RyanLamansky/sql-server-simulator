@@ -866,4 +866,166 @@ public sealed class StatementPlanReplayTests
         });
         AreEqual(iterations * workers * (workers + 1) / 2, simulation.ExecuteScalar("select sum(v) from c"));
     }
+
+    private const string Values = Tables + """
+
+        create table ref (k int primary key, w varchar(20)); insert ref values (1, 'one'), (2, 'two');
+        go
+        create function fr (@x int) returns varchar(20) with inline = off as begin return (select w from dbo.ref where k = @x) end
+        go
+        create function fi (@x int) returns int with inline = off as begin declare @c int = (select count(*) from dbo.t where v >= @x); if exists (select 1 from dbo.ref where k = @x) return @c; set @c = datepart(weekday, '20260104') + @c; return -@c end
+        go
+        create procedure pv @x int, @d varchar(20) = '1.5' as
+        set nocount on;
+        declare @n int = (select count(*) from t where v > @x), @m decimal(9, 2) = 1 / cast(@d as decimal(9, 2));
+        if exists (select 1 from ref where k = @x)
+            select 'has', @n, @m;
+        else if (select max(v) from t) < @x
+            select 'over', @n;
+        while @n > (select min(k) from ref)
+            set @n = @n - 1 - (select count(*) from ref where k = 1) - case when @x = 9 then 1 / (@x - 9) else 0 end;
+        set @d = (select top 1 name from t where id = @x order by id);
+        select @n, @d, dbo.fr(@x), dbo.fi(@x);
+        return (select count(*) from log)
+        """;
+
+    private const string CallValues = "declare @rc int; exec @rc = pv @x;\nselect @rc, dbo.fr(@x), dbo.fi(@x)";
+
+    [TestMethod]
+    public void ValuesAndConditions_ReadTheDataAsItStands()
+        => AssertReplayMatchesFreshParse(Values, CallValues, TableState,
+            With(("@x", 1)),
+            With(("@x", 5)),
+            After("insert ref values (5, 'five'); update t set v = 7 where id = 1; insert log values (1, 1)", ("@x", 5)),
+            After("delete ref where k = 1", ("@x", 1)),
+            With(("@x", 9)));
+
+    [TestMethod]
+    public void ValuesAndConditions_FollowASchemaChange()
+        => AssertReplayMatchesFreshParse(Values, CallValues, TableState,
+            With(("@x", 1)),
+            After("alter table ref alter column w varchar(3)", ("@x", 1)),
+            After("exec sp_rename 'ref', 'gone'", ("@x", 2)),
+            After("create view ref as select k, 'v' + w w from gone", ("@x", 2)),
+            After("drop view ref; create table #ref (k int); exec sp_rename 'gone', 'ref'", ("@x", 1)));
+
+    [TestMethod]
+    public void ValuesAndConditions_FollowTheSessionsSettings()
+        => AssertReplayMatchesFreshParse(Values, CallValues, TableState,
+            With(("@x", 5)),
+            After("set datefirst 1", ("@x", 5)),
+            After("set language french", ("@x", 5)),
+            After("set xact_abort on; begin tran", ("@x", 9)),
+            After("set transaction isolation level serializable; set implicit_transactions on", ("@x", 1)),
+            After("rollback; set implicit_transactions off; set arithabort off; set ansi_warnings off", ("@x", 9)));
+
+    [TestMethod]
+    public void ValuesAndConditions_CheckEachCallersPermissions()
+        => AssertReplayMatchesFreshParse(
+            Values + """
+
+            go
+            create user reader without login; grant execute to reader;
+            """,
+            "if exists (select 1 from ref where k = @x) select 1;\ndeclare @n int = (select count(*) from t);\nset @n = @n + (select max(k) from ref);\nselect @n, dbo.fr(@x)",
+            "revert; " + TableState,
+            With(("@x", 1)),
+            After("execute as user = 'reader'", ("@x", 1)),
+            After("revert; grant select on ref to reader; execute as user = 'reader'", ("@x", 1)),
+            After("revert; grant select on t to reader; execute as user = 'reader'", ("@x", 2)),
+            After("revert; deny select on ref (k) to reader; execute as user = 'reader'", ("@x", 2)));
+
+    [TestMethod]
+    public void ValuesAndConditions_ReadWhatTheirSessionHolds()
+        => AssertReplayMatchesFreshParse(
+            Tables + """
+
+            create table #s (a int); insert #s values (1);
+            """,
+            "declare @t table (a int); insert @t select a from #s;\ndeclare @i int = 0;\nwhile @i < (select count(*) from @t) + (select count(*) from #s) begin set @i = @i + (select max(a) from #s); if not exists (select 1 from @t where a = @i) select @i, (select count(*) from @t); end",
+            TableState,
+            With(),
+            After("insert #s values (1), (2)"),
+            After("drop table #s; create table #s (b int, a varchar(9)); insert #s values (7, '1')"),
+            After("drop table #s; create table #s (b int)"));
+
+    [TestMethod]
+    public void ValuesAndConditions_OfATriggerReadItsOwnRows()
+        => AssertReplayMatchesFreshParse(
+            Tables + """
+
+            go
+            create trigger tr on t after update as
+            begin
+                set nocount on;
+                declare @n int = (select count(*) from inserted), @d int;
+                set @d = (select sum(i.v - d.v) from inserted i join deleted d on d.id = i.id);
+                if exists (select 1 from inserted where v > 5) insert log values (@n, @d); else insert log values (-@n, @d);
+                if (select max(v) from inserted) > 8 raiserror('too much: %d', 16, 1, @d);
+            end
+            """,
+            "update t set v = v + @by where id <= @last",
+            TableState,
+            With(("@by", 1), ("@last", 1)),
+            With(("@by", 2), ("@last", 3)),
+            With(("@by", 0), ("@last", 0)));
+
+    private const string Bodies = Tables + """
+
+        create table ref (k int primary key, w varchar(20)); insert ref values (1, 'one'), (2, 'two');
+        go
+        create view vr as select t.id, t.v, r.w, (select count(*) from dbo.log) n from dbo.t left join dbo.ref r on r.k = t.id
+        go
+        create function fv (@x int, @d varchar(20)) returns table as return select id, v * @x v, datediff(day, '2020-01-02', @d) d, w from dbo.vr where v >= @x
+        go
+        create function fs (@x int) returns int with inline = off as begin return (select sum(f.v) + max(isnull(f.d, 0)) from dbo.fv(@x, '2020-02-03') f) end
+        """;
+
+    private const string ReadBodies = "select t.id, a.v, a.d, a.w, dbo.fs(t.id), (select max(n) from vr where id = t.id) from t outer apply dbo.fv(t.id, '2020-02-03') a order by t.id, a.id;\nselect count(*) from vr where v > @x";
+
+    /// <summary>A view's or inline function's body kept by the reference reading it, from one run or left row to the next.</summary>
+    [TestMethod]
+    public void AKeptBody_ReadsTheDataAndSchemaAsTheyStand()
+        => AssertReplayMatchesFreshParse(Bodies, ReadBodies, TableState,
+            With(("@x", 1)),
+            After("insert log values (1, 1); update t set v = v + 1", ("@x", 1)),
+            After("alter table ref alter column w varchar(5)", ("@x", 2)),
+            After("exec('alter view vr as select id, v, name w, 7 n from dbo.t')", ("@x", 2)),
+            After("exec('alter function fv (@x int, @d varchar(20)) returns table as return select id, v, 0 d, w from dbo.vr where id = @x')", ("@x", 2)),
+            After("drop table ref", ("@x", 2)));
+
+    [TestMethod]
+    public void AKeptBody_FollowsTheSessionsSettingsAndPermissions()
+        => AssertReplayMatchesFreshParse(
+            Bodies + """
+
+            go
+            create user reader without login; grant select on vr to reader; grant select on fv to reader; grant execute on fs to reader; grant select on t to reader;
+            """,
+            ReadBodies,
+            "revert; " + TableState,
+            With(("@x", 1)),
+            After("set dateformat dmy", ("@x", 1)),
+            After("set transaction isolation level serializable", ("@x", 1)),
+            After("set transaction isolation level read uncommitted; set concat_null_yields_null off", ("@x", 1)),
+            After("set transaction isolation level read committed; set concat_null_yields_null on; execute as user = 'reader'", ("@x", 1)),
+            After("revert; alter authorization on ref to reader", ("@x", 1)),
+            After("deny select on t to reader; execute as user = 'reader'", ("@x", 1)));
+
+    [TestMethod]
+    public void AKeptBody_ReadsATableParameterAndATimeOfItsOwnRun()
+        => AssertReplayMatchesFreshParse(
+            Tables + """
+
+            create type ids as table (id int);
+            go
+            create function fp (@i ids readonly, @m int) returns table as return select t.id, t.v + @m v from dbo.t join @i i on i.id = t.id
+            go
+            create view tomorrow as select id, dateadd(day, 1, getdate()) d from t
+            """,
+            "declare @i ids; insert @i values (@a), (2);\nselect f.id, f.v from fp(@i, @a) f order by f.id;\nselect t.id, f.v from t cross apply fp(@i, t.v) f order by t.id, f.v;\nselect count(*) from tomorrow where d > getdate()",
+            TableState,
+            With(("@a", 1)),
+            With(("@a", 3)),
+            With(("@a", 2)));
 }
