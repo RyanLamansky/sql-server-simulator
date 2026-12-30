@@ -66,12 +66,16 @@ internal sealed class Add : TwoSidedExpression
         var leftIsString = left.Type.Category == SqlTypeCategory.String;
         var rightIsString = right.Type.Category == SqlTypeCategory.String;
         return (leftIsString && rightIsString)
-            || (leftIsString && !left.IsNull && right.IsNull && IsBareNull(this.right))
-            || (rightIsString && !right.IsNull && left.IsNull && IsBareNull(this.left));
+            || (leftIsString && right.IsNull && IsBareNull(this.right))
+            || (rightIsString && left.IsNull && IsBareNull(this.left));
     }
 
-    private static bool IsBareNull(Expression operand) =>
-        IsUntypedNullLiteral(operand) || (operand is TwoSidedExpression sum && !sum.AnyOperand(static term => !IsUntypedNullLiteral(term)));
+    private static bool IsBareNull(Expression operand) => operand switch
+    {
+        Parenthesized parenthesized => IsBareNull(parenthesized.Wrapped),
+        TwoSidedExpression sum => !sum.AnyOperand(static term => !IsBareNull(term)),
+        _ => IsUntypedNullLiteral(operand),
+    };
 
     /// <summary>
     /// String <c>+</c> concatenation: NULL-propagating under SQL Server's

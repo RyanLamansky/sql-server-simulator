@@ -313,6 +313,23 @@ public sealed class TableDeclarationTests
         => AreEqual(length, new Simulation().ExecuteScalar($"select datalength({expression})"));
 
     [TestMethod]
+    [DataRow("ltrim('ab', N'a')")]
+    [DataRow("rtrim('ab', N'b')")]
+    [DataRow("trim(N'a' from 'ab')")]
+    public void TrimmingNvarcharCharacters_AnswersNvarchar(string expression)
+        => AreEqual("nvarchar", new Simulation().ExecuteScalar($"select sql_variant_property({expression}, 'BaseType')"));
+
+    /// <summary>A position in a MAX string counts in bigint (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("substring(s, 5000000000, 1)", "")]
+    [DataRow("left(s, 5000000000)", "abc")]
+    [DataRow("right(s, cast(5000000000 as bigint))", "abc")]
+    [DataRow("stuff(s, 2, 5000000000, 'x')", "ax")]
+    [DataRow("cast(charindex('c', s, 5000000000) as varchar(9))", "0")]
+    public void APositionInAMaxString_MayPassInt(string expression, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"declare @s varchar(max) = 'abc'; select {expression.Replace("s,", "@s,", StringComparison.Ordinal)}"));
+
+    [TestMethod]
     public void Concat_OfARowVersionAndNvarchar_IsMsg206()
         => new Simulation().AssertSqlError("create table t (r rowversion); select concat(r, N'x') from t", 206, "Operand type clash: timestamp is incompatible with nvarchar");
 }

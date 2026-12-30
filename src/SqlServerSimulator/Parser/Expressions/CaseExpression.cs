@@ -74,6 +74,9 @@ internal sealed class CaseExpression : Expression
 
     private SqlType? cachedResultType;
 
+    /// <summary>Which <c>WHEN</c> values convert beside a NULL (<see cref="BooleanExpression.ConvertsBesideNull"/>), settled by the first row.</summary>
+    private bool[]? whensConvert;
+
     /// <summary>
     /// The arm real settled on while compiling — a THEN whose condition folds
     /// TRUE behind conditions that fold to something else, or the ELSE once
@@ -119,7 +122,7 @@ internal sealed class CaseExpression : Expression
     public override SqlValue Run(RuntimeContext runtime)
     {
         var raw = this.input is null ? FindSearchedMatch(runtime) : FindSimpleMatch(runtime);
-        return this.cachedResultType is { } target && !raw.IsNull ? Cast.CoerceArm(raw, target, runtime.Batch) : raw;
+        return this.cachedResultType is { } target ? raw.IsNull ? SqlValue.Null(target) : Cast.CoerceArm(raw, target, runtime.Batch) : raw;
     }
 
     private SqlValue FindSearchedMatch(RuntimeContext runtime)
@@ -139,10 +142,11 @@ internal sealed class CaseExpression : Expression
         if (!this.noArmReachable)
         {
             var inputValue = this.input!.Run(runtime);
+            var whensConvert = this.whensConvert ??= Array.ConvertAll(this.compareValues!, when => BooleanExpression.ConvertsBesideNull(this.input, when, runtime.Batch));
             for (var i = 0; i < this.compareValues!.Length; i++)
             {
                 var compareValue = this.compareValues[i].Run(runtime);
-                if (BooleanExpression.CompareValuesPromoted(inputValue, compareValue, "equal to", static (l, r) => l.Equals(r)) == true)
+                if (BooleanExpression.CompareValuesPromoted(inputValue, compareValue, "equal to", static (l, r) => l.Equals(r), convertsBesideNull: whensConvert[i]) == true)
                     return this.thens[i].Run(runtime);
             }
         }

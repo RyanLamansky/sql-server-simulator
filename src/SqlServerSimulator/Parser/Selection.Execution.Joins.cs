@@ -801,14 +801,19 @@ internal sealed partial class Selection
     /// The promotion target two equated bare column references share, resolved
     /// against the join's sources. A declining pair keeps the streaming
     /// operators' exact per-row error behavior instead of being hashed or
-    /// reordered around.
+    /// reordered around. A derived column of nothing but the <c>NULL</c>
+    /// keyword takes its partner's type, so no key converts to meet it (probed
+    /// 2026-12-30 against SQL Server 2025).
     /// </summary>
     private static bool TryPromoteEquiKeyTypes(
-        FromSource[] sources, Reference left, Reference right, [NotNullWhen(true)] out SqlType? common) =>
-        TryPromoteComparableKeyTypes(
-            ResolveColumnTypeAcrossSources(sources, left.ReferencedName, null),
-            ResolveColumnTypeAcrossSources(sources, right.ReferencedName, null),
-            out common);
+        FromSource[] sources, Reference left, Reference right, [NotNullWhen(true)] out SqlType? common)
+    {
+        var leftType = ResolveColumnTypeAcrossSources(sources, left.ReferencedName, null);
+        var rightType = ResolveColumnTypeAcrossSources(sources, right.ReferencedName, null);
+        return ReadsUntypedNullColumn(sources, left) ? TryPromoteComparableKeyTypes(rightType, rightType, out common)
+            : ReadsUntypedNullColumn(sources, right) ? TryPromoteComparableKeyTypes(leftType, leftType, out common)
+            : TryPromoteComparableKeyTypes(leftType, rightType, out common);
+    }
 
     /// <summary>
     /// The promotion target two equated operand types share, or false when the

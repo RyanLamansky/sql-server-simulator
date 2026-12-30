@@ -60,8 +60,8 @@ internal sealed class Stuff : Expression
         if (startValue.IsNull || lengthValue.IsNull)
             return SqlValue.Null(resultType);
 
-        var startIndex = StringScalars.CoerceLengthArgument(startValue);
-        var len = StringScalars.CoerceLengthArgument(lengthValue);
+        var startIndex = StringScalars.CoerceLengthArgument(startValue, resultType);
+        var len = StringScalars.CoerceLengthArgument(lengthValue, resultType);
         var s = inputValue.AsString;
         // STUFF indexes/lengths are code-unit-based under non-SC and
         // codepoint-based under _SC_. Under _SC_ a delete count of 1

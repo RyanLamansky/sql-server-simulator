@@ -575,15 +575,16 @@ internal readonly partial struct SqlValue
     /// </summary>
     private static SqlValue CoerceFractionalDaysToSmallDateTime(decimal days)
     {
-        if (days is < 0 or >= SmallDateTimeSqlType.MaxDayCount + 1)
+        if (days is <= -1 or >= SmallDateTimeSqlType.MaxDayCount + 1)
             throw SimulatedSqlException.ArithmeticOverflow("smalldatetime");
         // A fraction that rounds past the last minute overflows the same way
-        // (65535.9999 is Msg 8115, probed 2026-09-25 against SQL Server 2025).
-        var ticks = (long)decimal.Round(days * TimeSpan.TicksPerDay, 0, MidpointRounding.AwayFromZero);
-        var minutes = (ticks + (TimeSpan.TicksPerMinute / 2)) / TimeSpan.TicksPerMinute;
-        return minutes >= (SmallDateTimeSqlType.MaxDayCount + 1L) * SmallDateTimeSqlType.MinutesPerDay
+        // (65535.9999 is Msg 8115, probed 2026-09-25 against SQL Server 2025),
+        // and one that rounds up to the first is in range (-0.0003, probed
+        // 2026-12-30).
+        var ticks = (long)decimal.Round(days * TimeSpan.TicksPerDay, 0, MidpointRounding.AwayFromZero) + (TimeSpan.TicksPerMinute / 2);
+        return ticks < 0 || ticks / TimeSpan.TicksPerMinute >= (SmallDateTimeSqlType.MaxDayCount + 1L) * SmallDateTimeSqlType.MinutesPerDay
             ? throw SimulatedSqlException.ArithmeticOverflow("smalldatetime")
-            : FromSmallDateTime(SmallDateTimeSqlType.BaseDate.AddTicks(ticks));
+            : FromSmallDateTimeUnchecked(SmallDateTimeSqlType.BaseDate.AddMinutes(ticks / TimeSpan.TicksPerMinute));
     }
 
     /// <summary>
@@ -1715,7 +1716,13 @@ internal readonly partial struct SqlValue
     private static DateOnly DecodeDateFromBytes(byte[] bytes) =>
         bytes.Length != 3
             ? throw SimulatedSqlException.ConversionFailedDateTimeFromString()
-            : DateOnly.MinValue.AddDays((int)ReadLittleEndianUInt(bytes, 0, 3));
+            : DecodeDay(bytes, 0);
+
+    /// <summary>The day three bytes count from 0001-01-01, one past 9999 being Msg 241 like bytes of the wrong length (probed 2026-12-30 against SQL Server 2025).</summary>
+    private static DateOnly DecodeDay(byte[] bytes, int offset) =>
+        (int)ReadLittleEndianUInt(bytes, offset, 3) is var day && day <= DateOnly.MaxValue.DayNumber
+            ? DateOnly.FromDayNumber(day)
+            : throw SimulatedSqlException.ConversionFailedDateTimeFromString();
 
     private static TimeSpan DecodeTimeFromBytes(byte[] bytes)
     {
@@ -1737,7 +1744,7 @@ internal readonly partial struct SqlValue
         if (bytes.Length != 1 + timeBytes + 3)
             throw SimulatedSqlException.ConversionFailedDateTimeFromString();
         var time = DecodeTimeOfDay(bytes, 1, timeBytes, scale);
-        var date = DateOnly.MinValue.AddDays((int)ReadLittleEndianUInt(bytes, 1 + timeBytes, 3));
+        var date = DecodeDay(bytes, 1 + timeBytes);
         return date.ToDateTime(TimeOnly.MinValue).Add(time);
     }
 
@@ -1750,7 +1757,7 @@ internal readonly partial struct SqlValue
         if (bytes.Length != 1 + timeBytes + 3 + 2)
             throw SimulatedSqlException.ConversionFailedDateTimeFromString();
         var utcTime = DecodeTimeOfDay(bytes, 1, timeBytes, scale);
-        var utcDate = DateOnly.MinValue.AddDays((int)ReadLittleEndianUInt(bytes, 1 + timeBytes, 3));
+        var utcDate = DecodeDay(bytes, 1 + timeBytes);
         var offsetMinutes = (short)(bytes[1 + timeBytes + 3] | (bytes[1 + timeBytes + 4] << 8));
         // SQL Server stores the UTC instant; the constructor expects a local
         // wall-clock + offset, so shift back by adding the offset to the UTC

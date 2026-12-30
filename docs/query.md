@@ -564,6 +564,7 @@ What real leaves to the row, the walk leaves too:
 - a branch real may not take — `CASE`, `IIF`, `COALESCE`, `NULLIF` and `CHOOSE` are not entered;
 - an aggregate's or window function's operand — `SUM(1/0)` over no rows is NULL;
 - a subquery, which starts its own plan — `WHERE EXISTS (SELECT 1/0 FROM t)` ignores the projection;
+- an `AND` with a constant that is FALSE or an `OR` with one that is TRUE, which real drops whole: `1 = 1 OR i = 'abc'`, `i = 1/0 OR 1 = 1` and `(1 = 0 AND i = 'abc') OR id = 1` all answer, where one that is UNKNOWN (`NULL = 1 OR i = 'abc'`) or read from a variable (`@all = 1 OR i = 'abc'`) decides nothing (`BooleanExpression.IsDecidedByConstant`, probed 2026-12-30);
 - HAVING, which filters groups rather than starting the plan;
 - a scalar aggregate's ORDER BY, whose one-row sort real never runs — `SELECT COUNT(*) FROM t ORDER BY MAX(a) / 0` returns its row, so the simulator drops that sort outright.
 
@@ -576,6 +577,8 @@ And some plans never start the evaluation at all:
 - a subquery in an `IF` or `WHILE` condition, or in a `CASE`, `IIF` or `COALESCE`, which real reads row by row: `IF EXISTS (SELECT 1 FROM empty WHERE id = 1/0)` is false (probed 2026-12-30).
 
 Beside a `NULL` a value converts all the same: `i = s` over `(NULL, 'abc')` is Msg 245, and so are `i + s`, `NULLIF(i, 'abc')` and a `CHECK (i = 'abc')` of a row without an `i` (probed 2026-12-30).
+A `NULL` known as the plan compiles settles the comparison there and converts nothing (`BooleanExpression.ConvertsBesideNull`): the keyword, `CAST(NULL AS int)`, `(SELECT NULL)`, and a derived table's or CTE's column of nothing but the keyword, though not one of `CAST(NULL AS int)` or a view's, which are `int` columns.
+So `NULLIF(s, NULL)`, `CASE s WHEN NULL …` and `JOIN (SELECT NULL AS c) x ON t.s = x.c` answer.
 
 A set operation over FROM-less, subquery-free branches alone is one constant scan to real, computed whole before the first row goes out: `SELECT 1 UNION ALL SELECT 1/0` raises with no row sent.
 A branch with a `FROM`, a subquery or a `WHERE` that doesn't fold to TRUE — `WHERE 1 = 0` included — keeps the chain streaming, so `SELECT 1 UNION ALL SELECT 2 WHERE 1 = 0 UNION ALL SELECT 1/0` sends its 1 first (`Selection.IsBareConstantRow`).
@@ -588,6 +591,8 @@ The same exemptions hold — a never-TRUE WHERE, `TOP (0)` (which reads no row a
 
 - An uncorrelated subquery real also evaluates at plan start is left to the row: `SELECT id FROM empty WHERE id = (SELECT 1/0 FROM t WHERE id = 5)` raises there and returns nothing here.
 - A conversion in a `GROUP BY`, `HAVING` or `OVER` clause, an `ISNULL`'s or another function's argument, a `UNION` branch's column or a `MERGE`'s `ON` waits for a row, where real's raises over none (probed 2026-12-30).
+- An uncorrelated subquery of no rows, and a `MERGE` source's column of nothing but `NULL`, convert what they are compared with, where real knows both are `NULL` (probed 2026-12-30); so does a function call real folds to `NULL` though it reads a column (`CHOOSE(NULL, i, j)`).
+- A string beside a `NULL` in `IS DISTINCT FROM`, or read by an `IN (SELECT …)`, isn't converted, where real's raises (probed 2026-12-30).
 - A `WITHIN GROUP` key isn't collected, so `STRING_AGG(v, ',') WITHIN GROUP (ORDER BY 1/0)` over no qualifying row returns NULL where real raises.
 
 ### Top-level ORDER BY over a set operation

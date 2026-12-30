@@ -227,11 +227,11 @@ internal sealed partial class Format
                         : double.Parse(shortest[..written], CultureInfo.InvariantCulture) == value;
                     return value.ToString(readsBack ? (single ? "G7" : "G15") : (single ? "G9" : "G17"), culture);
                 case 'G':
-                    return digits is null or 0 ? value.ToString(single ? "G7" : "G15", culture)
+                    return digits is null or 0 ? AwayFromTie(value, precision).ToString(single ? "G7" : "G15", culture)
                         : digits > precision ? value.ToString(single ? "G9" : "G17", culture)
                         : value.ToString(format, culture);
                 case 'g':
-                    return digits is null or 0 ? value.ToString(single ? "g7" : "g15", culture)
+                    return digits is null or 0 ? AwayFromTie(value, precision).ToString(single ? "g7" : "g15", culture)
                         : digits > precision ? value.ToString(single ? "g9" : "g17", culture)
                         : value.ToString(format, culture);
                 case 'E' or 'e':
@@ -249,7 +249,7 @@ internal sealed partial class Format
         // The significant digits and exponent, read off .NET's correctly
         // rounded scientific form without allocating.
         Span<char> scientific = stackalloc char[32];
-        _ = value.TryFormat(scientific, out var length, significant switch { 7 => "E6", 9 => "E8", 15 => "E14", _ => "E16" }, CultureInfo.InvariantCulture);
+        _ = (significant == precision ? AwayFromTie(value, precision) : value).TryFormat(scientific, out var length, significant switch { 7 => "E6", 9 => "E8", 15 => "E14", _ => "E16" }, CultureInfo.InvariantCulture);
         var negative = scientific[0] == '-';
         UInt128 mantissa = 0;
         var mantissaDigits = 0;
@@ -284,6 +284,24 @@ internal sealed partial class Format
             return ((negative ? -1 : 1) * (BigInteger)mantissa * BigInteger.Pow(10, power)).ToString(format, culture);
 
         return value.ToString(format, culture);
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> to be rounded to <paramref name="precision"/>
+    /// digits: one lying exactly between two of them moves a bit away from
+    /// zero, where the framework rounds it and .NET takes the even one (probed
+    /// 2026-12-30 against SQL Server 2025: <c>100002.25</c> as <c>real</c> is
+    /// <c>100,002.3</c> under <c>N1</c>).
+    /// </summary>
+    private static double AwayFromTie(double value, int precision)
+    {
+        Span<char> exact = stackalloc char[64];
+        if (!double.IsFinite(value) || !value.TryFormat(exact, out _, "E40", CultureInfo.InvariantCulture))
+            return value;
+        // One digit, the point, then forty.
+        var digits = exact.Slice(value < 0 ? 1 : 0, 42);
+        return digits[precision + 1] != '5' || !digits[(precision + 2)..].TrimStart('0').IsEmpty ? value
+            : value < 0 ? Math.BitDecrement(value) : Math.BitIncrement(value);
     }
 
     private static decimal Pow10(int power)

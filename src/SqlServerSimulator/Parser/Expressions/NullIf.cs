@@ -40,6 +40,7 @@ internal sealed class NullIf : Expression
     private readonly bool constantNullFirst;
 
     private SqlType? cachedResultType;
+    private bool? convertsBesideNull;
 
     public NullIf(ParserContext context)
     {
@@ -101,7 +102,9 @@ internal sealed class NullIf : Expression
         if (this.constantNullFirst)
             return av;
         var bv = this.b.Run(runtime);
-        var equal = BooleanExpression.CompareValuesPromoted(av, bv, "equal to", static (l, r) => l.Equals(r));
+        var equal = BooleanExpression.CompareValuesPromoted(
+            av, bv, "equal to", static (l, r) => l.Equals(r),
+            convertsBesideNull: this.convertsBesideNull ??= BooleanExpression.ConvertsBesideNull(this.First, this.b, runtime.Batch));
         if (equal == true)
             return SqlValue.Null(this.narrowedLiteralType ?? this.cachedResultType ?? av.Type);
         // The literal narrowing is a type change, so the surviving value has to

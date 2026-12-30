@@ -56,6 +56,12 @@ public sealed class ImplicitConversionTimingTests
     [DataRow("select i + s from g", 245)]
     [DataRow("select nullif(i, 'x') from g", 245)]
     [DataRow("declare @i int; select 1 where @i = 'x'", 245)]
+    [DataRow("select nullif(s, i) from g", 245)]
+    [DataRow("select case s when null then 1 when i then 2 end from g", 245)]
+    [DataRow("select 1 from g where s in (null, i)", 245)]
+    [DataRow("select 1 from g where null = 1 or i = 'x'", 245)]
+    [DataRow("declare @i int = 1; select 1 from g where @i = 1 or i = 'x'", 245)]
+    [DataRow("select 1 from g cross join (select cast(null as int) c) x where g.s = x.c", 245)]
     [DataRow("create table h (i int check (i = 'x'), s varchar(5)); insert h (s) values ('a')", 245)]
     public void AValue_ConvertsBesideANull(string sql, int number)
         => _ = WithTables().AssertSqlError(sql, number);
@@ -74,6 +80,25 @@ public sealed class ImplicitConversionTimingTests
     [DataRow("select count(*) from g where i = ''", 0)]
     [DataRow("declare @s varchar(9); select count(*) from g where i = @s", 0)]
     [DataRow("select count(*) from g where s = 'x' or i = '5'", 0)]
+    [DataRow("select count(*) from g where 1 = 1 or i = 'x'", 1)]
+    [DataRow("select count(*) from g where i = 'x' or 1 = 1", 1)]
+    [DataRow("select count(*) from g where i = 1 / 0 or 'a' is not null", 1)]
+    [DataRow("select count(*) from g where (1 = 0 and i = 'x') or n = 1", 1)]
+    [DataRow("select count(*) from g where n = 1 and not (1 = 0 and i = 1 / 0)", 1)]
+    [DataRow("select count(*) from g a join g b on 1 = 1 or a.i = 'x'", 1)]
+    [DataRow("select case s when null then 1 when 'abc' then 2 end from g", 2)]
+    [DataRow("select count(*) from g where nullif(s, null) = 'abc'", 1)]
+    [DataRow("select count(*) from g where nullif(s, cast(null as int)) = 'abc'", 1)]
+    [DataRow("select count(*) from g where s = null + 1", 0)]
+    [DataRow("select count(*) from g where s = (select null)", 0)]
+    [DataRow("select count(*) from g where s between null and i", 0)]
+    [DataRow("select count(*) from g where s in (null, 'abc')", 1)]
+    [DataRow("select count(*) from g where s + iif(i > 0, 'x', null) = 'abcx' or n = 1", 1)]
+    [DataRow("select count(*) from g where s + case when i > 0 then 'x' else null end = 'abcx' or n = 1", 1)]
+    [DataRow("select count(*) from g where s + (null + null) is null", 1)]
+    [DataRow("select count(*) from g cross join (select null c) x where g.s = x.c or n = 1", 1)]
+    [DataRow("select count(*) from g join (select null c) x on g.s = x.c", 0)]
+    [DataRow("select count(*) from g left join (select null c union all select null) x on g.s = x.c", 1)]
     public void WhatRealNeverConverts_RaisesNothing(string sql, int expected)
         => AreEqual(expected, WithTables().ExecuteScalar(sql));
 

@@ -76,6 +76,8 @@ internal sealed class Trim : Expression
 
     internal override bool ParallelSafe => this.source.ParallelSafe && this.TrimChars?.ParallelSafe != false;
 
+    private SqlType? resultType;
+
     public override SqlValue Run(RuntimeContext runtime)
     {
         // Argument numbering follows the written order, so the bare `TRIM(x)`
@@ -96,7 +98,7 @@ internal sealed class Trim : Expression
         var value = source.Run(runtime);
         StringScalars.RejectLegacyLob(value, "Trim", sourceIndex);
         if (value.IsNull)
-            return SqlValue.Null(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch));
+            return SqlValue.Null(this.resultType ?? StringScalars.ResolveRewrittenType(value.Type, runtime.Batch));
         // A binary source reads as the varchar it converts to (probed
         // 2026-09-26 against SQL Server 2025: TRIM(0x41) is 'A').
         if (value.Type is BinarySqlType or VarbinarySqlType)
@@ -110,14 +112,14 @@ internal sealed class Trim : Expression
         if (charsValue is not { } suppliedChars)
             return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), StringScalars.TrimSpaces(text, leading, trailing));
         if (suppliedChars.IsNull)
-            return SqlValue.Null(value.Type);
+            return SqlValue.Null(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch, suppliedChars.Type));
         var set = suppliedChars.AsString;
         // An empty trim-character set removes nothing.
         if (set.Length == 0)
-            return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), text);
+            return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch, suppliedChars.Type), text);
 
         var collation = StringScalars.CollationFor(runtime.Batch, value.Type, suppliedChars.Type);
-        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), StringScalars.TrimUnderCollation(text, StringScalars.TextUnder(suppliedChars, collation), collation, leading, trailing));
+        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch, suppliedChars.Type), StringScalars.TrimUnderCollation(text, StringScalars.TextUnder(suppliedChars, collation), collation, leading, trailing));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
@@ -130,7 +132,7 @@ internal sealed class Trim : Expression
         sourceType = StringScalars.RequireStringArgument(source, StringScalars.BindArgumentType(sourceType, "Trim", argumentIndex: sourceIndex), "Trim", sourceIndex, acceptsBinary: true);
         if (charsType is not null)
             StringScalars.RequireResolvableCollations("Trim", charsType, sourceType);
-        return StringScalars.ResolveRewrittenType(sourceType, batch);
+        return this.resultType = StringScalars.ResolveRewrittenType(sourceType, batch, charsType);
     }
 
     private static bool TryParseSide(ReadOnlySpan<char> span, out TrimSide side)

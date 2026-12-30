@@ -17,6 +17,16 @@ public sealed class FormatTests
     public void IntN0_ThousandsSeparated()
         => AreEqual("1,234,567", ExecuteScalar("select FORMAT(1234567, 'N0')"));
 
+    /// <summary>A value exactly between two of the digits its type keeps rounds away from zero (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("cast(100002.25 as real)", "N1", "100,002.3")]
+    [DataRow("cast(-100002.25 as real)", "P1", "-10,000,230.0%")]
+    [DataRow("cast(100002.25 as real)", "G", "100002.3")]
+    [DataRow("cast(100000000000002.5 as float)", "N0", "100,000,000,000,003")]
+    [DataRow("cast(100002.35 as real)", "N1", "100,002.4")]
+    public void FloatTie_RoundsAwayFromZero(string value, string format, string expected)
+        => AreEqual(expected, ExecuteScalar($"select FORMAT({value}, '{format}')"));
+
     [TestMethod]
     public void IntN2_TwoDecimalPlaces()
         => AreEqual("1,234,567.00", ExecuteScalar("select FORMAT(1234567, 'N2')"));

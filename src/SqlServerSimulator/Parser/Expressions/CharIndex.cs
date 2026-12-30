@@ -63,7 +63,7 @@ internal sealed class CharIndex : Expression
             var startValue = start.Run(runtime);
             if (startValue.IsNull)
                 return SqlValue.Null(resultType);
-            startUnits = Math.Max(0, StringScalars.CoerceLengthArgument(startValue) - 1);
+            startUnits = Math.Max(0, StringScalars.CoerceLengthArgument(startValue, h.Type) - 1);
         }
         var startCu = isSc
             ? SupplementaryCharacters.CodepointToCodeUnit(haystackStr, startUnits)
@@ -99,7 +99,7 @@ internal sealed class CharIndex : Expression
             var startValue = start.Run(runtime);
             if (startValue.IsNull)
                 return SqlValue.Null(resultType);
-            startBytes = Math.Max(0, StringScalars.CoerceLengthArgument(startValue) - 1);
+            startBytes = Math.Max(0, StringScalars.CoerceLengthArgument(startValue, h.Type) - 1);
         }
         var needleBytes = n.AsBytes;
         var haystackBytes = h.AsBytes;

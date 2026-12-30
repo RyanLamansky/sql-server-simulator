@@ -198,15 +198,17 @@ internal static class StringScalars
     /// <see cref="BindArgument"/> for the two-argument <c>LTRIM</c> /
     /// <c>RTRIM</c> shape: the source is argument 1 and the optional character
     /// set argument 2, mirroring <see cref="ResolveTrimCharacters"/>'s runtime
-    /// gate. Returns the source's type, a bare NULL's as
+    /// gate. Returns the result's type, a bare NULL source's as
     /// <see cref="BindSource"/> reads it.
     /// </summary>
     public static SqlType BindTrimmed(Expression source, Expression? trimChars, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType, string functionLowerName)
     {
         var type = BindSource(source, batch, resolveColumnType, functionLowerName, coerced: false);
-        if (trimChars is not null)
-            RequireResolvableCollations(functionLowerName, type, BindArgument(trimChars, batch, resolveColumnType, functionLowerName, argumentIndex: 2));
-        return type;
+        if (trimChars is null)
+            return ResolveRewrittenType(type, batch);
+        var trimmedType = BindArgument(trimChars, batch, resolveColumnType, functionLowerName, argumentIndex: 2);
+        RequireResolvableCollations(functionLowerName, type, trimmedType);
+        return ResolveRewrittenType(type, batch, trimmedType);
     }
 
     /// <summary>
@@ -234,13 +236,34 @@ internal static class StringScalars
     public static int CoerceLengthArgument(SqlValue count) => ScalarArguments.CoerceToInt(count);
 
     /// <summary>
+    /// <see cref="CoerceLengthArgument(SqlValue)"/> for a position or length in
+    /// a value of <paramref name="textType"/>: a MAX-typed one is counted in
+    /// <c>bigint</c>, so a number past <c>int</c> lies past its end rather than
+    /// overflowing (probed 2026-12-30 against SQL Server 2025 for SUBSTRING,
+    /// STUFF, LEFT, RIGHT and CHARINDEX).
+    /// </summary>
+    public static int CoerceLengthArgument(SqlValue count, SqlType textType) =>
+        SqlType.IsMaxLength(textType) && (count.Type is DecimalSqlType || count.Type == SqlType.BigInt)
+            ? (int)Math.Clamp(count.CoerceTo(SqlType.BigInt).AsInt64, -int.MaxValue, int.MaxValue)
+            : ScalarArguments.CoerceToInt(count);
+
+    /// <summary>
     /// The result type of a function that rewrites its string argument's
     /// characters — UPPER / LOWER / LTRIM / RTRIM / TRIM / REVERSE: a
     /// fixed-width <c>char(n)</c> / <c>nchar(n)</c> argument comes back as
     /// <c>varchar(n)</c> / <c>nvarchar(n)</c>, which is what lets a trim shed
     /// the padding (probed 2026-09-30 against SQL Server 2025); any other
-    /// type is <see cref="ResolveResultType"/>'s answer.
+    /// type is <see cref="ResolveResultType"/>'s answer. Trimming the
+    /// characters of an <c>nvarchar</c> (<paramref name="trimmedType"/>) from a
+    /// <c>varchar</c> makes the result <c>nvarchar</c> of the same length
+    /// (probed 2026-12-30).
     /// </summary>
+    public static SqlType ResolveRewrittenType(SqlType sourceType, BatchContext batch, SqlType? trimmedType) =>
+        ResolveRewrittenType(sourceType, batch) is VarcharSqlType narrow && trimmedType is not null && SqlType.IsNationalStringCategory(trimmedType)
+            ? NVarcharSqlType.Get(narrow.length == SqlType.MaxLengthSentinel ? SqlType.MaxLengthSentinel : Math.Min((int)narrow.length, 4000), narrow.Collation, narrow.Coercibility)
+            : ResolveRewrittenType(sourceType, batch);
+
+    /// <inheritdoc cref="ResolveRewrittenType(SqlType, BatchContext, SqlType?)"/>
     public static SqlType ResolveRewrittenType(SqlType sourceType, BatchContext batch) => sourceType switch
     {
         CharSqlType fixedChar => VarcharSqlType.Get(fixedChar.length, fixedChar.Collation, fixedChar.Coercibility),

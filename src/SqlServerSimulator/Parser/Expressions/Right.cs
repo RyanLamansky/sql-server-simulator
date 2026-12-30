@@ -40,7 +40,7 @@ internal sealed class Right : Expression
         var s = StringScalars.CoerceToVarchar(rawSource, runtime.Batch, "right");
         var resultType = ResolveResultType(s.Type, runtime.Batch);
 
-        var len = StringScalars.CoerceLengthArgument(n);
+        var len = StringScalars.CoerceLengthArgument(n, s.Type);
         if (len < 0)
             throw SimulatedSqlException.NegativeLengthNotAllowedAtRuntime(isRight: true, this.boundSourceType ?? rawSource.Type);
 

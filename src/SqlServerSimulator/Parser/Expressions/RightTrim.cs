@@ -26,18 +26,20 @@ internal sealed class RightTrim : Expression
 
     internal override bool ParallelSafe => this.source.ParallelSafe && this.trimChars?.ParallelSafe != false;
 
+    private SqlType? resultType;
+
     public override SqlValue Run(RuntimeContext runtime)
     {
         var raw = source.Run(runtime);
         StringScalars.RejectLegacyLob(raw, "rtrim");
         if (raw.IsNull)
-            return SqlValue.Null(StringScalars.ResolveRewrittenType(raw.Type, runtime.Batch));
+            return SqlValue.Null(this.resultType ?? StringScalars.ResolveRewrittenType(raw.Type, runtime.Batch));
         var value = StringScalars.CoerceToVarchar(raw, runtime.Batch, "rtrim");
         var chars = StringScalars.ResolveTrimCharacters(this.trimChars, runtime, "rtrim");
         if (chars is not { } set)
             return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), StringScalars.TrimSpaces(value.AsString, leading: false, trailing: true));
         if (set.IsNull)
-            return SqlValue.Null(value.Type);
+            return SqlValue.Null(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch, set.Type));
         // An empty explicit set removes nothing.
         var setString = set.AsString;
         var collation = StringScalars.CollationFor(runtime.Batch, value.Type, set.Type);
@@ -49,11 +51,11 @@ internal sealed class RightTrim : Expression
                 collation,
                 leading: false,
                 trailing: true);
-        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), trimmed);
+        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch, set.Type), trimmed);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
-        StringScalars.ResolveRewrittenType(StringScalars.BindTrimmed(source, trimChars, batch, resolveColumnType, "rtrim"), batch);
+        this.resultType = StringScalars.BindTrimmed(source, trimChars, batch, resolveColumnType, "rtrim");
 
     internal override string DebugDisplay() => $"RTRIM({source.DebugDisplay()})";
 

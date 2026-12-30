@@ -2090,6 +2090,41 @@ internal abstract partial class BooleanExpression : ExpressionNode
     }
 
     /// <summary>
+    /// Whether <paramref name="predicate"/> is an <c>AND</c> or <c>OR</c> one
+    /// constant operand decides — a FALSE one, a TRUE one — which real drops
+    /// whole while compiling, so nothing else in it converts or computes. An
+    /// UNKNOWN operand decides nothing (probed 2026-12-30 against SQL Server
+    /// 2025: <c>1 = 1 OR i = 'abc'</c> answers every row, <c>NULL = 1 OR i =
+    /// 'abc'</c> is Msg 245).
+    /// </summary>
+    internal static bool IsDecidedByConstant(BooleanExpression predicate, ParserContext context) =>
+        predicate is AndExpression or OrExpression && DecidedValue(predicate, context) is not null;
+
+    private static bool? DecidedValue(BooleanExpression predicate, ParserContext context)
+    {
+        return predicate switch
+        {
+            AndExpression and => DecidedJunction(and.Operands, by: false, context),
+            OrExpression or => DecidedJunction(or.Operands, by: true, context),
+            NotExpression not => !DecidedValue(not.Inner, context),
+            _ => ConstantFolding.TryFoldPredicate(predicate, context, out var value) ? value : null,
+        };
+
+        static bool? DecidedJunction(BooleanExpression[] operands, bool by, ParserContext context)
+        {
+            var everyOtherwise = true;
+            foreach (var operand in operands)
+            {
+                var value = DecidedValue(operand, context);
+                if (value == by)
+                    return by;
+                everyOtherwise &= value is not null;
+            }
+            return everyOtherwise ? !by : null;
+        }
+    }
+
+    /// <summary>
     /// Three-valued <c>OR</c> over an n-ary operand list (see
     /// <see cref="AndExpression"/> for why the chain is flattened): <c>true OR
     /// x = true</c> regardless of <c>x</c>; <c>false OR x = x</c>; <c>NULL OR
@@ -2403,8 +2438,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
         private bool? sourceIsConstant;
         private bool[]? candidatesAreConstant;
 
-        // Whether an element beside a NULL source may have a conversion to
-        // raise, as none in a list of numbers has.
+        // Which elements convert beside a NULL, theirs or the source's, and
+        // whether one beside a NULL source may have a conversion to raise, as
+        // none in a list of numbers has.
+        private bool[]? candidatesConvert;
         private bool? convertsBesideNull;
 
         internal override void VisitConvertedPairs(Action<Expression, Expression> visitor)
@@ -2446,18 +2483,17 @@ internal abstract partial class BooleanExpression : ExpressionNode
             var sawNull = src.IsNull;
             var sourceIsConstant = this.sourceIsConstant ??= IsRuntimeConstant(this.Source);
             var candidatesAreConstant = this.candidatesAreConstant ??= Array.ConvertAll(this.Candidates, IsRuntimeConstant);
+            var candidatesConvert = this.candidatesConvert ??= Array.ConvertAll(this.Candidates, candidate => ConvertsBesideNull(this.Source, candidate, runtime.Batch));
             // Real compares with the last of the list first, which shows where
             // an element raises: '1.5' IN (1, 1.5) is true, and IN (1.5, 1)
             // doesn't convert (probed 2026-12-26 against SQL Server 2025).
             for (var i = this.Candidates.Length - 1; i >= 0; i--)
             {
                 var c = this.Candidates[i].Run(runtime);
-                if (c.IsNull)
-                {
-                    sawNull = true;
+                sawNull |= c.IsNull;
+                if (c.IsNull && !candidatesConvert[i])
                     continue;
-                }
-                if (CompareValuesPromoted(src, c, "equal to", static (l, r) => l.Equals(r), leftIsConstant: sourceIsConstant, rightIsConstant: candidatesAreConstant[i]) == true)
+                if (CompareValuesPromoted(src, c, "equal to", static (l, r) => l.Equals(r), leftIsConstant: sourceIsConstant, rightIsConstant: candidatesAreConstant[i], convertsBesideNull: candidatesConvert[i]) == true)
                     return !this.Negated;
             }
             return sawNull ? null : this.Negated;
@@ -2635,6 +2671,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
             visitor(this.Subject, this.Upper);
         }
 
+        // A bound known to be NULL leaves the range nothing to be true by, so
+        // the other isn't reached.
+        private bool? lowerConverts, upperConverts;
+
         public readonly Expression Subject = value, Lower = lower, Upper = upper;
         public readonly bool Negated = negated;
 
@@ -2693,7 +2733,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
             var v = this.Subject.Run(runtime);
             var ge = CompareValuesPromoted(
                 v, this.Lower.Run(runtime), "greater than or equal to", static (l, r) => l.CompareTo(r) >= 0,
-                this.subjectPromotion, this.lowerPromotion);
+                this.subjectPromotion, this.lowerPromotion,
+                convertsBesideNull: this.lowerConverts ??= ConvertsBesideNull(this.Subject, this.Lower, runtime.Batch));
             // Real evaluates the range as the `this.Subject >= this.Lower AND this.Subject <= this.Upper`
             // it desugars to, left to right, and stops once the this.Lower half
             // answers false — so `b BETWEEN 99999 AND b / 0` answers no rows
@@ -2705,7 +2746,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 ? false
                 : CompareValuesPromoted(
                     v, this.Upper.Run(runtime), "less than or equal to", static (l, r) => l.CompareTo(r) <= 0,
-                    this.subjectPromotion, this.upperPromotion) switch
+                    this.subjectPromotion, this.upperPromotion,
+                    convertsBesideNull: this.upperConverts ??= this.lowerConverts.Value && ConvertsBesideNull(this.Subject, this.Upper, runtime.Batch)) switch
                 {
                     false => false,
                     true => ge,
@@ -3485,9 +3527,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 this.rightPromotion,
                 this.leftIsConstant ??= IsRuntimeConstant(this.Left),
                 this.rightIsConstant ??= IsRuntimeConstant(this.Right),
-                this.comparisonType);
+                this.comparisonType,
+                this.convertsBesideNull ??= ConvertsBesideNull(this.Left, this.Right, runtime.Batch));
 
-        private bool? leftIsConstant, rightIsConstant;
+        private bool? leftIsConstant, rightIsConstant, convertsBesideNull;
 
         /// <summary>
         /// The name real SQL Server weaves into a Msg 402 / Msg 468 raised
@@ -3542,7 +3585,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// (post-Run) and <see cref="InExpression"/> (which evaluates each
     /// list-element separately and short-circuits on the first match).
     /// Same NULL / LOB / promotion rules as the
-    /// <see cref="CompareExpression.ComparePromoted"/> path.
+    /// <see cref="CompareExpression.ComparePromoted"/> path. A caller whose
+    /// operands may both reach a conversion (<see cref="ConvertsBesideNull"/>)
+    /// says so through <paramref name="convertsBesideNull"/>.
     /// </summary>
     internal static bool? CompareValuesPromoted(
         SqlValue l,
@@ -3553,7 +3598,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
         StringCoercionMemo? rightMemo = null,
         bool leftIsConstant = false,
         bool rightIsConstant = false,
-        TypePairMemo? typeMemo = null)
+        TypePairMemo? typeMemo = null,
+        bool convertsBesideNull = false)
     {
         // Either operand sql_variant: real converts a base-typed side UP to
         // sql_variant (probe-confirmed as CONVERT_IMPLICIT(sql_variant, …) in
@@ -3592,7 +3638,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         if (l.IsNull || r.IsNull)
         {
-            ConvertBesideNull(l, r, leftIsConstant, rightIsConstant);
+            if (convertsBesideNull)
+                ConvertBesideNull(l, r, leftIsConstant, rightIsConstant);
             return null;
         }
 
@@ -3616,6 +3663,23 @@ internal abstract partial class BooleanExpression : ExpressionNode
         return compare(
             leftMemo is null ? l.CoerceTo(common) : leftMemo.Coerce(l, common),
             rightMemo is null ? r.CoerceTo(common) : rightMemo.Coerce(r, common));
+    }
+
+    /// <summary>
+    /// Whether a NULL <paramref name="left"/> or <paramref name="right"/> takes
+    /// is one the rows or a variable supply. One known as the plan compiles
+    /// settles the comparison there, and nothing is converted: the keyword, a
+    /// constant that folds to NULL, a derived table's column of nothing else, a
+    /// subquery selecting one (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static bool ConvertsBesideNull(Expression left, Expression right, BatchContext batch)
+    {
+        return !IsKnownNull(left) && !IsKnownNull(right);
+
+        bool IsKnownNull(Expression operand) =>
+            Expression.IsUntypedNullLiteral(operand)
+            || (operand is ScalarSubqueryExpression { Inner.ColumnIsUntypedNull: [true, ..] })
+            || (ConstantFolding.TryFold(operand, batch, out var value) && value.IsNull);
     }
 
     /// <summary>

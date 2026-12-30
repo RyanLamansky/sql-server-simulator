@@ -144,7 +144,7 @@ internal sealed class Coalesce : Expression
             if (!value.IsNull)
                 return this.ArmTarget(value.Type) is { } target ? Cast.CoerceArm(value, target, runtime.Batch) : value;
         }
-        return value; // all NULL — return the last (typed-NULL) result
+        return this.cachedResultType is { } resultType ? SqlValue.Null(resultType) : value;
     }
 
     /// <summary>

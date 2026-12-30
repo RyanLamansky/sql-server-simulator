@@ -13,6 +13,17 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class CaseExpressionTests
 {
+    /// <summary>A NULL an arm answers has the expression's type, so a function of dates or numbers takes it (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("eomonth(coalesce(d, null))")]
+    [DataRow("eomonth(case when i > 0 then d else null end)")]
+    [DataRow("eomonth(iif(i > 0, d, null))")]
+    [DataRow("datetrunc(month, choose(2, d, null))")]
+    [DataRow("-coalesce(i, cast(null as bit))")]
+    [DataRow("hashbytes('MD5', s + null)")]
+    public void ANullArm_TakesTheResultType(string expression)
+        => AreEqual(DBNull.Value, new Simulation().ExecuteScalar($"create table t (i int, d date, s varchar(9)); insert t default values; select {expression} from t"));
+
     // === Searched form ===
 
     [TestMethod]

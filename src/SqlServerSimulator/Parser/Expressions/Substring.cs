@@ -72,8 +72,8 @@ internal sealed class Substring : Expression
         if (!isBinarySource && (!SqlType.IsStringCategory(s.Type) || s.Type is XmlSqlType))
             throw SimulatedSqlException.InvalidArgumentDataType(s.Type.SqlServerName, argumentIndex: 1, "substring");
 
-        var startIndex = StringScalars.CoerceLengthArgument(startValue);
-        var len = StringScalars.CoerceLengthArgument(lengthValue);
+        var startIndex = StringScalars.CoerceLengthArgument(startValue, s.Type);
+        var len = StringScalars.CoerceLengthArgument(lengthValue, s.Type);
         if (len < 0)
             throw SimulatedSqlException.NegativeLengthNotAllowedAtRuntime(isRight: false, this.boundSourceType ?? s.Type);
 

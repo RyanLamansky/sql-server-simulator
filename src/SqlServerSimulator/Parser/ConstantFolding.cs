@@ -279,7 +279,8 @@ internal static class ConstantFolding
     /// <c>CASE</c>, <c>IIF</c>, <c>COALESCE</c>, <c>NULLIF</c> or
     /// <c>CHOOSE</c>, nor an aggregate's or window function's operands
     /// (<c>SUM(1/0)</c> over no rows is NULL there), nor a subquery, which
-    /// starts its own plan. A fold that succeeds can't raise at startup, so it
+    /// starts its own plan, nor an <c>AND</c> or <c>OR</c> a constant decides
+    /// (<see cref="BooleanExpression.IsDecidedByConstant"/>). A fold that succeeds can't raise at startup, so it
     /// isn't collected; a variable computation is, since its value is only
     /// known per execution. Only nodes known free of side effects qualify
     /// (<see cref="Expression.ParallelSafe"/>), so <c>RAND()</c>,
@@ -301,6 +302,8 @@ internal static class ConstantFolding
         var walk = (Context: context, Sink: sink, NoteConversion: noteConversion);
         root.Walk(ref walk, static (node, _, ref walk) =>
         {
+            if (node is BooleanExpression predicate && BooleanExpression.IsDecidedByConstant(predicate, walk.Context))
+                return false;
             if (walk.NoteConversion is { } note)
                 node.VisitConvertedPairs(note);
             switch (node)

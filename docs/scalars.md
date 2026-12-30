@@ -282,6 +282,7 @@ Alternate / ANSI forms SQL Server 2025 accepts, each probed against the live ref
   A side keyword makes `chars FROM` mandatory — `TRIM(LEADING FROM x)` → **Msg 156** near FROM.
   NULL `chars` or source yields NULL; an empty set removes nothing.
 - **2-arg `LTRIM(x, chars)` / `RTRIM(x, chars)`** (SQL Server 2022+) strip any of the set's characters from the one side; NULL `chars` yields NULL.
+  An `nvarchar` character set makes the result of any of the three `nvarchar` (probed 2026-12-30).
 - **Membership in an explicit set is decided by the collation** (`StringScalars.TrimUnderCollation`), so `TRIM(N'e' FROM N'café')` is `caf` under an `_AI` collation and `TRIM(N'E' FROM N'cafe')` is `caf` under a `_CI` one.
   The **1-argument forms are not** — real strips U+0020 there and nothing else, so an ideographic space survives a bare `TRIM` under the very collation whose two-argument `N' '` set removes it (probe-confirmed; `StringScalars.TrimSpaces` is the separate body).
 - **`GREATEST` / `LEAST`** (`Parser/Expressions/GreatestLeast.cs`, `isLeast` flag) — horizontal max / min.

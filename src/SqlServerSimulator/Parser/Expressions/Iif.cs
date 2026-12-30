@@ -89,7 +89,9 @@ internal sealed class Iif : Expression
         var picked = this.condition.Run(runtime) == true
             ? this.trueValue.Run(runtime)
             : this.falseValue.Run(runtime);
-        return this.cachedResultType is { } target && !picked.IsNull && picked.Type != target ? Cast.CoerceArm(picked, target, runtime.Batch) : picked;
+        return this.cachedResultType is not { } target || picked.Type == target ? picked
+            : picked.IsNull ? SqlValue.Null(target)
+            : Cast.CoerceArm(picked, target, runtime.Batch);
     }
 
     // Shares CASE's branch-type unification: an untyped-NULL arm yields to the
