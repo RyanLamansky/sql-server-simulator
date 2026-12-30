@@ -448,6 +448,7 @@ public sealed class CommonTableExpressionTests
     /// </summary>
     [TestMethod]
     [DataRow("select n+1 from c where n in (select distinct 1 x)", 460)]
+    [DataRow("select n+1 from c join (select p.[1] x from (select 1 a, 1 d) q pivot (sum(d) for a in ([1])) p) y on y.x = c.n", 4190)]
     [DataRow("select n+1 from c where n < (select top 1 3 x)", 461)]
     [DataRow("select n+1 from c where n < (select max(v) from (select 3 v) t)", 467)]
     [DataRow("select n+1 from c cross join (select distinct 1 y) z where n < 3", 460)]

@@ -1652,7 +1652,7 @@ internal abstract class Expression : ExpressionNode
         Coalesce { SettledArm: { } arm } => IntegerLiteralDigits(arm),
         Iif { SettledArm: { } arm } => IntegerLiteralDigits(arm),
         CaseExpression { SettledArm: { } arm } => IntegerLiteralDigits(arm),
-        NullIf { KeepsFirst: true } nullIf => IntegerLiteralDigits(nullIf.First),
+        NullIf { IsSettled: true } nullIf => IntegerLiteralDigits(nullIf.First),
         _ => 0,
     };
 

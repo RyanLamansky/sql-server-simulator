@@ -2355,7 +2355,10 @@ partial class Simulation
         try
         {
             for (var i = 0; i < expressions.Count; i++)
+            {
                 schema[i] = expressions[i].GetSqlType(context.Batch, ResolveOutputType);
+                RefuseDataAccessInOutput(expressions[i]);
+            }
         }
         catch (SimulatedSqlException error) when (view?.Refusals is { Count: > 0 } refusals)
         {
@@ -2583,6 +2586,9 @@ partial class Simulation
         /// <summary>An <c>UPDATE</c> action's <c>SET @v = expression</c> assignments, run against each updated row's values before the update.</summary>
         public List<AssignmentExpression>? VariableAssignments;
 
+        /// <summary>Whether the clause may read the target beyond its matched row, once a run has asked (<see cref="Simulation.MayReadTarget"/>).</summary>
+        public bool? MayReadTarget;
+
         public readonly HeapColumn[]? InsertColumns = insertColumns;
         public readonly Expression[]? InsertValues = insertValues;
 
@@ -2593,5 +2599,21 @@ partial class Simulation
         /// write to.
         /// </summary>
         public readonly bool InsertColumnsImplied = insertColumnsImplied;
+
+        /// <summary>The clause's condition and the values it sets or inserts, a column's default among them where it inserts none.</summary>
+        public IEnumerable<ExpressionNode?> Expressions(HeapTable target)
+        {
+            yield return this.SearchCondition;
+            foreach (var (_, value) in this.Assignments ?? [])
+                yield return value;
+            foreach (var variable in this.VariableAssignments ?? [])
+                yield return variable;
+            foreach (var value in this.InsertValues ?? [])
+                yield return value;
+            if (this.Action != MergeActionKind.Insert)
+                yield break;
+            foreach (var column in target.Columns)
+                yield return column.Default;
+        }
     }
 }

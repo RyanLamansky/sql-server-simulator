@@ -19,4 +19,7 @@ internal struct RecursiveMemberConstructs
 
     /// <summary>GROUP BY, HAVING or an aggregate anywhere in the member — Msg 467.</summary>
     public bool GroupingOrAggregate;
+
+    /// <summary>A PIVOT anywhere in the member — Msg 4190.</summary>
+    public bool Pivot;
 }

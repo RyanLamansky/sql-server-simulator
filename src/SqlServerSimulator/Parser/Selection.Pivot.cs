@@ -68,6 +68,7 @@ internal sealed partial class Selection
     private static FromSource ParsePivot(
         ParserContext context, FromSource source, Func<MultiPartName, SqlType>? outerTypeResolver)
     {
+        context.RecursiveBranchConstructs.Pivot = true;
         ExpectOperator(context.GetNextRequired(), '(');
 
         context.MoveNextRequired();

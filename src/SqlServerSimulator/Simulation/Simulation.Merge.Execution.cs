@@ -907,7 +907,10 @@ partial class Simulation
         // their X and waiting in U, nothing ahead): a statement whose actions
         // are judged one row at a time (MergeWritesAsSent), with no NOT
         // MATCHED BY SOURCE pass, no cap and no DELETE, whose OUTPUT, if any,
-        // goes to a client reading it as it comes or to no consumer at all.
+        // goes to a client reading it as it comes or to no consumer at all —
+        // and whose clauses read nothing of the target but the matched row, a
+        // subquery or function reading it as the statement found it (probed
+        // 2026-12-30 against SQL Server 2025).
         bool StreamsBySourceRow() =>
             !hasNotMatchedBySource
             && !capped
@@ -915,6 +918,7 @@ partial class Simulation
             && sourceView is null && viewRowsTarget is null && joinWrite is null
             && (writesAsSent || output is null)
             && !whenClauses.Exists(static clause => clause.Action == MergeActionKind.Delete)
+            && !whenClauses.Exists(clause => clause.MayReadTarget ??= MayReadTarget(destinationTable, clause.Expressions(destinationTable)))
             && MergeWritesAsSent(context.Batch, destinationTable, whenClauses)
             && !SetsWhatItMatchesBy();
 
@@ -928,9 +932,7 @@ partial class Simulation
         {
             if (!whenClauses.Exists(static clause => clause.Action == MergeActionKind.Update))
                 return false;
-            var calls = false;
-            onPredicate.Walk(ref calls, static (node, _, ref calls) => !(calls |= node is Parser.Expressions.UserFunctionCall or Parser.Expressions.ClrFunctionCall));
-            if (calls || MayReadTarget(destinationTable, [onPredicate]))
+            if (MayReadTarget(destinationTable, [onPredicate]))
                 return true;
             var collation = destinationTable.Names;
             var columns = destinationTable.Columns;

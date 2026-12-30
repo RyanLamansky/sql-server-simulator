@@ -161,6 +161,6 @@ partial class Simulation
     /// inlining it into the calling statement: below compatibility level 150 always, and above
     /// it when <see cref="ModuleInlining"/> says the body doesn't inline.
     /// </summary>
-    private static bool BodyRunsUninlined(ScalarFunction function) =>
+    internal static bool BodyRunsUninlined(ScalarFunction function) =>
         function.Schema.Database.CompatibilityLevel < CompatibilityLevel.Sql150 || !(function.BodyInlines ??= ModuleInlining.Evaluate(function).InlineType);
 }

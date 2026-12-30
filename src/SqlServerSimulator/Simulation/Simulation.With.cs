@@ -638,5 +638,7 @@ partial class Simulation
             throw SimulatedSqlException.RecursiveCteOuterJoinNotAllowed(cteName);
         if (seen.GroupingOrAggregate)
             throw SimulatedSqlException.RecursiveCteGroupingNotAllowed(cteName);
+        if (seen.Pivot)
+            throw SimulatedSqlException.RecursiveCtePivotNotAllowed(cteName);
     }
 }

@@ -194,7 +194,8 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Whether any of <paramref name="nodes"/> holds a subquery, which real's
+    /// Whether any of <paramref name="nodes"/> holds a subquery or calls a
+    /// function, whose body may be one, which real's
     /// plan spools the write's read ahead of (probed 2026-10-09 against SQL
     /// Server 2025 for one reading the target; one reading only another table
     /// is taken the same way here). A plan asks once and keeps the answer.
@@ -206,8 +207,9 @@ partial class Simulation
             if (node is null)
                 continue;
             var found = false;
-            node.Walk(ref found, static (_, shape, ref found) =>
+            node.Walk(ref found, static (node, shape, ref found) =>
             {
+                found |= CallsAFunction(node);
                 foreach (var local in shape.Locals)
                 {
                     if (local is Selection)
@@ -221,10 +223,12 @@ partial class Simulation
         return false;
     }
 
+    private static bool CallsAFunction(ExpressionNode node) => node is Parser.Expressions.UserFunctionCall or Parser.Expressions.ClrFunctionCall;
+
     /// <summary>
     /// Whether any of <paramref name="nodes"/> holds a subquery that may read
-    /// <paramref name="target"/>: any but one over plain base tables, none of
-    /// them the target, however nested.
+    /// <paramref name="target"/> — any but one over plain base tables, none of
+    /// them the target, however nested — or calls a function, which may.
     /// </summary>
     private static bool MayReadTarget(HeapTable target, IEnumerable<ExpressionNode?> nodes)
     {
@@ -233,8 +237,9 @@ partial class Simulation
             if (node is null)
                 continue;
             var state = (Target: target, Found: false);
-            node.Walk(ref state, static (_, shape, ref state) =>
+            node.Walk(ref state, static (node, shape, ref state) =>
             {
+                state.Found |= CallsAFunction(node);
                 foreach (var local in shape.Locals)
                 {
                     if (local is Selection body && !ReadsOthersAlone(body, state.Target))

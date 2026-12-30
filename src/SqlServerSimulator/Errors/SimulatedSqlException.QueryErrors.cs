@@ -625,6 +625,14 @@ partial class SimulatedSqlException
         new("Multiple columns are specified in an aggregated expression containing an outer reference. If an expression being aggregated contains an outer reference, then that outer reference must be the only column referenced in the expression.", 8124, 16, 1);
 
     /// <summary>
+    /// Mimics SQL Server error 345 — an <c>OUTPUT</c> clause calls a function
+    /// that reads data, or that isn't schema-bound and so might (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException DataAccessInOutputClause(string functionName) =>
+        new($"Function '{functionName}' is not allowed in the OUTPUT clause, because it performs user or system data access, or is assumed to perform this access. A function is assumed by default to perform data access if it is not schemabound.", 345, 16, 1);
+
+    /// <summary>
     /// Mimics SQL Server error 10705 — a subquery in a DML statement's
     /// <c>OUTPUT</c> clause, refused ahead of binding its body (probed
     /// 2026-09-28 against SQL Server 2025).
@@ -1054,6 +1062,14 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException RecursiveCteGroupingNotAllowed(string cteName) =>
         new($"GROUP BY, HAVING, or aggregate functions are not allowed in the recursive part of a recursive common table expression '{cteName}'.", 467, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server error 4190: the recursive member, or a derived table
+    /// in it but not a view it reads, holds a <c>PIVOT</c>; an <c>UNPIVOT</c>
+    /// is allowed (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException RecursiveCtePivotNotAllowed(string cteName) =>
+        new($"PIVOT operator is not allowed in the recursive part of a recursive common table expression '{cteName}'.", 4190, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 461: the recursive member of a recursive CTE

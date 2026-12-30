@@ -275,7 +275,10 @@ partial class Simulation
         try
         {
             for (var i = 0; i < expressions.Count; i++)
+            {
                 schema[i] = expressions[i].GetSqlType(context.Batch, ResolveOutputType);
+                RefuseDataAccessInOutput(expressions[i]);
+            }
         }
         catch (SimulatedSqlException error) when (view?.Refusals is { Count: > 0 } refusals)
         {
@@ -346,6 +349,26 @@ partial class Simulation
             parsed = Expression.Parse(context);
         Selection.RefuseClauseAggregates(context.Batch, aggregates, static () => SimulatedSqlException.AggregateInOutputClause());
         return parsed;
+    }
+
+    /// <summary>
+    /// Refuses an <c>OUTPUT</c> item calling a function that may read data
+    /// (Msg 345): one not schema-bound, or bound to a body that reaches a table.
+    /// </summary>
+    private static void RefuseDataAccessInOutput(Expression item)
+    {
+        Schemas.ScalarFunction? reading = null;
+        item.Walk(ref reading, static (node, _, ref reading) =>
+        {
+            if (node is Parser.Expressions.UserFunctionCall { Function: var called }
+                && (!called.IsSchemaBound || Schemas.SchemaBinding.ReadsUserData(called.Schema.Database, called)))
+            {
+                reading = called;
+            }
+            return reading is null;
+        });
+        if (reading is not null)
+            throw SimulatedSqlException.DataAccessInOutputClause($"{reading.Schema.Name}.{reading.Name}");
     }
 
     /// <summary>
@@ -818,7 +841,10 @@ partial class Simulation
         try
         {
             for (var i = 0; i < expressions.Count; i++)
+            {
                 schema[i] = expressions[i].GetSqlType(context.Batch, ResolveOutputType);
+                RefuseDataAccessInOutput(expressions[i]);
+            }
         }
         catch (SimulatedSqlException error) when (view?.Refusals is { Count: > 0 } refusals)
         {

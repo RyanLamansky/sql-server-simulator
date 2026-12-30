@@ -1010,6 +1010,14 @@ partial class Simulation
         // re-enter it (see StampsByRow).
         var streamedStamps = streamedSource is null ? null : new List<long>();
         var stampBeforeSource = context.Batch.CurrentRowStamp;
+        // An unlisted column's default that calls a function is worked out
+        // once, reading the table as the statement found it, where a DEFAULT
+        // written for a listed column reads the rows ahead of its own: a "next
+        // number" default gives every row of an INSERT … SELECT the same
+        // (probed 2026-12-30 against SQL Server 2025).
+        var calledDefaults = Array.Exists(destinationTable.Columns, static column => column.Default is { } called && ReadsSubquery([called]))
+            ? new SqlValue?[destinationTable.Columns.Length]
+            : null;
         if (!insteadOfActive)
             IndexUsageAccounting.NoteWrite(context.Batch, destinationTable, WriteKind.Insert, 0);
         // A key referencing the table itself is checked once the rows are in.
@@ -1119,6 +1127,7 @@ partial class Simulation
             {
                 var column = destinationTable.Columns[i];
                 if (column.Default is null) continue;
+                var drawnBefore = context.Connection.VolatileEvaluations;
                 var listed = false;
                 for (var j = 0; j < destinationColumns.Length; j++)
                 {
@@ -1129,7 +1138,10 @@ partial class Simulation
                     }
                 }
                 if (listed) continue;
-                var defaultValue = column.Default.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch));
+                var defaultValue = calledDefaults?[i] ?? column.Default.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch));
+                // One given a NEWID() draws again.
+                if (calledDefaults is not null && ReadsSubquery([column.Default]) && context.Connection.VolatileEvaluations == drawnBefore)
+                    calledDefaults[i] = defaultValue;
                 rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Batch), column);
             }
 
@@ -1160,7 +1172,14 @@ partial class Simulation
                     continue;
                 }
 
-                var source = sourceRow[i];
+                // A later row of a VALUES list calls a function real doesn't
+                // inline once the rows ahead of it are in, so that `VALUES
+                // (dbo.next_no()), (dbo.next_no())` counts up, where an
+                // inlined one reads the table as the statement found it
+                // (probed 2026-12-30 against SQL Server 2025).
+                var source = rowIndex > 0 && valueTuples is not null && !context.Simulation.DeclaresDataMasks && CallsAFunctionUninlined(valueTuples[rowIndex][i])
+                    ? valueTuples[rowIndex][i].Run(new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), context.Batch))
+                    : sourceRow[i];
                 source = EnforceMaxLength(source, targetColumn, destinationTable, context.Batch);
                 SqlValue coerced;
                 try
@@ -1640,6 +1659,15 @@ partial class Simulation
         RejectUnassignableValues(tuples, destinationColumns, context.Batch);
         // Only bound where nothing runs: a NEXT VALUE FOR draws as it's read.
         return context.Batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, context.Batch, out _);
+    }
+
+    private static bool CallsAFunctionUninlined(Expression cell)
+    {
+        if (cell is Parser.Expressions.Value or Parser.Expressions.VariableReference)
+            return false;
+        var calls = false;
+        cell.Walk(ref calls, static (node, _, ref calls) => !(calls |= node is Parser.Expressions.UserFunctionCall { RunsUninlined: true }));
+        return calls;
     }
 
     /// <summary>

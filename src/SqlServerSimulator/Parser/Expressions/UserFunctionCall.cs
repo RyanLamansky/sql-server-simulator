@@ -34,14 +34,18 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// </remarks>
 internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] arguments) : Expression
 {
-    private readonly ScalarFunction function = function;
+    /// <summary>The function called.</summary>
+    internal readonly ScalarFunction Function = function;
+
+    /// <summary>Whether real runs the function's body as a call of its own for each row (see <c>Simulation.BodyRunsUninlined</c>).</summary>
+    internal bool RunsUninlined => Simulation.BodyRunsUninlined(this.Function);
 
     // A return type written numeric names the call's value numeric.
-    internal override bool ResultReportsNumeric => this.function.ReturnSpelledNumeric;
+    internal override bool ResultReportsNumeric => this.Function.ReturnSpelledNumeric;
 
-    internal override Schemas.AliasType? ResultAliasType => this.function.ReturnAliasType;
+    internal override Schemas.AliasType? ResultAliasType => this.Function.ReturnAliasType;
 
-    internal override XmlTyping ResultXmlTyping => new(this.function.ReturnXmlSchemaCollection, this.function.ReturnXmlDocument);
+    internal override XmlTyping ResultXmlTyping => new(this.Function.ReturnXmlSchemaCollection, this.Function.ReturnXmlDocument);
 
     /// <summary>
     /// One per declared parameter. Each entry is either an explicit
@@ -59,12 +63,12 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         // An argument takes its parameter's type as an assignment does
         // (probed 2026-09-24: a datetime passed to a decimal parameter is
         // Msg 257).
-        for (var i = 0; i < this.arguments.Length && i < this.function.Parameters.Length; i++)
+        for (var i = 0; i < this.arguments.Length && i < this.Function.Parameters.Length; i++)
         {
             if (this.arguments[i] is { } argument and not TableValuedArgument)
-                AssignmentRules.RequireAssignable(argument, argument.GetSqlType(batch, resolveColumnType), batch.Connection.Simulation.ArgumentType(batch, this.function, this.function.Parameters[i]));
+                AssignmentRules.RequireAssignable(argument, argument.GetSqlType(batch, resolveColumnType), batch.Connection.Simulation.ArgumentType(batch, this.Function, this.Function.Parameters[i]));
         }
-        return this.function.ReturnType;
+        return this.Function.ReturnType;
     }
 
     public override SqlValue Run(RuntimeContext runtime)
@@ -76,7 +80,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         // `SELECT dbo.f()` — and every module body's, while it binds at CREATE
         // time — would dispatch the body and surface its runtime errors.
         if (runtime.Batch.IsSkipping)
-            return SqlValue.Null(this.function.ReturnType);
+            return SqlValue.Null(this.Function.ReturnType);
 
         // Materialize argument values in the caller's row scope. NULL inputs
         // short-circuit when the function declared WITH RETURNS NULL ON NULL
@@ -89,7 +93,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
             var argExpr = this.arguments[i];
             if (argExpr is TableValuedArgument tableArgument)
             {
-                values[i] = SqlValue.Null(this.function.Parameters[i].Type);
+                values[i] = SqlValue.Null(this.Function.Parameters[i].Type);
                 (tables ??= new HeapTable?[argCount])[i] = tableArgument.Resolve(runtime);
                 continue;
             }
@@ -98,11 +102,11 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
                 // DEFAULT slot — resolved inside InvokeScalarFunction since the
                 // default expression runs in the child batch where its
                 // variable references (typically constants) bind cleanly.
-                values[i] = SqlValue.Null(this.function.Parameters[i].Type);
+                values[i] = SqlValue.Null(this.Function.Parameters[i].Type);
                 continue;
             }
             var raw = argExpr.Run(runtime);
-            values[i] = raw.CoerceTo(runtime.Batch.Connection.Simulation.ArgumentType(runtime.Batch, this.function, this.function.Parameters[i]));
+            values[i] = raw.CoerceTo(runtime.Batch.Connection.Simulation.ArgumentType(runtime.Batch, this.Function, this.Function.Parameters[i]));
         }
 
         // DEFAULT slots are signaled by a sentinel: marking the argument null
@@ -117,7 +121,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         {
             return runtime.Batch.Connection.Simulation.InvokeScalarFunction(
                 runtime.Batch,
-                this.function,
+                this.Function,
                 values,
                 isDefault,
                 tables);
@@ -130,9 +134,9 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
     }
 
     internal override string DebugDisplay() =>
-        $"{this.function.Schema.Name}.{this.function.Name}({string.Join(", ", this.arguments.Select(a => a?.DebugDisplay() ?? "DEFAULT"))})";
+        $"{this.Function.Schema.Name}.{this.Function.Name}({string.Join(", ", this.arguments.Select(a => a?.DebugDisplay() ?? "DEFAULT"))})";
 
-    internal override void Describe(NodeShape shape) => shape.Local(this.function).Children(this.arguments);
+    internal override void Describe(NodeShape shape) => shape.Local(this.Function).Children(this.arguments);
 
     /// <summary>
     /// Parses the comma-separated argument list of a <c>schema.fn(...)</c>
