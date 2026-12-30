@@ -179,8 +179,10 @@ internal static class TableValuedParameterBinding
             // value to the server, for which real refuses any other.
             var defaulted = sent.Defaulted ?? Array.ConvertAll(type.Columns, TakesNoValue);
             RequireColumns(sent.Types, type, defaulted);
+            // A column sent as the type it has takes its values as they are.
+            var asSent = Array.ConvertAll(table.Columns, column => column is { MaxLength: null, XmlSchemaCollection: null, IsAnsiPaddingOff: false } ? column.Type : null);
             while (rows.MoveNext())
-                Insert(rows.Current, defaulted, ++number, table, batch);
+                Insert(rows.Current, defaulted, asSent, ++number, table, batch);
         }
         catch (SimulatedSqlException)
         {
@@ -226,7 +228,7 @@ internal static class TableValuedParameterBinding
 
     // Each value of the type the client declared its column with, and none for
     // a column it left to the default.
-    private static void Insert(SqlValue[] values, bool[] defaulted, int number, HeapTable table, BatchContext batch)
+    private static void Insert(SqlValue[] values, bool[] defaulted, SqlType?[] asSent, int number, HeapTable table, BatchContext batch)
     {
         var row = new SqlValue[table.Columns.Length];
         for (var i = 0; i < row.Length; i++)
@@ -243,7 +245,9 @@ internal static class TableValuedParameterBinding
         for (var i = 0; i < row.Length; i++)
         {
             var column = table.Columns[i];
-            row[i] = defaulted[i] ? DefaultOf(column, batch) : Simulation.CoerceForParameterRow(values[i], column, table, batch);
+            row[i] = defaulted[i] ? DefaultOf(column, batch)
+                : ReferenceEquals(values[i].Type, asSent[i]) ? values[i]
+                : Simulation.CoerceForParameterRow(values[i], column, table, batch);
         }
         Simulation.InsertTableValuedParameterRow(table, row, batch);
     }

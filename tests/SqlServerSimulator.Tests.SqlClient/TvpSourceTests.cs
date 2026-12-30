@@ -117,6 +117,37 @@ public sealed class TvpSourceTests
         AreEqual(1077, Assert.ThrowsExactly<SimulatedSqlException>(() => InProcess("select 1 from @t", "numbered", Records([Int("id"), Int("v")], [1, 1]))).Number);
     }
 
+    /// <summary>A record's time keeps the digits its metadata gives it, cut rather than rounded (probed 2026-12-30).</summary>
+    [TestMethod]
+    [DataRow((byte)0, "03:04:05.0000000 2020-01-02 03:04:05.0000000 2020-01-02 03:04:05.0000000 +01:00")]
+    [DataRow((byte)2, "03:04:05.5600000 2020-01-02 03:04:05.5600000 2020-01-02 03:04:05.5600000 +01:00")]
+    public async Task ARecordsTimes_AreCutToItsScale(byte scale, string expected)
+    {
+        const string Read = "select concat(t, ' ', d, ' ', o) from @t";
+        const string Type = "create type times as table (t time(7), d datetime2(7), o datetimeoffset(7))";
+        var at = new DateTime(2020, 1, 2, 3, 4, 5).AddTicks(5678999);
+        var records = Records([new("t", SqlDbType.Time, 0, scale), new("d", SqlDbType.DateTime2, 0, scale), new("o", SqlDbType.DateTimeOffset, 0, scale)], [at.TimeOfDay, at, new DateTimeOffset(at, TimeSpan.FromHours(1))]);
+
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, Type);
+        using (var connection = simulation.CreateDbConnection())
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = Read;
+            var parameter = command.CreateParameter();
+            (parameter.ParameterName, parameter.TypeName, parameter.Value) = ("@t", "times", records);
+            _ = command.Parameters.Add(parameter);
+            AreEqual(expected, command.ExecuteScalar());
+        }
+
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var remote = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var sent = new SqlCommand(Read, remote);
+        _ = sent.Parameters.Add(new SqlParameter("@t", SqlDbType.Structured) { TypeName = "times", Value = records });
+        AreEqual(expected, await sent.ExecuteScalarAsync(TestContext.CancellationToken));
+    }
+
     private static object? InProcess(string text, string typeName, IEnumerable<SqlDataRecord> records)
     {
         var simulation = new Simulation();

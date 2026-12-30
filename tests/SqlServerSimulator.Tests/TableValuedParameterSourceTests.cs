@@ -83,6 +83,17 @@ public sealed class TableValuedParameterSourceTests
         AreEqual("Invalid value for this metadata.", Throws<ArgumentException>(() => Send("time", typeof(TimeSpan), TimeSpan.FromHours(25))).Message);
     }
 
+    [TestMethod]
+    public void ATableOfNoColumns_IsRefused()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = (SimulatedDbCommand)connection.CreateCommand("select 1 from @t");
+        var parameter = command.CreateParameter();
+        (parameter.ParameterName, parameter.TypeName, parameter.Value) = ("@t", "tt", new DataTable());
+        _ = command.Parameters.Add(parameter);
+        _ = Throws<ArgumentException>(command.ExecuteScalar);
+    }
+
     /// <summary>A DataTable's own reader says nothing of a decimal's digits, and SqlClient sends it as numeric(18, 0).</summary>
     [TestMethod]
     public void ADecimalOfADataTableReader_LosesItsFraction()

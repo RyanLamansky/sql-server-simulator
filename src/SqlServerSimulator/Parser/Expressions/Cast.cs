@@ -979,7 +979,7 @@ internal sealed class Cast : Expression
             {
                 SqlTypeCategory.String or SqlTypeCategory.DateTime
                     => SqlValue.FromString(targetType, clipped),
-                SqlTypeCategory.Other when sourceType is VarbinarySqlType or BinarySqlType or ImageSqlType
+                SqlTypeCategory.Other when sourceType is VarbinarySqlType or BinarySqlType or ImageSqlType or RowVersionSqlType
                     => SqlValue.FromString(targetType, clipped),
                 SqlTypeCategory.Integer when sourceType != SqlType.BigInt && targetType is VarcharSqlType
                     => SqlValue.FromVarchar("*"),

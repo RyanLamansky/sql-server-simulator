@@ -100,8 +100,9 @@ internal static class ParameterBinding
         {
             return;
         }
-        // Refused once, an output parameter's value is left alone from then on.
-        if (parameter.GaveUpConverting)
+        // Refused once, an output parameter's value is left alone from then on,
+        // as a max one's is from the start of its second run.
+        if (parameter.GaveUpConverting || (parameter.StaysMax && parameter.Direction == ParameterDirection.Output))
             return;
         var target = TargetOf(dbType);
         if (dbType != DbType.Object && !(parameter.HeldValue is Stream ? target == typeof(byte[]) : parameter.HeldValue is TextReader or XmlReader && target == typeof(string)))

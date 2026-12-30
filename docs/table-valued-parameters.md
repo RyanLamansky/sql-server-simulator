@@ -139,7 +139,7 @@ Each column is sent of its *source's* type and converted by the server as an `IN
 - A `DataTable`'s own reader says nothing of a decimal's digits, and its column goes as `numeric(18, 0)`, which cuts the fraction off.
 - A column of a type SqlClient has none for, `object` included, is its `ArgumentException`, before anything is sent.
 - Two types an assignment doesn't take are refused even where the table has no rows, and a value the client can't send comes before whatever the server would refuse, whichever rows they are in.
-- The simulator's own reader keeps each column's exact type.
+- The simulator's own reader keeps each column's exact type, and a `SqlDataRecord` the types of its metadata, a time cut to its digits.
 
 The rest was probed 2026-12-27 against SQL Server 2025 with SqlClient 7.0:
 

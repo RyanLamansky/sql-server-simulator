@@ -291,22 +291,21 @@ partial class Simulation
             firstSpellings[i] = arg.Name ?? param.Name;
             if (arg.OutputSlot is not null && !param.IsOutput && !param.IsCursor)
                 throw BindingError(SimulatedSqlException.ParameterNotDeclaredOutput(param.Name));
-            if (param.IsCursor || param.TableType is not null || (arg.IsDefault && arg.OutputSlot is null))
+            if (param.IsCursor || param.TableType is not null || arg.IsDefault)
                 continue;
             // A supplied value meets the parameter's one-way assignment rule
             // as the call runs, reported at line 0 under the procedure
             // (probed 2026-10-06 against SQL Server 2025).
             // An OUTPUT argument's variable meets it the other way too, ahead
-            // of the body: a datetime parameter into an int variable is Msg 257
-            // (probed 2026-12-30).
+            // of the body, but where it is left to its default, which waits for
+            // the value to come back: a datetime parameter into an int variable
+            // is Msg 257 (probed 2026-12-30, 1,080 pairs, directions and values).
             try
             {
-                if (!arg.IsUntypedNull && !arg.IsDefault)
+                if (!arg.IsUntypedNull)
                     AssignmentRules.RequireAssignable(arg.Value.Type, TypeOf(param), sourceIsNumeric: arg.IsNumericLiteral);
                 if (arg.OutputSlot is { } receiving)
                     AssignmentRules.RequireAssignable(TypeOf(param), receiving.DeclaredType, param.SpelledNumeric, receiving.SpelledNumeric);
-                if (arg.IsDefault)
-                    continue;
                 coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName,
                     sourceName: arg.IsNumericLiteral ? "numeric" : null);
             }
@@ -660,6 +659,7 @@ partial class Simulation
                 var finalValue = variables[param.Name].Value;
                 try
                 {
+                    AssignmentRules.RequireAssignable(TypeOf(param), callerSlot.DeclaredType, param.SpelledNumeric, callerSlot.SpelledNumeric);
                     callerSlot.Value = BindParameterValue(finalValue, callerSlot.DeclaredType, callerSlot.DeclaredMaxLength, attributionName);
                 }
                 catch (SimulatedSqlException failure) when (failure.Number == 8114)
@@ -667,6 +667,11 @@ partial class Simulation
                     var refused = SimulatedSqlException.OutputParameterConversionFailed(finalValue.Type, param.SpelledNumeric, callerSlot.DeclaredType, callerSlot.SpelledNumeric);
                     refused.PreserveDiagnostics(0, attributionName);
                     writebackError ??= refused;
+                }
+                catch (SimulatedSqlException clash) when (clash.Number is 206 or 257)
+                {
+                    clash.PreserveDiagnostics(0, attributionName);
+                    writebackError ??= clash;
                 }
             }
         }

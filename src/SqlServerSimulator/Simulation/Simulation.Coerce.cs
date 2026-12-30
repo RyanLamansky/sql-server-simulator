@@ -62,12 +62,13 @@ partial class Simulation
     /// <c>nvarchar</c> / <c>nchar(N)</c> / <c>sysname</c>.
     /// <para>
     /// A value whose excess is only trailing spaces (a string) or trailing
-    /// zero bytes (a binary) is cut to fit without an error, and a number,
-    /// date or <c>uniqueidentifier</c> written to a string column converts as
-    /// a <c>CAST</c> to the column's declared length would — an <c>int</c>
-    /// too wide for a <c>varchar(2)</c> stores <c>'*'</c>, a <c>bigint</c> is
-    /// Msg 8115, a <c>date</c> is cut short (probed 2026-10-01 against SQL
-    /// Server 2025).
+    /// zero bytes (a binary, into a string column too) is cut to fit without an
+    /// error, and a number, date, <c>uniqueidentifier</c> or <c>rowversion</c>
+    /// written to a string or binary column converts as a <c>CAST</c> to the
+    /// column's declared length would — an <c>int</c> too wide for a
+    /// <c>varchar(2)</c> stores <c>'*'</c>, a <c>bigint</c> is Msg 8115, a
+    /// <c>date</c> or a <c>varbinary(4)</c>'s decimal is cut short (probed
+    /// 2026-10-01 and 2026-12-30 against SQL Server 2025).
     /// </para>
     /// </remarks>
     private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, HeapTable table, SimulatedDbConnection connection, bool reportsValue = true) =>
@@ -89,10 +90,13 @@ partial class Simulation
             return source;
 
         int actual;
+        var isBinary = source.Type is VarbinarySqlType or BinarySqlType;
+        var isCast = source.Type is RowVersionSqlType || source.Type.Category is SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money
+            or SqlTypeCategory.Approximate or SqlTypeCategory.DateTime or SqlTypeCategory.UniqueIdentifier;
         if (column.Type is VarbinarySqlType or BinarySqlType)
         {
-            if (source.Type is not (VarbinarySqlType or BinarySqlType))
-                return source;
+            if (!isBinary)
+                return isCast ? Parser.Expressions.Cast.ApplyCoercion(source, column.Type, max) : source;
             actual = source.AsBytes.Length;
             // The unpadded empty binary(N) CONVERT's style 2 makes is padded
             // by the column of its own type it is written to, so an OUTPUT
@@ -103,20 +107,29 @@ partial class Simulation
         }
         else if (column.Type is VarcharSqlType or CharSqlType or NVarcharSqlType or NCharSqlType or SystemNameSqlType)
         {
-            if (source.Type.Category is SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money
-                or SqlTypeCategory.Approximate or SqlTypeCategory.DateTime or SqlTypeCategory.UniqueIdentifier)
-            {
+            if (isCast)
                 return Parser.Expressions.Cast.ApplyCoercion(source, column.Type, max, column.Type.Collation);
+            if (isBinary)
+            {
+                // The bytes are the text's own, two to a national character.
+                if (column.Type is not (VarcharSqlType or CharSqlType))
+                    max *= 2;
+                actual = source.AsBytes.Length;
             }
-            if (source.Type.Category != SqlTypeCategory.String)
+            else if (source.Type.Category != SqlTypeCategory.String)
+            {
                 return source;
-            // Route through the column collation's storage encoding so the
-            // byte budget reflects what the column will actually store:
-            // CP1252 for default / Latin1 / BIN / BIN2, UTF-8 for the three
-            // *_UTF8 collations.
-            actual = column.Type is VarcharSqlType or CharSqlType
-                ? column.Type.Collation!.StorageEncoding.GetByteCount(source.AsString)
-                : source.AsString.Length;
+            }
+            else
+            {
+                // Route through the column collation's storage encoding so the
+                // byte budget reflects what the column will actually store:
+                // CP1252 for default / Latin1 / BIN / BIN2, UTF-8 for the three
+                // *_UTF8 collations.
+                actual = column.Type is VarcharSqlType or CharSqlType
+                    ? column.Type.Collation!.StorageEncoding.GetByteCount(source.AsString)
+                    : source.AsString.Length;
+            }
         }
         else
         {
@@ -141,7 +154,6 @@ partial class Simulation
 
         // A binary's truncated value reports empty (probed 2026-10-01), as
         // does every one an ALTER COLUMN cuts (probed 2026-09-23).
-        var isBinary = column.Type is VarbinarySqlType or BinarySqlType;
         throw SimulatedSqlException.StringOrBinaryWouldBeTruncated(
             target is View view ? $"{view.Schema.Database.Name}.{view.Schema.Name}.{view.Name}" : QualifyForTruncationMessage((HeapTable)target),
             column.Name,
@@ -164,12 +176,12 @@ partial class Simulation
 
     /// <summary>
     /// <paramref name="source"/> cut to <paramref name="column"/>'s declared
-    /// <paramref name="max"/> — bytes for a binary, bytes of the column's code
+    /// <paramref name="max"/> — bytes for a binary source, bytes of the column's code
     /// page for <c>varchar</c> / <c>char</c>, UTF-16 units otherwise.
     /// </summary>
     private static SqlValue TruncatedToColumn(SqlValue source, HeapColumn column, int max)
     {
-        if (column.Type is VarbinarySqlType or BinarySqlType)
+        if (source.Type is VarbinarySqlType or BinarySqlType)
             return SqlValue.FromVarbinary(source.AsBytes[..max]);
         var text = source.AsString;
         return SqlValue.FromString(source.Type, column.Type is VarcharSqlType or CharSqlType

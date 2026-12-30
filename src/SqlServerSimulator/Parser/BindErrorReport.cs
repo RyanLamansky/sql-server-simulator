@@ -525,12 +525,15 @@ internal sealed class BindErrorReport(string command)
     /// it could. Real makes the check once every value of the statement has
     /// bound, and only while nothing failed ahead of it (probed 2026-09-28
     /// against SQL Server 2025: <c>UPDATE t SET a = d, s = x1</c> and
-    /// <c>INSERT u (c, e) SELECT d, x1 FROM t</c> report the Msg 207 alone).
+    /// <c>INSERT u (c, e) SELECT d, x1 FROM t</c> report the Msg 207 alone),
+    /// so a statement reports the first alone (probed 2026-12-30).
     /// </summary>
     public bool TryRecordAssignmentCheck(SimulatedSqlException error, ExpressionNode? value)
     {
         if (!IsTypeCheck(error))
             return false;
+        if (this.entries.Exists(static entry => entry.Clause == BindClause.Assignment))
+            return true;
         // A value reading no column sorts by its statement, the clause alone
         // placing it.
         var position = this.SpanOf(value)?.Start ?? (this.openScopes.Find(scope => scope.Start >= 0) is { } statement ? statement.Start : -1);

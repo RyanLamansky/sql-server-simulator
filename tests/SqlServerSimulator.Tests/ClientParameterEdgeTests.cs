@@ -125,18 +125,60 @@ public sealed class ClientParameterEdgeTests
         }
     }
 
-    /// <summary>An output left to the procedure's default still has to be able to come back.</summary>
+    /// <summary>
+    /// A procedure's output that can't be assigned to what the caller asks for
+    /// is refused before the procedure runs, but one left to its default only
+    /// as it comes back, what the procedure wrote staying written.
+    /// </summary>
     [TestMethod]
-    public void AnOutputLeftToItsDefault_HasToConvert()
+    [DataRow(ParameterDirection.InputOutput, true, 1)]
+    [DataRow(ParameterDirection.InputOutput, false, 0)]
+    [DataRow(ParameterDirection.Output, true, 0)]
+    public void AnOutputThatCantComeBack(ParameterDirection direction, bool leftToItsDefault, int written)
     {
         var sim = new Simulation();
-        _ = sim.ExecuteNonQuery("create procedure p @p decimal(9, 2) = 1 output as set @p = 2");
+        _ = sim.ExecuteNonQuery("create table w (a int)");
+        _ = sim.ExecuteNonQuery("create procedure p @p decimal(9, 2) = 1 output as insert w values (1)");
         using var connection = sim.CreateOpenConnection();
         using var command = connection.CreateCommand("p");
         command.CommandType = CommandType.StoredProcedure;
-        _ = Add(command, null, ParameterDirection.InputOutput, DbType.Time);
-        var refused = Throws<SimulatedSqlException>(() => command.ExecuteNonQuery());
-        AreEqual("206 Operand type clash: decimal is incompatible with time", $"{refused.Number} {refused.Message}");
+        _ = Add(command, leftToItsDefault ? null : DBNull.Value, direction, DbType.Time);
+        AreEqual(206, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+        AreEqual(written, connection.CreateCommand("select count(*) from w").ExecuteScalar());
+    }
+
+    /// <summary>What makes a parameter that went to a max type one no longer, and what an output one then does with a value of another type.</summary>
+    [TestMethod]
+    [DataRow(DbType.String, DbType.String, "0123456789")]
+    [DataRow(DbType.StringFixedLength, DbType.String, "0123456789")]
+    [DataRow(DbType.StringFixedLength, DbType.StringFixedLength, "01")]
+    [DataRow(DbType.String, DbType.AnsiString, "01")]
+    public void AMaxParameter_GivenATypeAgain(DbType type, DbType again, string expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("set @p = '0123456789'");
+        var parameter = Add(command, new string('x', 9000), ParameterDirection.InputOutput, type);
+        _ = command.ExecuteNonQuery();
+        (parameter.Value, parameter.DbType) = ("ab", again);
+        _ = command.ExecuteNonQuery();
+        AreEqual(expected, parameter.Value);
+    }
+
+    [TestMethod]
+    [DataRow(-1, ParameterDirection.Output, true)]
+    [DataRow(-1, ParameterDirection.InputOutput, false)]
+    [DataRow(10, ParameterDirection.Output, false)]
+    public void AMaxOutput_IgnoresALaterValue(int size, ParameterDirection direction, bool runs)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("set @p = null");
+        var parameter = Add(command, DBNull.Value, direction, DbType.String, size);
+        _ = command.ExecuteNonQuery();
+        parameter.Value = new byte[] { 1 };
+        if (runs)
+            _ = command.ExecuteNonQuery();
+        else
+            _ = Throws<InvalidCastException>(() => command.ExecuteNonQuery());
     }
 
     /// <summary>An empty element of an output is spelled as SqlClient's reader-to-writer round trip leaves it.</summary>

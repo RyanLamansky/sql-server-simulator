@@ -92,9 +92,11 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
         get => this.dbType ?? this.typeAsDelivered ?? this.InferDbType();
         set
         {
+            // The type it has already leaves it a max one (probed 2026-12-30
+            // with SqlClient 8.0.0).
+            this.StaysMax &= value == this.dbType;
             this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
                 : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
-            this.StaysMax = false;
         }
     }
 

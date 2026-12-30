@@ -37,6 +37,8 @@ internal static class TableValuedParameterSource
 
     private static TableValuedParameterData OfTable(DataTable table, Collation collation)
     {
+        if (table.Columns.Count == 0)
+            throw new ArgumentException("There are not enough fields in the Structured type.  Structured types must have at least one field.");
         var types = new SqlType[table.Columns.Count];
         for (var i = 0; i < types.Length; i++)
         {
@@ -62,11 +64,25 @@ internal static class TableValuedParameterSource
     private static SqlType DecimalOf(DataTable table, int ordinal)
     {
         int integral = 0, scale = 0;
+        var largest = 0m;
         foreach (DataRow row in table.Rows)
         {
-            if (row[ordinal] is var value and not DBNull && (value is SqlDecimal held ? held : new SqlDecimal((decimal)value)) is { IsNull: false } number)
-                (integral, scale) = (Math.Max(integral, number.Precision - number.Scale), Math.Max(scale, number.Scale));
+            switch (row[ordinal])
+            {
+                case decimal value:
+                    scale = Math.Max(scale, value.Scale);
+                    largest = Math.Max(largest, Math.Abs(value));
+                    // A zero has the one digit where it has no scale.
+                    if (value == 0m && value.Scale == 0)
+                        integral = Math.Max(integral, 1);
+                    break;
+                case SqlDecimal { IsNull: false } value:
+                    (integral, scale) = (Math.Max(integral, value.Precision - value.Scale), Math.Max(scale, value.Scale));
+                    break;
+            }
         }
+        if (largest >= 1m)
+            integral = Math.Max(integral, Decimal38.FromDotNetDecimal(decimal.Truncate(largest)).SignificantDigits());
         return integral + scale <= Decimal38.MaxPrecision ? SqlType.GetDecimal(Math.Max(1, integral + scale), scale)
             : throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"Precision '{integral + scale}' required to send all values in column '{table.Columns[ordinal].ColumnName}' exceeds the maximum supported precision '38'. The values must all fit in a single precision."));
     }
@@ -250,8 +266,18 @@ internal static class TableValuedParameterSource
 
     private static SqlValue ValueOf(object? value, SqlType type)
     {
-        if (value is null or DBNull or INullable { IsNull: true })
-            return SqlValue.Null(type);
+        // What most columns hold, ahead of the rest's many tests.
+        switch (value)
+        {
+            case int number when type is Int32SqlType:
+                return SqlValue.FromInt32(number);
+            case string text when type is NVarcharSqlType national:
+                return SqlValue.FromNVarchar(national, text);
+            case DateTime moment when type is DateTime2SqlType { precision: 7 }:
+                return SqlValue.FromDateTime2(type, moment);
+            case null or DBNull or INullable { IsNull: true }:
+                return SqlValue.Null(type);
+        }
         if (type is SqlVariantSqlType)
             return ParameterBinding.VariantOf(value);
         var plain = value switch
@@ -275,14 +301,22 @@ internal static class TableValuedParameterSource
             SqlDateTime moment => moment.Value,
             _ => value,
         };
+        // A record's metadata may give a time fewer digits, which cuts it.
         return type switch
         {
             TimeSqlType when plain is TimeSpan time && (time < TimeSpan.Zero || time.Days != 0) => throw new ArgumentException("Invalid value for this metadata."),
+            TimeSqlType { precision: var digits } when plain is TimeSpan time => type.ConvertParameter(new TimeSpan(Cut(time.Ticks, digits))),
+            DateTime2SqlType { precision: var digits } when plain is DateTime moment => type.ConvertParameter(new DateTime(Cut(moment.Ticks, digits))),
+            DateTimeOffsetSqlType { precision: var digits } when plain is DateTimeOffset moment => type.ConvertParameter(new DateTimeOffset(Cut(moment.Ticks, digits), moment.Offset)),
+            DecimalSqlType { precision: var precision, scale: var scale } when plain is decimal number && number.Scale <= scale && Decimal38.FromDotNetDecimal(number) is var exact
+                && exact.Magnitude < Decimal38.Pow10[precision - scale + number.Scale] => SqlValue.FromDecimal(type, exact),
             DecimalSqlType => SqlValue.FromDecimal(type, Clr.ClrTypeMarshaller.FromSqlDecimal(SqlDecimal.ConvertToPrecScale(plain is SqlDecimal number ? number : new SqlDecimal((decimal)plain), ((DecimalSqlType)type).precision, ((DecimalSqlType)type).scale))),
-            NVarcharSqlType national => SqlValue.FromNVarchar(national, (string)plain),
+            NVarcharSqlType characters => SqlValue.FromNVarchar(characters, (string)plain),
             VarbinarySqlType binary => SqlValue.FromVarbinary(binary, (byte[])plain),
             VarcharSqlType or CharSqlType => Parser.Expressions.Cast.ApplyCoercion(SqlValue.FromNVarchar((string)plain), type, type is VarcharSqlType varchar ? varchar.length : null),
             _ => type.ConvertParameter(plain),
         };
     }
+
+    private static long Cut(long ticks, int digits) => ticks - (ticks % (long)Math.Pow(10, 7 - digits));
 }
