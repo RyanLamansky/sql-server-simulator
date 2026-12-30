@@ -5128,14 +5128,26 @@ internal sealed class TemporalRowSource(
         // The consumer decodes every row of this source against the parent's
         // heap, so a history row's off-row values — chains on the history
         // heap — are brought inline first; read through the parent, their
-        // page indexes would name its unrelated chains.
+        // page indexes would name its unrelated chains. The history table
+        // stores a computed column the parent only computes, so its row is
+        // laid out anew for the parent's columns.
+        var historyStart = history.StorageOrdinals[period.StartOrdinal];
+        var historyEnd = history.StorageOrdinals[period.EndOrdinal];
+        var parentValues = new SqlValue[parent.StoredColumns.Length];
         foreach (var bytes in ClusteredScan.Rows(history))
         {
-            if (this.RowMatches(history.StoredColumns, bytes, history.Heap, startStored, endStored, lowerTime, upperTime, cutoff)
-                && historyFilter?.AdmitsStored(bytes) != false)
+            if (!this.RowMatches(history.StoredColumns, bytes, history.Heap, historyStart, historyEnd, lowerTime, upperTime, cutoff)
+                || historyFilter?.AdmitsStored(bytes) == false)
             {
-                yield return RowEncoder.EncodeRow(history.StoredColumns, RowDecoder.DecodeRow(history.StoredColumns, bytes, history.Heap));
+                continue;
             }
+            var values = RowDecoder.DecodeRow(history.StoredColumns, bytes, history.Heap);
+            for (var i = 0; i < parent.Columns.Length; i++)
+            {
+                if (parent.StorageOrdinals[i] is var stored and >= 0)
+                    parentValues[stored] = values[history.StorageOrdinals[i]];
+            }
+            yield return RowEncoder.EncodeRow(parent.StoredColumns, parentValues);
         }
     }
 

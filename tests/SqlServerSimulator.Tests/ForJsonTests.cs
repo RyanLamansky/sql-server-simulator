@@ -31,13 +31,14 @@ public class ForJsonTests
     [DataRow("c.g, c.nt, o.oid", "", """[{"g":1,"nt":"n","o":[{"oid":10}]},{"g":1,"nt":"n","o":[{"oid":11}]},{"g":1,"nt":"n","o":[{"oid":12}]}]""")]
     [DataRow("c.cid, o.oid, c.g, 1 as w", "", """[{"cid":1,"g":1,"o":[{"oid":10,"w":1},{"oid":11,"w":1}]},{"cid":2,"g":1,"o":[{"oid":12,"w":1}]}]""")]
     [DataRow("o.cid", ", root", """{"c":[{"cid":1},{"cid":1},{"cid":2}]}""")]
+    [DataRow("d.z, o.cid", " cross join (select 1 as z) d where o.oid = 10", """{"d":[{"z":1,"o":[{"cid":1}]}]}""")]
     public void AutoNesting(string columns, string options, string expected)
         => AreEqual(expected, new Simulation().ExecuteScalar($"""
             create table c (cid int primary key, g int, x xml, nt ntext);
             create table o (oid int primary key, cid int);
             insert c values (1, 1, '<a/>', N'n'), (2, 1, '<a/>', N'n');
             insert o values (10, 1), (11, 1), (12, 2);
-            select {columns} from c join o on o.cid = c.cid order by o.oid for json auto{options}
+            select {columns} from c join o on o.cid = c.cid{(options.StartsWith(' ') ? options : "")} order by o.oid for json auto{(options.StartsWith(' ') ? ", root" : options)}
             """));
 
     private const string Fixture =

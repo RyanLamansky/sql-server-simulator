@@ -593,7 +593,7 @@ The same exemptions hold — a never-TRUE WHERE, `TOP (0)` (which reads no row a
 
 - An uncorrelated subquery real also evaluates at plan start is left to the row: `SELECT id FROM empty WHERE id = (SELECT 1/0 FROM t WHERE id = 5)` raises there and returns nothing here.
 - A conversion in a `GROUP BY`, `HAVING` or `OVER` clause, an `ISNULL`'s or another function's argument, a `UNION` branch's column or a `MERGE`'s `ON` waits for a row, where real's raises over none (probed 2026-12-30).
-- An uncorrelated subquery of no rows, and a `MERGE` source's column of nothing but `NULL`, convert what they are compared with, where real knows both are `NULL` (probed 2026-12-30); so does a function call real folds to `NULL` though it reads a column (`CHOOSE(NULL, i, j)`).
+- An uncorrelated subquery of no rows converts what it is compared with, where real knows it is `NULL` (probed 2026-12-30); so does a function call real folds to `NULL` though it reads a column (`CHOOSE(NULL, i, j)`).
 - A string beside a `NULL` in `IS DISTINCT FROM`, or read by an `IN (SELECT …)`, isn't converted, where real's raises (probed 2026-12-30).
 - A `WITHIN GROUP` key isn't collected, so `STRING_AGG(v, ',') WITHIN GROUP (ORDER BY 1/0)` over no qualifying row returns NULL where real raises.
 

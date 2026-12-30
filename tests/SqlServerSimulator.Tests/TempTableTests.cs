@@ -16,6 +16,24 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class TempTableTests
 {
+    /// <summary>A name dropped in an open transaction is free once it commits (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("drop table #a")]
+    [DataRow("alter table #a drop constraint zz")]
+    public void NamedConstraint_DroppedInATransaction_IsWaitedFor(string drop)
+    {
+        var sim = new Simulation();
+        using var first = sim.CreateOpenConnection();
+        using var second = sim.CreateOpenConnection();
+        _ = first.CreateCommand($"create table #a (id int constraint zz primary key, v int); begin tran; {drop}").ExecuteNonQuery();
+        const string create = "set lock_timeout 20; create table #b (id int constraint zz primary key)";
+        AreEqual(1222, Throws<SimulatedSqlException>(() => second.CreateCommand(create).ExecuteNonQuery()).Number);
+        _ = first.CreateCommand("rollback").ExecuteNonQuery();
+        AreEqual(2714, Throws<SimulatedSqlException>(() => second.CreateCommand(create).ExecuteNonQuery()).Number);
+        _ = first.CreateCommand($"begin tran; {drop}; commit").ExecuteNonQuery();
+        _ = second.CreateCommand(create).ExecuteNonQuery();
+    }
+
     /// <summary>A named constraint of a temp table shares tempdb's namespace with every session's (probed 2026-12-30 against SQL Server 2025).</summary>
     [TestMethod]
     [DataRow("create table #b (id int constraint zz primary key)")]

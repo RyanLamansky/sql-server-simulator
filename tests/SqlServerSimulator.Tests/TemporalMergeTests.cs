@@ -20,6 +20,29 @@ public sealed class TemporalMergeTests
         ) with (system_versioning = on (history_table = dbo.th))
         """;
 
+    /// <summary>The history table stores what the parent computes, so its rows are laid out otherwise (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("for system_time all", "1:4:3:1:9000,1:6:4:1:9000,2:4:3:2:1")]
+    [DataRow("for system_time as of '9999-12-30'", "1:6:4:1:9000")]
+    [DataRow("for system_time contained in ('2000-01-01', '9999-12-30')", "1:4:3:1:9000,2:4:3:2:1")]
+    public void SystemTime_ReadsATableWithComputedColumns(string clause, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            """
+            create table t (
+                id int primary key, v int, c as v * 2, p as (v + 1) persisted, n varchar(max), i as id,
+                s datetime2 generated always as row start not null,
+                e datetime2 generated always as row end not null,
+                period for system_time (s, e)
+            ) with (system_versioning = on (history_table = dbo.th))
+            """,
+            "insert t (id, v, n) values (1, 2, replicate(cast('x' as varchar(max)), 9000)), (2, 2, 'q'); waitfor delay '00:00:00.005'",
+            "update t set v = 3 where id = 1; delete t where id = 2");
+        AreEqual(expected, simulation.ExecuteScalar(
+            $"select string_agg(concat(id, ':', c, ':', p, ':', i, ':', len(n)), ',') within group (order by id, v) from t {clause}"));
+    }
+
     [TestMethod]
     public void Merge_StampsInsertedRowsAndVersionsUpdatedAndDeletedOnes()
     {

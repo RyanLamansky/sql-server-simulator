@@ -4941,6 +4941,32 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Holds the names of <paramref name="table"/>'s constraints, a temp
+    /// table's about to be dropped, to the end of the transaction doing it:
+    /// until then another session naming one waits
+    /// (<see cref="ClaimTemporaryConstraintName"/>, probed 2026-12-30 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static void HoldTemporaryConstraintNames(BatchContext batch, HeapTable table, string? only = null)
+    {
+        if (batch.Connection.CurrentTransaction is null || !table.Name.StartsWith('#'))
+            return;
+        var dbo = batch.Connection.Simulation.Databases[TempdbDatabaseName].Schemas[Database.DefaultSchemaName];
+        foreach (var key in table.KeyConstraints)
+            Hold(key.Name);
+        foreach (var check in table.CheckConstraints)
+            Hold(check.IsSystemNamed ? null : check.Name);
+        foreach (var column in table.Columns)
+            Hold(column.DefaultConstraint is { IsSystemNamed: false } named ? named.Name : null);
+
+        void Hold(string? name)
+        {
+            if (name is not null && (only is null || Collation.Baseline.Equals(name, only)))
+                batch.LockDefinitionName(dbo, name);
+        }
+    }
+
+    /// <summary>
     /// A table, variable or type holds at most 1,024 columns that aren't
     /// sparse, its column set and computed ones counted, and in all as many, or
     /// 30,000 where it has a column set; Msg 1702 names the first past either

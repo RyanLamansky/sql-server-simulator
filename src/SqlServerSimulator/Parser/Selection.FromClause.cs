@@ -2730,6 +2730,52 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// The type of each column of a <c>VALUES</c> list, in <c>FROM</c> or a
+    /// <c>MERGE</c>'s <c>USING</c>. Real unifies the rows as a UNION ALL would,
+    /// so an untyped NULL cell yields to its typed siblings and an integer
+    /// literal sizes against a decimal one (probe-confirmed 2026-09-23:
+    /// <c>(VALUES ('a'), (NULL))</c> is varchar, <c>(VALUES (1), (2.5))</c>
+    /// numeric(2, 1)). <paramref name="untypedNull"/> marks the columns of
+    /// nothing else.
+    /// </summary>
+    internal static SqlType[] UnifyValuesColumns(
+        List<Expression[]> tuples, int arity, BatchContext batch, Func<MultiPartName, SqlType> resolveType, out bool[] untypedNull)
+    {
+        var schema = new SqlType[arity];
+        var cells = new (SqlType, int, Expression)[tuples.Count];
+        untypedNull = new bool[arity];
+        for (var c = 0; c < arity; c++)
+        {
+            var count = 0;
+            foreach (var tuple in tuples)
+            {
+                var cell = tuple[c];
+                if (!Expression.IsUntypedNullLiteral(cell))
+                    cells[count++] = (cell.GetSqlType(batch, resolveType), Expression.IntegerLiteralDigits(cell), cell);
+            }
+            schema[c] = SqlType.PromoteBranches(cells.AsSpan(0, count));
+            // The rows settle one collation per column as a UNION ALL's
+            // branches do, so two that disagree refuse or leave it unresolved
+            // (probed 2026-10-02 against SQL Server 2025: two explicit
+            // COLLATE cells are Msg 468 naming UNION ALL).
+            if (schema[c].Category == SqlTypeCategory.String)
+            {
+                SqlType? settled = null;
+                for (var i = 0; i < count; i++)
+                {
+                    var cellType = cells[i].Item1;
+                    if (cellType.Category == SqlTypeCategory.String)
+                        settled = settled is null ? cellType : UnresolvedCollation.Settle(schema[c], settled, cellType, "UNION ALL");
+                }
+                if (settled is not null && UnresolvedCollation.On(settled) is { } unresolved)
+                    schema[c] = unresolved.Mark(schema[c]);
+            }
+            untypedNull[c] = count == 0;
+        }
+        return schema;
+    }
+
+    /// <summary>
     /// Parses a table-value-constructor derived table:
     /// <c>(VALUES (row), (row), …) alias(col, col, …)</c>. Entered with the
     /// cursor on the <c>VALUES</c> keyword (the caller has consumed the opening
@@ -2796,41 +2842,7 @@ internal sealed partial class Selection
             outerTypeResolver is not null
                 ? outerTypeResolver(name)
                 : throw SimulatedSqlException.InvalidColumnName(name);
-        // Real unifies the rows as a UNION ALL would, so an untyped NULL cell
-        // yields to its typed siblings and an integer literal sizes against a
-        // decimal one (probe-confirmed 2026-09-23: `(VALUES ('a'), (NULL))`
-        // is varchar, `(VALUES (1), (2.5))` numeric(2, 1)).
-        var schema = new SqlType[arity];
-        var cells = new (SqlType, int, Expression)[tuples.Count];
-        var untypedNull = new bool[arity];
-        for (var c = 0; c < arity; c++)
-        {
-            var count = 0;
-            foreach (var tuple in tuples)
-            {
-                var cell = tuple[c];
-                if (!Expression.IsUntypedNullLiteral(cell))
-                    cells[count++] = (cell.GetSqlType(context.Batch, TypeResolver), Expression.IntegerLiteralDigits(cell), cell);
-            }
-            schema[c] = SqlType.PromoteBranches(cells.AsSpan(0, count));
-            // The rows settle one collation per column as a UNION ALL's
-            // branches do, so two that disagree refuse or leave it unresolved
-            // (probed 2026-10-02 against SQL Server 2025: two explicit
-            // COLLATE cells are Msg 468 naming UNION ALL).
-            if (schema[c].Category == SqlTypeCategory.String)
-            {
-                SqlType? settled = null;
-                for (var i = 0; i < count; i++)
-                {
-                    var cellType = cells[i].Item1;
-                    if (cellType.Category == SqlTypeCategory.String)
-                        settled = settled is null ? cellType : UnresolvedCollation.Settle(schema[c], settled, cellType, "UNION ALL");
-                }
-                if (settled is not null && UnresolvedCollation.On(settled) is { } unresolved)
-                    schema[c] = unresolved.Mark(schema[c]);
-            }
-            untypedNull[c] = count == 0;
-        }
+        var schema = UnifyValuesColumns(tuples, arity, context.Batch, TypeResolver, out var untypedNull);
 
         // Per-column nullability = OR across every row's cell: a VALUES column
         // is NOT NULL only when no row supplies a nullable expression there, so

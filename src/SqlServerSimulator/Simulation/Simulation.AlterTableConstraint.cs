@@ -1370,6 +1370,7 @@ partial class Simulation
 
     private static void ApplyDropConstraint(BatchContext batch, HeapTable table, DropConstraintAction action)
     {
+        HoldTemporaryConstraintNames(batch, table, action.Key?.Name ?? action.Check?.Name ?? action.DefaultColumn?.DefaultConstraint?.Name ?? "");
         switch (action.Family)
         {
             case DropConstraintFamily.Key:

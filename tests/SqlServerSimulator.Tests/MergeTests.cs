@@ -23,6 +23,34 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class MergeTests
 {
+    /// <summary>A <c>VALUES</c> source's columns take their types from every row, and one of nothing but NULL takes any (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("values (1, null), (2, '2020-01-02')", "d", "1:~,2:2020-01-02")]
+    [DataRow("values (1, null), (2, null)", "d", "1:~,2:~")]
+    [DataRow("values (1, null), (2, '<a/>')", "x", "1:~,2:<a/>")]
+    [DataRow("values (1, null), (2, 'abc')", "v", "1:~,2:abc")]
+    [DataRow("values (1, 1), (2, 2.55)", "v", "1:1.00,2:2.55")]
+    [DataRow("values (1, null), (2, 0x01)", "b", "1:~,2:0x01")]
+    [DataRow("select 1, null union all select 2, null", "d", "1:~,2:~")]
+    public void ValuesSource_UnifiesItsRowsTypes(string source, string column, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"""
+            create table t (id int primary key, v varchar(20), d date, x xml, b varbinary(9));
+            merge t using ({source}) s (id, c) on t.id = s.id when not matched then insert (id, {column}) values (s.id, s.c);
+            merge t using ({source}) s (id, c) on t.id = s.id when matched then update set {column} = s.c;
+            select string_agg(concat(id, ':', isnull(convert(varchar(20), {column}{(column == "b" ? ", 1" : "")}), '~')), ',') within group (order by id) from t
+            """));
+
+    [TestMethod]
+    [DataRow("on t.id = s.id and t.v = s.c when matched then delete", "2")]
+    [DataRow("on t.id = s.id when matched and s.c is null then update set v = isnull(s.c, 'n')", "2")]
+    public void NullColumnOfASource_ComparesWithAnything(string clauses, string count)
+        => AreEqual(count, new Simulation().ExecuteScalar($"""
+            create table t (id int primary key, v varchar(20));
+            insert t values (1, 'a'), (2, 'b');
+            merge t using (values (1, null), (2, null)) s (id, c) {clauses};
+            select cast(count(*) as varchar(9)) from t
+            """));
+
     [TestMethod]
     public void Matched_Update_NotMatchedByTarget_Insert_Upsert()
     {

@@ -246,6 +246,20 @@ public sealed class TableDeclarationTests
         _ = Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery("insert t (a) values (1)"));
     }
 
+    /// <summary>A constant is computed as the statement compiles, rows or none, where only its conversion waits (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("1 / 0", "8134 1750")]
+    [DataRow("cast('z' as int)", "245 1750")]
+    public void AnAddedColumnsDefault_MustCompute(string constant, string numbers)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int)");
+        AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery($"alter table t add b int not null default {constant}"))));
+        _ = sim.ExecuteNonQuery("insert t values (1)");
+        AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery($"alter table t add b int not null default {constant}"))));
+        _ = sim.ExecuteNonQuery($"alter table t add b int null default {constant}");
+    }
+
     /// <summary>An insert that failed at its second row leaves no row to refuse a NULL for (probed 2026-12-30 against SQL Server 2025).</summary>
     [TestMethod]
     public void AnAddedColumnsNull_IsJudgedByTheRowsThereAre()

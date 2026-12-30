@@ -621,6 +621,24 @@ partial class Simulation
         }
     }
 
+    /// <summary>
+    /// Computes the constant <paramref name="source"/>, an added column's
+    /// default, ahead of any conversion and whether or not a row needs it: one
+    /// that raises, <c>1 / 0</c>, is no default (its error, then Msg 1750, as
+    /// the statement compiles; probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static void ComputeDefault(Expression source, RuntimeContext runtime)
+    {
+        try
+        {
+            _ = source.Run(runtime);
+        }
+        catch (SimulatedSqlException error)
+        {
+            throw SimulatedSqlException.ConstraintRefusedCompiling(error);
+        }
+    }
+
     /// <summary>Refuses a NULL an existing row would take in a column added NOT NULL (Msg 515, as an UPDATE's), a computed one included.</summary>
     private static SqlValue RequireBackfill(SqlValue value, HeapColumn column, HeapTable table)
     {
@@ -651,10 +669,16 @@ partial class Simulation
             // constant all the same, where one that has held none since it was
             // created or truncated leaves the default for an INSERT to convert
             // (probed 2026-12-30 against SQL Server 2025).
-            foreach (var column in table.Heap.Pages.Count > 0 ? newColumns : [])
+            // The constant itself is computed either way, 1 / 0 refusing it.
+            foreach (var column in newColumns)
             {
-                if (column is { Nullable: false, Default: { IsWrittenConstant: true } constant })
-                    _ = BackfillValue(constant, column, table, new RuntimeContext(NoColumnResolver, context.Batch));
+                if (column is not { Nullable: false, Default: { IsWrittenConstant: true } constant })
+                    continue;
+                var emptyRuntime = new RuntimeContext(NoColumnResolver, context.Batch);
+                if (table.Heap.Pages.Count > 0)
+                    _ = BackfillValue(constant, column, table, emptyRuntime);
+                else
+                    ComputeDefault(constant, emptyRuntime);
             }
             return;
         }
@@ -690,6 +714,8 @@ partial class Simulation
                 drawsPerRow[i] |= node is Parser.Expressions.NextValueFor or Parser.Expressions.NewId or Parser.Expressions.NewSequentialId or Parser.Expressions.CryptGenRandom;
                 return true;
             });
+            if (defaultExpr.IsWrittenConstant)
+                ComputeDefault(defaultExpr, runtime);
             if (!drawsPerRow[i])
                 backfillValues[i] = BackfillValue(defaultExpr, c, table, runtime);
         }

@@ -119,17 +119,33 @@ partial class Selection
         if (rootSpecified && withoutArrayWrapper)
             throw SimulatedSqlException.ForJsonRootWithoutWrapperConflict();
 
-        // A ROOT written without a name is "root" in PATH mode and in AUTO the
-        // name of the FROM's first table, whichever one the select list reads
-        // first (probed 2026-10-02 and 2026-12-30 against SQL Server 2025).
         if (rootSpecified && rootName is null)
-            rootName = mode == ForJsonMode.Path ? "root" : BuildAutoLevels(inner, forJson: true) is var levels && inner.AutoSourceNames?[0] is { } first ? first : levels[0].Name;
+            rootName = mode == ForJsonMode.Path ? "root" : DefaultAutoRootName(inner);
         var options = new ForJsonOptions(mode, includeNulls, withoutArrayWrapper, rootSpecified ? rootName : null);
         var wrapped = WrapForJson(inner, options);
         wrapped.streamedDocumentType = options.DocumentType;
         wrapped.ColumnWireFlags = [ColumnCharacter.Derived];
         wrapped.ColumnMasks = ForClauseDocumentMasks(inner);
         return wrapped;
+    }
+
+    /// <summary>
+    /// The name <c>FOR JSON AUTO</c> gives a <c>ROOT</c> written without one:
+    /// the FROM's first derived table — a subquery, a CTE, a <c>VALUES</c>
+    /// list — else its first source, whichever one the select list reads first
+    /// (probed 2026-10-02 and 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static string DefaultAutoRootName(Selection inner)
+    {
+        var levels = BuildAutoLevels(inner, forJson: true);
+        if (inner.AutoSourceNames is not { } names)
+            return levels[0].Name;
+        var derived = inner.BranchFromSources is { } sources && sources.Length == names.Length
+            ? Array.FindIndex(sources, static source => source is { LateralPlan: not null, BackingView: null, BackingCatalogView: null, CalledFunction: null })
+            : -1;
+        while (derived >= 0 && inner.AutoNonTables?[derived] == true)
+            derived = Array.FindIndex(inner.BranchFromSources!, derived + 1, static source => source is { LateralPlan: not null, BackingView: null, BackingCatalogView: null, CalledFunction: null });
+        return names[Math.Max(0, derived)] ?? levels[0].Name;
     }
 
     private static Selection WrapForJson(Selection inner, ForJsonOptions options)

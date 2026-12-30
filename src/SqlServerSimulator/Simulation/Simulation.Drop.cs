@@ -1137,6 +1137,7 @@ partial class Simulation
             RejectDropOfSchemaBoundReferent(context.CurrentDatabase, removedTable, "DROP TABLE", name);
             RejectDropOfPolicyTarget(context.CurrentDatabase, removedTable, name);
         }
+        HoldTemporaryConstraintNames(context.Batch, removedTable);
         if (isLocalTempTable)
         {
             context.Connection.RemoveTempTable(removedTable);

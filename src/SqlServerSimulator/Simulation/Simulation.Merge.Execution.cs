@@ -2203,7 +2203,8 @@ partial class Simulation
         var (targetOrdinal, targetType, sourceOrdinal, sourceType) = aIsTarget
             ? (aOrdinal, aType, bOrdinal, bType)
             : (bOrdinal, bType, aOrdinal, aType);
-        if (!Selection.TryPromoteComparableKeyTypes(targetType, sourceType, out var common))
+        // A source column of nothing but NULL takes the target's type.
+        if (!Selection.TryPromoteComparableKeyTypes(targetType, refA.ReadsUntypedNull || refB.ReadsUntypedNull ? targetType : sourceType, out var common))
             return false;
 
         key = new MergeEquiKey(targetOrdinal, sourceOrdinal, common);

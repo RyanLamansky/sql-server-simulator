@@ -304,7 +304,7 @@ A set-operation result flattens to a single level named after the first branch's
 
 ### Options
 
-`ROOT('name')` wraps the output in `{"name": <output>}`; `ROOT` with no parens uses `"root"` in PATH mode and in AUTO the name of the FROM's first table, whichever table's column the select list has first (`{"t":[…]}`, probed 2026-10-02 and 2026-12-30); `ROOT('')` is a valid empty key.
+`ROOT('name')` wraps the output in `{"name": <output>}`; `ROOT` with no parens uses `"root"` in PATH mode and in AUTO the name of the FROM's first derived table, CTE or `VALUES` list, else of its first table, whichever source's column the select list has first (`{"t":[…]}`, probed 2026-10-02 and 2026-12-30); `ROOT('')` is a valid empty key.
 Each option is written at most once; a repeat, a mode other than PATH / AUTO, `ELEMENTS` or a parenthesis after the mode is Msg 102 near the `JSON` keyword itself.
 `INCLUDE_NULL_VALUES` emits `"key":null` for NULL columns (the default omits them — the opposite of `JSON_OBJECT`'s `NULL ON NULL`).
 `WITHOUT_ARRAY_WRAPPER` drops the `[ ]`; multiple rows become comma-separated objects with no wrapper (`{"id":1},{"id":2}` — intentionally not valid JSON, mirroring real).

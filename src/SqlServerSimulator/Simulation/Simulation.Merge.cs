@@ -193,7 +193,8 @@ partial class Simulation
         bindErrors?.EnterClause(context.Token, BindClause.MergeOn);
         context.MoveNextRequired();
 
-        var resolveTypeBoth = new MergeColumnScope(names, targetAlias, targetColumns, sourceAlias, sourceColumnNames, sourceSchema).Both;
+        var columnScope = new MergeColumnScope(names, targetAlias, targetColumns, sourceAlias, sourceColumnNames, sourceSchema, matchSources);
+        var resolveTypeBoth = columnScope.Both;
 
         // Walk the ON's expression tree with the two-sided resolver so any
         // column reference type-checks correctly at parse time.
@@ -221,11 +222,12 @@ partial class Simulation
         // resolver, so a cross-collation comparison, a legacy-LOB string-scalar
         // argument or an unknown column reports while compiling the way real
         // does rather than once a candidate row pairs up.
+        columnScope.NoteNullReads(onPredicate);
         onPredicate.Bind(context.Batch, resolveTypeBoth);
         onPredicate = BooleanExpression.OrderedForFilter(onPredicate, context.Batch, resolveTypeBoth);
 
         // WHEN clauses.
-        var whenClauses = ParseMergeWhenClauses(context, names, destinationTable, sourceView, destinationName.ToString(), targetAlias, sourceAlias, sourceColumnNames, sourceSchema);
+        var whenClauses = ParseMergeWhenClauses(context, destinationTable, sourceView, destinationName.ToString(), targetAlias, columnScope);
 
         RejectMergeUnderOptions(context, destinationTable, whenClauses);
 
@@ -953,9 +955,9 @@ partial class Simulation
     /// one-source <c>USING</c> as: its table, or the query, view or CTE whose
     /// columns it reads.
     /// </summary>
-    private static FromSource MergeMatchSource(string alias, string[] columnNames, SqlType[] schema, Selection? body = null, HeapTable? table = null, View? view = null)
+    private static FromSource MergeMatchSource(string alias, string[] columnNames, SqlType[] schema, Selection? body = null, HeapTable? table = null, View? view = null, bool[]? untypedNulls = null)
     {
-        var columns = table?.Columns ?? [.. columnNames.Select((name, i) => new HeapColumn(name, schema[i], maxLength: null, nullable: true))];
+        var columns = table?.Columns ?? [.. columnNames.Select((name, i) => new HeapColumn(name, schema[i], maxLength: null, nullable: true) { IsUntypedNull = untypedNulls?[i] == true })];
         return new FromSource(alias, columnNames, columns, table?.StoredColumns ?? columns, table?.StorageOrdinals, table?.Heap, [], lateralPlan: body, backingTable: table, backingView: view);
     }
 
@@ -984,14 +986,18 @@ partial class Simulation
         // The VALUES columns some clause reads, once the statement has said;
         // null reads every one.
         bool[]? valuesRead = null;
+        bool[]? untypedNulls = null;
         List<Expression[]>? listedRows = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.Values })
         {
             var tuples = ParseValuesTuples(context);
             listedRows = tuples;
-            sourceSchema = new SqlType[tuples[0].Length];
-            for (var i = 0; i < tuples[0].Length; i++)
-                sourceSchema[i] = tuples[0][i].GetSqlType(context.Batch, name => throw SimulatedSqlException.UnboundColumnReference(name));
+            foreach (var tuple in tuples)
+            {
+                if (tuple.Length != tuples[0].Length)
+                    throw SimulatedSqlException.TableValueConstructorRowArityMismatch();
+            }
+            sourceSchema = Selection.UnifyValuesColumns(tuples, tuples[0].Length, context.Batch, name => throw SimulatedSqlException.UnboundColumnReference(name), out untypedNulls);
             nullability = new bool[sourceSchema.Length];
             var valuesNullability = new NullabilityContext(context.Batch, static _ => true, name => throw SimulatedSqlException.UnboundColumnReference(name));
             foreach (var tuple in tuples)
@@ -1011,7 +1017,12 @@ partial class Simulation
                     batch.BumpRowStamp();
                     var values = new SqlValue[tuple.Length];
                     for (var i = 0; i < tuple.Length; i++)
-                        values[i] = valuesRead?[i] == false ? SqlValue.Null(sourceSchema[i]) : tuple[i].Run(runtime);
+                    {
+                        var value = valuesRead?[i] == false ? default : tuple[i].Run(runtime);
+                        values[i] = valuesRead?[i] == false || value.IsNull ? SqlValue.Null(sourceSchema[i])
+                            : value.Type == sourceSchema[i] ? value
+                            : Parser.Expressions.Cast.CoerceArm(value, sourceSchema[i], batch);
+                    }
                     rows.Add(values);
                 }
                 return rows;
@@ -1029,6 +1040,7 @@ partial class Simulation
                 selection = Selection.Parse(context, QueryScope.Nested(QueryPosition.Derived, null));
             }
             body = selection;
+            untypedNulls = selection.ColumnIsUntypedNull;
 
             sourceSchema = selection.Schema;
             selectionColumnNames = selection.ColumnNames;
@@ -1098,7 +1110,7 @@ partial class Simulation
             return null;
         }
         MergeSourceDemand demand = body is null ? TakeValuesDemand : (read, fixedRead) => HandMergeBody(body, read, fixedRead);
-        return (materialize, alias, columnNames, sourceSchema, masks, Replayable: true, nullability, [MergeMatchSource(alias, columnNames, sourceSchema, body)], [], demand);
+        return (materialize, alias, columnNames, sourceSchema, masks, Replayable: true, nullability, [MergeMatchSource(alias, columnNames, sourceSchema, body, untypedNulls: untypedNulls)], [], demand);
     }
 
     /// <summary>
@@ -1154,7 +1166,7 @@ partial class Simulation
             // plan holds only a CTE whose plan is read-only after its parse.
             // Its body narrows to the MERGE's reads only when nothing else reads
             // it: no FROM reference, nor the statement's target.
-            return (materialize, cteAlias, columnNames, sourceSchema, ctePlan.ColumnMasks, Replayable: true, ctePlan.ColumnNullability, [MergeMatchSource(cteAlias, columnNames, sourceSchema, ctePlan)], [],
+            return (materialize, cteAlias, columnNames, sourceSchema, ctePlan.ColumnMasks, Replayable: true, ctePlan.ColumnNullability, [MergeMatchSource(cteAlias, columnNames, sourceSchema, ctePlan, untypedNulls: ctePlan.ColumnIsUntypedNull)], [],
                 (read, fixedRead) => cteBinding.Readers.Count == 0 && cteBinding.DmlTarget is null ? HandMergeBody(ctePlan, read, fixedRead) : null);
         }
 
@@ -1523,13 +1535,39 @@ partial class Simulation
     /// cached plan must reach no parse.
     /// </summary>
     private sealed class MergeColumnScope(
-        MergeNames names, string targetAlias, HeapColumn[] targetColumns, string sourceAlias, string[] sourceColumnNames, SqlType[] sourceSchema)
+        MergeNames names, string targetAlias, HeapColumn[] targetColumns, string sourceAlias, string[] sourceColumnNames, SqlType[] sourceSchema, FromSource[] sources)
     {
+        /// <summary>The source's columns of nothing but the <c>NULL</c> keyword, or null without one.</summary>
+        private readonly bool[]? untypedNulls = sources is [var only] && Array.Exists(only.Columns, static column => column.IsUntypedNull)
+            ? Array.ConvertAll(only.Columns, static column => column.IsUntypedNull)
+            : null;
         private readonly MergeNames names = names;
         private readonly string targetAlias = targetAlias, sourceAlias = sourceAlias;
         private readonly HeapColumn[] targetColumns = targetColumns;
         private readonly string[] sourceColumnNames = sourceColumnNames;
         private readonly SqlType[] sourceSchema = sourceSchema;
+
+        /// <summary>
+        /// Marks each reference in <paramref name="root"/> that reads a source
+        /// column of nothing but <c>NULL</c>, which takes any type as the
+        /// keyword does (probed 2026-12-30 against SQL Server 2025).
+        /// </summary>
+        public void NoteNullReads(ExpressionNode root)
+        {
+            if (this.untypedNulls is not { } nulls)
+                return;
+            root.Walk((node, _) =>
+            {
+                if (node is Parser.Expressions.Reference { ReferencedName: var name } reference
+                    && (NamesMergeSource(this.names, name, this.sourceAlias, this.sourceColumnNames)
+                        || (name.Count == 1 && !Array.Exists(this.targetColumns, column => this.names.Written.Equals(column.Name, name.Leaf)))))
+                {
+                    var ordinal = Array.FindIndex(this.sourceColumnNames, column => this.names.Written.Equals(column, name.Leaf));
+                    reference.ReadsUntypedNull = ordinal >= 0 && ordinal < nulls.Length && nulls[ordinal];
+                }
+                return true;
+            });
+        }
 
         public SqlType Both(MultiPartName name) => this.Resolve(name, MergeNameScope.Both);
 
@@ -1583,14 +1621,11 @@ partial class Simulation
     /// </summary>
     private static List<WhenClause> ParseMergeWhenClauses(
         ParserContext context,
-        MergeNames names,
         HeapTable destinationTable,
         View? sourceView,
         string writtenName,
         string targetAlias,
-        string sourceAlias,
-        string[] sourceColumnNames,
-        SqlType[] sourceSchema)
+        MergeColumnScope scope)
     {
         var clauses = new List<WhenClause>();
         var matchedUnconditionalSeen = false;
@@ -1604,12 +1639,6 @@ partial class Simulation
         Token? firstBySource = null;
         List<(string Family, Token FirstClause)>? outOfOrder = null;
         SimulatedSqlException? arityRefusal = null;
-
-        // See ParseMerge's commentary on `targetColumns` — view target's
-        // user-facing column shape is OutputColumns; base shape otherwise.
-        var targetColumns = sourceView?.OutputColumns ?? destinationTable.Columns;
-
-        var scope = new MergeColumnScope(names, targetAlias, targetColumns, sourceAlias, sourceColumnNames, sourceSchema);
 
         while (context.Token is ReservedKeyword { Keyword: Keyword.When } whenToken)
         {
@@ -1689,6 +1718,7 @@ partial class Simulation
                     searchCondition = BooleanExpression.Parse(context);
                 }
                 Selection.RefuseClauseAggregates(context.Batch, conditionAggregates, static () => SimulatedSqlException.AggregateInMergeWhenClause());
+                scope.NoteNullReads(searchCondition);
                 searchCondition.BindCarryingTypeChecks(context.Batch, conditionResolver);
             }
             if (outOfFamilyOrder)
@@ -1728,7 +1758,7 @@ partial class Simulation
             WhenClause clause;
             try
             {
-                clause = ParseMergeAction(context, kind, searchCondition, destinationTable, sourceView, writtenName, targetAlias, kind switch
+                clause = ParseMergeAction(context, kind, searchCondition, destinationTable, sourceView, writtenName, targetAlias, scope, kind switch
                 {
                     WhenClauseKind.Matched => scope.Both,
                     WhenClauseKind.NotMatchedByTarget => scope.SourceOnly,
@@ -1781,6 +1811,7 @@ partial class Simulation
         View? sourceView,
         string writtenName,
         string targetAlias,
+        MergeColumnScope scope,
         Func<MultiPartName, SqlType> resolveType)
     {
         // A MERGE action's own expressions get real's dedicated refusal
@@ -1800,8 +1831,8 @@ partial class Simulation
         {
             clause = context.Token switch
             {
-                ReservedKeyword { Keyword: Keyword.Insert } => ParseMergeInsertAction(context, kind, searchCondition, destinationTable, sourceView, writtenName, resolveType),
-                ReservedKeyword { Keyword: Keyword.Update } => ParseMergeUpdateAction(context, kind, searchCondition, destinationTable, sourceView, writtenName, targetAlias, resolveType),
+                ReservedKeyword { Keyword: Keyword.Insert } => ParseMergeInsertAction(context, kind, searchCondition, destinationTable, sourceView, writtenName, scope, resolveType),
+                ReservedKeyword { Keyword: Keyword.Update } => ParseMergeUpdateAction(context, kind, searchCondition, destinationTable, sourceView, writtenName, targetAlias, scope, resolveType),
                 ReservedKeyword { Keyword: Keyword.Delete } => ParseMergeDeleteAction(context, kind, searchCondition),
                 _ => throw SimulatedSqlException.SyntaxErrorNear(context),
             };
@@ -1820,6 +1851,7 @@ partial class Simulation
         HeapTable destinationTable,
         View? sourceView,
         string writtenName,
+        MergeColumnScope scope,
         Func<MultiPartName, SqlType> resolveType)
     {
         if (kind == WhenClauseKind.Matched)
@@ -1976,6 +2008,7 @@ partial class Simulation
                     throw SimulatedSqlException.CannotInsertExplicitTimestamp();
                 continue;
             }
+            scope.NoteNullReads(insertValues[i]);
             if (insertValues[i] is not Parser.Expressions.DefaultValueExpression)
                 AssignmentRules.RequireAssignable(insertValues[i], insertValues[i].GetSqlType(context.Batch, resolveType), columns[i].Type);
         }
@@ -1991,6 +2024,7 @@ partial class Simulation
         View? sourceView,
         string writtenName,
         string targetAlias,
+        MergeColumnScope scope,
         Func<MultiPartName, SqlType> resolveType)
     {
         if (kind == WhenClauseKind.NotMatchedByTarget)
@@ -2124,6 +2158,7 @@ partial class Simulation
                     }
                     else
                     {
+                        scope.NoteNullReads(rhs);
                         AssignmentRules.RequireAssignable(rhs, rhs.GetSqlType(context.Batch, resolveType), targetColumn.Type);
                         assignments.Add((ordinal, rhs));
                     }

@@ -399,6 +399,7 @@ After `ADD … DEFAULT … FOR column` it parses and changes nothing, the column
 A clock reading or a bare `RAND()` is the statement's, so `ALTER TABLE t ADD created datetime NOT NULL DEFAULT GETUTCDATE()` gives every existing row one timestamp, while `NEWID()`, `NEWSEQUENTIALID()`, `CRYPT_GEN_RANDOM()` and `NEXT VALUE FOR`, and any expression reading one (`RAND(CHECKSUM(NEWID()))`), give each row its own (probed 2026-10-04 and 2026-12-30 against SQL Server 2025).
 The value converts as an INSERT's would, so a text too long is Msg 2628, a number too large Msg 220, and a NULL, a `PERSISTED NOT NULL` computed column's included, Msg 515 naming an UPDATE.
 A table that has held no row since it was created or truncated converts nothing, so a migration's `ADD d datetime NOT NULL DEFAULT '0001-01-01T00:00:00.000'` is accepted there and fails at the first INSERT, while one whose rows were all deleted, or rolled back, converts a constant all the same (probed 2026-12-30).
+The constant itself is computed as the statement compiles whatever the table holds, so `DEFAULT 1/0` or `DEFAULT CAST('z' AS int)` is refused with its error and Msg 1750 (probed 2026-12-30); outside a `TRY` real also rolls the transaction back there, which the simulator leaves open.
 
 ### Error paths — ADD COLUMN
 
