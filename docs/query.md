@@ -100,6 +100,7 @@ The reader (`ProjectionDemand.DeferredAt`, as it hands each source its demand) t
 So **every read of a derived source's column goes through `Selection.ReadSourceColumn` or `Selection.DecodeOrCompute`**: a new path decoding such a row's bytes by position reads the NULL the body left there.
 A column is offered only when evaluating it again per reference is unobservable and changes nothing real computes once: its expression is pure (`Expression.ParallelSafe`, which declines a subquery, a function call and a per-call value such as `NEWID()`), holds no aggregate or window, reads at least one column (an expression reading none is a constant real runs as its plan starts), and holds no such startup constant.
 A body that reads the column itself (`ProjectionDemand`'s self-read set, or a whole-row reader) offers none of it.
+Nor does one offer a source's own offer on past a join that may leave the source without a row, unless the expression is NULL over a row of NULLs (`DeferredColumn.IsNullOfANullRow`): the reader further out sees only NULLs, over which `ISNULL(v, 3)`, a `CASE` and a `COUNT` answer something.
 Over the same 50,000-row view a query reading all six columns measured the same within noise and one reading them under a filter halving the rows fell from about 80 ms to 65 ms (measured 2026-10-17, Release build, on a loaded host).
 With carried columns, the same view (whose six columns read four columns it doesn't project) read whole, a derived table read whole, a `UNION ALL` view read whole and a key-grouped body read whole measured the same within noise, the minimum of 75 runs each; `SELECT COUNT(*)` from it rose from about 10 ms to 12 ms for the four uncomputed columns each row carries, and a filter over an expression beneath a `DISTINCT` from about 37 ms to 41 ms for the conjunct it now also tests per base row (measured 2026-10-17, Release build, on a loaded host).
 
@@ -109,6 +110,8 @@ With carried columns, the same view (whose six columns read four columns it does
   Not modeled yet.
 - **A `UNION ALL` whose branches compute a column differently** — `10 / (k - 3)` in one, a constant or another expression in the other — computes it per branch, where real answers a guard over it.
   Not modeled yet: one evaluation over the union's row can't tell which branch the row came from.
+- **A guard two levels out over such a joined source's column** comes too late, the body in between having computed it: `SELECT … FROM (SELECT t.k, d.x FROM t LEFT JOIN (SELECT k, ISNULL(10 / (k - 3), 0) AS x FROM src) d ON …) e WHERE e.k <> 3`.
+  Not modeled yet: the body would have to carry whether the join found a row.
 - **An inline function called with an argument that isn't a written constant** — a variable, a column of an `APPLY`'s left row — computes its columns in its body, the offer reading each parameter as one parse found it.
   Not modeled yet.
 - **A filter inside a query run per enclosing row** stays above a `DISTINCT` or set-operation body past its leftmost source, over a plain column or an expression of one alike (see the [pushdown](joins.md#where-pushdown-into-a-view--derived-table-body)), where real answers such a filter on a column.

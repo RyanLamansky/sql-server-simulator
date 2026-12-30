@@ -681,6 +681,7 @@ internal sealed class ProjectionDemand
     private readonly bool[]? ownsStartupConstant;
     private readonly bool[] lateral;
     private readonly JoinSpec[] joins;
+    private bool[]? nullFilled;
     private readonly int[]? droppable;
     private DeferredColumn?[]? templates;
 
@@ -959,11 +960,15 @@ internal sealed class ProjectionDemand
     /// <summary>
     /// Column <paramref name="column"/> of source <paramref name="source"/> as
     /// a deferred column of this query's own row; null when the source's body
-    /// computes it, or what it reads isn't projected here.
+    /// computes it, what it reads isn't projected here, or a join of this
+    /// query's may fill the source with NULL, which the reader couldn't tell
+    /// from a row of NULLs.
     /// </summary>
     private DeferredColumn? Lift(int source, int column, (int Source, int Column)?[] plain)
     {
         if (!this.prunable[source] || SourceTemplates(this.sources[source]) is not { } offered || column >= offered.Length || offered[column] is not { } template)
+            return null;
+        if ((this.nullFilled ??= Selection.NullFilledSources(this.sources, this.joins))[source] && !template.IsNullOfANullRow)
             return null;
         var lateral = this.lateral.Length > source && this.lateral[source];
         return template.Rebind((binding, name) => binding.Kind switch

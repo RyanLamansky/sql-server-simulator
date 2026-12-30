@@ -516,6 +516,16 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// Refuses a name in <paramref name="argument"/>, a FROM source's, that
+    /// <paramref name="outerTypeResolver"/> (an <c>APPLY</c>'s left side and
+    /// the enclosing queries) doesn't know, which a call that only runs its
+    /// argument would otherwise find in a source before the comma (Msg 4104)
+    /// or miss in a statement that isn't run.
+    /// </summary>
+    private static void BindRowsetArgument(ParserContext context, Expression? argument, Func<MultiPartName, SqlType>? outerTypeResolver) =>
+        _ = argument?.GetSqlType(context.Batch, outerTypeResolver ?? (static name => throw SimulatedSqlException.UnboundColumnReference(name)));
+
+    /// <summary>
     /// <paramref name="plan"/>, a built-in rowset function's, with every
     /// column masked by <c>default()</c> where one of
     /// <paramref name="arguments"/> reads a masked column, as a user
@@ -1893,7 +1903,10 @@ internal sealed partial class Selection
                         context.MoveNextRequired();
                         var tvfArgs = InArgumentScope(context, scope, () => Expressions.UserFunctionCall.ParseFunctionArguments(function, context, objectName));
                         foreach (var argument in tvfArgs)
+                        {
                             NoteArgumentReads(argument, scope.OuterTypeResolver);
+                            BindRowsetArgument(context, argument, scope.OuterTypeResolver);
+                        }
                         // ParseFunctionArguments leaves the cursor on the closing `)`.
                         var tvfAlias = ConsumeOptionalAlias(context);
                         if (tvfAlias is null)

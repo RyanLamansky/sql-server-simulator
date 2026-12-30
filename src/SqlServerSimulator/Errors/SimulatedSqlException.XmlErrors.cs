@@ -1999,4 +1999,16 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException SelectIntoXmlAcrossDatabases(string table, string column, string collection, string database) =>
         new($"Cannot create the SELECT INTO target table \"{table}\" because the xml column \"{column}\" is typed with a schema collection \"{collection}\" from database \"{database}\". Xml columns cannot refer to schemata across databases.", 458, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server's Msg 9506: <c>nodes()</c> over a column of another
+    /// type, or over one there is none of, <paramref name="unbound"/> being the
+    /// miss it then follows: Msg 107 for a qualified name, Msg 207 for a bare
+    /// one (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException NodesNeedsXmlColumn(SimulatedSqlException? unbound = null)
+    {
+        var refused = new SimulatedSqlException("The XMLDT method 'nodes' can only be invoked on columns of type xml.", 9506, 16, 1);
+        return unbound is null ? refused : FollowedBy(unbound, refused);
+    }
 }

@@ -72,6 +72,9 @@ internal sealed class CaseExpression : Expression
     /// </summary>
     private readonly bool noArmReachable;
 
+    /// <summary>Whether the simple form's comparisons take a NULL for a value, as they do parsed under <c>ANSI_NULLS OFF</c> (probed 2026-12-30 against SQL Server 2025).</summary>
+    private bool nullsCompare;
+
     private SqlType? cachedResultType;
 
     /// <summary>Which <c>WHEN</c> values convert beside a NULL (<see cref="BooleanExpression.ConvertsBesideNull"/>), settled by the first row.</summary>
@@ -146,6 +149,12 @@ internal sealed class CaseExpression : Expression
             for (var i = 0; i < this.compareValues!.Length; i++)
             {
                 var compareValue = this.compareValues[i].Run(runtime);
+                if (this.nullsCompare && (inputValue.IsNull || compareValue.IsNull))
+                {
+                    if (inputValue.IsNull && compareValue.IsNull)
+                        return this.thens[i].Run(runtime);
+                    continue;
+                }
                 if (BooleanExpression.CompareValuesPromoted(inputValue, compareValue, "equal to", static (l, r) => l.Equals(r), convertsBesideNull: whensConvert[i]) == true)
                     return this.thens[i].Run(runtime);
             }
@@ -300,8 +309,9 @@ internal sealed class CaseExpression : Expression
 
         try
         {
-            branchTaken = BooleanExpression.CompareValuesPromoted(
-                inputValue, compareValue, "equal to", static (l, r) => l.Equals(r)) == true;
+            branchTaken = this.nullsCompare
+                ? BooleanExpression.EqualTreatingNullAsValue(inputValue, compareValue, "equal to")
+                : BooleanExpression.CompareValuesPromoted(inputValue, compareValue, "equal to", static (l, r) => l.Equals(r)) == true;
             return true;
         }
         catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
@@ -428,18 +438,20 @@ internal sealed class CaseExpression : Expression
     /// </summary>
     private static bool? FoldSimpleCondition(bool inputIsConstant, SqlValue inputValue, Expression compareValue, ParserContext context)
     {
-        if (inputIsConstant && inputValue.IsNull)
+        var nullsCompare = !context.Connection.AnsiNulls;
+        if (inputIsConstant && inputValue.IsNull && !nullsCompare)
             return false;
         if (!ConstantFolding.TryFold(compareValue, context, out var candidate))
             return null;
-        if (candidate.IsNull)
+        if (candidate.IsNull && !nullsCompare)
             return false;
         if (!inputIsConstant)
             return null;
         try
         {
-            return BooleanExpression.CompareValuesPromoted(
-                inputValue, candidate, "equal to", static (l, r) => l.Equals(r)) == true;
+            return nullsCompare
+                ? BooleanExpression.EqualTreatingNullAsValue(inputValue, candidate, "equal to")
+                : BooleanExpression.CompareValuesPromoted(inputValue, candidate, "equal to", static (l, r) => l.Equals(r)) == true;
         }
         catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
         {
@@ -571,6 +583,7 @@ internal sealed class CaseExpression : Expression
             noArmReachable: input is not null && allDecided && takenArm < 0)
         {
             settledArm = allDecided ? takenArm >= 0 ? thens[takenArm] : elseBranch : null,
+            nullsCompare = !context.Connection.AnsiNulls,
         };
         // Real folds the whole CASE to a constant whenever the arm it settled
         // on is one — even where an arm it dropped reads a column or an

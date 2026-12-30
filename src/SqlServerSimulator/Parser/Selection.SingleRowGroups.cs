@@ -28,25 +28,22 @@ partial class Selection
     /// index, through inner and left joins, a <c>WHERE</c>, a view or derived
     /// table, and a <c>VALUES</c> list of distinct constants — where a
     /// filtered unique index, a grouping expression, <c>ROLLUP</c> or a join
-    /// to a non-unique column leave the warning standing). The rows an outer
-    /// join fills a key with NULL for are one group all the same, which
-    /// <paramref name="nullFilledToo"/> asks about.
+    /// to a non-unique column leave the warning standing).
+    /// <paramref name="forWarning"/> asks as real decides that Msg 8153, which
+    /// a key equated across an outer join in either direction leaves unsent
+    /// though its groups may hold several rows.
     /// </summary>
-    private static bool GroupsHoldOneRow(FromSource[] sources, JoinSpec[] joins, FromClause fromClause, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType, bool nullFilledToo = false)
+    private static bool GroupsHoldOneRow(FromSource[] sources, JoinSpec[] joins, FromClause fromClause, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType, bool forWarning = false)
     {
         if (fromClause is not { GroupingSets: [{ Length: > 0 } groupingSet], GroupingSetsWritten: false, GroupByAll: false })
             return false;
-        var nullFilled = nullFilledToo ? NullFilledSources(sources, joins) : null;
         var given = new List<(int Source, int Column)>();
         foreach (var expression in groupingSet)
         {
-            if (Unwrapped(expression) is Reference reference && FindSourceColumnOfAnyKind(sources, reference.ReferencedName) is ( >= 0, >= 0) column
-                && nullFilled?[column.SourceIndex] != true)
-            {
+            if (Unwrapped(expression) is Reference reference && FindSourceColumnOfAnyKind(sources, reference.ReferencedName) is ( >= 0, >= 0) column)
                 given.Add(column);
-            }
         }
-        return DeterminesEverySource(sources, joins, fromClause.Excluders, given, batch, resolveColumnType);
+        return DeterminesEverySource(sources, joins, fromClause.Excluders, given, batch, resolveColumnType, forWarning);
     }
 
     /// <summary>
@@ -122,15 +119,17 @@ partial class Selection
     /// <c>ON</c> and <c>WHERE</c> conjuncts state and over the keys they come
     /// to cover, determine a key of every source — so they pick at most one
     /// row of the joined rowset. An equality ties a column only where it
-    /// <see cref="ComparesAsKeyed"/>.
+    /// <see cref="ComparesAsKeyed"/>, and an outer join's only the columns of the
+    /// side it fills with NULL: a row it preserves needn't meet the <c>ON</c>,
+    /// so that <c>a RIGHT JOIN b ON b.q = a.id AND b.q = 1</c> says nothing of
+    /// <c>b.q</c>. <paramref name="forWarning"/> is
+    /// <see cref="GroupsHoldOneRow"/>'s.
     /// </summary>
-    private static bool DeterminesEverySource(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, List<(int Source, int Column)> given, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    private static bool DeterminesEverySource(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, List<(int Source, int Column)> given, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType, bool forWarning = false)
     {
         foreach (var join in joins)
         {
-            // An APPLY ties nothing a key can carry. An outer join does, real
-            // sending no warning over a key equated across a full or right
-            // join either (probed 2026-10-06 against SQL Server 2025).
+            // An APPLY ties nothing a key can carry.
             if (join.Kind is JoinKind.CrossApply or JoinKind.OuterApply)
                 return false;
         }
@@ -143,16 +142,31 @@ partial class Selection
 
         // Each says that one row of what it reads determines the column.
         var ties = new List<((int Source, int Column) Column, (int Source, int Column)? By)>();
-        foreach (var conjunct in CollectJoinAndWhereConjuncts(joins, excluders))
+        List<BooleanExpression> conjuncts = [];
+        // The WHERE's come after every join's, which none preserves a row from.
+        for (var level = 0; level <= joins.Length; level++)
         {
-            if (!conjunct.TryGetEqualityOperands(out var left, out var right))
-                continue;
-            var leftColumn = ColumnOf(sources, left);
-            var rightColumn = ColumnOf(sources, right);
-            if (leftColumn.Source >= 0 && (rightColumn.Source >= 0 || !right.ReadsAnyColumn()) && ComparesAsKeyed(TypeOf(leftColumn), right, batch, resolveColumnType))
-                ties.Add((leftColumn, rightColumn.Source >= 0 ? rightColumn : null));
-            if (rightColumn.Source >= 0 && (leftColumn.Source >= 0 || !left.ReadsAnyColumn()) && ComparesAsKeyed(TypeOf(rightColumn), left, batch, resolveColumnType))
-                ties.Add((rightColumn, leftColumn.Source >= 0 ? leftColumn : null));
+            conjuncts.Clear();
+            if (level < joins.Length)
+            {
+                joins[level].OnPredicate?.CollectConjuncts(conjuncts);
+            }
+            else
+            {
+                foreach (var excluder in excluders)
+                    excluder.CollectConjuncts(conjuncts);
+            }
+            foreach (var conjunct in conjuncts)
+            {
+                if (!conjunct.TryGetEqualityOperands(out var left, out var right))
+                    continue;
+                var leftColumn = ColumnOf(sources, left);
+                var rightColumn = ColumnOf(sources, right);
+                if (Ties(level, leftColumn.Source) && (rightColumn.Source >= 0 || !right.ReadsAnyColumn()) && ComparesAsKeyed(TypeOf(leftColumn), right, batch, resolveColumnType))
+                    ties.Add((leftColumn, rightColumn.Source >= 0 ? rightColumn : null));
+                if (Ties(level, rightColumn.Source) && (leftColumn.Source >= 0 || !left.ReadsAnyColumn()) && ComparesAsKeyed(TypeOf(rightColumn), left, batch, resolveColumnType))
+                    ties.Add((rightColumn, leftColumn.Source >= 0 ? leftColumn : null));
+            }
         }
 
         var covered = new bool[sources.Length];
@@ -181,6 +195,15 @@ partial class Selection
             }
         }
         return Array.TrueForAll(covered, static isCovered => isCovered);
+
+        // The sources a join adds are those past its index.
+        bool Ties(int level, int source) => source >= 0 && (forWarning || level == joins.Length || joins[level].Kind switch
+        {
+            JoinKind.Left => source > level,
+            JoinKind.Right => source <= level,
+            JoinKind.Full => false,
+            _ => true,
+        });
 
         SqlType TypeOf((int Source, int Column) column) => sources[column.Source].Columns[column.Column].Type;
 

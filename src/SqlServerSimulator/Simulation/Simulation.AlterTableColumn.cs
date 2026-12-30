@@ -342,7 +342,8 @@ partial class Simulation
                 ResolveForeignKeys(table, shiftedForeignKeys, context);
             }
 
-            RewriteHeapForAddColumns(table, newColumns, existingCount, added.WithValuesColumns, context);
+            RewriteHeapForAddColumns(table, newColumns, existingCount, added.WithValuesColumns, context,
+                writesRows: pendingChecks.Count > 0 || added.PendingForeignKeys.Count > 0);
 
             // The rows the rewrite filled meet the columns' own constraints:
             // a NOT NULL default a CHECK refuses is Msg 547, and a UNIQUE over
@@ -615,7 +616,7 @@ partial class Simulation
     {
         try
         {
-            return CoerceForInsert(EnforceMaxLength(source.Run(runtime), column, table, runtime.Batch.Connection), column);
+            return CoerceForInsert(EnforceMaxLength(source.Run(runtime), column, table, runtime.Batch), column);
         }
         catch (SimulatedSqlException conversion)
         {
@@ -662,7 +663,17 @@ partial class Simulation
     /// (<paramref name="withValuesColumns"/>). After the rewrite, <paramref name="table"/>'s old <c>Heap</c>
     /// is discarded.
     /// </summary>
-    private static void RewriteHeapForAddColumns(HeapTable table, HeapColumn[] newColumns, int existingCount, List<int> withValuesColumns, ParserContext context, Expression?[]? defaults = null)
+    /// <remarks>
+    /// Real keeps the filled value once, in its metadata, where no other part
+    /// of the statement has it write the rows, and that keeps no trailing
+    /// spaces of a <c>varchar(n)</c> nor zero bytes of a <c>varbinary(n)</c>, a
+    /// rebuild or an update of the row bringing none back. An identity, a
+    /// <c>rowversion</c>, a persisted column, a value drawn per row or of a
+    /// large type, and a CHECK or foreign key
+    /// (<paramref name="writesRows"/>) write them, and the value whole
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </remarks>
+    private static void RewriteHeapForAddColumns(HeapTable table, HeapColumn[] newColumns, int existingCount, List<int> withValuesColumns, ParserContext context, Expression?[]? defaults = null, bool writesRows = false)
     {
         // A heap holding only deleted rows' slots is rewritten too: those
         // slots keep the layout they were written under (RecomputeStorageProjections).
@@ -721,6 +732,21 @@ partial class Simulation
                 ComputeDefault(defaultExpr, runtime);
             if (!drawsPerRow[i])
                 backfillValues[i] = BackfillValue(defaultExpr, c, table, runtime);
+        }
+
+        for (var i = 0; i < newColumns.Length; i++)
+        {
+            var c = newColumns[i];
+            writesRows |= drawsPerRow[i] || c.Identity is not null || c.Type == SqlType.RowVersion || c.IsPersisted
+                || (c.IsLob && backfillValues[i] is { IsNull: false });
+        }
+        if (!writesRows)
+        {
+            for (var i = 0; i < newColumns.Length; i++)
+            {
+                if (backfillValues[i] is { } value)
+                    backfillValues[i] = WithoutPadding(value);
+            }
         }
 
         // Pre-compute the pre-add stored column array (the layout the old
@@ -1818,7 +1844,7 @@ partial class Simulation
         var owedNotice = batch.CurrentStatement.OwesOverflowNotice;
         try
         {
-            var source = EnforceMaxLength(value, column, table, batch.Connection, reportsValue: false);
+            var source = EnforceMaxLength(value, column, table, batch, reportsValue: false);
             try
             {
                 return source.CoerceTo(column.Type);

@@ -276,7 +276,7 @@ partial class Simulation
             {
                 var row = insertedRows[r] = (SqlValue[])insertedRows[r].Clone();
                 for (var i = 0; i < pseudoColumns.Length; i++)
-                    row[i] = EnforceMaxLength(row[i], pseudoColumns[i], widths[i], parent, outerBatch.Connection, reportsValue: true);
+                    row[i] = EnforceMaxLength(row[i], pseudoColumns[i], widths[i], parent, outerBatch, reportsValue: true);
             }
         }
 

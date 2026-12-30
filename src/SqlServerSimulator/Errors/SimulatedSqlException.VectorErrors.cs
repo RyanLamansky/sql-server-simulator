@@ -35,7 +35,7 @@ partial class SimulatedSqlException
     /// <c>ALTER COLUMN</c>).
     /// </summary>
     internal static SimulatedSqlException VectorDimensionsMismatch(int first, int second, byte state) =>
-        new($"The vector dimensions {first.ToString(CultureInfo.InvariantCulture)} and {second.ToString(CultureInfo.InvariantCulture)} do not match.", 42204, 16, state);
+        new($"The vector dimensions {first.ToString(CultureInfo.InvariantCulture)} and {second.ToString(CultureInfo.InvariantCulture)} do not match.", 42204, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 42206 state 4: <c>VECTORPROPERTY(v, 'Dimensions')</c> over a vector
@@ -55,7 +55,7 @@ partial class SimulatedSqlException
     /// <c>Empty object Not Suppoted</c>), and the state tracks it.
     /// </summary>
     internal static SimulatedSqlException VectorJsonInvalid(string reason, byte state) =>
-        new($"Input JSON is not a valid Vector : '{reason}'.", 13670, 16, state);
+        new($"Input JSON is not a valid Vector : '{reason}'.", 13670, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13609 at state 9: text converted to a vector isn't well-formed JSON.
@@ -107,11 +107,11 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 42201: <c>VECTOR_DISTANCE</c>'s metric isn't <c>cosine</c>, <c>euclidean</c> or <c>dot</c>.</summary>
     internal static SimulatedSqlException VectorDistanceMetricNotSupported(string metric) =>
-        new($"The requested distance metric '{metric}' is not supported by vector_distance. Provide a valid distance metric.", 42201, 16, 2);
+        new($"The requested distance metric '{metric}' is not supported by vector_distance. Provide a valid distance metric.", 42201, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 42210: <c>VECTOR_NORM</c> / <c>VECTOR_NORMALIZE</c>'s norm isn't <c>norm1</c>, <c>norm2</c> or <c>norminf</c>.</summary>
     internal static SimulatedSqlException VectorNormNotSupported(string norm) =>
-        new($"The requested norm function '{norm}' is not supported by vector_norm/vector_normalize. Please provide a valid norm function.", 42210, 16, 1);
+        new($"The requested norm function '{norm}' is not supported by vector_norm/vector_normalize. Please provide a valid norm function.", 42210, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 1760: a CHECK constraint whose expression reads a vector column.</summary>
     internal static SimulatedSqlException CheckConstraintOnVectorColumn() =>

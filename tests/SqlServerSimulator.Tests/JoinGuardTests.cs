@@ -66,6 +66,17 @@ public sealed class JoinGuardTests
     [DataRow("delete t from n join t on n.k = cast(t.s as int) where upper(t.kind) = 'N'; select id from t order by id", "2, 4, 5")]
     public void AGuard_InEveryStatement(string query, string expected) => AreEqual(expected, Rows(query));
 
+    /// <summary>The ON's conditions and the WHERE's are one filter's, the cheapest first and the ON's ahead of what costs the same.</summary>
+    [TestMethod]
+    [DataRow("select t.id from t join n on n.k = 1 and t.s < 'a' and len(t.s) = 1 where cast(t.s as int) > 0 order by 1", "1, 3")]
+    [DataRow("select t.id from n join t on n.k = 1 and t.s < 'a' and len(t.s) = 1 where cast(t.s as int) > 0 order by 1", "1, 3")]
+    [DataRow("select t.id from t join n on n.k = 1 and isnumeric(t.s) = 1 where cast(t.s as int) > 0 and t.id < 5 order by 1", "1, 3")]
+    [DataRow("select t.id from t join n on n.k = 1 and t.id <> 2 where 100 / (t.id - 2) > 40 order by 1", "3, 4")]
+    [DataRow("select t.id from t join n on n.k = 1 join n m on m.k = 5 and t.id <> 2 where 100 / (t.id - 2) > 40 order by 1", "3, 4")]
+    [DataRow("select t.id from t join n on n.k = cast(t.s as int) join n m on m.k = 1 and upper(t.kind) = 'N' order by 1", "1, 3")]
+    [DataRow("select t.id from t join n on n.k = 1 and cast(t.s as int) > 1 where isnumeric(t.s) = 1 order by 1", "245")]
+    public void AnOnsConditions_GuardTheWheres(string query, string expected) => AreEqual(expected, Rows(query));
+
     /// <summary>A condition no NULL answers makes an outer join keep fewer unmatched rows, and guards as an inner join's does; a function's isn't taken for one.</summary>
     [TestMethod]
     [DataRow("select n.k, t.id from n left join t on n.k = cast(t.s as int) where t.kind = 'n' order by 1", "1 1, 5 3")]

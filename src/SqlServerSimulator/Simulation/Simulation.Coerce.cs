@@ -71,8 +71,26 @@ partial class Simulation
     /// 2026-10-01 and 2026-12-30 against SQL Server 2025).
     /// </para>
     /// </remarks>
-    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, HeapTable table, SimulatedDbConnection connection, bool reportsValue = true) =>
-        EnforceMaxLength(source, column, column.MaxLength, table, connection, reportsValue);
+    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, HeapTable table, BatchContext batch, bool reportsValue = true) =>
+        EnforceMaxLength(source, column, column.MaxLength, table, batch, reportsValue);
+
+    /// <summary>
+    /// <paramref name="source"/>, no string or binary, cast to a column's
+    /// declared width: NULL where it doesn't fit and the session lets it
+    /// overflow (<see cref="BatchContext.AbsorbsArithmeticFault"/>; probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static SqlValue ConvertedToWidth(SqlValue source, SqlType type, int width, BatchContext batch)
+    {
+        try
+        {
+            return Parser.Expressions.Cast.ApplyCoercion(source, type, width, type.Collation);
+        }
+        catch (SimulatedSqlException error) when (batch.AbsorbsArithmeticFault(error))
+        {
+            return Parser.Expressions.Cast.AbsorbedOverflow(type);
+        }
+    }
 
     /// <summary>The declared width of a view's string or binary column, which its type alone carries; null for one without.</summary>
     private static int? ViewColumnWidth(HeapColumn column) => column.Type switch
@@ -83,8 +101,8 @@ partial class Simulation
         var type => Selection.IntoColumnMaxLength(type),
     };
 
-    /// <summary><see cref="EnforceMaxLength(SqlValue, HeapColumn, HeapTable, SimulatedDbConnection, bool)"/> for a view's column too, which an <c>INSTEAD OF</c> trigger's row is of.</summary>
-    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, int? maxLength, SchemaObject target, SimulatedDbConnection connection, bool reportsValue)
+    /// <summary><see cref="EnforceMaxLength(SqlValue, HeapColumn, HeapTable, BatchContext, bool)"/> for a view's column too, which an <c>INSTEAD OF</c> trigger's row is of.</summary>
+    private static SqlValue EnforceMaxLength(SqlValue source, HeapColumn column, int? maxLength, SchemaObject target, BatchContext batch, bool reportsValue)
     {
         if (source.IsNull || maxLength is not int max || max == SqlType.MaxLengthSentinel)
             return source;
@@ -96,7 +114,7 @@ partial class Simulation
         if (column.Type is VarbinarySqlType or BinarySqlType)
         {
             if (!isBinary)
-                return isCast ? Parser.Expressions.Cast.ApplyCoercion(source, column.Type, max) : source;
+                return isCast ? ConvertedToWidth(source, column.Type, max, batch) : source;
             actual = source.AsBytes.Length;
             // The unpadded empty binary(N) CONVERT's style 2 makes is padded
             // by the column of its own type it is written to, so an OUTPUT
@@ -108,7 +126,7 @@ partial class Simulation
         else if (column.Type is VarcharSqlType or CharSqlType or NVarcharSqlType or NCharSqlType or SystemNameSqlType)
         {
             if (isCast)
-                return Parser.Expressions.Cast.ApplyCoercion(source, column.Type, max, column.Type.Collation);
+                return ConvertedToWidth(source, column.Type, max, batch);
             if (isBinary)
             {
                 // The bytes are the text's own, two to a national character.
@@ -144,12 +162,12 @@ partial class Simulation
         // Under SET ANSI_WARNINGS OFF the write truncates silently, as a CAST
         // does (probed 2026-09-24 against SQL Server 2025).
         var truncated = TruncatedToColumn(source, column, max);
-        if (!connection.AnsiWarnings || OnlyPaddingCut(source, truncated))
+        if (!batch.Connection.AnsiWarnings || OnlyPaddingCut(source, truncated))
             return truncated;
 
         // A column write reports the legacy message at state 30, for INSERT and
         // UPDATE alike (probed 2026-09-27 against SQL Server 2025).
-        if (!connection.IsVerboseTruncationActive())
+        if (!batch.Connection.IsVerboseTruncationActive())
             throw SimulatedSqlException.StringOrBinaryWouldBeTruncatedLegacy(30);
 
         // A binary's truncated value reports empty (probed 2026-10-01), as
@@ -259,17 +277,18 @@ partial class Simulation
     private static SqlValue CoerceForInsert(SqlValue source, HeapColumn column)
     {
         var coerced = CoerceForInsert(source, column.Type);
-        if (column.IsAnsiPaddingOff && !coerced.IsNull && !column.IsLob)
-        {
-            coerced = coerced.Type switch
-            {
-                VarcharSqlType type when SqlValue.TrimmedForPaddingOff(coerced.AsString) is var trimmed && trimmed.Length != coerced.AsString.Length => SqlValue.FromVarchar(type, trimmed),
-                VarbinarySqlType type when SqlValue.TrimmedForPaddingOff(coerced.AsBytes) is var trimmed && trimmed.Length != coerced.AsBytes.Length => SqlValue.FromVarbinary(type, trimmed),
-                _ => coerced,
-            };
-        }
+        if (column.IsAnsiPaddingOff && !column.IsLob)
+            coerced = WithoutPadding(coerced);
         return Parser.Expressions.Cast.ValidateTypedXml(coerced, column.XmlSchemaCollection, column.XmlDocument);
     }
+
+    /// <summary><paramref name="value"/>, where a <c>varchar</c> or <c>varbinary</c>, without its trailing spaces or zero bytes, down to one.</summary>
+    private static SqlValue WithoutPadding(SqlValue value) => value.IsNull ? value : value.Type switch
+    {
+        VarcharSqlType type when SqlValue.TrimmedForPaddingOff(value.AsString) is var trimmed && trimmed.Length != value.AsString.Length => SqlValue.FromVarchar(type, trimmed),
+        VarbinarySqlType type when SqlValue.TrimmedForPaddingOff(value.AsBytes) is var trimmed && trimmed.Length != value.AsBytes.Length => SqlValue.FromVarbinary(type, trimmed),
+        _ => value,
+    };
 
     /// <summary>
     /// Coerces an INSERT source value to the destination column's type,
@@ -277,7 +296,7 @@ partial class Simulation
     /// source-type-keyed Msg 220 / 232 / 237 family via
     /// <see cref="SimulatedSqlException.TryConversionOverflow"/>, or the
     /// generic Msg 8115 where the chooser declines. Truncation of
-    /// strings/bytes is handled separately by <see cref="EnforceMaxLength(SqlValue, HeapColumn, HeapTable, SimulatedDbConnection, bool)"/>
+    /// strings/bytes is handled separately by <see cref="EnforceMaxLength(SqlValue, HeapColumn, HeapTable, BatchContext, bool)"/>
     /// before this method runs.
     /// </summary>
     private static SqlValue CoerceForInsert(SqlValue source, SqlType targetType)
@@ -295,7 +314,7 @@ partial class Simulation
 
     /// <summary><paramref name="source"/> as a row of the table-valued parameter <paramref name="table"/> takes it in <paramref name="column"/>, too long a value being Msg 2628.</summary>
     internal static SqlValue CoerceForParameterRow(SqlValue source, HeapColumn column, HeapTable table, BatchContext batch) =>
-        source.IsNull ? SqlValue.Null(column.Type) : CoerceForWrite(EnforceMaxLength(source, column, table, batch.Connection), column, batch);
+        source.IsNull ? SqlValue.Null(column.Type) : CoerceForWrite(EnforceMaxLength(source, column, table, batch), column, batch);
 
     /// <summary>
     /// Materializes one row into a table-valued-parameter / structured-parameter

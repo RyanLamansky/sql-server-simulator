@@ -401,7 +401,7 @@ partial class Simulation
                 if (!plan.Assigned[i] || ordinal < 0)
                     continue;
                 var column = table.Columns[ordinal];
-                newValues[ordinal] = CoerceForWrite(EnforceMaxLength(newView[i], column, table, context.Connection), column, batch);
+                newValues[ordinal] = CoerceForWrite(EnforceMaxLength(newView[i], column, table, context.Batch), column, batch);
                 EnforceRule(table, newValues, ordinal, batch);
             }
             StampUpdatedRow(table, newValues, batch);

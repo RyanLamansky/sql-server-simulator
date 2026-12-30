@@ -1509,7 +1509,7 @@ partial class Simulation
             var raw = expr.Run(new RuntimeContext(name => resolveCombined(targetValues, sourceValues, name), context.Batch));
             if (writeMasks?[ord] is { } mask)
                 raw = DataMasking.ForStorage(mask.Apply(raw, destinationTable.Columns[ord].Type));
-            raw = EnforceMaxLength(raw, destinationTable.Columns[ord], destinationTable, context.Connection);
+            raw = EnforceMaxLength(raw, destinationTable.Columns[ord], destinationTable, context.Batch);
             newValues[ord] = SqlValue.NameVariantBase(raw, CoerceForWrite(raw, destinationTable.Columns[ord], context.Batch), expr.ResultReportsNumeric);
             EnforceRule(destinationTable, newValues, ord, context.Batch);
         }
@@ -1597,7 +1597,7 @@ partial class Simulation
             }
             if (listed) continue;
             var defaultValue = column.Default.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch));
-            rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Connection), column);
+            rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Batch), column);
         }
 
         var sourceRuntime = new RuntimeContext(name => resolveCombined(null, sourceValues, name), context.Batch);
@@ -1620,7 +1620,7 @@ partial class Simulation
                 if (targetColumn.Type != SqlType.RowVersion)
                 {
                     rowValues[ordinal] = targetColumn.Default is { } columnDefault
-                        ? CoerceForInsert(EnforceMaxLength(columnDefault.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch)), targetColumn, destinationTable, context.Connection), targetColumn)
+                        ? CoerceForInsert(EnforceMaxLength(columnDefault.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch)), targetColumn, destinationTable, context.Batch), targetColumn)
                         : SqlValue.Null(targetColumn.Type);
                 }
                 continue;
@@ -1628,7 +1628,7 @@ partial class Simulation
             var source = clause.InsertValues[i].Run(sourceRuntime);
             if (writeMasks?[ordinal] is { } mask)
                 source = DataMasking.ForStorage(mask.Apply(source, targetColumn.Type));
-            source = EnforceMaxLength(source, targetColumn, destinationTable, context.Connection);
+            source = EnforceMaxLength(source, targetColumn, destinationTable, context.Batch);
             var coerced = SqlValue.NameVariantBase(source, CoerceForWrite(source, targetColumn, context.Batch), clause.InsertValues[i].ResultReportsNumeric);
             rowValues[ordinal] = coerced;
             if (targetColumn.IsColumnSet)

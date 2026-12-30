@@ -515,17 +515,10 @@ internal sealed partial class Selection
         // Advance past the OPENJSON `)`.
         context.MoveNextOptional();
 
+        BindRowsetArgument(context, docPath, outerTypeResolver);
         // A string document's collation is the one its text columns read in.
-        SqlType? documentType;
-        try
-        {
-            documentType = jsonInput.GetSqlType(context.Batch, outerTypeResolver ?? (static name => throw SimulatedSqlException.InvalidColumnName(name)));
-        }
-        catch (SimulatedSqlException)
-        {
-            documentType = null;
-        }
-        var valueCollation = GeneratedTextCollation(documentType, context.CurrentDatabase);
+        var valueCollation = GeneratedTextCollation(
+            jsonInput.GetSqlType(context.Batch, outerTypeResolver ?? (static name => throw SimulatedSqlException.UnboundColumnReference(name))), context.CurrentDatabase);
 
         OpenJsonColumn[]? withColumns = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })

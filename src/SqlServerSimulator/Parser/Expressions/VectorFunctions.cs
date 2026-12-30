@@ -61,6 +61,18 @@ internal static class VectorArguments
     }
 
     /// <summary>
+    /// Refuses a metric or a norm written as a literal that is none of
+    /// <paramref name="choices"/> as the statement compiles, where one a
+    /// variable or a column holds is refused as it is read (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    public static void RejectUnknownLiteral(Expression argument, string[] choices, Func<string, SimulatedSqlException> unknown)
+    {
+        if (argument is Value { Constant: { IsNull: false } written } && Choice(written.AsString, choices) < 0)
+            throw unknown(written.AsString);
+    }
+
+    /// <summary>
     /// Real's distance kernel, reverse-engineered from cancellation probes and
     /// fitted to probed results (probed 2026-09-26 and 2026-09-29 against SQL
     /// Server 2025): eight float32 lanes with fused multiply-adds, a main loop
@@ -193,11 +205,11 @@ internal sealed class VectorDistance : Expression
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         VectorArguments.RequireName(this.metric, batch, resolveColumnType, "vector_distance", 1);
-        var a = VectorArguments.RequireVector(this.first, batch, resolveColumnType, "vector_distance", 2);
-        var b = VectorArguments.RequireVector(this.second, batch, resolveColumnType, "vector_distance", 3);
-        return a is not null && b is not null && a.dimensions != b.dimensions
-            ? throw SimulatedSqlException.VectorDimensionsMismatch(a.dimensions, b.dimensions, 3)
-            : SqlType.Float;
+        // Two dimension counts are refused of the vectors themselves.
+        _ = VectorArguments.RequireVector(this.first, batch, resolveColumnType, "vector_distance", 2);
+        _ = VectorArguments.RequireVector(this.second, batch, resolveColumnType, "vector_distance", 3);
+        VectorArguments.RejectUnknownLiteral(this.metric, Metrics, SimulatedSqlException.VectorDistanceMetricNotSupported);
+        return SqlType.Float;
     }
 
     public override SqlValue Run(RuntimeContext runtime)
@@ -291,6 +303,7 @@ internal sealed class VectorNorm : Expression
     {
         var type = VectorArguments.RequireVector(this.vector, batch, resolveColumnType, this.FunctionName, 1);
         VectorArguments.RequireName(this.norm, batch, resolveColumnType, this.FunctionName, 2);
+        VectorArguments.RejectUnknownLiteral(this.norm, Norms, SimulatedSqlException.VectorNormNotSupported);
         // Neither function takes a float16 vector, which real settles
         // compiling (probed 2026-09-29 against SQL Server 2025).
         if (type is { IsFloat16: true })

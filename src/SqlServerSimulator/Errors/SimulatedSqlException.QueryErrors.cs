@@ -1729,7 +1729,7 @@ partial class SimulatedSqlException
     /// the message differs (<c>generate_series</c> here).
     /// </summary>
     internal static SimulatedSqlException GenerateSeriesStepZero() =>
-        new("Argument value 0 is invalid for argument 3 of generate_series function.", 4199, 16, 1);
+        new("Argument value 0 is invalid for argument 3 of generate_series function.", 4199, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13618: an <c>AS JSON</c> modifier in an

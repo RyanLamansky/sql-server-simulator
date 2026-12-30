@@ -69,6 +69,7 @@ internal sealed partial class Selection
         NoteArgumentReads(nodesCall, enclosing);
 
         var (alias, columnName) = ConsumeNodesAlias(context, nodesCall);
+        BindNodesTarget(context, nodesCall.Target, enclosing);
         var plan = FromXmlNodes(nodesCall, columnName);
         // Each row's value is a node of the target instance, so it carries the
         // target's schema binding — real types a `.value()` against it the
@@ -94,6 +95,23 @@ internal sealed partial class Selection
             rows: [],
             lateralPlan: plan,
             xmlReceiverName: nodesCall.ReceiverName);
+    }
+
+    private static void BindNodesTarget(ParserContext context, Expression target, Func<MultiPartName, SqlType>? enclosing)
+    {
+        if (target is not Reference { ReferencedName: var name })
+            return;
+        SqlType type;
+        try
+        {
+            type = target.GetSqlType(context.Batch, enclosing ?? (static name => throw SimulatedSqlException.UnboundColumnReference(name)));
+        }
+        catch (SimulatedSqlException missed) when (missed.Number is 207 or 4104)
+        {
+            throw SimulatedSqlException.NodesNeedsXmlColumn(missed.Number == 4104 ? SimulatedSqlException.ColumnPrefixDoesNotMatch(name.ImmediateQualifier ?? name.Leaf) : missed);
+        }
+        if (type is not XmlSqlType)
+            throw SimulatedSqlException.NodesNeedsXmlColumn();
     }
 
     /// <summary>

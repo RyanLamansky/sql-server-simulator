@@ -668,7 +668,7 @@ partial class Simulation
                 // encoder's type check as a bare ArgumentException, which over
                 // the wire aborts the response mid-stream and the client
                 // reports a severe protocol error rather than anything useful.
-                targetValues[ordinal] = CoerceForInsert(EnforceMaxLength(projectedValues[i], target.Columns[ordinal], target, batch.Connection), target.Columns[ordinal]);
+                targetValues[ordinal] = CoerceForInsert(EnforceMaxLength(projectedValues[i], target.Columns[ordinal], target, batch), target.Columns[ordinal]);
                 covered[ordinal] = true;
             }
             for (var i = 0; i < targetValues.Length; i++)

@@ -15,7 +15,22 @@ internal abstract class TwoSidedExpression : Expression
         this.chainDepth = Math.Max(left.ChainDepth, right.ChainDepth) + 1;
     }
 
-    internal sealed override bool IsNullWith(Predicate<Reference> isNull) => !this.EveryOperand(operand => !operand.IsNullWith(isNull));
+    /// <summary>Whether a NULL operand makes the result NULL, which a string <c>+</c> decides by the session.</summary>
+    private protected virtual bool PropagatesNull => true;
+
+    internal sealed override bool IsNullWith(Predicate<Reference> isNull)
+    {
+        // Down the left spine, as EveryOperand walks it.
+        var found = false;
+        for (var node = this; node.PropagatesNull;)
+        {
+            found = found || node.right.IsNullWith(isNull);
+            if (node.left is not TwoSidedExpression next)
+                return found || node.left.IsNullWith(isNull);
+            node = next;
+        }
+        return false;
+    }
 
     internal sealed override int ChainDepth => this.chainDepth;
 

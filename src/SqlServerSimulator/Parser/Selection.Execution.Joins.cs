@@ -988,8 +988,10 @@ internal sealed partial class Selection
     /// own source of that (<see cref="JoinSpec.Own"/>), where no later join
     /// makes rows of its own and none has made the source's. It then answers for
     /// every row joined to the one it was made of, so it leaves the <c>WHERE</c>
-    /// returned beside the joins. A test an <c>ON</c> makes of one side alone
-    /// beside one that may raise goes ahead too.
+    /// returned beside the joins. So does a test an inner join's <c>ON</c> makes
+    /// of the sources before it, a later join's too, and one an <c>ON</c> makes
+    /// of its own source; those made at one place are ordered as one filter's,
+    /// an <c>ON</c>'s ahead of the <c>WHERE</c>'s that cost the same.
     /// </remarks>
     internal static (JoinSpec[] Joins, List<BooleanExpression> Excluders) TestAheadOfJoins(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders)
     {
@@ -998,48 +1000,69 @@ internal sealed partial class Selection
             return (joins, excluders);
         List<BooleanExpression>?[]? ahead = null, own = null;
         List<BooleanExpression> tests = [];
+        // The last join so far that makes rows of its own, which no test made
+        // after it goes ahead of.
+        var keepsRows = -1;
+        for (var i = 0; i < joins.Length; i++)
+        {
+            if (joins[i] is { Kind: JoinKind.Inner or JoinKind.Left, OnPredicate: { } on })
+            {
+                tests.Clear();
+                on.CollectConjuncts(tests);
+                foreach (var test in tests)
+                {
+                    if (SourcesReadRepeatably(test, sources) is not (var first, >= 0 and var last))
+                        continue;
+                    if (first <= i && last <= i && joins[i].Kind == JoinKind.Inner)
+                        _ = Place(test, first, last);
+                    else if (first > i && joins[i].MayRaise)
+                        Add(ref own, i, test);
+                }
+            }
+            if (joins[i].Kind is JoinKind.Right or JoinKind.Full)
+                keepsRows = i;
+        }
+        tests.Clear();
         foreach (var excluder in excluders)
             excluder.CollectConjuncts(tests);
-        var keepsRows = Array.FindLastIndex(joins, static join => join.Kind is JoinKind.Right or JoinKind.Full);
         List<BooleanExpression> left = [];
         foreach (var test in tests)
         {
-            // The join at an index reads the source one past it.
             var (first, last) = SourcesReadRepeatably(test, sources);
-            var isAhead = last >= 0 && last <= lastRaising && last > keepsRows;
-            var isOwn = last > 0 && first == last && joins[last - 1] is { Kind: JoinKind.Inner or JoinKind.Right, MayRaise: true } && !IsNullExtended(joins, last);
-            if (isAhead)
-                Add(ref ahead, last, test);
-            if (isOwn)
-                Add(ref own, last - 1, test);
-            if (!isAhead && !(isOwn && joins[last - 1].Kind == JoinKind.Inner))
+            if (!Place(test, first, last))
                 left.Add(test);
-        }
-        for (var i = 0; i <= lastRaising; i++)
-        {
-            if (joins[i] is not { Kind: JoinKind.Inner or JoinKind.Left, MayRaise: true, OnPredicate: { } on })
-                continue;
-            tests.Clear();
-            on.CollectConjuncts(tests);
-            foreach (var test in tests)
-            {
-                if (SourcesReadRepeatably(test, sources) is not (var first, >= 0 and var last))
-                    continue;
-                if (first > i)
-                    Add(ref own, i, test);
-                else if (last <= i && joins[i].Kind == JoinKind.Inner)
-                    Add(ref ahead, i, test);
-            }
         }
         if (ahead is null && own is null)
             return (joins, excluders);
         var testing = (JoinSpec[])joins.Clone();
         for (var i = 0; i < joins.Length; i++)
         {
-            if (ahead?[i] is not null || own?[i] is not null)
-                testing[i] = joins[i].Testing(ahead?[i], own?[i]);
+            var (before, of) = (ahead?[i], own?[i]);
+            if (before is null && of is null)
+                continue;
+            if (before is not null)
+                BooleanExpression.SortByCost(before);
+            if (of is not null)
+                BooleanExpression.SortByCost(of);
+            testing[i] = joins[i].Testing(before, of);
         }
         return (testing, left);
+
+        // Whether the test is made early of every row it is asked of. The join
+        // at an index reads the source one past it.
+        bool Place(BooleanExpression test, int first, int last)
+        {
+            if (last > 0 && first == last && joins[last - 1] is { Kind: JoinKind.Inner or JoinKind.Right, MayRaise: true } && !IsNullExtended(joins, last))
+            {
+                Add(ref own, last - 1, test);
+                if (joins[last - 1].Kind == JoinKind.Inner)
+                    return true;
+            }
+            if (last < 0 || last > lastRaising || last <= keepsRows)
+                return false;
+            Add(ref ahead, last, test);
+            return true;
+        }
 
         void Add(ref List<BooleanExpression>?[]? to, int join, BooleanExpression test) => ((to ??= new List<BooleanExpression>?[joins.Length])[join] ??= []).Add(test);
     }

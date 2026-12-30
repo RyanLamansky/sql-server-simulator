@@ -17,6 +17,8 @@ internal sealed class Add : TwoSidedExpression
     internal Add(Expression left, Expression right, bool concatNullYieldsNull) : base(left, right) =>
         this.concatNullYieldsNull = concatNullYieldsNull;
 
+    private protected override bool PropagatesNull => this.concatNullYieldsNull;
+
     protected override SqlValue Run(SqlValue left, SqlValue right) =>
         IsStringConcatPair(left, right)
             ? StringConcatenation(left, right, this.concatNullYieldsNull, this.stringPairType)

@@ -1913,7 +1913,7 @@ internal sealed partial class Selection
 
         // Nor does an EXISTS body's aggregate report a NULL it skipped
         // (probed 2026-09-23), nor one over groups that each hold one row.
-        if (scope.ProjectionUnread || (aggregates.Count > 0 && GroupsHoldOneRow(sources, joins, fromClause, parseBatch, resolveColumnType)))
+        if (scope.ProjectionUnread || (aggregates.Count > 0 && GroupsHoldOneRow(sources, joins, fromClause, parseBatch, resolveColumnType, forWarning: true)))
         {
             foreach (var aggregate in aggregates)
                 aggregate.WarnsOnNullInput = false;
@@ -3408,7 +3408,7 @@ internal sealed partial class Selection
         var grouped = fromClause.GroupingSets.Count > 0;
         if (aggregates.Count > 0 || windows.Count > 0 || fromClause.Having is not null
             || sources.Length == 0
-            || (grouped && !GroupsHoldOneRow(sources, joins, fromClause, batch, resolveColumnType, nullFilledToo: true))
+            || (grouped && !GroupsHoldOneRow(sources, joins, fromClause, batch, resolveColumnType))
             || (distinct && DeriveOutputKeys(sources, joins, fromClause, expressions, distinct: false, aggregates: false, batch, resolveColumnType) is null))
         {
             return null;

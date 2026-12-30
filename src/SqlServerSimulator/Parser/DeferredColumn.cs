@@ -218,6 +218,19 @@ internal sealed class DeferredColumn
     }
 
     /// <summary>
+    /// Whether the column is NULL over a body row that is NULL throughout, as
+    /// one an outer join found no match for is by the time a query further out
+    /// reads it: arithmetic and conversions over the row's columns are, where
+    /// <c>ISNULL(v, 3)</c> or a <c>COUNT</c> isn't.
+    /// </summary>
+    public bool IsNullOfANullRow => this.expression.IsNullWith(column => this.bindings[this.IndexOf(column.ReferencedName)] switch
+    {
+        { Kind: DeferredBindingKind.Output } => true,
+        { Nested: { } nested } => nested.IsNullOfANullRow,
+        _ => false,
+    });
+
+    /// <summary>
     /// This column with every binding re-placed by <paramref name="map"/>,
     /// nested columns re-placed the same way; null when any binding can't be.
     /// </summary>

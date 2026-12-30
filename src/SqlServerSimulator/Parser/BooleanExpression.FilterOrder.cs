@@ -207,8 +207,15 @@ internal abstract partial class BooleanExpression
     {
         if (tests.Count == 1)
             return tests[0];
-        SortByCost(tests, tests.ConvertAll(static test => test.filterCost));
+        SortByCost(tests);
         return new AndExpression([.. tests], filter: true);
+    }
+
+    /// <summary>Puts <paramref name="tests"/>, weighed as they were bound, in the order <see cref="OrderedForFilter"/> gives a filter of them all.</summary>
+    internal static void SortByCost(List<BooleanExpression> tests)
+    {
+        if (tests.Count > 1)
+            SortByCost(tests, tests.ConvertAll(static test => test.filterCost));
     }
 
     private static void SortByCost(List<BooleanExpression> tests, List<int> costs)

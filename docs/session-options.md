@@ -83,12 +83,18 @@ Setting either on turns the other off; setting one off leaves the other alone, s
 An alias type's own nullability wins, a computed column's follows its expression, and the rule reaches no other column source: a table variable, a table type, `ALTER TABLE … ADD`, `ALTER COLUMN` and `SELECT … INTO` keep their own (all probed 2026-09-28).
 The database's `ANSI_NULL_DEFAULT` is read as the batch compiled: one an `ALTER DATABASE` changes in the same batch reaches only later batches (`BatchContext.CompiledAnsiNullDefaults`, probed 2026-09-28).
 
+## `ANSI_NULLS OFF` in a comparison
+
+A plain `=` or `<>` takes a NULL for a value only beside a written `NULL` or a variable, where the equality of an `IN`, of `= ANY` and its like and of a simple `CASE` does whatever it compares: `id NOT IN (k, 9)` keeps the row whose `k` is NULL, which `id <> k` doesn't (probed 2026-12-30 against SQL Server 2025, 100 conditions).
+An index seeks the constants of an `IN` list; a variable, which may hold a NULL to match, is compared row by row.
+
 ## `ANSI_PADDING OFF` at `CREATE TABLE`
 
 A table, `#temp` table, `ALTER TABLE … ADD` column or `SELECT … INTO` created under `SET ANSI_PADDING OFF` keeps it per column (`HeapColumn.IsAnsiPaddingOff`), all probed 2026-10-06 against SQL Server 2025:
 
 - `sys.columns.is_ansi_padded` reads 0 for every column but the Unicode ones, and `COLUMNPROPERTY(…, 'UsesAnsiTrim')` 0 for the single-byte string and binary ones (`sql_variant` keeps 1).
 - A bounded `varchar` / `varbinary` stores a written value without its trailing spaces / zero bytes, down to one, so `''` stays empty and `'  '` keeps one space; `max` types and the Unicode ones store as written.
+  Real leaves the zero bytes of a converted `decimal` alone (probed 2026-12-30), which are dropped here.
 - A nullable `char` / `binary` stores as its variable-length twin under the same trimming, `''` becoming one space, and reads back unpadded while every surface still names it `char(n)` (`CharSqlType.PaddingOffForm`); a `NOT NULL` one pads as usual.
 - `SELECT … INTO` copies a `varchar` value untrimmed but stores a `char` value trimmed, and a column copied from a trimming `char` keeps trimming whatever the session says; `ALTER COLUMN` pads again; a table variable always pads.
 

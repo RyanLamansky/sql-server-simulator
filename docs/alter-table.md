@@ -461,8 +461,7 @@ The old `Heap` is replaced wholesale (via the mutable `HeapTable.Heap` field).
 ### Fidelity gaps — Column ops
 
 - **Eager row rewrite vs metadata-only**: Real SQL Server 2012+ optimizes many ADD COLUMN cases (nullable adds, NOT NULL constant-default adds) to metadata-only — no physical row updates.
-  The simulator always rewrites every row.
-  Behavior is identical; performance differs (acceptable for simulator workload sizes).
+  The simulator always rewrites every row, which differs in time alone: what real's metadata does to the value, dropping a `varchar(n)`'s trailing spaces and a `varbinary(n)`'s zero bytes, the fill does too (`RewriteHeapForAddColumns`).
 - **Table variable column ops**: `DECLARE @t TABLE` then `ALTER TABLE @t ADD …` raises Msg 102 at parse — real SQL Server's grammar also doesn't allow ALTER on table variables.
 
 ## ALTER COLUMN

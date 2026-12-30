@@ -795,7 +795,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
             if (context.Token is not Operator { Character: ')' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
-            return new QuantifiedComparisonExpression(left, op, kind, inner);
+            return new QuantifiedComparisonExpression(left, op, kind, inner, nullsCompare: !context.Connection.AnsiNulls);
         }
 
         // Regular comparison: RHS is a value expression. Real counts the
@@ -982,7 +982,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
             context.SubqueriesParsed++;
-            return new InSubqueryExpression(left, inner, negated);
+            return new InSubqueryExpression(left, inner, negated, nullsCompare: !context.Connection.AnsiNulls);
         }
 
         var report = context.Batch.BindErrors;
@@ -1002,7 +1002,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
         if (report is not null && report.Covers(context.Token))
             ReportInListOrder(report, report.SpanOf(left), elementSpans!);
         context.MoveNextOptional();
-        if (!context.Connection.AnsiNulls && (IsNullLiteralOrVariable(left) || candidates.Exists(IsNullLiteralOrVariable)))
+        if (!context.Connection.AnsiNulls)
             return NullTolerantInList(left, candidates, negated);
         var inList = new InExpression(left, [.. candidates], negated, AnySelfReference(left, candidates));
         // `x IN (…)` is a chain of equalities, so it folds on the same rule the
@@ -1024,31 +1024,33 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// two-valued: it does when either side is a bare <c>NULL</c> or a
     /// variable, and nowhere else — a <c>CAST(NULL AS …)</c>, an expression
     /// that yields NULL, a subquery and a column against a column all compare
-    /// as ANSI does (probed 2026-09-24 against SQL Server 2025). Decided while
-    /// parsing, which is when a module's captured setting is in force.
+    /// as ANSI does (probed 2026-09-24 against SQL Server 2025), where the
+    /// equality of an <c>IN</c>, of <c>= ANY</c> and its like and of a simple
+    /// <c>CASE</c> is two-valued whatever it compares (probed 2026-12-30).
+    /// Decided while parsing, which is when a module's captured setting is in
+    /// force.
     /// </summary>
     private static bool ComparesNullTolerantly(ParserContext context, Expression left, Expression right) =>
         !context.Connection.AnsiNulls && (IsNullLiteralOrVariable(left) || IsNullLiteralOrVariable(right));
+
+    /// <summary>Whether two values are equal under <c>ANSI_NULLS OFF</c>, a NULL to a NULL alone.</summary>
+    internal static bool EqualTreatingNullAsValue(SqlValue left, SqlValue right, string operatorName) => left.IsNull || right.IsNull
+        ? left.IsNull && right.IsNull
+        : CompareValuesPromoted(left, right, operatorName, static (l, r) => l.Equals(r)) == true;
 
     private static bool IsNullLiteralOrVariable(Expression expression) =>
         expression is VariableReference or Value { IsUntypedNull: true };
 
     /// <summary>
-    /// <c>x [NOT] IN (…)</c> under <c>ANSI_NULLS OFF</c> with a bare NULL or a
-    /// variable on either side: the chain of equalities it stands for, each
-    /// such pair two-valued — so <c>x IN (1, NULL)</c> matches a NULL
-    /// <c>x</c>, and <c>x NOT IN (NULL)</c> every other row.
+    /// <c>x [NOT] IN (…)</c> under <c>ANSI_NULLS OFF</c>: the chain of
+    /// equalities it stands for, each two-valued — so <c>x IN (1, y)</c>
+    /// matches where both are NULL, and <c>x NOT IN (1)</c> a NULL <c>x</c>.
     /// </summary>
     private static BooleanExpression NullTolerantInList(Expression left, List<Expression> candidates, bool negated)
     {
         var equalities = new BooleanExpression[candidates.Count];
-        for (var i = 0; i < candidates.Count; i++)
-        {
-            var candidate = candidates[i];
-            equalities[i] = IsNullLiteralOrVariable(left) || IsNullLiteralOrVariable(candidate)
-                ? new NullTolerantEqualityExpression(left, candidate, negated: false)
-                : Expression.IsNullConstant(candidate) ? FoldToUnknown(new EqualityExpression(left, candidate)) : new EqualityExpression(left, candidate);
-        }
+        for (var i = 0; i < equalities.Length; i++)
+            equalities[i] = new NullTolerantEqualityExpression(left, candidates[i], negated: false);
         var chain = equalities.Length == 1 ? equalities[0] : new OrExpression(equalities);
         return negated ? new NotExpression(chain) : chain;
     }
@@ -2810,12 +2812,17 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// sides promote within one type family, which turns the membership test
     /// from a scan of the inner result into a single lookup.
     /// </summary>
-    private sealed class InSubqueryExpression(Expression source, Selection inner, bool negated) : BooleanExpression
+    /// <remarks>
+    /// <paramref name="nullsCompare"/>: under <c>ANSI_NULLS OFF</c> a NULL left
+    /// side is found among the body's NULLs, and one of those leaves nothing
+    /// UNKNOWN (probed 2026-12-30 against SQL Server 2025).
+    /// </remarks>
+    private sealed class InSubqueryExpression(Expression source, Selection inner, bool negated, bool nullsCompare) : BooleanExpression
     {
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(source) && !inner.ForceSeekLeansOnIn;
 
         // NOT IN over no rows is TRUE whatever is tested.
-        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negated == negate && nullWithColumn(source, null);
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => !nullsCompare && negated == negate && nullWithColumn(source, null);
 
         public override bool? Run(RuntimeContext runtime)
         {
@@ -2888,15 +2895,33 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 && SemiJoinProbe.Open(runtime, inner) is { } index
                 && index.TryProbeKey(runtime, shape, out var key, out var keyHasNull))
             {
-                return keyHasNull || !index.TryGetGroup(key, out _) ? negated : null;
+                return keyHasNull || !index.TryGetGroup(key, out var group) ? negated
+                    : !nullsCompare ? null
+                    : group.SawNull != negated;
             }
 
             // An emptiness probe leaves the memo alone: it doesn't read the
             // values a later non-NULL left side needs.
             var memo = UncorrelatedSubqueryCache.Open(runtime, this);
+            if (nullsCompare)
+                return this.HoldsNull(runtime, memo) != negated;
             if (memo.Result is { } cached)
                 return IsEmpty((InnerColumnValues)cached) ? negated : null;
             return inner.HasAnyRow(runtime.Batch, memo.Probe is { } probe ? probe.Resolver : runtime.ResolveColumn) ? null : negated;
+        }
+
+        private bool HoldsNull(RuntimeContext runtime, SubqueryMemo memo)
+        {
+            if (memo.Result is { } cached)
+                return ((InnerColumnValues)cached).SawNull;
+            var resultSet = inner.Execute(runtime.Batch, memo.Probe is { } probe ? probe.Resolver : runtime.ResolveColumn);
+            var columns = RowDecoder.ColumnsFor(resultSet.Schema);
+            foreach (var rowBytes in resultSet.RowBytes)
+            {
+                if (RowDecoder.DecodeColumn(columns, rowBytes, 0).IsNull)
+                    return true;
+            }
+            return false;
         }
 
         private static bool IsEmpty(InnerColumnValues values) => values.Values.Length == 0 && !values.SawNull;
@@ -2922,7 +2947,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 if (CompareValuesPromoted(src, rowValue, "equal to", static (l, r) => l.Equals(r)) == true)
                     return !negated;
             }
-            return sawNull ? null : negated;
+            return this.Missed(sawNull);
         }
 
         /// <summary>
@@ -2939,7 +2964,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 RequireResolvableCollation(src.Type, values.ColumnType, "equal to");
                 return hashed.Contains(src.Type == values.Promoted ? src : src.CoerceTo(values.Promoted))
                     ? !negated
-                    : values.SawNull ? null : negated;
+                    : this.Missed(values.SawNull);
             }
 
             foreach (var value in values.Values)
@@ -2947,8 +2972,11 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 if (CompareValuesPromoted(src, value, "equal to", static (l, r) => l.Equals(r)) == true)
                     return !negated;
             }
-            return values.SawNull ? null : negated;
+            return this.Missed(values.SawNull);
         }
+
+        // The answer for a non-NULL left side no value is equal to.
+        private bool? Missed(bool sawNull) => sawNull && !nullsCompare ? null : negated;
 
         /// <summary>
         /// Tests one LHS value against the inner rows the semi-join index holds
@@ -2965,7 +2993,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 if (CompareValuesPromoted(src, value, "equal to", static (l, r) => l.Equals(r)) == true)
                     return !negated;
             }
-            return group.SawNull ? null : negated;
+            return this.Missed(group.SawNull);
         }
 
         internal override string DebugDisplay() => $"{source.DebugDisplay()} {(negated ? "NOT IN" : "IN")} (...)";
@@ -3021,7 +3049,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return false;
             }
 
-            if (values.Values.Length > cap)
+            // A NULL here is among what the source may equal, which no key seeks.
+            if (values.Values.Length > cap || (nullsCompare && values.SawNull))
                 return false;
 
             // One of nothing matches no row, as a NULL does.
@@ -3166,7 +3195,13 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// <c>false</c>.</item>
     /// </list>
     /// </summary>
-    private sealed class QuantifiedComparisonExpression(Expression left, ComparisonOp op, QuantifiedKind kind, Selection inner) : BooleanExpression
+    /// <remarks>
+    /// <paramref name="nullsCompare"/>: under <c>ANSI_NULLS OFF</c> an <c>=</c>
+    /// or a <c>&lt;&gt;</c> compares two NULLs as equal and a NULL as unequal
+    /// to any value, where an ordering operator doesn't (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </remarks>
+    private sealed class QuantifiedComparisonExpression(Expression left, ComparisonOp op, QuantifiedKind kind, Selection inner, bool nullsCompare) : BooleanExpression
     {
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(left);
 
@@ -3215,7 +3250,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
             foreach (var value in values)
             {
-                var perRow = CompareValuesPromoted(lhs, value, operatorName, compare);
+                var perRow = nullsCompare && op is ComparisonOp.Equal or ComparisonOp.NotEqual && (lhs.IsNull || value.IsNull)
+                    ? (lhs.IsNull && value.IsNull) == (op == ComparisonOp.Equal)
+                    : CompareValuesPromoted(lhs, value, operatorName, compare);
                 if (perRow == true)
                     sawDefinitiveTrue = true;
                 else if (perRow == false)
@@ -3270,13 +3307,14 @@ internal abstract partial class BooleanExpression : ExpressionNode
             // The comparisons the walk makes owe this gate, a NULL left operand
             // included.
             RequireResolvableCollation(lhs.Type, subquery.Type!, operatorName);
-            if (lhs.IsNull)
+            if (lhs.IsNull && !nullsCompare)
                 return null;
-            var equalOne = probe.Set.Contains(lhs.Type == probe.Promoted ? lhs : lhs.CoerceTo(probe.Promoted));
-            var unequalOne = probe.Set.Count > (equalOne ? 1 : 0);
+            var equalOne = lhs.IsNull ? subquery.HasNull : probe.Set.Contains(lhs.Type == probe.Promoted ? lhs : lhs.CoerceTo(probe.Promoted));
+            var unequalOne = probe.Set.Count > (equalOne && !lhs.IsNull ? 1 : 0) || (nullsCompare && !lhs.IsNull && subquery.HasNull);
+            var unknown = subquery.HasNull && !nullsCompare;
             return kind == QuantifiedKind.All
-                ? ((op == ComparisonOp.Equal ? unequalOne : equalOne) ? false : subquery.HasNull ? null : true)
-                : ((op == ComparisonOp.Equal ? equalOne : unequalOne) ? true : subquery.HasNull ? null : false);
+                ? ((op == ComparisonOp.Equal ? unequalOne : equalOne) ? false : unknown ? null : true)
+                : ((op == ComparisonOp.Equal ? equalOne : unequalOne) ? true : unknown ? null : false);
         }
 
         /// <summary>
@@ -3813,11 +3851,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
     }
 
     /// <summary>
-    /// <c>=</c> / <c>&lt;&gt;</c> under <c>SET ANSI_NULLS OFF</c> with a bare
-    /// NULL or a variable on one side (see <see cref="ComparesNullTolerantly"/>):
-    /// two NULLs are equal and a NULL is unequal to any value, so the answer is
-    /// never UNKNOWN. It offers no equality operands, which keeps it off the
-    /// seek and hash paths that would skip the NULL row it can match.
+    /// <c>=</c> / <c>&lt;&gt;</c> under <c>SET ANSI_NULLS OFF</c>, where it is
+    /// two-valued (see <see cref="ComparesNullTolerantly"/>): two NULLs are
+    /// equal and a NULL is unequal to any value, so the answer is never
+    /// UNKNOWN. It offers equality operands against a constant alone, which
+    /// keeps it off the seek and hash paths that would skip the NULL row it can
+    /// match.
     /// </summary>
     private sealed class NullTolerantEqualityExpression(Expression left, Expression right, bool negated) : CompareExpression(left, right)
     {
@@ -3827,11 +3866,13 @@ internal abstract partial class BooleanExpression : ExpressionNode
         {
             var l = this.Left.Run(runtime);
             var r = this.Right.Run(runtime);
-            if (l.IsNull || r.IsNull)
-                return (l.IsNull && r.IsNull) != negated;
-            return negated
-                ? CompareValuesPromoted(l, r, this.OperatorName, static (a, b) => !a.Equals(b))
-                : CompareValuesPromoted(l, r, this.OperatorName, static (a, b) => a.Equals(b));
+            return EqualTreatingNullAsValue(l, r, this.OperatorName) != negated;
+        }
+
+        internal override bool TryGetEqualityOperands([NotNullWhen(true)] out Expression? l, [NotNullWhen(true)] out Expression? r)
+        {
+            (l, r) = (this.Left, this.Right);
+            return !negated && (l is Value { Constant.IsNull: false } || r is Value { Constant.IsNull: false });
         }
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) => this;

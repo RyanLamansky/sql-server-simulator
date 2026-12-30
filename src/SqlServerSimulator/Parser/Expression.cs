@@ -1957,7 +1957,7 @@ internal abstract class Expression : ExpressionNode
 
     /// <summary>
     /// Whether this is NULL of a row whose columns <paramref name="isNull"/>
-    /// accepts are, under <c>CONCAT_NULL_YIELDS_NULL</c>: a column, or
+    /// accepts are: a column, or
     /// arithmetic, a sign or a conversion over one. No function counts, as none
     /// does to real where it makes an outer join an inner one (probed
     /// 2026-12-30 against SQL Server 2025, <c>UPPER</c>).

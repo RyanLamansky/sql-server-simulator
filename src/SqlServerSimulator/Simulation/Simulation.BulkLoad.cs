@@ -380,7 +380,7 @@ partial class Simulation
                     continue;
                 }
 
-                source = EnforceMaxLength(source, targetColumn, table, batch.Connection);
+                source = EnforceMaxLength(source, targetColumn, table, batch);
                 rowValues[ordinal] = CoerceForInsert(source, targetColumn);
                 if (ReferenceEquals(targetColumn, identityColumn))
                     identityColumn!.Identity!.ObserveExplicit(IdentityState.FromSqlValue(rowValues[ordinal]));

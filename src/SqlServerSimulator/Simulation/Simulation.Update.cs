@@ -3077,7 +3077,7 @@ partial class Simulation
         {
             try
             {
-                _ = CoerceForWrite(EnforceMaxLength(value.Run(runtime), column, table, context.Connection), column, context.Batch);
+                _ = CoerceForWrite(EnforceMaxLength(value.Run(runtime), column, table, context.Batch), column, context.Batch);
             }
             catch (SimulatedSqlException failure) when (ConstantFolding.FoldsClrParseFailure(failure, value, context.Batch))
             {
@@ -3171,7 +3171,7 @@ partial class Simulation
             // stores xxxx into a varchar(20) (probed 2026-09-27 against SQL Server 2025).
             if (setMasks?[i] is { } mask)
                 raw = DataMasking.ForStorage(mask.Apply(raw, table.Columns[ordinal].Type));
-            raw = EnforceMaxLength(raw, table.Columns[ordinal], table, context.Connection);
+            raw = EnforceMaxLength(raw, table.Columns[ordinal], table, context.Batch);
             SqlValue converted;
             try
             {

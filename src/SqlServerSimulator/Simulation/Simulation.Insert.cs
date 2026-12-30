@@ -302,7 +302,7 @@ partial class Simulation
             for (var i = 0; i < destinationColumns.Length; i++)
             {
                 var column = viewColumns[triggerOrdinals[i]];
-                rowValues[triggerOrdinals[i]] = CoerceForInsert(EnforceMaxLength(sourceRow[i], column, ViewColumnWidth(column), destinationView, context.Connection, reportsValue: true), column);
+                rowValues[triggerOrdinals[i]] = CoerceForInsert(EnforceMaxLength(sourceRow[i], column, ViewColumnWidth(column), destinationView, context.Batch, reportsValue: true), column);
             }
             insertedRows.Add(rowValues);
             _ = output?.ProjectRow(context.Batch, insertedValues: rowValues, deletedValues: null);
@@ -1130,7 +1130,7 @@ partial class Simulation
                 }
                 if (listed) continue;
                 var defaultValue = column.Default.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch));
-                rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Connection), column);
+                rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Batch), column);
             }
 
             for (var i = 0; i < destinationColumns.Length; i++)
@@ -1154,14 +1154,14 @@ partial class Simulation
                 if (valueTuples is not null && i < valueTuples[rowIndex].Length && valueTuples[rowIndex][i] is Parser.Expressions.DefaultValueExpression)
                 {
                     rowValues[ordinal] = targetColumn.Default is { } columnDefault
-                        ? CoerceForInsert(EnforceMaxLength(columnDefault.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch)), targetColumn, destinationTable, context.Connection), targetColumn)
+                        ? CoerceForInsert(EnforceMaxLength(columnDefault.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch)), targetColumn, destinationTable, context.Batch), targetColumn)
                         : SqlValue.Null(targetColumn.Type);
                     RefuseListedNull(rowValues[ordinal], targetColumn, destinationTable, plan.Verb, insteadOfActive);
                     continue;
                 }
 
                 var source = sourceRow[i];
-                source = EnforceMaxLength(source, targetColumn, destinationTable, context.Connection);
+                source = EnforceMaxLength(source, targetColumn, destinationTable, context.Batch);
                 SqlValue coerced;
                 try
                 {

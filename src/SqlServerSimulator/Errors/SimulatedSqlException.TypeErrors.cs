@@ -416,7 +416,7 @@ partial class SimulatedSqlException
     /// (probed 2026-10-02 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException CharToSmallMoneyOverflow() =>
-        new("The conversion from char data type to smallmoney data type resulted in a smallmoney overflow error.", 294, 16, 0);
+        new("The conversion from char data type to smallmoney data type resulted in a smallmoney overflow error.", 294, 16, 0) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8134: division by zero in integer, decimal,
@@ -587,8 +587,8 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException InsufficientResultSpaceForMoney(SqlType sourceType, string targetType, byte state = 2) =>
         sourceType == SqlType.SmallMoney
-            ? new($"There is insufficient result space to convert a smallmoney value to {targetType}.", 292, 16, state)
-            : new($"There is insufficient result space to convert a money value to {targetType}.", 234, 16, state);
+            ? new($"There is insufficient result space to convert a smallmoney value to {targetType}.", 292, 16, state) { AbortsAsUnderXactAbort = true }
+            : new($"There is insufficient result space to convert a money value to {targetType}.", 234, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 9809: <c>CONVERT</c> of a binary to a string
@@ -664,7 +664,7 @@ partial class SimulatedSqlException
     /// than <c>json</c> (probed 2026-09-26 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException InvalidValueForArgument(int argumentIndex) =>
-        new($"An invalid value was specified for argument {argumentIndex}.", 13622, 16, 1);
+        new($"An invalid value was specified for argument {argumentIndex}.", 13622, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8116: an argument to a function has the wrong

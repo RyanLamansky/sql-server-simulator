@@ -3370,7 +3370,7 @@ internal sealed partial class Selection
         var conjuncts = new List<BooleanExpression>();
         foreach (var excluder in excluders)
             excluder.CollectConjuncts(conjuncts);
-        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts, batch);
+        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts);
         if (excluders.Count == 0)
         {
             // Nothing to narrow, but a small source written after a large one
@@ -3479,7 +3479,7 @@ internal sealed partial class Selection
     /// a NULL doesn't answer. So <c>o LEFT JOIN x ON x.k = o.id WHERE x.v = 1</c> is
     /// read from the one row of <c>x</c>, as real reads it.
     /// </summary>
-    private static JoinSpec[] InnerWhereUnmatchedRowsFail(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> conjuncts, BatchContext batch)
+    private static JoinSpec[] InnerWhereUnmatchedRowsFail(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> conjuncts)
     {
         if (!Array.Exists(joins, static join => join.Kind is JoinKind.Left or JoinKind.Right or JoinKind.Full) || ContainsJoinGroup(joins))
             return joins;
@@ -3492,7 +3492,7 @@ internal sealed partial class Selection
                 var source = i;
                 asked[i] = asked[i] || IsSourceLocalSargable(sources[i], conjunct, sources)
                     || (conjunct.TryGetNullTest(out var subject, out var negated) && negated && TryIdentifyIndexableColumn(sources[i], subject, out _))
-                    || (batch.Connection.ConcatNullYieldsNull && conjunct.RejectsNull((operand, _) => operand.IsNullWith(column => IsColumnOf(column, source)), negate: false));
+                    || conjunct.RejectsNull((operand, _) => operand.IsNullWith(column => IsColumnOf(column, source)), negate: false);
             }
         }
         JoinSpec[]? rewritten = null;
@@ -3908,7 +3908,7 @@ internal sealed partial class Selection
         var conjuncts = new List<BooleanExpression>();
         foreach (var predicate in narrowing)
             predicate.CollectConjuncts(conjuncts);
-        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts, batch);
+        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts);
         FromSource[]? narrowed = null;
         int[]? seekedCandidates = null;
         // The slots whose rows reach the join through a lazy filter.

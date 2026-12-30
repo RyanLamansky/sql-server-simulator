@@ -191,7 +191,8 @@ A joined UPDATE / DELETE narrows through `NarrowMutationJoinSources`, the same p
 
 In a query with an `APPLY`, or a join whose `ON` computes or converts something of a row (`JoinSpec.MayRaise`), `TestAheadOfJoins` moves each condition of the `WHERE` to the first join after the sources it reads, which tests their rows before it reads its own (`JoinSpec.Ahead`), or to the join of the one source it reads, which tests that source's rows before computing their key (`JoinSpec.Own`).
 `JOIN n ON n.k = CAST(t.s AS int) WHERE ISNUMERIC(t.s) = 1` converts no `'x'`, `FROM t CROSS APPLY OPENJSON(t.doc) o WHERE ISJSON(t.doc) = 1` opens no document that isn't one, and `… CROSS APPLY OPENJSON(o.value) i WHERE o.type = 4` no scalar.
-Real places every filter so (probed 2026-12-30 against SQL Server 2025, some 70 shapes, 12,000 random `OPENJSON` queries and 20,000 random joins on converted text); a condition an `ON` makes of one side alone goes ahead of the rest of it too, and a `WHERE` over joined rows tests what reads one table first, whatever it costs.
+Real places every filter so (probed 2026-12-30 against SQL Server 2025, some 70 shapes, 12,000 random `OPENJSON` queries and 20,000 random joins on converted text); a condition an `ON` makes of one side alone goes ahead of the rest of it too, an inner join's reaching the joins before it, and a `WHERE` over joined rows tests what reads one table first, whatever it costs.
+Those made at one place are sorted as one filter's, the cheapest first and the `ON`'s ahead of the `WHERE`'s that cost the same: `ON … AND ISNUMERIC(p.v) = 1 WHERE CAST(p.v AS int) > 1` converts no `'x'`, and `ON … AND CAST(p.v AS int) > 1 WHERE ISNUMERIC(p.v) = 1` does.
 A moved condition leaves the `WHERE`, answering once for every row joined to the one it was tested of.
 None moves past a `RIGHT` or `FULL` join, which makes rows of its own, nor does one that calls a user's function or may answer otherwise the second time.
 
