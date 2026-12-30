@@ -3349,13 +3349,14 @@ internal sealed partial class Selection
     /// input even though nothing can position on it.
     /// </para>
     /// </summary>
-    private static (FromSource[] Sources, JoinSpec[] Joins) NarrowJoinSources(
+    private static (FromSource[] Sources, JoinSpec[] Joins, List<BooleanExpression> Excluders) NarrowJoinSources(
         FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         if (sources.Length < 2)
-            return (sources, joins);
+            return (sources, joins, excluders);
         var (ordered, orderedJoins) = NarrowAndOrderJoinSources(sources, joins, excluders, batch, outerResolver);
-        return (ordered, FilterAheadOfApplies(ordered, JoinCrossesByComparisons(ordered, orderedJoins, excluders, batch), excluders));
+        (joins, excluders) = TestAheadOfJoins(ordered, JoinCrossesByComparisons(ordered, orderedJoins, excluders, batch), excluders);
+        return (ordered, joins, excluders);
     }
 
     // NarrowJoinSources, but for the cross products the order it settles on leaves.
@@ -3369,7 +3370,7 @@ internal sealed partial class Selection
         var conjuncts = new List<BooleanExpression>();
         foreach (var excluder in excluders)
             excluder.CollectConjuncts(conjuncts);
-        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts);
+        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts, batch);
         if (excluders.Count == 0)
         {
             // Nothing to narrow, but a small source written after a large one
@@ -3471,16 +3472,16 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// <paramref name="joins"/> with each <c>LEFT</c> or <c>RIGHT</c> join an
-    /// inner one whose unmatched rows none of the statement's would come of: the
+    /// <paramref name="joins"/> with each outer join making only the unmatched
+    /// rows one of the statement's might come of, an inner one where that is none: the
     /// WHERE's <paramref name="conjuncts"/>, or the <c>ON</c> of an inner join
     /// after it, ask something of a column it would have filled with NULL that
     /// a NULL doesn't answer. So <c>o LEFT JOIN x ON x.k = o.id WHERE x.v = 1</c> is
     /// read from the one row of <c>x</c>, as real reads it.
     /// </summary>
-    private static JoinSpec[] InnerWhereUnmatchedRowsFail(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> conjuncts)
+    private static JoinSpec[] InnerWhereUnmatchedRowsFail(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> conjuncts, BatchContext batch)
     {
-        if (!Array.Exists(joins, static join => join.Kind is JoinKind.Left or JoinKind.Right) || ContainsJoinGroup(joins))
+        if (!Array.Exists(joins, static join => join.Kind is JoinKind.Left or JoinKind.Right or JoinKind.Full) || ContainsJoinGroup(joins))
             return joins;
         var asked = new bool[sources.Length];
         foreach (var conjunct in conjuncts)
@@ -3488,16 +3489,25 @@ internal sealed partial class Selection
             NoteEdge(conjunct);
             for (var i = 0; i < sources.Length; i++)
             {
-                asked[i] |= IsSourceLocalSargable(sources[i], conjunct, sources)
-                    || (conjunct.TryGetNullTest(out var subject, out var negated) && negated && TryIdentifyIndexableColumn(sources[i], subject, out _));
+                var source = i;
+                asked[i] = asked[i] || IsSourceLocalSargable(sources[i], conjunct, sources)
+                    || (conjunct.TryGetNullTest(out var subject, out var negated) && negated && TryIdentifyIndexableColumn(sources[i], subject, out _))
+                    || (batch.Connection.ConcatNullYieldsNull && conjunct.RejectsNull((operand, _) => operand.IsNullWith(column => IsColumnOf(column, source)), negate: false));
             }
         }
         JoinSpec[]? rewritten = null;
         for (var level = joins.Length - 1; level >= 0; level--)
         {
             var join = joins[level];
-            if (join.Kind == JoinKind.Left ? asked[level + 1] : join.Kind == JoinKind.Right && Array.IndexOf(asked, true, 0, level + 1) >= 0)
-                (rewritten ??= (JoinSpec[])joins.Clone())[level] = join = new(JoinKind.Inner, join.OnPredicate);
+            if (join.Kind is JoinKind.Left or JoinKind.Right or JoinKind.Full)
+            {
+                // Which side's unmatched rows the join still makes.
+                var left = join.Kind != JoinKind.Right && !asked[level + 1];
+                var right = join.Kind != JoinKind.Left && Array.IndexOf(asked, true, 0, level + 1) < 0;
+                var kind = left ? right ? JoinKind.Full : JoinKind.Left : right ? JoinKind.Right : JoinKind.Inner;
+                if (kind != join.Kind)
+                    (rewritten ??= (JoinSpec[])joins.Clone())[level] = join = new(kind, join.OnPredicate);
+            }
             if (join is not { Kind: JoinKind.Inner, OnPredicate: { } on })
                 continue;
             var joined = new List<BooleanExpression>();
@@ -3505,6 +3515,9 @@ internal sealed partial class Selection
             joined.ForEach(NoteEdge);
         }
         return rewritten ?? joins;
+
+        bool IsColumnOf(Reference column, int source) =>
+            ResolvesLocally(sources, column.ReferencedName) == true && FindSourceColumn(sources, column.ReferencedName, reads: false).SourceIndex == source;
 
         void NoteEdge(BooleanExpression conjunct)
         {
@@ -3895,7 +3908,7 @@ internal sealed partial class Selection
         var conjuncts = new List<BooleanExpression>();
         foreach (var predicate in narrowing)
             predicate.CollectConjuncts(conjuncts);
-        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts);
+        joins = InnerWhereUnmatchedRowsFail(sources, joins, conjuncts, batch);
         FromSource[]? narrowed = null;
         int[]? seekedCandidates = null;
         // The slots whose rows reach the join through a lazy filter.

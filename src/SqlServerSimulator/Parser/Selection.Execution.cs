@@ -1957,7 +1957,7 @@ internal sealed partial class Selection
             excluder.BindCarryingTypeChecks(parseBatch, resolveColumnType);
             fromClause.Excluders[i] = sources is [{ LateralPlan.HasTopOrOffsetOrFetch: true }]
                 ? BooleanExpression.OrderedOverResult(excluder, having: false, parseBatch, resolveColumnType)
-                : BooleanExpression.OrderedForFilter(excluder, parseBatch, resolveColumnType);
+                : BooleanExpression.OrderedForFilter(excluder, parseBatch, resolveColumnType, sources.Length > 1 ? test => ReadsSeveral(test, sources) : null);
         }
         foreach (var join in joins)
         {
@@ -1969,6 +1969,8 @@ internal sealed partial class Selection
                 on.BindCarryingTypeChecks(parseBatch, resolveColumnType);
                 if (join.Kind == JoinKind.Inner)
                     join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveColumnType);
+                else
+                    BooleanExpression.WeighTests(on, parseBatch, resolveColumnType);
                 continue;
             }
             var onScope = sources[join.ScopeStart..join.ScopeEnd];
@@ -1977,6 +1979,8 @@ internal sealed partial class Selection
             on.BindCarryingTypeChecks(parseBatch, resolveOnType);
             if (join.Kind == JoinKind.Inner)
                 join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveOnType);
+            else
+                BooleanExpression.WeighTests(on, parseBatch, resolveOnType);
         }
         OrderForSeeks(sources, joins, fromClause.Excluders, binding: true);
         // A grouping term names a collation too, and real numbers those slots
@@ -3694,7 +3698,7 @@ internal sealed partial class Selection
         (var narrowed, var narrowedJoins, target) = NarrowMutationJoinSources(sources, joins, narrowing, target, reorder, batch);
         if (!ReferenceEquals(narrowedJoins, joins))
             targetIndex = Array.IndexOf(narrowed, target);
-        joins = FilterAheadOfApplies(narrowed, JoinCrossesByComparisons(narrowed, narrowedJoins, narrowing, batch), narrowing);
+        (joins, _) = TestAheadOfJoins(narrowed, JoinCrossesByComparisons(narrowed, narrowedJoins, narrowing, batch), narrowing);
         return narrowed;
     }
 
@@ -3750,7 +3754,7 @@ internal sealed partial class Selection
         {
             if (!hasJoinGroup)
                 sources = MaybeApplyIndexSeek(sources, joins, excluders, batch, outerResolver, where: true);
-            (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
+            (sources, joins, excluders) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
             return ProjectStreaming(sources, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
         // An index is asked for the order of what a term sorts by, which an
@@ -3761,16 +3765,19 @@ internal sealed partial class Selection
             && (TryScanIndexInOrder(sources, joins, sortedBy, excluders, offsetCount ?? 0, excluders.Count == 0 ? rowsWanted : long.MaxValue, batch, outerResolver, out var orderedSources, out var skipped)
                 || TryApplyOrderedScan(sources, joins, sortedBy, excluders, offsetCount ?? 0, batch, outerResolver, out orderedSources, out skipped, rowsWanted: rowsWanted)))
         {
+            (joins, excluders) = TestAheadOfJoins(orderedSources, joins, excluders);
             return ProjectStreaming(orderedSources, joins, expressions, excluders, top.Count, offsetCount - skipped, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
             && TryApplyLeftmostOrderedScan(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostOrdered)
         {
+            (joins, excluders) = TestAheadOfJoins(leftmostOrdered, joins, excluders);
             return ProjectStreaming(leftmostOrdered, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
             && TrySortLeftmostSource(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostSorted)
         {
+            (joins, excluders) = TestAheadOfJoins(leftmostSorted, joins, excluders);
             return ProjectStreaming(leftmostSorted, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
 
@@ -3783,7 +3790,7 @@ internal sealed partial class Selection
                 orderBy.Count == 0 ? null : IndexInOrder(sources, sortedBy, excluders.Count == 0 ? rowsWanted : long.MaxValue).Index)];
         }
         sources = ChargedToFilteredIndex(sources, excluders, batch);
-        (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
+        (sources, joins, excluders) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
         return !distinct && orderBy.Count == 0 && !top.RequiresBuffering
             ? ProjectStreaming(sources, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver)
             : !distinct && orderBy.Count == 0 && top.Percent is { } percent && (percent.InsertSource || (joins.Length == 0 && excluders.TrueForAll(excluder => FoldsTrue(excluder, batch))))

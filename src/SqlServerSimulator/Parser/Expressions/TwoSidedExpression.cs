@@ -15,6 +15,8 @@ internal abstract class TwoSidedExpression : Expression
         this.chainDepth = Math.Max(left.ChainDepth, right.ChainDepth) + 1;
     }
 
+    internal sealed override bool IsNullWith(Predicate<Reference> isNull) => !this.EveryOperand(operand => !operand.IsNullWith(isNull));
+
     internal sealed override int ChainDepth => this.chainDepth;
 
     /// <summary>

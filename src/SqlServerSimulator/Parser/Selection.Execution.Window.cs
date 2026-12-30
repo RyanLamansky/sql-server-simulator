@@ -52,7 +52,7 @@ internal sealed partial class Selection
         sources = MaybeApplyIndexSeek(sources, joins, excluders, batch, outerResolver);
         if (single is not null && ReferenceEquals(sources[0], single))
             sources = [InWindowedIndexOrder(sources, windows, excluders, batch, outerResolver)];
-        (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
+        (sources, joins, excluders) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
 
         if (NumbersInArrivalOrder(windows)
             && !distinct && top.Percent is null && !top.WithTies

@@ -127,6 +127,7 @@ internal sealed partial class Selection
                 Kind: AggregateKind.StringAgg or AggregateKind.JsonArrayAgg or AggregateKind.JsonObjectAgg or AggregateKind.ClrAggregate, OperandUnreachable: false, ResultUnread: false,
             });
         var arrivesGrouped = false;
+        var where = fromClause.Excluders;
         if (indexEnds is null)
         {
             var single = sources.Length == 1 && joins.Length == 0 ? sources[0] : null;
@@ -142,7 +143,7 @@ internal sealed partial class Selection
                 arrivesGrouped = index is not null && !ReferenceEquals(sources[0], single);
             }
             sources = ChargedToFilteredIndex(sources, fromClause.Excluders, batch);
-            (sources, joins) = NarrowJoinSources(sources, joins, fromClause.Excluders, batch, outerResolver);
+            (sources, joins, where) = NarrowJoinSources(sources, joins, where, batch, outerResolver);
         }
 
         // Effective grouping sets: parser-built list, or a single synthesized
@@ -206,7 +207,7 @@ internal sealed partial class Selection
         var withinGroup = inputOrdered is not null && groupAllFilter is null && !arrivesGrouped && fromClause.GroupingSets is [{ Length: > 0 }] && (groupSort is not null || inputOrdered.OrderBy is { Count: > 0 })
             ? inputOrdered.OrderBy ?? []
             : null;
-        var excluders = withinGroup is null ? fromClause.Excluders : [];
+        var excluders = withinGroup is null ? where : [];
         var parallelConsidered = !allowParallel || !streaming || windows.Count > 0 || groupAllFilter is not null || withinGroup is not null;
         var enumeratedRows = 0L;
         var groupedAnyRow = false;
@@ -230,7 +231,7 @@ internal sealed partial class Selection
                 {
                     parallelConsidered = true;
                     parallel = ParallelGroupedAccumulation.TryEngage(
-                        sources, effectiveSets[0], fromClause.Excluders, aggregates, aggregateResultTypes,
+                        sources, effectiveSets[0], where, aggregates, aggregateResultTypes,
                         batch, NewGroup, outerResolver, (int)enumeratedRows, streamedGroups!.Count);
                     if (parallel is not null)
                     {
@@ -665,7 +666,7 @@ internal sealed partial class Selection
             foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
             {
                 currentTuple = tuple;
-                if (!fromClause.Excluders.TrueForAll(excluder => excluder.Run(rowRuntime) == true))
+                if (!where.TrueForAll(excluder => excluder.Run(rowRuntime) == true))
                     continue;
                 if (held?.Count == RunSort.MaxRows)
                 {

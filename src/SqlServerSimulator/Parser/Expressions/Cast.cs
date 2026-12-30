@@ -178,6 +178,8 @@ internal sealed class Cast : Expression
     internal static bool ReportsNumeric(Name typeName) =>
         typeName.Span.Equals("numeric", StringComparison.OrdinalIgnoreCase);
 
+    internal override bool IsNullWith(Predicate<Reference> isNull) => this.source.IsNullWith(isNull);
+
     internal override bool ParallelSafe => this.source.ParallelSafe;
 
     /// <summary>

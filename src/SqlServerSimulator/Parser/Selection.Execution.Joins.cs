@@ -344,15 +344,22 @@ internal sealed partial class Selection
         var equiPlan = join.Kind is JoinKind.Inner or JoinKind.Left or JoinKind.Right or JoinKind.Full
             ? TryPlanEquiJoin(join, sources, level, batch)
             : null;
+        // A key converted from the source's own text is one a test of that
+        // source goes ahead of, where a seek would convert the whole column.
+        if (join.Own is not null && equiPlan is { Keys: var keys } && Array.Exists(keys, key => SqlType.IsStringCategory(right.Columns[key.RightOrdinal].Type) && !SqlType.IsStringCategory(key.Common)))
+        {
+            JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(keys={keys.Length},residual={equiPlan.Residual.Length})");
+            return HashEquiJoin(left, Passing(right, join.Own), equiPlan, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind is JoinKind.Left or JoinKind.Full, emitUnmatchedRight: join.Kind is JoinKind.Right or JoinKind.Full);
+        }
         if (equiPlan is null && join.Kind is JoinKind.Inner or JoinKind.Left && TryPlanDisjunctiveJoin(join, sources, level, batch) is { } disjunctive)
         {
             JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(disjuncts={disjunctive.Length})");
-            return CandidateHashJoin(left, right, disjunctive, join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
+            return CandidateHashJoin(left, Passing(right, join.Own), disjunctive, join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
         }
         if (equiPlan is null && join.Kind is JoinKind.Inner or JoinKind.Left && TryPlanComputedJoin(join, sources, level, batch) is { } computed)
         {
             JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(computed)");
-            return CandidateHashJoin(left, right, [[computed]], join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
+            return CandidateHashJoin(left, Passing(right, join.Own), [[computed]], join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
         }
         if (equiPlan is null && join is { Kind: JoinKind.Inner or JoinKind.Left, OnPredicate: { } on } && BoundsALeadingKey(right, on, batch))
             return RangeSeekJoin(left, right, on, join.Kind, tuple, level, batch, resolve);
@@ -375,6 +382,9 @@ internal sealed partial class Selection
             (JoinKind.Full, _) => FullOuterJoin(left, right, join, tuple, level, batch, resolve, outerResolver),
             _ => throw new NotSupportedException($"Unknown JoinKind {join.Kind}"),
         };
+
+        FromSource Passing(FromSource source, BooleanExpression[]? own) =>
+            own is null ? source : source.WithFilteredRows(PrefilteredRows(source, own, batch, outerResolver, probeRows: int.MaxValue));
     }
 
     /// <summary>
@@ -966,50 +976,98 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// <paramref name="joins"/> with every condition of the <c>WHERE</c> that
-    /// an <c>APPLY</c>, or a join after one, can test before it reads its own
-    /// source: <c>CROSS APPLY OPENJSON(o.value) … WHERE o.type = 4</c> opens no
-    /// scalar, which would be Msg 13609 (probed 2026-12-30 against SQL Server
-    /// 2025). The condition stays in the <c>WHERE</c>, so what it rejects early
-    /// is what the statement leaves out anyway; it reads the sources before the
-    /// join alone, and no join from there on makes rows of its own.
+    /// <paramref name="joins"/> with every test that keeps a row from an
+    /// <c>APPLY</c>, or from an <c>ON</c> that may raise, made before it:
+    /// <c>JOIN n ON n.k = CAST(t.s AS int) WHERE ISNUMERIC(t.s) = 1</c> converts
+    /// no <c>'x'</c>, and <c>CROSS APPLY OPENJSON(o.value) … WHERE o.type = 4</c>
+    /// opens no scalar (probed 2026-12-30 against SQL Server 2025).
     /// </summary>
-    internal static JoinSpec[] FilterAheadOfApplies(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders)
+    /// <remarks>
+    /// A test of the <c>WHERE</c> that reads sources before a join is made of
+    /// their rows (<see cref="JoinSpec.Ahead"/>), and one that reads a join's
+    /// own source of that (<see cref="JoinSpec.Own"/>), where no later join
+    /// makes rows of its own and none has made the source's. It then answers for
+    /// every row joined to the one it was made of, so it leaves the <c>WHERE</c>
+    /// returned beside the joins. A test an <c>ON</c> makes of one side alone
+    /// beside one that may raise goes ahead too.
+    /// </remarks>
+    internal static (JoinSpec[] Joins, List<BooleanExpression> Excluders) TestAheadOfJoins(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders)
     {
-        if (excluders.Count == 0 || !Array.Exists(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply) || ContainsJoinGroup(joins))
-            return joins;
-        var keepsRows = Array.FindLastIndex(joins, static join => join.Kind is JoinKind.Right or JoinKind.Full);
-        var firstApply = Array.FindIndex(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply);
-        var lastApply = Array.FindLastIndex(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply);
-        List<BooleanExpression> conjuncts = [];
+        var lastRaising = Array.FindLastIndex(joins, static join => join.MayRaise);
+        if (lastRaising < 0 || ContainsJoinGroup(joins))
+            return (joins, excluders);
+        List<BooleanExpression>?[]? ahead = null, own = null;
+        List<BooleanExpression> tests = [];
         foreach (var excluder in excluders)
-            excluder.CollectConjuncts(conjuncts);
-        List<BooleanExpression>?[]? ahead = null;
-        foreach (var conjunct in conjuncts)
+            excluder.CollectConjuncts(tests);
+        var keepsRows = Array.FindLastIndex(joins, static join => join.Kind is JoinKind.Right or JoinKind.Full);
+        List<BooleanExpression> left = [];
+        foreach (var test in tests)
         {
             // The join at an index reads the source one past it.
-            var last = LastSourceReadRepeatably(conjunct, sources);
-            if (last >= 0 && last < joins.Length && last > keepsRows && (last <= lastApply || last > firstApply))
-                ((ahead ??= new List<BooleanExpression>?[joins.Length])[last] ??= []).Add(conjunct);
+            var (first, last) = SourcesReadRepeatably(test, sources);
+            var isAhead = last >= 0 && last <= lastRaising && last > keepsRows;
+            var isOwn = last > 0 && first == last && joins[last - 1] is { Kind: JoinKind.Inner or JoinKind.Right, MayRaise: true } && !IsNullExtended(joins, last);
+            if (isAhead)
+                Add(ref ahead, last, test);
+            if (isOwn)
+                Add(ref own, last - 1, test);
+            if (!isAhead && !(isOwn && joins[last - 1].Kind == JoinKind.Inner))
+                left.Add(test);
         }
-        if (ahead is null)
-            return joins;
-        var filtered = (JoinSpec[])joins.Clone();
-        for (var i = 0; i < ahead.Length; i++)
+        for (var i = 0; i <= lastRaising; i++)
         {
-            if (ahead[i] is { } tested)
-                filtered[i] = joins[i].After([.. tested]);
+            if (joins[i] is not { Kind: JoinKind.Inner or JoinKind.Left, MayRaise: true, OnPredicate: { } on })
+                continue;
+            tests.Clear();
+            on.CollectConjuncts(tests);
+            foreach (var test in tests)
+            {
+                if (SourcesReadRepeatably(test, sources) is not (var first, >= 0 and var last))
+                    continue;
+                if (first > i)
+                    Add(ref own, i, test);
+                else if (last <= i && joins[i].Kind == JoinKind.Inner)
+                    Add(ref ahead, i, test);
+            }
         }
-        return filtered;
+        if (ahead is null && own is null)
+            return (joins, excluders);
+        var testing = (JoinSpec[])joins.Clone();
+        for (var i = 0; i < joins.Length; i++)
+        {
+            if (ahead?[i] is not null || own?[i] is not null)
+                testing[i] = joins[i].Testing(ahead?[i], own?[i]);
+        }
+        return (testing, left);
+
+        void Add(ref List<BooleanExpression>?[]? to, int join, BooleanExpression test) => ((to ??= new List<BooleanExpression>?[joins.Length])[join] ??= []).Add(test);
     }
 
-    // The last of the sources a condition reads, or -1 for one that reads none
-    // of them, may answer otherwise when asked again, or calls a function
-    // whose body would run twice.
-    private static int LastSourceReadRepeatably(BooleanExpression condition, FromSource[] sources)
+    /// <summary>Whether <paramref name="test"/> reads more than one of <paramref name="sources"/>, and so is made of joined rows.</summary>
+    internal static bool ReadsSeveral(BooleanExpression test, FromSource[] sources)
     {
-        var state = (Sources: sources, Last: -1, Qualifies: true);
-        condition.Walk(ref state, static (node, shape, ref state) =>
+        var state = (Sources: sources, One: -1, Several: false);
+        test.Walk(ref state, static (node, _, ref state) =>
+        {
+            if (node is Reference reference && ResolvesLocally(state.Sources, reference.ReferencedName) == true)
+            {
+                var source = FindSourceColumn(state.Sources, reference.ReferencedName, reads: false).SourceIndex;
+                state.Several |= state.One >= 0 && state.One != source;
+                state.One = source;
+            }
+            return !state.Several;
+        });
+        return state.Several;
+    }
+
+    // The first and last of the sources a test reads, -1 for one that reads
+    // none of them, may answer otherwise when asked again, or calls a function
+    // whose body would run twice.
+    private static (int First, int Last) SourcesReadRepeatably(BooleanExpression test, FromSource[] sources)
+    {
+        var state = (Sources: sources, First: int.MaxValue, Last: -1, Qualifies: true);
+        test.Walk(ref state, static (node, shape, ref state) =>
         {
             if (node is Reference reference)
             {
@@ -1019,7 +1077,8 @@ internal sealed partial class Selection
                         state.Qualifies = false;
                         break;
                     case true:
-                        state.Last = Math.Max(state.Last, FindSourceColumn(state.Sources, reference.ReferencedName, reads: false).SourceIndex);
+                        var source = FindSourceColumn(state.Sources, reference.ReferencedName, reads: false).SourceIndex;
+                        (state.First, state.Last) = (Math.Min(state.First, source), Math.Max(state.Last, source));
                         break;
                 }
                 return false;
@@ -1027,35 +1086,17 @@ internal sealed partial class Selection
             state.Qualifies &= Repeats(node, shape);
             return state.Qualifies;
         });
-        return state.Qualifies ? state.Last : -1;
+        return state.Qualifies ? (state.First, state.Last) : (-1, -1);
     }
 
-    // The tuples of the sources so far that no condition rejects. One that
-    // raises is left to the WHERE, which raises it if the tuple gets there.
+    // The tuples of the sources so far that every test is true of.
     private static IEnumerable<byte[]?[]> PassingAhead(IEnumerable<byte[]?[]> left, BooleanExpression[] ahead, BatchContext batch, Func<MultiPartName, SqlValue> resolve)
     {
         var runtime = new RuntimeContext(resolve, batch);
         foreach (var tuple in left)
         {
-            if (Passes())
+            if (Array.TrueForAll(ahead, test => test.Run(runtime) == true))
                 yield return tuple;
-        }
-
-        bool Passes()
-        {
-            foreach (var condition in ahead)
-            {
-                try
-                {
-                    if (condition.Run(runtime) != true)
-                        return false;
-                }
-                catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
-                {
-                    return true;
-                }
-            }
-            return true;
         }
     }
 

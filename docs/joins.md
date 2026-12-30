@@ -187,12 +187,15 @@ The leftmost slot keeps its long-standing unconditional attempt.
 
 A joined UPDATE / DELETE narrows through `NarrowMutationJoinSources`, the same pushdown over every source its target included, gated at every slot including the leftmost — see [`dml.md`](dml.md#joined-row-sources).
 
-### WHERE conditions ahead of an APPLY
+### Conditions ahead of a join that may raise
 
-`FilterAheadOfApplies` hands the join after a condition's last source the condition to test before it reads its own source (`JoinSpec.Ahead`), in a query with an `APPLY`.
-`FROM t CROSS APPLY OPENJSON(t.doc) o WHERE ISJSON(t.doc) = 1` opens no document that isn't one, and `… CROSS APPLY OPENJSON(o.value) i WHERE o.type = 4` no scalar, where either is Msg 13609 if the `WHERE` waits for the whole row; a join on an opened value converts only the values that pass.
-Real places every filter so (probed 2026-12-30 against SQL Server 2025, 28 shapes and 12,000 random `OPENJSON` queries).
-The condition stays in the `WHERE`, so testing it early leaves out only rows the statement leaves out anyway, as long as no `RIGHT` or `FULL` join after it makes rows of its own; one that raises passes its row on, and one that calls a user's function or may answer otherwise the second time isn't moved.
+In a query with an `APPLY`, or a join whose `ON` computes or converts something of a row (`JoinSpec.MayRaise`), `TestAheadOfJoins` moves each condition of the `WHERE` to the first join after the sources it reads, which tests their rows before it reads its own (`JoinSpec.Ahead`), or to the join of the one source it reads, which tests that source's rows before computing their key (`JoinSpec.Own`).
+`JOIN n ON n.k = CAST(t.s AS int) WHERE ISNUMERIC(t.s) = 1` converts no `'x'`, `FROM t CROSS APPLY OPENJSON(t.doc) o WHERE ISJSON(t.doc) = 1` opens no document that isn't one, and `… CROSS APPLY OPENJSON(o.value) i WHERE o.type = 4` no scalar.
+Real places every filter so (probed 2026-12-30 against SQL Server 2025, some 70 shapes, 12,000 random `OPENJSON` queries and 20,000 random joins on converted text); a condition an `ON` makes of one side alone goes ahead of the rest of it too, and a `WHERE` over joined rows tests what reads one table first, whatever it costs.
+A moved condition leaves the `WHERE`, answering once for every row joined to the one it was tested of.
+None moves past a `RIGHT` or `FULL` join, which makes rows of its own, nor does one that calls a user's function or may answer otherwise the second time.
+
+**Not modeled yet**: real reads nothing of one side of a join whose other is empty, so a conversion nothing guards isn't made there; and it derives conditions through a join's equality (`b.r = a.w AND b.r > 0` guards `5 / a.w`).
 
 ### WHERE pushdown into a view / derived-table body
 
@@ -281,7 +284,8 @@ It engages only when every one of these holds:
 - There is a reason to move: a driver (below), or a `Cross` level.
   A pure INNER chain with no driver keeps its written order outright.
 
-**An outer join whose unmatched rows the statement turns away is an inner one** (`InnerWhereUnmatchedRowsFail`), and commutes as one: the `WHERE`, or the `ON` of an inner join after it, asks of a column it fills with NULL what no NULL answers.
+**An outer join whose unmatched rows the statement turns away is an inner one** (`InnerWhereUnmatchedRowsFail`), and commutes as one: the `WHERE`, or the `ON` of an inner join after it, asks of a column it fills with NULL what no NULL answers (`RejectsNull`: a comparison, `LIKE`, `IN`, `BETWEEN` or `IS NOT NULL` of the column itself, or of arithmetic or a conversion over it, but of no function).
+A `FULL JOIN` that keeps one side's unmatched rows alone is a `LEFT` or `RIGHT` one.
 `o LEFT JOIN x ON x.k = o.id WHERE x.v = 1` over 100,000 rows of `o` and two of `x` took 27 ms and takes 0.05, real taking 0.33 (measured 2026-12-29, Release).
 An inner join *before* a `RIGHT JOIN` says nothing of the rows that one leaves unmatched, which come after it.
 

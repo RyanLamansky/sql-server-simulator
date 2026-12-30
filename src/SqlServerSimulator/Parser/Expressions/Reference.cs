@@ -206,6 +206,8 @@ internal sealed class Reference : Expression
 
     public void AddMultiPartComponent(Name next) => this.ReferencedName = this.ReferencedName.WithAddedPart(next.Value, next is DelimitedIdentifier);
 
+    internal override bool IsNullWith(Predicate<Reference> isNull) => isNull(this);
+
     internal override bool ParallelSafe => true;
 
     public override SqlValue Run(RuntimeContext runtime) => runtime.ResolveColumn(this.ReferencedName);

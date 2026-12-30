@@ -55,6 +55,8 @@ internal sealed class Negate(Expression operand) : Expression
     private static Expression Unwrap(Expression expression) =>
         expression is Parenthesized p ? Unwrap(p.Wrapped) : expression;
 
+    internal override bool IsNullWith(Predicate<Reference> isNull) => this.Operand.IsNullWith(isNull);
+
     internal override bool ParallelSafe => this.Operand.ParallelSafe;
 
     public override SqlValue Run(RuntimeContext runtime)

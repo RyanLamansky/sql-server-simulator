@@ -48,15 +48,32 @@ internal abstract partial class BooleanExpression
     /// table and in any statement; a CASE, an IF and a CHECK evaluate as written
     /// (probed 2026-12-26 against SQL Server 2025; <c>docs/query.md</c>).
     /// </remarks>
-    internal static BooleanExpression OrderedForFilter(BooleanExpression predicate, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    internal static BooleanExpression OrderedForFilter(BooleanExpression predicate, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType, Predicate<BooleanExpression>? readsSeveral = null)
     {
         if (predicate is FilterNeverTruePredicate or ConstantFoldedPredicate || batch.BindErrors is not null || UndeclaredParameterDeduction.Current is not null)
             return predicate;
         var tests = new List<BooleanExpression>();
         predicate.SplitForFilter(tests, negated: false);
         foreach (var test in tests)
+        {
             test.Weigh(batch, resolveColumnType);
+            // Real makes a test of one table as it reads the table, before any
+            // row is joined (probed 2026-12-30 against SQL Server 2025).
+            if (test.filterCost < Subquery && readsSeveral?.Invoke(test) == true)
+                test.filterCost += Subquery / 2;
+        }
         return Filter(tests);
+    }
+
+    /// <summary>Weighs the tests an <c>AND</c> joins in <paramref name="predicate"/>, bound, which evaluates them as written: an outer join's <c>ON</c>.</summary>
+    internal static void WeighTests(BooleanExpression predicate, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        if (predicate is FilterNeverTruePredicate or ConstantFoldedPredicate || batch.BindErrors is not null || UndeclaredParameterDeduction.Current is not null)
+            return;
+        var tests = new List<BooleanExpression>();
+        predicate.CollectConjuncts(tests);
+        foreach (var test in tests)
+            test.Weigh(batch, resolveColumnType);
     }
 
     /// <summary>

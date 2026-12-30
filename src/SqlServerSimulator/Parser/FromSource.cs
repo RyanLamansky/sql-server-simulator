@@ -1058,22 +1058,55 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
     public bool IsUnread;
 
     /// <summary>
-    /// What the <c>WHERE</c> asks of the sources before this join alone, tested
-    /// before it reads its own (<see cref="Selection.FilterAheadOfApplies"/>);
-    /// null for nothing.
+    /// What is asked of the sources before this join alone, tested before it
+    /// reads its own (<see cref="Selection.TestAheadOfJoins"/>); null for nothing.
     /// </summary>
     public BooleanExpression[]? Ahead;
 
-    /// <summary>This join, testing <paramref name="ahead"/> before it reads its source.</summary>
-    public JoinSpec After(BooleanExpression[] ahead) => new(this.Kind, this.OnPredicate)
+    /// <summary>What is asked of this join's own source alone, tested of a row before its key is computed; null for nothing.</summary>
+    public BooleanExpression[]? Own;
+
+    private bool? mayRaise;
+
+    /// <summary>Whether the join, which has been bound, computes or converts something of a row: an <c>APPLY</c>, or an <c>ON</c> one of whose tests does.</summary>
+    public bool MayRaise
     {
-        IsComma = this.IsComma,
-        ScopeStart = this.ScopeStart,
-        ScopeEnd = this.ScopeEnd,
-        Algorithm = this.Algorithm,
-        Remote = this.Remote,
-        Ahead = ahead,
-    };
+        get
+        {
+            if (this.mayRaise is { } known)
+                return known;
+            var raises = this.Kind is JoinKind.CrossApply or JoinKind.OuterApply;
+            if (!raises && this.OnPredicate is { } on)
+            {
+                List<BooleanExpression> tests = [];
+                on.CollectConjuncts(tests);
+                raises = tests.Exists(static test => test.MayRaise);
+            }
+            this.mayRaise = raises;
+            return raises;
+        }
+    }
+
+    /// <summary>This join, making the tests <paramref name="ahead"/> of the rows before it and <paramref name="own"/> of its own first.</summary>
+    public JoinSpec Testing(List<BooleanExpression>? ahead, List<BooleanExpression>? own)
+    {
+        var on = this.OnPredicate;
+        if (own is not null && on is not null)
+        {
+            for (var i = own.Count - 1; i >= 0; i--)
+                on = BooleanExpression.And(own[i], on);
+        }
+        return new(this.Kind, on)
+        {
+            IsComma = this.IsComma,
+            ScopeStart = this.ScopeStart,
+            ScopeEnd = this.ScopeEnd,
+            Algorithm = this.Algorithm,
+            Remote = this.Remote,
+            Ahead = ahead?.ToArray(),
+            Own = own?.ToArray(),
+        };
+    }
 
     /// <summary>This join over a FROM whose sources moved, its ON bound already.</summary>
     public JoinSpec SeeingEverySource() =>

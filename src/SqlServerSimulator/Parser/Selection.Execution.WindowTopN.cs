@@ -455,7 +455,7 @@ partial class Selection
         sources = MaybeApplyIndexSeek(sources, joins, excluders, batch, outerResolver);
         if (single is not null && ReferenceEquals(sources[0], single))
             sources = [InWindowedIndexOrder(sources, [window], excluders, batch, outerResolver)];
-        (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
+        (sources, joins, excluders) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
 
         // A window numbering in arrival order ranks nothing: the bound is a
         // row count over the input as it arrives, as real's Top is there.

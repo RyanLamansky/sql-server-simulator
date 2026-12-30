@@ -2615,6 +2615,8 @@ partial class Simulation
             on.Bind(batch, resolveColumnType);
             if (join.Kind == JoinKind.Inner)
                 join.OnPredicate = BooleanExpression.OrderedForFilter(on, batch, resolveColumnType);
+            else if (join.OnPredicate is { } outer)
+                BooleanExpression.WeighTests(outer, batch, resolveColumnType);
         }
     }
 

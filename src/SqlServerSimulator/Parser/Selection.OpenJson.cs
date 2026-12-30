@@ -420,7 +420,10 @@ internal sealed partial class Selection
                 return null;
         }
 
-        static SqlValue NumberOf(string text) => int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var small) ? SqlValue.FromInt32(small)
+        // An integer of 30 bits or fewer is an int, and any other a bigint
+        // (probed 2026-12-30: 536870911 is '*' to a varchar(3), 536870912
+        // Msg 8115).
+        static SqlValue NumberOf(string text) => int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var small) && small is >= -(1 << 29) and < 1 << 29 ? SqlValue.FromInt32(small)
             : long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var large) ? SqlValue.FromInt64(large)
             : SqlValue.FromNVarchar(text).CoerceTo(SqlType.GetDecimal(Decimal38.MaxPrecision, 10));
     }

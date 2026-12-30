@@ -81,6 +81,8 @@ internal sealed class ConvertExpression : Expression
             throw SimulatedSqlException.SyntaxErrorNear(context);
     }
 
+    internal override bool IsNullWith(Predicate<Reference> isNull) => this.source.IsNullWith(isNull);
+
     internal override bool ParallelSafe => this.source.ParallelSafe && this.style?.ParallelSafe != false;
 
     /// <summary>
