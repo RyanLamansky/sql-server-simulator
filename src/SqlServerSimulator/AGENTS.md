@@ -117,7 +117,8 @@ Each names what to go through; the linked doc has the why.
 - Charge the index usage counters (`IndexUsageAccounting`), reads and writes alike → [`indexes.md`](../../docs/indexes.md).
 - Read a derived source's column through `Selection.ReadSourceColumn`, never from the row's bytes, and skip its hidden trailing columns when walking by position → [`query.md`](../../docs/query.md#a-read-column-is-evaluated-where-its-reader-uses-it).
 - A clause that reads a source joins `NoteProjectionDemand`'s walk, or the body leaves its columns uncomputed; a path reading a body's rows by position hands it no demand → [`query.md`](../../docs/query.md#columns-no-reader-reads).
-- A runner of a plan takes its sources and joins through `Selection.WithoutUnreadJoins`, or it reads what the demand left uncomputed → [`joins.md`](../../docs/joins.md#joins-nothing-reads).
+- A runner of a plan takes its sources and joins through `Selection.WithoutUnreadJoins`, or has the plan keep them all (`KeepingJoins`) where it needs a row of each, or it reads what the demand left uncomputed → [`joins.md`](../../docs/joins.md#joins-nothing-reads).
+- Joins are reordered and dropped as a plan runs, so a source is remembered by `FromSource.WrittenPlace` or a name, never by its index.
 - A row loop that can run long polls `BatchContext.PollCancellation` → [`control-flow.md`](../../docs/control-flow.md).
 
 ### Deciding something while a batch compiles

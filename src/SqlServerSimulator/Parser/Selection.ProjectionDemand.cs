@@ -283,7 +283,7 @@ partial class Selection
                 collector.Walk(on, collector.JoinSlot(j));
         }
         for (var s = 0; s < sources.Length; s++)
-            collector.ReadReachOf(sources[s], droppable is not null && Array.IndexOf(droppable, s) is >= 0 and var adding ? collector.JoinSlot(adding) : ProjectionDemand.Always);
+            collector.ReadReachOf(s, joins, droppable is not null && Array.IndexOf(droppable, s) is >= 0 and var adding ? collector.JoinSlot(adding) : ProjectionDemand.Always);
         _ = collector.Finish([], [], [], [], readsWholeRow: false, [], [], ownsStartupConstant: null, LateralSlots(sources, joins), joins).Apply(null);
     }
 
@@ -375,8 +375,8 @@ partial class Selection
             if (join.OnPredicate is { } on)
                 collector.Walk(on, ProjectionDemand.Always);
         }
-        foreach (var source in sources)
-            collector.ReadReachOf(source, ProjectionDemand.Always);
+        for (var s = 0; s < sources.Length; s++)
+            collector.ReadReachOf(s, joins, ProjectionDemand.Always);
         _ = collector.Finish([], [], [], [], readsWholeRow: false, [], [], ownsStartupConstant: null, LateralSlots(sources, joins), []).Apply(null);
     }
 
@@ -585,7 +585,7 @@ partial class Selection
         if (fromClause.Match is not null)
             collector.ReadEverything(ProjectionDemand.Always);
         for (var s = 0; s < sources.Length; s++)
-            collector.ReadReachOf(sources[s], droppable is not null && Array.IndexOf(droppable, s) is >= 0 and var adding ? collector.JoinSlot(adding) : ProjectionDemand.Always);
+            collector.ReadReachOf(s, joins, droppable is not null && Array.IndexOf(droppable, s) is >= 0 and var adding ? collector.JoinSlot(adding) : ProjectionDemand.Always);
         collector.WalkUnreached();
 
         // The columns the query itself reads off its own select list: an
@@ -1110,6 +1110,9 @@ internal sealed class ProjectionDemand
 
         public readonly List<MultiPartName> FreeNames = [];
 
+        /// <summary>How many sources, from the first, the names being counted may be columns of; null for all.</summary>
+        private int? visible;
+
         public readonly List<AggregateExpression> Aggregates;
 
         public readonly List<int>?[] AggregateOwners;
@@ -1192,7 +1195,7 @@ internal sealed class ProjectionDemand
         /// </summary>
         private void ReadName(MultiPartName name, int slot)
         {
-            if (Selection.TryResolveSourceColumn(this.Sources, name) is not { } id)
+            if (Selection.TryResolveSourceColumn(this.visible is { } seen ? this.Sources[..seen] : this.Sources, name) is not { } id)
             {
                 this.FreeNames.Add(name);
                 return;
@@ -1219,13 +1222,23 @@ internal sealed class ProjectionDemand
         }
 
         /// <summary>
-        /// Counts what <paramref name="source"/> reads from outside itself — an
-        /// <c>APPLY</c> body's correlation, a function's arguments, a derived
-        /// table's reach into an enclosing query — as read whatever the select
-        /// list holds, or while the join adding it stays
-        /// (<paramref name="slot"/>).
+        /// Counts what the source at <paramref name="index"/> reads from outside
+        /// itself — an <c>APPLY</c> body's correlation, a function's arguments,
+        /// a derived table's reach into an enclosing query — as read whatever
+        /// the select list holds, or while the join adding it stays
+        /// (<paramref name="slot"/>). It sees the sources to its left as an
+        /// <c>APPLY</c> alone, and never itself or one to its right: the
+        /// <c>p</c> of <c>CROSS APPLY (VALUES (p)) v(p)</c> is a source's
+        /// before it, though <c>v</c> has one too.
         /// </summary>
-        public void ReadReachOf(FromSource source, int slot)
+        public void ReadReachOf(int index, JoinSpec[] joins, int slot)
+        {
+            this.visible = index > 0 && index <= joins.Length && joins[index - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply ? index : 0;
+            this.ReadReachOf(this.Sources[index], slot);
+            this.visible = null;
+        }
+
+        private void ReadReachOf(FromSource source, int slot)
         {
             if (source.LateralPlan is not { } plan || source.IsPlaceholder
                 || source.BackingView is not null || source.BackingCatalogView is not null)

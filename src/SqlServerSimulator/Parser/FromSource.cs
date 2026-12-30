@@ -738,6 +738,13 @@ internal sealed class FromSource(
     public DeferredColumn?[]? DeferredColumns;
 
     /// <summary>
+    /// Whether the query evaluates column <paramref name="column"/> over more
+    /// than the source's row — a table to the left of an <c>APPLY</c>, an
+    /// enclosing query's — so that no reader of the row alone has its value.
+    /// </summary>
+    public bool ReadsBeyondItsRow(int column) => this.DeferredColumns?[column] is { ReadsOnlyItsRow: false };
+
+    /// <summary>
     /// Where the source stands among its query's as written, once a deferred
     /// column of an <c>APPLY</c> reads it by that
     /// (<see cref="DeferredBindingKind.Sibling"/>), kept as the joins are

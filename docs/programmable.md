@@ -676,6 +676,9 @@ The rules the translation adds, each probed 2026-09-28:
   Under a single-table view source it ships: `INSERTED` computes that view's row from the written one, a derived column included, and `DELETED` reads the row's own join tuple (probed 2026-09-30 against SQL Server 2025).
 - A join view or CTE whose body takes a `TOP` over a join of one written table (`WITH c AS (SELECT TOP (1) a.k, a.v FROM a CROSS JOIN b ORDER BY a.k) UPDATE c …`) writes every row its join shows where real writes the row the limit chose, and a `DELETE` through it is Msg 4405 where real deletes that row (probed 2026-10-11 against SQL Server 2025).
 - The broken-chain check gathers only the outermost chain's own base tables, and real reports the SELECT and the write denials together where the simulator raises the first.
+- `WITH CHECK OPTION` over a join of the written table with itself is judged against the table as it was: `INSERT` through `SELECT d.id, d.k FROM a x JOIN a d ON d.id = x.id … WITH CHECK OPTION` is Msg 550 where real, which judges the rows once all are written, inserts it (probed 2026-12-30 against SQL Server 2025).
+- A write through a view that left-joins a partitioned view is Msg 4405, where real writes the table beside it (probed 2026-12-30).
+- A `CHECK OPTION` view over an `OUTER APPLY (SELECT TOP 1 …)` takes writes real refuses with Msg 4427 (probed 2026-12-30).
 
 ## Partitioned views
 

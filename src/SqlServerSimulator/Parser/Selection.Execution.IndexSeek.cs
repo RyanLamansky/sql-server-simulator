@@ -1066,8 +1066,8 @@ internal sealed partial class Selection
             if (!conjunct.LooksUpEachRow || !HasSeekableLeadingPrefix(probeTable!, equalities)
                 || SeeksMoreThan(source, probeTable!, probeBatch!, outerResolver, equalities, [], SemiJoinProbe.PerRowEvaluationsBeforeBuild))
             {
-                if (TryRecordSubqueryProbeFamily(source, probeTable!, probeBatch!, outerResolver, conjunct, equalities) && NamesNoRow(equalities))
-                    RunScalarSubqueries(conjuncts, probeBatch!, outerResolver);
+                if (TryRecordSubqueryProbeFamily(source, planSources ?? [source], probeTable!, probeBatch!, outerResolver, conjunct, equalities) && NamesNoRow(equalities))
+                    RunScalarSubqueries(conjuncts, planSources ?? [source], probeBatch!, outerResolver);
             }
         }
 
@@ -1096,14 +1096,14 @@ internal sealed partial class Selection
     // have raised: real has the value of each uncorrelated scalar subquery ahead
     // of any row, save in a CASE's arm or where it is of one row, though not what
     // an IN or EXISTS asks (probed 2026-12-29 against SQL Server 2025).
-    private static void RunScalarSubqueries(List<BooleanExpression> conjuncts, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+    private static void RunScalarSubqueries(List<BooleanExpression> conjuncts, FromSource[] sources, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
-        var state = (Batch: batch, Resolver: outerResolver ?? ThrowOnColumnReference);
+        var state = (Sources: sources, Batch: batch, Resolver: outerResolver ?? ThrowOnColumnReference);
         foreach (var conjunct in conjuncts)
         {
             conjunct.Walk(ref state, static (node, shape, ref state) =>
             {
-                if (node is ScalarSubqueryExpression subquery && !ReadsOneRowAtMost(subquery.Inner))
+                if (node is ScalarSubqueryExpression subquery && !ReadsOneRowAtMost(subquery.Inner) && !ReadsRowsIn(subquery, state.Sources))
                     _ = subquery.HasOneValue(state.Batch, state.Resolver, raises: true);
                 return node is not (CaseExpression or Iif);
             });
@@ -1126,22 +1126,45 @@ internal sealed partial class Selection
     /// probes, since it equi-matches nothing — still reaches its three-valued
     /// answer for the rows the seek did select, and the rows it didn't select
     /// were ones the predicate answered FALSE or UNKNOWN for anyway.
+    /// A body naming a column of <paramref name="planSources"/> isn't run at
+    /// all: beside an enclosing query it would find the name there, where one
+    /// of its tables goes by the same alias.
     /// </summary>
     private static bool TryRecordSubqueryProbeFamily(
         FromSource source,
+        FromSource[] planSources,
         HeapTable table,
         BatchContext batch,
         Func<MultiPartName, SqlValue>? outerResolver,
         BooleanExpression conjunct,
         Dictionary<int, Expression[]> equalities)
     {
-        return conjunct.TryMaterializeProbeFamily(
+        return (outerResolver is null || !ReadsRowsIn(conjunct, planSources))
+            && conjunct.TryMaterializeProbeFamily(
                 batch,
                 outerResolver ?? ThrowOnColumnReference,
                 subject => ProbeSubjectType(source, table, subject, equalities),
                 DrivingValueCap(table),
                 out var family)
             && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
+    }
+
+    // Whether a subquery in the node names a column of these sources, whose rows
+    // it then waits for.
+    private static bool ReadsRowsIn(ExpressionNode node, FromSource[] sources)
+    {
+        var state = (Sources: sources, Reads: false);
+        node.Walk(ref state, static (_, shape, ref state) =>
+        {
+            var sources = state.Sources;
+            foreach (var local in shape.Locals)
+            {
+                state.Reads |= local is Selection body && ReachOf(body) is { } names
+                    && Array.Exists(names, name => TryBindSourceColumn(sources, name) is not null);
+            }
+            return !state.Reads;
+        });
+        return state.Reads;
     }
 
     // Where nothing else gives a seek of few rows, an EXISTS correlating on one
@@ -1170,7 +1193,7 @@ internal sealed partial class Selection
                 && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false))
             {
                 if (NamesNoRow(equalities))
-                    RunScalarSubqueries(conjuncts, batch, outerResolver);
+                    RunScalarSubqueries(conjuncts, [source], batch, outerResolver);
                 return;
             }
         }
@@ -1239,8 +1262,11 @@ internal sealed partial class Selection
         if (table.Heap.RowCount == 0 || !LeadsSomeKeyOrIndex(table, ordinal))
             return false;
         List<ScalarSubqueryExpression> subqueries = [];
-        if (!ComputesFromStableValues(valueSide, source, allowCorrelatedColumnValue, planSources, subqueries) || subqueries.Count == 0)
+        if (!ComputesFromStableValues(valueSide, source, allowCorrelatedColumnValue, planSources, subqueries) || subqueries.Count == 0
+            || (outerResolver is not null && ReadsRowsIn(valueSide, planSources ?? [source])))
+        {
             return false;
+        }
         foreach (var subquery in subqueries)
         {
             if (!subquery.HasOneValue(batch, outerResolver ?? ThrowOnColumnReference))
@@ -3634,7 +3660,7 @@ internal sealed partial class Selection
             }
 
             var (_, partnerOrdinal) = FindSourceColumn(written, partnerColumn.ReferencedName);
-            if (written[partner].Columns[partnerOrdinal] is { Computed: not null, IsPersisted: false })
+            if (written[partner].Columns[partnerOrdinal] is { Computed: not null, IsPersisted: false } || written[partner].ReadsBeyondItsRow(partnerOrdinal))
                 continue;
             if (current[partner].Rows is not List<byte[]> rows)
             {

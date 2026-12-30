@@ -332,7 +332,7 @@ partial class Selection
             return null;
 
         var rows = source.MaterializedRows!;
-        if (source.Columns[columnIndex].Computed is not null || rows.Count == 0)
+        if (source.Columns[columnIndex].Computed is not null || source.ReadsBeyondItsRow(columnIndex) || rows.Count == 0)
             return null;
         var indexes = batch.CurrentStatement.MaterializedEqualityIndexes ??= new(ReferenceEqualityComparer.Instance);
         if (!indexes.TryGetValue(equality, out var index) || !ReferenceEquals(index.Rows, rows))

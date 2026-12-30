@@ -1128,7 +1128,7 @@ partial class Selection
         }
 
         var (_, ordinal) = FindSourceColumn(sources, partnerColumn.ReferencedName);
-        if (ordinal < 0 || partner.Columns[ordinal] is { Computed: not null, IsPersisted: false })
+        if (ordinal < 0 || partner.Columns[ordinal] is { Computed: not null, IsPersisted: false } || partner.ReadsBeyondItsRow(ordinal))
             return null;
         if (partner.BackingTable is not null && excluders.Count > 0)
         {

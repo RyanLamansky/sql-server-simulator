@@ -480,6 +480,7 @@ A session without `VIEW SERVER STATE` sees only its own, and the wrong argument 
 
 ## Divergences from SQL Server (documented, not byte-identical)
 
+- **A keyset or dynamic cursor over an outer join** recomputes a derived table's column for a row without a match on real, so that `ISNULL(p, 2)` reads 2 there, where its own `SELECT` and static cursor read NULL (probed 2026-12-30 against SQL Server 2025); every cursor here reads NULL.
 - **`sys.dm_exec_cursors`' cost and plan columns** — `worker_time`, `reads`, `writes` and `dormant_duration` read 0 and `plan_generation_num` 1, where real's count work done and recompiles (a cursor declared in the batch that created its table reports its statement's recompile count there); `cursor_id` is the simulator's own handle numbering, and `statement_context_id` the simulator's own store's id.
 - **A cursor declared in a module body** reports offsets into the body's text and a handle of it, where real's are into the module's whole definition.
 
