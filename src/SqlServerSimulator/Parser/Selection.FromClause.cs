@@ -1841,9 +1841,10 @@ internal sealed partial class Selection
                     ValidateViewIndexHints(context, resolvedView, viewHints, objectName.ToString(), objectNameLine);
                     var viewSynonym = RecordSecurableRead(context, resolvedView, objectName, viewBody);
                     var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints).DeferringAs(viewBody);
-                    viewPlan.OutputKeys = viewBody?.OutputKeys;
+                    // Its tables' history repeats their keys.
+                    viewPlan.OutputKeys = viewSystemTime is null ? viewBody?.OutputKeys : null;
                     viewPlan.YieldsOneRow = viewBody?.YieldsOneRow == true;
-                    viewPlan.YieldsOneRowAtMost = viewBody?.YieldsOneRowAtMost == true;
+                    viewPlan.YieldsOneRowAtMost = viewSystemTime is null ? viewBody?.YieldsOneRowAtMost == true : viewPlan.YieldsOneRow;
                     var viewSource = new FromSource(
                         qualifier: viewAlias ?? objectName.Leaf,
                         columnNames: viewColumnNames,

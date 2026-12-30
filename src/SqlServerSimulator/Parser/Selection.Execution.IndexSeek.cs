@@ -4385,9 +4385,11 @@ internal sealed partial class Selection
     /// empty table is Msg 245, <c>id = 9 AND v = 'x'</c> no row (probed
     /// 2026-12-30 against SQL Server 2025). With <paramref name="byOuterRow"/>
     /// an enclosing query's column pins a key too, as in <c>NOT EXISTS (SELECT
-    /// 1 FROM e WHERE e.id = h.id AND e.st = 'x')</c>.
+    /// 1 FROM e WHERE e.id = h.id AND e.st = 'x')</c>. Given
+    /// <paramref name="types"/>, an equality counts only where it compares the
+    /// column as the key does (<see cref="ComparesAsKeyed"/>).
     /// </remarks>
-    private static bool PinsUniqueKey(HeapTable table, FromSource source, List<BooleanExpression> excluders, out List<BooleanExpression> keyEqualities, bool byOuterRow = false)
+    private static bool PinsUniqueKey(HeapTable table, FromSource source, List<BooleanExpression> excluders, out List<BooleanExpression> keyEqualities, bool byOuterRow = false, (BatchContext Batch, Func<MultiPartName, SqlType> Resolve)? types = null)
     {
         keyEqualities = [];
         var conjuncts = new List<BooleanExpression>();
@@ -4398,8 +4400,9 @@ internal sealed partial class Selection
         foreach (var excluder in conjuncts)
         {
             if (excluder.TryGetEqualityOperands(out var left, out var right)
-                && (TryExtractColumnAndValue(source, left, right, allowCorrelatedColumnValue: byOuterRow, planSources: null, out var ordinal, out _)
-                    || TryExtractColumnAndValue(source, right, left, allowCorrelatedColumnValue: byOuterRow, planSources: null, out ordinal, out _))
+                && (TryExtractColumnAndValue(source, left, right, allowCorrelatedColumnValue: byOuterRow, planSources: null, out var ordinal, out var value)
+                    || TryExtractColumnAndValue(source, right, left, allowCorrelatedColumnValue: byOuterRow, planSources: null, out ordinal, out value))
+                && (types is not var (batch, resolve) || ComparesAsKeyed(source.StoredSchema[ordinal].Type, value, batch, resolve))
                 && ordinals.Add(ordinal))
             {
                 equalities.Add((ordinal, excluder));
@@ -4411,7 +4414,7 @@ internal sealed partial class Selection
         int[]? pinned = null;
         foreach (var key in table.KeyConstraints)
         {
-            if (pinned is null && KeyColumnsCovered(key.StorageOrdinals, ordinals))
+            if (pinned is null && !key.IsDisabled && KeyColumnsCovered(key.StorageOrdinals, ordinals))
                 pinned = key.StorageOrdinals;
         }
 

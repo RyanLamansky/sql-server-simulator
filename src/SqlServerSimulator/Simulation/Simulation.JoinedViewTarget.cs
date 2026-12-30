@@ -211,7 +211,7 @@ partial class Simulation
         if (where is not null)
             reads.Add(where);
         output?.VisitExpressions(reads.Add);
-        Selection.NoteMutationDemand(sources, joins, targetIndex, reads);
+        Selection.NoteMutationDemand(context.Batch, sources, joins, targetIndex, reads);
         var targetReads = Selection.TargetColumnReads(sources, joins, targetIndex, reads);
 
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
@@ -380,7 +380,7 @@ partial class Simulation
         // included, go uncomputed.
         List<ExpressionNode> reads = where is null ? [] : [where];
         output?.VisitExpressions(reads.Add);
-        Selection.NoteMutationDemand(sources, joins, targetIndex, reads);
+        Selection.NoteMutationDemand(context.Batch, sources, joins, targetIndex, reads);
         var targetReads = Selection.TargetColumnReads(sources, joins, targetIndex, reads);
 
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);

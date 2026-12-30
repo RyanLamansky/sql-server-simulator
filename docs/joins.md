@@ -151,6 +151,8 @@ A join that can neither add a row nor take one away, whose columns nothing reads
 What qualifies was mapped on 2026-12-30 against SQL Server 2025, over 120 shapes, by which queries wait for a writer of the joined table:
 
 - a `LEFT JOIN` (or a `RIGHT JOIN` of one source, mirrored) whose `ON` equates every column of a unique key of its right side with something read elsewhere, whatever else the `ON` says — a table's primary key, unique constraint or unfiltered unique index, or what a view, CTE or derived table keeps of one, its `GROUP BY` or `DISTINCT` columns included;
+  The comparison has to be the one the key is indexed by (`ComparesAsKeyed`, probed over 13 types of key against 18 of value): any number or string against an `int` key, a `date` against a `datetime2` one; not a `varchar` key read as `int` or `nvarchar`, an `int` one read as `float`, nor either side under a `COLLATE` of another collation, where one value meets several rows.
+  A `FOR SYSTEM_TIME` read has no keys, its history repeating them, nor has a view or derived table over one;
 - an `OUTER APPLY` whose body answers one row at most — a literal `TOP 1`, a scalar aggregate, a unique key pinned by the outer row — and a `CROSS APPLY` or `CROSS JOIN` whose body always answers one;
 - any `LEFT JOIN` or `OUTER APPLY` at all where duplicate rows make no difference: `DISTINCT` without a window, a grouping whose only aggregates are `MIN` and `MAX`, `EXISTS`, and a joined `UPDATE` or `DELETE`.
 

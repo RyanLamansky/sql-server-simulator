@@ -252,9 +252,9 @@ partial class Selection
     /// since a row is written once however many of them it meets (probed
     /// 2026-12-30 against SQL Server 2025).
     /// </summary>
-    internal static void NoteMutationDemand(FromSource[] sources, JoinSpec[] joins, int targetIndex, List<ExpressionNode> reads, bool dropsJoins = false)
+    internal static void NoteMutationDemand(BatchContext batch, FromSource[] sources, JoinSpec[] joins, int targetIndex, List<ExpressionNode> reads, bool dropsJoins = false)
     {
-        var droppable = dropsJoins ? DroppableSources(sources, joins, duplicatesMatter: false) : null;
+        var droppable = dropsJoins ? DroppableSources(sources, joins, duplicatesMatter: false, batch, TypeResolverOver(sources, outerTypeResolver: null)) : null;
         for (var j = 0; j < droppable?.Length; j++)
         {
             if (droppable[j] == targetIndex)
@@ -533,14 +533,16 @@ partial class Selection
         List<int> startupConstantOwners,
         OneRowAggregate[]? oneRowAggregates,
         bool readsRowLocators,
-        bool asksOnlyForARow)
+        bool asksOnlyForARow,
+        BatchContext batch,
+        Func<MultiPartName, SqlType> resolveColumnType)
     {
         var grouped = aggregates.Count > 0 || fromClause.GroupingSets.Count > 0;
         asksOnlyForARow &= !selection.HasTopOrOffsetOrFetch && !grouped;
         var duplicatesMatter = !asksOnlyForARow && (windows.Count > 0 || !(grouped
             ? aggregates.TrueForAll(static aggregate => aggregate.Kind is AggregateKind.Min or AggregateKind.Max)
             : distinct));
-        var droppable = readsRowLocators || fromClause.Match is not null ? null : DroppableSources(sources, joins, duplicatesMatter);
+        var droppable = readsRowLocators || fromClause.Match is not null ? null : DroppableSources(sources, joins, duplicatesMatter, batch, resolveColumnType);
         var collector = new ProjectionDemand.Collector(sources, expressions.Count, aggregates, windows, judgesCover: true, droppable);
         for (var i = 0; i < expressions.Count; i++)
             collector.Walk(expressions[i], ProjectionDemand.Collector.ProjectionSlot(i));
@@ -606,7 +608,7 @@ partial class Selection
         var readsWholeRow = selection.Schema.Length != expressions.Count;
         if (distinct)
         {
-            if (DeriveOutputKeys(sources, joins, fromClause, expressions, distinct: false, aggregates: false) is [var key, ..])
+            if (DeriveOutputKeys(sources, joins, fromClause, expressions, distinct: false, aggregates: false, batch, resolveColumnType) is [var key, ..])
             {
                 foreach (var ordinal in key)
                     selfRead[ordinal] = true;

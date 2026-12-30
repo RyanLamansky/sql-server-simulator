@@ -107,5 +107,91 @@ public sealed class UnreadJoinTests
             "insert t (id, v) values (1, 1); waitfor delay '00:00:00.002'",
             "update t set v = 2; waitfor delay '00:00:00.002'");
         AreEqual(4, sim.ExecuteScalar("select count(*) from a left join t for system_time all x on x.id = a.id"));
+        sim.ExecuteBatches("create view h as select id, v from t");
+        AreEqual(4, sim.ExecuteScalar("select count(*) from a left join h for system_time all x on x.id = a.id"));
+        AreEqual(4, sim.ExecuteScalar("select count(*) from a left join (select id from t for system_time all) x on x.id = a.id"));
+        AreEqual(4, sim.ExecuteScalar("with x as (select id from t for system_time all) select count(*) from x right join a on x.id = a.id"));
+        AreEqual(4, sim.ExecuteScalar("select count(*) from a outer apply (select id from h for system_time all where id = a.id) x"));
+        AreEqual(3, sim.ExecuteScalar("select count(*) from a left join h x on x.id = a.id"));
+    }
+
+    /// <summary>The rows an outer join fills a key with NULL for stay apart, however few of a DISTINCT's columns are read.</summary>
+    [TestMethod]
+    [DataRow("select count(*) from (select distinct a.x, a.y, b.k from b right join a on a.id = b.v) q", 4)]
+    [DataRow("select sum(q.y) from (select distinct a.x, a.y, b.k from a left join b on a.id = b.v) q", 29)]
+    [DataRow("select count(*) from (select distinct a.x, a.y, b.k from b full join a on a.id = b.v) q", 4)]
+    [DataRow("declare c cursor local fast_forward for select distinct b.k from b right join a on a.id = b.v; open c; declare @i int, @n int = 0; fetch next from c into @i; while @@fetch_status = 0 begin set @n += 1; fetch next from c into @i end; select @n", 3)]
+    [DataRow("declare c cursor local fast_forward for select b.k from b right join a on a.id = b.v group by b.k; open c; declare @i int, @n int = 0; fetch next from c into @i; while @@fetch_status = 0 begin set @n += 1; fetch next from c into @i end; select @n", 3)]
+    public void ANullFilledKey_IsNoKey(string sql, int expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table a (id int primary key, x int, y int);
+            create table b (k int primary key, v int unique);
+            insert a values (1, 1, 7), (2, 2, 7), (3, 3, 7), (4, 4, 8);
+            insert b values (10, 1), (20, 2)
+            """);
+        AreEqual(expected, sim.ExecuteScalar(sql));
+    }
+
+    private static Simulation WithTypedKeys()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("""
+            create table a (id int primary key, i int, f float, s varchar(9), n nvarchar(9), d date);
+            create table t (k varchar(9) primary key);
+            create table c (k varchar(9) collate Latin1_General_BIN2 primary key);
+            create table i (k int primary key);
+            create table n (k nvarchar(9) primary key);
+            create table d (k datetime2 primary key);
+            create table m (k decimal(38, 0) primary key);
+            insert a values (1, 1, 1, 'x', N'1', '2020-01-01'), (2, 2, 2, '2', N'2', null);
+            insert t values ('1'), ('01'), ('2');
+            insert c values ('x'), ('X'), ('2');
+            insert i values (1), (2);
+            insert n values (N'1'), (N'2');
+            insert d values ('2020-01-01'), ('2020-01-01 12:00');
+            insert m values (1), (2)
+            """);
+        return sim;
+    }
+
+    /// <summary>A key compared after a conversion of its own column, or under another collation than its own, may meet several rows.</summary>
+    [TestMethod]
+    [DataRow("a left join t on t.k = a.i", 3)]
+    [DataRow("a left join t on t.k = 1", 4)]
+    [DataRow("a left join (select distinct k from t) x on x.k = a.i", 3)]
+    [DataRow("t right join a on a.i = t.k", 3)]
+    [DataRow("a outer apply (select k from t where t.k = a.i) x", 3)]
+    [DataRow("a left join c on c.k = a.s collate SQL_Latin1_General_CP1_CI_AS", 3)]
+    [DataRow("a left join c on c.k collate database_default = a.s", 3)]
+    [DataRow("a left join (values ('1'), ('01')) x(k) on x.k = a.i", 3)]
+    [DataRow("a left join (values ('é'), ('e')) x(k) on x.k collate Latin1_General_CI_AI = 'e'", 4)]
+    public void AConvertedKey_MeetsSeveralRows(string from, int rows)
+        => AreEqual(rows, WithTypedKeys().ExecuteScalar($"select count(*) from {from}"));
+
+    /// <summary>What the other side is converted to doesn't matter, nor a conversion of the key within its kind.</summary>
+    [TestMethod]
+    [DataRow("a left join i x on x.k = a.s and a.id = 2", true)]
+    [DataRow("a left join i x on x.k = 1.0", true)]
+    [DataRow("a left join m x on x.k = a.i", true)]
+    [DataRow("a left join n x on x.k = a.s", true)]
+    [DataRow("a left join d x on x.k = a.d", true)]
+    [DataRow("a left join t x on x.k = a.s", true)]
+    [DataRow("a left join i x on x.k = a.f", false)]
+    [DataRow("a left join t x on x.k = a.n", false)]
+    [DataRow("a left join t x on x.k = 1", false)]
+    [DataRow("a left join c x on x.k = a.s collate database_default", false)]
+    public void AKeyComparedAsItIsIndexed_LetsItsJoinGo(string from, bool leftOut)
+    {
+        var sim = WithTypedKeys();
+        using var writer = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; update i set k = k; update m set k = k; update n set k = k; update d set k = k; update t set k = k; update c set k = k").ExecuteNonQuery();
+        var command = reader.CreateCommand($"set lock_timeout 0; select a.id from {from}");
+        if (leftOut)
+            _ = command.ExecuteNonQuery();
+        else
+            AreEqual(1222, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
     }
 }

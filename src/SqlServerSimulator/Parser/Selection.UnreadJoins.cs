@@ -1,3 +1,5 @@
+using SqlServerSimulator.Storage;
+
 namespace SqlServerSimulator.Parser;
 
 // The joins real's optimizer leaves out of a plan: one that can neither add a
@@ -28,7 +30,7 @@ partial class Selection
     /// no other hint does (each probed 2026-12-30 against SQL Server 2025, by
     /// what a query waits for beside a writer).
     /// </summary>
-    private static int[]? DroppableSources(FromSource[] sources, JoinSpec[] joins, bool duplicatesMatter)
+    private static int[]? DroppableSources(FromSource[] sources, JoinSpec[] joins, bool duplicatesMatter, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         if (joins.Length == 0 || sources.Length != joins.Length + 1 || ContainsJoinGroup(joins))
             return null;
@@ -40,8 +42,8 @@ partial class Selection
             var source = sources[target];
             var goes = CanGoUnread(source) && joins[j].Kind switch
             {
-                JoinKind.Left => !duplicatesMatter || source.LateralPlan?.YieldsOneRowAtMost == true || PinsSourceKey(joins[j].OnPredicate, source),
-                JoinKind.Right when j == 0 => !duplicatesMatter || PinsSourceKey(joins[j].OnPredicate, source),
+                JoinKind.Left => !duplicatesMatter || source.LateralPlan?.YieldsOneRowAtMost == true || PinsSourceKey(joins[j].OnPredicate, source, batch, resolveColumnType),
+                JoinKind.Right when j == 0 => !duplicatesMatter || PinsSourceKey(joins[j].OnPredicate, source, batch, resolveColumnType),
                 JoinKind.OuterApply => !duplicatesMatter || source.LateralPlan?.YieldsOneRowAtMost == true,
                 JoinKind.Cross or JoinKind.CrossApply => source.LateralPlan?.YieldsOneRow == true,
                 _ => false,
@@ -64,8 +66,13 @@ partial class Selection
         source is { IsPlaceholder: false, ForPath: false, BackingCatalogView: null, CalledFunction: null, RemoteTable: null, WrittenHints: not { TabLock: true }, OptionHints: not { TabLock: true }, ReferenceLockHints.TabLock: false }
         && (source.LateralPlan is not null || source is { BackingTable: not null, HeapPlan: not null });
 
-    /// <summary>Whether <paramref name="on"/> equates each column of a unique key of <paramref name="source"/> with a value read elsewhere, so a row meets one of it at most.</summary>
-    private static bool PinsSourceKey(BooleanExpression? on, FromSource source)
+    /// <summary>
+    /// Whether <paramref name="on"/> equates each column of a unique key of
+    /// <paramref name="source"/> with a value read elsewhere, as the key is
+    /// indexed (<see cref="ComparesAsKeyed"/>), so a row meets one of it at
+    /// most.
+    /// </summary>
+    private static bool PinsSourceKey(BooleanExpression? on, FromSource source, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         if (on is null)
             return false;
@@ -77,9 +84,9 @@ partial class Selection
         {
             if (!conjunct.TryGetEqualityOperands(out var left, out var right))
                 continue;
-            if (ColumnOf(only, left) is (0, var leftColumn and >= 0) && !Reads(right))
+            if (ColumnOf(only, left) is (0, var leftColumn and >= 0) && !Reads(right) && ComparesAsKeyed(source.Columns[leftColumn].Type, right, batch, resolveColumnType))
                 _ = pinned.Add(leftColumn);
-            else if (ColumnOf(only, right) is (0, var rightColumn and >= 0) && !Reads(left))
+            else if (ColumnOf(only, right) is (0, var rightColumn and >= 0) && !Reads(left) && ComparesAsKeyed(source.Columns[rightColumn].Type, left, batch, resolveColumnType))
                 _ = pinned.Add(rightColumn);
         }
         if (pinned.Count == 0)

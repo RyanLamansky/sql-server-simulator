@@ -1913,7 +1913,7 @@ internal sealed partial class Selection
 
         // Nor does an EXISTS body's aggregate report a NULL it skipped
         // (probed 2026-09-23), nor one over groups that each hold one row.
-        if (scope.ProjectionUnread || (aggregates.Count > 0 && GroupsHoldOneRow(sources, joins, fromClause)))
+        if (scope.ProjectionUnread || (aggregates.Count > 0 && GroupsHoldOneRow(sources, joins, fromClause, parseBatch, resolveColumnType)))
         {
             foreach (var aggregate in aggregates)
                 aggregate.WarnsOnNullInput = false;
@@ -2481,7 +2481,8 @@ internal sealed partial class Selection
             sources, joins, expressions, fromClause, distinct, aggregates, windows,
             selection.HasTopOrOffsetOrFetch
                 ? new CursorRowLimit(topExpression, topPercent, topWithTies, offsetExpression, fetchExpression)
-                : null);
+                : null,
+            parseBatch, resolveColumnType);
         if (selection.CursorShape is not null)
             selection.CursorOrderBy = orderBy;
         self = selection;
@@ -2495,12 +2496,12 @@ internal sealed partial class Selection
         if (scope.Position is not (QueryPosition.Statement or QueryPosition.ParenthesizedModuleBody)
             || parseBatch.BindErrors is not null)
         {
-            selection.OutputKeys = DeriveOutputKeys(sources, joins, fromClause, expressions, distinct, aggregates.Count > 0);
+            selection.OutputKeys = DeriveOutputKeys(sources, joins, fromClause, expressions, distinct, aggregates.Count > 0, parseBatch, resolveColumnType);
         }
         selection.YieldsOneRow = scalarAggregate && !selection.HasTopOrOffsetOrFetch;
         selection.YieldsOneRowAtMost = selection.YieldsOneRow
             || (topExpression is Value { IsLiteral: true, Constant: { IsNull: false } limit } && limit.Type == SqlType.Int32 && limit.AsInt32 == 1 && !topPercent && !topWithTies)
-            || (sources is [{ BackingTable: { } loneTable, HeapPlan: not null } loneSource] && PinsUniqueKey(loneTable, loneSource, fromClause.Excluders, out _, byOuterRow: true));
+            || (sources is [{ BackingTable: { } loneTable, HeapPlan: not null } loneSource] && PinsUniqueKey(loneTable, loneSource, fromClause.Excluders, out _, byOuterRow: true, (parseBatch, resolveColumnType)));
         selection.InstallsRowAddresses = installsRowAddresses;
         selection.CarriesRowAddresses = updatabilityProfile is { Sources.Length: 1 };
         selection.ColumnNullability = columnNullability;
@@ -2656,7 +2657,7 @@ internal sealed partial class Selection
         if (notesDemand)
         {
             NoteProjectionDemand(selection, sources, joins, expressions, fromClause, orderBy, aggregates, windows, windowOperandTypes, windowResultTypes, distinct, topExpression, outputColumnNames, projectionStartupOwners,
-                OneRowAggregatesOf(sources, joins, fromClause, aggregates, parseBatch, resolveColumnType), installsRowAddresses, asksOnlyForARow: scope.ProjectionUnread);
+                OneRowAggregatesOf(sources, joins, fromClause, aggregates, parseBatch, resolveColumnType), installsRowAddresses, asksOnlyForARow: scope.ProjectionUnread, parseBatch, resolveColumnType);
         }
         return selection;
     }
@@ -2668,7 +2669,7 @@ internal sealed partial class Selection
     /// </summary>
     private static OneRowAggregate[]? OneRowAggregatesOf(FromSource[] sources, JoinSpec[] joins, FromClause fromClause, List<AggregateExpression> aggregates, BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
-        if (aggregates.Count == 0 || !GroupsHoldOneRow(sources, joins, fromClause))
+        if (aggregates.Count == 0 || !GroupsHoldOneRow(sources, joins, fromClause, batch, resolveColumnType))
             return null;
         var reduced = new List<OneRowAggregate>(aggregates.Count);
         foreach (var aggregate in aggregates)
@@ -3377,13 +3378,15 @@ internal sealed partial class Selection
         bool distinct,
         List<AggregateExpression> aggregates,
         List<WindowExpression> windows,
-        CursorRowLimit? rowLimit)
+        CursorRowLimit? rowLimit,
+        BatchContext batch,
+        Func<MultiPartName, SqlType> resolveColumnType)
     {
         var grouped = fromClause.GroupingSets.Count > 0;
         if (aggregates.Count > 0 || windows.Count > 0 || fromClause.Having is not null
             || sources.Length == 0
-            || (grouped && !GroupsHoldOneRow(sources, joins, fromClause))
-            || (distinct && DeriveOutputKeys(sources, joins, fromClause, expressions, distinct: false, aggregates: false) is null))
+            || (grouped && !GroupsHoldOneRow(sources, joins, fromClause, batch, resolveColumnType, nullFilledToo: true))
+            || (distinct && DeriveOutputKeys(sources, joins, fromClause, expressions, distinct: false, aggregates: false, batch, resolveColumnType) is null))
         {
             return null;
         }

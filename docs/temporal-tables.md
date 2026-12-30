@@ -188,6 +188,7 @@ INSERT emits `INSERT INTO [tbl] ([cols-without-period]) OUTPUT INSERTED.[PeriodE
   The collision suffix is deterministic where real's is random, and the cleanup index's `ix_`-prefixed name inherits both.
 - **The clock**: real's `SYSUTCDATETIME` advances in steps of about 4 ms on the Linux reference (26 distinct values across 20,000 calls in 100 ms, probed 2026-10-04), so two autocommit writes a few milliseconds apart share a time there and leave a zero-duration version every form hides, where the simulator's clock is the host's and keeps them apart.
   A differential probe of history counts has to separate its writes by more than that step.
+- **A computed column of a history row** is computed from the row's other columns, where real returns what the history table holds of it (probed 2026-12-30); only a history table whose rows were loaded by hand can tell.
 - **A ledger column's transaction id** is real's internal log transaction id, which nothing else reports; the simulator stamps `CURRENT_TRANSACTION_ID()`'s, so the values differ while equality within a transaction and order across them hold.
 - **Msg 13544 qualified-name format**: real SQL Server pads temp-table names with their internal allocation suffix (`#x____...___…000000000148`); the simulator emits the bare `tempdb.dbo.#x` form.
   Same Msg number / framing, less verbose name.
