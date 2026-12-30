@@ -61,7 +61,7 @@ partial class Selection
                 if (current < 0)
                     leading.Add(i);
                 else
-                    levels[current].Columns.Add(i);
+                    levels[^1].Columns.Add(i);
                 continue;
             }
 
@@ -78,21 +78,42 @@ partial class Selection
             levels.Add(new AutoLevel(AutoLevelName(sourceNames, nonTables is null ? 0 : Array.IndexOf(nonTables, false), forJson)));
         levels[0].Columns.InsertRange(0, leading);
 
-        // SQL Server can't compare xml, so a level holding an xml column never
-        // groups: every row opens a fresh element / object there, even when
-        // the values are identical (probe-confirmed, XML and JSON alike).
-        foreach (var level in levels)
+        for (var source = 0; source < levelOfSource.Length; source++)
         {
-            foreach (var column in level.Columns)
-            {
-                if (inner.Schema[column] is XmlSqlType)
-                {
-                    level.AlwaysRestarts = true;
-                    break;
-                }
-            }
+            if (levelOfSource[source] >= 0)
+                levels[levelOfSource[source]].Compared = ComparedColumns(inner, source, levels[levelOfSource[source]].Columns);
         }
         return [.. levels];
+    }
+
+    /// <summary>
+    /// The result columns that tell one row of an <c>AUTO</c> level from the
+    /// next: the table's primary key alone where the select list names all of
+    /// it, so another column of the level is the first row's however it
+    /// changes; else every column, or none where one has a type no two values
+    /// of which compare — xml, json, a legacy LOB — and each row starts anew
+    /// (probed 2026-12-30 against SQL Server 2025, XML and JSON alike).
+    /// </summary>
+    private static List<int>? ComparedColumns(Selection inner, int source, List<int> columns)
+    {
+        if (inner.AutoColumnSource is { } columnSource && inner.AutoColumnOrdinal is { } columnOrdinal
+            && inner.BranchFromSources is { } sources && sources[source].BackingTable is { } table
+            && table.KeyConstraints.Find(static key => key.Kind == KeyConstraintKind.PrimaryKey) is { } primaryKey)
+        {
+            var key = new List<int>();
+            foreach (var ordinal in primaryKey.StorageOrdinals)
+            {
+                // A key column named twice is no key to real.
+                for (var i = 0; i < columnSource.Length; i++)
+                {
+                    if (columnSource[i] == source && columnOrdinal[i] >= 0 && SourceStorageOrdinal(sources[source], columnOrdinal[i]) == ordinal)
+                        key.Add(i);
+                }
+            }
+            if (key.Count == primaryKey.StorageOrdinals.Length && primaryKey.StorageOrdinals.Length == key.ConvertAll(i => columnOrdinal[i]).Distinct().Count())
+                return key;
+        }
+        return columns.Exists(column => inner.Schema[column].IsIncomparable) ? null : columns;
     }
 
     /// <summary>
@@ -112,9 +133,9 @@ partial class Selection
     /// </summary>
     internal static bool AutoLevelValuesEqual(AutoLevel level, SqlType[] schema, byte[] previous, byte[] current)
     {
-        if (level.AlwaysRestarts)
+        if (level.Compared is not { } compared)
             return false;
-        foreach (var column in level.Columns)
+        foreach (var column in compared)
         {
             var before = RowDecoder.DecodeColumn(schema, previous, column);
             var after = RowDecoder.DecodeColumn(schema, current, column);
@@ -155,10 +176,8 @@ internal sealed class AutoLevel(string name)
     public readonly List<int> Columns = [];
 
     /// <summary>
-    /// True when this level holds an <c>xml</c> column, which SQL Server can't
-    /// compare — so the level never groups consecutive rows and every row
-    /// opens a fresh element / object. Finalized by
-    /// <see cref="Selection.BuildAutoLevels"/> once the columns are known.
+    /// The result columns whose change opens a fresh element / object, or null
+    /// where every row does (<see cref="Selection.ComparedColumns"/>).
     /// </summary>
-    public bool AlwaysRestarts;
+    public List<int>? Compared;
 }

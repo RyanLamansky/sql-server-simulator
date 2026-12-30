@@ -571,13 +571,15 @@ What real leaves to the row, the walk leaves too:
 And some plans never start the evaluation at all:
 
 - a WHERE settled never-TRUE while compiling (`WHERE 1 = 0`), which on an ungrouped statement also skips every source, so a derived table's `1/0` under it doesn't raise;
+- a WHERE whose numbers leave a column no value (`Selection.ContradictsItself`): `id = 1 AND id = 2`, `id > 5 AND id < 3`, `id IS NULL` of a NOT NULL column, or `st = 5` beside a trusted `CHECK (st IN (1, 2))` — where every value is a literal, real makes parameters of a simple enough statement and starts it all the same, which isn't told apart (probed 2026-12-30);
 - `TOP 0`;
 - a FROM of constants alone (`VALUES`, no FROM), which real runs as a constant scan — `Selection.ReadsStorage` tells the two apart through derived tables;
 - a singleton lookup — every key column of a unique key pinned by an equality — which real answers without starting the rest of the plan, so `SELECT 1/0 FROM t WHERE pk = 99` returns nothing when no row matches, while `pk IN (98, 99)` raises; the key's own value still converts, so `pk = 'abc'` raises;
+  an enclosing query's column pins it too (`NOT EXISTS (SELECT 1 FROM e WHERE e.id = h.id AND e.st = 'abc')`), and a `LEFT JOIN` on its right table's key (`ON e.id = h.id AND e.st = 'abc'`) leaves its `ON` to the row, where a key merely indexed doesn't (probed 2026-12-30);
 - a subquery in an `IF` or `WHILE` condition, or in a `CASE`, `IIF` or `COALESCE`, which real reads row by row: `IF EXISTS (SELECT 1 FROM empty WHERE id = 1/0)` is false (probed 2026-12-30).
 
 Beside a `NULL` a value converts all the same: `i = s` over `(NULL, 'abc')` is Msg 245, and so are `i + s`, `NULLIF(i, 'abc')` and a `CHECK (i = 'abc')` of a row without an `i` (probed 2026-12-30).
-A `NULL` known as the plan compiles settles the comparison there and converts nothing (`BooleanExpression.ConvertsBesideNull`): the keyword, `CAST(NULL AS int)`, `(SELECT NULL)`, and a derived table's or CTE's column of nothing but the keyword, though not one of `CAST(NULL AS int)` or a view's, which are `int` columns.
+A `NULL` known as the plan compiles settles the comparison there and converts nothing (`BooleanExpression.ConvertsBesideNull`): the keyword, `CAST(NULL AS int)`, `(SELECT NULL)`, and a derived table's or CTE's column of nothing but the keyword, though not one of `CAST(NULL AS int)` or a view's, which are `int` columns to a `CASE` or a sum.
 So `NULLIF(s, NULL)`, `CASE s WHEN NULL …` and `JOIN (SELECT NULL AS c) x ON t.s = x.c` answer.
 
 A set operation over FROM-less, subquery-free branches alone is one constant scan to real, computed whole before the first row goes out: `SELECT 1 UNION ALL SELECT 1/0` raises with no row sent.

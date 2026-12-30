@@ -221,7 +221,6 @@ public sealed class TableDeclarationTests
     [TestMethod]
     [DataRow("alter table t add b int constraint df default 2", "2714 1750")]
     [DataRow("alter table t add x int, constraint u unique clustered (a), constraint v unique clustered (a)", "8112")]
-    [DataRow("alter table t add x int not null default 'y'", "245")]
     [DataRow("create table z (a ty collate Latin1_General_CS_AS)", "452")]
     [DataRow("alter table t add c as current_timezone_id() persisted", "4936")]
     public void ADeclarationOrAddition_IsRefused(string statement, string numbers)
@@ -230,6 +229,51 @@ public sealed class TableDeclarationTests
         _ = sim.ExecuteNonQuery("create type ty from varchar(9)");
         _ = sim.ExecuteNonQuery("create table t (a int constraint df default 1)");
         AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery(statement))));
+    }
+
+    /// <summary>A default waits for a row to be converted, one a table's deleted rows leave behind included (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("datetime not null constraint d default '0001-01-01T00:00:00.000'")]
+    [DataRow("int not null default 'y'")]
+    [DataRow("tinyint not null default 300")]
+    [DataRow("varchar(2) not null default 'abc'")]
+    public void AnAddedColumnsDefault_IsNotConvertedForATableWithoutRows(string column)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int); insert t values (1); truncate table t");
+        _ = sim.ExecuteNonQuery($"alter table t add x {column}");
+        AreEqual(2, sim.ExecuteScalar("select count(*) from sys.columns where object_id = object_id('t')"));
+        _ = Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery("insert t (a) values (1)"));
+    }
+
+    /// <summary>An insert that failed at its second row leaves no row to refuse a NULL for (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AnAddedColumnsNull_IsJudgedByTheRowsThereAre()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int check (a > 0))");
+        _ = Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery("insert t values (1), (0)"));
+        _ = sim.ExecuteNonQuery("alter table t add b int not null default null");
+        AreEqual(0, sim.ExecuteScalar("select count(b) from t"));
+    }
+
+    [TestMethod]
+    [DataRow("x int not null default 'y'", 245)]
+    [DataRow("x datetime not null default '0001-01-01T00:00:00.000'", 242)]
+    [DataRow("x tinyint not null default 300", 220)]
+    [DataRow("x tinyint not null default -1", 220)]
+    [DataRow("x smallint not null default 70000", 220)]
+    [DataRow("x varchar(2) not null default 'abc'", 2628)]
+    [DataRow("x varchar(2) null default 'abc' with values", 2628)]
+    [DataRow("x varbinary(2) not null default 0x010203", 2628)]
+    [DataRow("x int not null default null", 515)]
+    [DataRow("x as a + 1 persisted not null", 515)]
+    public void AnAddedColumn_ThatAnExistingRowCannotHold_IsRefused(string column, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int); insert t values (null), (1)");
+        AreEqual(number, Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery($"alter table t add {column}")).Number);
+        AreEqual(1, sim.ExecuteScalar("select count(*) from sys.columns where object_id = object_id('t')"));
     }
 
     [TestMethod]

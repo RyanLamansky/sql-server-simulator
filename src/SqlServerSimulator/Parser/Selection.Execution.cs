@@ -2316,8 +2316,8 @@ internal sealed partial class Selection
         // The select-list column each projection constant sits in, which a
         // reader that never reads the column leaves unevaluated.
         var projectionStartupOwners = new List<int>();
-        var startsConstants = readsStorage && !whereIsNeverTrue && !parseBatch.Parser.LeavesConstantsToRows && parseBatch.Parser.ConditionDepth == 0;
-        if (startsConstants && sources is [{ BackingTable: { } onlyTable } onlySource] && PinsUniqueKey(onlyTable, onlySource, fromClause.Excluders, out var keyEqualities))
+        var startsConstants = readsStorage && !whereIsNeverTrue && !ContradictsItself(sources, joins, fromClause.Excluders) && !parseBatch.Parser.LeavesConstantsToRows && parseBatch.Parser.ConditionDepth == 0;
+        if (startsConstants && sources is [{ BackingTable: { } onlyTable } onlySource] && PinsUniqueKey(onlyTable, onlySource, fromClause.Excluders, out var keyEqualities, byOuterRow: true))
         {
             startsConstants = false;
             foreach (var equality in keyEqualities)
@@ -2339,9 +2339,9 @@ internal sealed partial class Selection
                 if (startupFilter?.Raises(conjunct) != true)
                     ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants, resolveColumnType);
             }
-            foreach (var join in joins)
+            for (var i = 0; i < joins.Length; i++)
             {
-                if (join.OnPredicate is { } on)
+                if (joins[i].OnPredicate is { } on && !(joins[i].Kind is JoinKind.Left && sources.Length == joins.Length + 1 && JoinsByUniqueKey(on, sources[i + 1])))
                     ConstantFolding.CollectStartupConstants(on, parseBatch.Parser, startupConstants, resolveColumnType);
             }
             if (!(isGrouped && fromClause.GroupingSets.Count == 0))

@@ -17,6 +17,29 @@ namespace SqlServerSimulator;
 [TestClass]
 public class ForJsonTests
 {
+    /// <summary>
+    /// How FOR JSON AUTO nests: a level whose table's key is selected compares
+    /// the key alone, a computed column joins the innermost level opened, and
+    /// ROOT is the FROM's first table (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("c.cid, o.oid * 2 as w, o.oid", "", """[{"cid":1,"w":20,"o":[{"oid":10},{"oid":11}]},{"cid":2,"w":24,"o":[{"oid":12}]}]""")]
+    [DataRow("c.cid, c.cid as z, o.oid * 2 as w, o.oid", "", """[{"cid":1,"z":1,"w":20,"o":[{"oid":10}]},{"cid":1,"z":1,"w":22,"o":[{"oid":11}]},{"cid":2,"z":2,"w":24,"o":[{"oid":12}]}]""")]
+    [DataRow("c.g, o.oid * 2 as w, o.oid", "", """[{"g":1,"w":20,"o":[{"oid":10}]},{"g":1,"w":22,"o":[{"oid":11}]},{"g":1,"w":24,"o":[{"oid":12}]}]""")]
+    [DataRow("c.cid, c.x, o.oid", "", """[{"cid":1,"x":"<a\/>","o":[{"oid":10},{"oid":11}]},{"cid":2,"x":"<a\/>","o":[{"oid":12}]}]""")]
+    [DataRow("c.g, c.x, o.oid", "", """[{"g":1,"x":"<a\/>","o":[{"oid":10}]},{"g":1,"x":"<a\/>","o":[{"oid":11}]},{"g":1,"x":"<a\/>","o":[{"oid":12}]}]""")]
+    [DataRow("c.g, c.nt, o.oid", "", """[{"g":1,"nt":"n","o":[{"oid":10}]},{"g":1,"nt":"n","o":[{"oid":11}]},{"g":1,"nt":"n","o":[{"oid":12}]}]""")]
+    [DataRow("c.cid, o.oid, c.g, 1 as w", "", """[{"cid":1,"g":1,"o":[{"oid":10,"w":1},{"oid":11,"w":1}]},{"cid":2,"g":1,"o":[{"oid":12,"w":1}]}]""")]
+    [DataRow("o.cid", ", root", """{"c":[{"cid":1},{"cid":1},{"cid":2}]}""")]
+    public void AutoNesting(string columns, string options, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"""
+            create table c (cid int primary key, g int, x xml, nt ntext);
+            create table o (oid int primary key, cid int);
+            insert c values (1, 1, '<a/>', N'n'), (2, 1, '<a/>', N'n');
+            insert o values (10, 1), (11, 1), (12, 2);
+            select {columns} from c join o on o.cid = c.cid order by o.oid for json auto{options}
+            """));
+
     private const string Fixture =
         "create table u (id int not null primary key, a int); insert u values (1,10),(2,20); " +
         "create table t (id int not null primary key, a int, b int, s varchar(20), n nvarchar(40), d datetime); " +

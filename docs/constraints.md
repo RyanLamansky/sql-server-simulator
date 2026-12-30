@@ -21,7 +21,7 @@ Sibling deep-dives: [`foreign-keys.md`](foreign-keys.md) (the FK family in full)
   UNIQUE treats NULLs as equal (the signature SQL Server divergence from ANSI).
   A key or index whose columns can together pass 900 bytes clustered or 1700 nonclustered is built with the class-0 **Msg 1945** warning (`WarnOfWideIndexKey`, probed 2026-10-01).
   A `PRIMARY KEY` written without `CLUSTERED` is clustered unless another key of the same declaration asks for `CLUSTERED`, which leaves the primary key nonclustered rather than colliding; two explicit ones are **Msg 8112** (`IsClusteredKey`, probed 2026-10-02 against SQL Server 2025).
-  A temp table's explicitly named constraint shares tempdb's namespace with the session's other temp tables and every global one, so a second `#u (… CONSTRAINT pk_tmp …)` is Msg 2714 (probed 2026-10-01); other sessions' temp tables aren't checked here, where real's tempdb sees them too.
+  A temp table's explicitly named constraint shares tempdb's namespace with every session's temp tables, so a script with `#u (… CONSTRAINT pk_tmp …)` fails with Msg 2714 once two sessions run it at a time, after waiting for the other's transaction to end (`ClaimTemporaryConstraintName`, probed 2026-10-01 and 2026-12-30); an unnamed one, or a temp table's index, never does.
 - `FOREIGN KEY`: inline / table-level / named forms; all four referential actions on `ON DELETE`/`ON UPDATE`; enforced at INSERT/UPDATE/DELETE/MERGE; full `sys.foreign_keys` / `sys.foreign_key_columns`.
   Enforcement **seeks the shared `HeapSeekCache`** (live-byte verified, no residual WHERE).
   Referential-action, cascade-cycle, PK/UNIQUE-target, NULL-skip rules + Msg numbers in [`foreign-keys.md`](foreign-keys.md).
@@ -169,6 +169,7 @@ It stores on `Index.IgnoreDupKey` / `KeyConstraint.IgnoreDupKey` and surfaces as
 A severity-**0** Msg 3604 (`Duplicate key was ignored.`) rides the info-message stream **once per statement** however many rows were dropped, and not at all when none were — latched on `StatementContext.ReportedIgnoredDuplicate`, which the dispatch loop clears per statement.
 An identity value is still consumed by a row that gets dropped.
 The option is per key, not per table: a row duplicating a lenient index's key is skipped while one duplicating a strict index's key on the same table still raises.
+With two lenient keys, a row that repeats an earlier one of its own statement and holds a NULL a column can't take is skipped here, where real raises Msg 515 (probed 2026-12-30).
 A duplicate *within* one `VALUES` list is skipped the same way as one against an existing row, and `INSERT … SELECT` behaves identically.
 
 Enforcement signals the skip by returning `RowKeyVerdict.SkipDuplicate` rather than throwing, so which callers honor it is visible at the call sites: the INSERT statement and BCP bulk load act on it, while **UPDATE and MERGE never ask** — real keeps raising Msg 2601 / 2627 on both, including MERGE's `WHEN NOT MATCHED THEN INSERT`, so the update-path enforcers are unchanged.

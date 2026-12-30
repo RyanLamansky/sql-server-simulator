@@ -16,6 +16,26 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class TempTableTests
 {
+    /// <summary>A named constraint of a temp table shares tempdb's namespace with every session's (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table #b (id int constraint zz primary key)")]
+    [DataRow("create table #a (id int constraint ZZ check (id > 0))")]
+    [DataRow("create table #b (id int not null); alter table #b add constraint zz primary key (id)")]
+    [DataRow("create table #b (id int not null); alter table #b add v int constraint zz default 1")]
+    [DataRow("create table ##b (id int constraint zz default 1)")]
+    public void NamedConstraint_CollidesWithAnotherSessionsTempTable(string sql)
+    {
+        var sim = new Simulation();
+        using var first = sim.CreateOpenConnection();
+        using var second = sim.CreateOpenConnection();
+        _ = first.CreateCommand("create table #a (id int constraint zz primary key)").ExecuteNonQuery();
+        var error = Throws<SimulatedSqlException>(() => second.CreateCommand(sql).ExecuteNonQuery());
+        AreEqual(2714, error.Number);
+        _ = second.CreateCommand("drop table if exists #b; create table #c (id int primary key); create table t (id int constraint zz primary key)").ExecuteNonQuery();
+        _ = first.CreateCommand("drop table #a").ExecuteNonQuery();
+        _ = second.CreateCommand(sql).ExecuteNonQuery();
+    }
+
     private static void Exec(DbConnection conn, string sql) =>
         _ = conn.CreateCommand(sql).ExecuteNonQuery();
 

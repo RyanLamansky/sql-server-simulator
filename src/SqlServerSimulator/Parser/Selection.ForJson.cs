@@ -119,10 +119,11 @@ partial class Selection
         if (rootSpecified && withoutArrayWrapper)
             throw SimulatedSqlException.ForJsonRootWithoutWrapperConflict();
 
-        // A ROOT written without a name is "root" in PATH mode and the first
-        // level's name in AUTO (probed 2026-10-02 against SQL Server 2025).
+        // A ROOT written without a name is "root" in PATH mode and in AUTO the
+        // name of the FROM's first table, whichever one the select list reads
+        // first (probed 2026-10-02 and 2026-12-30 against SQL Server 2025).
         if (rootSpecified && rootName is null)
-            rootName = mode == ForJsonMode.Path ? "root" : BuildAutoLevels(inner, forJson: true)[0].Name;
+            rootName = mode == ForJsonMode.Path ? "root" : BuildAutoLevels(inner, forJson: true) is var levels && inner.AutoSourceNames?[0] is { } first ? first : levels[0].Name;
         var options = new ForJsonOptions(mode, includeNulls, withoutArrayWrapper, rootSpecified ? rootName : null);
         var wrapped = WrapForJson(inner, options);
         wrapped.streamedDocumentType = options.DocumentType;

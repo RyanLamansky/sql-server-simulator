@@ -4383,9 +4383,11 @@ internal sealed partial class Selection
     /// <paramref name="keyEqualities"/> is each key column's first equality,
     /// whose value the lookup converts to seek with: <c>id = 'x'</c> over an
     /// empty table is Msg 245, <c>id = 9 AND v = 'x'</c> no row (probed
-    /// 2026-12-30 against SQL Server 2025).
+    /// 2026-12-30 against SQL Server 2025). With <paramref name="byOuterRow"/>
+    /// an enclosing query's column pins a key too, as in <c>NOT EXISTS (SELECT
+    /// 1 FROM e WHERE e.id = h.id AND e.st = 'x')</c>.
     /// </remarks>
-    private static bool PinsUniqueKey(HeapTable table, FromSource source, List<BooleanExpression> excluders, out List<BooleanExpression> keyEqualities)
+    private static bool PinsUniqueKey(HeapTable table, FromSource source, List<BooleanExpression> excluders, out List<BooleanExpression> keyEqualities, bool byOuterRow = false)
     {
         keyEqualities = [];
         var conjuncts = new List<BooleanExpression>();
@@ -4396,8 +4398,8 @@ internal sealed partial class Selection
         foreach (var excluder in conjuncts)
         {
             if (excluder.TryGetEqualityOperands(out var left, out var right)
-                && (TryExtractColumnAndValue(source, left, right, allowCorrelatedColumnValue: false, planSources: null, out var ordinal, out _)
-                    || TryExtractColumnAndValue(source, right, left, allowCorrelatedColumnValue: false, planSources: null, out ordinal, out _))
+                && (TryExtractColumnAndValue(source, left, right, allowCorrelatedColumnValue: byOuterRow, planSources: null, out var ordinal, out _)
+                    || TryExtractColumnAndValue(source, right, left, allowCorrelatedColumnValue: byOuterRow, planSources: null, out ordinal, out _))
                 && ordinals.Add(ordinal))
             {
                 equalities.Add((ordinal, excluder));
@@ -4439,7 +4441,8 @@ internal sealed partial class Selection
     /// and <c>… WHERE id = 99</c> over a heap raises.
     /// </summary>
     internal static bool MutationPlanStarts(HeapTable table, BooleanExpression? where) =>
-        where is null || (!where.IsNeverTrue && !PinsUniqueKey(table, BuildBaseTableSeekSource(table), [where], out _));
+        where is null || (!where.IsNeverTrue && BuildBaseTableSeekSource(table) is var source
+            && !PinsUniqueKey(table, source, [where], out _) && !ContradictsItself([source], [], [where]));
 
     private static bool KeyColumnsCovered(int[] keyOrdinals, HashSet<int> available)
     {

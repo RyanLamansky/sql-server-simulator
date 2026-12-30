@@ -392,7 +392,7 @@ partial class Simulation
         }
         if (!context.Batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
-        AssertConstraintNameUnique(table, explicitName);
+        AssertConstraintNameUnique(table, explicitName, context.Batch);
         // A CHECK may not read a non-persisted computed column — Msg 1764,
         // raised whether or not WITH NOCHECK skipped the data validation.
         BindCheckConstraint(context.Batch, table.Columns, predicate, table.Name);
@@ -465,7 +465,7 @@ partial class Simulation
 
         if (!context.Batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
-        AssertConstraintNameUnique(table, explicitName);
+        AssertConstraintNameUnique(table, explicitName, context.Batch);
 
         // Resolve child column names → full ordinals against the live table.
         var childOrdinals = new int[childColumnNames.Count];
@@ -598,7 +598,7 @@ partial class Simulation
 
         // A second primary key is refused ahead of its name's collision
         // (probed 2026-10-19 against SQL Server 2025).
-        AssertConstraintNameUnique(table, explicitName);
+        AssertConstraintNameUnique(table, explicitName, context.Batch);
 
         var name = explicitName ?? AutoConstraintName(table.Name, kind, fullOrdinals, table.Columns);
         var storageOrdinals = new int[fullOrdinals.Length];
@@ -736,7 +736,7 @@ partial class Simulation
 
         if (!context.Batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
-        AssertConstraintNameUnique(table, explicitName);
+        AssertConstraintNameUnique(table, explicitName, context.Batch);
 
         HeapColumn? targetColumn = null;
         foreach (var c in table.Columns)
@@ -787,9 +787,13 @@ partial class Simulation
     /// against SQL Server 2025). A temp table's constraint names, which real
     /// checks across <c>tempdb</c>, aren't checked.
     /// </summary>
-    private static void AssertConstraintNameUnique(HeapTable table, string? candidateName)
+    private static void AssertConstraintNameUnique(HeapTable table, string? candidateName, BatchContext batch)
     {
-        if (candidateName is null || table.OwningDatabase is not { } database)
+        if (candidateName is null)
+            return;
+        if (table.Name.StartsWith('#'))
+            ClaimTemporaryConstraintName(batch, candidateName);
+        if (table.OwningDatabase is not { } database)
             return;
         foreach (var (_, schema) in database.Schemas)
         {

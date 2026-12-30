@@ -111,6 +111,14 @@ partial class SimulatedSqlException
         new("FOR XML does not support CLR types - cast CLR types explicitly into one of the supported types in FOR XML queries.", 6865, 16, 1);
 
     /// <summary>
+    /// Msg 6841: under <c>TYPE</c> a value holds a character XML can't, where
+    /// the text form writes it as a reference (probed 2026-12-30 against SQL
+    /// Server 2025). An unnamed column is <c>NoName</c>.
+    /// </summary>
+    internal static SimulatedSqlException ForXmlUnserializableCharacter(string node, char offender) =>
+        new($"FOR XML could not serialize the data for node '{node}' because it contains a character (0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) which is not allowed in XML. To retrieve this data using FOR XML, convert it to binary, varbinary or image data type and use the BINARY BASE64 directive.", 6841, 16, 1);
+
+    /// <summary>
     /// Msg 6810: two columns would write the same attribute on one tag,
     /// named by the second column's alias as written.
     /// </summary>

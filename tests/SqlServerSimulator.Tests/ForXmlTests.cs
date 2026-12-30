@@ -11,6 +11,30 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class ForXmlTests
 {
+    /// <summary>Under TYPE a character XML can't hold is Msg 6841 naming the column, where the text form writes a reference (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select ',' + char(1) for xml path(''), type", "NoName", "0x0001")]
+    [DataRow("select char(2) as [a/b] for xml path, type", "a/b", "0x0002")]
+    [DataRow("select char(3) as [@z] for xml path, type", "@z", "0x0003")]
+    [DataRow("select char(4) as [x y] for xml raw, type", "x_x0020_y", "0x0004")]
+    [DataRow("select nchar(0xD800) as a for xml raw, elements, type", "a", "0xD800")]
+    [DataRow("select 1 as tag, null as parent, char(1) as [a!1!b] for xml explicit, type", "b", "0x0001")]
+    [DataRow("select (select ',' + char(1) for xml path(''), type).value('.', 'varchar(9)')", "NoName", "0x0001")]
+    public void TypedDocument_RefusesACharacterXmlCannotHold(string sql, string node, string character)
+        => new Simulation().AssertSqlError(sql, 6841, $"FOR XML could not serialize the data for node '{node}' because it contains a character ({character}) which is not allowed in XML. To retrieve this data using FOR XML, convert it to binary, varbinary or image data type and use the BINARY BASE64 directive.");
+
+    /// <summary>Expectations probed 2026-12-30 against SQL Server 2025.</summary>
+    [TestMethod]
+    [DataRow("select char(1) as z for xml path", "<row><z>&#x01;</z></row>")]
+    [DataRow("select 1 as [data()], null as z, 2 as [data()] for xml path('')", "1 2")]
+    [DataRow("select null as b, null as b, 'x' as n for xml path('r'), elements xsinil", """<r xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><b xsi:nil="true"/><n>x</n></r>""")]
+    [DataRow("select null as a, null as [a/b/@e], 1 as z for xml path('r'), elements xsinil", """<r xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><a xsi:nil="true"/><z>1</z></r>""")]
+    [DataRow("with xmlnamespaces (default 'urn:x') select 1 as a, convert(xml, '<k b=\"1\"/>') as z for xml path", """<row xmlns="urn:x"><a>1</a><z><k b="1" xmlns=""/></z></row>""")]
+    [DataRow("with xmlnamespaces ('urn:p' as p) select 1 as a, 2 as b for xml raw(''), elements, root('r')", """<r xmlns:p="urn:p"><a xmlns:p="urn:p">1</a><b xmlns:p="urn:p">2</b></r>""")]
+    [DataRow("select convert(xml, '') from (values (1), (2)) t(i) for xml auto", "<t></t><t></t>")]
+    public void SerializedText(string sql, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar(sql));
+
     private static Simulation Seeded()
     {
         var sim = new Simulation();

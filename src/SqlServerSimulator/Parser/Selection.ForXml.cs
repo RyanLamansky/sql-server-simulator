@@ -220,7 +220,7 @@ partial class Selection
         if (explicitPlan is not null)
             xsinil = explicitPlan.Xsinil;
 
-        var wrapped = WrapForXml(inner, new ForXmlOptions(mode, rowElement, elements, xsinil, typed, binaryBase64, rootSpecified ? rootName : null, namespaces), explicitPlan,
+        var wrapped = WrapForXml(inner, new ForXmlOptions(mode, rowElement, elements, xsinil, typed, binaryBase64, rootSpecified ? rootName : null, namespaces, inner.ColumnNames), explicitPlan,
             inlineSchema);
         wrapped.ColumnWireFlags = [ColumnCharacter.Derived];
         wrapped.ColumnMasks = ForClauseDocumentMasks(inner);
@@ -431,6 +431,8 @@ partial class Selection
             {
                 if (!options.Elements && inner.Schema[i] is not XmlSqlType)
                     throw SimulatedSqlException.ForXmlUnnamedColumn();
+                if (!options.BinaryBase64 && inner.Schema[i] is BinarySqlType or VarbinarySqlType or ImageSqlType)
+                    throw binaryUrls is null ? SimulatedSqlException.ForXmlBinaryRaw(columnName) : SimulatedSqlException.ForXmlBinaryAuto(columnName);
                 wrapper.Content.Add(new ForXmlLeaf(i, ForXmlName.ForXmlPathLeaf.Node, null));
                 continue;
             }
@@ -689,7 +691,9 @@ partial class Selection
     /// </summary>
     private static string InlineSchemaDeclarations(StringBuilder sb, ForXmlOptions options, BatchContext batch)
     {
-        var declarations = options.RootName is null ? options.Declarations : "";
+        // RAW('') repeats what its ROOT declares on each element (probed
+        // 2026-12-30 against SQL Server 2025).
+        var declarations = options.RootName is null || options is { Mode: ForXmlMode.Raw, RowElement: "" } ? options.Declarations : "";
         if (options.RootName is { } rootName)
             _ = sb.Append('<').Append(rootName).Append(options.Declarations).Append('>');
         if (options.InlineSchema is not { } inline)
@@ -745,8 +749,9 @@ partial class Selection
                 var body = new StringBuilder();
                 _ = SerializeForXmlContent(body, element.Content, rowBytes, innerSchema, options, declarationsOnElements: "", prevAtomic: false);
                 // Only the innermost level can self-close: every outer level
-                // has the next level's element as content.
-                if (body.Length == 0 && i == levels.Length - 1)
+                // has the next level's element as content. An empty xml
+                // instance opens and closes it all the same.
+                if (body.Length == 0 && i == levels.Length - 1 && !AnyLeafValue(element, rowBytes, innerSchema))
                 {
                     _ = sb.Append("/>");
                     continue;
@@ -849,7 +854,25 @@ partial class Selection
     private static string ForXmlColumnText(SqlValue value, int column, byte[] rowBytes, SqlType[] innerSchema, ForXmlOptions options) =>
         options.BinaryUrls?[column] is { } url
             ? FormatForXmlBinaryUrl(url, rowBytes, innerSchema)
-            : ScalarForXmlText(value);
+            : SerializableForXmlText(value, column, options);
+
+    /// <summary><see cref="ScalarForXmlText"/>, refusing under <c>TYPE</c> a character an xml instance can't hold (Msg 6841).</summary>
+    private static string SerializableForXmlText(SqlValue value, int column, ForXmlOptions options)
+    {
+        var text = ScalarForXmlText(value);
+        if (options.Typed)
+        {
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                    i++;
+                else if (c is (< ' ' and not ('\t' or '\n' or '\r')) or '\uFFFE' or '\uFFFF' || char.IsSurrogate(c))
+                    throw SimulatedSqlException.ForXmlUnserializableCharacter(options.NodeName(column), c);
+            }
+        }
+        return text;
+    }
 
     /// <summary>
     /// Serializes one element (open tag, attributes, content, close/self-close)
@@ -863,8 +886,8 @@ partial class Selection
     private static void SerializeForXmlElement(
         StringBuilder sb, ForXmlElement element, byte[] rowBytes, SqlType[] innerSchema, ForXmlOptions options, string declarations, bool isRowElement = false)
     {
-        if (!isRowElement && element.Content.Count == 1 && element.Content[0] is ForXmlLeaf onlyLeaf
-            && RowDecoder.DecodeColumn(innerSchema, rowBytes, onlyLeaf.Column).IsNull)
+        if (!isRowElement && element.Content.Count > 0
+            && element.Content.TrueForAll(item => item is ForXmlLeaf leaf && RowDecoder.DecodeColumn(innerSchema, rowBytes, leaf.Column).IsNull))
         {
             // A NULL under a comment / processing-instruction step writes
             // nothing at all, XSINIL included — the nil marker is for an
@@ -872,7 +895,9 @@ partial class Selection
             // element's own attributes still stand, the nil marker after them
             // (probed 2026-10-02 against SQL Server 2025).
             var hasAttributes = AnyAttributeValue(element, rowBytes, innerSchema);
-            var nil = options.Xsinil && onlyLeaf.Kind is not (ForXmlName.ForXmlPathLeaf.Comment or ForXmlName.ForXmlPathLeaf.ProcessingInstruction);
+            // Several columns of one name are one element, nil once where all
+            // are NULL (probed 2026-12-30).
+            var nil = options.Xsinil && element.Content.Exists(static item => item is ForXmlLeaf { Kind: not (ForXmlName.ForXmlPathLeaf.Comment or ForXmlName.ForXmlPathLeaf.ProcessingInstruction) });
             if (!hasAttributes && !nil)
                 return;
             _ = sb.Append('<').Append(element.Name).Append(declarations);
@@ -884,10 +909,15 @@ partial class Selection
         var body = new StringBuilder();
         _ = SerializeForXmlContent(body, element.Content, rowBytes, innerSchema, options, declarationsOnElements: "", prevAtomic: false);
 
-        // A nested element holding nothing but NULLs isn't written at all
-        // (probed 2026-10-02 against SQL Server 2025).
+        // A nested element holding nothing but NULLs isn't written at all,
+        // unless XSINIL marks one of its own (probed 2026-10-02 and 2026-12-30
+        // against SQL Server 2025).
         if (!isRowElement && body.Length == 0 && !AnyValue(element, rowBytes, innerSchema))
+        {
+            if (options.Xsinil && element.Content.Exists(static item => item is ForXmlLeaf))
+                _ = sb.Append('<').Append(element.Name).Append(declarations).Append(" xsi:nil=\"true\"/>");
             return;
+        }
 
         _ = sb.Append('<').Append(element.Name).Append(declarations);
         AppendForXmlAttributes(sb, element, rowBytes, innerSchema, options);
@@ -947,8 +977,11 @@ partial class Selection
             switch (item)
             {
                 case ForXmlElement element:
+                    // An element a NULL leaves out parts no data() values
+                    // (probed 2026-12-30 against SQL Server 2025).
+                    var written = sb.Length;
                     SerializeForXmlElement(sb, element, rowBytes, innerSchema, options, declarationsOnElements);
-                    prevAtomic = false;
+                    prevAtomic &= sb.Length == written;
                     break;
                 case ForXmlLeaf leaf:
                     var value = RowDecoder.DecodeColumn(innerSchema, rowBytes, leaf.Column);
@@ -982,9 +1015,10 @@ partial class Selection
                             // subquery alike — the type is what decides, matching real.
                             if (innerSchema[leaf.Column] is XmlSqlType)
                             {
-                                // Under an inline schema's default namespace an
-                                // embedded instance's own elements undeclare it.
-                                _ = sb.Append(options.InlineSchema is null ? ScalarForXmlText(value) : ForXmlInlineSchema.WithoutDefaultNamespace(ScalarForXmlText(value)));
+                                // Under a default namespace, an inline schema's
+                                // or the statement's own, an embedded instance's
+                                // elements undeclare it.
+                                _ = sb.Append(options.InlineSchema is null && options.Namespaces?.DefaultUri is null ? ScalarForXmlText(value) : options.InlineSchema is null ? AppendUndeclaringDefaultNamespace(new(), ScalarForXmlText(value)).ToString() : ForXmlInlineSchema.WithoutDefaultNamespace(ScalarForXmlText(value)));
                             }
                             else
                             {
@@ -1177,8 +1211,17 @@ internal enum ForXmlOptionSeen
 /// <summary>Parsed FOR XML clause options. Immutable, so it rides the cached plan.</summary>
 internal sealed class ForXmlOptions(
     ForXmlMode mode, string? rowElement, bool elements, bool xsinil, bool typed, bool binaryBase64,
-    string? rootName, ForXmlNamespaces? namespaces, ForXmlBinaryUrl?[]? binaryUrls = null, ForXmlInlineSchema? inlineSchema = null)
+    string? rootName, ForXmlNamespaces? namespaces, string[] columnNames, ForXmlBinaryUrl?[]? binaryUrls = null, ForXmlInlineSchema? inlineSchema = null)
 {
+    /// <summary>What an error calls the node result column <paramref name="column"/> writes: its alias, escaped where the mode escapes one.</summary>
+    public string NodeName(int column) => columnNames[column] switch
+    {
+        "" => "NoName",
+        var alias when this.Mode == ForXmlMode.Path => alias,
+        var alias when this.Mode == ForXmlMode.Explicit => alias.Split('!') is [_, _, var name, ..] ? name : alias,
+        var alias => ForXmlName.Encode(alias),
+    };
+
     public readonly ForXmlMode Mode = mode;
 
     /// <summary>The row element name for RAW / PATH ('' suppresses the row tag); null for AUTO.</summary>
@@ -1229,11 +1272,11 @@ internal sealed class ForXmlOptions(
 
     /// <summary>This clause's options with <paramref name="urls"/> attached.</summary>
     public ForXmlOptions WithBinaryUrls(ForXmlBinaryUrl?[] urls) =>
-        new(this.Mode, this.RowElement, this.Elements, this.Xsinil, this.Typed, this.BinaryBase64, this.RootName, this.Namespaces, urls, this.InlineSchema);
+        new(this.Mode, this.RowElement, this.Elements, this.Xsinil, this.Typed, this.BinaryBase64, this.RootName, this.Namespaces, columnNames, urls, this.InlineSchema);
 
     /// <summary>This clause's options with <paramref name="schema"/> attached.</summary>
     public ForXmlOptions WithInlineSchema(ForXmlInlineSchema schema) =>
-        new(this.Mode, this.RowElement, this.Elements, this.Xsinil, this.Typed, this.BinaryBase64, this.RootName, this.Namespaces, this.BinaryUrls, schema);
+        new(this.Mode, this.RowElement, this.Elements, this.Xsinil, this.Typed, this.BinaryBase64, this.RootName, this.Namespaces, columnNames, this.BinaryUrls, schema);
 }
 
 /// <summary>

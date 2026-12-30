@@ -214,7 +214,7 @@ partial class Simulation
         }
 
         foreach (var name in BindAddedColumns(context, added, primaryKeyColumns, constraintNames))
-            AssertConstraintNameUnique(table, name);
+            AssertConstraintNameUnique(table, name, context.Batch);
 
         var existingCount = table.Columns.Length;
         var newColumns = new HeapColumn[heapColumns.Count];
@@ -603,6 +603,35 @@ partial class Simulation
     }
 
     /// <summary>
+    /// What <paramref name="source"/>, an added column's <c>DEFAULT</c>, gives
+    /// an existing row, converted as an INSERT converts it: too long a text is
+    /// Msg 2628, too large a number Msg 220 (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    private static SqlValue BackfillValue(Expression source, HeapColumn column, HeapTable table, RuntimeContext runtime)
+    {
+        try
+        {
+            return CoerceForInsert(EnforceMaxLength(source.Run(runtime), column, table, runtime.Batch.Connection), column);
+        }
+        catch (SimulatedSqlException conversion)
+        {
+            conversion.EndedColumnRewrite = true;
+            throw;
+        }
+    }
+
+    /// <summary>Refuses a NULL an existing row would take in a column added NOT NULL (Msg 515, as an UPDATE's), a computed one included.</summary>
+    private static SqlValue RequireBackfill(SqlValue value, HeapColumn column, HeapTable table)
+    {
+        if (!value.IsNull || column.Nullable)
+            return value;
+        var refusal = SimulatedSqlException.CannotInsertNull(column.Name, QualifyForNullMessage(table), "UPDATE");
+        refusal.EndedColumnRewrite = true;
+        throw refusal;
+    }
+
+    /// <summary>
     /// Re-encodes every row in <paramref name="table"/>'s heap against the
     /// post-ADD schema. New columns get NULL (when nullable) or their
     /// DEFAULT-evaluated value (when NOT NULL) or a per-row identity value
@@ -618,12 +647,14 @@ partial class Simulation
         // slots keep the layout they were written under (RecomputeStorageProjections).
         if (table.Heap.RowCount == 0)
         {
-            // A NOT NULL column's constant is converted all the same (probed
-            // 2026-12-30 against SQL Server 2025).
-            foreach (var column in newColumns)
+            // A table whose rows are all deleted converts a NOT NULL column's
+            // constant all the same, where one that has held none since it was
+            // created or truncated leaves the default for an INSERT to convert
+            // (probed 2026-12-30 against SQL Server 2025).
+            foreach (var column in table.Heap.Pages.Count > 0 ? newColumns : [])
             {
                 if (column is { Nullable: false, Default: { IsWrittenConstant: true } constant })
-                    _ = constant.Run(new RuntimeContext(NoColumnResolver, context.Batch)).CoerceTo(column.Type);
+                    _ = BackfillValue(constant, column, table, new RuntimeContext(NoColumnResolver, context.Batch));
             }
             return;
         }
@@ -660,7 +691,7 @@ partial class Simulation
                 return true;
             });
             if (!drawsPerRow[i])
-                backfillValues[i] = defaultExpr.Run(runtime).CoerceTo(c.Type);
+                backfillValues[i] = BackfillValue(defaultExpr, c, table, runtime);
         }
 
         // Pre-compute the pre-add stored column array (the layout the old
@@ -705,12 +736,12 @@ partial class Simulation
                 if (!c.IsStored)
                     continue;
                 if (drawsPerRow[i])
-                    backfillValues[i] = (defaults?[i] ?? c.Default)!.Run(runtime).CoerceTo(c.Type);
+                    backfillValues[i] = BackfillValue((defaults?[i] ?? c.Default)!, c, table, runtime);
                 newStoredValues[newStorageIndex] = c.Identity is not null
                     ? CoerceForIdentity(GenerateIdentity(c), c)
                     : c.Type == SqlType.RowVersion
                         ? SqlValue.FromRowVersion(context.Batch.DatabaseFor(table).AllocateRowVersion())
-                        : backfillValues[i] ?? SqlValue.Null(c.Type);
+                        : backfillValues[i] is { } backfill ? RequireBackfill(backfill, c, table) : SqlValue.Null(c.Type);
                 newStorageIndex++;
             }
 
@@ -732,7 +763,7 @@ partial class Simulation
                         evaluation.EndedColumnRewrite = true;
                         throw;
                     }
-                    newStoredValues[table.StorageOrdinals[ordinal]] = fullRow[ordinal];
+                    newStoredValues[table.StorageOrdinals[ordinal]] = RequireBackfill(fullRow[ordinal], newColumns[i], table);
                 }
             }
 

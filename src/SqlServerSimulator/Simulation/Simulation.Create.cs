@@ -437,7 +437,7 @@ partial class Simulation
         // procedures the session sees (probed 2026-10-16 against SQL Server 2025).
         if (isTempTable && context.Batch.HasTemporaryProcedure(tableName.Leaf))
             throw SimulatedSqlException.ThereIsAlreadyAnObject(tableName.Leaf);
-        RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, constraintNames, isTempTable ? context.Connection : null);
+        RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, constraintNames, isTempTable ? context.Batch : null);
         ValidateTableDeclaration(createTargetDatabase, tableName.Leaf, memoryOptimization, heapColumns, pendingKeys, pendingIndexes);
 
         if (tableCompression.Data is > 0 && heapColumns.Exists(static column => column!.IsSparse || column.IsColumnSet))
@@ -4903,39 +4903,41 @@ partial class Simulation
     /// (<paramref name="names"/>) after an object <paramref name="schema"/>
     /// already holds or after the table itself (Msg 2714 then Msg 1750) —
     /// probed 2026-09-24 against SQL Server 2025. A temp table passes no schema
-    /// but its session, <paramref name="tempSession"/>: its constraints share
-    /// tempdb's namespace with the session's other temp tables and every
-    /// global one (probed 2026-10-01); other sessions' aren't checked.
+    /// but the batch creating it, <paramref name="temporary"/>
+    /// (<see cref="ClaimTemporaryConstraintName"/>).
     /// </summary>
     private static void RejectTakenConstraintNames(
         Schema? schema,
         string tableName,
         List<string> names,
-        SimulatedDbConnection? tempSession)
+        BatchContext? temporary)
     {
         foreach (var name in names)
         {
             if (schema is not null && (schema.HasNameInSharedNamespace(name) || schema.Database.Collation.Equals(name, tableName)))
                 throw SimulatedSqlException.ConstraintNameTaken(name);
-            if (tempSession is not null && TempdbHoldsConstraintNamed(tempSession, name))
-                throw SimulatedSqlException.ConstraintNameTaken(name);
+            if (temporary is not null)
+                ClaimTemporaryConstraintName(temporary, name);
         }
     }
 
-    /// <summary>Whether a temp table the session sees carries a constraint named <paramref name="name"/>.</summary>
-    private static bool TempdbHoldsConstraintNamed(SimulatedDbConnection session, string name)
+    /// <summary>
+    /// Rejects <paramref name="name"/> for a temp table's constraint while any
+    /// session's temp table has one so named (Msg 2714 then Msg 1750): they
+    /// share tempdb's namespace, which is why a named constraint in a <c>#temp</c>
+    /// table fails once two sessions run the script at a time. Another
+    /// transaction's uncommitted use of the name is waited out (probed
+    /// 2026-10-01 and 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static void ClaimTemporaryConstraintName(BatchContext batch, string name)
     {
-        foreach (var (_, table) in session.TempTables)
+        var dbo = batch.Connection.Simulation.Databases[TempdbDatabaseName].Schemas[Database.DefaultSchemaName];
+        batch.LockDefinitionName(dbo, name, DefinitionNameUse.Creates);
+        foreach (var table in BuiltInResources.TempCatalogTables(dbo, batch))
         {
             if (Schema.TableHasConstraintNamed(table, name, Collation.Baseline))
-                return true;
+                throw SimulatedSqlException.ConstraintNameTaken(name);
         }
-        foreach (var (_, table) in session.Simulation.GlobalTempTables)
-        {
-            if (Schema.TableHasConstraintNamed(table, name, Collation.Baseline))
-                return true;
-        }
-        return false;
     }
 
     /// <summary>
