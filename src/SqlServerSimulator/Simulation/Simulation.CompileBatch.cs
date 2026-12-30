@@ -161,7 +161,9 @@ partial class Simulation
                     errors.Insert(failures[i].Position, failures[i].Failure);
             }
             var report = SimulatedSqlException.Aggregate(errors);
-            report.CatchReadsFirstEntry = true;
+            // A refused constraint's caller reads its Msg 1750 (probed
+            // 2026-12-30 against SQL Server 2025).
+            report.CatchReadsFirstEntry |= errors.Count > 1 || !errors[0].RefusedRecompilingDeferred;
             return report;
         }
         if (compileBatch.DeferredOptimizerError is { } optimizerError && !compileBatch.WalkMetDdl)

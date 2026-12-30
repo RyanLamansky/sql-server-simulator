@@ -52,6 +52,9 @@ Self-referencing FKs are supported (the parent table is already in its schema di
 
 ## Validation at CREATE
 
+A column listed twice on either side is **Msg 8136**, and lists of different lengths, each column counted once, **Msg 8139**, both as the batch compiles (`RejectUnusableForeignKeyLists`, probed 2026-12-30 against SQL Server 2025).
+With no referenced list, more or fewer columns than the referenced primary key has is **Msg 1774** as the statement runs.
+
 1. **Referenced table must exist** — `MultiPartName` lookup against the live schema dict; missing → Msg 1767 naming the constraint and the table as written, then Msg 1750 (probed 2026-09-25).
 2. **Referenced columns must exist** — an unknown one → Msg 1770 naming the column and the referenced table, then Msg 1750.
 3. **Referenced column set must form a PRIMARY KEY or UNIQUE** — matched in declared order against `referencedTable.KeyConstraints`, then against its unique indexes: an enabled, unfiltered one stands in for a constraint, `DESC` keys and `INCLUDE` columns allowed (probed 2026-10-02 against SQL Server 2025).

@@ -418,6 +418,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
         }
+        RejectUnusableForeignKeyLists(context.DeclaredNames, tableName.Leaf, childColumnNames, referencedColumns);
         var (delAction, updAction, notForReplication) = ParseOnDeleteOnUpdateActions(context);
 
         if (context.Batch.IsSkipping)
@@ -443,7 +444,7 @@ partial class Simulation
             if (found < 0)
             {
                 var fkName = explicitName ?? AutoForeignKeyName(table.Name, [.. childColumnNames], 0);
-                throw SimulatedSqlException.ForeignKeyInvalidColumn(childColumnNames[c], table.Name, fkName);
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.ForeignKeyInvalidColumn(childColumnNames[c], table.Name, fkName));
             }
             childOrdinals[c] = found;
         }
@@ -508,6 +509,14 @@ partial class Simulation
         if (modifiers.IsHash)
             indexOptions = indexOptions.AsHash();
 
+        // Before the table is looked up, as the statement compiles (probed
+        // 2026-12-30 against SQL Server 2025).
+        for (var c = 1; c < columnNames.Count; c++)
+        {
+            if (columnNames.FindIndex(name => context.DeclaredNames.Equals(name, columnNames[c])) < c)
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DuplicateIndexColumn(columnNames[c], state: 1));
+        }
+
         if (context.Batch.IsSkipping)
             return true;
 
@@ -530,7 +539,7 @@ partial class Simulation
             if (found < 0 && columnNames[c].StartsWith('$'))
                 found = Array.FindIndex(table.Columns, column => GraphColumns.IsPseudoColumnFor(column.Name, columnNames[c]));
             if (found < 0)
-                throw SimulatedSqlException.IndexColumnMissing(columnNames[c]);
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(columnNames[c]));
             fullOrdinals[c] = found;
         }
 
@@ -695,11 +704,11 @@ partial class Simulation
             }
         }
         if (targetColumn is null)
-            throw SimulatedSqlException.DefaultColumnInvalid(columnName, table.Name);
+            throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DefaultColumnInvalid(columnName, table.Name));
         if (targetColumn.Type is EncryptedSqlType)
             throw SimulatedSqlException.DefaultOnEncryptedColumn(targetColumn.Name, table.Name);
         if (targetColumn.Type is VectorSqlType)
-            throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.DefaultColumnInvalid(targetColumn.Name, table.Name, 1), state: 0);
+            throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DefaultColumnInvalid(targetColumn.Name, table.Name, 1));
         if (targetColumn.Default is not null)
             throw SimulatedSqlException.ColumnAlreadyHasDefault();
         if (targetColumn.Identity is not null)
@@ -968,6 +977,8 @@ partial class Simulation
             }
             if (context.Token is not Name next)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
+            if (names.Exists(name => context.DeclaredNames.Equals(name, next.Value)))
+                throw SimulatedSqlException.DuplicateNameInStatement(next.Value);
             names.Add(next.Value);
             context.MoveNextOptional();
         }

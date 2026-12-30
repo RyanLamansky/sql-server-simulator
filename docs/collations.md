@@ -84,6 +84,7 @@ The whole model below is probe-confirmed against SQL Server 2025; the matrix liv
 A base character carries its combining marks — `N'e' + NCHAR(0x0301)` matches `N'_'` and not `N'__'`, and so does a halfwidth kana plus its voiced sound mark — while a bare mark, a CR and an LF each stand alone.
 Which marks do so goes by the collation's version alone (`WeightlessCharacters.IsStandingMark`, probed 2026-12-30 against SQL Server 2025 over every BMP mark under 13 names): the vowel signs of Thai and most Indic scripts are characters of their own, 117 of them under the unversioned names, the Arabic ones included, 142 under `_90`, 389 under `_100` and 714 under `_140`, so `N'ที่' LIKE N'ท%'` is true everywhere and `N'कु' LIKE N'क_'` from `_90`.
 From `_100` a pattern that is a literal and one `%` may end ahead of a mark, `N'e' + NCHAR(0x0301) LIKE N'e%'`, as no other pattern may, unless the two are a letter of the collation's language — Vietnamese `é`, Hungarian `ű`, a Hindi consonant and its anusvara under Indic_General (`Collation.IsLetterOfItsOwn`, compared over half a million letter and mark pairs for each of 45 names) — and under any name marks behind a `%` with no letter to ride on match as if they weren't there: `N'abc' LIKE N'%' + NCHAR(0x0301) + N'%'` is true.
+The mark splits off straight after the letter it stands on, not after another mark, and only where the pattern's last letter is written in the same case and width: a decomposed `café` is `LIKE N'CAFe%'` and not `LIKE N'cafE%'` (probed 2026-12-30 against SQL Server 2025).
 Every boundary the match lands on is a character boundary, which is what makes `PATINDEX(N'%e%', N'Xe' + NCHAR(0x0301) + N'Y')` answer 0 under an accent-sensitive collation: the base `e` alone isn't a character there.
 A **surrogate pair** reads three ways, and the collation's vintage picks (`Collation.SurrogateMatching`, derived in the name parser):
 
@@ -627,6 +628,9 @@ Net effects:
 - **Sort** behavior is varchar-storage-specific: `BIN2_UTF8` substitutes the `Utf8CodepointBinaryCollation` body (codepoint order); the two `*_SC_UTF8` siblings keep their `CompareInfo`-routed bodies (operate on UTF-16 strings; storage encoding doesn't affect them).
 - **`nvarchar` / `nchar` with `*_UTF8` collation** is a partial no-op: storage stays UTF-16 (UTF-8 byte width never materializes), sort body stays the UTF-16-friendly one.
   The `_SC_` flag (on `_CI_AS_SC_UTF8` / `_CS_AS_SC_UTF8`) still affects LEN / SUBSTRING semantics on nvarchar — see [`_SC_` function-semantics dispatch](#_sc_-function-semantics-dispatch).
+
+**Not modeled yet:** a `varchar` literal beyond ASCII compared with a UTF-8 column keeps its code page's bytes on real, which read as UTF-8 are no character, so `WHERE s = 'é'` finds nothing, `s <> 'é'` everything and `s < 'é'` nothing, in `IN`, `NULLIF`, `CASE` and a join on it alike (probed 2026-12-30 against SQL Server 2025).
+An `N'é'` literal, a variable, a `CAST`, and a statement simple parameterization takes — `SELECT id FROM t WHERE s = 'é'` alone, but not with a `TOP` — compare as they should; here all of them do.
 
 ### Microsoft-docs-vs-real-behavior gap: BIN2 is code *unit*, not code point
 

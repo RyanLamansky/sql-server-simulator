@@ -150,6 +150,8 @@ partial class Simulation
                 }));
         }
 
+        RejectUnusableKeysAndIndexes(context.DeclaredNames, typeName.Leaf, typeName.ToString(), [.. heapColumns!], pendingKeys, pendingIndexes);
+
         if (context.Batch.IsSkipping)
             return true;
 

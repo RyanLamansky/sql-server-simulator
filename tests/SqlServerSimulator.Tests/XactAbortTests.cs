@@ -516,4 +516,63 @@ public sealed class XactAbortTests
         var ex = sim.AssertSqlError("set xact_abort on; begin tran; begin try select 1 / 0 end try begin catch declare @t table (a int); insert @t values (1); select count(*) from @t end catch", 3998);
         AreEqual(1, ex.Errors.Count);
     }
+
+    private static Simulation WithKeyedTable()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table p (id int constraint pk_p primary key, n int, d int default 1); insert p values (1, 1, 1); create table c (pid int references p (id))");
+        return sim;
+    }
+
+    /// <summary>
+    /// A constraint refused from the table's definition ends the batch past
+    /// the scope's own TRY, with Msg 1750 after it, and leaves the transaction
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table p add constraint q unique (nosuch)", 1911)]
+    [DataRow("alter table p add constraint q default 1 for nosuch", 1752)]
+    [DataRow("alter table p add constraint q default 1 for d", 1781)]
+    [DataRow("alter table p add constraint q primary key (n)", 1779)]
+    [DataRow("alter table p add constraint q foreign key (nosuch) references p (id)", 1769)]
+    public void ConstraintRefusedFromTheDefinition_EndsTheBatchAlone(string statement, int number)
+    {
+        var sim = WithKeyedTable();
+        using var connection = sim.CreateOpenConnection();
+        var ex = Throws<SimulatedSqlException>(() => connection.CreateCommand($"begin tran; begin try {statement} end try begin catch select 'caught' end catch; select 'after'").ExecuteScalar());
+        AreEqual(number, ex.Errors[0].Number);
+        AreEqual(1750, ex.Errors[1].Number);
+        AreEqual(0, ex.Errors[1].State);
+        AreEqual(1, connection.CreateCommand("select @@trancount").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void ConstraintRefusedFromTheDefinition_InADynamicBatch_IsCaughtByTheCaller()
+        => AreEqual("1750 1", WithKeyedTable().ExecuteScalar(
+            "begin tran; begin try exec ('alter table p add constraint q unique (nosuch)') end try begin catch select concat(error_number(), ' ', xact_state()) end catch; rollback"));
+
+    /// <summary>
+    /// A bare <c>THROW</c> of a structural failure aborts as the failure would
+    /// have, so nothing is left for Msg 3998 to roll back (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("truncate table p", 4712)]
+    [DataRow("alter table p add x int not null", 4901)]
+    public void StructuralFailure_ThrownAgain_RollsBackWithoutMsg3998(string statement, int number)
+    {
+        var sim = WithKeyedTable();
+        using var connection = sim.CreateOpenConnection();
+        var ex = Throws<SimulatedSqlException>(() => connection.CreateCommand($"begin tran; begin try {statement} end try begin catch throw end catch").ExecuteNonQuery());
+        AreEqual(1, ex.Errors.Count);
+        AreEqual(number, ex.Number);
+        AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void DropOfATemporalTable_Caught_LeavesTheTransactionCommittable()
+        => AreEqual("13552 1", new Simulation().ExecuteScalar("""
+            create table h (id int not null primary key, f datetime2 generated always as row start not null, t datetime2 generated always as row end not null, period for system_time (f, t)) with (system_versioning = on);
+            begin tran; begin try drop table h end try begin catch select concat(error_number(), ' ', xact_state()) end catch; rollback
+            """));
 }

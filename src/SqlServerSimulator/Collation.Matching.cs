@@ -129,6 +129,18 @@ internal abstract partial class Collation
             || (letterAndMark[1] <= '\u036F' && this.LinguisticMatching is { Info: var info } && info.Compare(letterAndMark, letterAndMark[..1], CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreCase) != 0);
 
     /// <summary>
+    /// Whether two characters are one letter written in another case or width;
+    /// <c>ß</c> is not <c>s</c> so written, nor a katakana its hiragana.
+    /// </summary>
+    internal bool DiffersByCaseOrWidth(char a, char b)
+    {
+        const CompareOptions Folded = CompareOptions.IgnoreCase | CompareOptions.IgnoreWidth | CompareOptions.IgnoreKanaType;
+        return this.LinguisticMatching is { Info: var info }
+            && info.Compare([a], [b], Folded) == 0
+            && info.Compare([a], [b], CompareOptions.IgnoreKanaType) != 0;
+    }
+
+    /// <summary>
     /// Whether <c>LIKE N'e%'</c>, a literal and one <c>%</c>, is true of text
     /// whose next character is a mark on the literal's last letter, as it is
     /// from version 100, unless the two are a letter of their own

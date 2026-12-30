@@ -397,10 +397,8 @@ partial class Simulation
         if (systemVersioning is { On: false })
             systemVersioning = null;
 
-        // A second primary key refuses the batch as it compiles (probed
-        // 2026-10-19 against SQL Server 2025: nothing ahead of it runs).
-        if (pendingKeys.FindAll(static key => key.Kind == KeyConstraintKind.PrimaryKey).Count > 1)
-            throw SimulatedSqlException.MultiplePrimaryKey(tableName.Leaf);
+        var constraintNames = ConstraintNamesOf(context.DeclaredNames, heapColumns, pendingKeys, pendingChecks, pendingForeignKeys, pendingEdgeConstraints);
+        RejectUnusableKeysAndIndexes(context.DeclaredNames, tableName.Leaf, tableName.ToString(), [.. heapColumns!], pendingKeys, pendingIndexes);
 
         // In a skipped IF branch, gate both the existence check (Msg 2714)
         // and the dict add: the safe-CREATE idiom (`IF NOT EXISTS (...) CREATE
@@ -472,7 +470,7 @@ partial class Simulation
         // procedures the session sees (probed 2026-10-16 against SQL Server 2025).
         if (isTempTable && context.Batch.HasTemporaryProcedure(tableName.Leaf))
             throw SimulatedSqlException.ThereIsAlreadyAnObject(tableName.Leaf);
-        RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, heapColumns!, pendingKeys, pendingChecks, pendingForeignKeys, isTempTable ? context.Connection : null, pendingEdgeConstraints);
+        RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, constraintNames, isTempTable ? context.Connection : null);
         ValidateTableDeclaration(createTargetDatabase, tableName.Leaf, memoryOptimization, heapColumns, pendingKeys, pendingIndexes);
 
         var (keyObjectIds, indexObjectIds) = AllocateDeclarationObjectIds(tableDatabase, pendingKeys, pendingIndexes);
@@ -2370,7 +2368,7 @@ partial class Simulation
     /// <summary>
     /// An inline <c>CLUSTERED</c> index takes the clustering a PRIMARY KEY
     /// would by default, leaving the key nonclustered, while a key written
-    /// <c>CLUSTERED</c> beside it is Msg 8112 state 0 (probed 2026-10-06
+    /// <c>CLUSTERED</c> beside it is Msg 8112 (probed 2026-10-06
     /// against SQL Server 2025, for a table, a table variable and a
     /// multi-statement function's return table).
     /// </summary>
@@ -2383,7 +2381,7 @@ partial class Simulation
             switch (pendingKeys[i].Clustered)
             {
                 case true:
-                    throw SimulatedSqlException.MultipleClusteredConstraints(tableName, state: 0);
+                    throw SimulatedSqlException.MultipleClusteredConstraints(tableName);
                 case null when pendingKeys[i].Kind == KeyConstraintKind.PrimaryKey:
                     pendingKeys[i] = pendingKeys[i] with { Clustered = false };
                     break;
@@ -3239,7 +3237,7 @@ partial class Simulation
             // No DEFAULT may sit on a vector column, NULL included (probed
             // 2026-09-26 against SQL Server 2025).
             if (resolvedType is VectorSqlType)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.DefaultColumnInvalid(columnName.Value, tableName, 1), state: 0);
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DefaultColumnInvalid(columnName.Value, tableName, 1));
             AssignmentRules.RequireAssignable(defaultExpression, defaultExpression.GetSqlType(context.Batch, NoColumnTypeResolver), resolvedType);
         }
         var maskingFunction = maskingFunctionText is null ? null : MaskingFunction.Parse(maskingFunctionText, columnName.Value, resolvedType);
@@ -3512,11 +3510,11 @@ partial class Simulation
             if (existing >= 0)
                 found = existing - existingColumns!.Length;
             else if (found < 0)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.IndexColumnMissing(name));
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(name));
             for (var j = 0; j < i; j++)
             {
                 if (ordinals[j] == found)
-                    throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.DuplicateIndexColumn(name, state: 1));
+                    throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DuplicateIndexColumn(name, state: 1));
             }
             ordinals[i] = found;
         }
@@ -4146,7 +4144,7 @@ partial class Simulation
                 ? pair.Select(name => heapColumns.FindIndex(column => column?.Name == name)).ToArray()
                 : [FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, keyColumn.Value, out _)];
             if (keyedOrdinals[0] < 0)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.IndexColumnMissing(keyColumn.Value));
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(keyColumn.Value));
             ordinals.AddRange(keyedOrdinals);
 
             // Optional ASC/DESC after each column. No runtime effect (rows are
@@ -4235,59 +4233,23 @@ partial class Simulation
         if (pendingKeys.Count == 0)
             return [];
 
-        var primaryKeyCount = 0;
-        var clusteredCount = 0;
+        RejectUnusableKeys(tableName, writtenTableName ?? tableName, heapColumns, pendingKeys);
         var clusteredAt = -1;
         var prepared = new (string Name, int[] StorageOrdinals, bool IsClustered)[pendingKeys.Count];
         for (var c = 0; c < pendingKeys.Count; c++)
         {
             var pending = pendingKeys[c];
-            if (pending.Kind == KeyConstraintKind.PrimaryKey && ++primaryKeyCount > 1)
-                throw SimulatedSqlException.MultiplePrimaryKey(tableName);
-
-            // A single declaration may carry at most one CLUSTERED key. Real
-            // gives this its own Msg 8112 rather than the Msg 1902 the CREATE
-            // INDEX / ALTER ADD CONSTRAINT paths raise — 1902 names the
-            // pre-existing clustered index, which doesn't exist yet when both
-            // constraints arrive in the same statement. Ordered after the
-            // primary-key count check, which outranks it (probe-confirmed: two
-            // PKs, both clustered by default, report Msg 8110).
-            if (IsClusteredKey(pendingKeys, c) && ++clusteredCount > 1)
-                throw SimulatedSqlException.MultipleClusteredConstraints(tableName);
-
-            // A key of more than 32 columns names an empty index (probed
-            // 2026-10-05 against SQL Server 2025).
-            if (pending.FullOrdinals.Length > MaxIndexKeyColumns)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.TooManyIndexKeyColumns("", writtenTableName ?? tableName, pending.FullOrdinals.Length), state: 0);
             var constraintName = pending.Name ?? AutoConstraintName(tableName, pending.Kind, pending.FullOrdinals, heapColumns);
             var storageOrdinals = new int[pending.FullOrdinals.Length];
             for (var i = 0; i < pending.FullOrdinals.Length; i++)
             {
                 var fullOrdinal = pending.FullOrdinals[i];
                 var column = heapColumns[fullOrdinal];
-                // A PRIMARY KEY needs the value stored and non-nullable; UNIQUE
-                // takes a non-persisted computed column, subject to the same
-                // determinism / precision gate CREATE INDEX applies.
-                if (column.Computed is not null && !column.IsPersisted && pending.Kind == KeyConstraintKind.PrimaryKey)
-                    throw SimulatedSqlException.ComputedColumnPkRequiresPersisted(column.Name, tableName);
                 RejectRandomizedKeyColumn(column, tableName, viaConstraint: true);
-                // A vector or json key is refused with the constraint's own Msg
-                // 1750 after it (probed 2026-09-26 against SQL Server 2025).
-                if (column.Type is VectorSqlType or JsonSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false })
-                    throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName), state: 0);
-                if (column.IsLob)
-                    throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName), state: 0);
-                // A sparse key is refused at state 2 in a UNIQUE constraint and
-                // at state 3 in a PRIMARY KEY, whose explicitly nullable column
-                // raises Msg 8111 first (probed 2026-09-30 against SQL Server 2025).
-                if (pending.Kind == KeyConstraintKind.PrimaryKey && column.Nullable)
-                    throw SimulatedSqlException.PrimaryKeyOnNullableColumn(tableName);
+                // A sparse primary key is refused as the statement runs (probed
+                // 2026-09-30 and 2026-12-30 against SQL Server 2025).
                 if (column.IsSparse)
-                {
-                    throw pending.Kind == KeyConstraintKind.PrimaryKey
-                        ? SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName, state: 3))
-                        : SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName, state: 2), state: 0);
-                }
+                    throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName, state: 3));
                 RejectComputedKeyColumnNotIndexable(
                     database, heapColumns, tableName, column, constraintName, viaConstraint: true);
 
@@ -4471,7 +4433,7 @@ partial class Simulation
             if (found < 0 && tableName is ['#', ..])
                 found = 0;
             if (found < 0)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.ForeignKeyInvalidColumn(childCol.Value, tableName, constraintName ?? childCol.Value));
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.ForeignKeyInvalidColumn(childCol.Value, tableName, constraintName ?? childCol.Value));
             childColumnNames.Add(declaredName);
             childOrdinals.Add(found);
             context.MoveNextRequired();
@@ -4498,6 +4460,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
         }
+        RejectUnusableForeignKeyLists(context.DeclaredNames, tableName, childColumnNames, referencedColumns);
         var (delAction, updAction, notForReplication) = ParseOnDeleteOnUpdateActions(context);
         pendingForeignKeys.Add(new PendingForeignKey(
             constraintName,
@@ -4839,8 +4802,46 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Rejects a <c>CREATE TABLE</c> that names two of its constraints alike
-    /// (Msg 8168), or names one after an object <paramref name="schema"/>
+    /// The names a <c>CREATE TABLE</c> gives its constraints, two alike being
+    /// Msg 8168 as the batch compiles (probed 2026-12-30 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static List<string> ConstraintNamesOf(
+        Collation collation,
+        List<HeapColumn?> heapColumns,
+        List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)> pendingKeys,
+        List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks,
+        List<PendingForeignKey> pendingForeignKeys,
+        List<PendingEdgeConstraint> pendingEdgeConstraints)
+    {
+        List<string> names = [];
+        // An edge constraint's name shares the namespace too (probed
+        // 2026-10-05 against SQL Server 2025).
+        foreach (var edgeConstraint in pendingEdgeConstraints)
+            Note(edgeConstraint.Name);
+        foreach (var key in pendingKeys)
+            Note(key.Name);
+        foreach (var check in pendingChecks)
+            Note(check.Name);
+        foreach (var foreignKey in pendingForeignKeys)
+            Note(foreignKey.ConstraintName);
+        foreach (var column in heapColumns)
+            Note(column?.DefaultConstraint is { IsSystemNamed: false } named ? named.Name : null);
+        return names;
+
+        void Note(string? name)
+        {
+            if (name is null)
+                return;
+            if (names.Exists(earlier => collation.Equals(earlier, name)))
+                throw SimulatedSqlException.DuplicateNameInStatement(name);
+            names.Add(name);
+        }
+    }
+
+    /// <summary>
+    /// Rejects a <c>CREATE TABLE</c> that names one of its constraints
+    /// (<paramref name="names"/>) after an object <paramref name="schema"/>
     /// already holds or after the table itself (Msg 2714 then Msg 1750) —
     /// probed 2026-09-24 against SQL Server 2025. A temp table passes no schema
     /// but its session, <paramref name="tempSession"/>: its constraints share
@@ -4850,53 +4851,15 @@ partial class Simulation
     private static void RejectTakenConstraintNames(
         Schema? schema,
         string tableName,
-        List<HeapColumn?> heapColumns,
-        List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)> pendingKeys,
-        List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks,
-        List<PendingForeignKey> pendingForeignKeys,
-        SimulatedDbConnection? tempSession,
-        List<PendingEdgeConstraint> pendingEdgeConstraints)
+        List<string> names,
+        SimulatedDbConnection? tempSession)
     {
-        List<string> names = [];
-        // An edge constraint's name shares the namespace too (probed
-        // 2026-10-05 against SQL Server 2025).
-        foreach (var edgeConstraint in pendingEdgeConstraints)
+        foreach (var name in names)
         {
-            if (edgeConstraint.Name is { } name)
-                names.Add(name);
-        }
-        foreach (var key in pendingKeys)
-        {
-            if (key.Name is { } name)
-                names.Add(name);
-        }
-        foreach (var check in pendingChecks)
-        {
-            if (check.Name is { } name)
-                names.Add(name);
-        }
-        foreach (var foreignKey in pendingForeignKeys)
-        {
-            if (foreignKey.ConstraintName is { } name)
-                names.Add(name);
-        }
-        foreach (var column in heapColumns)
-        {
-            if (column?.DefaultConstraint is { IsSystemNamed: false } def)
-                names.Add(def.Name);
-        }
-
-        for (var i = 0; i < names.Count; i++)
-        {
-            for (var j = 0; j < i; j++)
-            {
-                if ((schema?.Database.Collation ?? Collation.Baseline).Equals(names[j], names[i]))
-                    throw SimulatedSqlException.DuplicateNameInStatement(names[i]);
-            }
-            if (schema is not null && (schema.HasNameInSharedNamespace(names[i]) || schema.Database.Collation.Equals(names[i], tableName)))
-                throw SimulatedSqlException.ConstraintNameTaken(names[i]);
-            if (tempSession is not null && TempdbHoldsConstraintNamed(tempSession, names[i]))
-                throw SimulatedSqlException.ConstraintNameTaken(names[i]);
+            if (schema is not null && (schema.HasNameInSharedNamespace(name) || schema.Database.Collation.Equals(name, tableName)))
+                throw SimulatedSqlException.ConstraintNameTaken(name);
+            if (tempSession is not null && TempdbHoldsConstraintNamed(tempSession, name))
+                throw SimulatedSqlException.ConstraintNameTaken(name);
         }
     }
 
@@ -5216,9 +5179,9 @@ partial class Simulation
             {
                 throw pf.ReferencedColumnNames.Length > 0
                     ? SimulatedSqlException.ForeignKeyColumnCountMismatch(childTable.Name)
-                    : SimulatedSqlException.ForeignKeyNoMatchingKey(
-                        referencedTable.Name,
-                        pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)));
+                    : SimulatedSqlException.ForeignKeyPrimaryKeyCountMismatch(
+                        pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)),
+                        referencedTable.Name);
             }
 
             // A memory-optimized table's foreign key must reference the primary

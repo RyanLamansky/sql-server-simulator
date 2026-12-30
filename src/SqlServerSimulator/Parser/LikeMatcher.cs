@@ -381,8 +381,8 @@ internal sealed class LikeMatcher
         for (var i = 1; i < limit; i++)
         {
             if (s[i] >= '\u0300'
-                && (this.IsStandingMark(s[i]) || FollowsALeadingVowel(s, i) ? !this.collation.JoinsAt(s, i - 1)
-                    : splitsAny && IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)))
+                && (this.IsStandingMark(s[i]) || (FollowsALeadingVowel(s, i) && !IsCombiningMark(s[i], this.weightless)) ? !this.collation.JoinsAt(s, i - 1)
+                    : splitsAny && IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)) && this.EndsOnLetter(run[^1], s[i - 1]))
                 && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
             {
                 return i;
@@ -390,6 +390,14 @@ internal sealed class LikeMatcher
         }
         return -1;
     }
+
+    // A mark parts from the letter it stands on alone, not from another mark,
+    // and only for a pattern ending on that letter in the same case and width
+    // (probed 2026-12-30 against SQL Server 2025: a decomposed `café` is LIKE
+    // 'CAFe%' and not 'cafE%').
+    private bool EndsOnLetter(char pattern, char subject) =>
+        !IsCombiningMark(subject, this.weightless) && !IsCombiningMark(pattern, this.weightless)
+            && (pattern == subject || !this.collation.DiffersByCaseOrWidth(pattern, subject));
 
     // A Thai or Lao vowel written ahead of its consonant, which CompareInfo
     // moves behind it whatever the language, where real does for Thai alone.

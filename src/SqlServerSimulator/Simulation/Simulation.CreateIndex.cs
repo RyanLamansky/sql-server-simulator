@@ -632,9 +632,10 @@ partial class Simulation
 
     /// <summary>
     /// An inline index's column, whose absence (Msg 1911) real follows with
-    /// the declaration's Msg 1750 (probed 2026-10-06 against SQL Server 2025).
+    /// the declaration's Msg 1750, at state 1 for an included one (probed
+    /// 2026-10-06 and 2026-12-30 against SQL Server 2025).
     /// </summary>
-    private static int ResolveInlineIndexColumn(HeapTable table, string columnName)
+    private static int ResolveInlineIndexColumn(HeapTable table, string columnName, bool included)
     {
         try
         {
@@ -642,7 +643,7 @@ partial class Simulation
         }
         catch (SimulatedSqlException missing) when (missing.Number == 1911)
         {
-            throw SimulatedSqlException.FollowedByConstraintNotCreated(missing, state: 0);
+            throw SimulatedSqlException.FollowedByConstraintNotCreated(missing, state: included ? (byte)1 : (byte)0);
         }
     }
 
@@ -688,12 +689,23 @@ partial class Simulation
                 if (existingClustered is not null)
                     throw SimulatedSqlException.MoreThanOneClusteredIndex(table.Name, existingClustered);
             }
+            // Real accepts an inline index filtered on a computed column, then
+            // fails every statement naming the table with Msg 207 and 4184
+            // (probed 2026-12-30 against SQL Server 2025); CREATE INDEX's
+            // refusal says what is wrong.
             if (pending.Filter is not null)
                 RejectComputedColumnInIndexFilter(table, pending.Name, writtenTableName, pending.Filter);
 
             if (pending.IsColumnstore)
             {
-                table.Indexes.Add(ResolveInlineColumnstoreIndex(table, pending, objectIds?[position] ?? batch.CurrentDatabase.AllocateObjectId()));
+                try
+                {
+                    table.Indexes.Add(ResolveInlineColumnstoreIndex(table, pending, objectIds?[position] ?? batch.CurrentDatabase.AllocateObjectId()));
+                }
+                catch (SimulatedSqlException refused) when (refused.Number is 35307 or 35339 or 35343)
+                {
+                    throw SimulatedSqlException.FollowedByConstraintNotCreated(refused);
+                }
                 continue;
             }
 
@@ -715,7 +727,7 @@ partial class Simulation
             var keyColumns = new IndexKeyColumn[pendingColumns.Length];
             for (var i = 0; i < pendingColumns.Length; i++)
             {
-                var fullOrdinal = ResolveInlineIndexColumn(table, pendingColumns[i].ColumnName);
+                var fullOrdinal = ResolveInlineIndexColumn(table, pendingColumns[i].ColumnName, included: false);
                 RejectRandomizedKeyColumn(table.Columns[fullOrdinal], table.Name, viaConstraint: true);
                 keyColumns[i] = new IndexKeyColumn(table.StorageOrdinals[fullOrdinal], fullOrdinal, pendingColumns[i].IsDescending);
             }
@@ -723,7 +735,7 @@ partial class Simulation
             var includeOrdinals = new int[pendingIncludes.Count];
             for (var i = 0; i < includeColumns.Length; i++)
             {
-                var fullOrdinal = ResolveInlineIndexColumn(table, pendingIncludes[i]);
+                var fullOrdinal = ResolveInlineIndexColumn(table, pendingIncludes[i], included: true);
                 includeColumns[i] = table.StorageOrdinals[fullOrdinal];
                 includeOrdinals[i] = fullOrdinal;
             }

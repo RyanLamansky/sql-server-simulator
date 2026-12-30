@@ -73,7 +73,7 @@ partial class SimulatedSqlException
     /// two of its inline indexes alike are state 1 (probed 2026-10-06).
     /// </summary>
     internal static SimulatedSqlException DuplicateNameInStatement(string name, byte state = 0) =>
-        new($"Cannot create, drop, enable, or disable more than one constraint, column, index, or trigger named '{name}' in this context. Duplicate names are not allowed.", 8168, 16, state);
+        new($"Cannot create, drop, enable, or disable more than one constraint, column, index, or trigger named '{name}' in this context. Duplicate names are not allowed.", 8168, 16, state) { RefusedRecompilingDeferred = true };
 
     /// <summary>
     /// Pairs <paramref name="error"/> with the Msg 1750 real sends after every
@@ -90,6 +90,21 @@ partial class SimulatedSqlException
     /// </remarks>
     internal static SimulatedSqlException FollowedByConstraintNotCreated(SimulatedSqlException error, byte state = 1) =>
         FollowedBy(error, new("Could not create constraint or index. See previous errors.", 1750, 16, state), endsBatch: true);
+
+    /// <summary>
+    /// The pair for a constraint real refuses compiling the statement, from
+    /// the table's definition alone — a key, a reference or a default over a
+    /// column that doesn't exist, a second primary key or default: it ends the
+    /// batch, or the <c>EXEC</c>'s, past a <c>TRY</c> in its own scope, and
+    /// leaves the transaction as it was (probed 2026-10-19 and 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ConstraintRefusedCompiling(SimulatedSqlException error)
+    {
+        var pair = FollowedBy(error, new("Could not create constraint or index. See previous errors.", 1750, 16, 0));
+        pair.RefusedRecompilingDeferred = true;
+        return pair;
+    }
 
     /// <summary>
     /// Pairs <paramref name="error"/> with the Msg 3727 real sends after a
@@ -1976,7 +1991,7 @@ partial class SimulatedSqlException
     /// 2026-09-24).
     /// </summary>
     internal static SimulatedSqlException PrimaryKeyOnNullableColumn(string tableName) =>
-        FollowedByConstraintNotCreated(new($"Cannot define PRIMARY KEY constraint on nullable column in table '{tableName}'.", 8111, 16, 1), state: 0);
+        ConstraintRefusedCompiling(new($"Cannot define PRIMARY KEY constraint on nullable column in table '{tableName}'.", 8111, 16, 1));
 
     /// <summary>
     /// Mimics SQL Server error 1919: a column whose type SQL Server doesn't
@@ -2021,7 +2036,7 @@ partial class SimulatedSqlException
     /// implies-nullable shortcut). Real SQL Server uses identical wording.
     /// </summary>
     internal static SimulatedSqlException ComputedColumnPkRequiresPersisted(string columnName, string tableName) =>
-        FollowedByConstraintNotCreated(new($"Cannot define PRIMARY KEY constraint on column '{columnName}' in table '{tableName}'. The computed column has to be persisted and not nullable.", 1711, 16, 1), state: 0);
+        ConstraintRefusedCompiling(new($"Cannot define PRIMARY KEY constraint on column '{columnName}' in table '{tableName}'. The computed column has to be persisted and not nullable.", 1711, 16, 1));
 
     /// <summary>
     /// Mimics SQL Server error 2113: an <c>INSTEAD OF DELETE</c> / <c>UPDATE</c>
@@ -2712,11 +2727,34 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 8139: a FOREIGN KEY whose referenced column
-    /// list differs in length from its own (probed 2026-10-01 against SQL
-    /// Server 2025).
+    /// list differs in length from its own, which the statement is refused for
+    /// as it compiles (probed 2026-10-01 and 2026-12-30 against SQL Server
+    /// 2025).
     /// </summary>
     internal static SimulatedSqlException ForeignKeyColumnCountMismatch(string tableName) =>
-        new($"Number of referencing columns in foreign key differs from number of referenced columns, table '{tableName}'.", 8139, 16, 0);
+        new($"Number of referencing columns in foreign key differs from number of referenced columns, table '{tableName}'.", 8139, 16, 0) { RefusedRecompilingDeferred = true };
+
+    /// <summary>
+    /// Mimics SQL Server error 8136: a FOREIGN KEY lists a column twice, then
+    /// Msg 8139 where the lists differ in length once each column counts once
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ForeignKeyDuplicateColumns(string tableName, bool countsDiffer)
+    {
+        var duplicate = new SimulatedSqlException($"Duplicate columns specified in FOREIGN KEY constraint key list, table '{tableName}'.", 8136, 16, 1);
+        var refusal = countsDiffer ? FollowedBy(duplicate, ForeignKeyColumnCountMismatch(tableName)) : duplicate;
+        refusal.RefusedRecompilingDeferred = true;
+        refusal.CatchReadsFirstEntry = true;
+        return refusal;
+    }
+
+    /// <summary>
+    /// Mimics SQL Server error 1774, then Msg 1750: a FOREIGN KEY that names
+    /// no referenced columns has more or fewer of its own than the referenced
+    /// table's primary key (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ForeignKeyPrimaryKeyCountMismatch(string foreignKeyName, string referencedTableName) =>
+        FollowedByConstraintNotCreated(new($"The number of columns in the referencing column list for foreign key '{foreignKeyName}' does not match those of the primary key in the referenced table '{referencedTableName}'.", 1774, 16, 0));
 
     /// <summary>
     /// Mimics SQL Server error 1762 — a FOREIGN KEY declares <c>SET DEFAULT</c>
@@ -2730,12 +2768,11 @@ partial class SimulatedSqlException
     /// one CLUSTERED key constraint. Probe-confirmed against SQL Server 2025 —
     /// the inline-pair case has its own message, distinct from the Msg 1902 the
     /// CREATE INDEX and ALTER TABLE ADD CONSTRAINT paths raise (which names the
-    /// existing clustered index; this one can't, since neither exists yet).
-    /// State 1 for two clustered keys, 0 for a clustered key beside an inline
-    /// clustered index (probed 2026-10-06).
+    /// existing clustered index; this one can't, since neither exists yet),
+    /// an inline clustered index counting too (probed 2026-12-30).
     /// </summary>
-    internal static SimulatedSqlException MultipleClusteredConstraints(string tableName, byte state = 1) =>
-        new($"Cannot add more than one clustered index for constraints on table '{tableName}'.", 8112, 16, state);
+    internal static SimulatedSqlException MultipleClusteredConstraints(string tableName) =>
+        new($"Cannot add more than one clustered index for constraints on table '{tableName}'.", 8112, 16, 0) { RefusedRecompilingDeferred = true };
 
     /// <summary>
     /// Mimics SQL Server error 1776: a FOREIGN KEY's referenced column list
@@ -2898,7 +2935,7 @@ partial class SimulatedSqlException
     /// (2026-05-13); followed by Msg 1750 state 0 (probed 2026-09-24).
     /// </summary>
     internal static SimulatedSqlException PrimaryKeyAlreadyExists(string tableName) =>
-        FollowedByConstraintNotCreated(new($"Table '{tableName}' already has a primary key defined on it.", 1779, 16, 0), state: 0);
+        ConstraintRefusedCompiling(new($"Table '{tableName}' already has a primary key defined on it.", 1779, 16, 0));
 
     /// <summary>
     /// Mimics SQL Server error 1505: <c>ALTER TABLE … ADD CONSTRAINT …
@@ -2922,7 +2959,7 @@ partial class SimulatedSqlException
     /// Real SQL Server allows at most one default per column.
     /// </summary>
     internal static SimulatedSqlException ColumnAlreadyHasDefault() =>
-        FollowedByConstraintNotCreated(new("Column already has a DEFAULT bound to it.", 1781, 16, 1), state: 0);
+        ConstraintRefusedCompiling(new("Column already has a DEFAULT bound to it.", 1781, 16, 1));
 
     /// <summary>
     /// Mimics SQL Server error 1754, then Msg 1750: a <c>DEFAULT</c> declared
@@ -3138,7 +3175,7 @@ partial class SimulatedSqlException
     /// 2026-10-02 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException ColumnForeignKeyHasManyKeys(string tableName) =>
-        new($"More than one key specified in column level FOREIGN KEY constraint, table '{tableName}'.", 8140, 16, 1);
+        new($"More than one key specified in column level FOREIGN KEY constraint, table '{tableName}'.", 8140, 16, 0);
 
     /// <summary>
     /// Mimics SQL Server error 1909: an index names one column twice — state 1

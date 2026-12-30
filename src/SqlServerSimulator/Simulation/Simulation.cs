@@ -3160,8 +3160,9 @@ public sealed partial class Simulation
         var xactAbort = catches > 0 && connection.DdlTriggerCaller is { } caller && catches <= caller.TryFrames ? caller.XactAbort : connection.XactAbort;
         ex.RaisedUnderXactAbort = xactAbort;
         // A structure-changing statement's own failure takes the same path,
-        // save the two it raises while compiling (Msg 4902 / 2705), which end
-        // the batch alone (probed 2026-09-26 against SQL Server 2025), its
+        // save those it raises while compiling (Msg 4902 / 2705, and a
+        // constraint refused there), which end the batch alone (probed
+        // 2026-09-26 and 2026-12-30 against SQL Server 2025), its
         // refusal in a transaction already doomed (Msg 3930), and a
         // DROP TABLE a foreign key refuses (Msg 3726) outside a transaction,
         // after which the batch goes on (probed 2026-10-01), as it does past
@@ -3170,7 +3171,7 @@ public sealed partial class Simulation
         // ALTER INDEX's missing index (Msg 2727) takes the path too, though its
         // class is 11, where UPDATE STATISTICS' does only for a TRY to catch
         // (probed 2026-12-29).
-        var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number is not (4902 or 2705 or 3930)
+        var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number is not (4902 or 2705 or 3930) && !ex.RefusedRecompilingDeferred
             && !(ex.Number is 3726 or 3729 or 3705 && connection.CurrentTransaction is null) && !ex.RaisedBuildingStatistics;
         // A divide by zero or an arithmetic overflow under ARITHABORT ON with
         // ANSI_WARNINGS OFF ends the batch and rolls the transaction back as
@@ -3220,10 +3221,13 @@ public sealed partial class Simulation
         {
             // A definition statement's lock timeout leaves a caught
             // transaction committable, as does a DROP TABLE refused for what
-            // the table is or what refers to it (probed 2026-12-28 against SQL
-            // Server 2025).
-            if (!(xactAbort || ex.AbortsAsUnderXactAbort || (structuralFailure && ex.Number is not (3726 or 3729 or 3705)) || arithmeticAbort))
+            // the table is or what refers to it (probed 2026-12-28 and
+            // 2026-12-30 against SQL Server 2025).
+            var structuralAbort = structuralFailure && ex.Number is not (3726 or 3729 or 3705 or 13552);
+            if (!(xactAbort || ex.AbortsAsUnderXactAbort || structuralAbort || arithmeticAbort))
                 return;
+            // A bare THROW of it in the CATCH aborts as it would have.
+            ex.AbortsAsUnderXactAbort |= structuralAbort;
             if (connection.CurrentTransaction is { } doomed)
                 doomed.Doomed = true;
             else if (connection.TriggerStatementUndoLog is not null)

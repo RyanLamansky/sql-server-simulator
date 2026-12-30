@@ -740,6 +740,7 @@ partial class Simulation
         }
 
         resolvedColumns = [.. heapColumns!];
+        RejectUnusableKeysAndIndexes(context.DeclaredNames, fullName, fullName, resolvedColumns, pendingKeys, pendingIndexes ?? []);
         var (keyObjectIds, inlineIndexObjectIds) = AllocateDeclarationObjectIds(context.CurrentDatabase, pendingKeys, pendingIndexes ?? []);
         indexObjectIds = inlineIndexObjectIds;
         keyConstraints = ResolveKeyConstraints(fullName, heapColumns!, pendingKeys, context.CurrentDatabase, context.Batch.CurrentStatement.UtcNow, keyObjectIds);
