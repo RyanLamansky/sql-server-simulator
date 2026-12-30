@@ -89,7 +89,7 @@ internal static class TdsTableValuedParameterReader
             rows.Add(row);
         }
 
-        return new TableValuedParameterData(typeName, isNull, defaulted, rows);
+        return new TableValuedParameterData(typeName, isNull, Array.ConvertAll(columns, column => column.TypeOrNull(connection.CurrentDatabase.Collation)), defaulted, rows);
     }
 
     private static string ReadBVarchar(TdsValueReader reader) => reader.ReadUcs2(reader.ReadByte());

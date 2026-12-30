@@ -2092,7 +2092,8 @@ public sealed partial class Simulation
                 batch.Connection.LastErrorNumber = endOfBatch.Number;
                 yield return new SimulatedErrorOutcome(endOfBatch);
             }
-            WriteBackOutputParameters(batch, endedBy);
+            if (WriteBackOutputParameters(batch, endedBy) is { } refused)
+                yield return new SimulatedErrorOutcome(refused);
         }
         finally
         {
@@ -2316,7 +2317,7 @@ public sealed partial class Simulation
                 _ = sql.Append(parameterName[0] == '@' ? "" : "@").Append(parameterName).Append(" = ");
             var bound = parameter.Bound ?? ParameterBinding.Bind(parameter, connection.CurrentDatabase);
             var name = "__rpc_" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            slots.Add((name, parameter, new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter)));
+            slots.Add((name, parameter, new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter) { SpelledNumeric = bound.Type is DecimalSqlType }));
             _ = sql.Append('@').Append(name).Append(isOutput ? " OUTPUT" : "");
         }
 
@@ -2348,7 +2349,7 @@ public sealed partial class Simulation
         foreach (var (_, parameter, slot) in slots)
         {
             if (parameter.Direction != ParameterDirection.Input)
-                ParameterBinding.WriteBack(parameter, slot.Value);
+                _ = ParameterBinding.WriteBack(parameter, slot.Value);
         }
     }
 
@@ -4963,17 +4964,20 @@ public sealed partial class Simulation
     /// <c>param.Value</c> after <c>ExecuteNonQuery</c>), and with them the
     /// batch's return code (<see cref="SimulatedDbCommand.ReturnCode"/>). A
     /// batch a cancellation, a timeout or a run-time error
-    /// (<paramref name="endedBy"/>) ended delivers neither.
+    /// (<paramref name="endedBy"/>) ended delivers neither. Returns the error
+    /// of the first value that doesn't convert to what its request asks for,
+    /// after which none of them goes back and no return code does (probed
+    /// 2026-12-30 against SQL Server 2025).
     /// </summary>
-    private static void WriteBackOutputParameters(BatchContext batch, SimulatedSqlException? endedBy)
+    private static SimulatedSqlException? WriteBackOutputParameters(BatchContext batch, SimulatedSqlException? endedBy)
     {
         if (batch.Connection.ExecutionCancellationRequested)
-            return;
+            return null;
         if (endedBy is not null)
         {
             if (IsDeferredCompileError(endedBy) || endedBy is { Class: 15, RaisedByRaiserror: false })
                 ReturnUncompiled(batch.Parser.Command, endedBy);
-            return;
+            return null;
         }
         var command = batch.Parser.Command;
         var returnCode = batch.Connection.LastErrorNumber;
@@ -4988,14 +4992,20 @@ public sealed partial class Simulation
                 // varchar(max) OUTPUT under SET TEXTSIZE 10 arrives at the
                 // client 10 chars long); server-side state is untouched.
                 var value = TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize);
-                ParameterBinding.WriteBack(parameter, value);
+                if (ParameterBinding.WriteBack(parameter, value, slot.SpelledNumeric) is { } refused)
+                {
+                    command.ReturnCode = null;
+                    batch.Connection.LastErrorNumber = refused.Number;
+                    return refused;
+                }
             }
         }
         foreach (SimulatedDbParameter parameter in command.Parameters)
         {
             if (parameter.Direction == ParameterDirection.ReturnValue)
-                ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(returnCode));
+                _ = ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(returnCode));
         }
+        return null;
     }
 
     /// <summary>
@@ -5014,12 +5024,12 @@ public sealed partial class Simulation
         {
             if (parameter.Direction == ParameterDirection.ReturnValue)
             {
-                ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(error.Number));
+                _ = ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(error.Number));
             }
             else if (!parameter.FromWire && !TableValuedParameterBinding.CarriesTable(parameter)
                 && parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
             {
-                ParameterBinding.WriteBack(parameter, parameter is { Direction: ParameterDirection.InputOutput, Bound: { } sent } && !IsUnsupplied(parameter) ? sent.Value : SqlValue.Null(SqlType.GetByDbType(parameter.DbType)));
+                _ = ParameterBinding.WriteBack(parameter, parameter is { Direction: ParameterDirection.InputOutput, Bound: { } sent } && !IsUnsupplied(parameter) ? sent.Value : SqlValue.Null(SqlType.GetByDbType(parameter.DbType)));
             }
         }
     }

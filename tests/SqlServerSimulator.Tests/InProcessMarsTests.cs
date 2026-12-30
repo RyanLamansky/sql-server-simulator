@@ -140,8 +140,8 @@ public sealed class InProcessMarsTests
 
     /// <summary>
     /// A commit or save point under a pending reader working in the
-    /// transaction is Msg 3981 at line 1 — through the API (state 1 / 2) or
-    /// by SQL text — and rolls the transaction back; until the reader has
+    /// transaction, or a rollback to a save point it has, is Msg 3981 at line 1
+    /// — through the API (state 1, 2 or 3) or by SQL text — and rolls the transaction back; until the reader has
     /// finished every command is Msg 3989, and its batch carries on doomed
     /// and ends with Msg 3998.
     /// </summary>
@@ -150,16 +150,20 @@ public sealed class InProcessMarsTests
     [DataRow("api save", 2)]
     [DataRow("commit", 1)]
     [DataRow("save tran s", 2)]
+    [DataRow("api rollback", 3)]
+    [DataRow("rollback tran earlier", 3)]
     public void TransactionOperation_UnderAPendingReaderInTheTransaction_IsMsg3981(string operation, int state)
     {
         using var connection = Seeded();
         var transaction = connection.BeginTransaction();
+        transaction.Save("earlier");
         AreEqual(1, Scalar(connection, "update big set v = 5 where id = 1; select @@rowcount", transaction));
         using var command = connection.CreateCommand("select id, pad from big order by id; select concat(@@trancount, ',', xact_state())");
         command.Transaction = transaction;
         using var reader = command.ExecuteReader();
         IsTrue(reader.Read());
 
+        AreEqual(6401, Refused(() => transaction.Rollback("nosuch")).Number);
         var refused = Refused(() =>
         {
             switch (operation)
@@ -169,6 +173,9 @@ public sealed class InProcessMarsTests
                     break;
                 case "api save":
                     transaction.Save("s");
+                    break;
+                case "api rollback":
+                    transaction.Rollback("earlier");
                     break;
                 default:
                     _ = Scalar(connection, operation, transaction);

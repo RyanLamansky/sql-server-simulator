@@ -367,7 +367,8 @@ internal sealed partial class Selection
         {
             VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType => SqlValue.FromNVarchar(Truncate(asText, column.Type)).CoerceTo(column.Type),
             VarbinarySqlType or BinarySqlType or RowVersionSqlType => DecodeBase64(asText, column.Type),
-            _ => CoerceNamingDecimal(SqlValue.FromNVarchar(asText), column),
+            _ => SqlValue.FromNVarchar(SqlType.NVarcharMax, asText).OutgrowsScalar(column.Type) ? throw SimulatedSqlException.StringOrBinaryWouldBeTruncatedLegacy(state: 10)
+                : CoerceNamingDecimal(SqlValue.FromNVarchar(asText), column),
         };
     }
 

@@ -1032,6 +1032,7 @@ Both flags are read off the **table's own database**, not the session's (probe-c
 
 - `Database.AllowSnapshotIsolation` — gates `SET TRANSACTION ISOLATION LEVEL SNAPSHOT` reads.
   When OFF and a session at the Snapshot iso level accesses a user table, **Msg 3952** fires verbatim: `Snapshot isolation transaction failed accessing database '<db>' because snapshot isolation is not allowed in this database. Use ALTER DATABASE to allow snapshot isolation.` (Cls 16, State 1).
+  Real sends the query's columns first, so a client meets it at its first `Read`, where here `ExecuteReader` itself throws.
   Probe-confirmed the rejection point is the first user-table access — `set transaction isolation level snapshot` is silent, system-catalog reads (sys.tables / sys.objects) succeed silently, and the check fires whether the access is read or write.
   It ends the batch and the transaction, or dooms it where a TRY catches it (probed 2026-12-30).
   Table-variable / temp-table / system-catalog access bypasses the gate, as does a read whose hint names another level or `NOLOCK`.

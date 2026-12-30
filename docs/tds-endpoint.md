@@ -307,7 +307,11 @@ Dispatch (`TdsSession.Rpc.cs`):
   **Unnamed value params (name='') bind to the proc's declared parameters by position**, an empty name yielding a positional `ProcArgument` (null Name), a supplied name binding by name — the same positional/named split `EXEC p 5, 6` vs `EXEC p @a=5` takes.
   Native DB-Library clients (pymssql / FreeTDS, legacy PHP mssql) send every RPC parameter positionally with an empty name, so without this any `callproc` with ≥1 argument failed with Msg 201 "expects parameter '@x', which was not supplied"; SqlClient / ODBC / JDBC name their proc params, which is why those oracles never caught the gap.
   The output-slot writeback key falls back to the parameter ordinal when the name is empty so two positional OUTPUT params don't collide on the shared empty name (`StoredProcedureTests.CommandType_StoredProcedure_UnnamedParameters_BindPositionally`; DB-Library's positional shape surfaces in-process as an empty `SimulatedDbParameter.ParameterName`, which — mirroring ADO.NET — reads back as the empty string, never null).
-- **Response shape**: per statement outcome DONEINPROC (0xFF, always `DONE_MORE` since trailing tokens follow), then RETURNSTATUS, RETURNVALUE per output parameter (name-matched by the client; the value in its declared type), then DONEPROC final.
+- **Response shape**: per statement outcome DONEINPROC (0xFF, always `DONE_MORE` since trailing tokens follow), then RETURNSTATUS, RETURNVALUE per output parameter (name-matched by the client), then DONEPROC final.
+  Each value goes back in the type the request sent its parameter in, which the declared type has to be assignable to before the text runs (Msg 206 or 257 at line 0, a NULL's type counting too).
+  One that doesn't convert afterwards is Msg 8114 state 2, and then neither an output nor the return status goes back (probed 2026-12-30 with SqlClient 8.0.0, 380 pairs of types through a procedure and `sp_executesql`).
+- **A malformed request** is Msg 8009 for a parameter of no known type (a fixed-length one is none) or Msg 4002 for one that ends early, wherever it does; its transaction is rolled back and the connection stays open.
+  SqlClient 8.0.0 sends such itself, for a string of more than 4,000 characters in a `sql_variant` parameter with a smaller `Size`.
   A RETURNVALUE's ordinal is the parameter's place among all the call's arguments, `sp_executesql`'s text and declaration ahead of it, which mssql-jdbc reads (captured 2026-12-29).
   Its flags are all clear, and a scalar function called by name answers with one in place of the RETURNSTATUS: unnamed, status 2, the return type's user type (captured 2026-12-30 from SQL Server 2025).
   Errors: ERROR token(s) + DONEPROC with `DONE_ERROR`.
@@ -821,8 +825,8 @@ Real tracks a request two ways, and each refusal reads one of them (`SessionRequ
 
 **Transaction refusals.**
 - A transaction-manager begin with another request outstanding is **Msg 3988**.
-- A commit ending the transaction — through the API or by `COMMIT` — with another request outstanding *in that transaction* is **Msg 3981** state 1, a save point state 2; either rolls the transaction back and ends the batch.
-- A rollback goes ahead.
+- A commit ending the transaction — through the API or by `COMMIT` — with another request outstanding *in that transaction* is **Msg 3981** state 1, a save point state 2, a rollback to one state 3 (to a name there is none of, Msg 6401 as ever); each rolls the transaction back and ends the batch.
+- A rollback of the whole transaction goes ahead.
   Whether it was the API's, `ROLLBACK`'s or a refused commit's, every request still *running* in the transaction then carries on doomed (`XACT_STATE()` -1, a write is Msg 3930) and its response ends with **Msg 3998** at line 1; until they have finished, every new request is **Msg 3989**.
   A request whose response had all gone out is untouched, however much of it the client had yet to read.
 - While a DML statement's `OUTPUT` rows are still going out — `INSERT`, `UPDATE`, `DELETE` or `MERGE`, directly or in a procedure — or what an `INSERT … EXEC`'s body sent, every new request, a transaction-manager one and a procedure call included, is **Msg 3980**, ahead of its own checks.

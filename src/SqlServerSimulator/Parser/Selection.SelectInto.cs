@@ -166,12 +166,13 @@ partial class Selection
     /// the query makes, a table or a view: no more than one of them reads a
     /// table or calls a function of a user's, however they are joined, so
     /// beside constants, a <c>VALUES</c> list or <c>STRING_SPLIT</c> it is and
-    /// beside another table, or a derived table over one, it isn't (probed
-    /// 2026-12-30 against SQL Server 2025, 28 shapes).
+    /// beside another table, or a derived table over one, it isn't, nor in a
+    /// <c>FOR SYSTEM_TIME</c> read (probed 2026-12-30 against SQL Server 2025,
+    /// 40 shapes).
     /// </summary>
-    private static bool PassesIdentity(FromSource[] sources) =>
-        sources.Length == 1 || sources.Count(static source => source is not { BackingTable: null, BackingView: null, BackingCatalogView: null, RemoteTable: null }
-            || (source.InlineCall is var (function, _, _) ? function.ReadsStorage : source.CalledFunction is not null || source.LateralPlan?.ReadsStorage == true)) <= 1;
+    private static bool PassesIdentity(FromSource[] sources) => !Array.Exists(sources, static source => source.Rows is TemporalRowSource)
+        && (sources.Length == 1 || sources.Count(static source => source is not { BackingTable: null, BackingView: null, BackingCatalogView: null, RemoteTable: null }
+            || (source.InlineCall is var (function, _, _) ? function.ReadsStorage : source.CalledFunction is not null || source.LateralPlan?.ReadsStorage == true)) <= 1);
 
     /// <summary>
     /// The identity a direct reference to a FROM source reads — the column's

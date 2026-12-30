@@ -70,6 +70,86 @@ public sealed class ClientParameterEdgeTests
             _ = command.ExecuteNonQuery();
     }
 
+    /// <summary>What an output parameter still holds is read no further than its size, so the statement stores what real stores.</summary>
+    [TestMethod]
+    [DataRow(DbType.AnsiString, 8, 3, "abc|abc")]
+    [DataRow(DbType.AnsiStringFixedLength, 8, 3, "abc|abc")]
+    [DataRow(DbType.AnsiString, 8001, 3, "abc|abc")]
+    [DataRow(DbType.AnsiString, 8, 0, "abcdefgh|a")]
+    [DataRow(DbType.AnsiString, 2, 5, "abcde|abcde")]
+    public void AStaleOutputValue_DoesntWidenItsType(DbType type, int held, int size, string expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("create table t (v varchar(max)); set @p = 'abcdefghij'; insert t values (@p); select v from t");
+        var parameter = Add(command, new string('y', held), ParameterDirection.Output, type, size);
+        AreEqual(expected, $"{command.ExecuteScalar()}|{parameter.Value}");
+    }
+
+    /// <summary>Refused once for the value it was given, an output parameter runs from then on; an input one is refused each time.</summary>
+    [TestMethod]
+    [DataRow(ParameterDirection.Output, true)]
+    [DataRow(ParameterDirection.Input, false)]
+    [DataRow(ParameterDirection.InputOutput, false)]
+    public void ARefusedCommand_RunAgain(ParameterDirection direction, bool runs)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("declare @x datetime2 = @p");
+        _ = Add(command, "nope", direction, DbType.DateTime2);
+        _ = Throws<FormatException>(() => command.ExecuteNonQuery());
+        if (runs)
+            _ = command.ExecuteNonQuery();
+        else
+            _ = Throws<FormatException>(() => command.ExecuteNonQuery());
+    }
+
+    /// <summary>A parameter once sent as a max type is one from then on, whatever it is given next.</summary>
+    [TestMethod]
+    [DataRow(null, "ab", ParameterDirection.InputOutput)]
+    [DataRow(null, "ab", ParameterDirection.Output)]
+    [DataRow(DbType.AnsiString, "ab", ParameterDirection.InputOutput)]
+    [DataRow(null, 5, ParameterDirection.InputOutput)]
+    public void AMaxParameter_StaysOne(DbType? type, object next, ParameterDirection direction)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create procedure p @p nvarchar(max) output as set @p = N'0123456789'");
+        using var connection = sim.CreateOpenConnection();
+        foreach (var called in new[] { true, false })
+        {
+            using var command = connection.CreateCommand(called ? "p" : "set @p = '0123456789'");
+            command.CommandType = called ? CommandType.StoredProcedure : CommandType.Text;
+            var parameter = Add(command, new string('x', 9001), direction, type);
+            _ = command.ExecuteNonQuery();
+            parameter.Value = next;
+            _ = command.ExecuteNonQuery();
+            AreEqual("0123456789", parameter.Value);
+        }
+    }
+
+    /// <summary>An output left to the procedure's default still has to be able to come back.</summary>
+    [TestMethod]
+    public void AnOutputLeftToItsDefault_HasToConvert()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create procedure p @p decimal(9, 2) = 1 output as set @p = 2");
+        using var connection = sim.CreateOpenConnection();
+        using var command = connection.CreateCommand("p");
+        command.CommandType = CommandType.StoredProcedure;
+        _ = Add(command, null, ParameterDirection.InputOutput, DbType.Time);
+        var refused = Throws<SimulatedSqlException>(() => command.ExecuteNonQuery());
+        AreEqual("206 Operand type clash: decimal is incompatible with time", $"{refused.Number} {refused.Message}");
+    }
+
+    /// <summary>An empty element of an output is spelled as SqlClient's reader-to-writer round trip leaves it.</summary>
+    [TestMethod]
+    public void AnXmlOutput_ReadsAsAColumnDoes()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("set @p = '<a/>'; select @p");
+        var parameter = Add(command, null, ParameterDirection.Output, DbType.Xml, -1);
+        AreEqual("<a />", command.ExecuteScalar());
+        AreEqual("<a />", parameter.Value);
+    }
+
     [TestMethod]
     public void APrecisionPast38_IsRefusedOfADecimal()
     {
@@ -188,10 +268,12 @@ public sealed class ClientParameterEdgeTests
         disposed = connection.BeginTransaction();
         disposed.Dispose();
         _ = Throws<InvalidOperationException>(disposed.Commit);
+        _ = Throws<InvalidOperationException>(disposed.Rollback);
 
         _ = connection.CreateCommand("set xact_abort on").ExecuteNonQuery();
         var named = connection.BeginTransaction();
         AreEqual(6401, Throws<SimulatedSqlException>(() => named.Rollback("nosuch")).Number);
+        _ = Throws<InvalidOperationException>(named.Rollback);
         AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
 
         var closed = connection.BeginTransaction();

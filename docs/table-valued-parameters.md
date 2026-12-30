@@ -133,7 +133,15 @@ cmd.Parameters.Add(p);
 ```
 
 A text command's becomes a read-only table variable of the batch (`Seed`); a procedure call's is bound to the parameter of its name (`ForProcedure`).
-All of the following was probed 2026-12-27 against SQL Server 2025 with SqlClient 7.0:
+Each column is sent of its *source's* type and converted by the server as an `INSERT` converts it, so `TableValuedParameterSource` first says what SqlClient would send (compared 2026-12-30 with SqlClient 8.0.0 over random tables, `DataTable` and `DataTableReader` alike):
+
+- A `string` column is `nvarchar`, a `DateTime` one `datetime2(7)`, and a `DataTable`'s `decimal` one `numeric` of as many digits as its rows need.
+- A `DataTable`'s own reader says nothing of a decimal's digits, and its column goes as `numeric(18, 0)`, which cuts the fraction off.
+- A column of a type SqlClient has none for, `object` included, is its `ArgumentException`, before anything is sent.
+- Two types an assignment doesn't take are refused even where the table has no rows, and a value the client can't send comes before whatever the server would refuse, whichever rows they are in.
+- The simulator's own reader keeps each column's exact type.
+
+The rest was probed 2026-12-27 against SQL Server 2025 with SqlClient 7.0:
 
 - **`TypeName` may be left out of a procedure call**, whose own declaration says what the table is, as Dapper's `AsTableValuedParameter()` does.
   A text command without one is the `ArgumentException` SqlClient raises before it sends anything, as `DBNull` for a value and any direction but `Input` are its `NotSupportedException`.
@@ -173,6 +181,7 @@ The common idiom `IF type_id('dbo.MyType') IS NOT NULL DROP TYPE dbo.MyType` wor
 
 ## Fidelity gaps remaining
 
+- **Which of two faults in one row is reported**: a NULL in a NOT NULL column is reported before a value that doesn't convert, where real's order depends on the types.
 - **Msg 2812 for a procedure that doesn't exist** has state 1 and no procedure name where the call passes a table, and is reported here as for any other call.
 - **Constraint-name hashes** — clones embed the @t name in the hash.
   Real SQL Server's table-type clone names differ in suffix derivation; constraint-violation error wording follows the other [generated names](constraints.md#generated-constraint-names) (the `PK__#<hex>__<8hex>` shape uses the simulator's FNV-1a convention).

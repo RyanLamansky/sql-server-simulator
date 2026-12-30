@@ -57,11 +57,12 @@ internal static class AssignmentRules
     /// <summary>
     /// The same rule for a source known only by its type — a query's column,
     /// a procedure argument's value — which the caller has already cleared of
-    /// the untyped-<c>NULL</c> exemption.
+    /// the untyped-<c>NULL</c> exemption. A type
+    /// spelled <c>numeric</c>, as a client's decimal is, reads so in the refusal.
     /// </summary>
-    public static void RequireAssignable(SqlType sourceType, SqlType target)
+    public static void RequireAssignable(SqlType sourceType, SqlType target, bool sourceIsNumeric = false, bool targetIsNumeric = false)
     {
-        if (SqlType.OperandPairError(TypePairOperation.Assign, new TypePairOperand(sourceType), new TypePairOperand(target), "assign") is { } error)
+        if (SqlType.OperandPairError(TypePairOperation.Assign, new TypePairOperand(sourceType, reportsNumeric: sourceIsNumeric), new TypePairOperand(target, reportsNumeric: targetIsNumeric), "assign") is { } error)
             throw error;
     }
 }

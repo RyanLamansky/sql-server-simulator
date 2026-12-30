@@ -435,9 +435,7 @@ internal sealed partial class Selection
         // Result column names come from the first (leftmost) branch.
         var combinedNames = left.ColumnNames;
 
-        // Propagate INTO from the left branch; strip identity on each
-        // destination column since set-op results lose the source's
-        // identity property.
+        // Propagate INTO from the left branch.
         // The destination's columns take the combined nullability (probed
         // 2026-10-01 against SQL Server 2025: a NOT NULL left column unioned
         // with a nullable one creates a nullable column).
@@ -453,7 +451,9 @@ internal sealed partial class Selection
                     combinedSchema[i],
                     maxLength: IntoColumnMaxLength(combinedSchema[i]),
                     nullable: leftDest[i].Nullable || combinedNullability is null || combinedNullability[i],
-                    identity: null,
+                    // What EXCEPT or INTERSECT leaves of the left's rows has its
+                    // identity (probed 2026-12-30 against SQL Server 2025).
+                    identity: kind is SetOpKind.Except or SetOpKind.Intersect && combinedSchema[i] == leftDest[i].Type ? leftDest[i].Identity : null,
                     spelledNumeric: combinedReportsNumeric is { } numeric && numeric[i]);
             }
         }
@@ -504,6 +504,7 @@ internal sealed partial class Selection
             ColumnXmlTypings = combinedXmlTypings,
             ColumnMasks = CombinedMasks(left.ColumnMasks, right.ColumnMasks, combinedSchema.Length, classifiesByFirst: kind is SetOpKind.Except or SetOpKind.Intersect),
             ColumnNullability = combinedNullability,
+            ColumnIdentitySources = kind is SetOpKind.Except or SetOpKind.Intersect ? left.ColumnIdentitySources : null,
             // A set operation's columns read as neither updatable nor computed
             // (captured 2026-09-26), and as updatability-unknown through a view.
             ColumnWireFlags = DerivedColumns(combinedSchema.Length),

@@ -149,7 +149,7 @@ partial class Simulation
             if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput
                 && batch.Variables.TryGetValue(OutputSlotKey(argumentIndex, UnprefixedName(parameter)), out var slot))
             {
-                ParameterBinding.WriteBack(parameter, TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize));
+                _ = ParameterBinding.WriteBack(parameter, TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize));
             }
         }
         if (returnValueWriteback is not null && batch.Variables.TryGetValue(".rc", out var rcSlot))
@@ -158,7 +158,7 @@ partial class Simulation
                 command.FunctionResult = (function, rcSlot.Value);
             else if (!rcSlot.Value.IsNull)
                 command.ReturnCode = rcSlot.Value.AsInt32;
-            ParameterBinding.WriteBack(returnValueWriteback, rcSlot.Value);
+            _ = ParameterBinding.WriteBack(returnValueWriteback, rcSlot.Value);
         }
         if (ending is not null)
         {

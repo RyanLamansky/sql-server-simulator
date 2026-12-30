@@ -106,6 +106,14 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException BulkTextStreamEndedEarly() =>
         new("The incoming tabular data stream (TDS) protocol stream is incorrect. The stream ended unexpectedly.", 4002, 16, 2) { AbortsAsUnderXactAbort = true };
 
+    /// <summary>Msg 4002 of a remote procedure call that ends inside a parameter, reported at line 1 (probed 2026-12-30 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException RpcStreamEndedEarly()
+    {
+        var refused = BulkTextStreamEndedEarly();
+        refused.PreserveDiagnostics(1, null);
+        return refused;
+    }
+
     /// <summary>
     /// Mimics SQL Server's Msg 4014 at state 8 — a transaction-manager request
     /// met a <c>WRITETEXT BULK</c> waiting for its data, which real reads as a

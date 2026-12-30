@@ -430,7 +430,7 @@ partial class Simulation
     /// stored — SQL Server considers their evaluated value when checking
     /// nullability.
     /// </summary>
-    private static void EnforceNotNull(HeapTable destinationTable, SqlValue[] rowValues, string verb = "INSERT")
+    internal static void EnforceNotNull(HeapTable destinationTable, SqlValue[] rowValues, string verb = "INSERT")
     {
         for (var i = 0; i < destinationTable.Columns.Length; i++)
         {

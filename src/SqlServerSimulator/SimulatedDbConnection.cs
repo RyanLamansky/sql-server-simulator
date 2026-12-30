@@ -1007,17 +1007,19 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     }
 
     /// <summary>
-    /// A commit ending <paramref name="transaction"/> (state 1) or a save
-    /// point in it (state 2), by SQL text or through the API, while another
-    /// request working on it is outstanding: real refuses it with Msg 3981
-    /// and rolls the transaction back, while a rollback goes ahead (probed
-    /// 2026-09-30 and 2026-10-06 against SQL Server 2025).
+    /// A commit ending <paramref name="transaction"/> (state 1), a save
+    /// point in it (state 2) or a rollback to one it has (state 3), by SQL
+    /// text or through the API, while another request working on it is
+    /// outstanding: real refuses it with Msg 3981 and rolls the transaction
+    /// back, while a rollback of the whole goes ahead (probed 2026-09-30,
+    /// 2026-10-06 and 2026-12-30 against SQL Server 2025).
     /// </summary>
     internal void RefuseTransactionOperationWithRequestsPending(SimulatedDbTransaction transaction, byte state)
     {
         if (!this.OtherRequestsOutstanding(transaction.TransactionId))
             return;
         transaction.EndRollback();
+        this.LastErrorNumber = 3981;
         throw SimulatedSqlException.TransactionOperationWithPendingRequests(state);
     }
 
@@ -1073,7 +1075,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
     }
 
-    private static SimulatedSqlException AtLineOne(SimulatedSqlException error)
+    internal static SimulatedSqlException AtLineOne(SimulatedSqlException error)
     {
         error.ResolveDiagnostics(1, 0, "");
         return error;

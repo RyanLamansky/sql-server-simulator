@@ -2,7 +2,6 @@ using SqlServerSimulator.Parser;
 using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 using System.Data;
-using System.Diagnostics.CodeAnalysis;
 
 namespace SqlServerSimulator;
 
@@ -152,7 +151,7 @@ internal static class TableValuedParameterBinding
         var table = type.Clone("@" + name, batch, isTableValuedParameter: true);
         try
         {
-            Fill(parameter.Value, type, table, batch);
+            Fill(parameter.SentTable, type, table, batch);
         }
         catch (SimulatedSqlException refused) when (refused.Number != 500)
         {
@@ -168,57 +167,42 @@ internal static class TableValuedParameterBinding
         return table;
     }
 
-    private static void Fill(object? source, TableType type, HeapTable table, BatchContext batch)
+    private static void Fill(TableValuedParameterData? sent, TableType type, HeapTable table, BatchContext batch)
     {
+        if (sent is null || sent.IsNull)
+            return;
         var number = 0;
-        switch (source)
+        using var rows = sent.Rows.GetEnumerator();
+        try
         {
-            case DataTable rows:
-                RequireColumns(rows.Columns.Count, type, defaulted: null);
-                foreach (DataRow row in rows.Rows)
-                    Insert(row.ItemArray, ++number, table, batch);
-                break;
-            case IDataReader reader:
-                RequireColumns(reader.FieldCount, type, defaulted: null);
-                var read = new object?[reader.FieldCount];
-                while (reader.Read())
-                    Insert(ValuesOf(reader, read), ++number, table, batch);
-                break;
-            case TableValuedParameterData sent:
-                if (sent.IsNull)
-                    return;
-                RequireColumns(sent.Defaulted.Length, type, sent.Defaulted);
-                foreach (var row in sent.Rows)
-                    Insert(row, sent.Defaulted, ++number, table, batch);
-                break;
-            case IEnumerable<IDataRecord> records:
-                object?[]? values = null;
-                bool[]? defaulted = null;
-                foreach (var record in records)
-                {
-                    if (values is null)
-                    {
-                        defaulted = DefaultedColumns(record, type);
-                        RequireColumns(record.FieldCount, type, defaulted);
-                        values = new object?[record.FieldCount];
-                    }
-                    Insert(ValuesOf(record, values), ++number, table, batch, defaulted);
-                }
-                if (values is null)
-                    throw new ArgumentException("There are no records in the SqlDataRecord enumeration. To send a table-valued parameter with no rows, use a null reference for the value instead.");
-                break;
+            // A record that can't say is taken to leave a column that takes no
+            // value to the server, for which real refuses any other.
+            var defaulted = sent.Defaulted ?? Array.ConvertAll(type.Columns, TakesNoValue);
+            RequireColumns(sent.Types, type, defaulted);
+            while (rows.MoveNext())
+                Insert(rows.Current, defaulted, ++number, table, batch);
+        }
+        catch (SimulatedSqlException)
+        {
+            // What the client itself can't send comes before what the server
+            // refuses, whichever row it is in.
+            while (rows.MoveNext())
+            {
+            }
+            throw;
         }
     }
 
     // Real settles the columns before it looks at any row: a column that takes
     // no value has to be one the client leaves to the server's default.
-    private static void RequireColumns(int count, TableType type, bool[]? defaulted)
+    private static void RequireColumns(SqlType?[] types, TableType type, bool[] defaulted)
     {
+        var count = types.Length;
         if (count != type.Columns.Length)
             throw AtLineOne(SimulatedSqlException.TableValuedParameterColumnCountMismatch(count, type.Columns.Length));
         for (var i = 0; i < count; i++)
         {
-            if (defaulted?[i] == true)
+            if (defaulted[i])
                 continue;
             var column = type.Columns[i];
             if (TakesNoValue(column))
@@ -227,25 +211,9 @@ internal static class TableValuedParameterBinding
                     : column.Computed is not null ? SimulatedSqlException.ColumnCannotBeModified(column.Name)
                     : SimulatedSqlException.CannotInsertExplicitTimestamp();
             }
+            if (types[i] is { } declared)
+                AssignmentRules.RequireAssignable(declared, column.Type, sourceIsNumeric: true);
         }
-    }
-
-    // Which columns a record's client leaves to the server's default: those a
-    // SqlDataRecord's metadata says so of, SqlClient's own or another library's
-    // copy of it. A record that can't say is taken to mean it of a column that
-    // takes no value, for which real refuses any other.
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A record whose GetSqlMetaData was trimmed away is one that can't say.")]
-    private static bool[] DefaultedColumns(IDataRecord record, TableType type)
-    {
-        if (record.GetType().GetMethod("GetSqlMetaData", [typeof(int)]) is not { } describe
-            || describe.ReturnType.GetProperty("UseServerDefault") is not { } leftToServer)
-        {
-            return Array.ConvertAll(type.Columns, TakesNoValue);
-        }
-        var defaulted = new bool[record.FieldCount];
-        for (var i = 0; i < defaulted.Length; i++)
-            defaulted[i] = leftToServer.GetValue(describe.Invoke(record, [i])) is true;
-        return defaulted;
     }
 
     private static bool TakesNoValue(HeapColumn column) => column.Identity is not null || column.Computed is not null || column.Type is RowVersionSqlType;
@@ -256,31 +224,6 @@ internal static class TableValuedParameterBinding
         : column.Default is { } written ? written.Run(new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch)).CoerceTo(column.Type)
         : SqlValue.Null(column.Type);
 
-    private static object?[] ValuesOf(IDataRecord record, object?[] into)
-    {
-        for (var i = 0; i < into.Length; i++)
-            into[i] = record.IsDBNull(i) ? null : record.GetValue(i);
-        return into;
-    }
-
-    // Each value a CLR one, converted to its column's type.
-    private static void Insert(object?[] values, int number, HeapTable table, BatchContext batch, bool[]? defaulted = null)
-    {
-        var row = new SqlValue[table.Columns.Length];
-        for (var i = 0; i < row.Length; i++)
-        {
-            var column = table.Columns[i];
-            if (values[i] is double and (double.NaN or double.PositiveInfinity or double.NegativeInfinity))
-                throw SimulatedSqlException.TableValuedParameterValueInvalid(number, i + 1, SqlType.Float);
-            if (values[i] is float and (float.NaN or float.PositiveInfinity or float.NegativeInfinity))
-                throw SimulatedSqlException.TableValuedParameterValueInvalid(number, i + 1, SqlType.Real);
-            row[i] = defaulted?[i] == true ? DefaultOf(column, batch)
-                : values[i] is null or DBNull ? SqlValue.Null(column.Type)
-                : Simulation.CoerceForParameterRow(column.Type.ConvertParameter(values[i]!), column, table, batch);
-        }
-        Simulation.InsertTableValuedParameterRow(table, row, batch);
-    }
-
     // Each value of the type the client declared its column with, and none for
     // a column it left to the default.
     private static void Insert(SqlValue[] values, bool[] defaulted, int number, HeapTable table, BatchContext batch)
@@ -288,9 +231,18 @@ internal static class TableValuedParameterBinding
         var row = new SqlValue[table.Columns.Length];
         for (var i = 0; i < row.Length; i++)
         {
-            var column = table.Columns[i];
-            if (!defaulted[i] && values[i].IsNotFinite)
+            if (defaulted[i])
+                continue;
+            if (values[i].IsNotFinite)
                 throw SimulatedSqlException.TableValuedParameterValueInvalid(number, i + 1, values[i].Type);
+            // A NULL its column doesn't take comes before a value that doesn't
+            // convert (probed 2026-12-30 against SQL Server 2025).
+            if (values[i].IsNull && !table.Columns[i].Nullable)
+                Simulation.EnforceNotNull(table, values);
+        }
+        for (var i = 0; i < row.Length; i++)
+        {
+            var column = table.Columns[i];
             row[i] = defaulted[i] ? DefaultOf(column, batch) : Simulation.CoerceForParameterRow(values[i], column, table, batch);
         }
         Simulation.InsertTableValuedParameterRow(table, row, batch);

@@ -22,6 +22,8 @@ public sealed class LongTextConversionTests
     [DataRow("'5' + replicate(cast(' ' as varchar(max)), 9000)", "cast({0} as int)", 5)]
     [DataRow("cast(replicate(cast('1' as varchar(max)), 8001) as varbinary(max))", "cast({0} as bigint)", 8152)]
     [DataRow("0x05 + cast(replicate(cast(char(0) as varchar(max)), 8001) as varbinary(max))", "cast({0} as int)", 0)]
+    [DataRow("cast(replicate(cast('1' as varchar(max)), 8001) as varbinary(max))", "datalength(cast({0} as rowversion))", 8)]
+    [DataRow("replicate(cast('1' as varchar(max)), 8001)", "cast({0} as rowversion)", 8152)]
     [DataRow("replicate(cast('1' as varchar(max)), 8000)", "cast({0} as int)", 248)]
     [DataRow("replicate(cast('1' as varchar(max)), 8001)", "len(cast({0} as varchar(9000)))", 131)]
     [DataRow("replicate(cast('1' as varchar(max)), 8001)", "datalength(cast({0} as varbinary(10)))", 10)]
@@ -33,6 +35,16 @@ public sealed class LongTextConversionTests
         else
             AreEqual(expected, new Simulation().ExecuteScalar(query));
     }
+
+    [TestMethod]
+    [DataRow("int")]
+    [DataRow("bit")]
+    [DataRow("date")]
+    public void AJsonString_TooLongForItsColumn(string type)
+        => AreEqual(8152, Throws<SimulatedSqlException>(() => new Simulation().ExecuteScalar($$"""
+            declare @j nvarchar(max) = N'[{"a":"' + replicate(cast('1' as nvarchar(max)), 5000) + N'"}]';
+            select a from openjson(@j) with (a {{type}})
+            """)).Number);
 
     /// <summary>Digits are read one by one, so one too many overflows whatever follows it.</summary>
     [TestMethod]
@@ -118,5 +130,28 @@ public sealed class LongTextConversionTests
             $"create view v as select p.id from {from}",
             $"select p.id into t from {from}");
         AreEqual($"{(inView ? 1 : 0)}{(inTable ? 1 : 0)}", sim.ExecuteScalar("select concat(columnproperty(object_id('v'), 'id', 'IsIdentity'), columnproperty(object_id('t'), 'id', 'IsIdentity'))"));
+    }
+
+    [TestMethod]
+    [DataRow("select id, a {0} from p except select k, x from u", true)]
+    [DataRow("select id, a {0} from p intersect select k, x from u", true)]
+    [DataRow("select id, a {0} from p union select k, x from u", false)]
+    [DataRow("select k as id, x {0} from u except select id, a from p", false)]
+    [DataRow("select id, id as again {0} from p", false)]
+    [DataRow("select id, a {0} from h", true)]
+    [DataRow("select id, a {0} from h for system_time all", false)]
+    [DataRow("select id, a {0} from h for system_time as of '2024-01-01'", false)]
+    public void AnIdentityThroughASetOperationOrHistory(string query, bool kept)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            """
+            create table p (id int identity(10, 5) not null primary key, a int);
+            create table u (k int not null, x int);
+            create table h (id int identity not null primary key, a int, s datetime2 generated always as row start, e datetime2 generated always as row end, period for system_time (s, e)) with (system_versioning = on)
+            """,
+            "create view v as " + query.Replace("{0} ", "", StringComparison.Ordinal),
+            query.Replace("{0}", "into t", StringComparison.Ordinal));
+        AreEqual(kept ? "11" : "00", sim.ExecuteScalar("select concat(columnproperty(object_id('v'), 'id', 'IsIdentity'), columnproperty(object_id('t'), 'id', 'IsIdentity'))"));
     }
 }

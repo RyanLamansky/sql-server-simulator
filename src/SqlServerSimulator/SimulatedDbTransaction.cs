@@ -273,6 +273,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
             return false;
         if (this.Doomed)
             throw SimulatedSqlException.UncommittableTransactionCannotRollBackToSavepoint();
+        this.Owner.RefuseTransactionOperationWithRequestsPending(this, state: 3);
         var savepoint = this.savepoints[index];
         this.savepoints.RemoveRange(index, this.savepoints.Count - index);
         this.UndoLog.RollbackTo(savepoint.UndoPosition);
@@ -465,6 +466,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
         if (!this.Zombied)
             return;
         this.apiCompleted = true;
+        this.disposedOpen = false;
         throw new InvalidOperationException(Completed);
     }
 
@@ -582,7 +584,19 @@ public sealed class SimulatedDbTransaction : DbTransaction
         RejectEmptyName(savepointName);
         this.Owner.RefuseBesideOpenReader();
         this.Owner.RefuseTransactionRequestWhileBulkTextWaits();
-        this.target.RollbackByName(savepointName);
+        try
+        {
+            this.target.RollbackByName(savepointName);
+        }
+        catch (SimulatedSqlException refused)
+        {
+            throw SimulatedDbConnection.AtLineOne(refused);
+        }
+        finally
+        {
+            // One the refusal ended is as completed as one rolled back.
+            this.apiCompleted |= this.target.Ended;
+        }
     }
 
     /// <summary>

@@ -20,6 +20,32 @@ public sealed class SqlVariantRpcParameterTests
 {
     public TestContext TestContext { get; set; } = null!;
 
+    /// <summary>
+    /// SqlClient 8.0.0 sends a long string cut to its Size with the rest of it
+    /// behind, or shorter than it announces: the request is refused, its
+    /// transaction rolled back, and the connection goes on (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow(10, 8009)]
+    [DataRow(4000, 4002)]
+    public async Task VariantParameter_SentMalformed_LeavesTheConnectionOpen(int size, int number)
+    {
+        var token = TestContext.CancellationToken;
+        await using var listener = await new Simulation().ListenLocalAsync(0, token);
+        await using var connection = await Wire.OpenAsync(listener, token);
+        await using (var transaction = connection.BeginTransaction())
+        {
+            await using var command = new SqlCommand("select @p", connection, transaction);
+            command.Parameters.Add("@p", SqlDbType.Variant, size).Value = new string('x', 4001);
+            var refused = await ThrowsAsync<SqlException>(() => command.ExecuteScalarAsync(token));
+            AreEqual(number, refused.Number);
+            AreEqual(1, refused.LineNumber);
+        }
+        await using var after = new SqlCommand("select concat(@@trancount, ' ', @@error)", connection);
+        AreEqual($"0 {number}", await after.ExecuteScalarAsync(token));
+    }
+
     [TestMethod]
     public async Task VariantParameter_PerBaseType_RoundTripsWithBaseType()
     {

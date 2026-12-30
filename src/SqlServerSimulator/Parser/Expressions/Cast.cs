@@ -780,7 +780,7 @@ internal sealed class Cast : Expression
         // the -1 sentinel as narrower than 36 and wrongly raises Msg 8115).
         if (!value.IsNull
             && value.Type == SqlType.UniqueIdentifier
-            && targetMaxLength is int max
+            && (targetMaxLength ?? VarFormOfFixedString(targetType)?.Length) is int max
             && max is >= 0 and < 36)
         {
             if (targetType is VarcharSqlType or CharSqlType)

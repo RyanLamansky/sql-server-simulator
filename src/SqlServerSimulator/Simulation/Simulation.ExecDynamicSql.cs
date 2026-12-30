@@ -450,7 +450,7 @@ partial class Simulation
                         if (!boundIsUntypedNull[i])
                             AssignmentRules.RequireAssignable(bound[i]!.Value.Type, parameterType);
                         if (boundOutputSlots[i] is { } receiving)
-                            AssignmentRules.RequireAssignable(parameterType, receiving.DeclaredType);
+                            AssignmentRules.RequireAssignable(parameterType, receiving.DeclaredType, targetIsNumeric: receiving.SpelledNumeric);
                     }
                     catch (SimulatedSqlException refused)
                     {

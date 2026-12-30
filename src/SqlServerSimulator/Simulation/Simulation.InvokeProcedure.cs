@@ -291,7 +291,7 @@ partial class Simulation
             firstSpellings[i] = arg.Name ?? param.Name;
             if (arg.OutputSlot is not null && !param.IsOutput && !param.IsCursor)
                 throw BindingError(SimulatedSqlException.ParameterNotDeclaredOutput(param.Name));
-            if (param.IsCursor || param.TableType is not null || arg.IsDefault)
+            if (param.IsCursor || param.TableType is not null || (arg.IsDefault && arg.OutputSlot is null))
                 continue;
             // A supplied value meets the parameter's one-way assignment rule
             // as the call runs, reported at line 0 under the procedure
@@ -301,10 +301,12 @@ partial class Simulation
             // (probed 2026-12-30).
             try
             {
-                if (!arg.IsUntypedNull)
-                    AssignmentRules.RequireAssignable(arg.Value.Type, TypeOf(param));
+                if (!arg.IsUntypedNull && !arg.IsDefault)
+                    AssignmentRules.RequireAssignable(arg.Value.Type, TypeOf(param), sourceIsNumeric: arg.IsNumericLiteral);
                 if (arg.OutputSlot is { } receiving)
-                    AssignmentRules.RequireAssignable(TypeOf(param), receiving.DeclaredType);
+                    AssignmentRules.RequireAssignable(TypeOf(param), receiving.DeclaredType, param.SpelledNumeric, receiving.SpelledNumeric);
+                if (arg.IsDefault)
+                    continue;
                 coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName,
                     sourceName: arg.IsNumericLiteral ? "numeric" : null);
             }

@@ -63,7 +63,7 @@ public sealed class NonFiniteParameterTests
         _ = rows.Rows.Add(2, 1.0, float.PositiveInfinity);
         var refused = Refused(text, type, ("@t", rows));
         AreEqual(8043, refused.Number);
-        Contains("Table-valued parameter 1 (\"\"), row 2, column 3: The supplied value is not a valid instance of data type real.", refused.Errors[0].Message);
+        Contains("Table-valued parameter 2 (\"\"), row 2, column 3: The supplied value is not a valid instance of data type real.", refused.Errors[0].Message);
         HasCount(errors, refused.Errors);
     }
 

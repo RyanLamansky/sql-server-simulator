@@ -3301,8 +3301,13 @@ internal sealed partial class Selection
             if (UnwrapDirectRef(expressions[i]) is not { } reference)
                 continue;
             var (s, c) = FindSourceColumn(sources, reference.ReferencedName);
-            if (s >= 0 && (sources[s].Columns[c].Identity ?? sources[s].Columns[c].IdentitySource) is { } source)
-                (identity ??= new IdentityState?[expressions.Count])[i] = source;
+            if (s < 0 || (sources[s].Columns[c].Identity ?? sources[s].Columns[c].IdentitySource) is not { } source)
+                continue;
+            // Selected twice it is neither's (probed 2026-12-30 against SQL
+            // Server 2025).
+            if (identity is not null)
+                return null;
+            (identity = new IdentityState?[expressions.Count])[i] = source;
         }
         return identity;
     }

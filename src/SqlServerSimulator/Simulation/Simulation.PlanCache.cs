@@ -681,7 +681,8 @@ public sealed partial class Simulation
                 batch.ReleaseStatementSchemaLocks();
             }
 
-            WriteBackOutputParameters(batch, endedBy);
+            if (WriteBackOutputParameters(batch, endedBy) is { } unreturned)
+                yield return new SimulatedErrorOutcome(unreturned);
         }
         finally
         {

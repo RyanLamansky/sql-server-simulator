@@ -699,6 +699,12 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// <summary>The current result set as its columns are asked about, which needs one and an open reader.</summary>
     private SimulatedQueryResult Metadata => this.closed ? throw ClosedReader("MetaData") : this.currentResult ?? throw NoCurrentRow();
 
+    /// <summary>The current result set's columns' types, for a table-valued parameter made of the reader.</summary>
+    internal SqlType[] ColumnTypes => this.Metadata.Schema[..this.VisibleFieldCount];
+
+    /// <summary>A column of the row the reader stands on, as the engine has it.</summary>
+    internal SqlValue ValueAt(int ordinal) => this.cursor[ordinal];
+
     /// <summary>What a column of <paramref name="type"/> is to a client: Always Encrypted ciphertext is <c>varbinary</c>.</summary>
     private static SqlType ClientType(SqlType type) => type is EncryptedSqlType encrypted ? encrypted.Carrier : type;
 
@@ -742,7 +748,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         return v.IsNull ? DBNull.Value : ClientValue(v);
     }
 
-    private static object ClientValue(SqlValue value) => value.Type is XmlSqlType ? ClientString(value) : value.ToObject()!;
+    internal static object ClientValue(SqlValue value) => value.Type is XmlSqlType ? ClientString(value) : value.ToObject()!;
 
     /// <inheritdoc/>
     /// <remarks>

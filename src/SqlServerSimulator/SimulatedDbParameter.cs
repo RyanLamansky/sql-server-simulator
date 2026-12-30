@@ -62,6 +62,9 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     /// <summary>What the running execution bound (<see cref="ParameterBinding.BindAll"/>); null for a table-valued parameter and a return value.</summary>
     internal BoundParameter? Bound;
 
+    /// <summary>The table the running execution sends for it (<see cref="TableValuedParameterSource"/>), null for a value that is none.</summary>
+    internal TableValuedParameterData? SentTable;
+
     /// <summary>Whether the TDS endpoint made the parameter, of the type a client sent, which has passed the client's own checks.</summary>
     internal bool FromWire;
 
@@ -87,9 +90,22 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     public override DbType DbType
     {
         get => this.dbType ?? this.typeAsDelivered ?? this.InferDbType();
-        set => this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
-            : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
+        set
+        {
+            this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
+                : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
+            this.StaysMax = false;
+        }
     }
+
+    /// <summary>Whether an execution sent the parameter as a max type, which it is from then on.</summary>
+    internal bool StaysMax;
+
+    /// <summary>Makes the parameter a max one of <paramref name="type"/> (<see cref="StaysMax"/>).</summary>
+    internal void KeepMax(DbType type) => (this.dbType, this.StaysMax) = (type, true);
+
+    /// <summary>Whether an execution refused the output parameter's own value, which those after it pass over.</summary>
+    internal bool GaveUpConverting;
 
     // SqlClient takes a character or an array of them for a string from here on.
     private DbType InferDbType()
@@ -250,7 +266,7 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
         if (arrived is not { } output)
             return;
         this.NoteTypeAsRun();
-        ParameterBinding.WriteBack(this, output);
+        _ = ParameterBinding.WriteBack(this, output);
         // The type SqlClient takes from the value it keeps.
         this.typeAsDelivered = this.Direction == ParameterDirection.ReturnValue ? null : this.typeAsRun switch
         {
@@ -280,6 +296,7 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
         {
             this.value = value;
             this.WideOutput = null;
+            this.GaveUpConverting = false;
             this.InProviderForm = value is System.Data.SqlTypes.INullable;
             this.typeAsDelivered = null;
         }
@@ -298,7 +315,7 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     public string TypeName { get; set; } = "";
 
     /// <inheritdoc/>
-    public override void ResetDbType() => this.dbType = null;
+    public override void ResetDbType() => (this.dbType, this.StaysMax) = (null, false);
 
     /// <summary>The parameter's name.</summary>
     public override string ToString() => this.ParameterName;
@@ -308,7 +325,7 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     {
         var clone = (SimulatedDbParameter)this.MemberwiseClone();
         clone.Owner = null;
-        (clone.holding, clone.held, clone.Bound, clone.ReadValue, clone.OutputSqlValue) = (false, null, null, null, null);
+        (clone.holding, clone.held, clone.Bound, clone.ReadValue, clone.OutputSqlValue, clone.SentTable) = (false, null, null, null, null, null);
         return clone;
     }
 

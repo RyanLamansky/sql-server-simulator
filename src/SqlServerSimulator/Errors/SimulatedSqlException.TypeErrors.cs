@@ -1302,9 +1302,21 @@ partial class SimulatedSqlException
         return refused;
     }
 
-    /// <summary>Msg 8043: <see cref="RpcValueNotFinite"/> of a value in a table-valued parameter's row, which real numbers 1 whatever its place, or of a <c>sql_variant</c>'s time past its day (probed 2026-12-28 against SQL Server 2025).</summary>
+    /// <summary>
+    /// Msg 8009: a request's parameter opens with no type's token, as one does
+    /// that SqlClient cut a <c>sql_variant</c>'s long string to its Size for
+    /// (probed 2026-12-30 against SQL Server 2025, SqlClient 8.0.0).
+    /// </summary>
+    internal static SimulatedSqlException RpcUnknownType(int ordinal, string parameterName, byte token)
+    {
+        var refused = new SimulatedSqlException($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} is unknown.", 8009, 16, 1);
+        refused.PreserveDiagnostics(1, null);
+        return refused;
+    }
+
+    /// <summary>Msg 8043: <see cref="RpcValueNotFinite"/> of a value in a table-valued parameter's row, which real numbers by its column, from zero (probed 2026-12-30 against SQL Server 2025), or of a <c>sql_variant</c>'s time past its day.</summary>
     internal static SimulatedSqlException TableValuedParameterValueInvalid(int row, int column, SqlType type) =>
-        new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Table-valued parameter 1 (\"\"), row {row}, column {column}: {NotAnInstance(type)}", 8043, 16, 1);
+        new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Table-valued parameter {column - 1} (\"\"), row {row}, column {column}: {NotAnInstance(type)}", 8043, 16, 1);
 
     /// <summary>Msg 7339: <see cref="RpcValueNotFinite"/> of a value in a bulk load's row.</summary>
     internal static SimulatedSqlException BulkLoadValueNotFinite(string column) =>

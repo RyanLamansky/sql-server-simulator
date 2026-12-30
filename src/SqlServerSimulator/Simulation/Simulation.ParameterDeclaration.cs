@@ -151,12 +151,15 @@ partial class Simulation
                     continue;
                 // Ciphertext makes its parameter one of its encryption.
                 var type = bound.Value.Type is EncryptedSqlType encrypted ? encrypted.Of(parameter.Type) : parameter.Type;
-                if (!bound.Value.IsNull)
-                    AssignmentRules.RequireAssignable(bound.Value.Type, type);
+                AssignmentRules.RequireAssignable(bound.Value.Type, type, sourceIsNumeric: true);
+                // An output meets the rule the other way too, ahead of the text
+                // (probed 2026-12-30 against SQL Server 2025).
+                if (bound.ReturnType is { } returned && sent.Direction is ParameterDirection.Output or ParameterDirection.InputOutput && bound.Value.Type is not EncryptedSqlType)
+                    AssignmentRules.RequireAssignable(type, returned, targetIsNumeric: true);
                 if (!ReferenceEquals(bound.Value.Type, type) || parameter.Xml is not null)
                 {
                     var slot = parameter.NewSlot(type);
-                    slot.Assign(BindParameterValue(bound.Value, type, parameter.DeclaredMaxLength, procedure: ""));
+                    slot.Assign(BindParameterValue(bound.Value, type, parameter.DeclaredMaxLength, procedure: "", sourceName: bound.Value.Type is DecimalSqlType ? "numeric" : null));
                     sent.Bound = new(type, parameter.DeclaredMaxLength, slot.Value, parameter.Xml, bound.ReturnType, bound.ReturnLength);
                 }
             }

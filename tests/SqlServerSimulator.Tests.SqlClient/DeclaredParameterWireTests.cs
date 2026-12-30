@@ -98,6 +98,47 @@ public sealed class DeclaredParameterWireTests
         AreEqual("12345678901234567890123456789012345678", output.SqlValue.ToString());
     }
 
+    /// <summary>
+    /// An output is converted to the type the request asks for, which the
+    /// declared one has to be assignable to, a NULL's too; one that doesn't
+    /// convert once the text has run is Msg 8114 and no output comes back
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("varchar(20)", "'12'", SqlDbType.Int, 0, "12 7")]
+    [DataRow("int", "300", SqlDbType.VarChar, 5, "300 7")]
+    [DataRow("varchar(20)", "'abc'", SqlDbType.Int, 0, "8114/2 L0")]
+    [DataRow("int", "300", SqlDbType.TinyInt, 0, "8114/2 L0")]
+    [DataRow("uniqueidentifier", "'11112222-3333-4444-5555-666677778888'", SqlDbType.Char, 3, "8114/2 L0")]
+    [DataRow("uniqueidentifier", "'11112222-3333-4444-5555-666677778888'", SqlDbType.Decimal, 0, "206/2 L0")]
+    [DataRow("sql_variant", "1", SqlDbType.NVarChar, 40, "257/3 L0")]
+    [DataRow("datetime2(3)", "null", SqlDbType.Money, 0, "206/2 L0")]
+    public async Task Output_ConvertsToWhatIsAskedFor(string declared, string value, SqlDbType asked, int size, string expected)
+    {
+        var token = TestContext.CancellationToken;
+        await using var listener = await new Simulation().ListenLocalAsync(0, token);
+        await using var connection = await Wire.OpenAsync(listener, token);
+        await using var command = new SqlCommand("sp_executesql", connection) { CommandType = CommandType.StoredProcedure };
+        command.Parameters.Add("@stmt", SqlDbType.NVarChar, -1).Value = $"set @p = {value}; set @q = 7";
+        command.Parameters.Add("@params", SqlDbType.NVarChar, -1).Value = $"@p {declared} output, @q int output";
+        var output = command.Parameters.Add("@p", asked, size);
+        var other = command.Parameters.Add("@q", SqlDbType.Int);
+        output.Direction = ParameterDirection.Output;
+        (other.Direction, other.Value) = (ParameterDirection.InputOutput, 1);
+        string read;
+        try
+        {
+            _ = await command.ExecuteNonQueryAsync(token);
+            read = string.Create(CultureInfo.InvariantCulture, $"{output.Value} {other.Value}");
+        }
+        catch (SqlException error)
+        {
+            read = string.Create(CultureInfo.InvariantCulture, $"{error.Number}/{error.State} L{error.LineNumber}");
+            AreEqual(1, other.Value);
+        }
+        AreEqual(expected, read);
+    }
+
     [TestMethod]
     public async Task Parameters_AreFoundByName()
     {

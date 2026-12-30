@@ -1265,12 +1265,12 @@ internal readonly partial struct SqlValue
     /// Whether this is a <c>max</c> string or binary of more than the 8,000
     /// bytes its type holds without <c>max</c>, a string's trailing spaces or
     /// a binary's trailing zeros aside, going to a number, a date, a <c>bit</c>, a
-    /// <c>uniqueidentifier</c> or a <c>rowversion</c>: Msg 8152 whatever it
+    /// <c>uniqueidentifier</c> or, a string, a <c>rowversion</c>: Msg 8152 whatever it
     /// holds, for <c>TRY_CAST</c> too (probed 2026-12-30 against SQL Server
     /// 2025).
     /// </summary>
     internal bool OutgrowsScalar(SqlType target) =>
-        (target.Category is not (SqlTypeCategory.String or SqlTypeCategory.Other) || target is RowVersionSqlType)
+        (target.Category is not (SqlTypeCategory.String or SqlTypeCategory.Other) || (target is RowVersionSqlType && this.Type is not VarbinarySqlType))
         && this.Type switch
         {
             NVarcharSqlType { length: SqlType.MaxLengthSentinel } => this.AsString is { Length: > 4000 } text && text.AsSpan().TrimEnd(' ').Length > 4000,

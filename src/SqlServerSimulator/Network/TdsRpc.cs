@@ -53,12 +53,17 @@ internal sealed class TdsRpcRequest
         refused = null;
         try
         {
-            while (!reader.AtEnd)
+            do
                 requests.Add(ParseRequest(reader, connection));
+            while (!reader.AtEnd);
         }
         catch (SimulatedSqlException refusal)
         {
             refused = refusal;
+        }
+        catch (InvalidDataException)
+        {
+            refused = SimulatedSqlException.RpcStreamEndedEarly();
         }
 
         return requests;
@@ -106,6 +111,7 @@ internal sealed class TdsRpcRequest
         {
             0x22 => DecodeImage(reader, name, isOutput),
             0x23 => DecodeLegacyLob(reader, name, isOutput, ansi: true),
+            0x1F => new TdsRpcParameter(name, isOutput, DbType.Int32, null),
             0x24 => DecodeGuid(reader, name, isOutput),
             0x26 => DecodeIntN(reader, name, isOutput),
             0x28 => DecodeDate(reader, name, isOutput),
@@ -115,8 +121,7 @@ internal sealed class TdsRpcRequest
             0x62 => DecodeSqlVariant(reader, name, isOutput, ordinal),
             0x63 => DecodeLegacyLob(reader, name, isOutput, ansi: false),
             0x68 => DecodeBit(reader, name, isOutput),
-            0x6A => DecodeDecimal(reader, name, isOutput),
-            0x6C => DecodeDecimal(reader, name, isOutput),
+            0x37 or 0x3F or 0x6A or 0x6C => DecodeDecimal(reader, name, isOutput),
             0x6D => DecodeFloatN(reader, name, isOutput),
             0x6E => DecodeMoneyN(reader, name, isOutput),
             0x6F => DecodeDateTimeN(reader, name, isOutput),
@@ -131,7 +136,9 @@ internal sealed class TdsRpcRequest
             0xF3 => DecodeTableValued(reader, name, isOutput, connection),
             0xF4 => DecodeJson(reader, name, isOutput),
             0xF5 => DecodeVector(reader, name, isOutput),
-            _ => throw new NotSupportedException($"Unrecognized TDS RPC parameter type token 0x{token:X2}."),
+            // A fixed-length type is none for a parameter (probed 2026-12-30
+            // against SQL Server 2025).
+            _ => throw SimulatedSqlException.RpcUnknownType(ordinal, name, token),
         };
         if (parameter.Value switch { SqlValue value => value.IsNotFinite, double value => !double.IsFinite(value), float value => !float.IsFinite(value), _ => false })
             throw SimulatedSqlException.RpcValueNotFinite(ordinal, name, token == 0x62 ? SqlType.SqlVariant : parameter.DbType == DbType.Single ? SqlType.Real : SqlType.Float);

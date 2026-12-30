@@ -73,6 +73,20 @@ public sealed class UniqueIdentifierTests
         => AssertSqlMessage($"select cast(cast('{Sample}' as uniqueidentifier) as nvarchar(35))",
             "Arithmetic overflow error converting expression to data type nvarchar.");
 
+    // A function's fixed-length parameter and result carry their width in the
+    // type alone, which once cut the value short.
+    [TestMethod]
+    [DataRow("char", "'a'", 8170)]
+    [DataRow("nchar", "'a'", 8115)]
+    [DataRow("char", "@g", 8170)]
+    [DataRow("nchar", "@g", 8115)]
+    public void UniqueIdentifier_ThroughAFixedLengthFunction_IsRefused(string type, string argument, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create function f (@c {type}(3)) returns {type}(5) as begin return cast('{Sample}' as uniqueidentifier) end");
+        AreEqual(number, Throws<SimulatedSqlException>(() => sim.ExecuteScalar($"declare @g uniqueidentifier = '{Sample}'; select dbo.f({argument})")).Number);
+    }
+
     // A MAX-length target has unbounded width, so it holds the 36-char dashed
     // form rather than tripping the too-narrow Msg 8115/8170 — the length
     // sentinel (-1) must stay out of the "< 36" check. Regression for a

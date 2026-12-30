@@ -261,6 +261,9 @@ internal static class TdsColumnDecoder
             _ => throw new InvalidDataException($"TDS type token 0x{token:X2} of length {declaredOrMax} isn't one an encrypted value has."),
         };
 
+        /// <summary><see cref="DeclaredType"/>, or null for a type it doesn't know: xml, a <c>sql_variant</c>, a CLR type, a vector, json, a legacy large object.</summary>
+        public SqlType? TypeOrNull(Collation collation) => token is 0xF1 or 0x62 or 0xF0 or 0xF5 or 0xF4 or 0x23 or 0x63 or 0x22 ? null : this.DeclaredType(collation);
+
         private const int PlpLength = 0xFFFF;
 
         private static int Length(int declared) => declared == PlpLength ? SqlType.MaxLengthSentinel : declared;
