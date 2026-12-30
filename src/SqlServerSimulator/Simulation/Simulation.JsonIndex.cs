@@ -57,7 +57,7 @@ partial class Simulation
             : new JsonIndexOptions();
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, tableName);
 
         // A temp name that names no table is the missing object's error
         // (probed 2026-10-20 against SQL Server 2025).

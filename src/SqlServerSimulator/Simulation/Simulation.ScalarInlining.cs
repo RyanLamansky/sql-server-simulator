@@ -230,8 +230,18 @@ partial class Simulation
         var version = Volatile.Read(ref this.SchemaVersion);
         if (Volatile.Read(ref function.InliningFailures) is { } settled && settled.Item1 == version)
             return settled.Item2;
-        return FunctionBodyWalks<InliningFailure[]>.AnswerOf(function, [], () => this.WalkForInliningFailures(batch, function), grew: null,
-            (walked, found) => Volatile.Write(ref walked.InliningFailures, Tuple.Create(version, found)));
+        try
+        {
+            return FunctionBodyWalks<InliningFailure[]>.AnswerOf(function, [], () => this.WalkForInliningFailures(batch, function), grew: null,
+                (walked, found) => Volatile.Write(ref walked.InliningFailures, Tuple.Create(version, found)));
+        }
+        catch (SimulatedSqlException timedOut) when (timedOut.Number == 1222)
+        {
+            // The attempt fails and the batch goes on to the call, which waits
+            // in its turn (probed 2026-12-30 against SQL Server 2025, which
+            // sends the attempt's Msg 1222 twice besides).
+            return [];
+        }
     }
 
     private InliningFailure[] WalkForInliningFailures(BatchContext batch, UserDefinedFunction function)

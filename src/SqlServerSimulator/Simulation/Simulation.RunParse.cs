@@ -83,6 +83,13 @@ partial class Simulation
         }
     }
 
+    /// <summary>Whether <paramref name="name"/> names a table as the walk stands, which the statement's own parse waits to find where another session is changing it.</summary>
+    private static bool SeesTable(BatchContext walk, MultiPartName name)
+    {
+        using var leavesWait = ParserScope.Enter(ref walk.LeavesNameWait, true);
+        return walk.TryResolveSchema(name, out var schema) && schema.HeapTables.ContainsKey(name.Leaf);
+    }
+
     /// <summary>
     /// Parses the <c>INSERT</c>, <c>UPDATE</c> or <c>DELETE</c> statement at
     /// the compile walk's cursor as the run would, as
@@ -104,7 +111,7 @@ partial class Simulation
         if (walk.CompiledFor is not { PlanCacheKey: { } key, CachedPlanOrigin: CachedPlanOrigin.ClientBatch } running
             || !ParsesForRunUnder(walk, key)
             || PlainWriteTarget(context.MemoizedTokensAhead()) is not { } target
-            || !walk.TryResolveSchema(target, out var schema) || !schema.HeapTables.ContainsKey(target.Leaf))
+            || !SeesTable(walk, target))
         {
             return RunMutation(context, parse);
         }

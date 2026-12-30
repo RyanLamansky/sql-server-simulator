@@ -34,6 +34,8 @@ partial class Simulation
     {
         while (batch.TryFindTableToLock(name, out table))
         {
+            if (!followsName && batch.StatementsOverReplacedTables?.Contains(batch.CurrentStatement.StartIndex) == true)
+                break;
             admit(table);
             if (GraphColumns.SchemaOf(batch.DatabaseFor(table), table) is { } schema)
                 batch.HoldSchema(schema);
@@ -62,6 +64,24 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Binds the table an index or statistics statement names as its batch
+    /// compiles, which waits there for another session's change to it, as a
+    /// query's table does: a timeout ends the batch before any of it runs, a
+    /// <c>TRY</c> or an untaken branch around the statement or not (probed
+    /// 2026-12-30 against SQL Server 2025). One the wait ends with another
+    /// table in its place leaves the statement without a table, as a wait at
+    /// its run does (<see cref="TryResolveTableToChange"/>). Always true, for
+    /// the statement passed over.
+    /// </summary>
+    private static bool BindTableToChange(BatchContext batch, MultiPartName name)
+    {
+        var bound = batch.TryFindTableToLock(name, out var found);
+        if (batch.TryResolveTable(name, out var standing) && bound && !ReferenceEquals(found, standing))
+            _ = ((batch.CompiledFor ?? batch).StatementsOverReplacedTables ??= []).Add(batch.CurrentStatement.StartIndex);
+        return true;
+    }
+
+    /// <summary>
     /// What <see cref="TryResolveTableToChange"/> asks first for an index on
     /// the table <paramref name="written"/> names: <c>ALTER</c> on it, the lack
     /// of which reads as the table missing.
@@ -87,7 +107,7 @@ partial class Simulation
     {
         if (table.IsTableVariable || table.Name.StartsWith('#') || Storage.GraphColumns.SchemaOf(batch.DatabaseFor(table), table) is not { } schema)
             return;
-        batch.LockDefinitionName(schema, table.Name, abortsTransaction: false);
+        batch.LockDefinitionName(schema, table.Name, timeoutEnds: DefinitionTimeout.Statement);
         batch.CurrentStatement.ChangedTable = table;
         if (!columnsUnchanged)
             batch.NoteDefinedObject(schema, table.Name, table.ObjectId, prior: true);
@@ -254,7 +274,7 @@ partial class Simulation
         RejectDuplicateIndexColumns(context.Batch.CurrentDatabase.Collation, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, inline: false);
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, targetTableName);
 
         if (context.Batch.TryResolveSynonym(targetTableName, out _))
             throw SimulatedSqlException.IndexOnNonTableObject(targetTableName.ToString());

@@ -180,6 +180,10 @@ partial class Simulation
                         break;
                 }
             }
+            catch (SimulatedSqlException timedOut) when (timedOut.Number == 1222 && NoteDropTimeout(context.Batch, timedOut, targetKind))
+            {
+                throw;
+            }
             catch (SimulatedSqlException error) when (error.Number is 3705 or 3716 or 3729 && context.Connection.CurrentTransaction is not null)
             {
                 // One of another kind, or with something bound to it, ends a
@@ -349,6 +353,24 @@ partial class Simulation
         if (droppedSchema is not null)
             ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, context.CurrentDatabase, droppedSchema.SchemaId, "SC", 0, droppedSchema.Name);
         RecordDdlEvent(context, "DROP_SCHEMA", schemaName, schemaName, "SCHEMA", ownerName: Ownership.PrincipalName(context.CurrentDatabase, schema.PrincipalId));
+    }
+
+    /// <summary>
+    /// Marks the lock timeout of a <c>DROP</c> of <paramref name="kind"/> with
+    /// what it ends, whichever of its locks it waited for; always false, for
+    /// its filter to let the error go on.
+    /// </summary>
+    private static bool NoteDropTimeout(BatchContext batch, SimulatedSqlException timedOut, DropTargetKind kind)
+    {
+        // It doesn't fail as the statements that change a table do.
+        if (kind == DropTargetKind.Table)
+            batch.CurrentStatement.ChangesTableStructure = false;
+        return BatchContext.NoteDefinitionTimeout(timedOut, kind switch
+        {
+            DropTargetKind.Table or DropTargetKind.Schema => DefinitionTimeout.Statement,
+            DropTargetKind.Type => DefinitionTimeout.AsUnderXactAbort,
+            _ => DefinitionTimeout.Transaction,
+        });
     }
 
     /// <summary>
@@ -1417,6 +1439,7 @@ partial class Simulation
                 if (FindVectorIndex(context, compiled, indexName) is not null)
                     throw SimulatedSqlException.VectorIndexDropNeedsOnSyntax($"{tableName}.{indexName}");
             }
+            _ = BindTableToChange(context.Batch, tableName);
             return;
         }
 

@@ -84,7 +84,7 @@ partial class Simulation
         }
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, targetTableName);
 
         if (!context.Batch.TryResolveTable(targetTableName, out var table))
         {

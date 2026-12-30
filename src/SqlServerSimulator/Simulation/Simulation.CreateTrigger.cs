@@ -402,7 +402,7 @@ partial class Simulation
         // replacement — same pattern as ALTER PROCEDURE.
         if (existed)
         {
-            context.Batch.LockDefinition(triggerSchema, existing!);
+            context.Batch.LockDefinition(triggerSchema, existing!, timeoutEnds: DefinitionTimeout.AsUnderXactAbort);
             RejectChangeOfPlanGuideModule(context.CurrentDatabase, existing!, triggerName.ToString(), alter: true);
         }
 

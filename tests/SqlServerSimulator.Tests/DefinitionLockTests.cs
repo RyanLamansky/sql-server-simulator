@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Data.Common;
 using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 
@@ -335,18 +336,24 @@ public sealed class DefinitionLockTests
     /// <summary>
     /// A definition statement's lock timeout inside a transaction ends the
     /// batch and rolls the transaction back, where a <c>CATCH</c> leaves it
-    /// committable and outside a transaction it ends the statement alone; a
-    /// read's ends its statement. Its state names what the wait was on: the
+    /// committable after a <c>DROP</c> and doomed after a <c>CREATE</c>; a
+    /// table's <c>DROP</c>, a synonym's <c>CREATE</c> and a read end their
+    /// statement alone (compared 2026-12-30 with SQL Server 2025). Its state names what the wait was on: the
     /// object (56), a dropped object's name (51) or the name a create takes
     /// (47).
     /// </summary>
     [TestMethod]
-    [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "drop function dbo.zzf", 56, true)]
-    [DataRow("drop function dbo.zzf", "drop function if exists dbo.zzf", 51, true)]
-    [DataRow("drop function dbo.zzf", "create table dbo.zzf (a int)", 47, true)]
-    [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "select object_id('dbo.zzf')", 56, false)]
-    [DataRow("drop function dbo.zzf", "select object_id('dbo.zzf')", 51, false)]
-    public void LockTimeout_EndsADefinitionStatementsTransaction(string change, string statement, int state, bool endsTransaction)
+    [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "drop function dbo.zzf", 56, true, 1)]
+    [DataRow("drop function dbo.zzf", "drop function if exists dbo.zzf", 51, true, 1)]
+    [DataRow("drop function dbo.zzf", "create table dbo.zzf (a int)", 47, true, -1)]
+    [DataRow("drop function dbo.zzf", "exec ('create view dbo.zzf as select 1 a')", 51, true, -1)]
+    [DataRow("drop function dbo.zzf", "create synonym dbo.zzf for dbo.log", 47, false, 1)]
+    [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "exec ('alter function dbo.zzf() returns int as begin return 2 end')", 56, true, -1)]
+    [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "select object_id('dbo.zzf')", 56, false, 1)]
+    [DataRow("drop function dbo.zzf", "select object_id('dbo.zzf')", 51, false, 1)]
+    [DataRow("create table dbo.made (a int)", "drop table dbo.made", 56, false, 1)]
+    [DataRow("create table dbo.made (a int)", "truncate table dbo.made", 56, true, -1)]
+    public void LockTimeout_EndsADefinitionStatementsTransaction(string change, string statement, int state, bool endsTransaction, int caught)
     {
         var sim = Functions();
         using var changer = sim.CreateOpenConnection();
@@ -364,8 +371,53 @@ public sealed class DefinitionLockTests
         _ = session.CreateCommand("if @@trancount > 0 rollback").ExecuteNonQuery();
 
         _ = session.CreateCommand("begin tran").ExecuteNonQuery();
-        AreEqual("1222 1 1", Extensions.FirstColumn(session, $"begin try {statement} end try begin catch select concat(error_number(), ' ', xact_state(), ' ', @@trancount) end catch").Last());
-        _ = session.CreateCommand("rollback").ExecuteNonQuery();
+        AreEqual(string.Create(CultureInfo.InvariantCulture, $"1222 {caught} 1"), Extensions.FirstColumn(session, $"begin try {statement} end try begin catch select concat(error_number(), ' ', xact_state(), ' ', @@trancount) end catch; if @@trancount > 0 rollback").Last());
+        _ = changer.CreateCommand("rollback").ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// A statement naming a table waits for another session's change to it, or
+    /// to its dropped name, as the batch compiles: a timeout there runs nothing
+    /// of the batch, and no TRY or untaken branch around the statement helps
+    /// (compared 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table dbo.keyed add z int", "create index ix on dbo.keyed (b)", false)]
+    [DataRow("alter table dbo.keyed add z int", "drop index iq on dbo.keyed", false)]
+    [DataRow("alter table dbo.keyed add z int", "alter index iq on dbo.keyed rebuild", false)]
+    [DataRow("alter table dbo.keyed add z int", "create statistics st on dbo.keyed (b)", false)]
+    [DataRow("alter table dbo.keyed add z int", "update statistics dbo.keyed", false)]
+    [DataRow("alter table dbo.keyed add z int", "if 1 = 0 create index ix on dbo.keyed (b)", false)]
+    [DataRow("alter table dbo.keyed add z int", "drop statistics dbo.keyed.sq", true)]
+    [DataRow("alter table dbo.keyed add z int", "drop table dbo.keyed", true)]
+    [DataRow("alter table dbo.keyed add z int", "create table dbo.r (a int references dbo.keyed)", true)]
+    [DataRow("alter table dbo.keyed add z int", "select dbo.counts()", true)]
+    [DataRow("drop table dbo.plain", "select * from dbo.plain", false)]
+    [DataRow("drop table dbo.plain", "if 1 = 0 select * from dbo.plain", false)]
+    [DataRow("drop table dbo.plain", "update dbo.plain set a = 1", false)]
+    [DataRow("drop table dbo.plain", "insert dbo.plain (a) values (1)", false)]
+    [DataRow("drop table dbo.plain", "insert dbo.plain values (1)", true)]
+    [DataRow("drop table dbo.plain", "exec ('select * from dbo.plain')", true)]
+    [DataRow("exec ('drop procedure dbo.called')", "exec dbo.called", true)]
+    public void LockTimeout_AsTheBatchCompiles_RunsNothingOfIt(string change, string statement, bool atRun)
+    {
+        var sim = Functions();
+        sim.ExecuteBatches(
+            "create table dbo.keyed (a int primary key, b int); create index iq on dbo.keyed (b); create statistics sq on dbo.keyed (b); create table dbo.plain (a int)",
+            "create function dbo.counts() returns int as begin return (select count(*) from dbo.keyed) end",
+            "create procedure dbo.called as select 1");
+        using var changer = sim.CreateOpenConnection();
+        using var session = sim.CreateOpenConnection();
+        _ = changer.CreateCommand("begin tran; " + change).ExecuteNonQuery();
+        _ = session.CreateCommand("set lock_timeout 50").ExecuteNonQuery();
+        var error = Throws<SimulatedSqlException>(() => session.CreateCommand($"insert dbo.log values ('ahead') {statement}").ExecuteNonQuery());
+        AreEqual(1222, error.Number);
+        AreEqual(atRun ? 1 : 0, session.CreateCommand("select count(*) from dbo.log").ExecuteScalar());
+        var tried = $"select 'ran'; begin try {statement} end try begin catch select 'caught' end catch";
+        if (atRun)
+            AreEqual("ran caught", string.Join(' ', Extensions.FirstColumn(session, tried)));
+        else
+            AreEqual(1222, Throws<SimulatedSqlException>(() => session.CreateCommand(tried).ExecuteNonQuery()).Number);
         _ = changer.CreateCommand("rollback").ExecuteNonQuery();
     }
 

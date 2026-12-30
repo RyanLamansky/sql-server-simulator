@@ -277,12 +277,12 @@ internal sealed partial class BatchContext
     /// left it, and a session resolving the name meanwhile waits for this one
     /// (see <see cref="DefinitionLock"/>). <paramref name="use"/> says how the
     /// statement meets the name, which decides the state its lock timeout or
-    /// deadlock reports and whether a plain create waits at all; with
-    /// <paramref name="abortsTransaction"/> the timeout ends an open
-    /// transaction (<see cref="SimulatedSqlException.EndsDefinitionTransaction"/>),
-    /// as real's does for every object and type but a synonym.
+    /// deadlock reports and whether a plain create waits at all, and
+    /// <paramref name="timeoutEnds"/> what the timeout ends: what an object's
+    /// <c>CREATE</c>, <c>ALTER</c> or, for <paramref name="use"/>'s
+    /// <see cref="DefinitionNameUse.Changes"/>, <c>DROP</c> does by default.
     /// </summary>
-    public void LockDefinitionName(Schema schema, string leaf, DefinitionNameUse use = DefinitionNameUse.Changes, bool types = false, bool abortsTransaction = true)
+    public void LockDefinitionName(Schema schema, string leaf, DefinitionNameUse use = DefinitionNameUse.Changes, bool types = false, DefinitionTimeout? timeoutEnds = null)
     {
         if (this.IsSkipping)
             return;
@@ -319,7 +319,7 @@ internal sealed partial class BatchContext
                 if (waited.Number == 1205)
                     throw SimulatedSqlException.TransactionDeadlocked(owner.Acting.Spid, state, waited.WaitsOnOwnThread);
                 var error = SimulatedSqlException.LockRequestTimeOutExceeded(state);
-                error.EndsDefinitionTransaction = abortsTransaction;
+                _ = NoteDefinitionTimeout(error, timeoutEnds ?? (use == DefinitionNameUse.Changes ? DefinitionTimeout.Transaction : DefinitionTimeout.AsUnderXactAbort));
                 throw error;
             }
             // The lock left the registry while this statement waited for it:
@@ -477,7 +477,7 @@ internal sealed partial class BatchContext
     /// <paramref name="created"/> says the statement creates the object rather
     /// than finding it under the name.
     /// </summary>
-    public void LockDefinition(Schema schema, Schemas.SchemaObject target, bool created = false, bool types = false, bool abortsTransaction = true)
+    public void LockDefinition(Schema schema, Schemas.SchemaObject target, bool created = false, bool types = false, DefinitionTimeout? timeoutEnds = null)
     {
         if (this.IsSkipping)
             return;
@@ -485,14 +485,22 @@ internal sealed partial class BatchContext
         {
             this.AcquireTransactionLock(target.SchemaLock, LockMode.SchemaModification);
         }
-        catch (SimulatedSqlException timedOut) when (timedOut.Number == 1222 && abortsTransaction)
+        catch (SimulatedSqlException timedOut) when (timedOut.Number == 1222
+            && NoteDefinitionTimeout(timedOut, timeoutEnds ?? (created ? DefinitionTimeout.AsUnderXactAbort : DefinitionTimeout.Transaction)))
         {
-            timedOut.EndsDefinitionTransaction = true;
             throw;
         }
         if (!created)
             Simulation.KeepOwner(this, schema.Database, target.OwnerPrincipalId);
         this.NoteDefinedObject(schema, target.Name, target.ObjectId, prior: !created, types);
+    }
+
+    /// <summary>Marks a definition statement's lock timeout with what it ends; always false, so a filter can call it.</summary>
+    public static bool NoteDefinitionTimeout(SimulatedSqlException timedOut, DefinitionTimeout ends)
+    {
+        timedOut.EndsDefinitionTransaction = ends == DefinitionTimeout.Transaction;
+        timedOut.AbortsAsUnderXactAbort = ends == DefinitionTimeout.AsUnderXactAbort;
+        return false;
     }
 
     /// <summary>
@@ -520,7 +528,7 @@ internal sealed partial class BatchContext
     {
         if (registry.IsEmptyLockFree() || !registry.TryGetValue(leaf, out var nameLock))
             return;
-        // The compile walk doesn't wait on another session's change for the run.
+        // The compile walk waits as it binds the name, not for the run.
         if (this.ParsesForRun)
             throw new RunParseDeclinedException();
         var connection = this.Connection;
@@ -5045,6 +5053,22 @@ internal sealed partial class BatchContext
             throw SimulatedSqlException.MemoryOptimizedWriteConflict(conflictIsDelete);
         }
     }
+}
+
+/// <summary>
+/// What a lock timeout ends for the statement that waited to change a
+/// definition (probed 2026-12-30 against SQL Server 2025).
+/// </summary>
+internal enum DefinitionTimeout
+{
+    /// <summary>The statement alone: a <c>DROP TABLE</c>, a <c>CREATE SYNONYM</c>, a rename.</summary>
+    Statement,
+
+    /// <summary>An open transaction with the batch, uncaught, and otherwise the statement (<see cref="SimulatedSqlException.EndsDefinitionTransaction"/>): another object's <c>DROP</c>.</summary>
+    Transaction,
+
+    /// <summary>The batch, rolled back, or the transaction doomed where a <c>TRY</c> catches it: a <c>CREATE</c>, an <c>ALTER</c>, a <c>DROP TYPE</c>.</summary>
+    AsUnderXactAbort,
 }
 
 /// <summary>

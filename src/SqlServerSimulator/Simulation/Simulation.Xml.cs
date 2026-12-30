@@ -429,7 +429,7 @@ partial class Simulation
         var options = context.Token is ReservedKeyword { Keyword: Keyword.With } ? ParseXmlIndexOptions(context, isPrimary) : XmlIndexOptions.Default;
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, tableName);
 
         if (!TryResolveTableToChange(context.Batch, tableName, AdmitsIndex(context.Batch, tableName, state: 201), out var table))
             throw SimulatedSqlException.CannotFindObjectForCreateIndex(tableName.ToString(), state: 201);

@@ -58,7 +58,7 @@ partial class Simulation
         var (_, filter, filterDefinition, options) = ParseIndexTail(context, indexName, targetTableName.ToString(), acceptsInclude: false, IndexOptionStatement.CreateColumnstoreIndex, indexName);
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, targetTableName);
 
         var admits = AdmitsIndex(context.Batch, targetTableName);
         void admit(HeapTable target)

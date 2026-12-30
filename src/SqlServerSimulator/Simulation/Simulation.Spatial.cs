@@ -97,7 +97,7 @@ partial class Simulation
         }
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, targetTableName);
 
         var written = targetTableName.ToString();
         if (!TryResolveTableToChange(context.Batch, targetTableName, AdmitsIndex(context.Batch, targetTableName, state: 202), out var table))

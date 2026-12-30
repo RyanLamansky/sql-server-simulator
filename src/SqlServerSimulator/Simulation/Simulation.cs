@@ -3587,7 +3587,7 @@ public sealed partial class Simulation
                 {
                     case ReservedKeyword { Keyword: Keyword.Table } when lead.Keyword is Keyword.Alter or Keyword.Drop or Keyword.Truncate:
                     case ReservedKeyword { Keyword: Keyword.Index } when lead.Keyword is Keyword.Alter or Keyword.Create or Keyword.Drop:
-                    case ReservedKeyword { Keyword: Keyword.Statistics } when lead.Keyword is Keyword.Create or Keyword.Update:
+                    case ReservedKeyword { Keyword: Keyword.Statistics } when lead.Keyword is Keyword.Create or Keyword.Drop or Keyword.Update:
                         return true;
                     // CREATE's index modifiers precede the INDEX keyword.
                     case ReservedKeyword { Keyword: Keyword.Unique or Keyword.Clustered or Keyword.NonClustered } when lead.Keyword == Keyword.Create:

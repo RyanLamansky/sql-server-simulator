@@ -19,7 +19,10 @@ partial class Simulation
         if (context.Token is ReservedKeyword { Keyword: Keyword.Into })
             context.MoveNextRequired();
 
-        var destinationName = ParseDmlTargetName(context, RemoteWriteKind.Insert, out var remoteWrite);
+        MultiPartName destinationName;
+        RemoteWrite? remoteWrite;
+        using (ParserScope.Enter(ref context.Batch.LeavesNameWait, true))
+            destinationName = ParseDmlTargetName(context, RemoteWriteKind.Insert, out remoteWrite);
         if (remoteWrite is not null)
             return ProcessRemoteInsert(context, remoteWrite, top, destinationName);
         // A function body may write a table variable but nothing persistent
@@ -43,7 +46,7 @@ partial class Simulation
         // dispatch since we don't call the hint parser for `@t`.
         // An inline function call writes through its body, read before the
         // column list (the call's arguments sit where a table's list would).
-        if (TryResolveFunctionWriteTarget(context, destinationName, out var functionView))
+        if (FunctionWriteTarget(context, destinationName) is { } functionView)
         {
             context.MoveNextRequired();
             return ProcessViewInsert(functionView, context, top, destinationName, hints: default);
@@ -56,11 +59,15 @@ partial class Simulation
             Selection.ValidateDmlTargetHints(targetHints, destinationName.ToString(), "INSERT");
         }
 
-        var target = ResolveDmlTarget(context, destinationName, RemoteWriteKind.Insert);
+        var target = context.Token is ReservedKeyword { Keyword: Keyword.Values }
+            ? ResolveValuesTarget(context, destinationName)
+            : ResolveDmlTarget(context, destinationName, RemoteWriteKind.Insert);
         if (target.View is { } destinationView)
             return ProcessViewInsert(destinationView, context, top, destinationName, targetHints);
         if (target.Table is not { } destinationTable)
         {
+            // The lookup that found nothing has waited, or leaves that to the run.
+            using var leavesWait = ParserScope.Enter(ref context.Batch.LeavesNameWait, true);
             ParseMissingInsertTail(context);
             throw MissingDmlTargetError(context.Batch, destinationName.WithoutOmittedLeading());
         }
@@ -72,6 +79,31 @@ partial class Simulation
         // ProcessHeapInsert.
         _ = context.Batch.AcquireDataLockIfApplicable(destinationTable, targetHints, isWrite: true, readsRows: false);
         return ProcessHeapInsert(destinationTable, context, top, destinationName);
+    }
+
+    /// <summary>The inline function an <c>INSERT</c> writes through, null for any other target, which its own lookup waits to find.</summary>
+    private static View? FunctionWriteTarget(ParserContext context, MultiPartName name)
+    {
+        using var leavesWait = ParserScope.Enter(ref context.Batch.LeavesNameWait, true);
+        return TryResolveFunctionWriteTarget(context, name, out var view) ? view : null;
+    }
+
+    /// <summary>
+    /// The target of an <c>INSERT … VALUES</c> without a column list, whose
+    /// wait for a name another session is changing is the run's, a timeout
+    /// there reporting state 56 (<see cref="BatchContext.LeavesNameWait"/>).
+    /// </summary>
+    private static DmlTarget ResolveValuesTarget(ParserContext context, MultiPartName name)
+    {
+        using var leavesWait = ParserScope.Enter(ref context.Batch.LeavesNameWait, context.Batch.IsSkipping);
+        try
+        {
+            return ResolveDmlTarget(context, name, RemoteWriteKind.Insert);
+        }
+        catch (SimulatedSqlException timedOut) when (timedOut is { Number: 1222, State: 51 })
+        {
+            throw SimulatedSqlException.LockRequestTimeOutExceeded(56);
+        }
     }
 
     /// <summary>

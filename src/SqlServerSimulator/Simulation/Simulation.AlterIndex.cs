@@ -195,7 +195,7 @@ partial class Simulation
         }
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, tableName);
 
         // ALTER INDEX is gated on ALTER of the parent table — the same Msg 1088
         // state 9 a missing table earns (probe-confirmed).

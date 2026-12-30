@@ -65,7 +65,7 @@ partial class Simulation
             throw SimulatedSqlException.StatsStreamNeedsOneStatistic(targets?.Count ?? 0);
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, tableName);
         RejectWriteInDoomedTransaction(context.Connection);
 
         List<IndexIdentity> indexes;

@@ -69,7 +69,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNearKeyword(trailing);
 
         if (context.Batch.IsSkipping)
-            return true;
+            return BindTableToChange(context.Batch, tableName);
 
         if (context.Connection.CurrentTransaction is not null)
             throw SimulatedSqlException.StatementInsideUserTransaction("CREATE VECTOR INDEX", state: 31);

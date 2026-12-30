@@ -1219,7 +1219,9 @@ public sealed class LockingTests
             {
                 var before = (long)holder.CreateCommand(Waits).ExecuteScalar()!;
                 AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => waiter.CreateCommand($"set lock_timeout 20; {statement}").ExecuteScalar()).Number);
-                AreEqual(before + 1, holder.CreateCommand(Waits).ExecuteScalar(), held);
+                // Compiling the batch, the attempt to inline a scalar function waits too.
+                var waits = run == 0 && statement == "select dbo.f()" && held.StartsWith("alter", StringComparison.Ordinal) ? 2 : 1;
+                AreEqual(before + waits, holder.CreateCommand(Waits).ExecuteScalar(), held);
             }
             _ = holder.CreateCommand("rollback").ExecuteNonQuery();
         }

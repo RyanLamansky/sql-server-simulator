@@ -482,12 +482,13 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
-    /// Resolves <paramref name="name"/>'s schema and, past the compile walk,
-    /// waits on another transaction's uncommitted change to the name where no
-    /// object answers to it (<see cref="AwaitDefinitionName"/>) — a dropped
-    /// object's, or a renamed one's old name. A type name waits whether or
-    /// not a type answers to it, and while the batch compiles too, since a
-    /// type's reference takes no lock of its own.
+    /// Resolves <paramref name="name"/>'s schema and waits on another
+    /// transaction's uncommitted change to the name where no object answers to
+    /// it (<see cref="AwaitDefinitionName"/>) — a dropped object's, or a
+    /// renamed one's old name — while the batch compiles too (probed
+    /// 2026-12-30 against SQL Server 2025), but under
+    /// <see cref="LeavesNameWait"/>. A type name waits whether or not a
+    /// type answers to it, since its reference takes no lock of its own.
     /// </summary>
     private bool TryResolveSchemaCore(MultiPartName name, Func<Schema, string, bool> holds, bool callerScope, bool types, NameSpace nameSpace, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Schema? schema)
     {
@@ -495,7 +496,7 @@ internal sealed partial class BatchContext
             return false;
         switch (nameSpace)
         {
-            case NameSpace.Objects when !this.IsSkipping && !schema.DefinitionLocks.IsEmptyLockFree() && !holds(schema, name.Leaf):
+            case NameSpace.Objects when !this.LeavesNameWait && !schema.DefinitionLocks.IsEmptyLockFree() && !holds(schema, name.Leaf):
                 this.AwaitDefinitionName(schema.DefinitionLocks, name.Leaf);
                 break;
             case NameSpace.Types:
@@ -504,6 +505,15 @@ internal sealed partial class BatchContext
         }
         return true;
     }
+
+    /// <summary>
+    /// Set while a name is looked up without waiting for another session's
+    /// change to it: ahead of the lookup that does wait, or, as the batch
+    /// compiles, for the two references real finds only as they run, an
+    /// <c>EXEC</c>'s procedure and the target of an <c>INSERT … VALUES</c>
+    /// without a column list (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    public bool LeavesNameWait;
 
     private bool TryResolveSchemaOf(MultiPartName name, Func<Schema, string, bool> holds, bool callerScope, bool types, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Schema? schema)
     {
@@ -918,10 +928,13 @@ internal sealed partial class BatchContext
     /// before resolving so a synonym over a missing procedure reports Msg 2812
     /// naming the base, matching real.
     /// </summary>
-    public MultiPartName ExpandSynonym(MultiPartName name) =>
-        this.TryResolveCallerSchema(name, out var schema) && this.TryRedirectThroughSynonym(schema, name, out var baseName)
+    public MultiPartName ExpandSynonym(MultiPartName name)
+    {
+        using var leavesWait = ParserScope.Enter(ref this.LeavesNameWait, this.LeavesNameWait || this.IsSkipping);
+        return this.TryResolveCallerSchema(name, out var schema) && this.TryRedirectThroughSynonym(schema, name, out var baseName)
             ? baseName
             : name;
+    }
 
     /// <summary>
     /// The error a reference to <paramref name="name"/> raises when nothing

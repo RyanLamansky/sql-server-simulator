@@ -674,6 +674,13 @@ internal sealed partial class BatchContext
     public BatchContext? CompiledFor;
 
     /// <summary>
+    /// Where the statements start whose table another session replaced while
+    /// the batch waited to bind it (see <c>Simulation.BindTableToChange</c>);
+    /// null for none.
+    /// </summary>
+    public HashSet<int>? StatementsOverReplacedTables;
+
+    /// <summary>
     /// The batch whose statement called this one's body — a procedure call,
     /// a trigger's firing statement, a dynamic batch's <c>EXEC</c> — as the
     /// body's first statement found it running

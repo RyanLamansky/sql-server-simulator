@@ -5087,6 +5087,35 @@ partial class Simulation
     }
 
     /// <summary>
+    /// The table a foreign key of <paramref name="child"/> references, null
+    /// where <paramref name="name"/> names none. It is redefined too, so its
+    /// writers are waited out and it is held to the transaction's end, by a
+    /// <c>CREATE TABLE</c> as by an <c>ALTER</c> (probed 2026-12-26 against SQL
+    /// Server 2025); another may answer to the name by then. The wait's timeout
+    /// is followed by the constraint's Msg 1750, which ends the batch (probed
+    /// 2026-12-30).
+    /// </summary>
+    private static HeapTable? ReferencedTableToChange(BatchContext batch, HeapTable child, MultiPartName name)
+    {
+        try
+        {
+            HeapTable? locked = null;
+            while (batch.TryResolveTable(name, out var standing))
+            {
+                if (batch.IsSkipping || standing.IsTableVariable || ReferenceEquals(standing, child) || ReferenceEquals(standing, locked))
+                    return standing;
+                batch.AcquireTableRedefinitionLock(standing);
+                locked = standing;
+            }
+            return locked;
+        }
+        catch (SimulatedSqlException timedOut) when (timedOut.Number == 1222)
+        {
+            throw SimulatedSqlException.FollowedByConstraintNotCreated(timedOut);
+        }
+    }
+
+    /// <summary>
     /// Resolves each <see cref="PendingForeignKey"/> against the live schema
     /// dict: looks up the referenced table, validates the FK's referenced
     /// column list matches a PRIMARY KEY / UNIQUE constraint on the parent
@@ -5118,7 +5147,7 @@ partial class Simulation
             }
             if (pf.ReferencedTable.Leaf.StartsWith('#') && !childTable.Name.StartsWith('#'))
                 throw SimulatedSqlException.ForeignKeyToTemporaryTable(pf.ConstraintName ?? pf.ChildColumnNames[0]);
-            if (!context.Batch.TryResolveTable(pf.ReferencedTable, out var referencedTable) || referencedTable.IsTableVariable)
+            if (ReferencedTableToChange(context.Batch, childTable, pf.ReferencedTable) is not { IsTableVariable: false } referencedTable)
             {
                 // Self-referencing FK: the table being created is referenced
                 // by 1-/2-part name with the table's own leaf. The table is
@@ -5128,19 +5157,6 @@ partial class Simulation
                 throw SimulatedSqlException.ForeignKeyReferencesInvalidTable(
                     pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)),
                     pf.ReferencedTable.ToString());
-            }
-            // The referenced table is redefined too, so its writers are waited
-            // out and it is held to the transaction's end, by a CREATE TABLE as
-            // by an ALTER (probed 2026-12-26 against SQL Server 2025); another
-            // may answer to the name by then.
-            if (!context.Batch.IsSkipping && !ReferenceEquals(referencedTable, childTable))
-            {
-                context.Batch.AcquireTableRedefinitionLock(referencedTable);
-                while (context.Batch.TryResolveTable(pf.ReferencedTable, out var standing) && !ReferenceEquals(standing, referencedTable))
-                {
-                    referencedTable = standing;
-                    context.Batch.AcquireTableRedefinitionLock(referencedTable);
-                }
             }
             // A memory-optimized table's foreign key reaches only another
             // memory-optimized table, takes no referential action and no NOT

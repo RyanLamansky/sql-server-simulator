@@ -1667,8 +1667,16 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        if (!context.Batch.TryResolveSequence(sequenceName, out var sequence))
-            throw SimulatedSqlException.CannotAlterSequence(sequenceName.Leaf);
+        Sequence? sequence;
+        try
+        {
+            if (!context.Batch.TryResolveSequence(sequenceName, out sequence))
+                throw SimulatedSqlException.CannotAlterSequence(sequenceName.Leaf);
+        }
+        catch (SimulatedSqlException timedOut) when (timedOut.Number == 1222 && BatchContext.NoteDefinitionTimeout(timedOut, DefinitionTimeout.AsUnderXactAbort))
+        {
+            throw;
+        }
         // ALTER SEQUENCE needs ALTER on the sequence (schema ALTER / object
         // CONTROL cover it) — Msg 15151, the same record a missing sequence
         // earns, naming the leaf (probe-confirmed).
@@ -1681,8 +1689,8 @@ partial class Simulation
         // TryResolveSequence took Sch-S; upgrade to Sch-M, to the
         // transaction's end, before mutating the sequence's option fields.
         // Other connections reading the sequence (NEXT VALUE FOR) wait on it.
-        context.Batch.LockDefinitionName(sequence.Schema, sequence.Name);
-        context.Batch.LockDefinition(sequence.Schema, sequence);
+        context.Batch.LockDefinitionName(sequence.Schema, sequence.Name, timeoutEnds: DefinitionTimeout.AsUnderXactAbort);
+        context.Batch.LockDefinition(sequence.Schema, sequence, timeoutEnds: DefinitionTimeout.AsUnderXactAbort);
 
         var displayName = sequenceName.ToString();
         var type = sequence.DeclaredType;
@@ -1916,7 +1924,7 @@ partial class Simulation
             if (moving is HeapTable table)
                 batch.AcquireTableRedefinitionLock(table);
             foreach (var schema in schemas)
-                batch.LockDefinitionName(schema, leaf, ReferenceEquals(schema, destination) ? DefinitionNameUse.Creates : DefinitionNameUse.Changes, types: isType, abortsTransaction: false);
+                batch.LockDefinitionName(schema, leaf, ReferenceEquals(schema, destination) ? DefinitionNameUse.Creates : DefinitionNameUse.Changes, types: isType, timeoutEnds: DefinitionTimeout.Statement);
             if (moving is not (null or HeapTable))
                 batch.AcquireTransactionLock(moving.SchemaLock, LockMode.SchemaModification);
             if (isType || ReferenceEquals(source.TryFindInSharedNamespace(leaf, out var standing) ? standing : null, moving))

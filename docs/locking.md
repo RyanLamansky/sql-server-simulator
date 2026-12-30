@@ -1190,6 +1190,8 @@ Retained at table / schema granularity:
   A second build of one waits for the first's transaction, by the table's name, and a read or `CREATE STATISTICS` compiled meanwhile waits for it too on real, which meets the uncommitted index, where here it reads on (probed 2026-12-25, `scenarios/index-builds.txt`).
   A read may still walk the table's index list as the build adds to it, which is why a table's lists are each a `CopyOnWriteList`.
 - A batch compiles under Sch-S on everything it names, so a table another session holds in Sch-M holds the whole batch before any of it runs, and a lock timeout there is Msg 1222 state 56 at the statement's line with nothing run, no `CATCH` reached and an open transaction left as it was — a statement in an untaken branch included (probed 2026-10-03 and 2026-10-07 against SQL Server 2025).
+  Index and statistics DDL bind their table so (`Simulation.BindTableToChange`), and a name another session has dropped is waited for there too, at state 51 (`BatchContext.AwaitDefinitionName`), where a `DROP`, a `TRUNCATE`, an `EXEC`, a foreign key's referenced table and the target of an `INSERT … VALUES` without a column list are met only as they run (probed 2026-12-30, 280 pairs of a change and a statement).
+  A scalar function's body is read as the batch compiles in the attempt to inline it, whose timeout fails the attempt alone, and the call then waits in its turn; real sends the attempt's Msg 1222 twice besides.
   A batch whose text compiled before under the current schema runs on its kept plan, as real's cached one does: the statements ahead run and the one reading the table waits where it stands.
   The table's own Sch-M once lasted only the redefining statement, the transaction's hold being the data half's, so the walk passed it and the statements ahead ran.
 
@@ -1223,7 +1225,13 @@ A rollback restores the change's own catalog slot, which nothing else can have c
 Without the locks both were released with the statement: two transactions each dropping and creating one function went ahead together, and the first's rollback put the original back over the second's committed body.
 An `IF` condition's locks must not last into its branch, either: two transactions each running `IF EXISTS (… OBJECT_ID(N'dbo.f') …) DROP FUNCTION dbo.f` at once deadlocked while the condition's Sch-S lasted into the `DROP`, each drop waiting on the other's Sch-S, where on real one drops and the other waits and then finds nothing to drop (Msg 3701), or skips the drop (probed 2026-10-10 against SQL Server 2025: no object lock inside such a body, none in a statement calling `OBJECT_ID`).
 
-A definition statement's lock timeout reports state 56 where an object holds the name, 51 where none does, and 47 for a table, synonym, sequence or type's `CREATE`; inside a transaction, uncaught, it ends the batch and rolls the transaction back, a synonym's aside, while a `CATCH` leaves the transaction committable (`SimulatedSqlException.EndsDefinitionTransaction`; see [`transactions.md`](transactions.md#set-xact_abort)).
+A definition statement's lock timeout reports state 56 where an object holds the name, 51 where none does, and 47 for a table, synonym, sequence or type's `CREATE`.
+What it ends goes by the statement (`DefinitionTimeout`, probed 2026-12-30 against SQL Server 2025; see [`transactions.md`](transactions.md#set-xact_abort)):
+- a `CREATE`, an `ALTER`, a `DROP TYPE`, a `TRUNCATE` or a `SELECT … INTO` ends the batch and rolls back as under `XACT_ABORT`, and one a `CATCH` takes leaves the transaction doomed;
+- another object's `DROP` ends its statement alone, but inside a transaction, uncaught, the batch and the transaction (`SimulatedSqlException.EndsDefinitionTransaction`);
+- a `DROP TABLE`, a `DROP SCHEMA`, a `CREATE SYNONYM`, a transfer and a rename end their statement alone.
+
+A foreign key's wait for the table it references is followed by the constraint's Msg 1750, which ends the batch.
 A read's ends its statement alone.
 Two transactions each changing the object the other changed deadlock, the victim's Msg 1205 at state 56.
 

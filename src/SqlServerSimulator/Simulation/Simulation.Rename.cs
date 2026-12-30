@@ -286,12 +286,12 @@ partial class Simulation
                 batch.HoldSchema(schema);
                 if (renamed is HeapTable table)
                     batch.AcquireTableRedefinitionLock(table);
-                batch.LockDefinitionName(schema, renamed.Name, abortsTransaction: false);
-                batch.LockDefinitionName(schema, newName, DefinitionNameUse.Creates, abortsTransaction: false);
+                batch.LockDefinitionName(schema, renamed.Name, timeoutEnds: DefinitionTimeout.Statement);
+                batch.LockDefinitionName(schema, newName, DefinitionNameUse.Creates, timeoutEnds: DefinitionTimeout.Statement);
                 if (renamed is HeapTable)
                     batch.NoteDefinedObject(schema, renamed.Name, renamed.ObjectId, prior: true);
                 else
-                    batch.LockDefinition(schema, renamed, abortsTransaction: false);
+                    batch.LockDefinition(schema, renamed, timeoutEnds: DefinitionTimeout.Statement);
                 // Another session's change it waited for may have taken the
                 // object from under the name.
                 if (!objects.TryGetValue(name.Leaf, out var standing) || !ReferenceEquals(standing, renamed))
@@ -663,10 +663,10 @@ partial class Simulation
             throw SimulatedSqlException.RenameAmbiguousOrWrongType("USERDATATYPE").AtSystemProcedureLine(215);
         var database = batch.CurrentDatabase;
         // Both names and the type, as an object's rename locks them.
-        batch.LockDefinitionName(schema, name.Leaf, types: true, abortsTransaction: false);
-        batch.LockDefinitionName(schema, newName, DefinitionNameUse.Creates, types: true, abortsTransaction: false);
+        batch.LockDefinitionName(schema, name.Leaf, types: true, timeoutEnds: DefinitionTimeout.Statement);
+        batch.LockDefinitionName(schema, newName, DefinitionNameUse.Creates, types: true, timeoutEnds: DefinitionTimeout.Statement);
         if (schema.TableTypes.TryGetValue(name.Leaf, out var renamed))
-            batch.LockDefinition(schema, renamed, types: true, abortsTransaction: false);
+            batch.LockDefinition(schema, renamed, types: true, timeoutEnds: DefinitionTimeout.Statement);
         if (schema.AliasTypes.TryGetValue(name.Leaf, out var alias))
         {
             if (!PermissionEnforcement.HasDatabasePermission(batch, database, Permission.Alter) && !batch.Connection.Security.EffectiveIsDbo)
