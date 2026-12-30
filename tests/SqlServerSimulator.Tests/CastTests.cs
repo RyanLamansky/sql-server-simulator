@@ -1342,4 +1342,22 @@ public sealed class CastTests
     [DataRow("select convert(varbinary(10), N'0x41FF', 2)", 8114, "Error converting data type nvarchar to varbinary.")]
     public void Convert_UnsupportedStyle_NamesTheFamilies(string sql, int number, string message) =>
         new Simulation().AssertSqlError(sql, number, message);
+
+    /// <summary>What random calls over columns found wrong (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select cast(cast('Hello World' as sql_variant) as varchar(10))", "Hello Worl")]
+    [DataRow("select convert(nvarchar(3), cast('Hello' as sql_variant))", "Hel")]
+    [DataRow("select cast(cast(12345 as sql_variant) as varchar(3))", "*")]
+    [DataRow("select cast(cast(cast('2024-01-02' as date) as sql_variant) as varchar(4))", "Jan ")]
+    [DataRow("select concat(cast(cast('1900-01-01 10:00' as datetime) as bit), cast(cast('1900-01-01' as datetime) as bit), cast(cast('1900-01-01 00:01' as smalldatetime) as bit))", "101")]
+    [DataRow("select concat(round(cast(9223372036854775807 as bigint), -2), ' ', round(cast(9223372036854775807 as bigint), -18), ' ', round(cast(9223372036854775807 as bigint), -20), ' ', round(cast(4000000000000000000 as bigint), -19), ' ', round(cast(-15 as bigint), -1), ' ', round(cast(9223372036854775807 as bigint), -19, 1))", "9223372036854775800 9000000000000000000 0 0 -20 0")]
+    [DataRow("select concat(len(replicate('ABCDEFG', 5000)), right(replicate('ABCDEFG', 5000), 1), len(replicate(N'abc', 3000)), ' ', len(replicate(cast('ABCDEFG' as varchar(max)), 5000)))", "7994G3999 35000")]
+    public void Call_OverAColumnsValues(string batch, string expected) => Assert.AreEqual(expected, new Simulation().ExecuteScalar(batch));
+
+    /// <summary>A number a variant holds overflows a short national text, and a bigint rounding past its type is Msg 8115.</summary>
+    [TestMethod]
+    [DataRow("select cast(cast(12345 as sql_variant) as nvarchar(3))")]
+    [DataRow("select round(cast(9223372036854775807 as bigint), -1)")]
+    [DataRow("select round(cast(5000000000000000000 as bigint), -19)")]
+    public void Call_Overflows(string batch) => _ = new Simulation().AssertSqlError(batch, 8115);
 }

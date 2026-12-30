@@ -25,6 +25,9 @@ internal readonly struct FrameBound(FrameBoundKind kind, long offset)
     public readonly FrameBoundKind Kind = kind;
     public readonly long Offset = offset;
 
+    /// <summary>How many rows past the current one a <c>ROWS</c> bound that isn't unbounded stands, negative for one ahead of it.</summary>
+    public readonly long RowsAhead = kind == FrameBoundKind.NPreceding ? -offset : offset;
+
     public static readonly FrameBound UnboundedPreceding = new(FrameBoundKind.UnboundedPreceding, 0);
     public static readonly FrameBound CurrentRow = new(FrameBoundKind.CurrentRow, 0);
     public static readonly FrameBound UnboundedFollowing = new(FrameBoundKind.UnboundedFollowing, 0);

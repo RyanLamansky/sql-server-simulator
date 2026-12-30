@@ -43,6 +43,27 @@ internal abstract class Aggregator
         throw new NotSupportedException($"{this.GetType().Name} does not support incremental removal.");
 
     /// <summary>
+    /// Whether the answer is worked out from a running total, which a window
+    /// reads for a frame through <see cref="Restart"/> or
+    /// <see cref="ResultSince"/> rather than by removing rows: a value that
+    /// left a <c>float</c> total would go on costing it digits.
+    /// </summary>
+    public virtual bool KeepsRunningTotal => false;
+
+    /// <summary>Empties the total, for a frame added up afresh. Only valid when <see cref="KeepsRunningTotal"/>.</summary>
+    public virtual void Restart() =>
+        throw new NotSupportedException($"{this.GetType().Name} keeps no running total.");
+
+    /// <summary>
+    /// The answer for the rows this has that <paramref name="earlier"/> hasn't,
+    /// from the difference of their totals: <paramref name="earlier"/> holds a
+    /// leading part of the same rows. Only valid when
+    /// <see cref="KeepsRunningTotal"/>.
+    /// </summary>
+    public virtual SqlValue ResultSince(Aggregator earlier) =>
+        throw new NotSupportedException($"{this.GetType().Name} keeps no running total.");
+
+    /// <summary>
     /// Folds <paramref name="other"/>'s accumulated state into this one, so a
     /// group whose rows were split across two accumulators reads as if one
     /// accumulator had seen them all. <paramref name="other"/> must be the same

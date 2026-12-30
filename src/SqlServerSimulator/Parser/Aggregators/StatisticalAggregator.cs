@@ -48,33 +48,37 @@ internal sealed class StatisticalAggregator(AggregateKind kind, bool distinct) :
         }
     }
 
-    // The sum / sum-of-squares moments subtract directly, so the statistical
-    // aggregates slide incrementally over a window frame. A windowed aggregate
-    // takes no DISTINCT.
-    public override bool CanRemove => this.seen is null;
+    // A windowed aggregate takes no DISTINCT.
+    public override bool KeepsRunningTotal => this.seen is null;
 
-    public override void Remove(SqlValue value)
+    public override void Restart()
     {
-        if (value.IsNull || this.overflowed)
-            return;
-        var x = value.CoerceTo(SqlType.Float).AsDouble;
-        this.count--;
-        this.sum -= x;
-        this.sumOfSquares -= x * x;
+        this.count = 0;
+        this.sum = 0;
+        this.sumOfSquares = 0;
+        this.overflowed = false;
     }
 
-    public override SqlValue Result()
+    public override SqlValue Result() => this.Answer(this.count, this.sum, this.sumOfSquares);
+
+    public override SqlValue ResultSince(Aggregator earlier)
+    {
+        var before = (StatisticalAggregator)earlier;
+        return this.Answer(this.count - before.count, this.sum - before.sum, this.sumOfSquares - before.sumOfSquares);
+    }
+
+    private SqlValue Answer(long count, double sum, double sumOfSquares)
     {
         var isPopulation = kind is AggregateKind.StdevP or AggregateKind.VarP;
         var isStandardDeviation = kind is AggregateKind.Stdev or AggregateKind.StdevP;
 
-        if (this.count == 0 || this.overflowed)
+        if (count == 0 || this.overflowed)
             return SqlValue.Null(SqlType.Float);
-        if (!isPopulation && this.count == 1)
+        if (!isPopulation && count == 1)
             return SqlValue.Null(SqlType.Float);
 
-        var divisor = isPopulation ? this.count : this.count - 1;
-        var variance = (this.sumOfSquares - (this.sum * this.sum / this.count)) / divisor;
+        var divisor = isPopulation ? count : count - 1;
+        var variance = (sumOfSquares - (sum * sum / count)) / divisor;
 
         // Floating-point can produce a tiny-negative variance when the true
         // value is zero; clamp before sqrt to avoid NaN.

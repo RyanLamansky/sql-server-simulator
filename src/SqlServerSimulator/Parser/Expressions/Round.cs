@@ -131,19 +131,18 @@ internal sealed class Round : MathFunction
     private static long RoundLong(long value, int length, bool truncate)
     {
         if (length >= 0) return value;
-        var scale = Pow10Long(-length);
-        if (scale == 0) return 0;
-        if (truncate) return value / scale * scale;
-        var half = scale / 2;
-        try
-        {
-            var absRounded = checked((Math.Abs(value) + half) / scale * scale);
-            return value < 0 ? -absRounded : absRounded;
-        }
-        catch (OverflowException)
-        {
-            throw SimulatedSqlException.ArithmeticOverflow("bigint");
-        }
+
+        // Ten to the nineteenth is past bigint, and all that rounds up to it
+        // overflows; past that everything is zero (probed 2026-12-30 against
+        // SQL Server 2025).
+        if (length < -19) return 0;
+        var magnitude = value < 0 ? unchecked((ulong)-value) : (ulong)value;
+        ulong scale = 1;
+        for (var i = 0; i < -length; i++)
+            scale *= 10;
+        var rounded = (magnitude + (truncate ? 0 : scale / 2)) / scale * scale;
+        return rounded > long.MaxValue ? throw SimulatedSqlException.ArithmeticOverflow("bigint")
+            : value < 0 ? -(long)rounded : (long)rounded;
     }
 
     /// <summary>
@@ -230,13 +229,5 @@ internal sealed class Round : MathFunction
             whole += 1;
         var magnitude = double.Parse($"{whole}E{-length}", System.Globalization.CultureInfo.InvariantCulture);
         return value < 0 ? -magnitude : magnitude;
-    }
-
-    private static long Pow10Long(int exponent)
-    {
-        long result = 1;
-        for (var i = 0; i < exponent && result <= long.MaxValue / 10; i++)
-            result *= 10;
-        return result;
     }
 }

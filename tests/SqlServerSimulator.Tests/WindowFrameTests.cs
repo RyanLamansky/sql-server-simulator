@@ -649,4 +649,53 @@ public sealed class WindowFrameTests
         var expected = (int)connection.CreateCommand("select checksum_agg(v) from c where id in (2,3)").ExecuteScalar()!;
         AreEqual(expected, byId[3]);
     }
+
+    /// <summary>
+    /// How a frame is added up shows in a float's digits: four rows or fewer
+    /// afresh, more as the difference of two running totals, one to the
+    /// partition's end from there backward (compared 2026-12-30 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("rows between 1 preceding and 1 following", "3|6|1E+20|0|5|-1E+20|18|21|15")]
+    [DataRow("rows between 2 preceding and 2 following", "6|1E+20|0|4|8|12|-1E+20|26|21")]
+    [DataRow("rows between current row and unbounded following", "6|5|3|0|-1E+20|26|21|15|8")]
+    [DataRow("rows between unbounded preceding and current row", "1|3|6|1E+20|0|5|11|18|26")]
+    public void FloatSum_AddsFramesAsReal(string frame, string expected)
+    {
+        using var reader = new Simulation().ExecuteReader($"select sum(f) over (order by id {frame}) from (values (1, 1e0), (2, 2), (3, 3), (4, 1e20), (5, -1e20), (6, 5), (7, 6), (8, 7), (9, 8)) t (id, f) order by id");
+        var sums = new List<string>();
+        while (reader.Read())
+            sums.Add(reader.GetDouble(0).ToString("R", CultureInfo.InvariantCulture));
+        Assert.AreEqual(expected, string.Join('|', sums));
+    }
+
+    /// <summary>One group of peers is added up afresh, whatever came before it (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void FloatSum_OverOneGroupOfPeers() =>
+        Assert.AreEqual(15d, new Simulation().ExecuteScalar("select top 1 sum(f) over (order by g range between current row and current row) from (values (1, 1e20), (2, 1), (2, 2), (2, 3), (2, 4), (2, 5)) t (g, f) order by g desc"));
+
+    /// <summary>
+    /// A wide frame's running totals carry an int past its range, and a
+    /// bigint's or money's overflow there even where no frame does (compared
+    /// 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void WideFrame_OverflowsByItsRunningTotals()
+    {
+        const string Query = "select top 1 sum(v) over (order by id rows between 3 following and 8 following) from (values (1, cast({0} as {1})), (2, 10), (3, -10), (4, 1), (5, 2)) t (id, v) order by id";
+        var simulation = new Simulation();
+        Assert.AreEqual(3, simulation.ExecuteScalar(string.Format(CultureInfo.InvariantCulture, Query, "2147483647", "int")));
+        _ = simulation.AssertSqlError(string.Format(CultureInfo.InvariantCulture, Query, "9223372036854775807", "bigint"), 8115);
+        _ = simulation.AssertSqlError(string.Format(CultureInfo.InvariantCulture, Query, "922337203685477.58", "money"), 8115);
+    }
+
+    /// <summary>The operand is computed for every row of a table, picked or not (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("first_value(1 / v) over (order by id)", 8134)]
+    [DataRow("last_value(1 / v) over (order by id rows between unbounded preceding and unbounded following)", 8134)]
+    [DataRow("lead(1 / v, 3) over (order by id)", 8134)]
+    [DataRow("lag(1 / v, 2) over (order by id)", 8134)]
+    public void ValueFunction_RaisesAnyRowsError(string call, int error) =>
+        _ = new Simulation().AssertSqlError($"create table t (id int, v int); insert t values (1, 1), (2, 0), (3, 1); select {call} from t", error);
 }

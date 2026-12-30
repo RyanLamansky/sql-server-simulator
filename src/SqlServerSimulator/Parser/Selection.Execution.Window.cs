@@ -623,6 +623,82 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// The widest <c>ROWS</c> frame real adds up afresh for each row; it
+    /// answers a wider one from running totals (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    private const int WidestFrameAddedAfresh = 4;
+
+    /// <summary>
+    /// The frames of an aggregate that reach the partition's end, added up from
+    /// there backward, as real does: a <c>float</c> total's digits and the row
+    /// that overflows one depend on the order (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    private static void AggregateFramesFromTheEnd(WindowExpression win, PartitionPeers peers, SqlValue[] operands, List<int> indices, SqlValue[] results, Aggregator total)
+    {
+        var from = operands.Length;
+        for (var i = operands.Length - 1; i >= 0; i--)
+        {
+            var frameStart = ComputeFrameExtent(win, peers, i).Start;
+            while (from > frameStart)
+                total.Add(operands[--from]);
+            results[indices[i]] = total.Result();
+        }
+    }
+
+    /// <summary>
+    /// The frames of a SUM, an AVG or a variance whose start moves. A narrow
+    /// <c>ROWS</c> frame and one group of peers are added up afresh. A wider
+    /// frame is the total up to its last row less the total up to the row ahead
+    /// of its first, so a <c>float</c> far larger than the rest costs every
+    /// later frame its digits, and a total that overflows fails or answers NULL
+    /// for them all (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static void AggregateFramesFromTotals(WindowExpression win, PartitionPeers peers, SqlValue[] operands, List<int> indices, SqlValue[] results, Aggregator total, Aggregator earlier)
+    {
+        var frame = win.Frame!;
+        if (frame.IsRange || frame.End.RowsAhead - frame.Start.RowsAhead < WidestFrameAddedAfresh)
+        {
+            var added = (Start: -1, End: -1);
+            var answer = default(SqlValue);
+            for (var i = 0; i < operands.Length; i++)
+            {
+                var extent = ComputeFrameExtent(win, peers, i);
+                if (extent != added)
+                {
+                    total.Restart();
+                    for (var j = extent.Start; j <= extent.End; j++)
+                        total.Add(operands[j]);
+                    answer = total.Result();
+                    added = extent;
+                }
+                results[indices[i]] = answer;
+            }
+            return;
+        }
+
+        if (total is Aggregators.NumericAggregatorBase totals && earlier is Aggregators.NumericAggregatorBase earlierTotals)
+            totals.CarriesWideTotals = earlierTotals.CarriesWideTotals = true;
+        var (lo, hi) = (0, -1);
+        for (var i = 0; i < operands.Length; i++)
+        {
+            var (frameStart, frameEnd) = ComputeFrameExtent(win, peers, i);
+            if (frameStart > frameEnd)
+            {
+                // No rows, whichever the totals: the difference of one and itself.
+                results[indices[i]] = total.ResultSince(total);
+                continue;
+            }
+            while (hi < frameEnd)
+                total.Add(operands[++hi]);
+            while (lo < frameStart)
+                earlier.Add(operands[lo++]);
+            results[indices[i]] = total.ResultSince(earlier);
+        }
+    }
+
+    /// <summary>
     /// Maps one <see cref="FrameBound"/> to its row position in the sorted
     /// partition. <c>UNBOUNDED</c> bounds saturate to safe sentinels
     /// (<c>int.MinValue / 2</c> / <c>int.MaxValue / 2</c>) so the caller's
@@ -653,6 +729,20 @@ internal sealed partial class Selection
     /// </summary>
     private static SqlValue EvaluateScalarArg(Expression arg, int rowCount, WindowRowContext runtimeAt) =>
         rowCount == 0 ? SqlValue.Null(SqlType.Int32) : arg.Run(runtimeAt(0));
+
+    /// <summary>
+    /// A window function's operand for every row of a partition, in the
+    /// window's order: over a table, real computes it for a row no frame or
+    /// offset reaches too, and raises that row's error (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    private static SqlValue[] OperandValues(Expression operand, List<int> indices, WindowRowContext runtimeAt)
+    {
+        var values = new SqlValue[indices.Count];
+        for (var p = 0; p < values.Length; p++)
+            values[p] = operand.Run(runtimeAt(indices[p]));
+        return values;
+    }
 
     /// <summary>
     /// Positional row context for the window engine: activates the buffered
@@ -1097,6 +1187,7 @@ internal sealed partial class Selection
                         foreach (var (_, indices) in partitions)
                         {
                             SortPartition(indices, perWindowKeys, w, orderByList);
+                            var values = OperandValues(win.Operand!, indices, runtimeAt);
                             for (var i = 0; i < indices.Count; i++)
                             {
                                 var offsetValue = perRowOffset ? win.OffsetArg!.Run(runtimeAt(indices[i])) : sharedOffset;
@@ -1144,14 +1235,14 @@ internal sealed partial class Selection
                                 else
                                 {
                                     var targetIdx = (int)target;
-                                    var value = win.Operand!.Run(runtimeAt(indices[targetIdx]));
+                                    var value = values[targetIdx];
                                     // IGNORE NULLS steps on past a null target in
                                     // the same direction; running out of partition
                                     // from there is NULL, not the default, which
                                     // only an out-of-partition first step takes
                                     // (probed 2026-09-24 against SQL Server 2025).
                                     while (win.IgnoreNulls && value.IsNull && (targetIdx += sign) >= 0 && targetIdx < indices.Count)
-                                        value = win.Operand.Run(runtimeAt(indices[targetIdx]));
+                                        value = values[targetIdx];
                                     results[indices[i]] = value.IsNull ? SqlValue.Null(operandType) : value;
                                 }
                             }
@@ -1173,6 +1264,7 @@ internal sealed partial class Selection
                         {
                             SortPartition(indices, perWindowKeys, w, orderByList);
                             var peers = new PartitionPeers(indices, perWindowKeys, w, orderByList);
+                            var values = OperandValues(win.Operand!, indices, runtimeAt);
                             for (var i = 0; i < indices.Count; i++)
                             {
                                 var (frameStart, frameEnd) = ComputeFrameExtent(win, peers, i);
@@ -1182,13 +1274,13 @@ internal sealed partial class Selection
                                     continue;
                                 }
                                 var refIdx = isLast ? frameEnd : frameStart;
-                                var value = win.Operand!.Run(runtimeAt(indices[refIdx]));
+                                var value = values[refIdx];
                                 // IGNORE NULLS answers the frame's first (or
                                 // last) non-null value, NULL when it has none.
                                 while (win.IgnoreNulls && value.IsNull && refIdx != (isLast ? frameStart : frameEnd))
                                 {
                                     refIdx += isLast ? -1 : 1;
-                                    value = win.Operand.Run(runtimeAt(indices[refIdx]));
+                                    value = values[refIdx];
                                 }
                                 results[indices[i]] = value.IsNull ? SqlValue.Null(operandType) : value;
                             }
@@ -1257,13 +1349,7 @@ internal sealed partial class Selection
                             }
 
                             // Framed path. Evaluate each row's operand exactly
-                            // once (in sorted order), then maintain the frame
-                            // incrementally. Both frame bounds move
-                            // monotonically forward as i advances, so a
-                            // two-pointer slide — Add as the end advances, Remove
-                            // as the start advances — touches each row O(1)
-                            // amortized, collapsing the former per-row
-                            // re-aggregation from O(n²) to O(n) per partition.
+                            // once, in sorted order, then add up the frames.
                             var count = indices.Count;
                             var operandByPos = new SqlValue[count];
                             for (var p = 0; p < count; p++)
@@ -1281,7 +1367,18 @@ internal sealed partial class Selection
                             // row 0, so it's a pure forward accumulation.
                             var peers = new PartitionPeers(indices, perWindowKeys, w, orderByList);
                             var startAdvances = win.Frame is { } frame && frame.Start.Kind != FrameBoundKind.UnboundedPreceding;
+                            if (startAdvances && win.Frame!.End.Kind == FrameBoundKind.UnboundedFollowing)
+                            {
+                                AggregateFramesFromTheEnd(win, peers, operandByPos, indices, results, Aggregator.Create(aggregate, operandType, resultType, batch: batch));
+                                continue;
+                            }
                             var slider = Aggregator.Create(aggregate, operandType, resultType, removable: startAdvances, batch: batch);
+
+                            if (startAdvances && slider.KeepsRunningTotal)
+                            {
+                                AggregateFramesFromTotals(win, peers, operandByPos, indices, results, slider, Aggregator.Create(aggregate, operandType, resultType, batch: batch));
+                                continue;
+                            }
 
                             // A distinct count (APPROX_COUNT_DISTINCT(ALL x), the
                             // one real windows) can't undo an Add: re-aggregate
@@ -1302,6 +1399,9 @@ internal sealed partial class Selection
                                 continue;
                             }
 
+                            // Both bounds only move forward as i does: Add as
+                            // the end advances and Remove as the start does
+                            // touch each row once.
                             var emptyResult = Aggregator.Create(aggregate, operandType, resultType).Result();
                             var lo = 0;
                             var hi = -1;
@@ -1312,18 +1412,6 @@ internal sealed partial class Selection
                                 {
                                     results[indices[i]] = emptyResult;
                                     continue;
-                                }
-                                // A total that overflowed to NULL no longer
-                                // holds its rows, so a sliding frame is summed
-                                // afresh: real answers again once the
-                                // overflowing rows leave it, where a frame
-                                // pinned at the partition start stays NULL
-                                // (probed 2026-09-25 against SQL Server 2025).
-                                if (startAdvances && slider is Aggregators.NumericAggregatorBase { Overflowed: true })
-                                {
-                                    slider = Aggregator.Create(aggregate, operandType, resultType, removable: true, batch: batch);
-                                    lo = frameStart;
-                                    hi = frameStart - 1;
                                 }
                                 while (hi < frameEnd)
                                     slider.Add(operandByPos[++hi]);

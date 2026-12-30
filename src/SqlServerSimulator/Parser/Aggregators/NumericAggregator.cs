@@ -34,10 +34,20 @@ internal abstract class NumericAggregatorBase : Aggregator
     /// </summary>
     public bool Overflowed;
 
+    /// <summary>
+    /// Lets an <c>int</c> total run past <c>int</c>'s range between answers, as
+    /// real's running totals of a wide window frame do (probed 2026-12-30
+    /// against SQL Server 2025). A DISTINCT total does too: real adds its
+    /// values in ascending order, so one that comes back into range mostly
+    /// never left it.
+    /// </summary>
+    public bool CarriesWideTotals;
+
     protected NumericAggregatorBase(SqlType resultType, bool distinct)
     {
         this.ResultType = resultType;
         this.distinct = distinct;
+        this.CarriesWideTotals = distinct;
         if (distinct)
             this.seen = [];
     }
@@ -59,38 +69,45 @@ internal abstract class NumericAggregatorBase : Aggregator
         this.Count++;
     }
 
-    public sealed override SqlValue Result()
+    public sealed override SqlValue Result() => this.ResultPast(null);
+
+    public sealed override SqlValue ResultSince(Aggregator earlier) => this.ResultPast((NumericAggregatorBase)earlier);
+
+    private SqlValue ResultPast(NumericAggregatorBase? earlier)
     {
-        if (this.Overflowed)
+        var count = this.Count - (earlier?.Count ?? 0);
+        if (this.Overflowed || count == 0)
             return SqlValue.Null(this.ResultType);
         try
         {
-            return Finish();
+            return Finish(count, earlier);
         }
         catch (SimulatedSqlException error) when (this.Absorbs(error))
         {
+            // One frame's difference that doesn't fit leaves the totals whole.
+            this.Overflowed = earlier is null;
             return SqlValue.Null(this.ResultType);
         }
     }
 
-    /// <summary>The group's answer from its accumulated total, NULL for no rows.</summary>
-    protected abstract SqlValue Finish();
+    /// <summary>
+    /// The answer for <paramref name="count"/> rows, at least one, from the
+    /// accumulated total, less what <paramref name="earlier"/> had accumulated
+    /// where one is given.
+    /// </summary>
+    protected abstract SqlValue Finish(long count, NumericAggregatorBase? earlier);
 
     private bool Absorbs(SimulatedSqlException error) =>
         this.Overflowed = this.Batch?.AbsorbsArithmeticFault(error) == true;
 
-    // A running sum subtracts cleanly, so SUM / AVG slide incrementally — but
-    // only without DISTINCT, whose dedup set can't tell whether a removed value
-    // still has surviving duplicates. (DISTINCT is illegal with OVER anyway, so
-    // the window path never requests it.)
-    public sealed override bool CanRemove => !this.distinct;
+    // OVER takes no DISTINCT, whose totals two sets of rows don't share.
+    public sealed override bool KeepsRunningTotal => !this.distinct;
 
-    public sealed override void Remove(SqlValue value)
+    public sealed override void Restart()
     {
-        if (value.IsNull || this.Overflowed)
-            return;
-        Deduct(value);
-        this.Count--;
+        this.Count = 0;
+        this.Overflowed = false;
+        ClearTotal();
     }
 
     /// <summary>
@@ -138,8 +155,8 @@ internal abstract class NumericAggregatorBase : Aggregator
     /// <summary>Folds one non-NULL, non-duplicate operand into the running total.</summary>
     protected abstract void Accumulate(SqlValue value);
 
-    /// <summary>Backs one operand out of the running total, for the sliding window.</summary>
-    protected abstract void Deduct(SqlValue value);
+    /// <summary>Puts the running total back to zero.</summary>
+    protected abstract void ClearTotal();
 
     /// <summary>Adds another partition's total to this one, false when it doesn't fit.</summary>
     protected abstract bool TryMergeTotals(NumericAggregatorBase other);
@@ -147,18 +164,29 @@ internal abstract class NumericAggregatorBase : Aggregator
 
 /// <summary>
 /// Shared accumulation core for the numeric aggregates SUM and AVG whose
-/// running total is a .NET primitive: <see cref="long"/> for int / bigint
-/// columns and <see cref="double"/> for float / real ones. Generic-math
-/// constraints (<see cref="INumber{TSelf}"/>) let one Add/Sum implementation
-/// cover both families without per-type switches; concrete subclasses provide
-/// only the SqlValue ↔ TAccumulator extract / wrap and the result-type
-/// metadata.
+/// running total is a .NET primitive: <see cref="long"/> for the integer types
+/// and for money's scaled units, <see cref="double"/> for float / real ones.
+/// Generic-math constraints (<see cref="INumber{TSelf}"/>) let one Add/Sum
+/// implementation cover both families without per-type switches; concrete
+/// subclasses provide only the SqlValue ↔ TAccumulator extract / wrap and the
+/// result-type metadata.
 /// </summary>
+/// <remarks>
+/// The total is the result type's own, so rows that take an <c>int</c> or
+/// <c>money</c> one past its range and back are Msg 8115 (probed 2026-12-30
+/// against SQL Server 2025: <c>SUM</c> and <c>AVG</c>, grouped or not, over
+/// 2147483647, 10 and -2147483647).
+/// </remarks>
 internal abstract class NumericAggregator<TAccumulator>(SqlType resultType, bool distinct)
     : NumericAggregatorBase(resultType, distinct)
     where TAccumulator : struct, INumber<TAccumulator>
 {
     protected TAccumulator Accumulator;
+
+    // The furthest the total has been either side of zero, which says whether a
+    // partition of the rows would have overflowed following on from another.
+    private TAccumulator highest;
+    private TAccumulator lowest;
 
     protected sealed override void Accumulate(SqlValue value)
     {
@@ -176,27 +204,50 @@ internal abstract class NumericAggregator<TAccumulator>(SqlType resultType, bool
         // where double arithmetic answers an infinity rather than throwing.
         if (!TAccumulator.IsFinite(total))
             throw this.AccumulatorOverflow();
+        if (typeof(TAccumulator) == typeof(long))
+        {
+            if (total > this.highest)
+            {
+                if (!this.Fits(total))
+                    throw this.AccumulatorOverflow();
+                this.highest = total;
+            }
+            else if (total < this.lowest)
+            {
+                if (!this.Fits(total))
+                    throw this.AccumulatorOverflow();
+                this.lowest = total;
+            }
+        }
         this.Accumulator = total;
     }
 
-    protected sealed override void Deduct(SqlValue value) => this.Accumulator -= this.ExtractCoerced(value);
+    private bool Fits(TAccumulator total) =>
+        this.ResultType != SqlType.Int32 || this.CarriesWideTotals
+        || (total <= TAccumulator.CreateTruncating(int.MaxValue) && total >= TAccumulator.CreateTruncating(int.MinValue));
+
+    protected sealed override void ClearTotal() => this.Accumulator = this.highest = this.lowest = TAccumulator.Zero;
 
     protected sealed override bool TryMergeTotals(NumericAggregatorBase other)
     {
         var source = (NumericAggregator<TAccumulator>)other;
-        TAccumulator total;
+        TAccumulator total, high, low;
         try
         {
             total = checked(this.Accumulator + source.Accumulator);
+            high = checked(this.Accumulator + source.highest);
+            low = checked(this.Accumulator + source.lowest);
         }
         catch (OverflowException)
         {
             return false;
         }
 
-        if (!TAccumulator.IsFinite(total))
+        if (!TAccumulator.IsFinite(total) || !this.Fits(high) || !this.Fits(low))
             return false;
         this.Accumulator = total;
+        this.highest = TAccumulator.Max(this.highest, high);
+        this.lowest = TAccumulator.Min(this.lowest, low);
         return true;
     }
 
@@ -207,13 +258,12 @@ internal abstract class NumericAggregator<TAccumulator>(SqlType resultType, bool
     /// </summary>
     protected virtual TAccumulator ExtractCoerced(SqlValue value) => Extract(value.CoerceTo(this.ResultType));
 
-    protected sealed override SqlValue Finish()
+    protected sealed override SqlValue Finish(long count, NumericAggregatorBase? earlier)
     {
-        if (this.Count == 0)
-            return SqlValue.Null(this.ResultType);
         try
         {
-            return Wrap(Finalize(this.Accumulator, this.Count), this.ResultType);
+            var total = earlier is null ? this.Accumulator : checked(this.Accumulator - ((NumericAggregator<TAccumulator>)earlier).Accumulator);
+            return Wrap(Finalize(total, count), this.ResultType);
         }
         catch (OverflowException)
         {
@@ -236,12 +286,9 @@ internal abstract class NumericAggregator<TAccumulator>(SqlType resultType, bool
 }
 
 /// <summary>
-/// The exact-numeric accumulation core: a <see cref="Decimal38"/> running total
-/// carried at the promoted result type's own width, so an overflow is real's
-/// own Msg 8115 rather than a backing-type limit. A <c>decimal</c> result
-/// accumulates at <c>decimal(38, s)</c> — the type real promotes SUM and AVG to
-/// — and a <c>money</c> one at money's <c>(19, 4)</c>, which is what puts the
-/// overflow of a money total on the money target.
+/// The <c>decimal</c> accumulation core: a <see cref="Decimal38"/> running total
+/// carried at <c>decimal(38, s)</c>, the type real promotes SUM and AVG to, so
+/// an overflow is real's own Msg 8115 rather than a backing-type limit.
 /// </summary>
 internal abstract class Decimal38Aggregator : NumericAggregatorBase
 {
@@ -255,22 +302,16 @@ internal abstract class Decimal38Aggregator : NumericAggregatorBase
 
     protected Decimal38Aggregator(SqlType resultType, bool distinct) : base(resultType, distinct)
     {
-        (this.Precision, this.Scale) = resultType is DecimalSqlType declared
-            ? (declared.precision, declared.scale)
-            : (MoneySqlType.Precision, MoneySqlType.Scale);
-        this.Accumulator = Decimal38.FromParts(UInt128.Zero, isNegative: false, this.Scale);
+        var declared = (DecimalSqlType)resultType;
+        (this.Precision, this.Scale) = (declared.precision, declared.scale);
+        this.ClearTotal();
     }
+
+    protected sealed override void ClearTotal() => this.Accumulator = Decimal38.FromParts(UInt128.Zero, isNegative: false, this.Scale);
 
     protected sealed override void Accumulate(SqlValue value)
     {
         if (!Decimal38.TryAdd(this.Accumulator, Extract(value), this.Precision, this.Scale, out var total))
-            throw this.AccumulatorOverflow();
-        this.Accumulator = total;
-    }
-
-    protected sealed override void Deduct(SqlValue value)
-    {
-        if (!Decimal38.TrySubtract(this.Accumulator, Extract(value), this.Precision, this.Scale, out var total))
             throw this.AccumulatorOverflow();
         this.Accumulator = total;
     }
@@ -283,20 +324,17 @@ internal abstract class Decimal38Aggregator : NumericAggregatorBase
         return true;
     }
 
-    protected sealed override SqlValue Finish()
+    protected sealed override SqlValue Finish(long count, NumericAggregatorBase? earlier)
     {
-        if (this.Count == 0)
-            return SqlValue.Null(this.ResultType);
-        var finalized = Finalize(this.Accumulator, this.Count);
-        return this.ResultType is DecimalSqlType
-            ? SqlValue.FromDecimal(this.ResultType, finalized)
-            : SqlValue.FromMoneyComputation(this.ResultType, finalized);
+        var total = this.Accumulator;
+        if (earlier is not null && !Decimal38.TrySubtract(total, ((Decimal38Aggregator)earlier).Accumulator, this.Precision, this.Scale, out total))
+            throw this.AccumulatorOverflow();
+        return SqlValue.FromDecimal(this.ResultType, Finalize(total, count));
     }
 
     /// <summary>
-    /// The operand as an exact number. A <c>money</c> operand crosses through
-    /// its scaled integer; a <c>decimal</c> one is read as it stands, since the
-    /// running total carries the result type's own scale and the addition
+    /// The operand as an exact number, a <c>decimal</c> one read as it stands:
+    /// the running total carries the result type's own scale and the addition
     /// aligns the operands itself.
     /// </summary>
     private static Decimal38 Extract(SqlValue value) =>

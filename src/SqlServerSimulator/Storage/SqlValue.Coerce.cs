@@ -56,24 +56,7 @@ internal readonly partial struct SqlValue
         if (target is SqlVariantSqlType)
             return FromVariant(this);
         if (this.Type is SqlVariantSqlType)
-        {
-            // A temporal payload converts to text with style 0, where the same
-            // base type converted directly uses its own ISO default — real
-            // gives '1:45PM' for a time inside a variant and '13:45:12.345'
-            // for the time itself (probe-confirmed for date / time /
-            // datetime2 / datetimeoffset). datetime and smalldatetime already
-            // default to style 0, so the two paths agree there.
-            // A short binary(N) the variant holds converts to a binary(M) padded, even to
-            // its own type (probed 2026-10-17 against SQL Server 2025).
-            var inner = this.AsVariantInner;
-            return SqlType.IsStringCategory(target) && !inner.IsNull && IsTemporal(inner.Type)
-                ? inner.CoerceDateTimeToStringWithStyle(target, 0)
-                : target is BinarySqlType ? inner.PaddedToFixedLength().CoerceTo(target) : inner.CoerceTo(target);
-        }
-
-        static bool IsTemporal(SqlType type) =>
-            type == SqlType.Date || type == SqlType.DateTime || type == SqlType.SmallDateTime
-            || type is DateTime2SqlType or TimeSqlType or DateTimeOffsetSqlType;
+            return this.VariantContentFor(target).CoerceTo(target);
 
         // decimal → decimal, hoisted ahead of the crossings below: a decimal
         // column feeding a CASE arm and then a SUM takes this several times per
@@ -604,6 +587,24 @@ internal readonly partial struct SqlValue
     }
 
     /// <summary>
+    /// What this non-NULL <c>sql_variant</c> holds, as its conversion to
+    /// <paramref name="target"/> reads it. A temporal payload converts to text
+    /// with style 0, where the same base type converted directly uses its own
+    /// ISO default — real gives '1:45PM' for a time inside a variant and
+    /// '13:45:12.345' for the time itself (probe-confirmed for date / time /
+    /// datetime2 / datetimeoffset). A short binary(N) converts to a binary(M)
+    /// padded, even to its own type (probed 2026-10-17 against SQL Server 2025).
+    /// </summary>
+    internal SqlValue VariantContentFor(SqlType target)
+    {
+        var inner = this.AsVariantInner;
+        return inner.IsNull ? inner
+            : SqlType.IsStringCategory(target) && inner.Type.Category == SqlTypeCategory.DateTime ? inner.CoerceDateTimeToStringWithStyle(target, 0)
+            : target is BinarySqlType ? inner.PaddedToFixedLength()
+            : inner;
+    }
+
+    /// <summary>
     /// Coerces a legacy <c>datetime</c> or <c>smalldatetime</c> value to an
     /// integer day count, with fractional days rounded half-away-from-zero
     /// (matching SQL Server). Other date/time sources raise Msg 529
@@ -628,7 +629,9 @@ internal readonly partial struct SqlValue
 
         try
         {
-            return target == SqlType.Bit ? FromBoolean(days != 0)
+            // Any time past the base date is a bit of 1 (probed 2026-12-30
+            // against SQL Server 2025).
+            return target == SqlType.Bit ? FromBoolean(ticks != 0)
                 : target == SqlType.TinyInt ? FromByte(checked((byte)days))
                 : target == SqlType.SmallInt ? FromInt16(checked((short)days))
                 : target == SqlType.Int32 ? FromInt32(checked((int)days))

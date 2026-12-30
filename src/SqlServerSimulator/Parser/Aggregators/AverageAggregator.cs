@@ -9,28 +9,33 @@ namespace SqlServerSimulator.Parser.Aggregators;
 /// widens to it; both money types report <c>money</c>.
 /// Internally accumulates the same way <see cref="SumAggregator"/>
 /// does, then divides by count at finalize time. Empty / all-NULL input
-/// → NULL of result type. SQL Server's int-AVG also detects intermediate-
-/// sum overflow (Msg 8115) — the simulator does the same.
+/// → NULL of result type.
 /// </summary>
 internal static class AverageAggregator
 {
     public static Aggregator Create(SqlType resultType, bool distinct) => resultType switch
     {
-        var t when t == SqlType.Int32 || t == SqlType.BigInt => new LongAvg(resultType, distinct),
+        var t when t == SqlType.Int32 || t == SqlType.BigInt || t == SqlType.Money => new LongAvg(resultType, distinct),
         var t when t == SqlType.Float => new DoubleAvg(resultType, distinct),
-        var t when t == SqlType.Money || t is DecimalSqlType => new DecimalAvg(resultType, distinct),
+        DecimalSqlType => new DecimalAvg(resultType, distinct),
         _ => throw new NotSupportedException($"AVG not supported for {resultType}."),
     };
 
     private sealed class LongAvg(SqlType resultType, bool distinct) : NumericAggregator<long>(resultType, distinct)
     {
-        protected override long Extract(SqlValue value) => this.ResultType == SqlType.BigInt ? value.AsInt64 : value.AsInt32;
+        protected override long Extract(SqlValue value) =>
+            this.ResultType == SqlType.Int32 ? value.AsInt32
+            : this.ResultType == SqlType.BigInt ? value.AsInt64
+            : value.AsMoneyScaledUnits;
 
+        // A money mean is cut at its fourth digit as a decimal's is at its scale.
         protected override long Finalize(long total, long count) =>
             this.ResultType == SqlType.Int32 ? checked((int)total) / count : total / count;
 
         protected override SqlValue Wrap(long value, SqlType type) =>
-            type == SqlType.Int32 ? SqlValue.FromInt32((int)value) : SqlValue.FromInt64(value);
+            type == SqlType.Int32 ? SqlValue.FromInt32((int)value)
+            : type == SqlType.BigInt ? SqlValue.FromInt64(value)
+            : SqlValue.FromMoneyScaledUnits(type, value);
     }
 
     private sealed class DecimalAvg(SqlType resultType, bool distinct) : Decimal38Aggregator(resultType, distinct)
@@ -47,7 +52,7 @@ internal static class AverageAggregator
         // against SQL Server 2025).
         protected override Decimal38 Finalize(in Decimal38 total, long count)
         {
-            if (this.Batch?.Connection.NumericRoundabort == true && this.ResultType is DecimalSqlType)
+            if (this.Batch?.Connection.NumericRoundabort == true)
                 throw SimulatedSqlException.ArithmeticOverflowToTarget("numeric", 1);
             if (!Decimal38.TryDivide(total, Decimal38.FromInt64(count), Decimal38.MaxPrecision, this.Scale, out var mean))
                 throw this.AccumulatorOverflow();

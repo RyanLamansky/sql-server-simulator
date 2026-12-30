@@ -899,4 +899,30 @@ public sealed class AggregateTests
         => AreEqual(state, new Simulation().AssertSqlError($"""
             select string_agg(v, {separator}) from (values (replicate({unit}, 3000)), (replicate({unit}, 3000)), (replicate({unit}, 3000))) t(v)
             """, 9829).State);
+
+    /// <summary>
+    /// A running total is held in the result's own type, so one that goes past
+    /// its range and comes back is Msg 8115 (compared 2026-12-30 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("sum", "int", "2147483647")]
+    [DataRow("avg", "int", "2147483647")]
+    [DataRow("sum", "bigint", "9223372036854775807")]
+    [DataRow("sum", "money", "922337203685477.58")]
+    [DataRow("avg", "money", "922337203685477.58")]
+    public void Total_PastItsTypeAndBack_Overflows(string function, string type, string most)
+    {
+        var simulation = new Simulation();
+        var rows = $"from (values (cast({most} as {type})), (cast(10 as {type})), (cast(-{most} as {type}))) t (v)";
+        _ = simulation.AssertSqlError($"select {function}(v) {rows}", 8115);
+        _ = simulation.AssertSqlError($"select {function}(v) over () {rows}", 8115);
+        Assert.AreEqual(DBNull.Value, simulation.ExecuteScalar($"set ansi_warnings off; set arithabort off; select {function}(v) {rows}"));
+        Assert.AreEqual("10", simulation.ExecuteScalar($"select convert(varchar(9), cast(sum(distinct v) as int)) from (values (cast(20 as {type})), (-10), (20)) t (v)"));
+    }
+
+    /// <summary>smallmoney totals in money, and a mean is cut rather than rounded at its fourth digit.</summary>
+    [TestMethod]
+    public void SmallMoney_TotalsInMoney() =>
+        Assert.AreEqual("429496.7294 143165.5764", new Simulation().ExecuteScalar("select concat(convert(varchar(30), sum(v), 2), ' ', convert(varchar(30), avg(v), 2)) from (values (cast(214748.3647 as smallmoney)), (cast(214748.3647 as smallmoney)), (0)) t (v)"));
 }

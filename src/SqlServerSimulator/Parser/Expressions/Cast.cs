@@ -761,6 +761,11 @@ internal sealed class Cast : Expression
     /// </summary>
     internal static SqlValue ApplyCoercion(SqlValue value, SqlType targetType, int? targetMaxLength, Collation? budgetCollation = null)
     {
+        // What a variant holds converts by its own type's rules, cut to the
+        // target's length among them.
+        if (value.Type is SqlVariantSqlType && targetType is not SqlVariantSqlType && !value.IsNull)
+            value = value.VariantContentFor(targetType);
+
         if (IsRejectedLegacyLobConversion(value.Type, targetType))
             throw SimulatedSqlException.ExplicitConversionNotAllowed(value.Type, targetType);
 

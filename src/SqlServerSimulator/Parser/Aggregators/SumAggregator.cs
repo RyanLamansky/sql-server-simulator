@@ -5,8 +5,8 @@ namespace SqlServerSimulator.Parser.Aggregators;
 /// <summary>
 /// Backs <c>SUM</c>. Result types follow SQL Server's rules
 /// (see <see cref="Expressions.AggregateExpression"/>'s GetSqlType): integer
-/// types accumulate at the result-type's width with overflow detection
-/// (Msg 8115); decimal and money types accumulate as
+/// and money types accumulate at the result type's width, money in its scaled
+/// units, with overflow detection (Msg 8115); decimal accumulates as
 /// <see cref="Decimal38"/> at the promoted result type, so a total past
 /// <c>decimal(38, s)</c> raises real's own Msg 8115 state 2. float and real
 /// alike sum in .NET <see cref="double"/> — real's result type is float, and
@@ -25,23 +25,25 @@ internal static class SumAggregator
     /// </summary>
     public static Aggregator Create(SqlType resultType, bool distinct) => resultType switch
     {
-        var t when t == SqlType.Int32 || t == SqlType.BigInt => new LongSum(resultType, distinct),
+        var t when t == SqlType.Int32 || t == SqlType.BigInt || t == SqlType.Money => new LongSum(resultType, distinct),
         var t when t == SqlType.Float => new DoubleSum(resultType, distinct),
-        var t when t == SqlType.Money || t is DecimalSqlType => new DecimalSum(resultType, distinct),
+        DecimalSqlType => new DecimalSum(resultType, distinct),
         _ => throw new NotSupportedException($"SUM not supported for {resultType}."),
     };
 
     private sealed class LongSum(SqlType resultType, bool distinct) : NumericAggregator<long>(resultType, distinct)
     {
-        protected override long Extract(SqlValue value) => this.ResultType == SqlType.BigInt ? value.AsInt64 : value.AsInt32;
+        protected override long Extract(SqlValue value) =>
+            this.ResultType == SqlType.Int32 ? value.AsInt32
+            : this.ResultType == SqlType.BigInt ? value.AsInt64
+            : value.AsMoneyScaledUnits;
 
         protected override long Finalize(long total, long count) => total;
 
-        protected override SqlValue Wrap(long value, SqlType type) => type == SqlType.Int32
-            ? value is > int.MaxValue or < int.MinValue
-                ? throw SimulatedSqlException.ArithmeticOverflow(type.ToString()!)
-                : SqlValue.FromInt32((int)value)
-            : SqlValue.FromInt64(value);
+        protected override SqlValue Wrap(long value, SqlType type) =>
+            type == SqlType.Int32 ? SqlValue.FromInt32(checked((int)value))
+            : type == SqlType.BigInt ? SqlValue.FromInt64(value)
+            : SqlValue.FromMoneyScaledUnits(type, value);
     }
 
     private sealed class DecimalSum(SqlType resultType, bool distinct) : Decimal38Aggregator(resultType, distinct)
