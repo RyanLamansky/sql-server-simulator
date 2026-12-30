@@ -66,19 +66,76 @@ internal abstract partial class Collation
     /// </summary>
     internal virtual bool BeginsTableMatch(ReadOnlySpan<char> s, int index) => true;
 
-    /// <summary>Whether <paramref name="s"/>[<paramref name="i"/>] and the character after it are one character to every search.</summary>
-    internal virtual bool JoinsAt(ReadOnlySpan<char> s, int i) => false;
+    /// <summary>
+    /// False where the first letters of <paramref name="subject"/> and
+    /// <paramref name="run"/> alone keep the run from matching there, which
+    /// spares a search the comparison at nearly every place it looks.
+    /// </summary>
+    internal virtual bool MayMatchAt(ReadOnlySpan<char> subject, ReadOnlySpan<char> run) => true;
+
+    /// <summary>
+    /// Whether <paramref name="s"/>[<paramref name="i"/>] and the character
+    /// after it are one character to every search: a letter and a mark that
+    /// make a letter of the collation's own language, Vietnamese <c>é</c> or a
+    /// Hindi consonant and its anusvara (probed 2026-12-30 against SQL Server
+    /// 2025 over every BMP mark). The languages <see cref="CompareInfo"/> knows
+    /// the letters of are <see cref="IsLetterOfItsOwn"/>'s.
+    /// </summary>
+    internal virtual bool JoinsAt(ReadOnlySpan<char> s, int i)
+    {
+        if (i < 0 || i + 1 >= s.Length || s[i + 1] < '\u0300')
+            return false;
+        var mark = s[i + 1];
+        return (this.markedLetters ??= this.Weightless is { IsVersion100: true } ? MarkedLettersOf(this.Name) : MarkedLetters.None) switch
+        {
+            MarkedLetters.Vietnamese => "aeiouyâêôăơư".Contains(char.ToLowerInvariant(s[i]), StringComparison.Ordinal) && mark is '\u0300' or '\u0301' or '\u0302' or '\u0303' or '\u0306' or '\u0309' or '\u031B' or '\u0323',
+            MarkedLetters.Indic => IsOfOneScript(s[i], mark) && (mark is (>= '\u0901' and <= '\u0903') or '\u093C' or (>= '\u0981' and <= '\u0983') or '\u09BC' or '\u09CD' or '\u0A3C'
+                or '\u0BCD' or (>= '\u0C01' and <= '\u0C03') or '\u0C82' or '\u0C83' or '\u0D02' or '\u0D03' or '\u0D4D'
+                || (s[i] == '\u0A05' && mark is '\u0A3E' or '\u0A3F' or '\u0A4C')),
+            MarkedLetters.Assamese => IsOfOneScript(s[i], mark) && mark is (>= '\u0901' and <= '\u0903') or '\u093C' or (>= '\u0981' and <= '\u0983') or '\u09CD',
+            MarkedLetters.Nepali => IsOfOneScript(s[i], mark) && mark == '\u093C',
+            _ => false,
+        };
+
+        // Each Indic script has a block of 128 characters.
+        static bool IsOfOneScript(char letter, char mark) => letter >> 7 == mark >> 7;
+    }
+
+    private MarkedLetters? markedLetters;
+
+    private enum MarkedLetters : byte
+    {
+        None,
+        Vietnamese,
+        Indic,
+        Assamese,
+        Nepali,
+    }
+
+    private static MarkedLetters MarkedLettersOf(string name) =>
+        name.StartsWith("Vietnamese_", StringComparison.OrdinalIgnoreCase) ? MarkedLetters.Vietnamese
+        : name.StartsWith("Indic_General_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Bengali_", StringComparison.OrdinalIgnoreCase) ? MarkedLetters.Indic
+        : name.StartsWith("Assamese_", StringComparison.OrdinalIgnoreCase) ? MarkedLetters.Assamese
+        : name.StartsWith("Nepali_", StringComparison.OrdinalIgnoreCase) ? MarkedLetters.Nepali
+        : MarkedLetters.None;
+
+    /// <summary>
+    /// Whether <paramref name="letterAndMark"/> spells a letter the collation's
+    /// language tells from the plain one by more than its accent — Hungarian
+    /// <c>ű</c>, Spanish <c>ñ</c>, Swedish <c>å</c>.
+    /// </summary>
+    internal bool IsLetterOfItsOwn(ReadOnlySpan<char> letterAndMark) =>
+        this.JoinsAt(letterAndMark, 0)
+            || (letterAndMark[1] <= '\u036F' && this.LinguisticMatching is { Info: var info } && info.Compare(letterAndMark, letterAndMark[..1], CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreCase) != 0);
 
     /// <summary>
     /// Whether <c>LIKE N'e%'</c>, a literal and one <c>%</c>, is true of text
     /// whose next character is a mark on the literal's last letter, as it is
-    /// from version 100, but for the names that tailor marks of their own, and
-    /// in no other pattern (probed 2026-12-30 against SQL Server 2025).
+    /// from version 100, unless the two are a letter of their own
+    /// (<see cref="IsLetterOfItsOwn"/>), and in no other pattern (probed
+    /// 2026-12-30 against SQL Server 2025).
     /// </summary>
-    internal bool PrefixPatternsSplitMarks => this.Weightless is { IsVersion100: true }
-        && !this.Name.StartsWith("Vietnamese_", StringComparison.OrdinalIgnoreCase)
-        && !this.Name.StartsWith("Indic_General_", StringComparison.OrdinalIgnoreCase)
-        && !this.Name.StartsWith("Bengali_", StringComparison.OrdinalIgnoreCase);
+    internal bool PrefixPatternsSplitMarks => this.Weightless is { IsVersion100: true };
 
     /// <summary>
     /// The index in <paramref name="subject"/> at or after

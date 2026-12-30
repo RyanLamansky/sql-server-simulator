@@ -461,4 +461,19 @@ public sealed class CollationBehaviorTests
     public void ThaiLeadingVowel_IsPartOfItsConsonant(string collation, string expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar(
             $"select concat_ws(' ', charindex(N'เ', w), charindex(N'ก', w), charindex(N'เก', w), iif(w like N'เ%', 1, 0), iif(w like N'เก%', 1, 0), iif(w like N'__', 1, 0), datalength(replace(w, N'ก', N''))) from (select N'เกม' collate {collation} w) q"));
+
+    /// <summary>From version 100 an accent-insensitive name still tells a tone mark on a Thai letter (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("Thai_CI_AI", 1, "ก้า,ก่า,กา")]
+    [DataRow("Thai_100_CI_AI", 3, "กา,ก่า,ก้า")]
+    [DataRow("Latin1_General_100_CI_AI", 3, "กา,ก่า,ก้า")]
+    public void ThaiTone_UnderAccentInsensitiveNames(string collation, int groups, string sorted)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery($"create table t (id int identity, w nvarchar(9) collate {collation}); insert t values (N'ก้า'), (N'ก่า'), (N'กา')");
+        AreEqual(groups, simulation.ExecuteScalar("select count(*) from (select w from t group by w) g"));
+        AreEqual(sorted, simulation.ExecuteScalar("select string_agg(w, ',') within group (order by w, id) from t"));
+        AreEqual(groups == 1 ? 3 : 1, simulation.ExecuteScalar("select count(*) from t where w like N'กา'"));
+        AreEqual(1, simulation.ExecuteScalar($"select iif(N'a' + nchar(3656) = N'a' collate {collation}, 1, 0)"));
+    }
 }

@@ -398,6 +398,14 @@ public sealed class LikeCollationTests
     [DataRow("N'xe' + nchar(769) collate Latin1_General_100_CI_AS like N'%e%'", 0)]
     [DataRow("N'e' + nchar(769) + N'x' collate Latin1_General_100_CI_AS like N'e%x'", 0)]
     [DataRow("N'e' + nchar(769) collate Vietnamese_100_CI_AS like N'e%'", 0)]
+    [DataRow("N'e' + nchar(776) collate Vietnamese_100_CI_AS like N'e%'", 1)]
+    [DataRow("N'e' + nchar(769) collate Indic_General_100_CI_AS like N'e%'", 1)]
+    [DataRow("N'में' collate Indic_General_100_CI_AS like N'मे%'", 0)]
+    [DataRow("N'में' collate Bengali_100_CI_AS like N'मे%'", 0)]
+    [DataRow("N'u' + nchar(779) collate Hungarian_100_CI_AS like N'u%'", 0)]
+    [DataRow("N'n' + nchar(771) collate Modern_Spanish_100_CI_AS like N'n%'", 0)]
+    [DataRow("N'n' + nchar(771) collate French_100_CI_AS like N'n%'", 1)]
+    [DataRow("N'ไทย' collate French_100_CI_AS like N'ไ%'", 1)]
     [DataRow("nchar(3656) + N'a' collate Thai_CI_AS like N'a%'", 0)]
     [DataRow("nchar(3656) + N'a' collate Thai_CI_AS like N'%a%'", 1)]
     [DataRow("N'में' collate French_100_CI_AS like N'मे%'", 1)]
@@ -414,4 +422,14 @@ public sealed class LikeCollationTests
     [DataRow("charindex(nchar(3656), N'ที่' collate Thai_CI_AS)", 0)]
     public void PatIndex_ReadsMarksByVersion(string expression, int expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"select {expression}"));
+
+    /// <summary>A letter behind the place a search looks at may make another with it, so its first letter alone doesn't rule a place out.</summary>
+    [TestMethod]
+    [DataRow("N'xÆrøy' collate Latin1_General_CI_AS like N'%aer%'", 1)]
+    [DataRow("N'xo' + nchar(776) + N'y' collate Latin1_General_CI_AS like N'%öy%'", 1)]
+    [DataRow("N'xöy' collate Latin1_General_CI_AS like N'%o' + nchar(776) + N'y%'", 1)]
+    [DataRow("N'crème BRÛLÉE' collate Latin1_General_CI_AI like N'%e brulee%'", 1)]
+    [DataRow("N'crème brûlée' collate Latin1_General_CS_AS like N'%Brûlée%'", 0)]
+    public void Contains_OverAccentedText(string condition, int expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select iif({condition}, 1, 0)"));
 }

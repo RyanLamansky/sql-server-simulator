@@ -344,6 +344,8 @@ internal sealed class LikeMatcher
         var rest = s[pos..];
         if (pos == 0 && this.anchorStart && !ascii && this.weightless is not null && ReferenceEquals(run, this.segments[0].Text) && this.OpensWithOtherMarks(s, run))
             return -1;
+        if (!ascii && !this.collation.MayMatchAt(rest, run))
+            return -1;
         // The ordinal path is exact when the run and the stretch of subject it
         // could touch are printable ASCII and the collation folds nothing but
         // case there: no expansion crosses the boundary and no combining mark
@@ -366,7 +368,7 @@ internal sealed class LikeMatcher
     /// The length of the text that is the whole of <paramref name="run"/>
     /// ahead of a mark, or <c>-1</c> for none. The mark is a character of its
     /// own, which <see cref="CompareInfo"/> won't part from the letter before
-    /// it, or any, for a pattern
+    /// it, the consonant behind a leading vowel, or any, for a pattern
     /// <see cref="Collation.PrefixPatternsSplitMarks"/> describes
     /// (<paramref name="splitsAny"/>).
     /// </summary>
@@ -374,10 +376,13 @@ internal sealed class LikeMatcher
     {
         // The run's own letters, each with a mark the text may spell apart.
         var limit = Math.Min(s.Length, (run.Length * 2) + 1);
+        if (!s[..limit].ContainsAnyInRange('\u0300', '\uFFFF'))
+            return -1;
         for (var i = 1; i < limit; i++)
         {
             if (s[i] >= '\u0300'
-                && (this.IsStandingMark(s[i]) || (splitsAny && IsCombiningMark(s[i], this.weightless)))
+                && (this.IsStandingMark(s[i]) || FollowsALeadingVowel(s, i) ? !this.collation.JoinsAt(s, i - 1)
+                    : splitsAny && IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)))
                 && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
             {
                 return i;
@@ -385,6 +390,11 @@ internal sealed class LikeMatcher
         }
         return -1;
     }
+
+    // A Thai or Lao vowel written ahead of its consonant, which CompareInfo
+    // moves behind it whatever the language, where real does for Thai alone.
+    private static bool FollowsALeadingVowel(ReadOnlySpan<char> s, int i) =>
+        s[i - 1] is (>= '\u0E40' and <= '\u0E44') or (>= '\u0EC0' and <= '\u0EC4');
 
     private bool IsStandingMark(char c) => this.weightless?.IsStandingMark(c) == true;
 

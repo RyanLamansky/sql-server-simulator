@@ -512,32 +512,44 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Which of <paramref name="view"/>'s columns the statement could read:
-    /// those its text names anywhere, or null for all of them where it holds a
-    /// qualified <c>*</c>. A computed column a CTE's <c>SELECT *</c> takes
-    /// along stays unread, and unevaluated, as on real (probed 2026-12-30
-    /// against SQL Server 2025).
+    /// Which of <paramref name="view"/>'s columns the statement needs, null for
+    /// all of them: every one but a computed column its base table doesn't
+    /// store, which the statement's text has to name somewhere. One a CTE's
+    /// <c>SELECT *</c> takes along stays unread, and unevaluated, as on real
+    /// (probed 2026-12-30 against SQL Server 2025). Names are looked for by
+    /// letter and case, which finds every spelling the collation accepts only
+    /// where both are ASCII, and a qualified <c>*</c> names them all.
     /// </summary>
     private static bool[]? ColumnsStatementNames(ParserContext context, View view)
     {
+        bool[]? named = null;
+        for (var i = 0; view.BaseTable is { } baseTable && i < view.BaseColumnOrdinals.Length; i++)
+        {
+            if (view.BaseColumnOrdinals[i] is >= 0 and var ordinal && !baseTable.Columns[ordinal].IsStored)
+                (named ??= [.. Enumerable.Repeat(true, view.OutputColumns.Length)])[i] = false;
+        }
+        if (named is null)
+            return null;
         var text = context.Command.SentText.AsSpan(context.Batch.CurrentStatement.StartIndex);
+        if (!System.Text.Ascii.IsValid(text))
+            return null;
         for (var rest = text; rest.IndexOf('.') is >= 0 and var dot; rest = rest[(dot + 1)..])
         {
             if (rest[(dot + 1)..].TrimStart().StartsWith('*'))
                 return null;
         }
-        var named = new bool[view.OutputColumns.Length];
         for (var i = 0; i < named.Length; i++)
         {
-            var name = view.OutputColumns[i].Name;
-            // A quote in a name is doubled in the text, so it isn't looked for.
-            named[i] = name.AsSpan().ContainsAny(']', '"') || NamesWord(text, name);
+            // A quote in a name is doubled in the text, so it isn't looked for,
+            // and a space at its end tells it from nothing.
+            var name = view.OutputColumns[i].Name.TrimEnd(' ');
+            named[i] = named[i] || name.Length == 0 || !System.Text.Ascii.IsValid(name) || name.AsSpan().ContainsAny(']', '"') || NamesWord(text, name);
         }
         return named;
 
         static bool NamesWord(ReadOnlySpan<char> text, string word)
         {
-            for (var rest = text; rest.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) is >= 0 and var at; rest = rest[(at + 1)..])
+            for (var rest = text; rest.IndexOf(word, StringComparison.OrdinalIgnoreCase) is >= 0 and var at; rest = rest[(at + 1)..])
             {
                 if ((at == 0 || !IsPartOfAName(rest[at - 1])) && (at + word.Length >= rest.Length || !IsPartOfAName(rest[at + word.Length])))
                     return true;

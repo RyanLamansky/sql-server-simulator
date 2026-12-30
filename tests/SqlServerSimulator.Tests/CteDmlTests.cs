@@ -280,4 +280,19 @@ public sealed class CteDmlTests
         else
             AreEqual(affected, simulation.ExecuteScalar($"{write}; select @@rowcount"));
     }
+
+    /// <summary>A write reads a column however the statement spells it that the database's collation accepts (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("a = strasse", 5)]
+    [DataRow("a = [STRASSE]", 5)]
+    [DataRow("a = w", 6)]
+    [DataRow("a = [x]", 7)]
+    [DataRow("a = ae", 8)]
+    [DataRow("a = Dbl", 2)]
+    public void ColumnSpelledAnotherWay_IsRead(string assignment, int expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key, [straße] as id + 4, [ｗ] as id + 5, [x ] as id + 6, [æ] as id + 7, dbl as id * 2, a int); insert t (id) values (1)");
+        AreEqual(expected, simulation.ExecuteScalar($"with q as (select top (1) * from t order by id) update q set {assignment}; select a from t"));
+    }
 }

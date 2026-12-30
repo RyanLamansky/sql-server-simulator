@@ -448,8 +448,12 @@ internal abstract partial class Collation
         // consonants (probed 2026-12-30 against SQL Server 2025).
         private readonly bool joinsLeadingVowels;
 
-        internal override bool JoinsAt(ReadOnlySpan<char> s, int i) =>
+        internal override bool JoinsAt(ReadOnlySpan<char> s, int i) => this.JoinsLeadingVowelAt(s, i) || base.JoinsAt(s, i);
+
+        private bool JoinsLeadingVowelAt(ReadOnlySpan<char> s, int i) =>
             this.joinsLeadingVowels && i >= 0 && i + 1 < s.Length && s[i] is >= '\u0E40' and <= '\u0E44' && s[i + 1] is >= '\u0E01' and <= '\u0E2E';
+
+        private static bool IsThaiLetter(char c) => c is >= '\u0E01' and <= '\u0E46';
 
         private int LeadingVowelWeight(char vowel) => this.table.HighestPrimary + 1 + vowel - '\u0E40';
 
@@ -495,6 +499,17 @@ internal abstract partial class Collation
             return matchedEnd;
         }
 
+        // Two characters each weighing by itself, with no mark behind them to
+        // make another letter, match only where they are one letter.
+        internal override bool MayMatchAt(ReadOnlySpan<char> subject, ReadOnlySpan<char> run)
+        {
+            var low = this.table.Low;
+            return subject.IsEmpty || run.IsEmpty || subject[0] >= low.Length || run[0] >= low.Length
+                || low[subject[0]] is not { Kind: WeightKind.Weighted } x || low[run[0]] is not { Kind: WeightKind.Weighted } y
+                || x.Primary == y.Primary
+                || (subject.Length > 1 && subject[1] >= FirstMark) || (run.Length > 1 && run[1] >= FirstMark);
+        }
+
         internal override bool BeginsTableMatch(ReadOnlySpan<char> s, int index)
         {
             if (this.JoinsAt(s, index - 1))
@@ -526,7 +541,7 @@ internal abstract partial class Collation
                     : x.Primary == y.Primary
                         && (this.table.LegacySortOrder
                             ? (this.caseSensitive ? x.Case == y.Case : x.Secondary == y.Secondary) && x.Tertiary == y.Tertiary
-                            : (!this.accentSensitive || x.Secondary == y.Secondary) && (!this.caseSensitive || x.Case == y.Case)));
+                            : (this.accentSensitive ? x.Secondary == y.Secondary : x.ThaiAccents == y.ThaiAccents || !ReferenceEquals(this.table, unicode100)) && (!this.caseSensitive || x.Case == y.Case)));
 
         // The collation elements a match compares, minimal-weight characters
         // included, each tagged with the character span it came from — an
@@ -556,6 +571,9 @@ internal abstract partial class Collation
 
             // The weight of a leading vowel whose consonant went out, 0 for none.
             private int pendingVowel;
+
+            // The accents on the last letter where it is a Thai one, 0 elsewhere.
+            internal int ThaiAccents;
 
             internal bool Minimal;
 
@@ -589,7 +607,7 @@ internal abstract partial class Collation
                 }
                 if (this.pendingVowel != 0)
                 {
-                    (this.Primary, this.Secondary, this.pendingVowel) = (this.pendingVowel, 0, 0);
+                    (this.Primary, this.Secondary, this.pendingVowel, this.ThaiAccents) = (this.pendingVowel, 0, 0, 0);
                     return true;
                 }
 
@@ -620,11 +638,12 @@ internal abstract partial class Collation
 
                     var entry = this.table.Lookup(ch);
                     this.foreignLength = 0;
+                    this.ThaiAccents = 0;
                     switch (entry.Kind)
                     {
                         case WeightKind.Weighted:
                             var accents = 0;
-                            if (!spelled && this.owner.JoinsAt(this.s, start))
+                            if (!spelled && this.owner.JoinsLeadingVowelAt(this.s, start))
                             {
                                 this.pendingVowel = this.owner.LeadingVowelWeight(ch);
                                 entry = this.table.Lookup(this.s[this.index++]);
@@ -632,6 +651,8 @@ internal abstract partial class Collation
                             if (!spelled && this.index < this.s.Length && this.s[this.index] >= FirstMark)
                                 entry = this.owner.WithMarks(this.s, ref this.index, entry, out accents);
                             (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (false, entry.Primary, (entry.Secondary * MarkSpan) + accents, 0, entry.Case);
+                            if (IsThaiLetter(ch))
+                                this.ThaiAccents = accents;
                             (this.CharStart, this.CharEnd) = (start, this.index);
                             return true;
                         case WeightKind.MinimalWeight:
@@ -774,6 +795,11 @@ internal abstract partial class Collation
                         ? this.compareInfo.GetHashCode(secondary.ForeignText, this.ForeignOptions(Level.Secondary))
                         : secondary.Secondary);
                 }
+            }
+            else if (this.KeepsThaiTones(s))
+            {
+                foreach (var (letter, accent) in this.ThaiTones(s))
+                    hash.Add((letter, accent));
             }
             return hash.ToHashCode();
         }
@@ -1076,7 +1102,9 @@ internal abstract partial class Collation
                 return full != 0 ? full : this.CompareLevel(x, y, Level.Tertiary);
             }
 
-            var secondary = this.accentSensitive ? this.CompareLevel(x, y, Level.Secondary) : 0;
+            var secondary = this.accentSensitive ? this.CompareLevel(x, y, Level.Secondary)
+                : this.KeepsThaiTones(x) || this.KeepsThaiTones(y) ? this.CompareThaiTones(x, y)
+                : 0;
             if (secondary != 0)
                 return secondary;
             var letterCase = this.caseSensitive ? this.CompareLevel(x, y, Level.Case) : 0;
@@ -1089,6 +1117,43 @@ internal abstract partial class Collation
             // ligature as equal to its expansion and instead break the tie on
             // the minimal-weight characters.
             return this.table.LegacySortOrder ? this.CompareLevel(x, y, Level.Tertiary) : this.MinimalWeightTiebreak(x, y);
+        }
+
+        // The _100_ table's accent-insensitive names still weigh a tone mark on
+        // a Thai letter: N'กา' = N'ก้า' under Thai_CI_AI alone, while N'a' +
+        // NCHAR(3656) = N'a' under every one (probed 2026-12-30 against SQL
+        // Server 2025).
+        private bool KeepsThaiTones(ReadOnlySpan<char> s) =>
+            !this.accentSensitive && ReferenceEquals(this.table, unicode100) && s.ContainsAnyInRange('\u0E47', '\u0E4D');
+
+        private int CompareThaiTones(string x, string y)
+        {
+            var (tonesOfX, tonesOfY) = (this.ThaiTones(x), this.ThaiTones(y));
+            for (var i = 0; i < Math.Min(tonesOfX.Count, tonesOfY.Count); i++)
+            {
+                var (a, b) = (tonesOfX[i], tonesOfY[i]);
+                // The first letter one has a tone on and the other doesn't, or
+                // another tone.
+                if (a.Letter != b.Letter)
+                    return a.Letter < b.Letter ? 1 : -1;
+                if (a.Accent != b.Accent)
+                    return a.Accent < b.Accent ? -1 : 1;
+            }
+            return tonesOfX.Count.CompareTo(tonesOfY.Count);
+        }
+
+        // Each accent on a Thai letter of the string, by the letter's place
+        // among its elements.
+        private List<(int Letter, int Accent)> ThaiTones(string s)
+        {
+            var tones = new List<(int, int)>();
+            var cursor = new WeightCursor(s, this);
+            for (var letter = 0; cursor.MoveNext() is not Element.End; letter++)
+            {
+                if (cursor.ThaiAccents != 0)
+                    tones.Add((letter, cursor.ThaiAccents));
+            }
+            return tones;
         }
 
         // CompareWeights for two strings whose letters part, or run out, among
@@ -1302,6 +1367,9 @@ internal abstract partial class Collation
             // The weight of a leading vowel whose consonant went out, 0 for none.
             private int pendingVowel;
 
+            // The accents on the last letter where it is a Thai one, 0 elsewhere.
+            internal int ThaiAccents;
+
             internal int Primary;
 
             internal int Secondary;
@@ -1335,12 +1403,13 @@ internal abstract partial class Collation
                 }
                 if (this.pendingVowel != 0)
                 {
-                    (this.Primary, this.Secondary, this.pendingVowel) = (this.pendingVowel, 0, 0);
+                    (this.Primary, this.Secondary, this.pendingVowel, this.ThaiAccents) = (this.pendingVowel, 0, 0, 0);
                     return Element.Table;
                 }
 
                 while (true)
                 {
+                    this.ThaiAccents = 0;
                     if (this.index >= this.s.Length)
                     {
                         if (this.resume is null)
@@ -1355,7 +1424,7 @@ internal abstract partial class Collation
                     {
                         case WeightKind.Weighted:
                             var accents = 0;
-                            if (this.owner.JoinsAt(this.s, this.index - 1))
+                            if (this.owner.JoinsLeadingVowelAt(this.s, this.index - 1))
                             {
                                 this.pendingVowel = this.owner.LeadingVowelWeight(ch);
                                 entry = this.table.Lookup(this.s[this.index++]);
@@ -1364,6 +1433,7 @@ internal abstract partial class Collation
                                 entry = this.owner.WithMarks(this.s, ref this.index, entry, out accents);
                             this.Primary = entry.Primary;
                             this.Secondary = (entry.Secondary * MarkSpan) + accents;
+                            this.ThaiAccents = IsThaiLetter(ch) ? accents : 0;
                             this.Tertiary = 0;
                             this.Case = entry.Case;
                             return Element.Table;
