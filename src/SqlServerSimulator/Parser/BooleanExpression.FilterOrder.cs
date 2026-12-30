@@ -34,6 +34,9 @@ internal abstract partial class BooleanExpression
     /// </summary>
     internal bool MayRaise;
 
+    /// <summary>Whether this test, of those that <see cref="MayRaise"/>, does more than call functions that answer whatever they are given, as <c>ISNUMERIC</c> does.</summary>
+    internal bool MayFail;
+
     /// <summary>
     /// <paramref name="predicate"/>, bound, as a filter evaluates it: the tests
     /// an <c>AND</c> joins from the cheapest on, those that cost the same as
@@ -261,6 +264,7 @@ internal abstract partial class BooleanExpression
         // A BETWEEN is two tests by itself, rather than an operator over them.
         this.filterCost = this is BetweenExpression { Negated: false } && state.Cost < HeavyFunction ? state.Cost - Comparison - (2 * Unit) : state.Cost;
         this.MayRaise = state.MayRaise;
+        this.MayFail = state.MayFail;
     }
 
     // Without a batch to type expressions in, conversions nobody wrote go uncounted.
@@ -269,6 +273,8 @@ internal abstract partial class BooleanExpression
         public int Cost;
 
         public bool MayRaise;
+
+        public bool MayFail;
 
         /// <summary>Adds what <paramref name="node"/> costs itself, and answers whether its operands may cost more.</summary>
         public bool Add(ExpressionNode node, NodeShape shape)
@@ -289,6 +295,7 @@ internal abstract partial class BooleanExpression
                 case Expression expression:
                     own = this.CostOf(expression, shape.ChildNodes);
                     this.MayRaise |= own != 0;
+                    this.MayFail |= own != 0 && expression is not (CharIndex or DataLength or IsDate or IsJson or IsNumeric or Length or Lower or PatIndex or Reverse or Trim or Upper);
                     break;
                 case BooleanExpression predicate:
                     own = this.CostOf(predicate);
@@ -300,7 +307,7 @@ internal abstract partial class BooleanExpression
             if (own == Subquery)
             {
                 this.Cost = Subquery;
-                this.MayRaise = true;
+                this.MayRaise = this.MayFail = true;
                 return false;
             }
             this.Cost = Math.Min(this.Cost + own, Math.Max(this.Cost, HeavyFunction));
@@ -363,6 +370,7 @@ internal abstract partial class BooleanExpression
             var common = ComparisonType(leftType, rightType, leftIsConstant, rightIsConstant);
             var conversions = (leftIsConstant || ComparesUnconverted(leftType, common) ? 0 : CostOfConversion(leftType, common))
                 + (rightIsConstant || ComparesUnconverted(rightType, common) ? 0 : CostOfConversion(rightType, common));
+            this.MayFail |= conversions != 0;
             this.MayRaise |= conversions != 0 && (leftType.Category != SqlTypeCategory.String || rightType.Category != SqlTypeCategory.String);
             return Comparison + conversions;
 

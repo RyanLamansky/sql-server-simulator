@@ -937,7 +937,7 @@ internal sealed partial class Selection
             BooleanExpression? on = null;
             foreach (var conjunct in conjuncts)
             {
-                if (TryExtractEquiKey(conjunct, sources, level, out _))
+                if (TryExtractEquiKey(conjunct, sources, level, out _) && (join.ScopeStart == 0 || !ReadsBefore(conjunct, join.ScopeStart)))
                     on = on is null ? conjunct : BooleanExpression.And(on, conjunct);
             }
 
@@ -948,6 +948,11 @@ internal sealed partial class Selection
         }
 
         return rewritten ?? joins;
+
+        // An ON sees nothing across the comma ahead of its chain.
+        bool ReadsBefore(BooleanExpression conjunct, int scopeStart) =>
+            conjunct.TryGetEqualityOperands(out var left, out var right)
+            && (ColumnOf(sources, left).Source < scopeStart || ColumnOf(sources, right).Source < scopeStart);
     }
 
     /// <summary>
@@ -1073,7 +1078,7 @@ internal sealed partial class Selection
         // at an index reads the source one past it.
         bool Place(BooleanExpression test, int first, int last)
         {
-            var waits = test.MayRaise ? fixedThrough : -1;
+            var waits = test.MayFail ? fixedThrough : -1;
             if (last - 1 > waits && last > 0 && first == last && joins[last - 1] is { Kind: JoinKind.Inner or JoinKind.Right, MayRaise: true } && !IsNullExtended(joins, last))
             {
                 Add(ref own, last - 1, test);

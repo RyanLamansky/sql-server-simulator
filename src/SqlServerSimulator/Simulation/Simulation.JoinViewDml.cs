@@ -141,7 +141,7 @@ partial class Simulation
         var level = view;
         while (true)
         {
-            if (batch.Connection.Simulation.ParseViewBodyPlan(batch, level).UpdatabilityProfile is not { } profile)
+            if (batch.Connection.Simulation.ParseViewBodyPlan(batch, level).KeepingJoins().UpdatabilityProfile is not { } profile)
                 throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(viewName);
             views.Add(level);
             profiles.Add(profile);

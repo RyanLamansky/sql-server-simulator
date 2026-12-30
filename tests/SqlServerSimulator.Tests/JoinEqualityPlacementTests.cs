@@ -30,6 +30,8 @@ public sealed class JoinEqualityPlacementTests
     [DataRow("update a set k = b.w from a join b on b.w > 5 where a.k = b.k and a.id = 1; select id, k from a order by id", "1 6, 2 ~, 3 3, 4 1")]
     [DataRow("select a.id, x.n from a join b on b.w > 5 cross apply (select count(*) n from c where c.w = b.w) x where a.k = b.k order by 1, 2", "1 1, 4 1")]
     [DataRow("select a.id, d.id from a join (select id, k, count(*) over () n from b) d on d.n > 1 where a.k = d.k order by 1, 2", "1 1, 1 2, 4 1, 4 2")]
+    [DataRow("select a.id, c.id from a, b join c on c.id > 0 where c.w = a.k + 4 and c.id = a.id order by 1, 2", "1 1, 1 1, 1 1, 1 1")]
+    [DataRow("select a.id, b.id, c.id from a, b join c on c.id > 0 where c.id = a.id and b.id < 3 order by 1, 2", "1 1 1, 1 2 1, 2 1 2, 2 2 2, 3 1 3, 3 2 3")]
     public void AnEqualityWrittenElsewhere_LeavesTheRows(string query, string expected)
     {
         var sim = new Simulation();

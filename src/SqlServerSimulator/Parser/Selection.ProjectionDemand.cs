@@ -211,6 +211,18 @@ partial class Selection
     }
 
     /// <summary>
+    /// Has the query compute what its joins read though nothing reads what they
+    /// add (<see cref="WithoutUnreadJoins"/>), for a reader that walks the
+    /// joins itself: a cursor, whose keyset holds a row of each side and whose
+    /// <c>WHERE CURRENT OF</c> may write it, and a write through a view.
+    /// </summary>
+    internal Selection KeepingJoins()
+    {
+        this.projectionDemand?.KeepJoins();
+        return this;
+    }
+
+    /// <summary>
     /// Records what a FROM-less query reads — names only an enclosing or
     /// <c>APPLY</c>-left row can bind — and, when its select list is evaluated
     /// per run rather than settled while it parsed (<paramref name="prunable"/>),
@@ -682,6 +694,8 @@ internal sealed class ProjectionDemand
     private readonly bool[] lateral;
     private readonly JoinSpec[] joins;
     private bool[]? nullFilled;
+    private bool[]? lastRead;
+    private bool keepsJoins;
     private readonly int[]? droppable;
     private DeferredColumn?[]? templates;
 
@@ -749,6 +763,15 @@ internal sealed class ProjectionDemand
     /// <summary>Whether the select-list column at <paramref name="index"/> is left uncomputed.</summary>
     public bool IsUncomputed(int index) => !ReferenceEquals(this.projection[index], this.written[index]);
 
+    /// <summary>Leaves out no join from here on, as <see cref="Selection.KeepingJoins"/> says.</summary>
+    public void KeepJoins()
+    {
+        if (this.keepsJoins || this.droppable is null)
+            return;
+        this.keepsJoins = true;
+        _ = this.Apply(this.lastRead);
+    }
+
     /// <summary>
     /// Narrows the select list to the columns <paramref name="read"/> names
     /// (null: all of them) beside the ones the query reads itself, and hands
@@ -757,6 +780,7 @@ internal sealed class ProjectionDemand
     /// </summary>
     public bool Apply(bool[]? read)
     {
+        this.lastRead = read;
         var count = this.written.Length;
         var windowBase = 1 + count;
         var aggregateBase = windowBase + this.windows.Count;
@@ -791,7 +815,7 @@ internal sealed class ProjectionDemand
         {
             if (sourceOf[j] < 0)
                 continue;
-            slotLive[joinBase + j] = Array.Exists(this.reads, read => read.Source == sourceOf[j] && read.Slot != joinBase + j && slotLive[read.Slot]);
+            slotLive[joinBase + j] = this.keepsJoins || Array.Exists(this.reads, read => read.Source == sourceOf[j] && read.Slot != joinBase + j && slotLive[read.Slot]);
             this.joins[j].IsUnread = !slotLive[joinBase + j];
         }
 

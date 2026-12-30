@@ -115,11 +115,10 @@ partial class Selection
     /// <summary>
     /// <paramref name="sources"/> and <paramref name="joins"/> without the ones
     /// nothing reads (<see cref="JoinSpec.IsUnread"/>), as every run of a plan
-    /// reads them. A cursor keeps its tables (<paramref name="keepsTables"/>),
-    /// which a <c>WHERE CURRENT OF</c> may write, and goes without the bodies,
-    /// whose columns the plan leaves uncomputed.
+    /// reads them. A cursor, and a write through a view, read them all
+    /// (<see cref="KeepingJoins"/>).
     /// </summary>
-    private static (FromSource[] Sources, JoinSpec[] Joins) WithoutUnreadJoins(FromSource[] sources, JoinSpec[] joins, bool keepsTables = false)
+    private static (FromSource[] Sources, JoinSpec[] Joins) WithoutUnreadJoins(FromSource[] sources, JoinSpec[] joins)
     {
         if (!Array.Exists(joins, static join => join.IsUnread))
             return (sources, joins);
@@ -127,7 +126,7 @@ partial class Selection
         var keptJoins = new List<JoinSpec>(joins.Length);
         for (var j = 0; j < joins.Length; j++)
         {
-            if (!joins[j].IsUnread || (keepsTables && sources[joins[j].Kind == JoinKind.Right ? 0 : j + 1].LateralPlan is null))
+            if (!joins[j].IsUnread)
             {
                 keptSources.Add(sources[j + 1]);
                 keptJoins.Add(joins[j]);

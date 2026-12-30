@@ -856,11 +856,11 @@ internal sealed partial class Selection
         if (depth >= SimulatedDbConnection.MaxNestingLevel || selection.CursorShape is not { } shape || (shape.FastForwardOnly && !fastForward))
             return null;
 
-        var (sources, joins) = WithoutUnreadJoins(shape.Sources, shape.Joins, keepsTables: true);
-        var slots = new CursorSlot[sources.Length];
-        for (var i = 0; i < sources.Length; i++)
+        _ = selection.KeepingJoins();
+        var slots = new CursorSlot[shape.Sources.Length];
+        for (var i = 0; i < shape.Sources.Length; i++)
         {
-            var source = sources[i];
+            var source = shape.Sources[i];
             if (source is { BackingTable: { } table, LateralPlan: null, IsPlaceholder: false } && source.Rows is not TemporalRowSource)
             {
                 slots[i] = CursorSlot.ForTable(table);
@@ -872,7 +872,7 @@ internal sealed partial class Selection
         }
 
         return new CursorSourcePlan(
-            sources, joins, slots, selection.ComputedProjection(shape.Projections), shape.Excluders,
+            shape.Sources, shape.Joins, slots, selection.ComputedProjection(shape.Projections), shape.Excluders,
             selection.CursorOrderBy ?? [], selection.ColumnNames, shape.RowLimit)
         {
             InstallsRowAddresses = selection.InstallsRowAddresses,
