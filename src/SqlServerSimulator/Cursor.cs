@@ -375,6 +375,9 @@ internal sealed class Cursor(
     // Position for indexed (STATIC / KEYSET): -1 before-first, == count after-last.
     private int position;
 
+    // Where the cursor stood ahead of its last fetch.
+    private (int Position, Selection.CursorRow? Last, bool BeforeFirst, bool AfterLast, (int Page, int Slot)?[]? Rids) stood;
+
     // DYNAMIC: last-emitted row plus before/after sentinels (no stored list).
     private Selection.CursorRow? dynamicLast;
     private bool dynamicBeforeFirst;
@@ -809,6 +812,7 @@ internal sealed class Cursor(
         if (!this.IsOpen)
             throw SimulatedSqlException.CursorNotOpen(state: 2);
         this.EnsureDirectionAllowed(direction);
+        this.stood = (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids);
         var (status, values) = this.Sensitivity == CursorSensitivity.Static
             ? this.FetchStatic(direction, offset)
             : this.FetchLive(batch, direction, offset);
@@ -833,6 +837,20 @@ internal sealed class Cursor(
     }
 
     /// <summary>
+    /// Undoes the last fetch, whose row its <c>INTO</c> list couldn't take: the
+    /// next one starts from where this one did, and until then the cursor is on
+    /// no row a positioned write can reach (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    public void PutFetchedRowBack()
+    {
+        (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, _) = this.stood;
+        this.CurrentRids = null;
+        this.optimisticSnapshot = null;
+        this.OnKeysetHole = false;
+    }
+
+    /// <summary>
     /// FETCH from a cursor that reads its tables' rows as they stand, under
     /// what the session reads at now (<see cref="Selection.CursorReads"/>).
     /// </summary>
@@ -844,7 +862,6 @@ internal sealed class Cursor(
             batch, this.Plan!, this.Concurrency == CursorConcurrency.ScrollLocks, stepped: dynamic && direction == FetchDirection.Next, fenced: this.fencedIn is { } holder && ReferenceEquals(holder, transaction));
         if (reads.FencesWhole)
             this.fencedIn = transaction;
-        var stood = (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids);
         var fetched = false;
         List<LockResource> scrollLocks = [];
         List<(HeapTable Table, (int Page, int Slot) Address, LockResource Row)> wanted = [];
@@ -864,7 +881,7 @@ internal sealed class Cursor(
                     reads.Keep();
                     return result;
                 }
-                (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids) = stood;
+                (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids) = this.stood;
                 reads.Reject();
                 reads.Begin();
             }
@@ -875,7 +892,7 @@ internal sealed class Cursor(
             // leaves the cursor where it was.
             if (!fetched)
             {
-                (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids) = stood;
+                (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids) = this.stood;
                 foreach (var row in scrollLocks)
                     batch.Connection.Simulation.LockManager.Release(row, LockMode.Update, batch.Connection.SessionScope);
             }

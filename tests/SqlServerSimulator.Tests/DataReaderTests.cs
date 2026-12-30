@@ -775,4 +775,94 @@ public sealed class DataReaderTests
         }
         HasCount(1, ThrowsExactly<SimulatedSqlException>(command.ExecuteScalar).Errors);
     }
+
+    /// <summary>
+    /// What the calls behind a result's last row find, in the letters below:
+    /// each Read takes every count up to a message, an error or a call's end,
+    /// and one message or error if it comes first (compared 2026-12-30 with
+    /// SqlClient 8.0.0).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select 1 a; print 'a'; print 'b'; update t set n = 1; print 'c'", "RRRRRRN", "+ - [a]- [b]- [c]- - -", 3)]
+    [DataRow("select 1 a; raiserror('a', 16, 1); raiserror('b', 16, 1); update t set n = 1", "RRRRRRN", "+ - !a - !b - -", 3)]
+    [DataRow("select 1 a; raiserror('a', 16, 1); update t set n = 1; select 2 b", "NRNR", "!a - + +", 3)]
+    [DataRow("exec p; update t set n = 1", "RRRNR", "+ - - - -", 3)]
+    public void ReadPastTheEnd_TakesWhatFollows(string batch, string calls, string expected, int affected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(FilledTables, "create procedure p as select 1 a return 5");
+        using var connection = simulation.CreateDbConnection();
+        connection.Open();
+        var log = string.Empty;
+        connection.InfoMessage += (_, e) => log += $"[{e.Message}]";
+        using var reader = connection.CreateCommand(batch).ExecuteReader();
+        foreach (var call in calls)
+        {
+            log += log.Length == 0 ? string.Empty : " ";
+            try
+            {
+                var found = call == 'R' ? reader.Read() : reader.NextResult();
+                log += found ? "+" : "-";
+            }
+            catch (SimulatedSqlException error)
+            {
+                log += "!" + error.Message;
+            }
+        }
+        AreEqual(expected, log);
+        AreEqual(affected, reader.RecordsAffected);
+    }
+
+    /// <summary>A procedure's writes after an error a NextResult threw wait for the next call to be counted (compared 2026-12-30 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    public void RecordsAffected_PastAnErrorInACall()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(FilledTables, "create procedure p as update t set n = 1 select 1 a raiserror('a', 16, 1) return 5");
+        using var connection = simulation.CreateOpenConnection();
+        using var reader = connection.CreateCommand("exec p; delete t where id = 1").ExecuteReader();
+        _ = ThrowsExactly<SimulatedSqlException>(() => reader.NextResult());
+        IsFalse(reader.Read());
+        AreEqual(3, reader.RecordsAffected);
+        IsFalse(reader.NextResult());
+        AreEqual(4, reader.RecordsAffected);
+    }
+
+    /// <summary>
+    /// A Cancel that finds the response sent whole stops nothing, and the call
+    /// that reads its end throws (compared 2026-12-30 with SqlClient 8.0.0).
+    /// </summary>
+    [TestMethod]
+    [DataRow("RCRRNRRR", "+ + + + + ! -")]
+    [DataRow("CNRRNR", "+ + ! - -")]
+    [DataRow("CNNR", "+ ! -")]
+    [DataRow("RNRRCRNR", "+ + + - - - -")]
+    public void Cancel_BehindTheResponse(string calls, string expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select a from (values (1), (2), (3)) t (a); select 7 b");
+        var log = new List<string>();
+        using (var reader = command.ExecuteReader())
+        {
+            foreach (var call in calls)
+            {
+                if (call == 'C')
+                {
+                    command.Cancel();
+                    continue;
+                }
+                try
+                {
+                    log.Add((call == 'R' ? reader.Read() : reader.NextResult()) ? "+" : "-");
+                }
+                catch (SimulatedSqlException error)
+                {
+                    AreEqual("Operation cancelled by user.", error.Message);
+                    log.Add("!");
+                }
+            }
+        }
+        AreEqual(expected, string.Join(' ', log));
+        AreEqual(5, connection.CreateCommand("select 5").ExecuteScalar());
+    }
 }

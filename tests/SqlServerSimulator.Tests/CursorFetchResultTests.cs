@@ -175,4 +175,28 @@ public sealed class CursorFetchResultTests
             _ => Equals(x, y) ? 0 : 1,
         };
     }
+
+    /// <summary>A fetch whose row its INTO list can't take leaves every kind of cursor where it was, on no row (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("static")]
+    [DataRow("keyset")]
+    [DataRow("dynamic")]
+    [DataRow("fast_forward")]
+    [DataRow("scroll_locks")]
+    [DataRow("optimistic")]
+    public void FetchInto_ThatFails_PutsItsRowBack(string kind)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int primary key, a int); insert t values (1, 5), (2, 1000), (3, 6)");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand($"declare c cursor global {kind} for select a from t; open c").ExecuteNonQuery();
+        AreEqual(5, connection.CreateCommand("declare @v tinyint; fetch next from c into @v; select cast(@v as int)").ExecuteScalar());
+        for (var i = 0; i < 2; i++)
+            AreEqual(220, Throws<SimulatedSqlException>(() => connection.CreateCommand("declare @v tinyint; fetch next from c into @v").ExecuteNonQuery()).Number);
+        AreEqual(16922, Throws<SimulatedSqlException>(() => connection.CreateCommand("declare @x xml; fetch next from c into @x").ExecuteNonQuery()).Number);
+        AreEqual(kind is "static" or "fast_forward" ? 16929 : 16931, Throws<SimulatedSqlException>(() => connection.CreateCommand("update t set a = 0 where current of c").ExecuteNonQuery()).Number);
+        AreEqual(1000, connection.CreateCommand("declare @v int; fetch next from c into @v; select @v").ExecuteScalar());
+        AreEqual(6, connection.CreateCommand("declare @v tinyint; fetch next from c into @v; select cast(@v as int)").ExecuteScalar());
+    }
 }

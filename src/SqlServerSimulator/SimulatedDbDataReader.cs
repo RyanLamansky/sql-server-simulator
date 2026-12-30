@@ -84,6 +84,19 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     }
 
     /// <summary>
+    /// Raises, once, a cancel that came with the response already sent whole,
+    /// now that it has been read to its end (probed 2026-12-30 with SqlClient
+    /// 8.0.0).
+    /// </summary>
+    private void AcknowledgeCancel()
+    {
+        if (this.command?.Request is not { CancelledBehindResponse: true } request)
+            return;
+        request.CancelledBehindResponse = false;
+        throw SimulatedSqlException.OperationCancelled();
+    }
+
+    /// <summary>
     /// The next outcome, whether one the constructor set aside or the
     /// stream's own.
     /// </summary>
@@ -155,7 +168,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                     continue;
                 case SimulatedQueryResult query:
                     this.currentResult = query;
-                    this.gaveError = false;
+                    this.gaveError = this.owesErrorDone = false;
                     this.cursor = query.CreateClientCursor();
                     // Rows that fit what a response gets ahead of its client
                     // have all gone out before it reads the first.
@@ -180,7 +193,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                     // The reader stays on the result set before, past its rows
                     // and with none (probed 2026-12-29 with SqlClient 8.0.0).
                     this.cursor = new EndedCursor(this.cursor.FieldCount, hasRows: false);
-                    this.gaveError = true;
+                    this.gaveError = this.owesErrorDone = true;
                     this.RunAhead(SessionRequest.BytesAheadOfClient);
                     throw error.Exception;
             }
@@ -191,6 +204,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         this.cursor = EmptyCursor.Instance;
         this.Consume();
         this.command?.DeliverOutputs();
+        this.AcknowledgeCancel();
         return false;
     }
 
@@ -904,7 +918,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         {
             if (next is SimulatedErrorOutcome cutShort)
             {
-                this.gaveError = true;
+                this.gaveError = this.owesErrorDone = true;
                 throw cutShort.Exception;
             }
             this.pendingOutcome = next;
@@ -919,18 +933,59 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                 _ = ahead.Dequeue();
                 this.connection?.RaiseInfoMessages([closing.Message]);
             }
-            // SqlClient reads every DONE there is before it says so, up to a
-            // call's return status.
-            this.CountResult();
-            while (this.ranAhead is { Count: > 0 } behind && behind.Peek() is SimulatedNonQuery or SimulatedProcScopeBoundary { IsEnter: true })
-                this.Accumulate(behind.Dequeue());
+            this.ReadPastTheEnd();
             // Past the last row of the batch's last result set, the client
             // has read the whole response.
             if (this.streamEnded && this.ranAhead is not { Count: > 0 })
+            {
                 this.Consume();
+                this.AcknowledgeCancel();
+            }
         }
         return false;
     }
+
+    /// <summary>
+    /// What a <see cref="Read"/> that finds no more rows takes of the response
+    /// behind them, as SqlClient's does: every DONE up to a token of another
+    /// kind, and until the first of them a message, which it raises, or an
+    /// error, which it throws (probed 2026-12-30 with SqlClient 8.0.0). A
+    /// result set's columns and a call's return status it leaves to
+    /// <see cref="NextResult"/>.
+    /// </summary>
+    private void ReadPastTheEnd()
+    {
+        var readDone = this.uncounted is not null || this.owesErrorDone;
+        this.owesErrorDone = false;
+        this.CountResult();
+        while (this.ranAhead is { Count: > 0 } behind)
+        {
+            switch (behind.Peek())
+            {
+                case SimulatedProcScopeBoundary { IsEnter: true }:
+                    _ = behind.Dequeue();
+                    continue;
+                case SimulatedNonQuery or SimulatedProcScopeBoundary { ReturnStatus: null }:
+                    this.Accumulate(behind.Dequeue());
+                    readDone = true;
+                    continue;
+                case SimulatedInfoOutcome info when !readDone:
+                    _ = behind.Dequeue();
+                    this.connection?.RaiseInfoMessages([info.Message]);
+                    readDone = true;
+                    continue;
+                case SimulatedErrorOutcome error when !readDone:
+                    _ = behind.Dequeue();
+                    this.gaveError = this.owesErrorDone = true;
+                    throw error.Exception;
+                default:
+                    return;
+            }
+        }
+    }
+
+    /// <summary>Whether the DONE of an error thrown last is still to read.</summary>
+    private bool owesErrorDone;
 
     /// <summary>
     /// Runs the batch on as real does while what it sends fits what a

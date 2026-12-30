@@ -3303,6 +3303,11 @@ public sealed partial class Simulation
     {
         if (ex.RaisedUnderXactAbort is not null)
             return;
+        // Outside a transaction a DROP that times out on another session's
+        // change ends alone, with XACT_ABORT on too (probed 2026-12-30 against
+        // SQL Server 2025).
+        if (ex is { Number: 1222, EndsDefinitionTransaction: true } && connection.CurrentTransaction is null)
+            return;
         // An error out of a DDL trigger's body is caught under the option of
         // the statement it fired for.
         var catches = connection.OpenTryFrames - framesThatCannotCatch;

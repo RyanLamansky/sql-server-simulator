@@ -54,6 +54,13 @@ internal sealed class SessionRequest(bool inProcess, bool consumed)
     public bool Finished;
 
     /// <summary>
+    /// Set by a cancel that found the response sent whole but not read to its
+    /// end: the client's attention is acknowledged behind it, which the call
+    /// that reads its end raises (<see cref="SimulatedDbDataReader"/>).
+    /// </summary>
+    public bool CancelledBehindResponse;
+
+    /// <summary>
     /// Set when another request ended <see cref="EnlistedTransactionId"/>
     /// while this one was running; this request's response then ends with
     /// Msg 3998.

@@ -59,9 +59,7 @@ partial class Simulation
             Selection.ValidateDmlTargetHints(targetHints, destinationName.ToString(), "INSERT");
         }
 
-        var target = context.Token is ReservedKeyword { Keyword: Keyword.Values }
-            ? ResolveValuesTarget(context, destinationName)
-            : ResolveDmlTarget(context, destinationName, RemoteWriteKind.Insert);
+        var target = ResolveDmlTarget(context, destinationName, RemoteWriteKind.Insert);
         if (target.View is { } destinationView)
             return ProcessViewInsert(destinationView, context, top, destinationName, targetHints);
         if (target.Table is not { } destinationTable)
@@ -86,24 +84,6 @@ partial class Simulation
     {
         using var leavesWait = ParserScope.Enter(ref context.Batch.LeavesNameWait, true);
         return TryResolveFunctionWriteTarget(context, name, out var view) ? view : null;
-    }
-
-    /// <summary>
-    /// The target of an <c>INSERT … VALUES</c> without a column list, whose
-    /// wait for a name another session is changing is the run's, a timeout
-    /// there reporting state 56 (<see cref="BatchContext.LeavesNameWait"/>).
-    /// </summary>
-    private static DmlTarget ResolveValuesTarget(ParserContext context, MultiPartName name)
-    {
-        using var leavesWait = ParserScope.Enter(ref context.Batch.LeavesNameWait, context.Batch.IsSkipping);
-        try
-        {
-            return ResolveDmlTarget(context, name, RemoteWriteKind.Insert);
-        }
-        catch (SimulatedSqlException timedOut) when (timedOut is { Number: 1222, State: 51 })
-        {
-            throw SimulatedSqlException.LockRequestTimeOutExceeded(56);
-        }
     }
 
     /// <summary>

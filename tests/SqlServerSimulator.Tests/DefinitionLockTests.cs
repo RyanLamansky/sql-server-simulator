@@ -349,6 +349,7 @@ public sealed class DefinitionLockTests
     [DataRow("drop function dbo.zzf", "exec ('create view dbo.zzf as select 1 a')", 51, true, -1)]
     [DataRow("drop function dbo.zzf", "create synonym dbo.zzf for dbo.log", 47, false, 1)]
     [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "exec ('alter function dbo.zzf() returns int as begin return 2 end')", 56, true, -1)]
+    [DataRow("drop function dbo.zzf", "exec ('alter function dbo.zzf() returns int as begin return 2 end')", 51, true, -1)]
     [DataRow("alter function dbo.zzf() returns int as begin return 1 end", "select object_id('dbo.zzf')", 56, false, 1)]
     [DataRow("drop function dbo.zzf", "select object_id('dbo.zzf')", 51, false, 1)]
     [DataRow("create table dbo.made (a int)", "drop table dbo.made", 56, false, 1)]
@@ -396,7 +397,7 @@ public sealed class DefinitionLockTests
     [DataRow("drop table dbo.plain", "if 1 = 0 select * from dbo.plain", false)]
     [DataRow("drop table dbo.plain", "update dbo.plain set a = 1", false)]
     [DataRow("drop table dbo.plain", "insert dbo.plain (a) values (1)", false)]
-    [DataRow("drop table dbo.plain", "insert dbo.plain values (1)", true)]
+    [DataRow("drop table dbo.plain", "insert dbo.plain values (1)", false)]
     [DataRow("drop table dbo.plain", "exec ('select * from dbo.plain')", true)]
     [DataRow("exec ('drop procedure dbo.called')", "exec dbo.called", true)]
     public void LockTimeout_AsTheBatchCompiles_RunsNothingOfIt(string change, string statement, bool atRun)
@@ -418,6 +419,28 @@ public sealed class DefinitionLockTests
             AreEqual("ran caught", string.Join(' ', Extensions.FirstColumn(session, tried)));
         else
             AreEqual(1222, Throws<SimulatedSqlException>(() => session.CreateCommand(tried).ExecuteNonQuery()).Number);
+        _ = changer.CreateCommand("rollback").ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Outside a transaction a DROP's lock timeout ends its statement alone
+    /// under XACT_ABORT ON too, but for a table's (compared 2026-12-30 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("drop function dbo.zzf", "drop function dbo.zzf", 1)]
+    [DataRow("drop procedure dbo.called", "drop procedure if exists dbo.called", 1)]
+    [DataRow("drop table dbo.log2", "drop table dbo.log2", 0)]
+    public void DropTimeout_UnderXactAbort(string change, string statement, int after)
+    {
+        var sim = Functions();
+        sim.ExecuteBatches("create procedure dbo.called as select 1", "create table dbo.log2 (a int)");
+        using var changer = sim.CreateOpenConnection();
+        using var session = sim.CreateOpenConnection();
+        _ = changer.CreateCommand("begin tran; " + change).ExecuteNonQuery();
+        _ = session.CreateCommand("set lock_timeout 50; set xact_abort on").ExecuteNonQuery();
+        AreEqual(1222, Throws<SimulatedSqlException>(() => session.CreateCommand($"{statement}; insert dbo.log values ('after')").ExecuteNonQuery()).Number);
+        AreEqual(after, session.CreateCommand("select count(*) from dbo.log").ExecuteScalar());
         _ = changer.CreateCommand("rollback").ExecuteNonQuery();
     }
 

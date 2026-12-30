@@ -722,17 +722,25 @@ partial class Simulation
             // they retain their prior value (probe-confirmed).
             if (values is not null)
             {
-                // The list is judged whole before any of it is written.
-                for (var i = 0; i < intoVariables.Count; i++)
+                try
                 {
-                    if (!batch.Variables.TryGetValue(intoVariables[i], out var slot))
-                        throw SimulatedSqlException.MustDeclareScalarVariable(intoVariables[i]);
-                    RequireFetchable(cursor.Selection.Schema[i], slot.DeclaredType);
+                    // The list is judged whole before any of it is written.
+                    for (var i = 0; i < intoVariables.Count; i++)
+                    {
+                        if (!batch.Variables.TryGetValue(intoVariables[i], out var slot))
+                            throw SimulatedSqlException.MustDeclareScalarVariable(intoVariables[i]);
+                        RequireFetchable(cursor.Selection.Schema[i], slot.DeclaredType);
+                    }
+                    for (var i = 0; i < intoVariables.Count; i++)
+                    {
+                        var slot = batch.Variables[intoVariables[i]];
+                        slot.Value = Cast.ApplyCoercion(values[i], slot.DeclaredType, slot.DeclaredMaxLength);
+                    }
                 }
-                for (var i = 0; i < intoVariables.Count; i++)
+                catch (SimulatedSqlException)
                 {
-                    var slot = batch.Variables[intoVariables[i]];
-                    slot.Value = Cast.ApplyCoercion(values[i], slot.DeclaredType, slot.DeclaredMaxLength);
+                    cursor.PutFetchedRowBack();
+                    throw;
                 }
             }
             connection.LastFetchStatus = status;

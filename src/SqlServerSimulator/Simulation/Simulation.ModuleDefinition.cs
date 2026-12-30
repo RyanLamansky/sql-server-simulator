@@ -247,6 +247,10 @@ public sealed partial class Simulation
     /// </remarks>
     private static Schema ResolveModuleSchema(ParserContext context, MultiPartName name, bool isAlter)
     {
+        // The statement waits for a name another session is changing, as it
+        // locks it, rather than its batch as it compiles (probed 2026-12-30
+        // against SQL Server 2025).
+        using var leavesWait = ParserScope.Enter(ref context.Batch.LeavesNameWait, true);
         if (!(isAlter ? context.Batch.TryResolveSchema(name, out var schema) : context.Batch.TryResolveCreateSchema(name, out schema, statementOnly: true)))
         {
             // A CREATE SCHEMA element names the schema its statement creates,

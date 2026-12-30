@@ -572,7 +572,7 @@ partial class Simulation
                 batch.BeginImplicitTransaction();
             // A system procedure is a procedure scope like any other;
             // sp_executesql frames its own.
-            var framesScope = batch.Connection.FramesEveryStatement && !batch.IsSkipping && !insertExecSource && systemProcName is not ("sp_executesql" or "sp_execute" or "sp_prepexec");
+            var framesScope = !batch.IsSkipping && !insertExecSource && systemProcName is not ("sp_executesql" or "sp_execute" or "sp_prepexec");
             if (framesScope)
                 yield return new SimulatedProcScopeBoundary(isEnter: true);
             var procedureResult = new SystemProcedureResult();
@@ -759,7 +759,7 @@ partial class Simulation
         var resultSetsSink = ResultSetsSinkFor(batch, resultSets, insertExecSource);
         var invocation = this.InvokeProcedure(
             batch, procedure, arguments, returnCodeVar, execSynonym is null ? writtenName : $"{procedure.Schema.Name}.{procedure.Name}", execSynonym,
-            framesScope: batch.Connection.FramesEveryStatement && !insertExecSource, recompile: recompile,
+            framesScope: !insertExecSource, recompile: recompile,
             streams: batch.SendsAsStatementsEnd && !insertExecSource, resultSetsSink: resultSetsSink);
         foreach (var outcome in resultSets?.Shapes is null ? invocation : ApplyResultSetsContract(invocation, resultSetsSink))
             yield return outcome;

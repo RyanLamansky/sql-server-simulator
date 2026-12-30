@@ -212,9 +212,10 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// <c>Cancel</c> while the reader is still reading one ends its statement
     /// as the next read resumes it, and that read raises the cancellation; a
     /// result that fit went out whole before <c>ExecuteReader</c> returned,
-    /// leaving nothing in flight for that statement to interrupt — matching
-    /// SqlClient's no-op when called with nothing to cancel. A <c>Cancel</c>
-    /// with no live execution is a no-op.
+    /// leaving nothing in flight to interrupt: its rows are read as ever, and
+    /// the call that reaches the end of the batch raises <c>Operation cancelled
+    /// by user.</c>, as SqlClient's does. A <c>Cancel</c> with no live
+    /// execution is a no-op.
     /// <para>A cancel that <em>did</em> abort an execution surfaces as a
     /// <see cref="SimulatedSqlException"/> out of the execute call, carrying
     /// the Msg 0 severe-error wording real SqlClient reports for a cancelled
@@ -234,6 +235,8 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         {
             if (!request.Finished)
                 request.Cancel();
+            else if (!request.Consumed)
+                request.CancelledBehindResponse = true;
             return;
         }
         this.ExecutionScope?.CancelByUser();

@@ -253,6 +253,7 @@ An API server cursor's FORWARD_ONLY READ_ONLY request keeps its own negotiation 
 - **A deleted keyset member (`-2`) still lands on a row**, which reads as NULL in each column the projection reports nullable and as the type's zero in the rest — 0, the empty GUID, 1900-01-01 for `datetime`, 0001-01-01 for the newer dates, a bounded string or binary filled to its declared length with spaces or zero bytes, an empty `max` value.
   That row goes into INTO variables as well as into the result set (probed 2026-09-25).
 - `@@FETCH_STATUS`: `0` success, `-1` past end / no row, `-2` keyset member deleted; a fetch that fails — a cursor that isn't there, a direction refused, a row whose projection raises, a variable its value doesn't fit — reads `-1` (probed 2026-10-02 and 2026-12-29).
+  One whose `INTO` list can't take the row puts it back: the next fetch starts from where that one did, and the cursor is on no row until then, a positioned write being Msg 16931 (`Cursor.PutFetchedRowBack`, probed 2026-12-30).
 - `FETCH … INTO` takes the conversions an assignment does, and a money value into a string; another pair of types is **Msg 16922** as the fetch lands on a row, before any variable is written (probed 2026-12-29).
   Real's cursor then stands where it was, where this one has moved.
 - `@@CURSOR_ROWS` reads 0 once a `CLOSE` or `DEALLOCATE` ran (probed 2026-10-02).
