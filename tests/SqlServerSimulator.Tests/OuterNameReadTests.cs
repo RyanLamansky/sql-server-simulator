@@ -57,6 +57,22 @@ public sealed class OuterNameReadTests
         AreEqual(expected, string.Join(", ", rows));
     }
 
+    /// <summary>A row limit sees none of the tables it limits, though one has a column of the name it reads.</summary>
+    [TestMethod]
+    [DataRow("select p.y from (select k + 0 as k from a) v cross apply (select top (k) y from b order by y) p order by 1", "20, 20, 30")]
+    [DataRow("select v.k, p.y from (select k + 0 as k from a) v cross apply (select y from b order by y offset k rows fetch next k rows only) p order by 1, 2", "1 30, 2 40")]
+    [DataRow("select v.n, (select max(y) from (select top (k) y from b order by y) q) m from (select k + 0 as k, n from a) v order by 1", "1 20, 2 30")]
+    public void ARowLimit(string query, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table a (k int, n int); create table b (k int, y int); insert a values (1, 1), (2, 2); insert b values (9, 20), (9, 30), (2, 40)");
+        using var reader = sim.ExecuteReader(query);
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add(string.Join(' ', Enumerable.Range(0, reader.FieldCount).Select(i => Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture))));
+        AreEqual(expected, string.Join(", ", rows));
+    }
+
     /// <summary>One alias at two levels: a body over the inner table's own row isn't asked ahead of it.</summary>
     [TestMethod]
     [DataRow("select t3.p from (select p, v from k) t0 cross apply (select p from (select v from k t0 where t0.p in (select t0.v)) z) t3 order by 1", "0, 1, 2")]

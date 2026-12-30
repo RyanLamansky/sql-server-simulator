@@ -78,6 +78,8 @@ Two positions accept a group:
 - **Right operand** (`A LEFT JOIN (B JOIN C ON c1) ON c2`) is the associativity-changing case.
   The connecting `JoinSpec` records `GroupCount` (the group's source count) and is inserted *ahead* of the interior joins the recursion appended (at the pre-recursion `joins.Count`, since the flat `joins.Count == sources.Count − 1` invariant doesn't hold mid-parse of an enclosing group).
 
+**Not modeled yet**: a group as an `APPLY`'s right side, `a CROSS APPLY (b JOIN c ON c.k = a.k)`, is Msg 102 here, where real runs the group for each left row, its `ON`s and bodies seeing `a` (probed 2026-12-30 against SQL Server 2025).
+
 **Without parentheses** a join may nest the same way: `A LEFT JOIN B JOIN C ON c1 ON c2` is `A LEFT JOIN (B JOIN C ON c1) ON c2`, any depth deep.
 When a join's right source is followed by another join keyword instead of its `ON`, `ParseJoinClauses` recurses (`nested: true`) and the connecting `JoinSpec` takes the `GroupCount` the parenthesized form does; inside it, an `ON` after a `CROSS JOIN` or `APPLY` belongs to the enclosing join and ends the recursion.
 A parenthesized right source is followed the same way (`A JOIN (B JOIN C ON c1) CROSS APPLY f(B.x) g ON c2`; probed 2026-12-28 against SQL Server 2025).

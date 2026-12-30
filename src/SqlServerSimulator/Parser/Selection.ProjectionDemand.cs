@@ -579,7 +579,7 @@ partial class Selection
         foreach (var limit in (ReadOnlySpan<Expression?>)[topExpression, fromClause.OffsetExpression, fromClause.FetchExpression])
         {
             if (limit is not null)
-                collector.Walk(limit, ProjectionDemand.Always);
+                collector.WalkFromOutside(limit);
         }
         // A MATCH reads its graph tables through hidden columns no walk names.
         if (fromClause.Match is not null)
@@ -1235,6 +1235,14 @@ internal sealed class ProjectionDemand
         {
             this.visible = index > 0 && index <= joins.Length && joins[index - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply ? index : 0;
             this.ReadReachOf(this.Sources[index], slot);
+            this.visible = null;
+        }
+
+        /// <summary>Counts what a row limit reads, which sees no source of the query it limits.</summary>
+        public void WalkFromOutside(Expression limit)
+        {
+            this.visible = 0;
+            this.Walk(limit, Always);
             this.visible = null;
         }
 
