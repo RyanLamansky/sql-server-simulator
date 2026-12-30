@@ -642,6 +642,15 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public int SubqueriesParsed;
 
     /// <summary>
+    /// Set while a <c>CASE</c>, <c>IIF</c> or <c>COALESCE</c> parses, whose
+    /// subqueries real reads only as it needs them: one never starts its
+    /// runtime constants ahead of its rows, as an <c>IF</c> or <c>WHILE</c>
+    /// condition's doesn't (<see cref="ConditionDepth"/>; probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    public bool LeavesConstantsToRows;
+
+    /// <summary>
     /// Monotonic count of FROM sources that read a linked server — a four-part
     /// name or an <c>OPENQUERY</c> rowset — for <c>GROUP BY ALL</c>'s Msg 7417,
     /// which asks whether a query's own <c>FROM</c> clause, derived tables

@@ -261,7 +261,7 @@ internal static class DatePartKinds
 
     private static bool ReadsAsDateTime(SqlType type) =>
         type.Category is SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money or SqlTypeCategory.Approximate
-        || type is BinarySqlType or VarbinarySqlType;
+        || type is BinarySqlType or VarbinarySqlType or RowVersionSqlType;
 
     /// <summary>
     /// Parallel of <see cref="CoerceDateArgumentImplicit"/> for the static

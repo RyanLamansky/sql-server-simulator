@@ -406,7 +406,7 @@ partial class Simulation
             }
             StampUpdatedRow(table, newValues, batch);
             EnforceNotNull(table, newValues, "UPDATE");
-            EnforceCheckConstraints(table, newValues, batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true);
+            EnforceCheckConstraints(table, newValues, batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true, assigned: new(updatedColumnOrdinals));
             if (plan.ChecksOption && !PathRowRemainsVisible(batch, plan.Chain, plan.Path, table, newValues))
                 throw SimulatedSqlException.ViewCheckOptionViolation();
             RowSecurity.EnforceBlock(batch, table, BlockOperation.AfterUpdate, newValues);

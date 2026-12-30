@@ -106,6 +106,56 @@ internal sealed class CheckConstraint(string name, BooleanExpression predicate, 
     /// </summary>
     public string? Definition;
 
+    private ReadColumns? readColumns;
+
+    /// <summary>
+    /// Whether an UPDATE of <paramref name="table"/> setting
+    /// <paramref name="assigned"/> judges the constraint: only where it reads
+    /// one of those columns, itself or through a computed one, or a column
+    /// every update writes, or no column at all — so a row an untrusted
+    /// constraint let through stays writable in its other columns (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    public bool IsJudgedBy(HeapTable table, AssignedColumns assigned)
+    {
+        if (assigned.IsAll)
+            return true;
+        if (this.readColumns is not { } read || !ReferenceEquals(read.Of, table.Columns))
+            this.readColumns = read = new(table, this.Predicate);
+        if (read.Always)
+            return true;
+        foreach (var ordinal in read.Ordinals)
+        {
+            if (assigned.Contains(ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The columns a predicate reads of a table as its columns stand, those behind a computed one included.</summary>
+    private sealed class ReadColumns
+    {
+        public readonly HeapColumn[] Of;
+        public readonly List<int> Ordinals = [];
+        public readonly bool Always;
+
+        public ReadColumns(HeapTable table, BooleanExpression predicate)
+        {
+            this.Of = table.Columns;
+            predicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(Note));
+            this.Always = this.Ordinals.Count == 0 || this.Ordinals.Exists(ordinal => this.Of[ordinal].Type == SqlType.RowVersion || this.Of[ordinal].GeneratedAs != GeneratedAlwaysAsRow.None);
+
+            void Note(MultiPartName name)
+            {
+                var ordinal = Array.FindIndex(this.Of, column => table.Names.Equals(column.Name, name.Leaf));
+                if (ordinal < 0 || this.Ordinals.Contains(ordinal))
+                    return;
+                this.Ordinals.Add(ordinal);
+                this.Of[ordinal].Computed?.VisitColumnReferences(Note);
+            }
+        }
+    }
+
     private static bool CallsAnyUserFunction(BooleanExpression predicate)
     {
         var calls = false;

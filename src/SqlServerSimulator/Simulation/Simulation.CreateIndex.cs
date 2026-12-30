@@ -342,6 +342,8 @@ partial class Simulation
             RejectComputedColumnInIndexFilter(table, indexName, targetTableName.ToString(), filter);
             RejectFilterConstantTypes(context.Batch, table, indexName, targetTableName.ToString(), filter);
         }
+        if (isClustered && FirstSparseKey(table, [.. keyColumns]) is { } sparse)
+            throw SimulatedSqlException.KeyColumnInvalidType(sparse, targetTableName.ToString(), state: 3);
         if (IsCompressedOverSparse(table.Columns, indexOptions))
             throw SimulatedSqlException.CompressedIndexOverSparseColumns(indexName);
 
@@ -648,6 +650,17 @@ partial class Simulation
         });
     }
 
+    /// <summary>The first sparse column of a clustered index's key, which takes none (Msg 1919 state 3, probed 2026-12-30 against SQL Server 2025).</summary>
+    private static string? FirstSparseKey(HeapTable table, (string Name, bool IsDescending)[] keyColumns)
+    {
+        foreach (var (name, _) in keyColumns)
+        {
+            if (Array.Find(table.Columns, column => table.Names.Equals(column.Name, name)) is { IsSparse: true } sparse)
+                return sparse.Name;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Whether an index's <c>DATA_COMPRESSION</c> meets a sparse column or
     /// column set, which no compressed index stands over (Msg 10622).
@@ -733,6 +746,8 @@ partial class Simulation
                     throw SimulatedSqlException.FollowedByConstraintNotCreated(refused);
                 }
             }
+            if (pending.IsClustered && !pending.IsColumnstore && FirstSparseKey(table, pending.Columns) is { } sparse)
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(sparse, writtenTableName, state: 3));
             if (IsCompressedOverSparse(table.Columns, pending.Options))
                 throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.CompressedIndexOverSparseColumns(pending.Name));
 

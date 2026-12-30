@@ -2316,13 +2316,18 @@ internal sealed partial class Selection
         // The select-list column each projection constant sits in, which a
         // reader that never reads the column leaves unevaluated.
         var projectionStartupOwners = new List<int>();
-        var startsConstants = readsStorage && !whereIsNeverTrue
-            && !(sources is [{ BackingTable: { } onlyTable } onlySource] && PinsUniqueKey(onlyTable, onlySource, fromClause.Excluders));
+        var startsConstants = readsStorage && !whereIsNeverTrue && !parseBatch.Parser.LeavesConstantsToRows && parseBatch.Parser.ConditionDepth == 0;
+        if (startsConstants && sources is [{ BackingTable: { } onlyTable } onlySource] && PinsUniqueKey(onlyTable, onlySource, fromClause.Excluders, out var keyEqualities))
+        {
+            startsConstants = false;
+            foreach (var equality in keyEqualities)
+                ConstantFolding.CollectStartupConstants(equality, parseBatch.Parser, startupConstants, resolveColumnType);
+        }
         if (startsConstants)
         {
             for (var i = 0; i < expressions.Count; i++)
             {
-                ConstantFolding.CollectStartupConstants(expressions[i], parseBatch.Parser, projectionStartupConstants);
+                ConstantFolding.CollectStartupConstants(expressions[i], parseBatch.Parser, projectionStartupConstants, resolveColumnType);
                 while (projectionStartupOwners.Count < projectionStartupConstants.Count)
                     projectionStartupOwners.Add(i);
             }
@@ -2332,19 +2337,19 @@ internal sealed partial class Selection
             foreach (var conjunct in conjuncts)
             {
                 if (startupFilter?.Raises(conjunct) != true)
-                    ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants);
+                    ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants, resolveColumnType);
             }
             foreach (var join in joins)
             {
                 if (join.OnPredicate is { } on)
-                    ConstantFolding.CollectStartupConstants(on, parseBatch.Parser, startupConstants);
+                    ConstantFolding.CollectStartupConstants(on, parseBatch.Parser, startupConstants, resolveColumnType);
             }
             if (!(isGrouped && fromClause.GroupingSets.Count == 0))
             {
                 foreach (var term in orderBy)
                 {
                     if (term.Expr is { } sortKey)
-                        ConstantFolding.CollectStartupConstants(sortKey, parseBatch.Parser, startupConstants);
+                        ConstantFolding.CollectStartupConstants(sortKey, parseBatch.Parser, startupConstants, resolveColumnType);
                 }
             }
         }

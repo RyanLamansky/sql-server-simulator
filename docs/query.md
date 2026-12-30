@@ -557,7 +557,7 @@ Nor is a non-NULL value of a type no sort compares a constant there: `OVER (ORDE
 
 Real evaluates a query's runtime constants once, as its plan starts and before it reads a row, so an error in one raises over an empty table and under a WHERE that excludes every row alike (probed 2026-09-26 against SQL Server 2025): `SELECT 1/0 FROM t WHERE id = 999`, `SELECT id FROM t WHERE id = 999 AND id IN (1, 1/0)`, `SELECT id FROM empty ORDER BY 1/0` and `DECLARE @x int = 0; SELECT … WHERE id = 1/@x` all raise.
 `ConstantFolding.CollectStartupConstants` gathers them while `BuildSqlProjection` compiles — from the projection, WHERE, JOIN ON and ORDER BY — and the plan runs them before enumerating.
-Two kinds qualify, and only where evaluating one can raise: a written constant whose fold raises (a fold that succeeds can't raise later), and a side-effect-free computation over variables and literals (`@x / 0`), whose value is only known per execution.
+Three kinds qualify, and only where evaluating one can raise: a written constant whose fold raises (a fold that succeeds can't raise later), a side-effect-free computation over variables and literals (`@x / 0`), whose value is only known per execution, and the conversion of a string literal or variable to what it is compared or computed with (`StartupConversion`), so `WHERE id = 'abc'` is Msg 245 over an empty table (probed 2026-12-30 against SQL Server 2025).
 
 What real leaves to the row, the walk leaves too:
 
@@ -572,7 +572,10 @@ And some plans never start the evaluation at all:
 - a WHERE settled never-TRUE while compiling (`WHERE 1 = 0`), which on an ungrouped statement also skips every source, so a derived table's `1/0` under it doesn't raise;
 - `TOP 0`;
 - a FROM of constants alone (`VALUES`, no FROM), which real runs as a constant scan — `Selection.ReadsStorage` tells the two apart through derived tables;
-- a singleton lookup — every key column of a unique key pinned by an equality — which real answers without starting the rest of the plan, so `SELECT 1/0 FROM t WHERE pk = 99` returns nothing when no row matches, while `pk IN (98, 99)` raises.
+- a singleton lookup — every key column of a unique key pinned by an equality — which real answers without starting the rest of the plan, so `SELECT 1/0 FROM t WHERE pk = 99` returns nothing when no row matches, while `pk IN (98, 99)` raises; the key's own value still converts, so `pk = 'abc'` raises;
+- a subquery in an `IF` or `WHILE` condition, or in a `CASE`, `IIF` or `COALESCE`, which real reads row by row: `IF EXISTS (SELECT 1 FROM empty WHERE id = 1/0)` is false (probed 2026-12-30).
+
+Beside a `NULL` a value converts all the same: `i = s` over `(NULL, 'abc')` is Msg 245, and so are `i + s`, `NULLIF(i, 'abc')` and a `CHECK (i = 'abc')` of a row without an `i` (probed 2026-12-30).
 
 A set operation over FROM-less, subquery-free branches alone is one constant scan to real, computed whole before the first row goes out: `SELECT 1 UNION ALL SELECT 1/0` raises with no row sent.
 A branch with a `FROM`, a subquery or a `WHERE` that doesn't fold to TRUE — `WHERE 1 = 0` included — keeps the chain streaming, so `SELECT 1 UNION ALL SELECT 2 WHERE 1 = 0 UNION ALL SELECT 1/0` sends its 1 first (`Selection.IsBareConstantRow`).
@@ -584,6 +587,7 @@ The same exemptions hold — a never-TRUE WHERE, `TOP (0)` (which reads no row a
 **Divergences**:
 
 - An uncorrelated subquery real also evaluates at plan start is left to the row: `SELECT id FROM empty WHERE id = (SELECT 1/0 FROM t WHERE id = 5)` raises there and returns nothing here.
+- A conversion in a `GROUP BY`, `HAVING` or `OVER` clause, an `ISNULL`'s or another function's argument, a `UNION` branch's column or a `MERGE`'s `ON` waits for a row, where real's raises over none (probed 2026-12-30).
 - A `WITHIN GROUP` key isn't collected, so `STRING_AGG(v, ',') WITHIN GROUP (ORDER BY 1/0)` over no qualifying row returns NULL where real raises.
 
 ### Top-level ORDER BY over a set operation

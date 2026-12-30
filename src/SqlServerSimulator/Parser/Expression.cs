@@ -2120,6 +2120,7 @@ internal abstract class Expression : ExpressionNode
     private static Expression ParseConditional(ParserContext context, Func<ParserContext, Expression> parse)
     {
         using var rejection = context.EnterNextValueForScope(NextValueForScope.Conditional);
+        using var lazy = ParserScope.Enter(ref context.LeavesConstantsToRows, true);
         return parse(context);
     }
 

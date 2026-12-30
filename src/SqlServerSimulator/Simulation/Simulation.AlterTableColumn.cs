@@ -245,7 +245,9 @@ partial class Simulation
         {
             foreach (var c in newColumns)
             {
-                if (!c.IsStored)
+                // A computed column has a value for every row (probed 2026-12-30
+                // against SQL Server 2025).
+                if (c.Computed is not null)
                     continue;
                 if (c.Nullable || c.Default is not null || c.Identity is not null || c.Type == SqlType.RowVersion)
                     continue;
@@ -1312,16 +1314,19 @@ partial class Simulation
         // passes all of them (probed 2026-09-30 against SQL Server 2025). A
         // memory-optimized table's index blocks the growth too (probed
         // 2026-10-02).
-        var isTypeChange = existingCol.Type.GetType() != newType.GetType()
+        // A sysname is the nvarchar(128) it aliases (probed 2026-12-30).
+        static SqlType Aliased(SqlType type) => type is SystemNameSqlType sysname ? NVarcharSqlType.Get(128, sysname.Collation, sysname.Coercibility) : type;
+        var (before, after) = (Aliased(existingCol.Type), Aliased(newType));
+        var isTypeChange = before.GetType() != after.GetType()
             || !Equals(existingCol.Type.Collation, newType.Collation)
             || Parser.Expressions.StringScalars.IsMaxForm(existingCol.Type) != Parser.Expressions.StringScalars.IsMaxForm(newType)
             || (existingCol.Type is VarbinarySqlType { length: SqlType.MaxLengthSentinel }) != (newType is VarbinarySqlType { length: SqlType.MaxLengthSentinel });
-        var isSizeChange = isTypeChange || !string.Equals(existingCol.Type.ToString(), newType.ToString(), StringComparison.Ordinal);
-        var isVariableLengthGrowth = (existingCol.Type, newType) switch
+        var isSizeChange = isTypeChange || !string.Equals(before.ToString(), after.ToString(), StringComparison.Ordinal);
+        var isVariableLengthGrowth = (before, after) switch
         {
-            (VarcharSqlType before, VarcharSqlType after) => before.length > 0 && after.length > before.length,
-            (NVarcharSqlType before, NVarcharSqlType after) => before.length > 0 && after.length > before.length,
-            (VarbinarySqlType before, VarbinarySqlType after) => before.length > 0 && after.length > before.length,
+            (VarcharSqlType narrow, VarcharSqlType wide) => narrow.length > 0 && wide.length > narrow.length,
+            (NVarcharSqlType narrow, NVarcharSqlType wide) => narrow.length > 0 && wide.length > narrow.length,
+            (VarbinarySqlType narrow, VarbinarySqlType wide) => narrow.length > 0 && wide.length > narrow.length,
             // Its ciphertext stays as it is.
             (EncryptedSqlType, EncryptedSqlType) => true,
             _ => false,

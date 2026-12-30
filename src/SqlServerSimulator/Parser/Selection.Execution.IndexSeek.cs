@@ -1090,7 +1090,7 @@ internal sealed partial class Selection
     private static bool ReadsOneRowAtMost(Selection inner) => !inner.IsGrouped
         && (inner.HasTopOrOffsetOrFetch
             || (inner.BranchFromSources is [{ BackingTable: { } table, LateralPlan: null } only]
-                && PinsUniqueKey(table, only, [.. (inner.ClauseExpressions ?? []).OfType<BooleanExpression>()])));
+                && PinsUniqueKey(table, only, [.. (inner.ClauseExpressions ?? []).OfType<BooleanExpression>()], out _)));
 
     // Runs, for a read a subquery leaves no row to, what the others' rows would
     // have raised: real has the value of each uncorrelated scalar subquery ahead
@@ -4379,37 +4379,54 @@ internal sealed partial class Selection
     /// 99</c> answers no rows where <c>pk IN (98, 99)</c> raises (probed
     /// 2026-09-26 against SQL Server 2025).
     /// </summary>
-    private static bool PinsUniqueKey(HeapTable table, FromSource source, List<BooleanExpression> excluders)
+    /// <remarks>
+    /// <paramref name="keyEqualities"/> is each key column's first equality,
+    /// whose value the lookup converts to seek with: <c>id = 'x'</c> over an
+    /// empty table is Msg 245, <c>id = 9 AND v = 'x'</c> no row (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </remarks>
+    private static bool PinsUniqueKey(HeapTable table, FromSource source, List<BooleanExpression> excluders, out List<BooleanExpression> keyEqualities)
     {
+        keyEqualities = [];
         var conjuncts = new List<BooleanExpression>();
         foreach (var excluder in excluders)
             excluder.CollectConjuncts(conjuncts);
         var ordinals = new HashSet<int>();
+        var equalities = new List<(int Ordinal, BooleanExpression Equality)>();
         foreach (var excluder in conjuncts)
         {
             if (excluder.TryGetEqualityOperands(out var left, out var right)
                 && (TryExtractColumnAndValue(source, left, right, allowCorrelatedColumnValue: false, planSources: null, out var ordinal, out _)
-                    || TryExtractColumnAndValue(source, right, left, allowCorrelatedColumnValue: false, planSources: null, out ordinal, out _)))
+                    || TryExtractColumnAndValue(source, right, left, allowCorrelatedColumnValue: false, planSources: null, out ordinal, out _))
+                && ordinals.Add(ordinal))
             {
-                _ = ordinals.Add(ordinal);
+                equalities.Add((ordinal, excluder));
             }
         }
 
         if (ordinals.Count == 0)
             return false;
+        int[]? pinned = null;
         foreach (var key in table.KeyConstraints)
         {
-            if (KeyColumnsCovered(key.StorageOrdinals, ordinals))
-                return true;
+            if (pinned is null && KeyColumnsCovered(key.StorageOrdinals, ordinals))
+                pinned = key.StorageOrdinals;
         }
 
         foreach (var index in table.Indexes)
         {
-            if (index.IsUnique && !index.IsDisabled && index.Filter is null && KeyColumnsCovered(index.KeyStorageOrdinals, ordinals))
-                return true;
+            if (pinned is null && index.IsUnique && !index.IsDisabled && index.Filter is null && KeyColumnsCovered(index.KeyStorageOrdinals, ordinals))
+                pinned = index.KeyStorageOrdinals;
         }
 
-        return false;
+        if (pinned is null)
+            return false;
+        foreach (var (ordinal, equality) in equalities)
+        {
+            if (pinned.Contains(ordinal))
+                keyEqualities.Add(equality);
+        }
+        return true;
     }
 
     /// <summary>
@@ -4422,7 +4439,7 @@ internal sealed partial class Selection
     /// and <c>… WHERE id = 99</c> over a heap raises.
     /// </summary>
     internal static bool MutationPlanStarts(HeapTable table, BooleanExpression? where) =>
-        where is null || (!where.IsNeverTrue && !PinsUniqueKey(table, BuildBaseTableSeekSource(table), [where]));
+        where is null || (!where.IsNeverTrue && !PinsUniqueKey(table, BuildBaseTableSeekSource(table), [where], out _));
 
     private static bool KeyColumnsCovered(int[] keyOrdinals, HashSet<int> available)
     {

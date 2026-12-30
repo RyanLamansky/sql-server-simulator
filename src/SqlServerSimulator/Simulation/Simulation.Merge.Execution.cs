@@ -1325,7 +1325,7 @@ partial class Simulation
             this.undoLog?.EndRewrites();
             ClusteredScan.NoteKeyAssignment(table, this.updatedColumnOrdinals, (page, slot), this.undoLog);
             EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE", updatedOrdinals: this.updatedColumnOrdinals);
-            EnforceLandedRowChecks(table, newValues, batch, "MERGE");
+            EnforceLandedRowChecks(table, newValues, batch, "MERGE", new(this.updatedColumnOrdinals));
             NoteColumnsAssigned(batch, table, this.updatedColumnOrdinals, 1);
             IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Update, 1, this.updatedColumnOrdinals);
             return this.output?.ProjectRow(batch, insertedValues: newValues, deletedValues: oldValues, sourceValues: sourceValues, action: "UPDATE");
@@ -1522,7 +1522,7 @@ partial class Simulation
         if (!ReplacedByInsteadOfTrigger(context.Batch, destinationTable, sourceView))
         {
             EnforceNotNull(destinationTable, newValues, "UPDATE");
-            EnforceCheckConstraints(destinationTable, newValues, context.Batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true);
+            EnforceCheckConstraints(destinationTable, newValues, context.Batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true, assigned: new(clause.Assignments!));
             RowSecurity.EnforceBlock(context.Batch, destinationTable, BlockOperation.AfterUpdate, newValues);
 
             // WITH CHECK OPTION: post-update row must still satisfy the view's
@@ -1860,7 +1860,7 @@ partial class Simulation
                 var versionKept = lockableTable && CaptureMergeVersion(context.Batch, destinationTable, page, slot, VersionWriteKind.Update, rewritten);
                 UpdateCheckedRow(context.Batch, destinationTable, pseudoAffected!, u, rewritten, storedNew, undoLog, reclaimSuperseded: !versionKept, keyGuard, gaps);
                 ClusteredScan.NoteKeyAssignment(destinationTable, updatedColumnOrdinals, (page, slot), undoLog);
-                EnforceLandedRowChecks(destinationTable, newValues, context.Batch, "MERGE");
+                EnforceLandedRowChecks(destinationTable, newValues, context.Batch, "MERGE", new(updatedColumnOrdinals));
             }
             undoLog?.EndRewrites();
             tracking?.RecordKeyMoves(context.Batch, destinationTable, keyMoves);

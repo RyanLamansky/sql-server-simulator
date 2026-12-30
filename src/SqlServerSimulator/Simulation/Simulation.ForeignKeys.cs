@@ -902,7 +902,7 @@ partial class Simulation
             // move with them — a PERSISTED computed column otherwise keeps the
             // pre-cascade value on disk (probe-confirmed: real recomputes).
             StampUpdatedRow(childTable, newRow, context.Batch);
-            EnforceCheckConstraints(childTable, newRow, context.Batch, "UPDATE", reportedVerb: verb, deferFunctionChecks: true);
+            EnforceCheckConstraints(childTable, newRow, context.Batch, "UPDATE", reportedVerb: verb, deferFunctionChecks: true, assigned: new(fk.ChildColumnOrdinals));
             rewrites.Add((pageIndex, slotIndex, newRow, (SqlValue[])full.Clone()));
         }
         EnforceKeysForUpdate(childTable, rewrites, context.Batch);
@@ -920,7 +920,7 @@ partial class Simulation
             RewriteRowAt(context, childTable, pageIndex, slotIndex, rewritten, undoLog, rowLocked: true);
             IndexUsageAccounting.NoteWrite(context.Batch, childTable, WriteKind.Update, 1, fk.ChildColumnOrdinals);
             ClusteredScan.NoteKeyAssignment(childTable, fk.ChildColumnOrdinals, (pageIndex, slotIndex), undoLog);
-            EnforceLandedRowChecks(childTable, newRow, context.Batch, verb);
+            EnforceLandedRowChecks(childTable, newRow, context.Batch, verb, new(fk.ChildColumnOrdinals));
             newPairs.Add((oldRow, newRow));
         }
         if (mode == CascadeWriteMode.SetDefault)

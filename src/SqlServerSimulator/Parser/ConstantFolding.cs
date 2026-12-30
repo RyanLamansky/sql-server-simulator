@@ -284,12 +284,25 @@ internal static class ConstantFolding
     /// known per execution. Only nodes known free of side effects qualify
     /// (<see cref="Expression.ParallelSafe"/>), so <c>RAND()</c>,
     /// <c>NEXT VALUE FOR</c> and a UDF call never run an extra time.
+    /// <para>
+    /// With <paramref name="resolveColumnType"/>, a string that converts to
+    /// what it is compared or computed with is collected as that conversion
+    /// (<see cref="StartupConversion"/>), so <c>WHERE id = 'abc'</c> is Msg 245
+    /// over an empty table (probed 2026-12-30 against SQL Server 2025).
+    /// </para>
     /// </remarks>
-    internal static void CollectStartupConstants(ExpressionNode root, ParserContext context, List<Expression> sink)
+    internal static void CollectStartupConstants(ExpressionNode root, ParserContext context, List<Expression> sink, Func<MultiPartName, SqlType>? resolveColumnType = null)
     {
-        var walk = (Context: context, Sink: sink);
+        Action<Expression, Expression>? noteConversion = resolveColumnType is null ? null : (left, right) =>
+        {
+            NoteStartupConversion(left, right, context, sink, resolveColumnType);
+            NoteStartupConversion(right, left, context, sink, resolveColumnType);
+        };
+        var walk = (Context: context, Sink: sink, NoteConversion: noteConversion);
         root.Walk(ref walk, static (node, _, ref walk) =>
         {
+            if (walk.NoteConversion is { } note)
+                node.VisitConvertedPairs(note);
             switch (node)
             {
                 case CaseExpression or Iif or Coalesce or NullIf or Choose or AggregateExpression or WindowExpression:
@@ -305,6 +318,32 @@ internal static class ConstantFolding
                     return true;
             }
         });
+    }
+
+    private static void NoteStartupConversion(Expression value, Expression partner, ParserContext context, List<Expression> sink, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        if (!IsStartupValue(value) || Expression.IsUntypedNullLiteral(value) || Expression.IsUntypedNullLiteral(partner))
+            return;
+        SqlType type, partnerType;
+        try
+        {
+            type = value.GetSqlType(context.Batch, resolveColumnType);
+            if (!SqlType.IsStringCategory(type))
+                return;
+            partnerType = partner.GetSqlType(context.Batch, resolveColumnType);
+        }
+        catch (SimulatedSqlException)
+        {
+            // A type the statement's own bind refuses.
+            return;
+        }
+        if (SqlType.IsStringCategory(partnerType) || partnerType is SqlVariantSqlType || SqlType.PairError(TypePairOperation.Compare, type, partnerType, "") is not null)
+            return;
+        var conversion = new StartupConversion(value, BooleanExpression.ComparisonType(type, partnerType));
+        // A literal's conversion raises here or never: the plan cache tells
+        // apart the settings a date text is read under.
+        if (!value.IsWrittenConstant || FoldRaises(conversion, context))
+            sink.Add(conversion);
     }
 
     /// <summary>

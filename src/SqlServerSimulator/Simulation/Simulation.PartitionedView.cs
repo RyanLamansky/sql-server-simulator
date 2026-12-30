@@ -786,7 +786,7 @@ partial class Simulation
             if (!movesRows || plan.Route(viewRow) == m)
             {
                 EnforceNotNull(member.Table, newValues, "UPDATE");
-                EnforceCheckConstraints(member.Table, newValues, batch, "UPDATE", deferFunctionChecks: true);
+                EnforceCheckConstraints(member.Table, newValues, batch, "UPDATE", deferFunctionChecks: true, assigned: movesRows ? default : new(assignments[m]));
             }
             return newValues;
         });

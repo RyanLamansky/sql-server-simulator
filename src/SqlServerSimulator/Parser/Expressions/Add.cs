@@ -55,23 +55,23 @@ internal sealed class Add : TwoSidedExpression
 
     /// <summary>
     /// Detects whether <c>+</c> should run as string concatenation rather
-    /// than arithmetic. Both-string operands are obvious; the mixed
-    /// non-null-string + NULL case covers SQL Server's "untyped NULL inherits
-    /// the string side's type" rule for bare <c>NULL</c> literals
-    /// (<c>'a' + NULL</c>). The simulator can't distinguish bare NULL from
-    /// <c>cast(null as int)</c> at runtime — both surface as
-    /// <see cref="SqlType.Int32"/> typed NULL — so this rule minor-diverges
-    /// from real SQL Server on the rare typed-null-int case (real raises
-    /// Msg 245 from a string-to-int parse; the simulator returns NULL).
+    /// than arithmetic. Both-string operands are obvious; a string beside a
+    /// bare <c>NULL</c> literal, or a sum of them, is one too, since the
+    /// literal takes the string's type, where beside a typed NULL the string
+    /// converts and may raise (probed 2026-12-30 against SQL Server 2025:
+    /// <c>i + 'x'</c> over a NULL <c>i</c> is Msg 245).
     /// </summary>
-    private static bool IsStringConcatPair(SqlValue left, SqlValue right)
+    private bool IsStringConcatPair(SqlValue left, SqlValue right)
     {
         var leftIsString = left.Type.Category == SqlTypeCategory.String;
         var rightIsString = right.Type.Category == SqlTypeCategory.String;
         return (leftIsString && rightIsString)
-            || (leftIsString && !left.IsNull && right.IsNull)
-            || (rightIsString && !right.IsNull && left.IsNull);
+            || (leftIsString && !left.IsNull && right.IsNull && IsBareNull(this.right))
+            || (rightIsString && !right.IsNull && left.IsNull && IsBareNull(this.left));
     }
+
+    private static bool IsBareNull(Expression operand) =>
+        IsUntypedNullLiteral(operand) || (operand is TwoSidedExpression sum && !sum.AnyOperand(static term => !IsUntypedNullLiteral(term)));
 
     /// <summary>
     /// String <c>+</c> concatenation: NULL-propagating under SQL Server's

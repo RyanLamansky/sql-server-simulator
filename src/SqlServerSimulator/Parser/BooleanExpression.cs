@@ -2403,6 +2403,16 @@ internal abstract partial class BooleanExpression : ExpressionNode
         private bool? sourceIsConstant;
         private bool[]? candidatesAreConstant;
 
+        // Whether an element beside a NULL source may have a conversion to
+        // raise, as none in a list of numbers has.
+        private bool? convertsBesideNull;
+
+        internal override void VisitConvertedPairs(Action<Expression, Expression> visitor)
+        {
+            foreach (var candidate in this.Candidates)
+                visitor(this.Source, candidate);
+        }
+
         internal override bool ParallelSafe => this.OperandExpressionsParallelSafe;
 
         internal override bool IsWrittenConstant => this.Source.IsWrittenConstant && AllWrittenConstant(this.Candidates);
@@ -2430,9 +2440,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime)
         {
             var src = this.Source.Run(runtime);
-            if (src.IsNull)
+            this.convertsBesideNull ??= Array.Exists(this.Candidates, static candidate => candidate is not Value { Constant.Type: { } type } || SqlType.IsStringCategory(type));
+            if (src.IsNull && !this.convertsBesideNull.Value)
                 return null;
-            var sawNull = false;
+            var sawNull = src.IsNull;
             var sourceIsConstant = this.sourceIsConstant ??= IsRuntimeConstant(this.Source);
             var candidatesAreConstant = this.candidatesAreConstant ??= Array.ConvertAll(this.Candidates, IsRuntimeConstant);
             // Real compares with the last of the list first, which shows where
@@ -2618,6 +2629,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class BetweenExpression(Expression value, Expression lower, Expression upper, bool negated) : BooleanExpression
     {
+        internal override void VisitConvertedPairs(Action<Expression, Expression> visitor)
+        {
+            visitor(this.Subject, this.Lower);
+            visitor(this.Subject, this.Upper);
+        }
+
         public readonly Expression Subject = value, Lower = lower, Upper = upper;
         public readonly bool Negated = negated;
 
@@ -3444,6 +3461,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override void Describe(NodeShape shape) => shape.Child(this.Left).Child(this.Right);
 
+        internal override void VisitConvertedPairs(Action<Expression, Expression> visitor) => visitor(this.Left, this.Right);
+
         /// <summary>
         /// Evaluates both sides, applies SQL Server type promotion to a common
         /// type, and invokes the comparator. NULL operands return <c>null</c>
@@ -3572,7 +3591,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
         RequireResolvableCollation(l.Type, r.Type, operatorName);
 
         if (l.IsNull || r.IsNull)
+        {
+            ConvertBesideNull(l, r, leftIsConstant, rightIsConstant);
             return null;
+        }
 
         if (l.Type == r.Type)
             return compare(l, r);
@@ -3594,6 +3616,23 @@ internal abstract partial class BooleanExpression : ExpressionNode
         return compare(
             leftMemo is null ? l.CoerceTo(common) : leftMemo.Coerce(l, common),
             rightMemo is null ? r.CoerceTo(common) : rightMemo.Coerce(r, common));
+    }
+
+    /// <summary>
+    /// Real converts both operands before it looks at either, so a string its
+    /// partner's type can't read raises beside a NULL (probed 2026-12-30
+    /// against SQL Server 2025: <c>i = s</c> over <c>(NULL, 'abc')</c> is Msg
+    /// 245).
+    /// </summary>
+    private static void ConvertBesideNull(SqlValue l, SqlValue r, bool leftIsConstant, bool rightIsConstant)
+    {
+        var value = l.IsNull ? r : l;
+        if (value.IsNull || SqlType.IsStringCategory(l.Type) == SqlType.IsStringCategory(r.Type)
+            || !SqlType.IsStringCategory(value.Type) || SqlType.PairError(TypePairOperation.Compare, l.Type, r.Type, "") is not null)
+        {
+            return;
+        }
+        _ = value.CoerceTo(ComparisonType(l.Type, r.Type, leftIsConstant, rightIsConstant));
     }
 
     /// <summary>
@@ -3849,6 +3888,11 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class LikeExpression(Expression left, Expression right, Expression? escape, bool negated) : CompareExpression(left, right)
     {
+        // Its operands become strings, which any value does.
+        internal override void VisitConvertedPairs(Action<Expression, Expression> visitor)
+        {
+        }
+
         internal override FoldRole ConstantFoldRole => FoldRole.None;
 
         private readonly LikeMatcher.Cache patterns = new(forPatIndex: false);

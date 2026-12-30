@@ -318,5 +318,7 @@ Once tables exist:
 
 ## Fidelity gaps
 
+- An `UPDATE` that moves a row's clustered key checks its foreign keys again on real, so a row an untrusted key let through is Msg 547 there, though not where an index leads on the referencing column (probed 2026-12-30 against SQL Server 2025); here only an assigned referencing column is checked.
+
 - `ReferencedColumnsFormKey` matches in declared order, so `REFERENCES p(y, x)` against `UNIQUE (x, y)` raises **Msg 1776** as real does (probe-confirmed).
 - **`SET DEFAULT`**: a NOT NULL referencing column with no DEFAULT raises **Msg 1762** at declaration, matching real; its text names the constraint in double quotes where Msg 1776 beside it uses single. A **nullable** referencing column without a default is accepted, since NULL is then the value SET DEFAULT sets.

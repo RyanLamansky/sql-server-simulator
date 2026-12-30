@@ -204,6 +204,27 @@ public sealed class TableDeclarationTests
         AreEqual((byte)2, sim.AssertSqlError("alter table t alter column i int null", 8147).State);
     }
 
+    /// <summary>A computed column has a value for every row, so one that can't be NULL joins a table with rows.</summary>
+    [TestMethod]
+    [DataRow("c as isnull(a, 0) persisted")]
+    [DataRow("c as concat(a, 'x') persisted, d as concat(a, 'y')")]
+    public void AddingANonNullComputedColumn_ToAPopulatedTable(string column)
+        => AreEqual(1, new Simulation().ExecuteScalar($"create table t (a int); insert t values (1); alter table t add {column}; select count(*) from t where c is not null"));
+
+    [TestMethod]
+    [DataRow("create table t (a int sparse, index i clustered (a))", "1919 1750")]
+    [DataRow("create table t (a int sparse, b int); create clustered index i on t (a)", "1919")]
+    public void AClusteredKey_TakesNoSparseColumn(string script, string numbers)
+        => AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => new Simulation().ExecuteNonQuery(script))));
+
+    [TestMethod]
+    public void AKeyedNvarcharColumn_BecomesASysname()
+        => AreEqual("sysname", new Simulation().ExecuteScalar("create table t (n nvarchar(30) not null unique); alter table t alter column n sysname not null; select type_name(user_type_id) from sys.columns where name = 'n' and object_id = object_id('t')"));
+
+    [TestMethod]
+    public void DateFunctions_ReadARowVersionAsTheDatetimeItConvertsTo()
+        => AreEqual(2001, new Simulation().ExecuteScalar("select datepart(year, cast(0x0000901A00000000 as rowversion))"));
+
     /// <summary>An added <c>sysname</c> column is nullable; a declared one and an alias type's aren't.</summary>
     [TestMethod]
     public void AnAddedSysname_IsNullable()

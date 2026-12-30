@@ -500,9 +500,12 @@ partial class Simulation
     /// report <c>MERGE</c> (probed 2026-10-01 against SQL Server 2025).
     /// A writer that judges the CHECKs calling a user function after the row
     /// lands (<see cref="EnforceLandedRowChecks"/>) passes
-    /// <paramref name="deferFunctionChecks"/> so they're left for then.
+    /// <paramref name="deferFunctionChecks"/> so they're left for then. An
+    /// UPDATE passes the columns it sets, <paramref name="assigned"/>, which
+    /// choose the constraints it is judged by
+    /// (<see cref="CheckConstraint.IsJudgedBy"/>).
     /// </summary>
-    private static void EnforceCheckConstraints(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb = "INSERT", string? reportedVerb = null, bool deferFunctionChecks = false)
+    private static void EnforceCheckConstraints(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb = "INSERT", string? reportedVerb = null, bool deferFunctionChecks = false, AssignedColumns assigned = default)
     {
         // An INSERT writes every column, so every bound rule judges its value;
         // an UPDATE's rules judge only the columns it sets, at the assignment.
@@ -512,7 +515,7 @@ partial class Simulation
                 EnforceRule(destinationTable, rowValues, ordinal, batch);
         }
         if (!destinationTable.CheckConstraints.IsEmpty)
-            JudgeCheckConstraints(destinationTable, rowValues, batch, reportedVerb ?? verb, deferFunctionChecks ? CheckTiming.BeforeWrite : CheckTiming.All);
+            JudgeCheckConstraints(destinationTable, rowValues, batch, reportedVerb ?? verb, deferFunctionChecks ? CheckTiming.BeforeWrite : CheckTiming.All, assigned);
     }
 
     /// <summary>
@@ -521,10 +524,10 @@ partial class Simulation
     /// <see cref="CheckConstraint.CallsUserFunction"/>); the statement's undo
     /// takes the row back out when one refuses it.
     /// </summary>
-    private static void EnforceLandedRowChecks(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb)
+    private static void EnforceLandedRowChecks(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb, AssignedColumns assigned = default)
     {
         if (!destinationTable.CheckConstraints.IsEmpty && !batch.IsSkipping)
-            JudgeCheckConstraints(destinationTable, rowValues, batch, verb, CheckTiming.AfterWrite);
+            JudgeCheckConstraints(destinationTable, rowValues, batch, verb, CheckTiming.AfterWrite, assigned);
     }
 
     /// <summary>Which of a table's CHECK constraints one judgment covers.</summary>
@@ -547,7 +550,7 @@ partial class Simulation
     /// matches the row's column ordinals via case-insensitive name compare,
     /// the same shape <see cref="EvaluateComputedColumns"/> uses.
     /// </summary>
-    private static void JudgeCheckConstraints(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb, CheckTiming timing)
+    private static void JudgeCheckConstraints(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb, CheckTiming timing, AssignedColumns assigned)
     {
         SqlValue ResolveByName(MultiPartName reference)
         {
@@ -562,8 +565,11 @@ partial class Simulation
         var runtime = new RuntimeContext(ResolveByName, batch);
         foreach (var check in destinationTable.CheckConstraints)
         {
-            if (check.IsDisabled || (timing != CheckTiming.All && check.CallsUserFunction != (timing == CheckTiming.AfterWrite)))
+            if (check.IsDisabled || (timing != CheckTiming.All && check.CallsUserFunction != (timing == CheckTiming.AfterWrite))
+                || !check.IsJudgedBy(destinationTable, assigned))
+            {
                 continue;
+            }
             if (check.Predicate.Run(runtime) == false)
             {
                 // Real leaves a table variable's column out (probed
@@ -934,7 +940,7 @@ partial class Simulation
     private static RowKeyVerdict EnforceRowKeys(HeapTable table, SqlValue[] rowValues, SqlValue[] storedValues, BatchContext batch)
     {
         var checks = new RowKeyChecks();
-        if (table.KeyConstraints.Exists(DropsDuplicates) || table.Indexes.Exists(DropsDuplicates))
+        if (DropsAnyDuplicate(table))
         {
             EnforceKeyConstraints(table, rowValues, storedValues, batch, ref checks, dropping: true);
             EnforceUniqueIndexes(table, rowValues, storedValues, batch, ref checks, dropping: true);
@@ -945,6 +951,23 @@ partial class Simulation
             : checks.Hard is { } error ? throw error
             : RowKeyVerdict.Unique;
     }
+
+    /// <summary>
+    /// Whether a nonclustered <c>IGNORE_DUP_KEY</c> key drops the row, asked
+    /// alone for one something else is about to refuse.
+    /// </summary>
+    private static bool IsDroppedAsDuplicate(HeapTable table, SqlValue[] rowValues, BatchContext batch)
+    {
+        if (!DropsAnyDuplicate(table))
+            return false;
+        var checks = new RowKeyChecks();
+        var storedValues = ProjectStoredValues(table, rowValues);
+        EnforceKeyConstraints(table, rowValues, storedValues, batch, ref checks, dropping: true);
+        EnforceUniqueIndexes(table, rowValues, storedValues, batch, ref checks, dropping: true);
+        return checks.Ignored && ReportIgnoredDuplicate(batch) == RowKeyVerdict.SkipDuplicate;
+    }
+
+    private static bool DropsAnyDuplicate(HeapTable table) => table.KeyConstraints.Exists(DropsDuplicates) || table.Indexes.Exists(DropsDuplicates);
 
     // Whether an insert reads the key's index under U for a duplicate to drop
     // (BatchContext.LockIgnoreDupKeyProbe).

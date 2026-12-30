@@ -61,7 +61,7 @@ partial class Selection
                 excluder.CollectConjuncts(conjuncts);
             // A row found by the whole of a unique key is read, and locked,
             // ahead of a subquery beside it, as no other is (probed as above).
-            var pinned = sources is [{ BackingTable: { } table, LateralPlan: null } only] && PinsUniqueKey(table, only, excluders);
+            var pinned = sources is [{ BackingTable: { } table, LateralPlan: null } only] && PinsUniqueKey(table, only, excluders, out _);
             foreach (var conjunct in conjuncts)
             {
                 var state = (Sources: sources, Qualifies: true, Asks: false, ReadsOuter: false);

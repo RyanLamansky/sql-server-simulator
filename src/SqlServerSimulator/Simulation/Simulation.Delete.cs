@@ -617,7 +617,7 @@ partial class Simulation
         var joins = plan.Joins;
         var targetIndex = plan.TargetIndex;
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, context.Batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), []);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), [], sources);
 
         Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
         if (Selection.JoinFindsByOwnKeyEnd(table, sources, targetIndex, joins, where))

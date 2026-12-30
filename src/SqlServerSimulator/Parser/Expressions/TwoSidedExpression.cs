@@ -4,8 +4,8 @@ namespace SqlServerSimulator.Parser.Expressions;
 
 internal abstract class TwoSidedExpression : Expression
 {
-    private readonly Expression left;
-    private readonly Expression right;
+    private protected readonly Expression left;
+    private protected readonly Expression right;
     private readonly int chainDepth;
 
     private protected TwoSidedExpression(Expression left, Expression right)
@@ -195,6 +195,8 @@ internal abstract class TwoSidedExpression : Expression
     }
 
     protected abstract SqlValue Run(SqlValue left, SqlValue right);
+
+    internal override void VisitConvertedPairs(Action<Expression, Expression> visitor) => visitor(this.left, this.right);
 
     public sealed override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {

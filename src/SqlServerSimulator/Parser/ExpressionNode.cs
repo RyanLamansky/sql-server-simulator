@@ -27,6 +27,14 @@ internal abstract class ExpressionNode
     internal abstract void Describe(NodeShape shape);
 
     /// <summary>
+    /// Visits each pair of operands the node converts to one type to combine
+    /// them, an operand meeting several visited with each.
+    /// </summary>
+    internal virtual void VisitConvertedPairs(Action<Expression, Expression> visitor)
+    {
+    }
+
+    /// <summary>
     /// Visits this node and every node below it, parents before children and
     /// children in source order. <paramref name="visit"/> receives each node
     /// with its described shape and answers whether to descend into that node's

@@ -117,6 +117,11 @@ A *non-persisted* computed column takes no gate at all: it is evaluated per read
 
 Two refusals settle the column's type in `CREATE TABLE` whether persisted or not (probed 2026-10-02 against SQL Server 2025): a bare `NULL` body gives it none, which real words as a type it can't find — **Msg 2715** state 6, `Column, parameter, or variable #<position>: Cannot find data type NULL.` — and a body whose collation stays unresolved (`a + b` over two implicit collations) is **Msg 451** state 16, naming `CREATE TABLE statement column <position>`, as a projection's unresolved output column is.
 
+## Which CHECK constraints an UPDATE is judged by
+
+Only those that read a column it sets, themselves or through a computed column, those that read a rowversion or period column, and those that read no column at all (`CheckConstraint.IsJudgedBy`, probed 2026-12-30 against SQL Server 2025).
+It shows in a row an untrusted constraint let stand, which stays writable in its other columns; a `MERGE`'s update and a foreign key's cascade follow the same rule, while a row a partitioned view moves between its tables is judged whole.
+
 ## Computed columns in a CHECK constraint
 
 A **PERSISTED** computed column carries a CHECK in every form: the inline column tail (`cc AS a + 1 PERSISTED [CONSTRAINT n] CHECK (cc > 0)`), the table-level list, `ALTER TABLE … ADD CONSTRAINT … CHECK`, and the inline tail of an `ALTER TABLE … ADD` of the computed column itself.

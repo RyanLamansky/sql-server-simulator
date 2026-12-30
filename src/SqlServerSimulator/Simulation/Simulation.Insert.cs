@@ -1234,7 +1234,20 @@ partial class Simulation
             SqlValue[]? storedValues = null;
             if (!insteadOfActive)
             {
-                EnforceNotNull(destinationTable, rowValues, plan.Verb);
+                try
+                {
+                    EnforceNotNull(destinationTable, rowValues, plan.Verb);
+                }
+                catch (SimulatedSqlException)
+                {
+                    // A nonclustered IGNORE_DUP_KEY key drops a duplicate
+                    // before anything of the row is judged, a NULL in a NOT
+                    // NULL column included, where a clustered one comes after
+                    // it (probed 2026-12-30 against SQL Server 2025).
+                    if (!context.Batch.IsSkipping && IsDroppedAsDuplicate(destinationTable, rowValues, context.Batch))
+                        return false;
+                    throw;
+                }
                 // Real meets a row's duplicate key as the row reaches the
                 // index, ahead of its CHECKs, so a row breaking both reports
                 // the key, and an IGNORE_DUP_KEY key drops it unjudged (probed
@@ -1493,12 +1506,14 @@ partial class Simulation
     /// 'toolong')</c> is Msg 515 where <c>(s, v)</c> is Msg 2628 (probed
     /// 2026-10-19 against SQL Server 2025). An identity column refuses its own,
     /// and a graph, column-set, rowversion or period column is settled after
-    /// the list.
+    /// the list, as every column is where a key may drop the row first
+    /// (<see cref="IsDroppedAsDuplicate"/>).
     /// </summary>
     private static void RefuseListedNull(SqlValue value, HeapColumn column, HeapTable table, string verb, bool insteadOf)
     {
         if (value.IsNull && !column.Nullable && !insteadOf && column.Identity is null && column.GraphKind == GraphColumnKind.None && !column.IsColumnSet
-            && column.Type != SqlType.RowVersion && column.GeneratedAs == GeneratedAlwaysAsRow.None)
+            && column.Type != SqlType.RowVersion && column.GeneratedAs == GeneratedAlwaysAsRow.None
+            && !DropsAnyDuplicate(table))
         {
             throw SimulatedSqlException.CannotInsertNull(column.Name, QualifyForNullMessage(table), verb);
         }

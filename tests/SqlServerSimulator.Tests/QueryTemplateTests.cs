@@ -155,7 +155,7 @@ public sealed class QueryTemplateTests
     [DataRow("select * from t where a in (1, 2) and b in (5, 6)", "(@1 int,@0 int,@3 int,@2 int)select * from t where a in ( @0 , @1 ) and b in ( @2 , @3 )")]
     [DataRow("select * from t where a in (1, abs(2), 3)", "(@2 int,@1 int,@0 int)select * from t where a in ( @0 , abs ( @1 ) , @2 )")]
     [DataRow("select * from t where a in (1, null, 3)", "(@1 int,@0 int)select * from t where a in ( @0 , null , @1 )")]
-    [DataRow("select * from t where a in (1, 'x')", "(@1 varchar(8000),@0 int)select * from t where a in ( @0 , @1 )")]
+    [DataRow("select * from t where a in (1, '2')", "(@1 varchar(8000),@0 int)select * from t where a in ( @0 , @1 )")]
     [DataRow("update t set b = 3, c = 'q' where a in (1, 2) and b = 4", "(@3 int,@2 int,@4 int,@0 int,@1 varchar(8000))update t set b = @0 , c = @1 where a in ( @2 , @3 ) and b = @4")]
     [DataRow("insert t (a, b) values (1, 2), (3, 4)", "(@0 int,@1 int,@2 int,@3 int)insert t ( a , b ) values ( @0 , @1 ) , ( @2 , @3 )")]
     public void QueryStore_DeclaresAnInListsParametersInReverse(string statement, string stored)

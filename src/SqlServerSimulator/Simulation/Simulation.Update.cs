@@ -1385,7 +1385,7 @@ partial class Simulation
         var setMasks = DataMasking.Applying(context.Batch, plan.SetMasks);
         var enforceConstraints = !ReplacedByInsteadOfTrigger(context.Batch, table, sourceView: null);
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, context.Batch))
-            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), assignments);
+            RunUpdateStartupConstants(context, table, JoinedPredicates(sources, joins, where), assignments, sources);
 
         Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
         if (Selection.JoinFindsByOwnKeyEnd(table, sources, targetIndex, joins, where))
@@ -2050,7 +2050,7 @@ partial class Simulation
             ClusteredScan.NoteKeyAssignment(table, updatedColumnOrdinals, (pageIndex, slotIndex), undoLog);
             // Row by row, as real's pipeline judges them: a function the
             // CHECK calls sees this row's new image and the rows before it.
-            EnforceLandedRowChecks(table, fullNew, context.Batch, "UPDATE");
+            EnforceLandedRowChecks(table, fullNew, context.Batch, "UPDATE", new(updatedColumnOrdinals));
         }
         undoLog?.EndRewrites();
         // Outgoing FK check on the post-update rows (UPDATE may have rewritten
@@ -3037,11 +3037,13 @@ partial class Simulation
     /// there (probed 2026-09-26 against SQL Server 2025).
     /// </summary>
     private static void RunUpdateStartupConstants(
-        ParserContext context, HeapTable table, List<BooleanExpression> predicates, List<(int Ordinal, Expression Expr)> assignments)
+        ParserContext context, HeapTable table, List<BooleanExpression> predicates, List<(int Ordinal, Expression Expr)> assignments, FromSource[]? sources = null)
     {
         var constants = new List<Expression>();
+        var resolve = sources is not null ? Selection.ColumnTypeResolverFor(sources)
+            : name => Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))?.Type ?? throw SimulatedSqlException.InvalidColumnName(name);
         foreach (var predicate in predicates)
-            ConstantFolding.CollectStartupConstants(predicate, context, constants);
+            ConstantFolding.CollectStartupConstants(predicate, context, constants, resolve);
         var startupValues = new List<(HeapColumn Column, Expression Value)>();
         // A four-part target's SET list is evaluated by the server, row by
         // row, so nothing of it runs ahead of the rows here (probed 2026-10-06
@@ -3053,7 +3055,7 @@ partial class Simulation
             if (ordinal >= 0 && expr is not AssignmentExpression && ConstantFolding.IsStartupValue(expr))
                 startupValues.Add((table.Columns[ordinal], expr));
             else
-                ConstantFolding.CollectStartupConstants(expr, context, constants);
+                ConstantFolding.CollectStartupConstants(expr, context, constants, resolve);
         }
         Selection.RunStartupConstants(constants, context.Batch);
         ConvertStartupValues(context, table, startupValues);
@@ -3189,7 +3191,7 @@ partial class Simulation
         {
             EnforceNotNull(table, newValues, "UPDATE");
             // The CHECKs calling a user function wait for CommitUpdate's write.
-            EnforceCheckConstraints(table, newValues, context.Batch, "UPDATE", deferFunctionChecks: true);
+            EnforceCheckConstraints(table, newValues, context.Batch, "UPDATE", deferFunctionChecks: true, assigned: new(assignments));
             RowSecurity.EnforceBlock(context.Batch, table, BlockOperation.AfterUpdate, newValues);
         }
 
