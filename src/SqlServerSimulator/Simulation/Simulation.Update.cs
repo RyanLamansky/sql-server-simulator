@@ -1316,7 +1316,7 @@ partial class Simulation
         if (where is not null)
             reads.Add(where);
         output?.VisitExpressions(reads.Add);
-        Selection.NoteMutationDemand(sources, joins, targetIndex, reads);
+        Selection.NoteMutationDemand(sources, joins, targetIndex, reads, dropsJoins: true);
         SettleJoinedMutation(context.Batch, sources, joins, targetIndex, reads, table, rawAssignments, output);
 
         var plan = new JoinedUpdatePlan(table, assignments, setMasks, sources, joins, targetIndex, where, output, top);

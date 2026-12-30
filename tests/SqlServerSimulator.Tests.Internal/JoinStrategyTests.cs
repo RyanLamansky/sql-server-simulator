@@ -343,7 +343,7 @@ public sealed class JoinStrategyTests
     [TestMethod]
     public void GroupedDerivedTable_LeftEquiJoin_TakesHashPath()
         => Contains("Left:HashMatch(keys=1,residual=0)",
-            CaptureStrategies("select a.id from a left join (select a_id, count(*) as n from b group by a_id) d on d.a_id = a.id"));
+            CaptureStrategies("select a.id, d.n from a left join (select a_id, count(*) as n from b group by a_id) d on d.a_id = a.id"));
 
     /// <summary>A CTE reference carries the same deferred plan a derived table does.</summary>
     [TestMethod]
@@ -468,7 +468,7 @@ public sealed class JoinStrategyTests
     [TestMethod]
     public void OuterJoinInTheChain_DeclinesTheReorder()
         => IsNull(ReorderOf(CaptureStrategies(ChainSetup,
-            "select r.id from r left join q on q.id = r.q_id join p on p.id = r.id where p.id = 5")));
+            "select r.id, q.id from r left join q on q.id = r.q_id join p on p.id = r.id where p.id = 5")));
 
     /// <summary>
     /// A non-equi ON conjunct isn't a join-graph edge, so the reorder has nothing

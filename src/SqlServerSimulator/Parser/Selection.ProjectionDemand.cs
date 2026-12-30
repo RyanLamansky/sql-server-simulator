@@ -236,7 +236,7 @@ partial class Selection
                 if (term.IsOrdinal && term.Ordinal - 1 is >= 0 and var ordinal && ordinal < selfRead.Length)
                     selfRead[ordinal] = true;
             }
-            this.projectionDemand = collector.Finish(this.Schema, this.ColumnNames, expressions, selfRead, readsWholeRow: orderBy.Exists(static term => !term.IsOrdinal), [], [], ownsStartupConstant: null, lateral: []);
+            this.projectionDemand = collector.Finish(this.Schema, this.ColumnNames, expressions, selfRead, readsWholeRow: orderBy.Exists(static term => !term.IsOrdinal), [], [], ownsStartupConstant: null, lateral: [], []);
         }
         return this;
     }
@@ -247,23 +247,32 @@ partial class Selection
     /// and whatever its sources reach — so a derived table, view or CTE it
     /// joins leaves the rest uncomputed, as the same body under a SELECT does.
     /// The target at <paramref name="targetIndex"/> is written through by
-    /// position and computes everything.
+    /// position and computes everything. With <paramref name="dropsJoins"/> an
+    /// outer join of a source nothing reads is left out, whatever its rows,
+    /// since a row is written once however many of them it meets (probed
+    /// 2026-12-30 against SQL Server 2025).
     /// </summary>
-    internal static void NoteMutationDemand(FromSource[] sources, JoinSpec[] joins, int targetIndex, List<ExpressionNode> reads)
+    internal static void NoteMutationDemand(FromSource[] sources, JoinSpec[] joins, int targetIndex, List<ExpressionNode> reads, bool dropsJoins = false)
     {
-        var collector = new ProjectionDemand.Collector(sources, 0, [], []);
+        var droppable = dropsJoins ? DroppableSources(sources, joins, duplicatesMatter: false) : null;
+        for (var j = 0; j < droppable?.Length; j++)
+        {
+            if (droppable[j] == targetIndex)
+                droppable[j] = -1;
+        }
+        var collector = new ProjectionDemand.Collector(sources, 0, [], [], droppable: droppable);
         if (targetIndex >= 0 && targetIndex < sources.Length)
             collector.Prunable[targetIndex] = false;
         foreach (var read in reads)
             collector.Walk(read, ProjectionDemand.Always);
-        foreach (var join in joins)
+        for (var j = 0; j < joins.Length; j++)
         {
-            if (join.OnPredicate is { } on)
-                collector.Walk(on, ProjectionDemand.Always);
+            if (joins[j].OnPredicate is { } on)
+                collector.Walk(on, collector.JoinSlot(j));
         }
-        foreach (var source in sources)
-            collector.ReadReachOf(source);
-        _ = collector.Finish([], [], [], [], readsWholeRow: false, [], [], ownsStartupConstant: null, LateralSlots(sources, joins)).Apply(null);
+        for (var s = 0; s < sources.Length; s++)
+            collector.ReadReachOf(sources[s], droppable is not null && Array.IndexOf(droppable, s) is >= 0 and var adding ? collector.JoinSlot(adding) : ProjectionDemand.Always);
+        _ = collector.Finish([], [], [], [], readsWholeRow: false, [], [], ownsStartupConstant: null, LateralSlots(sources, joins), joins).Apply(null);
     }
 
     /// <summary>
@@ -355,8 +364,8 @@ partial class Selection
                 collector.Walk(on, ProjectionDemand.Always);
         }
         foreach (var source in sources)
-            collector.ReadReachOf(source);
-        _ = collector.Finish([], [], [], [], readsWholeRow: false, [], [], ownsStartupConstant: null, LateralSlots(sources, joins)).Apply(null);
+            collector.ReadReachOf(source, ProjectionDemand.Always);
+        _ = collector.Finish([], [], [], [], readsWholeRow: false, [], [], ownsStartupConstant: null, LateralSlots(sources, joins), []).Apply(null);
     }
 
     /// <summary>
@@ -522,17 +531,25 @@ partial class Selection
         Expression? topExpression,
         string[] outputColumnNames,
         List<int> startupConstantOwners,
-        OneRowAggregate[]? oneRowAggregates)
+        OneRowAggregate[]? oneRowAggregates,
+        bool readsRowLocators,
+        bool asksOnlyForARow)
     {
-        var collector = new ProjectionDemand.Collector(sources, expressions.Count, aggregates, windows, judgesCover: true);
+        var grouped = aggregates.Count > 0 || fromClause.GroupingSets.Count > 0;
+        asksOnlyForARow &= !selection.HasTopOrOffsetOrFetch && !grouped;
+        var duplicatesMatter = !asksOnlyForARow && (windows.Count > 0 || !(grouped
+            ? aggregates.TrueForAll(static aggregate => aggregate.Kind is AggregateKind.Min or AggregateKind.Max)
+            : distinct));
+        var droppable = readsRowLocators || fromClause.Match is not null ? null : DroppableSources(sources, joins, duplicatesMatter);
+        var collector = new ProjectionDemand.Collector(sources, expressions.Count, aggregates, windows, judgesCover: true, droppable);
         for (var i = 0; i < expressions.Count; i++)
             collector.Walk(expressions[i], ProjectionDemand.Collector.ProjectionSlot(i));
         foreach (var excluder in fromClause.Excluders)
             collector.Walk(excluder, ProjectionDemand.Always);
-        foreach (var join in joins)
+        for (var j = 0; j < joins.Length; j++)
         {
-            if (join.OnPredicate is { } on)
-                collector.Walk(on, ProjectionDemand.Always);
+            if (joins[j].OnPredicate is { } on)
+                collector.Walk(on, collector.JoinSlot(j));
         }
         foreach (var grouping in fromClause.AllGroupingExpressions)
             collector.Walk(grouping, ProjectionDemand.Always);
@@ -554,7 +571,7 @@ partial class Selection
         if (fromClause.Match is not null)
             collector.ReadEverything(ProjectionDemand.Always);
         for (var s = 0; s < sources.Length; s++)
-            collector.ReadReachOf(sources[s]);
+            collector.ReadReachOf(sources[s], droppable is not null && Array.IndexOf(droppable, s) is >= 0 and var adding ? collector.JoinSlot(adding) : ProjectionDemand.Always);
         collector.WalkUnreached();
 
         // The columns the query itself reads off its own select list: an
@@ -611,13 +628,14 @@ partial class Selection
         var ownsStartupConstant = new bool[expressions.Count];
         foreach (var owner in startupConstantOwners)
             ownsStartupConstant[owner] = true;
-        selection.projectionDemand = collector.Finish(selection.Schema, outputColumnNames, expressions, selfRead, readsWholeRow, windowOperandTypes, windowResultTypes, ownsStartupConstant, LateralSlots(sources, joins));
+        selection.projectionDemand = collector.Finish(selection.Schema, outputColumnNames, expressions, selfRead, readsWholeRow, windowOperandTypes, windowResultTypes, ownsStartupConstant, LateralSlots(sources, joins), joins);
         selection.projectionDemand.GroupsBySets = fromClause.GroupingSetsWritten;
         selection.projectionDemand.OneRowAggregates = oneRowAggregates;
         selection.projectionDemand.FiltersNothing = fromClause.Excluders.Count == 0 && fromClause.Having is null
             && topExpression is null && fromClause.OffsetExpression is null && fromClause.FetchExpression is null
             && Array.TrueForAll(joins, static join => join.OnPredicate is null);
-        _ = selection.projectionDemand.Apply(null);
+        // An EXISTS reads none of its select list, so a join only that reads goes.
+        _ = selection.projectionDemand.Apply(asksOnlyForARow && droppable is not null ? new bool[expressions.Count] : null);
     }
 }
 
@@ -629,8 +647,9 @@ partial class Selection
 /// <remarks>
 /// Reads are attributed to <em>slots</em>: <see cref="Always"/> for every
 /// clause that runs whatever the select list holds (WHERE, ON, GROUP BY,
-/// HAVING, ORDER BY), one per select-list column, one per window and one per
-/// aggregate — a window or aggregate live while any slot holding it is. A
+/// HAVING, ORDER BY), one per select-list column, one per window, one per
+/// aggregate — a window or aggregate live while any slot holding it is — and
+/// one per join the query may go without, live while its source is read. A
 /// narrowed demand mutates the query's select list in place, a column no one
 /// reads becoming a typed NULL; every path that runs the query — its own rows,
 /// a pushed-down variant, a row-number bound — reads that same list, so all of
@@ -659,6 +678,8 @@ internal sealed class ProjectionDemand
     private readonly SqlType[] windowResultTypes;
     private readonly bool[]? ownsStartupConstant;
     private readonly bool[] lateral;
+    private readonly JoinSpec[] joins;
+    private readonly int[]? droppable;
     private DeferredColumn?[]? templates;
 
     /// <summary>
@@ -694,10 +715,12 @@ internal sealed class ProjectionDemand
     /// <summary>Whether the last <see cref="Apply"/> left any column uncomputed.</summary>
     public bool Narrowed;
 
-    private ProjectionDemand(Collector collector, SqlType[] schema, string[] columnNames, List<Expression> projection, bool[] selfRead, bool readsWholeRow, SqlType[] windowOperandTypes, SqlType[] windowResultTypes, bool[]? ownsStartupConstant, bool[] lateral)
+    private ProjectionDemand(Collector collector, SqlType[] schema, string[] columnNames, List<Expression> projection, bool[] selfRead, bool readsWholeRow, SqlType[] windowOperandTypes, SqlType[] windowResultTypes, bool[]? ownsStartupConstant, bool[] lateral, JoinSpec[] joins)
     {
         this.ownsStartupConstant = ownsStartupConstant;
         this.lateral = lateral;
+        this.joins = joins;
+        this.droppable = collector.Droppable;
         this.columnNames = columnNames;
         this.sources = collector.Sources;
         this.prunable = collector.Prunable;
@@ -734,7 +757,8 @@ internal sealed class ProjectionDemand
         var count = this.written.Length;
         var windowBase = 1 + count;
         var aggregateBase = windowBase + this.windows.Count;
-        var slotLive = new bool[aggregateBase + this.aggregates.Count];
+        var joinBase = aggregateBase + this.aggregates.Count;
+        var slotLive = new bool[joinBase + this.joins.Length];
         slotLive[Always] = true;
         var narrowed = false;
         for (var i = 0; i < count; i++)
@@ -757,6 +781,16 @@ internal sealed class ProjectionDemand
             slotLive[aggregateBase + a] = live;
             this.aggregates[a].ResultUnread = !live;
         }
+        // From the last join to the first, since a later one's ON may be all
+        // that reads an earlier one's source.
+        Array.Fill(slotLive, true, joinBase, this.joins.Length);
+        for (var j = this.joins.Length - 1; j >= 0 && this.droppable is { } sourceOf; j--)
+        {
+            if (sourceOf[j] < 0)
+                continue;
+            slotLive[joinBase + j] = Array.Exists(this.reads, read => read.Source == sourceOf[j] && read.Slot != joinBase + j && slotLive[read.Slot]);
+            this.joins[j].IsUnread = !slotLive[joinBase + j];
+        }
 
         var masks = new bool[this.sources.Length][];
         for (var s = 0; s < this.sources.Length; s++)
@@ -775,12 +809,12 @@ internal sealed class ProjectionDemand
         }
         foreach (var (slot, source, column) in this.reads)
         {
-            if (!slotLive[slot])
+            if (!slotLive[slot] || masks[source] is not { } mask)
                 continue;
             if (column < 0)
-                Array.Fill(masks[source], true);
+                Array.Fill(mask, true);
             else
-                masks[source][column] = true;
+                mask[column] = true;
         }
         for (var s = 0; s < this.sources.Length; s++)
         {
@@ -1051,10 +1085,14 @@ internal sealed class ProjectionDemand
         /// <summary>Whether the query reaches something whose reads can't be seen.</summary>
         public bool Unknown;
 
+        /// <summary>Per join, the source the query may go without, or -1 (<see cref="Selection.DroppableSources"/>); null when none.</summary>
+        public readonly int[]? Droppable;
+
         private readonly int projectionCount;
 
-        public Collector(FromSource[] sources, int projectionCount, List<AggregateExpression> aggregates, List<WindowExpression> windows, bool judgesCover = false)
+        public Collector(FromSource[] sources, int projectionCount, List<AggregateExpression> aggregates, List<WindowExpression> windows, bool judgesCover = false, int[]? droppable = null)
         {
+            this.Droppable = droppable;
             this.Sources = sources;
             this.projectionCount = projectionCount;
             this.Aggregates = aggregates;
@@ -1085,7 +1123,13 @@ internal sealed class ProjectionDemand
             return false;
         }
 
-        private bool Tracks(int source) => this.Prunable[source] || this.CoverJudged?[source] == true;
+        private bool Tracks(int source) => this.Prunable[source] || this.CoverJudged?[source] == true
+            || (this.Droppable is { } droppable && Array.IndexOf(droppable, source) >= 0);
+
+        /// <summary>The slot of join <paramref name="index"/>'s own reads: <see cref="Always"/>, unless the query may go without it.</summary>
+        public int JoinSlot(int index) => this.Droppable is { } droppable && droppable[index] >= 0
+            ? 1 + this.projectionCount + this.Windows.Count + this.Aggregates.Count + index
+            : Always;
 
         public static int ProjectionSlot(int index) => 1 + index;
 
@@ -1093,8 +1137,8 @@ internal sealed class ProjectionDemand
 
         private int AggregateSlot(int index) => 1 + this.projectionCount + this.Windows.Count + index;
 
-        public ProjectionDemand Finish(SqlType[] schema, string[] columnNames, List<Expression> projection, bool[] selfRead, bool readsWholeRow, SqlType[] windowOperandTypes, SqlType[] windowResultTypes, bool[]? ownsStartupConstant, bool[] lateral) =>
-            new(this, schema, columnNames, projection, selfRead, readsWholeRow, windowOperandTypes, windowResultTypes, ownsStartupConstant, lateral);
+        public ProjectionDemand Finish(SqlType[] schema, string[] columnNames, List<Expression> projection, bool[] selfRead, bool readsWholeRow, SqlType[] windowOperandTypes, SqlType[] windowResultTypes, bool[]? ownsStartupConstant, bool[] lateral, JoinSpec[] joins) =>
+            new(this, schema, columnNames, projection, selfRead, readsWholeRow, windowOperandTypes, windowResultTypes, ownsStartupConstant, lateral, joins);
 
         /// <summary>Counts every column of every source read by <paramref name="slot"/>.</summary>
         public void ReadEverything(int slot)
@@ -1142,9 +1186,10 @@ internal sealed class ProjectionDemand
         /// Counts what <paramref name="source"/> reads from outside itself — an
         /// <c>APPLY</c> body's correlation, a function's arguments, a derived
         /// table's reach into an enclosing query — as read whatever the select
-        /// list holds.
+        /// list holds, or while the join adding it stays
+        /// (<paramref name="slot"/>).
         /// </summary>
-        public void ReadReachOf(FromSource source)
+        public void ReadReachOf(FromSource source, int slot)
         {
             if (source.LateralPlan is not { } plan || source.IsPlaceholder
                 || source.BackingView is not null || source.BackingCatalogView is not null)
@@ -1156,11 +1201,11 @@ internal sealed class ProjectionDemand
                 foreach (var argument in arguments)
                 {
                     if (argument is not null)
-                        this.Walk(argument, Always);
+                        this.Walk(argument, slot);
                 }
                 return;
             }
-            this.ReadReach(Selection.ReachOf(plan), Always);
+            this.ReadReach(Selection.ReachOf(plan), slot);
         }
 
         /// <summary>

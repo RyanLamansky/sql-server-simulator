@@ -400,11 +400,12 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var (begun, read) = StartupFilter.Begin(startupFilter, shape.Sources, shape.Excluders, batch, outerResolver);
+                var (readSources, readJoins) = WithoutUnreadJoins(shape.Sources, shape.Joins);
+                var (begun, read) = StartupFilter.Begin(startupFilter, readSources, shape.Excluders, batch, outerResolver);
                 var execSources = PushWhereIntoDeferredSources(begun, read, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 return ProjectBoundedRowNumberRows(
                     execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, read, shape.Window,
                     bound.Lower, bound.Upper, batch, outerResolver);

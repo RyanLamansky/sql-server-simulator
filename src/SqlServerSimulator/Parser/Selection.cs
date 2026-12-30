@@ -4471,8 +4471,9 @@ internal sealed partial class Selection
             }
         }
 
-        var isBareConstantRow = !containsSubquery && topCount is null && offsetCount is null && fetchCount is null
+        var yieldsOneRow = topCount is null && offsetCount is null && fetchCount is null
             && excluders.TrueForAll(excluder => ConstantFolding.TryFoldPredicate(excluder, parseBatch.Parser, out var folded) && folded == true);
+        var isBareConstantRow = !containsSubquery && yieldsOneRow;
         // An ORDER BY term binds as on the FROM path: a bare name to the select
         // item it names, ambiguous when two share it, and anything else to an
         // enclosing query or not at all (probed 2026-10-21 against SQL Server
@@ -4573,6 +4574,8 @@ internal sealed partial class Selection
             VolatileColumns = VolatileProjection.Of(expressions, fixesValues: false),
             IsBareConstantRow = isBareConstantRow,
             IsSingleConstantRow = isBareConstantRow,
+            YieldsOneRow = yieldsOneRow,
+            YieldsOneRowAtMost = true,
             // An empty scope, not an unknown one: as the first branch of a
             // set-op chain this projects output aliases and nothing else, so a
             // trailing ORDER BY naming anything but one of them is Msg 207 on

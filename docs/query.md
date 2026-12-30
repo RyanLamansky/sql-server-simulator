@@ -575,7 +575,8 @@ And some plans never start the evaluation at all:
 - `TOP 0`;
 - a FROM of constants alone (`VALUES`, no FROM), which real runs as a constant scan — `Selection.ReadsStorage` tells the two apart through derived tables;
 - a singleton lookup — every key column of a unique key pinned by an equality — which real answers without starting the rest of the plan, so `SELECT 1/0 FROM t WHERE pk = 99` returns nothing when no row matches, while `pk IN (98, 99)` raises; the key's own value still converts, so `pk = 'abc'` raises;
-  an enclosing query's column pins it too (`NOT EXISTS (SELECT 1 FROM e WHERE e.id = h.id AND e.st = 'abc')`), and a `LEFT JOIN` on its right table's key (`ON e.id = h.id AND e.st = 'abc'`) leaves its `ON` to the row, where a key merely indexed doesn't (probed 2026-12-30);
+  an enclosing query's column pins it too (`NOT EXISTS (SELECT 1 FROM e WHERE e.id = h.id AND e.st = 'abc')`), where a key merely indexed doesn't (probed 2026-12-30);
+- the `ON` of a [join nothing reads](joins.md#joins-nothing-reads), which isn't part of the plan;
 - a subquery in an `IF` or `WHILE` condition, or in a `CASE`, `IIF` or `COALESCE`, which real reads row by row: `IF EXISTS (SELECT 1 FROM empty WHERE id = 1/0)` is false (probed 2026-12-30).
 
 Beside a `NULL` a value converts all the same: `i = s` over `(NULL, 'abc')` is Msg 245, and so are `i + s`, `NULLIF(i, 'abc')` and a `CHECK (i = 'abc')` of a row without an `i` (probed 2026-12-30).

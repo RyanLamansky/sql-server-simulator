@@ -1842,6 +1842,8 @@ internal sealed partial class Selection
                     var viewSynonym = RecordSecurableRead(context, resolvedView, objectName, viewBody);
                     var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints).DeferringAs(viewBody);
                     viewPlan.OutputKeys = viewBody?.OutputKeys;
+                    viewPlan.YieldsOneRow = viewBody?.YieldsOneRow == true;
+                    viewPlan.YieldsOneRowAtMost = viewBody?.YieldsOneRowAtMost == true;
                     var viewSource = new FromSource(
                         qualifier: viewAlias ?? objectName.Leaf,
                         columnNames: viewColumnNames,

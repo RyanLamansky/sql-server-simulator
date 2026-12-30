@@ -2312,6 +2312,9 @@ internal sealed partial class Selection
             || source.LateralPlan?.ReadsStorage == true);
         var startupFilter = StartupFilter.Of(sources, fromClause.Excluders);
         var startupConstants = new List<Expression>();
+        // The join whose ON holds each of them, which a query going without
+        // the join leaves out too; shorter than the list, or null, for none.
+        var startupJoins = new List<JoinSpec?>();
         var projectionStartupConstants = new List<Expression>();
         // The select-list column each projection constant sits in, which a
         // reader that never reads the column leaves unevaluated.
@@ -2339,10 +2342,13 @@ internal sealed partial class Selection
                 if (startupFilter?.Raises(conjunct) != true)
                     ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants, resolveColumnType);
             }
+            var beforeJoins = startupConstants.Count;
             for (var i = 0; i < joins.Length; i++)
             {
-                if (joins[i].OnPredicate is { } on && !(joins[i].Kind is JoinKind.Left && sources.Length == joins.Length + 1 && JoinsByUniqueKey(on, sources[i + 1])))
+                if (joins[i].OnPredicate is { } on)
                     ConstantFolding.CollectStartupConstants(on, parseBatch.Parser, startupConstants, resolveColumnType);
+                while (startupJoins.Count < startupConstants.Count)
+                    startupJoins.Add(startupJoins.Count < beforeJoins ? null : joins[i]);
             }
             if (!(isGrouped && fromClause.GroupingSets.Count == 0))
             {
@@ -2373,6 +2379,7 @@ internal sealed partial class Selection
             {
                 if (resultIsProvablyEmpty)
                     return [];
+                var (readSources, readJoins) = WithoutUnreadJoins(sources, joins);
                 // A query reading a row locator has its sources' producers
                 // record each row's address from here on (see RowLocator).
                 if (installsRowAddresses)
@@ -2397,8 +2404,8 @@ internal sealed partial class Selection
                 // probe of an EXISTS reads no projection.
                 if (top.Count != 0)
                 {
-                    RowSecurity.NoteReads(sources, batch);
-                    RunStartupConstants(startupConstants, batch);
+                    RowSecurity.NoteReads(readSources, batch);
+                    RunStartupConstants(StartingConstants(startupConstants, startupJoins), batch);
                     if (!ReferenceEquals(batch.ExistenceProbe, self))
                     {
                         try
@@ -2423,7 +2430,7 @@ internal sealed partial class Selection
                 // the body produced every row. Before the materialization
                 // below, so a source that materializes materializes the
                 // narrowed rowset. Every pushed conjunct stays here as well.
-                var (begun, asked) = StartupFilter.Begin(startupFilter, sources, fromClause.Excluders, batch, outerResolver);
+                var (begun, asked) = StartupFilter.Begin(startupFilter, readSources, fromClause.Excluders, batch, outerResolver);
                 var read = fromClause.WithExcluders(asked);
                 var execSources = PushWhereIntoDeferredSources(begun, read.Excluders, batch, nested: outerResolver is not null);
                 // Hand a ROW_NUMBER()-only body the row-number window the WHERE
@@ -2436,14 +2443,14 @@ internal sealed partial class Selection
                 // the join can use instead of every group in the table. After
                 // the push (a body already filtered on its own output takes the
                 // reduction on top) and before the materialization below.
-                execSources = ReduceBodiesByJoinKeys(execSources, joins, read.Excluders, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read.Excluders, batch, outerResolver);
                 // Materialize the deferred sources whose rows can't change
                 // across this enumeration once per execution (before the
                 // projection paths build their resolver closures over the
                 // array), so a nested-loop join stops re-generating them per
                 // outer row and the equi-join hash path can key them.
                 // Correlated sources are left untouched.
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, joins, read.Excluders, batch, outerResolver, leftmostAsParsed: sources.Length != 0 && ReferenceEquals(execSources[0], sources[0]));
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read.Excluders, batch, outerResolver, leftmostAsParsed: readSources.Length != 0 && ReferenceEquals(execSources[0], readSources[0]));
                 // An emptiness probe of this plan (HasAnyRow) needs its rows,
                 // not their values, so it projects nothing — unless an ORDER BY
                 // reads the projection.
@@ -2490,6 +2497,10 @@ internal sealed partial class Selection
         {
             selection.OutputKeys = DeriveOutputKeys(sources, joins, fromClause, expressions, distinct, aggregates.Count > 0);
         }
+        selection.YieldsOneRow = scalarAggregate && !selection.HasTopOrOffsetOrFetch;
+        selection.YieldsOneRowAtMost = selection.YieldsOneRow
+            || (topExpression is Value { IsLiteral: true, Constant: { IsNull: false } limit } && limit.Type == SqlType.Int32 && limit.AsInt32 == 1 && !topPercent && !topWithTies)
+            || (sources is [{ BackingTable: { } loneTable, HeapPlan: not null } loneSource] && PinsUniqueKey(loneTable, loneSource, fromClause.Excluders, out _, byOuterRow: true));
         selection.InstallsRowAddresses = installsRowAddresses;
         selection.CarriesRowAddresses = updatabilityProfile is { Sources.Length: 1 };
         selection.ColumnNullability = columnNullability;
@@ -2643,7 +2654,7 @@ internal sealed partial class Selection
         if (notesDemand)
         {
             NoteProjectionDemand(selection, sources, joins, expressions, fromClause, orderBy, aggregates, windows, windowOperandTypes, windowResultTypes, distinct, topExpression, outputColumnNames, projectionStartupOwners,
-                OneRowAggregatesOf(sources, joins, fromClause, aggregates, parseBatch, resolveColumnType));
+                OneRowAggregatesOf(sources, joins, fromClause, aggregates, parseBatch, resolveColumnType), installsRowAddresses, asksOnlyForARow: scope.ProjectionUnread);
         }
         return selection;
     }
@@ -2666,6 +2677,16 @@ internal sealed partial class Selection
         }
         return reduced.Count > 0 ? [.. reduced] : null;
     }
+
+    /// <summary>
+    /// <paramref name="constants"/> without those of a join the query goes
+    /// without; <paramref name="joins"/> names the join each one is of, null
+    /// or nothing for the others.
+    /// </summary>
+    private static List<Expression> StartingConstants(List<Expression> constants, List<JoinSpec?> joins) =>
+        joins.Exists(static join => join?.IsUnread == true)
+            ? [.. constants.Where((_, index) => index >= joins.Count || joins[index]?.IsUnread != true)]
+            : constants;
 
     /// <summary>
     /// Evaluates the expressions real runs once as its plan starts, for the
@@ -3625,6 +3646,9 @@ internal sealed partial class Selection
         // reason.
         if (batch.IsSkipping)
             return sources;
+        var written = sources[targetIndex];
+        (sources, joins) = WithoutUnreadJoins(sources, joins);
+        targetIndex = Array.IndexOf(sources, written);
         var filter = StartupFilter.Of(sources, narrowing);
         narrowing = EmbedVariables(narrowing, batch);
         if (filter?.Passes(batch, outerResolver: null) == false || narrowing.Exists(static predicate => predicate.IsNeverTrue))

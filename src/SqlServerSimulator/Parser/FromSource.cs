@@ -1048,6 +1048,18 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
 
     /// <summary>An inline <c>REMOTE</c> join hint, which takes no <c>OPTION</c> join hint beside it.</summary>
     public bool Remote;
+
+    /// <summary>
+    /// Whether the query goes without this join and the source it adds, which
+    /// nothing reads and which changes no row
+    /// (<see cref="Selection.DroppableSources"/>), as the demand of its reader
+    /// settled it (<see cref="ProjectionDemand.Apply"/>).
+    /// </summary>
+    public bool IsUnread;
+
+    /// <summary>This join over a FROM whose sources moved, its ON bound already.</summary>
+    public JoinSpec SeeingEverySource() =>
+        new(this.Kind, this.OnPredicate) { IsComma = this.IsComma, GroupCount = this.GroupCount, Algorithm = this.Algorithm, Remote = this.Remote };
 }
 
 /// <summary>

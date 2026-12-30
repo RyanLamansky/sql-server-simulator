@@ -60,6 +60,13 @@ internal sealed partial class Selection
         List<WindowExpression> windows,
         Func<MultiPartName, SqlType>? outerTypeResolver)
     {
+        // The body as its own plan runs it, each ON it keeps, bound by that
+        // plan already, seeing the sources that are left.
+        if (WithoutUnreadJoins(sources, joins) is var (keptSources, keptJoins) && keptJoins.Length != joins.Length)
+        {
+            sources = keptSources;
+            joins = Array.ConvertAll(keptJoins, static join => join.SeeingEverySource());
+        }
         // A query with no enclosing scope correlates with nothing: a name it
         // can't bind fails its bind, so no conjunct can name an outer column.
         if (outerTypeResolver is null

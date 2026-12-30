@@ -145,6 +145,21 @@ The `COUNT(DISTINCT …)` per group over that join that prompted it decomposes a
 Its buckets are sized up front (`DistinctKeysExpected`) from the table's rows where a key constraint or unique index covers the column alone, else from the reciprocal of the density a statistic leading with the column last measured — a capacity only, which a stale figure costs a regrowth.
 Measured 2026-10-17 (Release, minimum of six alternating rounds at a load average of 3–13): a bare `COUNT(*)` over `Invoices ⋈ InvoiceLines` 104 → 59 ms of CPU, and the WWI reports hashing that join 7–30% less CPU and 7–9% fewer bytes (`insel.year_join` 103 → 73 ms, `conditional.agg_pivot` 163 → 133, `derived.agg_join_last` 109 → 90).
 
+### Joins nothing reads
+
+A join that can neither add a row nor take one away, whose columns nothing reads, is left out of the plan as real leaves it out (`Selection.UnreadJoins.cs`), so its table is neither read nor locked: `SELECT a.id FROM a LEFT JOIN b ON b.id = a.bid` answers beside a writer of `b`, as does a view over that join read for its `a` columns alone.
+What qualifies was mapped on 2026-12-30 against SQL Server 2025, over 120 shapes, by which queries wait for a writer of the joined table:
+
+- a `LEFT JOIN` (or a `RIGHT JOIN` of one source, mirrored) whose `ON` equates every column of a unique key of its right side with something read elsewhere, whatever else the `ON` says — a table's primary key, unique constraint or unfiltered unique index, or what a view, CTE or derived table keeps of one, its `GROUP BY` or `DISTINCT` columns included;
+- an `OUTER APPLY` whose body answers one row at most — a literal `TOP 1`, a scalar aggregate, a unique key pinned by the outer row — and a `CROSS APPLY` or `CROSS JOIN` whose body always answers one;
+- any `LEFT JOIN` or `OUTER APPLY` at all where duplicate rows make no difference: `DISTINCT` without a window, a grouping whose only aggregates are `MIN` and `MAX`, `EXISTS`, and a joined `UPDATE` or `DELETE`.
+
+A `TABLOCK` or `TABLOCKX` hint keeps the table in; no other hint does.
+The reads are the ones the projection demand gathers (see [`query.md`](query.md#columns-no-reader-reads)), each join's `ON` a slot of its own there, live while its source is read; the joins are judged from the last to the first, since a later one's `ON` may be all that reads an earlier one's table.
+`JoinSpec.IsUnread` carries the answer to every runner of the plan, which takes its sources and joins through `WithoutUnreadJoins`; a new runner does too, or it reads columns their bodies left uncomputed.
+
+**Not modeled yet**: a branch of a `UNION`, `EXCEPT` or `INTERSECT`, or an `IN`'s query, whose duplicates make no difference either; a grouped body whose keys the outer row pins; a parenthesized join group; and a `FAST_FORWARD` cursor's query.
+
 ### WHERE pushdown into every base-table source
 
 `NarrowJoinSources` (`Selection.Execution.IndexSeek.cs`, run by all three projectors — row, aggregate and window) attempts the single-source equality / range seek against the statement's WHERE excluders for **each** base-table FROM source, not just the leftmost.

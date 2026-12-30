@@ -187,40 +187,4 @@ internal sealed partial class Selection
             && (this.Lower is not { } lower || value > lower.Value || (value == lower.Value && lower.Inclusive))
             && (this.Upper is not { } upper || value < upper.Value || (value == upper.Value && upper.Inclusive));
     }
-
-    /// <summary>
-    /// Whether <paramref name="on"/>, a <c>LEFT JOIN</c>'s, finds one row at
-    /// most in <paramref name="source"/> by a unique key it equates with what
-    /// the other sources give, which real looks up per row, starting none of
-    /// the <c>ON</c>'s constants (probed 2026-12-30 against SQL Server 2025:
-    /// <c>e.id = h.id AND e.st = 'abc'</c> over an empty <c>e</c> answers where
-    /// <c>id</c> is its key and is Msg 245 where it is merely indexed).
-    /// </summary>
-    private static bool JoinsByUniqueKey(BooleanExpression on, FromSource source)
-    {
-        if (source.BackingTable is not { } table)
-            return false;
-        var conjuncts = new List<BooleanExpression>();
-        on.CollectConjuncts(conjuncts);
-        var ordinals = new HashSet<int>();
-        foreach (var conjunct in conjuncts)
-        {
-            if (conjunct.TryGetEqualityOperands(out var left, out var right)
-                && ((TryIdentifyIndexableColumn(source, left, out var ordinal) && !ReadsSource(right))
-                    || (TryIdentifyIndexableColumn(source, right, out ordinal) && !ReadsSource(left))))
-            {
-                _ = ordinals.Add(ordinal);
-            }
-        }
-        return ordinals.Count > 0
-            && (table.KeyConstraints.Exists(key => KeyColumnsCovered(key.StorageOrdinals, ordinals))
-                || table.Indexes.Exists(index => index.IsUnique && !index.IsDisabled && index.Filter is null && KeyColumnsCovered(index.KeyStorageOrdinals, ordinals)));
-
-        bool ReadsSource(Expression expression)
-        {
-            var reads = false;
-            expression.Walk((node, _) => !(reads |= node is Reference reference && FindSourceColumn([source], reference.ReferencedName, reads: false).SourceIndex >= 0));
-            return reads;
-        }
-    }
 }

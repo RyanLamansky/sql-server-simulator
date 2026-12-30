@@ -500,11 +500,12 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var (begun, read) = StartupFilter.Begin(startupFilter, shape.Sources, excluders, batch, outerResolver);
+                var (readSources, readJoins) = WithoutUnreadJoins(shape.Sources, shape.Joins);
+                var (begun, read) = StartupFilter.Begin(startupFilter, readSources, excluders, batch, outerResolver);
                 var execSources = PushWhereIntoDeferredSources(begun, read, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 return ProjectSqlRows(
                     execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, read, shape.ColumnNames, shape.OrderBy,
                     shape.Distinct, top: default, offsetCount: null, fetchCount: null, batch: batch, outerResolver: outerResolver);
@@ -755,12 +756,13 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var (begun, asked) = StartupFilter.Begin(startupFilter, shape.Sources, from.Excluders, batch, outerResolver);
+                var (readSources, readJoins) = WithoutUnreadJoins(shape.Sources, shape.Joins);
+                var (begun, asked) = StartupFilter.Begin(startupFilter, readSources, from.Excluders, batch, outerResolver);
                 var read = from.WithExcluders(asked);
                 var execSources = PushWhereIntoDeferredSources(begun, read.Excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read.Excluders, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read.Excluders, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read.Excluders, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read.Excluders, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read.Excluders, batch, outerResolver);
                 return BuildAggregateProjectionRows(
                     execSources, execJoins, shape.ResolveColumnType, shape.Expressions, read, shape.ColumnNames,
                     shape.OrderBy, shape.Aggregates, shape.Windows, shape.WindowOperandTypes, shape.WindowResultTypes,
@@ -832,11 +834,12 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var (begun, read) = StartupFilter.Begin(startupFilter, shape.Sources, excluders, batch, outerResolver);
+                var (readSources, readJoins) = WithoutUnreadJoins(shape.Sources, shape.Joins);
+                var (begun, read) = StartupFilter.Begin(startupFilter, readSources, excluders, batch, outerResolver);
                 var execSources = PushWhereIntoDeferredSources(begun, read, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 var (windows, operandTypes, resultTypes) = shape.Body.ComputedWindows(shape.Windows, shape.OperandTypes, shape.ResultTypes);
                 var projection = ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions;
                 return windows.Count > 0
