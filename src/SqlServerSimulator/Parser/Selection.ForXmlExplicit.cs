@@ -88,7 +88,7 @@ partial class Selection
             _ = sb.Append('<').Append(tag.Name);
             if (open.Count == 0)
                 _ = sb.Append(topLevelDeclarations);
-            AppendForXmlExplicitAttributes(sb, tag, rowBytes, innerSchema, overflow);
+            AppendForXmlExplicitAttributes(sb, tag, rowBytes, innerSchema, options, overflow);
 
             var frame = new ForXmlExplicitFrame(tagId, tag.Name, tag);
             open.Add(frame);
@@ -201,9 +201,9 @@ partial class Selection
         if (innerSchema[column.Column] is XmlSqlType)
             _ = AppendUndeclaringDefaultNamespace(rendered, ScalarForXmlText(value));
         else if (column.Content == ForXmlExplicitContent.Attribute)
-            AppendForXmlText(rendered, ScalarForXmlText(value), isAttribute: true);
+            AppendForXmlValueText(rendered, ScalarForXmlText(value), innerSchema[column.Column], options, isAttribute: true);
         else
-            AppendForXmlText(rendered, ForXmlColumnText(value, column.Column, rowBytes, innerSchema, options), isAttribute: false);
+            AppendForXmlValueText(rendered, ForXmlColumnText(value, column.Column, rowBytes, innerSchema, options), innerSchema[column.Column], options, isAttribute: false);
         (lists[taking] ??= []).Add(rendered.ToString());
         return true;
     }
@@ -243,7 +243,7 @@ partial class Selection
     /// parent, skipping any whose name the row already wrote.
     /// </summary>
     private static void AppendForXmlExplicitAttributes(
-        StringBuilder sb, ForXmlExplicitTag tag, byte[] rowBytes, SqlType[] innerSchema, ForXmlExplicitOverflow? overflow)
+        StringBuilder sb, ForXmlExplicitTag tag, byte[] rowBytes, SqlType[] innerSchema, ForXmlOptions options, ForXmlExplicitOverflow? overflow)
     {
         var written = (List<string>?)null;
         foreach (var column in tag.Attributes)
@@ -252,7 +252,7 @@ partial class Selection
             if (value.IsNull)
                 continue;
             _ = sb.Append(' ').Append(column.Name).Append("=\"");
-            AppendForXmlText(sb, ScalarForXmlText(value), isAttribute: true);
+            AppendForXmlValueText(sb, ScalarForXmlText(value), innerSchema[column.Column], options, isAttribute: true);
             _ = sb.Append('"');
             if (overflow is { Merged: true })
                 (written ??= []).Add(column.Name);
@@ -319,7 +319,7 @@ partial class Selection
                     if (innerSchema[column.Column] is XmlSqlType)
                         _ = AppendUndeclaringDefaultNamespace(sb, ScalarForXmlText(value));
                     else
-                        AppendForXmlText(sb, ForXmlColumnText(value, column.Column, rowBytes, innerSchema, options), isAttribute: false);
+                        AppendForXmlValueText(sb, ForXmlColumnText(value, column.Column, rowBytes, innerSchema, options), innerSchema[column.Column], options, isAttribute: false);
                     break;
             }
             if (named)

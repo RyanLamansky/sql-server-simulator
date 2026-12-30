@@ -290,21 +290,30 @@ internal sealed class PreparedXmlDocument
     /// <strong>Msg 6603</strong>, the error real reports for a rowpattern and a
     /// colpattern alike.
     /// </summary>
-    public XmlNodeList SelectRows(string rowPattern) =>
-        Select(this.Document, rowPattern, this.Namespaces) ?? this.Document.ChildNodes;
+    public List<XmlNode> SelectRows(string rowPattern) => Select(this.Document, rowPattern, this.Namespaces);
 
     /// <summary>
     /// Runs one XPath against <paramref name="context"/>, translating the
     /// engine's refusal into Msg 6603.
     /// </summary>
-    public static XmlNodeList? Select(XmlNode context, string pattern, XmlNamespaceManager namespaces)
+    public static List<XmlNode> Select(XmlNode context, string pattern, XmlNamespaceManager namespaces)
     {
+        List<XmlNode> selected = [];
         try
         {
             // MSXML reads a path ending in `//` as the nodes beneath and
             // including its last step, which .NET writes `//.` (probed
             // 2026-10-20 against SQL Server 2025).
-            return context.SelectNodes(pattern.TrimEnd().EndsWith("//", StringComparison.Ordinal) ? pattern.TrimEnd() + "." : pattern, namespaces);
+            foreach (XmlNode node in context.SelectNodes(pattern.TrimEnd().EndsWith("//", StringComparison.Ordinal) ? pattern.TrimEnd() + "." : pattern, namespaces)!)
+            {
+                selected.Add(node);
+                // XPath reads text and the CDATA sections beside it as one node
+                // where MSXML has each (probed 2026-12-30 against SQL Server
+                // 2025); a predicate may count them, and keeps the one.
+                for (var beside = node; IsTextual(beside.NodeType) && !pattern.Contains('[', StringComparison.Ordinal) && beside.NextSibling is { } next && IsTextual(next.NodeType); beside = next)
+                    selected.Add(next);
+            }
+            return selected;
         }
         catch (Exception ex) when (ex is XPathException or ArgumentException)
         {
@@ -379,7 +388,7 @@ internal sealed class PreparedXmlDocument
                 foreach (XmlAttribute attribute in attributes)
                 {
                     Assign(attribute);
-                    if (attribute.FirstChild is { } attributeText)
+                    if (attribute.FirstChild is { Value.Length: > 0 } attributeText)
                         lazyTexts.Add(attributeText);
                 }
             }
@@ -406,10 +415,11 @@ internal sealed class PreparedXmlDocument
     /// every node in <paramref name="consumed"/> (the flag-8 "not consumed"
     /// overflow; an empty set gives the plain outer XML). White space the
     /// document dropped comes back as a new line indented by a tab for each
-    /// level under <paramref name="node"/>, and every line ends in a CR and an
-    /// LF (probed 2026-12-30 against SQL Server 2025).
+    /// level under <paramref name="node"/> where <paramref name="indents"/> says
+    /// so, as it doesn't for flag 8, and every line ends in a CR and an LF
+    /// (probed 2026-12-30 against SQL Server 2025).
     /// </summary>
-    public string Serialize(XmlNode node, HashSet<XmlNode> consumed)
+    public string Serialize(XmlNode node, HashSet<XmlNode> consumed, bool indents)
     {
         var sb = new StringBuilder();
         Write(node, 0);
@@ -431,7 +441,7 @@ internal sealed class PreparedXmlDocument
                         Selection.AppendForXmlText(sb, attribute.Value, isAttribute: true);
                         _ = sb.Append('"');
                     }
-                    if (!current.HasChildNodes && !this.endsInSpace.Contains(current))
+                    if (((XmlElement)current).IsEmpty || (!indents && !current.HasChildNodes && this.endsInSpace.Contains(current)))
                     {
                         _ = sb.Append("/>");
                         break;
@@ -439,11 +449,11 @@ internal sealed class PreparedXmlDocument
                     _ = sb.Append('>');
                     foreach (XmlNode child in current.ChildNodes)
                     {
-                        if (this.followsSpace.Contains(child))
+                        if (indents && this.followsSpace.Contains(child))
                             _ = sb.Append("\r\n").Append('\t', depth + 1);
                         Write(child, depth + 1);
                     }
-                    if (this.endsInSpace.Contains(current))
+                    if (indents && this.endsInSpace.Contains(current))
                         _ = sb.Append("\r\n").Append('\t', depth);
                     _ = sb.Append("</").Append(current.Name).Append('>');
                     break;

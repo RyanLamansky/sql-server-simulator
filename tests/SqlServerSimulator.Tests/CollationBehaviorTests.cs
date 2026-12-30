@@ -418,6 +418,17 @@ public sealed class CollationBehaviorTests
     [DataRow("N'a' + NCHAR(256)", "N'a' + NCHAR(511)", "Latin1_General_BIN", "<")]
     [DataRow("N'cafe'", "N'café'", "Latin1_General_CI_AS", "<")]
     [DataRow("N'ร่'", "N'ร'", "Latin1_General_CI_AS", ">")]
+    [DataRow("NCHAR(3656)", "N''", "Thai_CI_AS", ">")]
+    [DataRow("NCHAR(3656)", "N''", "Thai_CI_AI", "=")]
+    [DataRow("NCHAR(3656)", "NCHAR(3657)", "Thai_CI_AS", "<")]
+    [DataRow("NCHAR(3656)", "NCHAR(769)", "Thai_CI_AS", "<")]
+    [DataRow("NCHAR(3656) + N'a'", "N'a'", "Thai_CI_AS", ">")]
+    [DataRow("NCHAR(3656) + N'a'", "N'b'", "Thai_CI_AS", "<")]
+    [DataRow("NCHAR(1614)", "N''", "Arabic_CI_AI", ">")]
+    [DataRow("NCHAR(1614)", "N''", "Arabic_100_CI_AI", "=")]
+    [DataRow("N'a' + NCHAR(1614) + N'c'", "N'ab'", "Arabic_CI_AI", ">")]
+    [DataRow("NCHAR(1614)", "NCHAR(1569)", "Arabic_CI_AS", "<")]
+    [DataRow("NCHAR(1617)", "NCHAR(1610)", "Arabic_CI_AI", ">")]
     public void Latin1GeneralTables_CompareAsRealDoes(string left, string right, string collation, string expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar(
             $"select case when {left} collate {collation} < {right} then '<' when {left} collate {collation} = {right} then '=' else '>' end"));

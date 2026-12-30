@@ -4,7 +4,7 @@ internal abstract partial class Collation
 {
     internal sealed partial class Latin1GeneralTableCollation
     {
-        // The unversioned table: 1088 records of code point, kind, then the
+        // The unversioned table: 1095 records of code point, kind, then the
         // CI_AI, CI_AS and CS_AI ranks (see the class summary). Left out:
         // the fraction slash, so a vulgar fraction's hash fold (¾ to 3⁄4)
         // stays outside the repertoire with every spelling inner-equal to it,
@@ -130,6 +130,7 @@ internal abstract partial class Collation
             577, 2, 0, 0, 0, 578, 2, 0, 0, 0, 579, 2, 0, 0, 0, 580, 2, 0, 0, 0, 581, 2, 0, 0, 0,
             582, 2, 0, 0, 0, 583, 2, 0, 0, 0, 584, 2, 0, 0, 0, 585, 2, 0, 0, 0, 586, 2, 0, 0, 0,
             587, 2, 0, 0, 0, 588, 2, 0, 0, 0, 589, 2, 0, 0, 0, 590, 2, 0, 0, 0, 591, 2, 0, 0, 0,
+            1611, 1, 216, 220, 220, 1612, 1, 217, 221, 221, 1613, 1, 218, 222, 222, 1614, 1, 219, 223, 223, 1615, 1, 220, 224, 224, 1616, 1, 221, 225, 225, 1618, 1, 222, 226, 226,
             710, 0, 42, 45, 42, 732, 0, 57, 60, 57, 3584, 2, 0, 0, 0, 3585, 0, 262, 566, 307, 3586, 0, 263, 567, 308,
             3587, 0, 264, 568, 309, 3588, 0, 265, 569, 310, 3589, 0, 266, 570, 311, 3590, 0, 267, 571, 312, 3591, 0, 268, 572, 313,
             3592, 0, 269, 573, 314, 3593, 0, 270, 574, 315, 3594, 0, 271, 575, 316, 3595, 0, 272, 576, 317, 3596, 0, 273, 577, 318,

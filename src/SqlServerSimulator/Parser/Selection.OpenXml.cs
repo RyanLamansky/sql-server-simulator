@@ -98,7 +98,7 @@ internal sealed partial class Selection
         // it: `//*` is the document's nodes, not each element's subtree in
         // turn (probed 2026-10-02 against SQL Server 2025).
         var listed = columns is null ? new HashSet<XmlNode>() : null;
-        foreach (XmlNode rowNode in rows)
+        foreach (var rowNode in rows)
         {
             if (listed is not null)
             {
@@ -153,7 +153,7 @@ internal sealed partial class Selection
                 foreach (XmlAttribute attribute in attributes)
                 {
                     yield return EncodeOpenXmlEdgeRow(document, attribute, id, schema);
-                    if (attribute.FirstChild is { } attributeText)
+                    if (attribute.FirstChild is { Value.Length: > 0 } attributeText)
                         yield return EncodeOpenXmlEdgeRow(document, attributeText, document.IdOf(attribute), schema);
                 }
             }
@@ -254,12 +254,12 @@ internal sealed partial class Selection
         for (var i = 0; i < columns.Length; i++)
         {
             var column = columns[i];
-            if (column.Type is XmlSqlType && matches[i]?.NodeType == XmlNodeType.Attribute)
+            if (column.Type is XmlSqlType && matches[i]?.NodeType is XmlNodeType.Attribute or XmlNodeType.CDATA)
                 throw SimulatedSqlException.OpenXmlAttributeAsXml(column.Name);
             values[i] = column.MetaProperty is { } meta
-                ? MetaPropertyValue(document, rowNode, meta, consumed, column.Type)
+                ? MetaPropertyValue(document, rowNode, meta, notConsumed, consumed, column.Type)
                 : matches[i] is { } match
-                    ? OpenXmlValue(column.Type is XmlSqlType && match.NodeType == XmlNodeType.Element ? match.OuterXml : document.TextOf(match), column.Type)
+                    ? OpenXmlValue(column.Type is XmlSqlType ? document.Serialize(match, [], indents: false) : document.TextOf(match), column.Type)
                     : SqlValue.Null(column.Type);
         }
         return RowEncoder.EncodeRow(schema, values);
@@ -268,8 +268,11 @@ internal sealed partial class Selection
     /// <summary>The first node a colpattern selects — real takes the first match and ignores the rest.</summary>
     private static XmlNode? FirstMatch(PreparedXmlDocument document, XmlNode rowNode, string colPattern)
     {
+        // From one of several text nodes together XPath's dot is the first.
+        if (colPattern.AsSpan().Trim().SequenceEqual("."))
+            return rowNode;
         var matched = PreparedXmlDocument.Select(rowNode, colPattern, document.Namespaces);
-        return matched is { Count: > 0 } ? matched[0] : null;
+        return matched.Count > 0 ? matched[0] : null;
     }
 
     private static XmlNode? DefaultMatch(XmlNode rowNode, string name, bool attributeCentric, bool elementCentric)
@@ -286,7 +289,7 @@ internal sealed partial class Selection
         return null;
     }
 
-    private static SqlValue MetaPropertyValue(PreparedXmlDocument document, XmlNode rowNode, string meta, HashSet<XmlNode> consumed, SqlType type)
+    private static SqlValue MetaPropertyValue(PreparedXmlDocument document, XmlNode rowNode, string meta, bool notConsumed, HashSet<XmlNode> consumed, SqlType type)
     {
         var parent = rowNode.NodeType == XmlNodeType.Attribute ? ((XmlAttribute)rowNode).OwnerElement : rowNode.ParentNode;
         var isNamespaceDeclaration = rowNode.NodeType == XmlNodeType.Attribute
@@ -299,7 +302,7 @@ internal sealed partial class Selection
         var text = folded switch
         {
             "ID" => document.IdOf(rowNode)?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "LOCALNAME" => isDocument ? null : rowNode.LocalName,
+            "LOCALNAME" => isDocument || PreparedXmlDocument.IsTextual(rowNode.NodeType) || rowNode.NodeType == XmlNodeType.Comment ? null : rowNode.LocalName,
             "NAMESPACEURI" => isNamespaceDeclaration || isDocument ? null : rowNode.NamespaceURI,
             "PARENTID" => document.IdOf(parent)?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "PARENTLOCALNAME" => parent?.LocalName,
@@ -307,7 +310,7 @@ internal sealed partial class Selection
             "PARENTPREFIX" => parent?.Prefix,
             "PREFIX" => isNamespaceDeclaration ? "xmlns" : isDocument ? null : rowNode.Prefix,
             "PREV" => document.IdOf(rowNode.PreviousSibling)?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "XMLTEXT" => document.Serialize(rowNode, consumed),
+            "XMLTEXT" => document.Serialize(rowNode, consumed, indents: !notConsumed),
             _ => throw new InvalidOperationException($"'@mp:{meta}' passed OpenXmlColumn.IsMetaProperty without a reading."),
         };
         return string.IsNullOrEmpty(text) ? SqlValue.Null(type) : OpenXmlValue(text, type);

@@ -644,6 +644,11 @@ internal abstract partial class Collation
                             (this.foreignStart, this.foreignLength) = (start, this.index - start);
                             (this.CharStart, this.CharEnd) = (start, this.index);
                             return true;
+                        case WeightKind.Diacritic when !spelled && this.owner.accentSensitive:
+                            var toneAccents = entry.Secondary + this.owner.AccentsAfter(this.s, ref this.index);
+                            (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (true, 0, LeadToneAccent + Math.Min(toneAccents, MarkSpan - 1), 0, 0);
+                            (this.CharStart, this.CharEnd) = (start, this.index);
+                            return true;
                         default:
                             continue;
                     }
@@ -814,6 +819,11 @@ internal abstract partial class Collation
                 return new(string.Empty, 0, 0);
             if (this.SpellingOf(text) is { } spelling)
                 return new(spelling, 0, 0);
+            // The unversioned table weighs the Arabic shadda as a letter above
+            // every other (probed 2026-12-30 against SQL Server 2025); the
+            // later one as a mark.
+            if (rune == 0x651 && ReferenceEquals(this.table, unicode80))
+                return new(null, 0, ushort.MaxValue);
             if (CharUnicodeInfo.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
                 return new(null, rune is >= 0x300 and <= 0x36F ? 1 + rune - 0x300 : 113 + (rune % 900), 0);
             return new(null, 0, this.AnchorOf(text));
@@ -1002,12 +1012,12 @@ internal abstract partial class Collation
         // Server 2025).
         private int AccentsAfter(ReadOnlySpan<char> s, ref int index)
         {
-            if (index < s.Length && this.table.Lookup(s[index]) is { Kind: WeightKind.Diacritic } mark)
+            var accents = 0;
+            while (index < s.Length && this.table.Lookup(s[index]) is { Kind: WeightKind.Diacritic } mark)
             {
                 index++;
-                return mark.Secondary;
+                accents += mark.Secondary;
             }
-            var accents = 0;
             while (index < s.Length && this.MarkAt(s, index, out var length) is var accent and not 0)
             {
                 index += length;
@@ -1132,6 +1142,10 @@ internal abstract partial class Collation
         // them, above every letter's own and below a legacy ligature's.
         private const int LeadMarkAccent = LigatureAccent - MarkSpan;
 
+        // A tone mark with no letter before it is below any such combining mark
+        // (probed 2026-12-30 against SQL Server 2025).
+        private const int LeadToneAccent = LeadMarkAccent - MarkSpan;
+
         // A Thai tone mark's accent weight rides on the letter before it, so a
         // letter's accent weight leaves room for one mark below it.
         private const int MarkSpan = 1024;
@@ -1214,7 +1228,12 @@ internal abstract partial class Collation
             if (level == Level.Primary && x.Primary != y.Primary)
                 return x.Primary < y.Primary ? -1 : 1;
             if (ex != ey)
-                return ex == Element.Foreign ? 1 : -1;
+            {
+                // A mark with no letter under it is above every letter's
+                // accents, those past the table among them.
+                var foreignIsAbove = level != Level.Secondary || (ex == Element.Foreign ? y.Secondary : x.Secondary) < LeadToneAccent;
+                return ex == Element.Foreign == foreignIsAbove ? 1 : -1;
+            }
             return level == Level.Tertiary ? 0 : this.compareInfo.Compare(x.ForeignText, y.ForeignText, this.ForeignOptions(level));
         }
 
@@ -1349,9 +1368,13 @@ internal abstract partial class Collation
                             (this.Primary, this.Secondary, this.Tertiary, this.Case) = (outsider.Anchor, 0, 0, 0);
                             (this.foreignStart, this.foreignLength) = (start, this.index - start);
                             return Element.Foreign;
+                        case WeightKind.Diacritic when this.leadMarks:
+                            // So does a tone mark with no letter before it.
+                            var toneAccents = entry.Secondary + this.owner.AccentsAfter(this.s, ref this.index);
+                            (this.Primary, this.Secondary, this.Tertiary, this.Case) = (0, LeadToneAccent + Math.Min(toneAccents, MarkSpan - 1), 0, 0);
+                            return Element.Table;
                         default:
-                            // Minimal-weight, weightless, and a tone mark with no
-                            // letter before it: nothing at these levels.
+                            // Minimal-weight and weightless: nothing at these levels.
                             continue;
                     }
                 }

@@ -835,4 +835,28 @@ public sealed class OpenXmlTests
     [DataRow("'/Root/Customer', 2) with (x xml '@id')", 6629)]
     public void XmlColumn_WithoutANode_IsRefused(string call, int error) =>
         _ = new Simulation().AssertSqlError($"declare @h int; exec sp_xml_preparedocument @h output, N'{Indented}'; select * from openxml(@h, {call}", error);
+
+    /// <summary>Text and the CDATA beside it are nodes of their own, and an empty attribute has none under it (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("<r>a<![CDATA[c]]></r>", "'/r/text()')", "2:4:c 3:3:a")]
+    [DataRow("<r a=\"\" b=\"1\"/>", "'/r')", "0:1: 2:2: 3:2: 4:3:1")]
+    public void EdgeTable_TextNodes(string document, string call, string expected) =>
+        Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, N'{document}'; select string_agg(concat(id, ':', nodetype, ':', text), ' ') within group (order by id) from openxml(@h, {call}"));
+
+    /// <summary>An xml column takes text and an element's markup, but no CDATA section (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void XmlColumn_TakesTextButNoCdata()
+    {
+        const string Read = "declare @h int; exec sp_xml_preparedocument @h output, N'<r>x<a>y</a></r>'; select concat(cast(t as nvarchar(9)), '|', cast(a as nvarchar(99))) from openxml(@h, '/r', 2) with (t xml 'text()', a xml 'a')";
+        var sim = new Simulation();
+        Assert.AreEqual("x|<a>y</a>", sim.ExecuteScalar(Read));
+        _ = sim.AssertSqlError(Read.Replace(">x<", "><![CDATA[x]]><", StringComparison.Ordinal), 6629);
+    }
+
+    /// <summary>The overflow of flag 8 isn't indented anew (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow(8, "<r><b>2</b></r>")]
+    [DataRow(0, "<r>\r\n\t<a>1</a>\r\n\t<b>2</b>\r\n</r>")]
+    public void XmlText_OfFlag8(int flags, string expected) =>
+        Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, N'<r>\n  <a>1</a>\n  <b>2</b>\n</r>'; select x from openxml(@h, '/r', {flags}) with (a int 'a', x nvarchar(99) '@mp:xmltext')"));
 }

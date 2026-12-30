@@ -835,7 +835,7 @@ partial class Selection
             if (value.IsNull)
                 continue;
             _ = sb.Append(' ').Append(attribute.Name).Append("=\"");
-            AppendForXmlValueText(sb, ForXmlColumnText(value, attribute.Column, rowBytes, innerSchema, options), innerSchema[attribute.Column], isAttribute: true);
+            AppendForXmlValueText(sb, ForXmlColumnText(value, attribute.Column, rowBytes, innerSchema, options), innerSchema[attribute.Column], options, isAttribute: true);
             _ = sb.Append('"');
         }
     }
@@ -988,7 +988,7 @@ partial class Selection
                             }
                             else
                             {
-                                AppendForXmlValueText(sb, ForXmlColumnText(value, leaf.Column, rowBytes, innerSchema, options), innerSchema[leaf.Column], isAttribute: false);
+                                AppendForXmlValueText(sb, ForXmlColumnText(value, leaf.Column, rowBytes, innerSchema, options), innerSchema[leaf.Column], options, isAttribute: false);
                             }
                             break;
                     }
@@ -1004,12 +1004,13 @@ partial class Selection
 
     /// <summary>
     /// A column's text in element or attribute position: escaped, except
-    /// that a <c>json</c> value's text goes in exactly as it is, quotes and
-    /// markup characters included (probed 2026-10-02 against SQL Server 2025).
+    /// that without <c>TYPE</c> a <c>json</c> value's text goes in exactly as
+    /// it is, quotes and markup characters included (probed 2026-10-02 and
+    /// 2026-12-30 against SQL Server 2025).
     /// </summary>
-    private static void AppendForXmlValueText(StringBuilder sb, string text, SqlType columnType, bool isAttribute)
+    private static void AppendForXmlValueText(StringBuilder sb, string text, SqlType columnType, ForXmlOptions options, bool isAttribute)
     {
-        if (columnType is JsonSqlType)
+        if (columnType is JsonSqlType && !options.Typed)
         {
             _ = sb.Append(text);
         }

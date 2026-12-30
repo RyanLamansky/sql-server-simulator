@@ -787,7 +787,8 @@ flags 3         → 1,    x,       bb
 
 A colpattern is XPath 1.0 evaluated **relative to the row node**, and every form the engine accepts works — an attribute step (`@id`), a child path (`c/d`), `text()`, a parent step (`../@p`), a descendant step (`.//d`), and the context node itself (`.`, whose value is the concatenated descendant text).
 A pattern matching several nodes takes the first; one matching nothing is NULL, not an error.
-The selected text then routes through the ordinary string→type coercion, so a non-numeric attribute read as `int` is Msg 245; an `xml` column reads a matched element's markup instead (probed 2026-10-02 against SQL Server 2025).
+Text and the CDATA sections beside it are a node each, where XPath reads them as one, unless a predicate counts them.
+The selected text then routes through the ordinary string→type coercion, so a non-numeric attribute read as `int` is Msg 245; an `xml` column reads a matched node's markup instead, and refuses a CDATA section as it does an attribute (**Msg 6629**, probed 2026-12-30 against SQL Server 2025).
 
 A colpattern beginning `@mp:` reads a metaproperty of the row node instead: `id`, `localname`, `prefix`, `namespaceuri`, `prev`, `parentid`, `parentlocalname`, `parentprefix`, `parentnamespaceuri`, and `xmltext`.
 Anything else after the prefix is real's Msg 7007, raised as the rowset opens whether or not any row matches, after its empty result set, and ending the batch outside a `TRY` (probed 2026-10-21 against SQL Server 2025).
@@ -816,13 +817,14 @@ Node ids follow real's numbering, which is not plain document order (probe-confi
 - nodes preceding the document element are numbered from **1**;
 - an element's attributes are numbered immediately after it, before its children;
 - a text node opening the content of an element with no attributes **swaps places with the sibling after it** (`<root>t1<b/>t2<c/></root>` gives `b` 2 and `t1` 3, while `t2` and `c` stay in order at 4 and 5);
+- an attribute with no value has no text node;
 - one that is such an element's whole content is numbered last with the attribute value text nodes, in document order: MSXML makes a node of neither until it is read (probed 2026-12-30 against SQL Server 2025).
 
 ### White space
 
 MSXML drops a document's text of white space alone as it reads it, outside an `xml:space="preserve"`, so an indented document's lines are no nodes: no edge row, no id, nothing for `text()` to match (`PreparedXmlDocument.DropWhitespace`, probed 2026-12-30 against SQL Server 2025).
 What is read of a node has lost the white space at its ends too — `<a> x </a>` and `a=" x "` are both `x`, in a column and in the edge table's `text` — but for a CDATA section's.
-An element's text shows one space for each run dropped between its descendants (`<r>\n  <a>1</a>\n  <a>2</a>\n</r>` at `.` is `1 2`), and `@mp:xmltext` puts a new line there, indented by a tab for each level under the row's node, with every line ending in CR LF.
+An element's text shows one space for each run dropped between its descendants (`<r>\n  <a>1</a>\n  <a>2</a>\n</r>` at `.` is `1 2`), and `@mp:xmltext` puts a new line there, indented by a tab for each level under the row's node, with every line ending in CR LF — but for flag 8, whose text has none.
 A pattern's predicate compares the text untrimmed (`[.=" x "]`).
 
 An `xml` column needs a node: one with no pattern of its own, or with a metaproperty, is **Msg 6630** as the rowset opens unless the mapping is element-centric (flag 2), and one whose pattern matches an attribute is **Msg 6629**.
@@ -1255,7 +1257,7 @@ The base-column half of the addressing is why `Selection` records `AutoColumnOrd
 ### Value formatting + escaping (probe-confirmed, SQL Server 2025)
 
 Numeric/date formatting matches FOR JSON (scientific `float`/`real`, the all-zero-fraction drop, a `datetime`'s rounded milliseconds) **except** `bit` → `1`/`0` (not `true`/`false`), `uniqueidentifier` uppercases, `binary` / `varbinary` / `image` base64-encodes (always in PATH, under [`BINARY BASE64`](#binary-base64-and-autos-dbobject-references) in RAW / AUTO) as `rowversion` always does, and values are XML-escaped rather than JSON-escaped.
-A `json` value goes in as its text with nothing escaped, quotes and `<` included, and a spatial or CLR user-defined column is **Msg 6865** while binding (probed 2026-10-02 against SQL Server 2025).
+A `json` value goes in as its text with nothing escaped, quotes and `<` included, unless `TYPE` makes the result `xml` (compared 2026-12-30 with SQL Server 2025), and a spatial or CLR user-defined column is **Msg 6865** while binding (probed 2026-10-02 against SQL Server 2025).
 A `datetimeoffset` at a zero offset ends in `Z`, as FOR JSON's does (probed 2026-10-17 against SQL Server 2025).
 Escaping is position-dependent:
 

@@ -2046,6 +2046,8 @@ public sealed class ForXmlTests
     [DataRow("select cast('9999-12-31 23:59:59.997' as datetime) as a for xml raw", "<row a=\"9999-12-31T23:59:59.997\"/>")]
     [DataRow("select cast('{\"a\":\"<&>\"}' as json) as a for xml raw", "<row a=\"{\"a\":\"<&>\"}\"/>")]
     [DataRow("select cast('{\"a\":\"<&>\"}' as json) as a for xml path", "<row><a>{\"a\":\"<&>\"}</a></row>")]
+    [DataRow("select 1 as tag, null as parent, cast('{\"a\":\"<&>\"}' as json) as [r!1!a], cast('{\"b\":\"<&>\"}' as json) as [r!1!b!element] for xml explicit", "<r a=\"{\"a\":\"<&>\"}\"><b>{\"b\":\"<&>\"}</b></r>")]
+    [DataRow("select cast((select cast('{\"a\":\"<&>\"}' as json) as [@a], cast('{\"a\":\"<&>\"}' as json) as b for xml path, type) as nvarchar(max))", "<row a=\"{&quot;a&quot;:&quot;&lt;&amp;&gt;&quot;}\"><b>{\"a\":\"&lt;&amp;&gt;\"}</b></row>")]
     [DataRow("select 'a' + char(1) + 'b' as a for xml raw", "<row a=\"a&#x01;b\"/>")]
     [DataRow("select nchar(55357) as a for xml path", "<row><a>&#xD83D;</a></row>")]
     [DataRow("select nchar(65534) + nchar(65535) as a for xml path", "<row><a>&#xFFFE;&#xFFFF;</a></row>")]
