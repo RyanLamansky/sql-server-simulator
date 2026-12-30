@@ -25,7 +25,9 @@ It then rides `EquiJoinSeekOrHash` / `HashEquiJoin` exactly like an explicitly-w
 
 `FROM a, b WHERE a.k = b.k` ≡ `a INNER JOIN b ON a.k = b.k` — the textbook inner-join ON/WHERE identity.
 **Correctness is anchored by the residual invariant**: every pulled conjunct *stays* in the WHERE excluders (never removed), so flipping Cross→Inner can only drop rows the WHERE would drop anyway.
-The post-WHERE result is therefore provably unchanged regardless of outer joins elsewhere in the chain — converting a `Cross` level mixed with a preceding LEFT JOIN's null-extended side, or feeding a later LEFT JOIN, leaves the surrounding outer-join semantics intact (the rewrite only ever touches Cross levels, never one that already has an ON).
+The post-WHERE result is therefore provably unchanged regardless of outer joins elsewhere in the chain — converting a `Cross` level mixed with a preceding LEFT JOIN's null-extended side, or feeding a later LEFT JOIN, leaves the surrounding outer-join semantics intact.
+An `INNER JOIN` whose own `ON` holds no equality takes one the same way, and a later inner join's `ON` gives one as the WHERE does, keeping it too: `a JOIN b ON b.p > 0 JOIN c ON a.w = b.p` joins a and b by the equality, and so does the outer join a condition on its NULLs makes an inner one (`InnerWhereUnmatchedRowsFail`, which runs the rewrite again).
+Over 900 rows and 700 each was their product, 110 ms with the equality in the WHERE and past 10 seconds beside a third table, against 0.7 and 126 with it (measured 2026-12-30).
 Only equi-keys are pulled; a non-equi WHERE term (`b.id > 10`) stays a post-join filter, so the synthesized ON's residual count is 0.
 A derived-table right side after a comma keeps its `LateralPlan` at parse time, so the parse-time pass skips it; the rewrite runs again once the [materialization below](#deferred-sources-materialize-once-per-enumeration) has its rows in hand (`MaterializeAndJoin`), as it does for the sources of an `UPDATE` or `DELETE`, whose target joins the FROM as a `Cross` level when the FROM leaves it out: `UPDATE o SET … FROM s WHERE s.k = o.id`.
 Without it each was the product of its sides: over 20,000 rows and 1,000, 1,500 ms for the derived table and 6 seconds for the write, both under 40 with it (measured 2026-12-29).
@@ -194,7 +196,7 @@ In a query with an `APPLY`, or a join whose `ON` computes or converts something 
 Real places every filter so (probed 2026-12-30 against SQL Server 2025, some 70 shapes, 12,000 random `OPENJSON` queries and 20,000 random joins on converted text); a condition an `ON` makes of one side alone goes ahead of the rest of it too, an inner join's reaching the joins before it, and a `WHERE` over joined rows tests what reads one table first, whatever it costs.
 Those made at one place are sorted as one filter's, the cheapest first and the `ON`'s ahead of the `WHERE`'s that cost the same: `ON … AND ISNUMERIC(p.v) = 1 WHERE CAST(p.v AS int) > 1` converts no `'x'`, and `ON … AND CAST(p.v AS int) > 1 WHERE ISNUMERIC(p.v) = 1` does.
 A moved condition leaves the `WHERE`, answering once for every row joined to the one it was tested of.
-None moves past a `RIGHT` or `FULL` join, which makes rows of its own, nor does one that calls a user's function or may answer otherwise the second time.
+None moves ahead of a `RIGHT` or `FULL` join, which makes rows of its own (it is asked once that join is made), nor does one that calls a user's function or may answer otherwise the second time.
 
 **Not modeled yet**: real reads nothing of one side of a join whose other is empty, so a conversion nothing guards isn't made there; and it derives conditions through a join's equality (`b.r = a.w AND b.r > 0` guards `5 / a.w`).
 

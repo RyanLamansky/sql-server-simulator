@@ -891,16 +891,21 @@ internal sealed partial class Selection
     /// <b>stays</b> in <paramref name="excluders"/> as a residual filter — never
     /// removed — so flipping a Cross level to Inner can only drop rows the WHERE
     /// would drop anyway: the post-WHERE result is provably unchanged whatever
-    /// outer joins sit elsewhere in the chain. Only Cross levels with no existing
-    /// <c>ON</c> and a re-enumerable (non-lateral) right side are touched; a level
-    /// that already carries an <c>ON</c> is left alone. Returns the same array
-    /// when nothing rewrites — the common single-source / explicit-join case.
+    /// outer joins sit elsewhere in the chain.
+    /// </para>
+    /// <para>
+    /// An <c>INNER JOIN</c> whose own <c>ON</c> holds no equality takes one the
+    /// same way, and a later inner join's <c>ON</c> gives one as the WHERE does:
+    /// <c>a JOIN b ON b.p &gt; 0 JOIN c ON a.k = b.k</c> joins a and b by it,
+    /// the later <c>ON</c> keeping it too. Only levels with a re-enumerable
+    /// (non-lateral) right side are touched. Returns the same array when nothing
+    /// rewrites — the common single-source / explicit-join case.
     /// </para>
     /// </summary>
     internal static JoinSpec[] RewriteCommaJoinsToEquiJoins(
         FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders)
     {
-        if (sources.Length < 2 || excluders.Count == 0)
+        if (sources.Length < 2 || (excluders.Count == 0 && joins.Length < 2))
             return joins;
 
         List<BooleanExpression>? conjuncts = null;
@@ -908,17 +913,25 @@ internal sealed partial class Selection
         for (var level = 1; level < sources.Length; level++)
         {
             var join = joins[level - 1];
-            // Only a Cross join with no ON is a candidate; a lateral / derived
-            // right side has no re-enumerable Rows to hash or seek, so leave it
-            // on the nested-loop path.
-            if (join.Kind != JoinKind.Cross || join.OnPredicate is not null || sources[level].LateralPlan is not null)
+            // A lateral / derived right side has no re-enumerable Rows to hash
+            // or seek, so leave it on the nested-loop path.
+            if (join is not ({ Kind: JoinKind.Cross, OnPredicate: null } or { Kind: JoinKind.Inner, OnPredicate: not null }) || sources[level].LateralPlan is not null)
                 continue;
-
-            if (conjuncts is null)
+            if (join.OnPredicate is { } own)
             {
-                conjuncts = [];
-                foreach (var excluder in excluders)
-                    excluder.CollectConjuncts(conjuncts);
+                (conjuncts ??= []).Clear();
+                own.CollectConjuncts(conjuncts);
+                if (conjuncts.Exists(conjunct => TryExtractEquiKey(conjunct, sources, level, out _)))
+                    continue;
+            }
+
+            (conjuncts ??= []).Clear();
+            foreach (var excluder in excluders)
+                excluder.CollectConjuncts(conjuncts);
+            for (var later = level; later < joins.Length; later++)
+            {
+                if (joins[later] is { Kind: JoinKind.Inner, OnPredicate: { } laterOn })
+                    laterOn.CollectConjuncts(conjuncts);
             }
 
             BooleanExpression? on = null;
@@ -931,7 +944,7 @@ internal sealed partial class Selection
             if (on is null)
                 continue;
             rewritten ??= (JoinSpec[])joins.Clone();
-            rewritten[level - 1] = new JoinSpec(JoinKind.Inner, on);
+            rewritten[level - 1] = join.OnPredicate is null ? new JoinSpec(JoinKind.Inner, on) : join.On(BooleanExpression.And(on, join.OnPredicate));
         }
 
         return rewritten ?? joins;
@@ -986,7 +999,8 @@ internal sealed partial class Selection
     /// A test of the <c>WHERE</c> that reads sources before a join is made of
     /// their rows (<see cref="JoinSpec.Ahead"/>), and one that reads a join's
     /// own source of that (<see cref="JoinSpec.Own"/>), where no later join
-    /// makes rows of its own and none has made the source's. It then answers for
+    /// makes rows of its own and none has made the source's, and otherwise once
+    /// the last such join is made. It then answers for
     /// every row joined to the one it was made of, so it leaves the <c>WHERE</c>
     /// returned beside the joins. So does a test an inner join's <c>ON</c> makes
     /// of the sources before it, a later join's too, and one an <c>ON</c> makes
@@ -1066,9 +1080,11 @@ internal sealed partial class Selection
                 if (joins[last - 1].Kind == JoinKind.Inner)
                     return true;
             }
-            if (last < 0 || last > lastRaising || last <= keepsRows || last <= waits)
+            // Past the last join that makes rows of its own, if not ahead of it.
+            var at = Math.Max(last, keepsRows + 1);
+            if (last < 0 || at > lastRaising || at <= waits)
                 return false;
-            Add(ref ahead, last, test);
+            Add(ref ahead, at, test);
             return true;
         }
 

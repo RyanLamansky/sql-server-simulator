@@ -3515,7 +3515,8 @@ internal sealed partial class Selection
             on.CollectConjuncts(joined);
             joined.ForEach(NoteEdge);
         }
-        return rewritten ?? joins;
+        // An inner join may now take the equality that made it one.
+        return rewritten is null ? joins : RewriteCommaJoinsToEquiJoins(sources, rewritten, conjuncts);
 
         bool IsColumnOf(Reference column, int source) =>
             ResolvesLocally(sources, column.ReferencedName) == true && FindSourceColumn(sources, column.ReferencedName, reads: false).SourceIndex == source;
@@ -4088,6 +4089,9 @@ internal sealed partial class Selection
             on.CollectConjuncts(conjuncts);
             foreach (var conjunct in conjuncts)
             {
+                // An earlier join may have taken a later one's equality too.
+                if (edges.Exists(known => ReferenceEquals(known.Conjunct, conjunct)))
+                    continue;
                 if (TryExtractEquiEdge(conjunct, prefix, out var edge) || TryExtractComputedEdge(conjunct, prefix, batch, out edge))
                     edges.Add(edge);
                 else if (SourcesReadByMovableConjunct(conjunct, prefix) is { } read)

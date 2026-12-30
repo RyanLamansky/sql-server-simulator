@@ -1100,6 +1100,16 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
         }
     }
 
+    /// <summary>This join on <paramref name="on"/> instead.</summary>
+    public JoinSpec On(BooleanExpression on) => new(this.Kind, on)
+    {
+        IsComma = this.IsComma,
+        ScopeStart = this.ScopeStart,
+        ScopeEnd = this.ScopeEnd,
+        Algorithm = this.Algorithm,
+        Remote = this.Remote,
+    };
+
     /// <summary>This join, making the tests <paramref name="ahead"/> of the rows before it and <paramref name="own"/> of its own first.</summary>
     public JoinSpec Testing(List<BooleanExpression>? ahead, List<BooleanExpression>? own)
     {
