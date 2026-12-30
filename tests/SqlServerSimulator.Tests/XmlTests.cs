@@ -1299,4 +1299,13 @@ public sealed class XmlTests
         Assert.AreEqual(expected, simulation.ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, N'<r><a>{text}</a></r>'; select convert(varchar(50), v, 121) from openxml(@h, '/r/a') with (v {type} '.')"));
         _ = simulation.AssertSqlError("declare @x xml = '<a>2.5-3</a>'; select @x.value('(/a)[1]', 'datetime')", 241);
     }
+
+    /// <summary>White space an instance kept as a reference survives its methods, and FOR XML's TYPE leaves markup inside a comment alone (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select cast(cast(N'<r>&#xD;</r>' as xml).query('/r') as nvarchar(max))", "<r>&#x0D;</r>")]
+    [DataRow("select cast(cast(N'<r>&#x20;<a/>&#x9;</r>' as xml).query('.') as nvarchar(max))", "<r>&#x20;<a/>&#x09;</r>")]
+    [DataRow("select '[' + cast(N'<r>&#x20;&#x20;</r>' as xml).value('(/r)[1]', 'varchar(9)') + ']'", "[  ]")]
+    [DataRow("declare @x xml = N'<r>&#x20;<a/></r>'; set @x.modify('insert <b/> after (/r/a)[1]'); select cast(@x as nvarchar(max))", "<r>&#x20;<a/><b/></r>")]
+    [DataRow("select cast((select cast(N'<r><!-- <b></b> --><?p <b></b> ?></r>' as xml) v, '' e for xml path(''), type) as nvarchar(max))", "<v><r><!-- <b></b> --><?p <b></b> ?></r></v><e/>")]
+    public void Whitespace_AndMarkupInComments_AreKept(string batch, string expected) => Assert.AreEqual(expected, new Simulation().ExecuteScalar(batch));
 }

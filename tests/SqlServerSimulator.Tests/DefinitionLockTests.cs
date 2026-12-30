@@ -444,6 +444,20 @@ public sealed class DefinitionLockTests
         _ = changer.CreateCommand("rollback").ExecuteNonQuery();
     }
 
+    /// <summary>A trigger's DROP that times out so rolls its firing statement back (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void DropTimeout_InATrigger_RollsBack()
+    {
+        var sim = Functions();
+        sim.ExecuteBatches("create table dbo.fired (k int)", "create trigger dbo.tr on dbo.fired after insert as insert dbo.log values ('ahead') drop function dbo.zzf insert dbo.log values ('after')");
+        using var changer = sim.CreateOpenConnection();
+        using var session = sim.CreateOpenConnection();
+        _ = changer.CreateCommand("begin tran; drop function dbo.zzf").ExecuteNonQuery();
+        AreEqual(1222, Throws<SimulatedSqlException>(() => session.CreateCommand("set lock_timeout 50; insert dbo.fired values (1); insert dbo.log values ('next')").ExecuteNonQuery()).Number);
+        AreEqual(0, session.CreateCommand("select (select count(*) from dbo.fired) + (select count(*) from dbo.log)").ExecuteScalar());
+        _ = changer.CreateCommand("rollback").ExecuteNonQuery();
+    }
+
     /// <summary>
     /// Two transactions each altering the function the other altered
     /// deadlock, the one closing the cycle the victim; the other's change goes

@@ -200,11 +200,18 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         }
 
         this.CountResult();
+        if (this.command?.Request is { CancelledBehindResponse: true })
+        {
+            // The reader keeps the columns it had, as after any error.
+            this.cursor = new EndedCursor(this.cursor.FieldCount, hasRows: false);
+            this.Consume();
+            this.command?.DeliverOutputs();
+            this.AcknowledgeCancel();
+        }
         this.currentResult = null;
         this.cursor = EmptyCursor.Instance;
         this.Consume();
         this.command?.DeliverOutputs();
-        this.AcknowledgeCancel();
         return false;
     }
 
@@ -935,8 +942,10 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             }
             this.ReadPastTheEnd();
             // Past the last row of the batch's last result set, the client
-            // has read the whole response.
-            if (this.streamEnded && this.ranAhead is not { Count: > 0 })
+            // has read the whole response, but for a procedure's or a
+            // parameterized command's return status, which NextResult reads.
+            if (this.streamEnded && this.ranAhead is not { Count: > 0 }
+                && this.command is not { CommandType: CommandType.StoredProcedure } and not { Parameters.Count: > 0 })
             {
                 this.Consume();
                 this.AcknowledgeCancel();

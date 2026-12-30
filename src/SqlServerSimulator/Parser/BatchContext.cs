@@ -228,7 +228,7 @@ internal sealed partial class BatchContext
         var noticed = !this.Connection.ArithIgnore;
         switch (error.Number)
         {
-            case 220 or 232 or 8115:
+            case 220 or 232 or 237 or 8115:
                 this.CurrentStatement.OwesOverflowNotice |= noticed;
                 return true;
             case 8134:
@@ -1772,7 +1772,9 @@ internal sealed partial class BatchContext
     /// <summary>
     /// Set on the top-level batch of an RPC <c>sp_executesql</c> / <c>sp_execute</c>
     /// / <c>sp_prepexec</c> statement (see
-    /// <see cref="SimulatedDbCommand.ScopeTempTablesToBatch"/>): SQL Server runs
+    /// <see cref="SimulatedDbCommand.ScopeTempTablesToBatch"/>), and of an
+    /// in-process command with parameters, which SqlClient sends as one: SQL
+    /// Server runs
     /// that ad-hoc statement in a nested scope, so its temp tables are dropped
     /// when it finishes even though there's no proc / trigger / dynamic-SQL
     /// frame object.

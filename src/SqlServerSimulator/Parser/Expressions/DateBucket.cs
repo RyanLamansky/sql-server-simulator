@@ -60,6 +60,8 @@ internal sealed class DateBucket : Expression
         // A NULL origin is the default one rather than a NULL answer (probed
         // 2026-10-01 against SQL Server 2025).
         var originValue = this.origin?.Run(runtime) is { IsNull: false } written ? written : DefaultOriginFor(dateValue.Type);
+        if (CommonType(dateValue.Type, originValue.Type) is { } common)
+            (dateValue, originValue) = (dateValue.CoerceTo(common), originValue.CoerceTo(common));
         if (dateValue.Type is TimeSqlType)
             return this.TimeBucket(dateValue, originValue.CoerceTo(dateValue.Type).AsTime, widthInt);
         // The bucket is the latest origin + k * width at or before the date,
@@ -159,8 +161,25 @@ internal sealed class DateBucket : Expression
         // Unlike the other date functions, DATE_BUCKET takes no string for
         // its date, and real spells the function Date_Bucket (probe-confirmed
         // 2026-09-23 against SQL Server 2025).
-        return DatePartKinds.RequireDateArgument(this.date, this.date.GetSqlType(batch, resolveColumnType), 3, "Date_Bucket", acceptsString: false, acceptsTime: true);
+        var type = DatePartKinds.RequireDateArgument(this.date, this.date.GetSqlType(batch, resolveColumnType), 3, "Date_Bucket", acceptsString: false, acceptsTime: true);
+        if (this.origin is null || IsUntypedNullLiteral(this.origin))
+            return type;
+        var originType = this.origin.GetSqlType(batch, resolveColumnType);
+        return CommonType(type, originType) ?? throw SimulatedSqlException.InvalidArgumentDataType(originType.ToString()!, 4, "Date_Bucket");
     }
+
+    /// <summary>
+    /// The date's type at the finer scale of the two, or null for an origin of
+    /// another type, which nothing converts (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    private static SqlType? CommonType(SqlType date, SqlType origin) => (date, origin) switch
+    {
+        (DateTime2SqlType a, DateTime2SqlType b) => a.precision >= b.precision ? a : b,
+        (DateTimeOffsetSqlType a, DateTimeOffsetSqlType b) => a.precision >= b.precision ? a : b,
+        (TimeSqlType a, TimeSqlType b) => a.precision >= b.precision ? a : b,
+        _ => date == origin ? date : null,
+    };
 
     internal override string DebugDisplay() => $"DATE_BUCKET({this.keywordText}, {this.bucketWidth.DebugDisplay()}, {this.date.DebugDisplay()})";
 

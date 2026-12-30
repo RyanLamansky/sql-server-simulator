@@ -1913,7 +1913,7 @@ public sealed partial class Simulation
         var batch = new BatchContext(command)
         {
             ContinueOnError = continueOnError,
-            ForceTempTableScope = command.ScopeTempTablesToBatch,
+            ForceTempTableScope = command.ScopeTempTablesToBatch || command.Parameters.Count > 0,
             ApiServerCursor = command.ApiServerCursor,
             YieldsBetweenStatements = command.YieldsBetweenStatements,
             CachedPlanOrigin = CachedPlanOrigin.ClientBatch,
@@ -3306,7 +3306,7 @@ public sealed partial class Simulation
         // Outside a transaction a DROP that times out on another session's
         // change ends alone, with XACT_ABORT on too (probed 2026-12-30 against
         // SQL Server 2025).
-        if (ex is { Number: 1222, EndsDefinitionTransaction: true } && connection.CurrentTransaction is null)
+        if (ex is { Number: 1222, EndsDefinitionTransaction: true } && connection is { CurrentTransaction: null, TriggerNestLevel: 0 })
             return;
         // An error out of a DDL trigger's body is caught under the option of
         // the statement it fired for.

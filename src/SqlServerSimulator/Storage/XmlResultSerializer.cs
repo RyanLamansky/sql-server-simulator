@@ -100,7 +100,7 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
                 while (top.MoveToNext());
                 return;
             default:
-                Parser.Selection.AppendForXmlText(text, node.Value, isAttribute: false);
+                Parser.Selection.AppendForXmlTextNode(text, node.Value);
                 return;
         }
     }

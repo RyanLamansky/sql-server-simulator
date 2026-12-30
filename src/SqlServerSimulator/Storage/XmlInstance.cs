@@ -56,14 +56,13 @@ internal static class XmlInstance
     private const char ReferenceMarker = '\u0001';
 
     /// <summary>
-    /// <see cref="XmlReader"/> settings for a fragment read. Whitespace-only
-    /// text is dropped.
+    /// <see cref="XmlReader"/> settings for a fragment read. An instance drops
+    /// its insignificant white space as it is made, so what one holds was
+    /// written as a reference or kept on purpose, and is read
+    /// (<c>&lt;r&gt;&amp;#x0D;&lt;/r&gt;</c>, probed 2026-12-30 against SQL
+    /// Server 2025).
     /// </summary>
-    private static readonly XmlReaderSettings FragmentSettings = new()
-    {
-        ConformanceLevel = ConformanceLevel.Fragment,
-        IgnoreWhitespace = true,
-    };
+    private static readonly XmlReaderSettings FragmentSettings = new() { ConformanceLevel = ConformanceLevel.Fragment };
 
     /// <summary>
     /// The last document this thread parsed. A <c>.nodes()</c> rowset hands
@@ -252,7 +251,7 @@ internal static class XmlInstance
         if (cachedDocument is { } document && string.Equals(cachedText, xmlText, StringComparison.Ordinal))
             return document;
         using var reader = XmlReader.Create(new StringReader(xmlText), FragmentSettings);
-        document = new XPathDocument(reader);
+        document = new XPathDocument(reader, XmlSpace.Preserve);
         cachedText = xmlText;
         cachedDocument = document;
         return document;

@@ -865,4 +865,35 @@ public sealed class DataReaderTests
         AreEqual(expected, string.Join(' ', log));
         AreEqual(5, connection.CreateCommand("select 5").ExecuteScalar());
     }
+
+    /// <summary>A parameterized command's return status is ahead of its end, so the call that throws a late Cancel is NextResult, and the reader keeps its columns (compared 2026-12-30 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    public void Cancel_BehindAParameterizedResponse()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select 1 a", ("p", 1));
+        using var reader = command.ExecuteReader();
+        IsTrue(reader.Read());
+        command.Cancel();
+        IsFalse(reader.Read());
+        AreEqual("Operation cancelled by user.", ThrowsExactly<SimulatedSqlException>(() => reader.NextResult()).Message);
+        AreEqual("a", reader.GetName(0));
+        IsFalse(reader.Read());
+        IsFalse(reader.NextResult());
+        AreEqual(0, reader.FieldCount);
+    }
+
+    /// <summary>A command with parameters runs under sp_executesql, whose end drops the temporary tables it made (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table #t (a int); insert #t values (@p)")]
+    [DataRow("select @p a into #t")]
+    public void ParameterizedCommand_DropsItsTempTables(string batch)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand(batch, ("p", 1)).ExecuteNonQuery();
+        AreEqual(208, ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("select count(*) from #t").ExecuteScalar()).Number);
+        _ = connection.CreateCommand("create table #t (a int)").ExecuteNonQuery();
+        _ = connection.CreateCommand("insert #t values (@p)", ("p", 1)).ExecuteNonQuery();
+        AreEqual(1, connection.CreateCommand("select count(*) from #t").ExecuteScalar());
+    }
 }

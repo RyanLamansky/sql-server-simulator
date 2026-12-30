@@ -455,7 +455,7 @@ internal sealed class XmlDml
                 _ = sb.Append("?>");
                 break;
             case XText text:
-                Selection.AppendForXmlText(sb, text.Value, isAttribute: false);
+                Selection.AppendForXmlTextNode(sb, text.Value);
                 break;
         }
     }

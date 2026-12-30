@@ -43,6 +43,7 @@ Lifecycle, cross-conn isolation, and Msg 208 from other sessions all probe-confi
   Probe-confirmed against SQL Server 2025 for procs, triggers, `EXEC('…')`, and `SELECT … INTO #t`.
   Mechanism: the body's `BatchContext` records the temps it created (`RegisterScopedTempTable`, gated by `ScopesTempTables` = has a proc / trigger frame, or the RPC ad-hoc-statement `ForceTempTableScope`), and each module-body dispatch drops them in its `finally` (`DropScopedTempTables`) — so it runs on a body error too.
   The RPC `sp_executesql` / `sp_execute` / `sp_prepexec` path (which builds a top-level command rather than a dynamic-SQL frame) opts in via `SimulatedDbCommand.ScopeTempTablesToBatch`, dropped in `CreateResultSetsForCommand`'s finally.
+  So does an in-process command with parameters, which SqlClient sends under `sp_executesql`: a `#t` one makes is gone for the next command (probed 2026-12-30 with SqlClient 8.0.0).
 - **A nested scope may create a `#foo` its caller already has** (probed 2026-09-24 against SQL Server 2025).
   Its own hides the caller's — for its statements and for the modules it calls — until it's dropped or the scope ends, and then the name is the caller's again; a `DROP` with no table of the scope's own drops the caller's, and a `ROLLBACK` restores whichever was visible.
   Only a second `#foo` in the *same* scope is Msg 2714.

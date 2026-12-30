@@ -559,7 +559,8 @@ public class LinkedServerWriteTests
         AreEqual("1|1", connection.CreateCommand("""
             declare @first int, @second int, @temp int;
             begin tran;
-            exec ('create table #k (i int); select ? = @@spid', @first output) at SELF;
+            exec ('create table #k (i int)') at SELF;
+            exec ('select ? = @@spid', @first output) at SELF;
             exec ('select ? = @@spid, ? = case when object_id(''tempdb..#k'') is null then 0 else 1 end', @second output, @temp output) at SELF;
             commit;
             select concat(case when @first = @second then 1 else 0 end, '|', @temp)

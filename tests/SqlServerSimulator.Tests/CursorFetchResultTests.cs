@@ -199,4 +199,20 @@ public sealed class CursorFetchResultTests
         AreEqual(1000, connection.CreateCommand("declare @v int; fetch next from c into @v; select @v").ExecuteScalar());
         AreEqual(6, connection.CreateCommand("declare @v tinyint; fetch next from c into @v; select cast(@v as int)").ExecuteScalar());
     }
+
+    /// <summary>A positioned write of a row that has gone is Msg 16947, whichever statement deleted it (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("", "delete t where current of c")]
+    [DataRow("scroll_locks", "delete t where current of c")]
+    [DataRow("scroll_locks", "delete t where id = 1")]
+    [DataRow("keyset scroll_locks", "delete t where current of c")]
+    public void PositionedDelete_OfARowThatHasGone(string kind, string first)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int primary key, a int); insert t values (1, 5), (2, 6)");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand($"declare @i int; declare c cursor global {kind} for select id from t; open c; fetch next from c into @i; {first}").ExecuteNonQuery();
+        AreEqual(16947, Throws<SimulatedSqlException>(() => connection.CreateCommand("delete t where current of c").ExecuteNonQuery()).Number);
+        AreEqual(1, connection.CreateCommand("select count(*) from t").ExecuteScalar());
+    }
 }

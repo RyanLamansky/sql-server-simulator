@@ -778,21 +778,40 @@ partial class Selection
         ? RowEncoder.EncodeRow([SqlType.Xml], [SqlValue.FromXml(ClosingEmptyElementsShort(document))])
         : RowEncoder.EncodeRow([SqlType.NVarcharMax], [SqlValue.FromNVarchar(SqlType.NVarcharMax, document)]);
 
-    // <b></b> as <b/>. A tag's own < is the last one ahead of its >, since a
-    // value has none written out.
+    // <b></b> as <b/>, but in a comment, a processing instruction or a CDATA
+    // section. Every other < starts a tag and the > after it ends that tag,
+    // since text and attribute values have both escaped — all but a json
+    // value's, which may leave one that ends nowhere.
     private static string ClosingEmptyElementsShort(string document)
     {
+        if (!document.Contains("></", StringComparison.Ordinal))
+            return document;
         StringBuilder? shortened = null;
         var copied = 0;
-        for (var at = document.IndexOf("></", StringComparison.Ordinal); at >= 0; at = document.IndexOf("></", at + 1, StringComparison.Ordinal))
+        var at = 0;
+        while (true)
         {
-            var open = document.LastIndexOf('<', at);
-            if (open < 0 || document[open + 1] is '/' or '!' or '?' || document[at - 1] == '/')
+            var next = document.AsSpan(at).IndexOf('<');
+            if (next < 0)
+                break;
+            at += next;
+            var ends = document.AsSpan(at) switch
+            {
+                ['<', '!', '-', '-', ..] => "-->",
+                ['<', '?', ..] => "?>",
+                ['<', '!', '[', ..] => "]]>",
+                _ => null,
+            };
+            var end = document.IndexOf(ends ?? ">", at, StringComparison.Ordinal);
+            if (end < 0)
+                break;
+            if (ends is not null || document[at + 1] == '/' || document[end - 1] == '/' || !document.AsSpan(end + 1).StartsWith("</"))
+            {
+                at = end + 1;
                 continue;
-            var close = document.IndexOf('>', at + 1);
-            _ = (shortened ??= new(document.Length)).Append(document, copied, at - copied).Append("/>");
-            copied = close + 1;
-            at = close;
+            }
+            _ = (shortened ??= new(document.Length)).Append(document, copied, end - copied).Append("/>");
+            at = copied = document.IndexOf('>', end + 1) + 1;
         }
         return shortened is null ? document : shortened.Append(document, copied, document.Length - copied).ToString();
     }
@@ -986,9 +1005,7 @@ partial class Selection
     /// <summary>
     /// A column's text in element or attribute position: escaped, except
     /// that a <c>json</c> value's text goes in exactly as it is, quotes and
-    /// markup characters included (probed 2026-10-02 against SQL Server 2025),
-    /// and that an element's text of whitespace alone writes its last character
-    /// as a reference, to survive being parsed again (probed 2026-12-30).
+    /// markup characters included (probed 2026-10-02 against SQL Server 2025).
     /// </summary>
     private static void AppendForXmlValueText(StringBuilder sb, string text, SqlType columnType, bool isAttribute)
     {
@@ -996,15 +1013,30 @@ partial class Selection
         {
             _ = sb.Append(text);
         }
-        else if (!isAttribute && text.Length != 0 && !text.AsSpan().ContainsAnyExcept(" \t\n\r"))
+        else if (isAttribute)
         {
-            AppendForXmlText(sb, text[..^1], isAttribute: false);
-            _ = sb.Append("&#x").Append(((int)text[^1]).ToString("X2", CultureInfo.InvariantCulture)).Append(';');
+            AppendForXmlText(sb, text, isAttribute: true);
         }
         else
         {
-            AppendForXmlText(sb, text, isAttribute);
+            AppendForXmlTextNode(sb, text);
         }
+    }
+
+    /// <summary>
+    /// Appends an element's text, of which white space alone writes its last
+    /// character as a reference, to survive being parsed again (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static void AppendForXmlTextNode(StringBuilder sb, string text)
+    {
+        if (text.Length == 0 || text.AsSpan().ContainsAnyExcept(" \t\n\r"))
+        {
+            AppendForXmlText(sb, text, isAttribute: false);
+            return;
+        }
+        AppendForXmlText(sb, text[..^1], isAttribute: false);
+        _ = sb.Append("&#x").Append(((int)text[^1]).ToString("X2", CultureInfo.InvariantCulture)).Append(';');
     }
 
     /// <summary>

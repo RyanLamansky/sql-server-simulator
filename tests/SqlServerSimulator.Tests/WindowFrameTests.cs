@@ -698,4 +698,14 @@ public sealed class WindowFrameTests
     [DataRow("lag(1 / v, 2) over (order by id)", 8134)]
     public void ValueFunction_RaisesAnyRowsError(string call, int error) =>
         _ = new Simulation().AssertSqlError($"create table t (id int, v int); insert t values (1, 1), (2, 0), (3, 1); select {call} from t", error);
+
+    /// <summary>An offset near int's maximum reaches the partition's end from every row (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("count(*) over (order by id rows between unbounded preceding and 2147483647 following)", "3|3|3")]
+    [DataRow("sum(id) over (order by id rows between current row and 2147483647 following)", "6|5|3")]
+    [DataRow("sum(id) over (order by id rows between 2147483647 preceding and current row)", "1|3|6")]
+    [DataRow("max(id) over (order by id rows between 2147483647 following and unbounded following)", "~|~|~")]
+    [DataRow("first_value(id) over (order by id rows between current row and 2147483647 following)", "1|2|3")]
+    public void FrameOffset_NearIntsMaximum(string call, string expected) =>
+        Assert.AreEqual(expected, new Simulation().ExecuteScalar($"select string_agg(isnull(convert(varchar(9), v), '~'), '|') within group (order by id) from (select id, {call} v from (values (1), (2), (3)) t (id)) q"));
 }

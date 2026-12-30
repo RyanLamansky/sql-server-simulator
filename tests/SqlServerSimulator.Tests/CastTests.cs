@@ -1360,4 +1360,23 @@ public sealed class CastTests
     [DataRow("select round(cast(9223372036854775807 as bigint), -1)")]
     [DataRow("select round(cast(5000000000000000000 as bigint), -19)")]
     public void Call_Overflows(string batch) => _ = new Simulation().AssertSqlError(batch, 8115);
+
+    /// <summary>Smaller finds of the same comparisons (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("set ansi_warnings off; set arithabort off; select isnull(cast(cast(3000000000 as money) as int), -7)", -7)]
+    [DataRow("select patindex('%%b%', 'aab')", 3)]
+    [DataRow("select patindex('%%%_b%', 'aaab')", 3)]
+    [DataRow("select patindex('%%', 'aab')", 1)]
+    [DataRow("select case when N'æ' = N'ae' collate Greek_CI_AS and N'co-op' > N'coop' collate Cyrillic_General_CI_AS and N'co-op' < N'coopa' collate Hebrew_100_CI_AS then 1 else 0 end", 1)]
+    public void Find_Answers(string batch, int expected) => Assert.AreEqual(expected, new Simulation().ExecuteScalar(batch));
+
+    /// <summary>DATE_BUCKET's origin has the date's type, at any scale (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void DateBucket_OriginIsOfTheDatesType()
+    {
+        var simulation = new Simulation();
+        simulation.AssertSqlError("select date_bucket(day, 7, cast('2024-03-05' as date), cast('2020-01-01' as datetime))", 8116, "Argument data type datetime is invalid for argument 4 of Date_Bucket function.");
+        _ = simulation.AssertSqlError("select date_bucket(day, 7, cast('2024-03-05' as datetime2), '2020-01-01')", 8116);
+        Assert.AreEqual("2024-02-28 00:00:00.0000000", simulation.ExecuteScalar("select convert(varchar(40), date_bucket(day, 7, cast('2024-03-05' as datetime2(7)), cast('2020-01-01' as datetime2(3))), 121)"));
+    }
 }

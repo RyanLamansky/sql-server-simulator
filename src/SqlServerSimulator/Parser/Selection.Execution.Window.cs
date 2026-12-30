@@ -711,9 +711,9 @@ internal sealed partial class Selection
     private static int ResolveBoundPosition(FrameBound bound, bool isRange, PartitionPeers peers, int i, bool isStart) => bound.Kind switch
     {
         FrameBoundKind.UnboundedPreceding => int.MinValue / 2,
-        FrameBoundKind.NPreceding => i - (int)bound.Offset,
+        FrameBoundKind.NPreceding => (int)Math.Max(i - bound.Offset, int.MinValue / 2),
         FrameBoundKind.CurrentRow => !isRange ? i : isStart ? peers.GroupStart(i) : peers.GroupEnd(i),
-        FrameBoundKind.NFollowing => i + (int)bound.Offset,
+        FrameBoundKind.NFollowing => (int)Math.Min(i + bound.Offset, int.MaxValue / 2),
         FrameBoundKind.UnboundedFollowing => int.MaxValue / 2,
         _ => throw new InvalidOperationException($"Unknown frame bound kind {bound.Kind}."),
     };
