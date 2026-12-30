@@ -289,6 +289,12 @@ public sealed class MessageStreamTests
     [DataRow("select sum(x) from (values (cast(9e37 as decimal(38,0))), (cast(9e37 as decimal(38,0)))) v(x)", "NULL", 3606)]
     [DataRow("select convert(smallint, 70000)", "NULL", 3606)]
     [DataRow("select cast(1e300 as real)", "0", 3606)]
+    [DataRow("select sqrt(-1)", "NULL", 3622)]
+    [DataRow("set arithignore on; select log(0), asin(2), power(-8, 0.5)", "NULL|NULL|NULL", 3622)]
+    [DataRow("select abs(cast(-2147483648 as int)), exp(1000), square(1e200), power(2, 40), degrees(2147483647)", "NULL|NULL|NULL|NULL|NULL", 3606)]
+    [DataRow("select round(cast(9.9 as decimal(2, 1)), 0), 1", "NULL|1", 3606)]
+    [DataRow("select power(0, -1)", "NULL", 3607)]
+    [DataRow("select stdev(x) from (values (1e200), (2)) v(x)", "NULL", 3606)]
     public void ArithmeticFault_UnderAnsiWarningsOff_AnswersNull(string sql, string expected, int notice)
     {
         var (connection, log) = Open();
@@ -301,7 +307,21 @@ public sealed class MessageStreamTests
             log.Add("row");
             IsFalse(reader.Read());
         }
-        CollectionAssert.AreEqual(new[] { "row", $"event {notice}: " + (notice == 3607 ? "Division by zero occurred." : "Arithmetic overflow occurred.") }, log);
+        CollectionAssert.AreEqual(new[] { "row", $"event {notice}: " + notice switch { 3607 => "Division by zero occurred.", 3622 => "Warning: An invalid floating point operation occurred.", _ => "Arithmetic overflow occurred." } }, log);
+    }
+
+    /// <summary>A condition's fault answered with NULL is noticed ahead of the body it chose (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("if 1 / 0 > 0 print 'y' else print 'n'", "3607 n")]
+    [DataRow("if sqrt(-1) > 0 print 'y' else print 'n'", "3622 n")]
+    [DataRow("declare @i int = 2; while 1 / (@i - 1) >= 0 begin print 'y'; set @i -= 1 end; print 'n'", "y 3607 n")]
+    public void ArithmeticFaultInACondition_IsNoticedAheadOfTheBody(string sql, string expected)
+    {
+        var (connection, log) = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "set ansi_warnings off; " + sql;
+        _ = command.ExecuteNonQuery();
+        AreEqual(expected, string.Join(' ', log.Select(line => line["event ".Length..].Split(": ") is var parts && parts[0] == "0" ? parts[1] : parts[0])));
     }
 
     [TestMethod]

@@ -7,11 +7,11 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// regardless of input type. Probe-confirmed against SQL Server 2025
 /// (2026-05-09): <c>EXP(1000)</c> raises Msg 8115 (float overflow).
 /// </summary>
-internal sealed class Exp(ParserContext context) : Expression
+internal sealed class Exp(ParserContext context) : MathFunction
 {
     private readonly Expression source = Parse(context);
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
         if (v.IsNull) return SqlValue.Null(SqlType.Float);

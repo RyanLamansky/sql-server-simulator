@@ -9,11 +9,11 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <c>SQRT(int) → float</c>, <c>SQRT(decimal) → float</c>). Negative input
 /// raises Msg 3623.
 /// </summary>
-internal sealed class Sqrt(ParserContext context) : Expression
+internal sealed class Sqrt(ParserContext context) : MathFunction
 {
     private readonly Expression source = Parse(context);
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
         if (v.IsNull) return SqlValue.Null(SqlType.Float);

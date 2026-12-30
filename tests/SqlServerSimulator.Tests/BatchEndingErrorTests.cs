@@ -149,6 +149,11 @@ public sealed class BatchEndingErrorTests
 
     [TestMethod]
     [DataRow("declare @s varchar(9) = 'a'; declare @m money = cast(@s as money)", 235)]
+    [DataRow("declare @f float = -1; declare @r float = sqrt(@f)", 3623)]
+    [DataRow("declare @f float = 0; declare @r float = log(@f)", 3623)]
+    [DataRow("declare @d decimal(5, 1) = 0x05", 8114)]
+    [DataRow("declare @v varbinary(9) = convert(varbinary(9), '0xz', 1)", 8114)]
+    [DataRow("declare @s varchar(20) = convert(varchar(20), cast('2020-01-01' as date), 108)", 8114)]
     [DataRow("declare @i int = 13; declare @d date = datefromparts(2024, @i, 1)", 289)]
     [DataRow("declare @i int = 13; declare @d smalldatetime = smalldatetimefromparts(2024, @i, 1, 0, 0)", 289)]
     [DataRow("declare @p nvarchar(9) = N'x'; declare @v nvarchar(9) = json_value(N'{}', @p)", 13607)]

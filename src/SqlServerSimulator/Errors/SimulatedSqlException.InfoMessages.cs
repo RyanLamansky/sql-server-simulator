@@ -128,6 +128,10 @@ partial class SimulatedSqlException
     internal static SimulatedError DivisionByZeroOccurredMessage(BatchContext batch) =>
         batch.InfoMessage(@class: 0, state: 0, number: 3607, "Division by zero occurred.");
 
+    /// <summary>Msg 3622, after a statement whose invalid floating-point operation the session answered with NULL.</summary>
+    internal static SimulatedError InvalidOperationOccurredMessage(BatchContext batch) =>
+        batch.InfoMessage(@class: 0, state: 0, number: 3622, "Warning: An invalid floating point operation occurred.");
+
     /// <summary>Msg 15070, <c>sp_recompile</c>'s confirmation, naming the object as passed.</summary>
     internal static SimulatedError MarkedForRecompilationMessage(BatchContext batch, string procedure, string objectName) =>
         SystemProcedureMessage(batch, procedure, 61, 15070, $"Object '{objectName}' was successfully marked for recompilation.");

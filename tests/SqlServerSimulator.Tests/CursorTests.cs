@@ -1067,4 +1067,44 @@ public sealed class CursorTests
         AreEqual("-2 1", new Simulation().ExecuteScalar("declare a cursor global for select 1; open a; declare @c cursor, @d cursor; exec sp_describe_cursor @c, N'global', N'a'; exec sp_describe_cursor @d output, N'global', N'a'; select concat(cursor_status('variable', '@c'), ' ', cursor_status('variable', '@d'))"));
         AreEqual(42, new Simulation().ExecuteScalar("declare @c cursor, @i int; set @c = cursor for select 42; open @c; exec sp_cursor_list @c, 3; fetch @c into @i; select @i"));
     }
+
+    /// <summary>A FETCH that fails leaves @@FETCH_STATUS at -1, whatever it failed on, or a loop on it never ends (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("fetch nosuch", 16916)]
+    [DataRow("declare @i int, @j int; fetch c into @i, @j", 16924)]
+    [DataRow("declare @x xml; fetch c into @x", 16922)]
+    [DataRow("declare @t tinyint; fetch c into @t", 220)]
+    [DataRow("fetch prior from c", 16911)]
+    public void FailedFetch_LeavesTheStatusAtMinusOne(string fetch, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("create table t (a int); insert t values (1), (300), (3); declare c cursor for select a from t; open c; declare @a int; fetch c into @a");
+        _ = command.ExecuteNonQuery();
+        command.CommandText = "select @@fetch_status";
+        AreEqual(0, command.ExecuteScalar());
+        using (var failing = connection.CreateCommand(fetch))
+            AreEqual(number, Throws<SimulatedSqlException>(() => failing.ExecuteNonQuery()).Number);
+        AreEqual(-1, command.ExecuteScalar());
+    }
+
+    /// <summary>FETCH INTO judges its whole list before writing any of it, and takes a money value into a string (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("1, 1", "xml", "16922: 7")]
+    [DataRow("1, getdate()", "int", "16922: 7")]
+    [DataRow("1, 'x'", "varbinary(9)", "16922: 7")]
+    [DataRow("1, cast(1 as sql_variant)", "int", "16922: 7")]
+    [DataRow("1, 300", "tinyint", "220: 1")]
+    [DataRow("1, cast(1.5 as money)", "varchar(9)", "0: 1")]
+    [DataRow("1, 1", "datetime", "0: 1")]
+    public void FetchInto_ConvertsAsAnAssignment(string columns, string type, string expected)
+    {
+        var simulation = new Simulation();
+        AreEqual(expected, simulation.ExecuteScalar($"""
+            declare @error int = 0, @a int = 7, @v {type};
+            declare c cursor local for select {columns};
+            open c;
+            begin try fetch c into @a, @v end try begin catch set @error = error_number() end catch;
+            select concat(@error, ': ', @a)
+            """));
+    }
 }

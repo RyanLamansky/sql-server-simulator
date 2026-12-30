@@ -474,7 +474,7 @@ public sealed partial class Simulation
                 }
                 batch.CurrentStatement.ComputedUniqueKeys = null;
                 batch.CurrentStatement.NullEliminated = false;
-                batch.CurrentStatement.OwesOverflowNotice = batch.CurrentStatement.OwesDivideByZeroNotice = false;
+                batch.CurrentStatement.OwesOverflowNotice = batch.CurrentStatement.OwesDivideByZeroNotice = batch.CurrentStatement.OwesInvalidOperationNotice = false;
                 batch.RcsiStatementSnapshotXid = null;
                 batch.BumpRowStamp();
                 // Query Store times a replayed statement as the dispatch loop
@@ -672,7 +672,7 @@ public sealed partial class Simulation
                 connection.LastErrorNumber = 0;
                 if (batch.CurrentStatement.NullEliminated && connection.AnsiWarnings)
                     yield return NullEliminatedWarning(batch);
-                if (batch.CurrentStatement.OwesOverflowNotice || batch.CurrentStatement.OwesDivideByZeroNotice)
+                if (batch.CurrentStatement.OwesArithmeticNotice)
                 {
                     foreach (var notice in ArithmeticNotices(batch))
                         yield return notice;

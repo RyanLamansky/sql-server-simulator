@@ -208,16 +208,18 @@ internal sealed partial class BatchContext
             state: state);
 
     /// <summary>
-    /// Whether <paramref name="error"/> is a divide by zero or an arithmetic
-    /// overflow the session answers with NULL instead: under <c>SET ARITHABORT
+    /// Whether <paramref name="error"/> is a divide by zero, an arithmetic
+    /// overflow or an invalid floating-point operation the session answers
+    /// with NULL instead: under <c>SET ARITHABORT
     /// OFF</c> with <c>ANSI_WARNINGS OFF</c> real yields NULL for the failing
     /// operation and follows the statement with the class-0 Msg 3607
-    /// (<c>Division by zero occurred.</c>) or 3606 (<c>Arithmetic overflow
-    /// occurred.</c>), each once, where either option on raises the error — and
+    /// (<c>Division by zero occurred.</c>), 3606 (<c>Arithmetic overflow
+    /// occurred.</c>) or 3622, each once, where either option on raises the error — and
     /// a fresh session's ARITHABORT is off, so <c>SET ANSI_WARNINGS OFF</c>
     /// alone gets there (probed 2026-09-25 against SQL Server 2025). An
     /// identity overflow and a failed conversion still raise. When true the
-    /// notice has been noted, unless <c>SET ARITHIGNORE ON</c> suppresses it.
+    /// notice has been noted, unless <c>SET ARITHIGNORE ON</c> suppresses it,
+    /// as it does the first two alone (probed 2026-12-29).
     /// </summary>
     internal bool AbsorbsArithmeticFault(SimulatedSqlException error)
     {
@@ -232,19 +234,28 @@ internal sealed partial class BatchContext
             case 8134:
                 this.CurrentStatement.OwesDivideByZeroNotice |= noticed;
                 return true;
+            case 3623:
+                this.CurrentStatement.OwesInvalidOperationNotice = true;
+                return true;
             default:
                 return false;
         }
     }
 
     /// <summary>
-    /// Queues Msg 8153 now if an aggregate the statement ran so far skipped a
-    /// NULL — for an <c>IF</c> / <c>WHILE</c> condition, whose warning real
-    /// sends before the body's first message (probed 2026-09-23) rather than
-    /// after the statement as a query's.
+    /// Queues now what an <c>IF</c> or <c>WHILE</c> condition owes — Msg 8153
+    /// if an aggregate skipped a NULL, and the notice of a fault answered with
+    /// NULL — which real sends before the body's first message (probed
+    /// 2026-09-23 and 2026-12-30) rather than after the statement as a
+    /// query's.
     /// </summary>
-    internal void QueueNullEliminatedWarning()
+    internal void QueueConditionNotices()
     {
+        if (this.CurrentStatement.OwesArithmeticNotice)
+        {
+            foreach (var notice in Simulation.ArithmeticNotices(this))
+                this.Connection.PendingMessages.Enqueue(notice.Message);
+        }
         if (!this.CurrentStatement.NullEliminated)
             return;
         this.CurrentStatement.NullEliminated = false;

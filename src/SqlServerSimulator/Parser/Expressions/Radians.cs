@@ -15,14 +15,14 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// produce the same handful of small results; degenerate inputs aren't
 /// common since one radian covers ~57 degrees.
 /// </remarks>
-internal sealed class Radians(ParserContext context) : Expression
+internal sealed class Radians(ParserContext context) : MathFunction
 {
     private readonly Expression source = ParseSingleArgument(context, "radians");
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
-        var resultType = ResolveResultType(v.Type);
+        resultType = ResolveResultType(v.Type);
         return v.IsNull ? SqlValue.Null(resultType) : resultType.Category switch
         {
             SqlTypeCategory.Integer => DegreesRadians.IntegerArm(MathScalars.AsLong(v), DegreesRadians.DegreesToRadiansDouble, resultType),

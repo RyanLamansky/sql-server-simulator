@@ -24,16 +24,16 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// works. Float inputs likewise have symmetric range.
 /// </para>
 /// </remarks>
-internal sealed class AbsoluteValue(ParserContext context) : Expression
+internal sealed class AbsoluteValue(ParserContext context) : MathFunction
 {
     private readonly Expression source = MathScalars.FloatForBareNull(Parse(context));
 
     internal override bool ParallelSafe => this.source.ParallelSafe;
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
-        var resultType = MathScalars.WidenForResult(v.Type);
+        resultType = MathScalars.WidenForResult(v.Type);
         return v.IsNull ? SqlValue.Null(resultType) : resultType.Category switch
         {
             SqlTypeCategory.Integer => AbsInteger(MathScalars.AsLong(v), resultType),

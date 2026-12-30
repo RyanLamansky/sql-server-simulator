@@ -8,7 +8,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// for non-positive value (0 or negative) regardless of arity, and for
 /// <c>LOG(value, 1)</c> (base 1 has no inverse).
 /// </summary>
-internal sealed class Log : Expression
+internal sealed class Log : MathFunction
 {
     private readonly Expression value;
     private readonly Expression? logBase;
@@ -20,7 +20,7 @@ internal sealed class Log : Expression
             this.logBase = Parse(context.MoveNextRequiredReturnSelf());
     }
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.value.Run(runtime));
         if (v.IsNull) return SqlValue.Null(SqlType.Float);

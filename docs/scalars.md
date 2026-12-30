@@ -20,7 +20,7 @@ Two per-function nuances: `POWER`'s result type follows the **first** arg's wide
 
 **`ROUND`'s length argument** over an exact numeric clamps to ±38 — `numeric`'s own digit domain — and the rounded result settles back into the **argument's declared precision**, so a carry out of it is Msg 8115 state 2: `ROUND(CAST(7.2 AS decimal(2, 1)), -1)` raises where the same value declared `decimal(3, 1)` answers `10.0`, and `ROUND(CAST(94.5 AS decimal(3, 1)), -2)` raises.
 
-Errors: `SQRT(neg)` / `LOG(<= 0)` / `LOG10(<= 0)` / `LOG(x, 1)` / `POWER(neg, frac)` → Msg 3623.
+Errors: `SQRT(neg)` / `LOG(<= 0)` / `LOG10(<= 0)` / `LOG(x, 1)` / `POWER(neg, frac)` → Msg 3623, which ends the batch as a failed conversion does (probed 2026-12-29).
 `POWER(0, neg)` → Msg 8134.
 `EXP` / `SQUARE` overflow → Msg 8115 float.
 `ABS(int.MinValue)` / `ABS(bigint.MinValue)` → Msg 8115 with the result type's family.

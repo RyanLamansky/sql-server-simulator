@@ -18,7 +18,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <c>POWER(0, negative)</c> raises Msg 8134 (divide by zero); int-result
 /// overflow raises Msg 232.
 /// </summary>
-internal sealed class Power : Expression
+internal sealed class Power : MathFunction
 {
     private readonly Expression baseExpr;
     private readonly Expression exponent;
@@ -31,10 +31,10 @@ internal sealed class Power : Expression
         this.exponent = Parse(context.MoveNextRequiredReturnSelf());
     }
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var b = MathScalars.CoerceImplicit(this.baseExpr.Run(runtime));
-        var resultType = MathScalars.PowerResult(b.Type);
+        resultType = MathScalars.PowerResult(b.Type);
         if (b.IsNull) return SqlValue.Null(resultType);
         var e = MathScalars.CoerceImplicit(this.exponent.Run(runtime));
         if (e.IsNull) return SqlValue.Null(resultType);

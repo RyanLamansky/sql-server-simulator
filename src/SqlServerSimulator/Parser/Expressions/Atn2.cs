@@ -14,7 +14,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// point operation occurred.") rather than returning 0 like .NET's
 /// <c>Math.Atan2(0, 0)</c> does — probe-confirmed.
 /// </remarks>
-internal sealed class Atn2 : Expression
+internal sealed class Atn2 : MathFunction
 {
     private readonly Expression first;
     private readonly Expression second;
@@ -32,7 +32,7 @@ internal sealed class Atn2 : Expression
             throw SimulatedSqlException.FunctionRequiresNArguments("atn2", 2);
     }
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var y = MathScalars.CoerceImplicit(this.first.Run(runtime));
         if (y.IsNull) return SqlValue.Null(SqlType.Float);

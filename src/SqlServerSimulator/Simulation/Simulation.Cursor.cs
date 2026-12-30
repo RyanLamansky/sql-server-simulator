@@ -666,6 +666,10 @@ partial class Simulation
         if (batch.IsSkipping)
             yield break;
 
+        // A fetch that fails, for a cursor that isn't there or a variable its
+        // column doesn't fit too, reads -1 afterwards (probed 2026-10-02 and
+        // 2026-12-29 against SQL Server 2025), or a loop on it never ends.
+        connection.LastFetchStatus = -1;
         var cursor = ResolveCursor(batch, reference, missingAtPriorLine: true);
         batch.BeginImplicitTransaction();
 
@@ -682,9 +686,6 @@ partial class Simulation
         if (intoVariables is not null && intoVariables.Count != cursor.Selection.Schema.Length)
             throw SimulatedSqlException.CursorFetchVariableCountMismatch();
 
-        // A fetch that fails — a direction the cursor refuses, a row whose
-        // projection raises — reads -1 afterwards (probed 2026-10-02 against
-        // SQL Server 2025).
         int status;
         SqlValue[]? values;
         SimulatedSqlException? failed = null;
@@ -694,7 +695,6 @@ partial class Simulation
         }
         catch (SimulatedSqlException error)
         {
-            connection.LastFetchStatus = -1;
             if (intoVariables is not null || error.Number is >= 16900 and < 17000)
                 throw;
             (status, values, failed) = (-1, null, error);
@@ -711,7 +711,6 @@ partial class Simulation
         // would read them (probed 2026-09-27 against SQL Server 2025).
         if (values is not null && status == 0 && DataMasking.Applying(batch, cursor.Selection.ColumnMasks) is { } masking)
             values = DataMasking.MaskRowForStorage(values, masking, cursor.Selection.Schema);
-        connection.LastFetchStatus = status;
         connection.LastStatementRowCount = status == 0 ? 1 : 0;
         if (status == -2)
             values = cursor.DeletedMemberValues();
@@ -723,18 +722,40 @@ partial class Simulation
             // they retain their prior value (probe-confirmed).
             if (values is not null)
             {
+                // The list is judged whole before any of it is written.
                 for (var i = 0; i < intoVariables.Count; i++)
                 {
                     if (!batch.Variables.TryGetValue(intoVariables[i], out var slot))
                         throw SimulatedSqlException.MustDeclareScalarVariable(intoVariables[i]);
+                    RequireFetchable(cursor.Selection.Schema[i], slot.DeclaredType);
+                }
+                for (var i = 0; i < intoVariables.Count; i++)
+                {
+                    var slot = batch.Variables[intoVariables[i]];
                     slot.Value = Cast.ApplyCoercion(values[i], slot.DeclaredType, slot.DeclaredMaxLength);
                 }
             }
+            connection.LastFetchStatus = status;
             yield break;
         }
+        connection.LastFetchStatus = status;
 
         // No INTO: every fetch answers a result set, empty past either end.
         yield return FetchedRows(batch, cursor, values is null ? [] : [Cursor.WithRowStat(values, status == 0 ? 1 : 2)]);
+    }
+
+    /// <summary>
+    /// Raises Msg 16922 where a fetched column of <paramref name="source"/>
+    /// can't go into a variable of <paramref name="target"/>: a pair an
+    /// assignment refuses, but for the money types into a string, which a
+    /// <c>FETCH</c> converts (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static void RequireFetchable(SqlType source, SqlType target)
+    {
+        if (source == target || (SqlType.IsMoneyCategory(source) && SqlType.IsStringCategory(target)))
+            return;
+        if (SqlType.OperandPairError(TypePairOperation.Assign, new TypePairOperand(source), new TypePairOperand(target), "assign") is not null)
+            throw SimulatedSqlException.CursorFetchConversionNotAllowed(source, target);
     }
 
     /// <summary>

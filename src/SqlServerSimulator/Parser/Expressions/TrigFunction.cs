@@ -43,7 +43,7 @@ internal enum TrigKind
 /// in server-evaluated LINQ.
 /// </para>
 /// </remarks>
-internal sealed class TrigFunction : Expression
+internal sealed class TrigFunction : MathFunction
 {
     private readonly TrigKind kind;
     private readonly Expression source;
@@ -58,7 +58,7 @@ internal sealed class TrigFunction : Expression
             throw SimulatedSqlException.SyntaxErrorNear(context);
     }
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
         if (v.IsNull) return SqlValue.Null(SqlType.Float);

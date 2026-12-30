@@ -26,9 +26,14 @@ internal sealed class StatisticalAggregator(AggregateKind kind, bool distinct) :
     private double sum;
     private double sumOfSquares;
 
+    /// <summary>As <see cref="NumericAggregatorBase.Batch"/>, whose overflow answers NULL.</summary>
+    public BatchContext? Batch;
+
+    private bool overflowed;
+
     public override void Add(SqlValue value)
     {
-        if (value.IsNull || (this.seen is not null && !this.seen.Add(value)))
+        if (value.IsNull || this.overflowed || (this.seen is not null && !this.seen.Add(value)))
             return;
         var x = value.CoerceTo(SqlType.Float).AsDouble;
         this.count++;
@@ -37,7 +42,10 @@ internal sealed class StatisticalAggregator(AggregateKind kind, bool distinct) :
         // A moment past float's range is Msg 8115 at the row that took it
         // there (probed 2026-09-26 against SQL Server 2025).
         if (double.IsInfinity(this.sumOfSquares) || double.IsInfinity(this.sum))
-            throw SimulatedSqlException.ArithmeticOverflow("float");
+        {
+            var overflow = SimulatedSqlException.ArithmeticOverflow("float");
+            this.overflowed = this.Batch?.AbsorbsArithmeticFault(overflow) == true ? true : throw overflow;
+        }
     }
 
     // The sum / sum-of-squares moments subtract directly, so the statistical
@@ -47,7 +55,7 @@ internal sealed class StatisticalAggregator(AggregateKind kind, bool distinct) :
 
     public override void Remove(SqlValue value)
     {
-        if (value.IsNull)
+        if (value.IsNull || this.overflowed)
             return;
         var x = value.CoerceTo(SqlType.Float).AsDouble;
         this.count--;
@@ -60,7 +68,7 @@ internal sealed class StatisticalAggregator(AggregateKind kind, bool distinct) :
         var isPopulation = kind is AggregateKind.StdevP or AggregateKind.VarP;
         var isStandardDeviation = kind is AggregateKind.Stdev or AggregateKind.StdevP;
 
-        if (this.count == 0)
+        if (this.count == 0 || this.overflowed)
             return SqlValue.Null(SqlType.Float);
         if (!isPopulation && this.count == 1)
             return SqlValue.Null(SqlType.Float);

@@ -6,11 +6,11 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// SQL <c>LOG10(value)</c>: base-10 log, always <see cref="SqlType.Float"/>.
 /// Same Msg 3623 trigger on non-positive input as <see cref="Log"/>.
 /// </summary>
-internal sealed class Log10(ParserContext context) : Expression
+internal sealed class Log10(ParserContext context) : MathFunction
 {
     private readonly Expression source = Parse(context);
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
         if (v.IsNull) return SqlValue.Null(SqlType.Float);

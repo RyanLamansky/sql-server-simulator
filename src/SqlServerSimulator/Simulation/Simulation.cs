@@ -2986,7 +2986,7 @@ public sealed partial class Simulation
             if (connection.AnsiWarnings)
                 yield return NullEliminatedWarning(batch);
         }
-        if (batch.CurrentStatement.OwesOverflowNotice || batch.CurrentStatement.OwesDivideByZeroNotice)
+        if (batch.CurrentStatement.OwesArithmeticNotice)
         {
             foreach (var notice in ArithmeticNotices(batch))
                 yield return notice;
@@ -3039,20 +3039,23 @@ public sealed partial class Simulation
     }
 
     /// <summary>
-    /// The Msg 3606 / 3607 an absorbed arithmetic fault owes the statement
+    /// The Msg 3606, 3607 and 3622 an absorbed arithmetic fault owes the statement
     /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>), in the order they
     /// occurred, after its rows. Cleared once sent, as Msg 8153 is.
     /// </summary>
-    private static IEnumerable<SimulatedInfoOutcome> ArithmeticNotices(BatchContext batch)
+    internal static IEnumerable<SimulatedInfoOutcome> ArithmeticNotices(BatchContext batch)
     {
         var statement = batch.CurrentStatement;
         var overflow = statement.OwesOverflowNotice;
         var divideByZero = statement.OwesDivideByZeroNotice;
-        statement.OwesOverflowNotice = statement.OwesDivideByZeroNotice = false;
+        var invalid = statement.OwesInvalidOperationNotice;
+        statement.OwesOverflowNotice = statement.OwesDivideByZeroNotice = statement.OwesInvalidOperationNotice = false;
         if (overflow)
             yield return new SimulatedInfoOutcome(SimulatedSqlException.ArithmeticOverflowOccurredMessage(batch), followsRows: true);
         if (divideByZero)
             yield return new SimulatedInfoOutcome(SimulatedSqlException.DivisionByZeroOccurredMessage(batch), followsRows: true);
+        if (invalid)
+            yield return new SimulatedInfoOutcome(SimulatedSqlException.InvalidOperationOccurredMessage(batch), followsRows: true);
     }
 
     /// <summary>

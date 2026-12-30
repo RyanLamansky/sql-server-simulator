@@ -93,6 +93,8 @@ internal abstract class Aggregator
             numeric.Batch = batch;
         else if (aggregator is ProductAggregator product)
             product.Batch = batch;
+        else if (aggregator is StatisticalAggregator statistical)
+            statistical.Batch = batch;
         return aggregator;
     }
 

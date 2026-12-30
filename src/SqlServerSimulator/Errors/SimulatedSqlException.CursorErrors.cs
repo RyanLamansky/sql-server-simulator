@@ -1,4 +1,5 @@
 using System.Globalization;
+using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
@@ -70,6 +71,10 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException CursorFetchVariableCountMismatch() =>
         new("Cursorfetch: The number of variables declared in the INTO list must match that of selected columns.", 16924, 16, 1);
+
+    /// <summary>Msg 16922: a <c>FETCH … INTO</c> variable whose type the column's doesn't implicitly convert to (probed 2026-12-29 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException CursorFetchConversionNotAllowed(SqlType source, SqlType target) =>
+        new($"Cursor Fetch: Implicit conversion from data type {FamilyRootName(source)} to {FamilyRootName(target)} is not allowed.", 16922, 16, 1);
 
     /// <summary>Msg 154 state 3: a cursor's query carrying <c>SELECT … INTO</c>.</summary>
     internal static SimulatedSqlException IntoNotAllowedInCursorDeclaration() =>

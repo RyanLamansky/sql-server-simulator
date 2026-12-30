@@ -110,7 +110,7 @@ partial class Simulation
         if (conditionCapture is { } capture)
             EndConditionQueryStoreCapture(batch, capture, conditionIo, ifStart, conditionEnd, conditionError);
         if (conditionError is null)
-            batch.QueueNullEliminatedWarning();
+            batch.QueueConditionNotices();
         if (!outerSkipping && conditionError is null)
             QueueConditionStatistics(batch, conditionClock, batch.CurrentStatement.StartLine);
         // The condition is a statement of its own for @@ERROR: the branch it
@@ -490,7 +490,7 @@ partial class Simulation
                         EndConditionQueryStoreCapture(batch, capture, conditionIo, whileStart, conditionEnd, conditionError);
                     if (conditionError is null)
                     {
-                        batch.QueueNullEliminatedWarning();
+                        batch.QueueConditionNotices();
                         QueueConditionStatistics(batch, conditionClock, whileLine);
                     }
                     // As for IF, the body reads @@ERROR 0 after its condition.

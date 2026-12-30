@@ -310,7 +310,10 @@ internal sealed class StatementContext
     /// the statement's rows, as it does Msg 8153, and always 3606 first
     /// whichever fault came first (probed 2026-09-26 against SQL Server 2025).
     /// </summary>
-    public bool OwesOverflowNotice, OwesDivideByZeroNotice;
+    public bool OwesOverflowNotice, OwesDivideByZeroNotice, OwesInvalidOperationNotice;
+
+    /// <summary>Whether any of the three is owed.</summary>
+    public bool OwesArithmeticNotice => this.OwesOverflowNotice || this.OwesDivideByZeroNotice || this.OwesInvalidOperationNotice;
 
     /// <summary>
     /// Set by a statement that writes rows — <c>INSERT</c>, <c>UPDATE</c>,
@@ -710,7 +713,7 @@ internal sealed class StatementContext
         this.ErrorsAhead = null;
         this.ErrorsBehind = null;
         this.ErrorLeft = 0;
-        this.OwesOverflowNotice = this.OwesDivideByZeroNotice = false;
+        this.OwesOverflowNotice = this.OwesDivideByZeroNotice = this.OwesInvalidOperationNotice = false;
         this.WritesRows = false;
         this.CountsNoRows = false;
         this.WritesText = false;

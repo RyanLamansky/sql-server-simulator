@@ -60,15 +60,16 @@ Probed 2026-10-17 against SQL Server 2025, a session a login opens — in-proces
 
 ## `ARITHIGNORE` and `ARITHABORT`
 
-Probed 2026-09-28 against SQL Server 2025, a divide by zero or an arithmetic overflow (Msg 8134, 220, 232, 8115) under each pairing of `ANSI_WARNINGS` and `ARITHABORT`:
+Probed 2026-09-28 against SQL Server 2025, a divide by zero, an arithmetic overflow (Msg 8134, 220, 232, 8115) or a math function's invalid operation (Msg 3623: `SQRT(-1)`, `LOG(0)`) under each pairing of `ANSI_WARNINGS` and `ARITHABORT`:
 
 | `ANSI_WARNINGS` | `ARITHABORT` | Real |
 | --- | --- | --- |
-| on | either | the error ends its statement, and the batch runs on |
-| off | off | NULL, then Msg 3606 / 3607 after the statement's rows ([`errors.md`](errors.md#the-message-stream)); under `ARITHIGNORE ON` the NULL alone |
+| on | either | the error ends its statement, and the batch runs on; Msg 3623 ends the batch and rolls back, as under `XACT_ABORT` |
+| off | off | NULL, then Msg 3606, 3607 or 3622 after the statement's rows ([`errors.md`](errors.md#the-message-stream)); under `ARITHIGNORE ON` the NULL alone, but for Msg 3622 |
 | off | on | the error ends the batch and rolls the transaction back as under `XACT_ABORT` — a procedure's error ends its caller's batch, and a `TRY` that catches it is left with a doomed transaction (`Simulation.ApplyXactAbortPromotion`) |
 
-So `ARITHIGNORE` only reaches the NULL-answering pairing (`BatchContext.AbsorbsArithmeticFault`), a write storing the NULL included, as does negating a type's minimum (`-CAST(-2147483648 AS int)`, probed 2026-10-02).
+So `ARITHIGNORE` only reaches the NULL-answering pairing (`BatchContext.AbsorbsArithmeticFault`), a write storing the NULL included, as does negating a type's minimum (`-CAST(-2147483648 AS int)`, probed 2026-10-02), a math function (`MathFunction`, probed 2026-12-29) and the condition of an `IF` or a `WHILE`, whose notice comes ahead of its body (probed 2026-12-30).
+**Not modeled yet**: a function's `int` argument out of range (`LEFT('abc', 99999999999)`) raises there, where real's is NULL.
 `SESSIONPROPERTY('ARITHIGNORE')` is NULL, as for the other options outside its documented seven.
 
 ## `ANSI_DEFAULTS`

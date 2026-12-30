@@ -1787,7 +1787,7 @@ internal readonly partial struct SqlValue
         var value = fits ? Decimal38.FromParts(magnitude, bytes[3] == 0, scale) : default;
         return fits && value.SignificantDigits() <= precision
             ? value
-            : throw SimulatedSqlException.ConvertingDataTypeError(source is RowVersionSqlType ? "timestamp" : "varbinary", "numeric");
+            : throw SimulatedSqlException.ConvertingDataTypeError(source is RowVersionSqlType ? "timestamp" : "varbinary", "numeric").AbortingAsUnderXactAbort();
     }
 
     /// <summary>

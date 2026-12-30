@@ -18,14 +18,14 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// integer results raise Msg 8115 with the result type's family name —
 /// e.g. <c>DEGREES(2147483646)</c> overflows the int target.
 /// </remarks>
-internal sealed class Degrees(ParserContext context) : Expression
+internal sealed class Degrees(ParserContext context) : MathFunction
 {
     private readonly Expression source = ParseSingleArgument(context, "degrees");
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.source.Run(runtime));
-        var resultType = ResolveResultType(v.Type);
+        resultType = ResolveResultType(v.Type);
         return v.IsNull ? SqlValue.Null(resultType) : resultType.Category switch
         {
             SqlTypeCategory.Integer => DegreesRadians.IntegerArm(MathScalars.AsLong(v), DegreesRadians.RadiansToDegreesDouble, resultType),

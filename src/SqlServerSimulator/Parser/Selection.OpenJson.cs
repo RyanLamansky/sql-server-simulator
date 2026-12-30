@@ -365,7 +365,7 @@ internal sealed partial class Selection
         }
         catch (SimulatedSqlException ex) when (ex.Number == 8114 && column.WrittenDecimal)
         {
-            throw SimulatedSqlException.ConvertingDataTypeError(text.Type, "decimal");
+            throw SimulatedSqlException.ConvertingDataTypeError(text.Type, "decimal").AbortingAsUnderXactAbort();
         }
     }
 

@@ -88,7 +88,7 @@ internal readonly partial struct SqlValue
         112 => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
         130 => FormatHijriDateOnly(date.ToDateTime(TimeOnly.MinValue), withMonthName: true),
         131 => FormatHijriDateOnly(date.ToDateTime(TimeOnly.MinValue), withMonthName: false),
-        8 or 24 or 108 => throw SimulatedSqlException.ConvertingDataTypeError(SqlType.Date, targetWord),
+        8 or 24 or 108 => throw SimulatedSqlException.ConvertingDataTypeError(SqlType.Date, targetWord).AbortingAsUnderXactAbort(),
         _ => throw SimulatedSqlException.InvalidStyleForCharacterString(style, "date"),
     };
 
@@ -178,7 +178,7 @@ internal readonly partial struct SqlValue
             13 or 113 or 14 or 114 or 21 or 25 or 121 => Format24HourTime(time, '.', frac),
             126 or 127 => Format24HourTime(time, '.', IsoFraction(frac)),
             // Date-bearing styles fail with Msg 8114 — source can't supply the date portion (probe-confirmed).
-            1 or 2 or 3 or 4 or 5 or 6 or 7 or 10 or 11 or 12 or 23 or 101 or 102 or 103 or 104 or 105 or 106 or 107 or 110 or 111 or 112 => throw SimulatedSqlException.ConvertingDataTypeError("time", targetWord),
+            1 or 2 or 3 or 4 or 5 or 6 or 7 or 10 or 11 or 12 or 23 or 101 or 102 or 103 or 104 or 105 or 106 or 107 or 110 or 111 or 112 => throw SimulatedSqlException.ConvertingDataTypeError("time", targetWord).AbortingAsUnderXactAbort(),
             _ => throw SimulatedSqlException.InvalidStyleForCharacterString(style, "time"),
         };
     }
@@ -565,14 +565,14 @@ internal readonly partial struct SqlValue
         var hasPrefix = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
         var hex = hasPrefix ? text[2..] : text;
         if (requirePrefix != hasPrefix || hex.Length % 2 != 0)
-            throw SimulatedSqlException.ConvertingDataTypeError(sourceWord, "varbinary");
+            throw SimulatedSqlException.ConvertingDataTypeError(sourceWord, "varbinary").AbortingAsUnderXactAbort();
         try
         {
             return Convert.FromHexString(hex);
         }
         catch (FormatException)
         {
-            throw SimulatedSqlException.ConvertingDataTypeError(sourceWord, "varbinary");
+            throw SimulatedSqlException.ConvertingDataTypeError(sourceWord, "varbinary").AbortingAsUnderXactAbort();
         }
     }
 

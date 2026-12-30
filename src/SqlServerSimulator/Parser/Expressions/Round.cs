@@ -17,7 +17,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <c>InvalidArgumentDataType</c> paths below). NULL on any argument
 /// propagates to NULL.
 /// </summary>
-internal sealed class Round : Expression
+internal sealed class Round : MathFunction
 {
     private readonly Expression value;
     private readonly Expression length;
@@ -47,10 +47,10 @@ internal sealed class Round : Expression
 
     internal override bool ParallelSafe => this.value.ParallelSafe && this.length.ParallelSafe && this.function?.ParallelSafe != false;
 
-    public override SqlValue Run(RuntimeContext runtime)
+    protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.value.Run(runtime));
-        var resultType = IsUntypedNullLiteral(this.length) ? SqlType.Float : MathScalars.WidenForResult(v.Type);
+        resultType = IsUntypedNullLiteral(this.length) ? SqlType.Float : MathScalars.WidenForResult(v.Type);
         if (v.IsNull) return SqlValue.Null(resultType);
 
         var lenValue = this.length.Run(runtime);

@@ -321,7 +321,7 @@ partial class SimulatedSqlException
     /// naming the string's own type (probed 2026-09-24 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException DateTimeOffsetUtcOutOfRange(SqlType source) =>
-        new($"Error converting data type {FamilyRootName(source)} to datetimeoffset.", 8114, 16, 31);
+        new($"Error converting data type {FamilyRootName(source)} to datetimeoffset.", 8114, 16, 31) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 8114 as a <c>CAST</c> of a string to a number raises it — the one
@@ -431,10 +431,11 @@ partial class SimulatedSqlException
     /// <c>LOG</c> / <c>LOG10</c> input, base-1 <c>LOG</c>, or
     /// <c>POWER(negative, fractional)</c>). Probe-confirmed against
     /// SQL Server 2025 (2026-05-09): same message text and class for all
-    /// triggers; no slot for the function name or value.
+    /// triggers; no slot for the function name or value. It ends the batch as
+    /// a failed conversion does (probed 2026-12-29).
     /// </summary>
     internal static SimulatedSqlException InvalidFloatingPointOperation() =>
-        new("An invalid floating point operation occurred.", 3623, 16, 1);
+        new("An invalid floating point operation occurred.", 3623, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 232: a numeric result overflowed the target
