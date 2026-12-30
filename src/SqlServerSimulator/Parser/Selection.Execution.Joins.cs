@@ -335,6 +335,8 @@ internal sealed partial class Selection
         var right = sources[level];
         if (join.Ahead is { } ahead)
             left = PassingAhead(left, ahead, batch, resolve);
+        if (join.Kind is JoinKind.CrossApply or JoinKind.OuterApply && right.LateralPlan is not null)
+            resolve = OutsideResolver(sources, tuple, level, batch, resolve, outerResolver);
         // Equi-join fast path: when the ON predicate carries at least one
         // `left.col = right.col` conjunct, hash the right source by the
         // equality keys and probe per left row — O(L + R) instead of the
@@ -385,6 +387,47 @@ internal sealed partial class Selection
 
         FromSource Passing(FromSource source, BooleanExpression[]? own) =>
             own is null ? source : source.WithFilteredRows(PrefilteredRows(source, own, batch, outerResolver, probeRows: int.MaxValue));
+    }
+
+    /// <summary>
+    /// What the right side of the <c>APPLY</c> at <paramref name="level"/> finds
+    /// a name through: the sources it sees, then the enclosing queries — never
+    /// itself or a source written after it, which an enclosing query's may
+    /// share its alias with, as in <c>u CROSS APPLY f(s.a) s</c> in a subquery
+    /// over <c>s</c>. That is <paramref name="resolve"/> where no such source
+    /// is before it.
+    /// </summary>
+    private static Func<MultiPartName, SqlValue> OutsideResolver(
+        FromSource[] sources,
+        byte[]?[] tuple,
+        int level,
+        BatchContext batch,
+        Func<MultiPartName, SqlValue> resolve,
+        Func<MultiPartName, SqlValue>? outerResolver)
+    {
+        if (outerResolver is null)
+            return resolve;
+        var (own, first) = (sources[level].WrittenPlace, sources[level].SeesFrom);
+        var seen = new List<FromSource>(level);
+        var places = new List<int>(level);
+        for (var s = 0; s < level; s++)
+        {
+            if (first < 0 || (sources[s].WrittenPlace >= first && sources[s].WrittenPlace < own))
+            {
+                seen.Add(sources[s]);
+                places.Add(s);
+            }
+        }
+        FromSource[] visible = [.. seen];
+        var (found, memo) = (new SourceColumnMemo(), new SourceColumnMemo());
+        return name =>
+        {
+            // A row locator says which source it is of itself.
+            if (RowLocator.IsLocatorName(name))
+                return resolve(name);
+            var (s, c) = found.Find(visible, name);
+            return s < 0 ? outerResolver(name) : ReadSourceColumn(sources, tuple, places[s], c, batch, outerResolver, memo);
+        };
     }
 
     /// <summary>

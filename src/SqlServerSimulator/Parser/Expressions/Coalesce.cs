@@ -32,7 +32,7 @@ internal sealed class Coalesce : Expression
     /// The argument real settles the call on while compiling, or null (see
     /// <see cref="SettleArgument"/> and <see cref="Expression.SettledArmType"/>).
     /// </summary>
-    private readonly Expression? settledArm;
+    internal readonly Expression? SettledArm;
 
     public Coalesce(ParserContext context)
     {
@@ -62,7 +62,7 @@ internal sealed class Coalesce : Expression
         if (args.TrueForAll(IsUntypedNullLiteral))
             throw SimulatedSqlException.AllCoalesceArgumentsAreNull();
         this.Arguments = [.. args];
-        this.settledArm = SettleArgument(this.Arguments, context);
+        this.SettledArm = SettleArgument(this.Arguments, context);
         // A constant-NULL argument drops out of the walk; the first constant
         // non-NULL one answers for the call. A fold that raises, or an argument
         // real can't fold, stops the walk — the arguments behind it are then
@@ -161,7 +161,7 @@ internal sealed class Coalesce : Expression
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         var unified = PromoteValueArms(this.Arguments, batch, resolveColumnType, out var armTypes);
-        this.cachedResultType = SettledArmType(this.settledArm, unified, this.Arguments, armTypes);
+        this.cachedResultType = SettledArmType(this.SettledArm, unified, this.Arguments, armTypes);
         this.namingArm = FirstDecimalArm(this.Arguments, armTypes);
         return this.cachedResultType;
     }
@@ -193,9 +193,9 @@ internal sealed class Coalesce : Expression
     internal override bool ResultIsNullable(NullabilityContext context)
     {
         var promoted = context.TypeOf(this);
-        if (FoldsIntoMaxConstant(this.settledArm, this.Arguments, promoted, context))
+        if (FoldsIntoMaxConstant(this.SettledArm, this.Arguments, promoted, context))
             return true;
-        if (this.settledArm is { } settled)
+        if (this.SettledArm is { } settled)
             return settled.ResultIsNullable(context) || ArmConversionIsNullable(settled, promoted, context);
         for (var i = 0; i < this.Arguments.Length - 1; i++)
         {

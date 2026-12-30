@@ -39,6 +39,9 @@ internal sealed class NullIf : Expression
     /// </summary>
     private readonly bool constantNullFirst;
 
+    /// <summary>Whether both arguments are constants that differ, so that the call is its first while compiling.</summary>
+    internal readonly bool KeepsFirst;
+
     private SqlType? cachedResultType;
     private bool? convertsBesideNull;
 
@@ -57,6 +60,22 @@ internal sealed class NullIf : Expression
             report.Echo(firstArgument!.StartIndex, comma.StartIndex, context.Token!.StartIndex);
         this.narrowedLiteralType = NarrowedLiteralType(this.First);
         this.constantNullFirst = ConstantFolding.FoldsToNull(this.First, context);
+        this.KeepsFirst = ConstantFolding.TryFold(this.First, context, out var first) && !first.IsNull
+            && ConstantFolding.TryFold(this.b, context, out var second) && this.Differ(first, second, context.Batch);
+    }
+
+    // A pair whose comparison raises is left for the run to raise.
+    private bool Differ(SqlValue first, SqlValue second, BatchContext batch)
+    {
+        try
+        {
+            return BooleanExpression.CompareValuesPromoted(
+                first, second, "equal to", static (l, r) => l.Equals(r), convertsBesideNull: BooleanExpression.ConvertsBesideNull(this.First, this.b, batch)) != true;
+        }
+        catch (SimulatedSqlException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

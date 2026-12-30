@@ -1315,6 +1315,7 @@ internal sealed partial class Selection
         {
             ColumnNaming = source.ColumnNaming,
             WrittenPlace = source.WrittenPlace,
+            SeesFrom = source.SeesFrom,
             Seeks = seeks,
             SeekOrdinals = seekOrdinals,
             SeekIsEquality = equality,

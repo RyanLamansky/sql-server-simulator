@@ -88,4 +88,80 @@ public sealed class OuterNameReadTests
             rows.Add(string.Join(' ', Enumerable.Range(0, reader.FieldCount).Select(i => Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture))));
         AreEqual(expected, string.Join(", ", rows));
     }
+
+    /// <summary>
+    /// A function's argument sees what is before its <c>APPLY</c>, then the
+    /// enclosing queries, but not its own source or one after it, whose alias an
+    /// enclosing query's may have.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select (select max(s.a) from u cross apply dbo.tf(s.a) s) from t s", "2, 3")]
+    [DataRow("select (select max(s.a) from u cross apply dbo.tm(s.a) s) from t s", "2, 3")]
+    [DataRow("select (select max(s.a) from u cross apply (select s.a + 10 a) s) from t s", "11, 12")]
+    [DataRow("select (select max(s.a) from u cross apply (select s.a + 10 a from t z where z.a = s.b) s) from t s", "11, ~")]
+    [DataRow("select (select max(s.value) from u cross apply string_split(cast(s.a as varchar(9)), ',') s) from t s", "1, 2")]
+    [DataRow("select (select max(s.value) from u cross apply generate_series(s.a, s.a + 3) s) from t s", "4, 5")]
+    [DataRow("select (select max(s.value) from u cross apply openjson(concat('[', s.a, ']')) s) from t s", "1, 2")]
+    [DataRow("select (select max(s.a) from u cross apply (values (s.a), (s.b)) s(a)) from t s", "1, 5")]
+    [DataRow("select (select max(s.a) from u outer apply dbo.tf(s.a) s join t v on v.a = 1) from t s", "2, 3")]
+    [DataRow("select (select max(v.a) from u outer apply dbo.tf(v.a) s join t v on v.a = 1) from t v", "1, 1")]
+    [DataRow("select (select max(z.a) from u cross apply dbo.tf(v.a) z cross join t v) from t v", "2, 3")]
+    [DataRow("select (select max(z.a) from u cross apply dbo.tf(v.a) z cross apply dbo.tf(z.a) v) from t v", "2, 3")]
+    [DataRow("select (select max(z.a) from u cross apply dbo.tf(v.b) z full join t v on 1 = 0) from t v", "2, 6")]
+    [DataRow("select (select max(z.a) from u cross apply (select v.b a) z right join t v on v.a = z.a) from t v", "1, ~")]
+    [DataRow("select (select max(s.a) from dbo.tf(s.a) s join dbo.tf(s.b) x on 1 = 1) from t s", "2, 3")]
+    [DataRow("select (select max(x.a) from dbo.tf(s.a) x join t s on 1 = 1) from t s", "2, 3")]
+    [DataRow("select (select max(x.a) from dbo.tf(c) x join t s on 1 = 1) from u", "10")]
+    [DataRow("select (select max(x.a) from dbo.tf(a) x join t s on 1 = 1) from u", "8")]
+    [DataRow("select (select max(x.a) from dbo.tf(s.c) x join t s on 1 = 1) from u s", "10")]
+    [DataRow("select (select max(x.a) from (select s.c a) x join t s on 1 = 1) from u s", "9")]
+    [DataRow("select (select max(s.a) from dbo.tf(s.a) s where s.b = 1) from t s", "2, ~")]
+    [DataRow("select (select max(q.a) from (select s.a from dbo.tf(s.a) s) q) from t s", "2, 3")]
+    [DataRow("select x.a from t s cross apply (select s.a from dbo.tf(s.b) s join dbo.tf(s.a) z on z.b = 2 or 1 = 1) x", "2, 6")]
+    [DataRow("select (select count(*) from x.nodes('/a') s(n)) from (select cast('<a/><a/>' as xml) x) s", "2")]
+    [DataRow("select (select count(*) from s.x.nodes('/a') s(n)) from (select cast('<a/><a/>' as xml) x) s", "2")]
+    [DataRow("select (select max(z.a) from u cross apply dbo.tf(v.a) z join v on v.a = u.a where v.k = 1) from t v", "2, 3")]
+    [DataRow("select (select max(z.a) from u cross apply dbo.tm(v.a) z join v on v.a = u.a where v.k = 1) from t v", "2, 3")]
+    [DataRow("select (select max(z.a) from u cross apply (select v.a + 1 a from t w where w.a = v.a) z join v on v.a = u.a where v.k = 1) from t v", "2, 3")]
+    [DataRow("select (select max(z.a) from t v, u cross apply dbo.tf(v.b) z) from t v", "2, 6")]
+    [DataRow("select (select max(z.a) from t v, u cross apply dbo.tf(u.b) z) from t v", "9, 9")]
+    [DataRow("select (select max(z.a) from v cross apply dbo.tf(v.b) z) from t v", "71, 71")]
+    [DataRow("select (select max(x.a) from u cross apply dbo.tf(a) x) from t", "8, 8")]
+    [DataRow("select (select max(x.a) from u cross apply dbo.tf(c) x) from t", "10, 10")]
+    [DataRow("select (select max(x.a) from dbo.tf(a) x) from t", "2, 3")]
+    [DataRow("select (select max(x.a) from dbo.tf(b) x, v) from t", "2, 6")]
+    [DataRow("select z.a, (select count(*) from t s cross apply dbo.tf(s.a) z cross apply dbo.tf(z.a) y where y.b = z.a) from t z", "1 2, 2 2")]
+    [DataRow("select z.a from t z where exists (select 1 from u outer apply (select * from dbo.tf(z.a) z where z.b = 1) q where q.a = 2)", "1")]
+    [DataRow("select s.a, x.n from t s cross apply (select count(*) n from u left join (select s.a k) s on s.k = u.a - 6) x", "1 1, 2 1")]
+    [DataRow("select s.a from t s where exists (select s.a from (values (s.a)) s(a) where s.a = 2)", "2")]
+    [DataRow("select s.a from t s where exists (select s.a from u join (values (s.a)) s(a) on s.a = u.a - 6)", "1")]
+    [DataRow("select (select max(s.a) from dbo.tf(s.a) s) from t s", "2, 3")]
+    [DataRow("select (select max(s.a) from dbo.tm(s.a) s) from t s", "2, 3")]
+    [DataRow("select (select max(s.a) from dbo.tm(b) s) from t s", "2, 6")]
+    [DataRow("select s.a, x.* from t s cross apply (select s.a q from dbo.tf(s.b) s) x", "1 2, 2 6")]
+    [DataRow("select s.a from t s where exists (select 1 from string_split(cast(s.a as varchar(9)), ',') s where s.value = '1')", "1")]
+    [DataRow("select s.a from t s where 1 in (select s.a from (select s.b a) s)", "1")]
+    [DataRow("select s.a, (select max(s.value) from openjson(concat('[', s.a, ',', s.b, ']')) s) from t s", "1 1, 2 5")]
+    [DataRow("select s.a, (select max(s.value) from generate_series(s.a, s.b) s) from t s", "1 1, 2 5")]
+    [DataRow("select (select max(s.a) from t u cross apply dbo.tf(s.a) s) from t s", "2, 3")]
+    [DataRow("select (select max(s.a) from t s cross apply dbo.tf(s.a) x) from t s", "2, 2")]
+    [DataRow("select (select count(*) from t u cross apply dbo.tf(u.a) s join dbo.tf(s.a) v on 1 = 1) from t s", "2, 2")]
+    [DataRow("select s.a from t s where s.a in (select s.b from dbo.tf(s.a) s)", "1, 2")]
+    public void AnAliasOfItsOwnSource(string query, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            """
+            create table t (a int, b int); insert t values (1, 1), (2, 5);
+            create table u (a int, b int, c int); insert u values (7, 8, 9);
+            create table v (a int primary key, k int, b int); insert v values (7, 1, 70), (1, 1, 10), (2, 2, 20)
+            """,
+            "create function tf (@x int) returns table as return select @x + 1 a, @x b",
+            "create function tm (@x int) returns @r table (a int, b int) as begin insert @r values (@x + 1, @x) return end");
+        using var reader = sim.ExecuteReader(query);
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add(string.Join(' ', Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "~" : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture))));
+        AreEqual(expected, string.Join(", ", rows));
+    }
 }

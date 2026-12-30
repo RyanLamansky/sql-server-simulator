@@ -1638,14 +1638,21 @@ internal abstract class Expression : ExpressionNode
     /// in SQL Server's decimal-arithmetic sizing (probe-confirmed:
     /// <c>10.0/-3</c> → <c>numeric(8, 6)</c>, same as <c>10.0/3</c>). The
     /// promotion sites size such an operand as <c>numeric(digit_count, 0)</c>
-    /// when it meets a decimal partner.
+    /// when it meets a decimal partner. A conditional real settles while
+    /// compiling is the literal it comes to: <c>NULLIF(4, 0)</c>,
+    /// <c>COALESCE(4, col)</c>, <c>IIF(1 = 1, 4, 5)</c>, though not
+    /// <c>ISNULL(4, 0)</c> (probed 2026-12-30 against SQL Server 2025).
     /// </summary>
     internal static int IntegerLiteralDigits(Expression expression) => expression switch
     {
         Value v => v.IntegerLiteralDigitCount,
         Parenthesized p => IntegerLiteralDigits(p.Wrapped),
-        Negate n => IntegerLiteralDigits(n.Operand),
+        Negate n => IntegerLiteralValue(n.Operand) is null ? 0 : IntegerLiteralDigits(n.Operand),
         NamedExpression named => IntegerLiteralDigits(named.Inner),
+        Coalesce { SettledArm: { } arm } => IntegerLiteralDigits(arm),
+        Iif { SettledArm: { } arm } => IntegerLiteralDigits(arm),
+        CaseExpression { SettledArm: { } arm } => IntegerLiteralDigits(arm),
+        NullIf { KeepsFirst: true } nullIf => IntegerLiteralDigits(nullIf.First),
         _ => 0,
     };
 

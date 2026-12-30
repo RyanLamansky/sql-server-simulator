@@ -222,6 +222,15 @@ internal sealed partial class Selection
         }
 
         RejectSiblingReferences(siblingCandidates, sources, scope.OuterTypeResolver);
+        var chainStart = 0;
+        for (var s = 0; s < sources.Count; s++)
+        {
+            sources[s].WrittenPlace = s;
+            if (s > 0 && joins[s - 1].IsComma)
+                chainStart = s;
+            else if (s > 0 && joins[s - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply)
+                sources[s].SeesFrom = chainStart;
+        }
         binding.Pin(sources);
         return binding;
     }
@@ -841,10 +850,13 @@ internal sealed partial class Selection
             {
                 // A qualifier naming one of this FROM's sources is out of
                 // scope here whether or not the column exists, which is why
-                // `t.nosuch` is 4104 rather than 207.
+                // `t.nosuch` is 4104 rather than 207. An enclosing query's
+                // source of that name answers instead: `FROM t s WHERE EXISTS
+                // (SELECT 1 FROM STRING_SPLIT(s.v, ',') s)` (probed 2026-12-30
+                // against SQL Server 2025).
                 foreach (var source in sources)
                 {
-                    if (source.IsNamedBy(name))
+                    if (source.IsNamedBy(name) && !OuterScopeResolves(outerTypeResolver, name))
                         throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString());
                 }
 

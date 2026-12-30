@@ -431,10 +431,14 @@ internal abstract class TwoSidedExpression : Expression
     private static SqlType ArithmeticOperandType(Expression operand, SqlType operandType, SqlType partnerType)
     {
         var digits = Expression.IntegerLiteralDigits(operand);
-        return digits > 0 && partnerType.Category == SqlTypeCategory.Decimal
+        return digits > 0 && SizesAsLiteral(operandType) && partnerType.Category == SqlTypeCategory.Decimal
             ? SqlType.GetDecimal(digits, 0)
             : operandType;
     }
+
+    // A conditional that settles on a literal keeps the type its other arms give
+    // it, which is no longer the literal's where one is wider than int.
+    private static bool SizesAsLiteral(SqlType type) => type.Category == SqlTypeCategory.Integer && type != SqlType.BigInt;
 
     /// <summary>
     /// Runtime counterpart of <see cref="ArithmeticOperandType"/>: coerces an
@@ -450,12 +454,14 @@ internal abstract class TwoSidedExpression : Expression
         var leftCategory = left.Type.Category;
         if (leftExpr is not null
             && right.Type.Category == SqlTypeCategory.Decimal
+            && SizesAsLiteral(left.Type)
             && Expression.IntegerLiteralDigits(leftExpr) is int leftDigits and > 0
             && !left.IsNull)
         {
             left = left.CoerceTo(SqlType.GetDecimal(leftDigits, 0));
         }
         if (leftCategory == SqlTypeCategory.Decimal
+            && SizesAsLiteral(right.Type)
             && Expression.IntegerLiteralDigits(rightExpr) is int rightDigits and > 0
             && !right.IsNull)
         {

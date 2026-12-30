@@ -363,6 +363,7 @@ Two neighbours settle the shape of the rule:
 - A qualifier naming a sibling is 4104 **whether or not the column exists** (`t.nosuch` is 4104, not 207), because what failed is the qualifier's presence in the scope.
 
 **What stays legal**: the same source under `CROSS` / `OUTER APPLY`, a literal or variable argument, and — the case the rejection must not touch — an argument reading an **enclosing** query's column, which is ordinary correlation (a generator inside a select-list subquery, an `EXISTS` body, or an APPLY body's own FROM all keep working, at any depth).
+That query's source answers even where a source of this FROM has its alias: `… FROM t s WHERE EXISTS (SELECT 1 FROM STRING_SPLIT(s.csv, ',') s)`, and under an `APPLY` where the alias is the source's own or a later one's (`Selection.OutsideResolver`; probed 2026-12-30, 45 shapes).
 
 **How it's collected.** A `Reference` is recorded into `ParserContext.FromSourceColumnSink` at the one place the parser builds one (`Expression.Counted`), and the sink is installed only while a **non-APPLY** source is parsed — `ParseLateralFromSource` deliberately never installs it.
 The *reference object* is recorded rather than its name, because the dotted parts are appended after construction.

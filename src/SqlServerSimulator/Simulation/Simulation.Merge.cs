@@ -2050,12 +2050,17 @@ partial class Simulation
                 if (context.GetNextRequired() is AtPrefixedString variable)
                 {
                     var slot = context.Batch.GetVariableSlot(variable.Value);
-                    if (context.GetNextRequired() is not Operator { Character: '=' })
+                    context.MoveNextRequired();
+                    if (TryConsumeAssignmentOperator(context) is not char variableOp)
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     context.MoveNextRequired();
                     var value = Expression.Parse(context);
                     if (context.Token is Operator { Character: '=' })
                         throw SimulatedSqlException.MergeVariableColumnAssignment();
+                    if (variableAssignments?.Exists(assignment => BatchContext.VariableNameComparer.Equals(assignment.VariableName, variable.Value)) == true)
+                        throw SimulatedSqlException.ColumnAssignedMoreThanOnce($"@{variable.Value}");
+                    if (variableOp != '=')
+                        value = TwoSidedExpression.FromCompoundOp(variableOp, new VariableReference(variable, context), value, context);
                     _ = value.GetSqlType(context.Batch, resolveType);
                     (variableAssignments ??= []).Add(new AssignmentExpression(variable.Value, slot, value));
                     if (context.Token is not Operator { Character: ',' })
@@ -2105,7 +2110,7 @@ partial class Simulation
                 }
                 else
                 {
-                    if (context.Token is not Operator { Character: '=' })
+                    if (TryConsumeAssignmentOperator(context) is not char columnOp)
                         throw SimulatedSqlException.SyntaxErrorNear(context);
 
                     // The assignment target admits only the merge target as
@@ -2123,7 +2128,11 @@ partial class Simulation
 
                     var valueStart = context.GetNextRequired().StartIndex;
                     setsDefault = context.Token is ReservedKeyword { Keyword: Keyword.Default };
+                    if (setsDefault && columnOp != '=')
+                        throw SimulatedSqlException.DefaultOnCompoundAssignment(columnOp);
                     rhs = setsDefault ? ColumnDefaultValue.Unbound : Expression.Parse(context);
+                    if (columnOp != '=')
+                        rhs = TwoSidedExpression.FromCompoundOp(columnOp, new Reference(new MultiPartName(targetAlias).WithAddedPart(columnName)), rhs, context);
                     if (setsDefault)
                         context.MoveNextOptional();
                     (valueSpans ??= []).Add((valueStart, context.Token?.StartIndex ?? int.MaxValue));

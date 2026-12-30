@@ -86,7 +86,7 @@ internal sealed class CaseExpression : Expression
     /// every condition folds to something else — or null; its type can stand
     /// for the unified one (<see cref="Expression.SettledArmType"/>).
     /// </summary>
-    private Expression? settledArm;
+    internal Expression? SettledArm;
 
     private CaseExpression(
         Expression? input,
@@ -188,7 +188,7 @@ internal sealed class CaseExpression : Expression
 
         var arms = this.elseBranch is null ? this.thens : [.. this.thens, this.elseBranch];
         var unified = PromoteValueArms(arms, batch, resolveColumnType, out var armTypes);
-        this.cachedResultType = SettledArmType(this.settledArm, unified, arms, armTypes);
+        this.cachedResultType = SettledArmType(this.SettledArm, unified, arms, armTypes);
         this.namingArm = FirstDecimalArm(arms, armTypes);
         return this.cachedResultType;
     }
@@ -211,7 +211,7 @@ internal sealed class CaseExpression : Expression
     // A CASE its constant fold settles on one arm is that arm, when the arm
     // needs no conversion to the CASE's type.
     internal override Expression DescribedOperand(NullabilityContext context) =>
-        this.settledArm?.DescribedOperand(context) is Reference column && SameDescribedType(context.TypeOf(column), context.TypeOf(this)) ? column : this;
+        this.SettledArm?.DescribedOperand(context) is Reference column && SameDescribedType(context.TypeOf(column), context.TypeOf(this)) ? column : this;
 
     // Non-null iff every surviving THEN and the ELSE (or the implicit
     // ELSE NULL) is non-null — proving exhaustive WHEN coverage is
@@ -227,7 +227,7 @@ internal sealed class CaseExpression : Expression
     internal override bool ResultIsNullable(NullabilityContext context)
     {
         var promoted = context.TypeOf(this);
-        if (FoldsIntoMaxConstant(this.settledArm, this.ValueArms, promoted, context))
+        if (FoldsIntoMaxConstant(this.SettledArm, this.ValueArms, promoted, context))
             return true;
         for (var i = 0; i < this.thens.Length; i++)
         {
@@ -582,7 +582,7 @@ internal sealed class CaseExpression : Expression
             // can see none of them matches, and runs the ELSE alone.
             noArmReachable: input is not null && allDecided && takenArm < 0)
         {
-            settledArm = allDecided ? takenArm >= 0 ? thens[takenArm] : elseBranch : null,
+            SettledArm = allDecided ? takenArm >= 0 ? thens[takenArm] : elseBranch : null,
             nullsCompare = !context.Connection.AnsiNulls,
         };
         // Real folds the whole CASE to a constant whenever the arm it settled

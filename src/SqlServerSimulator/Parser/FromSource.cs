@@ -745,12 +745,18 @@ internal sealed class FromSource(
     public bool ReadsBeyondItsRow(int column) => this.DeferredColumns?[column] is { ReadsOnlyItsRow: false };
 
     /// <summary>
-    /// Where the source stands among its query's as written, once a deferred
-    /// column of an <c>APPLY</c> reads it by that
-    /// (<see cref="DeferredBindingKind.Sibling"/>), kept as the joins are
-    /// reordered and those nothing reads dropped; -1 before.
+    /// Where the source stands among its query's as written, kept as the joins
+    /// are reordered and those nothing reads dropped; -1 for one no FROM clause
+    /// wrote.
     /// </summary>
     public int WrittenPlace = -1;
+
+    /// <summary>
+    /// The first of the sources, by <see cref="WrittenPlace"/>, whose rows an
+    /// <c>APPLY</c>'s right side sees, which are those from there to itself; -1
+    /// for a source that isn't one, which sees none.
+    /// </summary>
+    public int SeesFrom = -1;
 
     /// <summary>
     /// The columns a joined reader re-draws per output row, taken from the
@@ -811,6 +817,7 @@ internal sealed class FromSource(
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
             WrittenPlace = this.WrittenPlace,
+            SeesFrom = this.SeesFrom,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
@@ -844,6 +851,7 @@ internal sealed class FromSource(
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
             WrittenPlace = this.WrittenPlace,
+            SeesFrom = this.SeesFrom,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
@@ -881,6 +889,7 @@ internal sealed class FromSource(
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
             WrittenPlace = this.WrittenPlace,
+            SeesFrom = this.SeesFrom,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
@@ -914,6 +923,7 @@ internal sealed class FromSource(
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
             WrittenPlace = this.WrittenPlace,
+            SeesFrom = this.SeesFrom,
             MaterializedRows = [],
         };
 
@@ -934,6 +944,7 @@ internal sealed class FromSource(
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
             WrittenPlace = this.WrittenPlace,
+            SeesFrom = this.SeesFrom,
             MaterializedRows = materialized,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,

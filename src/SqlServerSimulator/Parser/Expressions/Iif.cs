@@ -20,7 +20,7 @@ internal sealed class Iif : Expression
     private SqlType? cachedResultType;
 
     /// <summary>The arm a condition real folds selects while compiling, else null (see <see cref="Expression.SettledArmType"/>).</summary>
-    private Expression? settledArm;
+    internal Expression? SettledArm;
 
     public Iif(ParserContext context)
     {
@@ -78,7 +78,7 @@ internal sealed class Iif : Expression
 
         // An UNKNOWN condition takes the false arm, as at run time.
         if (ConstantFolding.TryFoldPredicate(this.condition, context, out var folded))
-            this.settledArm = folded == true ? this.trueValue : this.falseValue;
+            this.SettledArm = folded == true ? this.trueValue : this.falseValue;
         this.condition = BooleanExpression.AsWrittenCondition(this.condition);
     }
 
@@ -102,7 +102,7 @@ internal sealed class Iif : Expression
         this.condition.Bind(batch, resolveColumnType);
         Expression[] arms = [this.trueValue, this.falseValue];
         var unified = PromoteValueArms(arms, batch, resolveColumnType, out var armTypes);
-        this.cachedResultType = SettledArmType(this.settledArm, unified, arms, armTypes);
+        this.cachedResultType = SettledArmType(this.SettledArm, unified, arms, armTypes);
         this.namingArm = FirstDecimalArm(arms, armTypes);
         return this.cachedResultType;
     }
@@ -110,7 +110,7 @@ internal sealed class Iif : Expression
     // A CASE its constant fold settles on one arm is that arm, when the arm
     // needs no conversion to the CASE's type.
     internal override Expression DescribedOperand(NullabilityContext context) =>
-        this.settledArm?.DescribedOperand(context) is Reference column && SameDescribedType(context.TypeOf(column), context.TypeOf(this)) ? column : this;
+        this.SettledArm?.DescribedOperand(context) is Reference column && SameDescribedType(context.TypeOf(column), context.TypeOf(this)) ? column : this;
 
     // IIF desugars to a searched CASE, so it inherits CASE's metadata rule: the
     // result is NOT NULL only when both value arms are non-null (probe-confirmed
@@ -123,7 +123,7 @@ internal sealed class Iif : Expression
     internal override bool ResultIsNullable(NullabilityContext context)
     {
         var promoted = context.TypeOf(this);
-        if (FoldsIntoMaxConstant(this.settledArm, this.ValueArms, promoted, context))
+        if (FoldsIntoMaxConstant(this.SettledArm, this.ValueArms, promoted, context))
             return true;
         if (context.TryFoldCondition(this.condition, out var branchTaken))
         {

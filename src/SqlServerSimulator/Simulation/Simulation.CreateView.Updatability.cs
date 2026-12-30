@@ -377,8 +377,10 @@ partial class Simulation
                 derived[i] = true;
                 continue;
             }
-            var (s, c) = Selection.FindSourceColumn(sources, reference.ReferencedName);
-            derived[i] = s < 0 || (sources[s].UpdatableView()?.DerivedOutputColumns is { } underlying && underlying[c]);
+            var (s, c) = Selection.FindSourceColumn(sources, reference.ReferencedName, reads: false);
+            // Past the source's own columns is one its body carries hidden for a
+            // column it leaves to its reader, which is computed.
+            derived[i] = s < 0 || (sources[s].UpdatableView()?.DerivedOutputColumns is { } underlying && (c >= underlying.Length || underlying[c]));
         }
         return derived;
     }
