@@ -672,11 +672,12 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         request.EnclosingCatchError = this.EnclosingCatchError;
         request.NestingLevel = this.NestingLevel;
         request.ExecutesqlLevels = this.ExecutesqlLevels;
+        request.ExecutesqlCallerLevels = this.ExecutesqlCallerLevels;
         request.TemporaryModuleCallerDatabase = this.TemporaryModuleCallerDatabase;
         this.OpenTryFrames = 0;
         this.EnclosingCatchError = null;
         this.NestingLevel = 0;
-        this.ExecutesqlLevels = 0;
+        this.ExecutesqlLevels = this.ExecutesqlCallerLevels = 0;
         this.TemporaryModuleCallerDatabase = null;
         // A statement suspended mid-way keeps what it pinned and timed.
         var statement = request.Statement ??= new();
@@ -779,6 +780,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.EnclosingCatchError = request.EnclosingCatchError;
         this.NestingLevel = request.NestingLevel;
         this.ExecutesqlLevels = request.ExecutesqlLevels;
+        this.ExecutesqlCallerLevels = request.ExecutesqlCallerLevels;
         this.TemporaryModuleCallerDatabase = request.TemporaryModuleCallerDatabase;
         if (request.ImpersonationFrames is { } frames)
         {
@@ -2566,6 +2568,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// outlasts it, and a <c>REVERT</c> ends its caller's.
     /// </summary>
     internal int ExecutesqlLevels;
+
+    /// <summary>
+    /// What <c>@@NESTLEVEL</c> adds for the <c>sp_executesql</c> a command with
+    /// parameters runs under and the batch inside it, which are no frame of the
+    /// engine's (probed 2026-12-30 against SQL Server 2025: 2 in the text, 3 in
+    /// a procedure it calls).
+    /// </summary>
+    internal int ExecutesqlCallerLevels;
 
     /// <summary>The modules and <c>EXEC('…')</c>s the running statement is inside, a scope each to <c>EXECUTE AS</c> and <c>REVERT</c>.</summary>
     internal int SecurityScopeLevel => this.NestingLevel - this.ExecutesqlLevels;

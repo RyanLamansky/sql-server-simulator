@@ -896,4 +896,64 @@ public sealed class DataReaderTests
         _ = connection.CreateCommand("insert #t values (@p)", ("p", 1)).ExecuteNonQuery();
         AreEqual(1, connection.CreateCommand("select count(*) from #t").ExecuteScalar());
     }
+
+    /// <summary>A command with parameters is the statement of an sp_executesql, which shows in more than its answers (compared 2026-12-30 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    [DataRow("select @@nestlevel", 2)]
+    [DataRow("exec nested", 3)]
+    [DataRow("exec ('select @@nestlevel')", 3)]
+    public void ParameterizedCommand_NestsAsExecutesql(string batch, int level)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create procedure nested as select @@nestlevel");
+        using var connection = simulation.CreateOpenConnection();
+        AreEqual(level, connection.CreateCommand(batch, ("p", 1)).ExecuteScalar());
+        AreEqual(0, connection.CreateCommand("select @@nestlevel").ExecuteScalar());
+    }
+
+    /// <summary>A module's CREATE behind a parameter list is a syntax error, as is every other statement that must be its batch's first (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create view v as select 1 a", "view")]
+    [DataRow("CREATE PROC q as select 1", "PROC")]
+    [DataRow("alter procedure p as select 1", "procedure")]
+    [DataRow("create schema s", "schema")]
+    [DataRow("create default d as 1", "default")]
+    public void ModuleBehindParameters_IsASyntaxError(string statement, string near)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create procedure p as select 2");
+        using var connection = simulation.CreateOpenConnection();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(statement, ("x", 1)).ExecuteNonQuery());
+        AreEqual((156, $"Incorrect syntax near the keyword '{near}'."), (error.Number, error.Message));
+        AreEqual(156, ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand($"exec sp_executesql N'{statement}', N'@x int', 1").ExecuteNonQuery()).Number);
+        _ = connection.CreateCommand($"exec sp_executesql N'{statement}'").ExecuteNonQuery();
+    }
+
+    /// <summary>What a parameterized command sets as it parses, and the language it sets, end with it, and a transaction it dooms is Msg 266 first (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void ParameterizedCommand_LeavesTheSessionAsItWas()
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        var messages = 0;
+        connection.InfoMessage += (_, _) => messages++;
+        AreEqual("x", connection.CreateCommand("set quoted_identifier off; set language French; select \"x\"", ("p", 1)).ExecuteScalar());
+        AreEqual(0, messages);
+        AreEqual("1 us_english", connection.CreateCommand("select concat(cast(sessionproperty('QUOTED_IDENTIFIER') as int), ' ', @@language)").ExecuteScalar());
+        var doomed = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("begin tran; begin try select cast('x' as int) end try begin catch end catch", ("p", 1)).ExecuteNonQuery());
+        AreEqual("266 3998", string.Join(' ', doomed.Errors.Cast<SimulatedError>().Select(static error => error.Number)));
+    }
+
+    /// <summary>The rows a DBCC command returns count in RecordsAffected (compared 2026-12-30 with SqlClient 8.0.0).</summary>
+    [TestMethod]
+    public void RecordsAffected_CountsDbccRows()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("dbcc inputbuffer(@@spid)");
+        AreEqual(1, command.ExecuteNonQuery());
+        using var reader = command.ExecuteReader();
+        AreEqual(-1, reader.RecordsAffected);
+        reader.Close();
+        AreEqual(1, reader.RecordsAffected);
+    }
 }

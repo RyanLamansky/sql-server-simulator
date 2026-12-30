@@ -64,7 +64,7 @@ partial class Simulation
     /// </remarks>
     private static bool TryParseCreateTrigger(ParserContext context, bool isAlter, bool createOrAlter)
     {
-        if (context.Batch.BlockDepth > 0 || context.Batch.HasDispatchedStatement)
+        if (IsMisplacedModule(context.Batch))
             throw MisplacedModule(context, isAlter ? "ALTER TRIGGER" : "CREATE TRIGGER");
 
         context.MoveNextRequired();

@@ -1094,9 +1094,10 @@ partial class Simulation
         // OPTIMISTIC: raise the conflict chain if the row changed since fetch.
         // Under any other concurrency a row that has gone is what the statement
         // finds nothing of (probed 2026-12-30 against SQL Server 2025: deleted
-        // twice through one cursor, or by a DELETE of its own beside it).
+        // twice through one cursor, or by a DELETE of its own beside it),
+        // though sp_cursor counts none and says nothing.
         cursor.CheckOptimisticConflict(batch);
-        if (table.Heap.ReadLiveRow(rids[slot]!.Value.Page, rids[slot]!.Value.Slot) is null)
+        if (!cursor.IsApiCursor && table.Heap.ReadLiveRow(rids[slot]!.Value.Page, rids[slot]!.Value.Slot) is null)
             throw SimulatedSqlException.CursorNoRowsAffected();
         cursor.NotePositionedWrite(delete: assignedColumns is null);
         return new PositionedCursorTarget(cursor, slot);

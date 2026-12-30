@@ -65,7 +65,7 @@ internal sealed class ServerTimeExpression(bool idle) : Expression
 internal sealed class NestLevelExpression : Expression
 {
     public override SqlValue Run(RuntimeContext runtime) =>
-        SqlValue.FromInt32(runtime.Batch.Connection.NestingLevel - runtime.Batch.Connection.InlinedBodyDepth);
+        SqlValue.FromInt32(runtime.Batch.Connection.NestingLevel - runtime.Batch.Connection.InlinedBodyDepth + runtime.Batch.Connection.ExecutesqlCallerLevels);
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
 

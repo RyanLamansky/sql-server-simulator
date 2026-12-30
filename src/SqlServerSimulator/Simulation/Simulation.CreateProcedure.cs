@@ -30,15 +30,27 @@ partial class Simulation
         return count;
     }
 
+    /// <summary>Whether a statement that must be its batch's first is anywhere else.</summary>
+    private static bool IsMisplacedModule(BatchContext batch) =>
+        batch.BlockDepth > 0 || batch.HasDispatchedStatement || batch.FollowsParameters;
+
     /// <summary>
     /// Msg 111 for a module <c>CREATE</c> past its batch's first statement,
     /// naming the procedure whose body the batch's first such statement makes
     /// of the rest — <paramref name="procedureName"/> for a procedure that is
     /// that statement — or none (see <see cref="BatchContext.MisplacedModuleProcedure"/>).
     /// </summary>
+    /// <remarks>
+    /// Behind the parameter list an <c>sp_executesql</c>, or a command with
+    /// parameters, puts ahead of its text, the first statement doesn't parse as
+    /// one: Msg 156 at the word after its verb (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </remarks>
     private static SimulatedSqlException MisplacedModule(ParserContext context, string statementKind, string procedureName = "")
     {
         var batch = context.Batch;
+        if (batch is { FollowsParameters: true, HasDispatchedStatement: false, BlockDepth: 0 })
+            return SimulatedSqlException.SyntaxErrorNear(context);
         batch.MisplacedModuleProcedure ??= procedureName;
         var misplaced = SimulatedSqlException.MustBeFirstStatementInBatch(statementKind);
         if (batch.MisplacedModuleProcedure.Length != 0)
@@ -85,7 +97,7 @@ partial class Simulation
     /// </remarks>
     private static bool TryParseCreateProcedure(ParserContext context, bool isAlter, bool createOrAlter)
     {
-        if (context.Batch.BlockDepth > 0 || context.Batch.HasDispatchedStatement)
+        if (IsMisplacedModule(context.Batch))
         {
             // Real attributes the refusal to the procedure it would have
             // created, by its bare name (probed 2026-09-26 against SQL

@@ -178,6 +178,7 @@ internal sealed class SessionRequest(bool inProcess, bool consumed)
     // parked inside one: another request runs outside them.
     public int NestingLevel;
     public int ExecutesqlLevels;
+    public int ExecutesqlCallerLevels;
     public Database? TemporaryModuleCallerDatabase;
     public SecurityPrincipalFrame[]? ImpersonationFrames;
     public List<Storage.HeapTable>? ModuleTempTables;

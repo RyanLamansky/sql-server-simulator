@@ -26,7 +26,7 @@ partial class Simulation
     /// </remarks>
     private static bool TryParseCreateDefaultOrRule(ParserContext context, bool isRule)
     {
-        if (context.Batch.BlockDepth > 0 || context.Batch.HasDispatchedStatement)
+        if (IsMisplacedModule(context.Batch))
             throw MisplacedModule(context, isRule ? "CREATE RULE" : "CREATE DEFAULT");
 
         context.MoveNextRequired();

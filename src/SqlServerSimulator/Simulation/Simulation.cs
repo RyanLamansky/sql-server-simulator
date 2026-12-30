@@ -1914,6 +1914,7 @@ public sealed partial class Simulation
         {
             ContinueOnError = continueOnError,
             ForceTempTableScope = command.ScopeTempTablesToBatch || command.Parameters.Count > 0,
+            FollowsParameters = command.Parameters.Count > 0,
             ApiServerCursor = command.ApiServerCursor,
             YieldsBetweenStatements = command.YieldsBetweenStatements,
             CachedPlanOrigin = CachedPlanOrigin.ClientBatch,
@@ -1947,8 +1948,13 @@ public sealed partial class Simulation
         var adHocScope = command.ScopeTempTablesToBatch || command.Parameters.Count > 0;
         var enteredNoCount = batch.Connection.NoCount;
         var enteredOptions = new SimulatedDbConnection.SessionOptionScope(batch.Connection);
+        // What the text sets of these it sets as it parses.
+        var enteredQuotedIdentifiers = batch.Connection.QuotedIdentifiers;
+        var enteredParseOnly = batch.Connection.ParseOnly;
         var enteredTranCount = batch.Connection.OpenTranCount;
         IdentityScope? identityScope = adHocScope ? IdentityScope.Enter(batch.Connection) : null;
+        var enteredCallerLevels = batch.Connection.ExecutesqlCallerLevels;
+        batch.Connection.ExecutesqlCallerLevels = adHocScope ? 2 : 0;
         try
         {
             // Under SET PARSEONLY ON the batch is checked for syntax alone and
@@ -2054,14 +2060,6 @@ public sealed partial class Simulation
             // Msg 3998 after the batch's own results (probe-confirmed).
             foreach (var message in DrainPendingMessages(batch.Connection))
                 yield return message;
-            if (batch.Connection.CurrentTransaction is { Doomed: true } doomed)
-            {
-                doomed.EndRollback();
-                var endOfBatch = SimulatedSqlException.UncommittableTransactionAtEndOfBatch();
-                endOfBatch.ResolveDiagnostics(1, batch.LineOffset, batch.ErrorProcedureName);
-                batch.Connection.LastErrorNumber = endOfBatch.Number;
-                yield return new SimulatedErrorOutcome(endOfBatch);
-            }
             // An sp_executesql scope, like a procedure's, that ends with
             // @@TRANCOUNT other than it began with answers Msg 266 after its
             // results (probed 2026-09-30 against SQL Server 2025); a plain
@@ -2081,6 +2079,14 @@ public sealed partial class Simulation
                 batch.Connection.LastErrorNumber = mismatch.Number;
                 yield return new SimulatedErrorOutcome(mismatch);
             }
+            if (batch.Connection.CurrentTransaction is { Doomed: true } doomed)
+            {
+                doomed.EndRollback();
+                var endOfBatch = SimulatedSqlException.UncommittableTransactionAtEndOfBatch();
+                endOfBatch.ResolveDiagnostics(1, batch.LineOffset, batch.ErrorProcedureName);
+                batch.Connection.LastErrorNumber = endOfBatch.Number;
+                yield return new SimulatedErrorOutcome(endOfBatch);
+            }
             WriteBackOutputParameters(batch, endedBy);
         }
         finally
@@ -2090,7 +2096,10 @@ public sealed partial class Simulation
             {
                 batch.Connection.NoCount = enteredNoCount;
                 enteredOptions.Restore(batch.Connection);
+                batch.Connection.QuotedIdentifiers = enteredQuotedIdentifiers;
+                batch.Connection.ParseOnly = enteredParseOnly;
             }
+            batch.Connection.ExecutesqlCallerLevels = enteredCallerLevels;
             identityScope?.Exit(IdentityScopeKind.Procedure);
             // Whatever a consumer that stopped early left unread goes with it.
             batch.Connection.PendingMessages.Clear();

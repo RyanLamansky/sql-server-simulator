@@ -255,7 +255,7 @@ partial class Simulation
                 context.Connection.Language = language;
                 // A procedure, trigger or dynamic batch changes it silently
                 // (probed 2026-10-04 against SQL Server 2025).
-                if (context.Batch.ProcFrame is null && context.Batch.TriggerFrame is null)
+                if (!context.Batch.ScopesTempTables)
                     context.Connection.PendingMessages.Enqueue(SimulatedSqlException.LanguageChangedMessage(context.Batch, language));
                 if (!context.Batch.DateFirstSetExplicitly)
                     context.Connection.DateFirst = language.DateFirst;

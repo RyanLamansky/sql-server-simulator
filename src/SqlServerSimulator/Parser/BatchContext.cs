@@ -866,6 +866,9 @@ internal sealed partial class BatchContext
     /// </summary>
     public bool HasDispatchedStatement;
 
+    /// <summary>Whether the batch's text stands behind a list of parameters: an <c>sp_executesql</c>'s that declares some, or a command's that carries some.</summary>
+    public bool FollowsParameters;
+
     /// <summary>
     /// The first module <c>CREATE</c> the batch held past its first
     /// statement (Msg 111): the procedure's name, or empty for a view,

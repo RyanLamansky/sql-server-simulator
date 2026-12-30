@@ -55,7 +55,7 @@ partial class Simulation
     /// </remarks>
     private bool TryParseCreateSchema(ParserContext context)
     {
-        if (context.Batch.BlockDepth > 0 || context.Batch.HasDispatchedStatement)
+        if (IsMisplacedModule(context.Batch))
             throw MisplacedModule(context, "CREATE SCHEMA");
 
         context.MoveNextRequired();

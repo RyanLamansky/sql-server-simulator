@@ -1022,6 +1022,7 @@ partial class Simulation
             ResultSetsSink = resultSetsSink,
             ApiServerCursor = apiServerCursor,
             DescribedParameters = describedParameters,
+            FollowsParameters = preDeclaredVariables is { Count: > 0 },
         };
         foreach (var argument in cursorArguments ?? [])
             innerBatch.SeedCursorParameter(argument.Name, argument.Passed);

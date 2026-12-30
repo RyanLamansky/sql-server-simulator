@@ -268,7 +268,9 @@ partial class Simulation
 
     /// <summary>
     /// A result set a DBCC command returns, which leaves <c>@@ROWCOUNT</c> at
-    /// its row count — where a command returning nothing leaves it alone.
+    /// its row count — where a command returning nothing leaves it alone — and
+    /// which SqlClient adds to <c>RecordsAffected</c>, its DONE naming no
+    /// <c>SELECT</c> (probed 2026-12-30 with SqlClient 8.0.0).
     /// </summary>
     private static List<SimulatedStatementOutcome> DbccRows(BatchContext batch, SqlType[] schema, string[] names, List<SqlValue[]> rows)
     {
@@ -276,7 +278,7 @@ partial class Simulation
         for (var i = 0; i < rows.Count; i++)
             encoded[i] = RowEncoder.EncodeRow(schema, rows[i]);
         batch.Connection.LastStatementRowCount = rows.Count;
-        return [new SimulatedSqlResultSet(schema, names, encoded)];
+        return [new SimulatedSqlResultSet(schema, names, encoded, rows.Count)];
     }
 
     /// <summary>

@@ -358,6 +358,7 @@ partial class Simulation
         compile.LineOffset = executing.LineOffset;
         compile.ErrorProcedureName = executing.ErrorProcedureName;
         compile.ForceTempTableScope = executing.ForceTempTableScope;
+        compile.FollowsParameters = executing.FollowsParameters;
         // A trigger body binds inserted / deleted against the firing frame.
         compile.TriggerFrame = executing.TriggerFrame;
         compile.ModuleSchema = executing.ModuleSchema;

@@ -136,7 +136,7 @@ partial class Simulation
                 SqlValue.FromInt32(totalPages),
                 SqlValue.FromInt32(totalPages),
             ];
-            outcomes.Add(new SimulatedSqlResultSet(ShrinkFileSchema, ShrinkFileColumnNames, [RowEncoder.EncodeRow(ShrinkFileSchema, row)]));
+            outcomes.Add(new SimulatedSqlResultSet(ShrinkFileSchema, ShrinkFileColumnNames, [RowEncoder.EncodeRow(ShrinkFileSchema, row)], recordsAffected: 1));
             AfterDbccRows(batch, outcomes, SimulatedSqlException.DbccExecutionCompletedMessage(batch));
         }
 
@@ -327,7 +327,7 @@ partial class Simulation
                 SqlValue.FromInt64(snapshot.UnfilteredRows),
                 SqlValue.FromDouble(0),
             ];
-        return new SimulatedSqlResultSet(StatisticsHeaderSchema, StatisticsHeaderColumnNames, [RowEncoder.EncodeRow(StatisticsHeaderSchema, row)]);
+        return new SimulatedSqlResultSet(StatisticsHeaderSchema, StatisticsHeaderColumnNames, [RowEncoder.EncodeRow(StatisticsHeaderSchema, row)], recordsAffected: 1);
     }
 
     private static SimulatedSqlResultSet StatisticsDensityVector(StatisticsSnapshot? snapshot)
@@ -338,7 +338,7 @@ partial class Simulation
             rows.Add(RowEncoder.EncodeRow(DensityVectorSchema,
                 [SqlValue.FromSingle(entry.AllDensity), SqlValue.FromSingle(entry.AverageLength), SqlValue.FromString(DensityVectorSchema[2], entry.Columns)]));
         }
-        return new SimulatedSqlResultSet(DensityVectorSchema, DensityVectorColumnNames, [.. rows]);
+        return new SimulatedSqlResultSet(DensityVectorSchema, DensityVectorColumnNames, [.. rows], rows.Count);
     }
 
     /// <summary>
@@ -363,7 +363,7 @@ partial class Simulation
                 SqlValue.FromSingle(step.AverageRangeRows),
             ]));
         }
-        return new SimulatedSqlResultSet(schema, HistogramColumnNames, [.. rows]);
+        return new SimulatedSqlResultSet(schema, HistogramColumnNames, [.. rows], rows.Count);
     }
 
     /// <summary>
@@ -609,7 +609,7 @@ partial class Simulation
         ];
         outcome = new SimulatedSqlResultSet(schema, InputBufferColumnNames, [RowEncoder.EncodeRow(schema, [
             SqlValue.FromNVarchar(eventType), row[1], eventInfo is null ? SqlValue.Null(schema[2]) : SqlValue.FromNVarchar(eventInfo),
-        ])]);
+        ])], recordsAffected: 1);
         if (informational)
             completion = SimulatedSqlException.DbccExecutionCompletedMessage(batch);
         return true;
