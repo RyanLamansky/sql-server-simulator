@@ -806,7 +806,7 @@ The edge table hands MSXML its rowpattern followed by the steps reaching every n
 With no `WITH` clause the rowset is real's nine-column edge table (types probe-confirmed): `id` / `parentid` / `prev` `bigint`, `nodetype` `int`, `localname` / `prefix` / `namespaceuri` / `datatype` `nvarchar(4000)`, `text` `ntext`.
 It carries the matched nodes' **whole subtrees** — not the whole document — in document order: the node, then each attribute followed by its value text node, then each child's subtree.
 A node is listed once however many matched subtrees hold it, so `//*` is the document's nodes rather than each element's subtree in turn (probed 2026-10-02 against SQL Server 2025).
-`nodetype` is the DOM's own code (1 element, 2 attribute, 3 text, 7 processing instruction, 8 comment), `datatype` is always NULL for an untyped document, and only character data carries `text` (an element's content and an attribute's value both live on their own text child).
+`nodetype` is the DOM's own code (1 element, 2 attribute, 3 text, 4 CDATA section, 7 processing instruction, 8 comment), `datatype` is always NULL for an untyped document, and only character data carries `text` (an element's content and an attribute's value both live on their own text child).
 A namespace declaration surfaces as an attribute with prefix `xmlns` and no namespace URI, whichever half of `xmlns:p` / `xmlns` it is.
 A rowpattern of `/` matches the document node, which contributes no row of its own — the edge table starts at the document element, and a `WITH` schema over it gets one all-NULL row.
 
@@ -815,16 +815,26 @@ Node ids follow real's numbering, which is not plain document order (probe-confi
 - the document element is **0**, and still consumes the counter slot it would otherwise have taken — which is why a document with no prolog numbers its next node **2**;
 - nodes preceding the document element are numbered from **1**;
 - an element's attributes are numbered immediately after it, before its children;
-- a text node that would be numbered immediately after its own parent element **swaps places with the node numbered next** (`<root>t1<b/>t2<c/></root>` gives `b` 2 and `t1` 3, while `t2` and `c` stay in order at 4 and 5);
-- attribute value text nodes are numbered last, in document order.
+- a text node opening the content of an element with no attributes **swaps places with the sibling after it** (`<root>t1<b/>t2<c/></root>` gives `b` 2 and `t1` 3, while `t2` and `c` stay in order at 4 and 5);
+- one that is such an element's whole content is numbered last with the attribute value text nodes, in document order: MSXML makes a node of neither until it is read (probed 2026-12-30 against SQL Server 2025).
+
+### White space
+
+MSXML drops a document's text of white space alone as it reads it, outside an `xml:space="preserve"`, so an indented document's lines are no nodes: no edge row, no id, nothing for `text()` to match (`PreparedXmlDocument.DropWhitespace`, probed 2026-12-30 against SQL Server 2025).
+What is read of a node has lost the white space at its ends too — `<a> x </a>` and `a=" x "` are both `x`, in a column and in the edge table's `text` — but for a CDATA section's.
+An element's text shows one space for each run dropped between its descendants (`<r>\n  <a>1</a>\n  <a>2</a>\n</r>` at `.` is `1 2`), and `@mp:xmltext` puts a new line there, indented by a tab for each level under the row's node, with every line ending in CR LF.
+A pattern's predicate compares the text untrimmed (`[.=" x "]`).
+
+An `xml` column needs a node: one with no pattern of its own, or with a metaproperty, is **Msg 6630** as the rowset opens unless the mapping is element-centric (flag 2), and one whose pattern matches an attribute is **Msg 6629**.
 
 ### Divergences
 
 - **Real's numbering of attribute value text nodes is lazy**, assigned when a query first materializes the node and stable thereafter, so two `OPENXML` reads of one handle in different orders give the same node different ids.
   The simulator numbers them eagerly in document order at prepare, which matches real for the first read of most handles and stays stable after.
-  Real can also hold an element's own text back past them: in `<root><c id="1" nm="a"><o n="10">x</o><o n="11"/></c><c id="2" nm="b &amp; c"><nm>inner</nm></c></root>` the first read numbers `x` 7 but `inner` 20, after the six attribute texts, where the simulator gives `inner` 14 (probed 2026-10-02 against SQL Server 2025).
+  A read of `/` makes the XML declaration's own texts first, which moves the others up by one for each of its parts, where a read of the root element doesn't.
+- **White space written as a reference** (`<a>&#x20;</a>`) is dropped as raw white space is, where real keeps a node of no text.
 - **The XML declaration and the DTD are not edge-table nodes.**
-  Real reports a declaration as a nodetype-7 node named `xml` holding its pseudo-attributes as attribute children (numbering from 1, ahead of the document element's descendants); the simulator drops both, so a document with a prolog numbers as if it had none.
+  Real reports a declaration as a nodetype-7 node named `xml` holding its pseudo-attributes as attribute children (numbering from 1, ahead of the document element's descendants); the simulator reports neither, though the declaration takes the ids of its node and its parts.
 - **A malformation no probe classified keeps .NET's wording** (a start tag the text ends inside, attributes and all, is classified: `0xc00ce55e`, `Element was not closed.`).
   Msg 6602 then quotes .NET's complaint and Msg 6601 names `0x80004005`; and the two parsers disagree on control characters — MSXML takes a raw `U+0001` in content and refuses `&#0;` (`0xc00ce51f`, `Invalid unicode character.`), where .NET does the reverse (probed 2026-10-17 against SQL Server 2025).
 - **A few of MSXML's pattern complaints aren't read**: a function argument of the wrong kind (`count(1, 2)`, which real refuses as no DOM node at the argument), and a pattern ending in a single `/`, which real reads as one node — `/a/` over `<a>t<b/></a>` with a `WITH` clause is one row, and its edge table `/a/` followed by the steps beneath (probed 2026-10-26); those reach .NET's XPath engine, whose own complaint Msg 6603 then quotes with its marker at the pattern's end.

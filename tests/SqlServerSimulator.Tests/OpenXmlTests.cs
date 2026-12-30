@@ -785,4 +785,54 @@ public sealed class OpenXmlTests
             exec sp_xml_preparedocument @h output, N'<root><c id="1"><o>x</o></c></root>';
             select cast(x as nvarchar(max)) from openxml(@h, '/root/c') with (x xml '.')
             """));
+
+    private const string Indented = """
+        <Root>
+          <Customer id=" 1 ">
+            <Name> Ann  Lee </Name>
+            <Note>a <b>b</b>
+            </Note>
+            <Raw><![CDATA[ x ]]></Raw>
+          </Customer>
+        </Root>
+        """;
+
+    private static object? OverIndented(string select) =>
+        new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, N'{Indented.ReplaceLineEndings("\n")}'; {select}");
+
+    /// <summary>
+    /// Values lose the white space at their ends, but for a CDATA section's,
+    /// and an element's text has one space where white space between its
+    /// elements was dropped (compared 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("Name", "[Ann  Lee]")]
+    [DataRow("@id", "[1]")]
+    [DataRow("Note", "[a b]")]
+    [DataRow("Raw", "[ x ]")]
+    [DataRow(".", "[Ann  Lee  a b  x ]")]
+    public void Values_AreTrimmed(string pattern, string expected) =>
+        Assert.AreEqual(expected, OverIndented($"select '[' + v + ']' from openxml(@h, '/Root/Customer', 2) with (v varchar(60) '{pattern}')"));
+
+    /// <summary>An indented document's white space is no node: it has no edge row and takes no id (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void EdgeTable_CountsNoWhitespace() =>
+        Assert.AreEqual(
+            "0:1:Root 2:1:Customer 3:2:id 4:1:Name 5:1:Note 6:1:b 7:3:#text=a 8:1:Raw 9:4:#cdata-section= x  10:3:#text=1 11:3:#text=Ann  Lee 12:3:#text=b",
+            OverIndented("select string_agg(concat(id, ':', nodetype, ':', localname, '=' + cast(text as nvarchar(20))), ' ') within group (order by id) from openxml(@h, '/Root')"));
+
+    /// <summary><c>@mp:xmltext</c> puts dropped white space back as its own indentation (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void XmlText_IndentsAnew() =>
+        Assert.AreEqual(
+            "<Note>a <b>b</b>\r\n</Note>",
+            OverIndented("select v from openxml(@h, '/Root/Customer/Note', 2) with (v nvarchar(60) '@mp:xmltext')"));
+
+    /// <summary>An xml column needs a node of its own, or an element-centric mapping (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("'/Root') with (Customer xml)", 6630)]
+    [DataRow("'/none', 1) with (x xml '@mp:xmltext')", 6630)]
+    [DataRow("'/Root/Customer', 2) with (x xml '@id')", 6629)]
+    public void XmlColumn_WithoutANode_IsRefused(string call, int error) =>
+        _ = new Simulation().AssertSqlError($"declare @h int; exec sp_xml_preparedocument @h output, N'{Indented}'; select * from openxml(@h, {call}", error);
 }

@@ -90,6 +90,8 @@ internal sealed partial class Selection
             else if (column.MetaProperty is { } meta && !OpenXmlColumn.IsMetaProperty(meta))
                 throw SimulatedSqlException.OpenXmlUnknownMetaProperty(meta);
         }
+        if ((flagBits & 2) == 0 && Array.Exists(columns ?? [], static column => column is { Type: XmlSqlType, ColumnPattern: null } or { Type: XmlSqlType, MetaProperty: not null }))
+            throw SimulatedSqlException.OpenXmlColumnNeedsElementMapping();
         var rows = document.SelectRows(pattern);
 
         // The edge table lists a node once however many matched subtrees hold
@@ -169,11 +171,12 @@ internal sealed partial class Selection
     {
         var nameType = schema[3];
         // The edge table's nodetype codes are the DOM's own, which
-        // XmlNodeType numbers identically for the kinds a document carries;
-        // every character-data kind reports 3.
-        var nodeType = PreparedXmlDocument.IsTextual(node.NodeType) ? 3 : (int)node.NodeType;
+        // XmlNodeType numbers identically for the kinds a document carries,
+        // but for white space kept as text.
+        var nodeType = node.NodeType == XmlNodeType.SignificantWhitespace ? (int)XmlNodeType.Text : (int)node.NodeType;
         var localName = node.NodeType switch
         {
+            XmlNodeType.CDATA => "#cdata-section",
             XmlNodeType.Comment => "#comment",
             XmlNodeType.ProcessingInstruction => node.Name,
             _ when PreparedXmlDocument.IsTextual(node.NodeType) => "#text",
@@ -188,10 +191,12 @@ internal sealed partial class Selection
         var namespaceUri = isNamespaceDeclaration ? string.Empty : node.NamespaceURI;
 
         // Only character data carries text; an element's content and an
-        // attribute's value both live on their own child text node.
-        var text = PreparedXmlDocument.IsTextual(node.NodeType) || node.NodeType is XmlNodeType.Comment or XmlNodeType.ProcessingInstruction
-            ? node.Value
-            : null;
+        // attribute's value both live on their own child text node. White
+        // space kept as text reads NULL.
+        var text = (PreparedXmlDocument.IsTextual(node.NodeType) || node.NodeType is XmlNodeType.Comment or XmlNodeType.ProcessingInstruction)
+            && document.TextOf(node) is { Length: > 0 } held
+                ? held
+                : null;
 
         SqlValue Name(string? value) =>
             string.IsNullOrEmpty(value) ? SqlValue.Null(nameType) : SqlValue.FromString(nameType, value);
@@ -249,10 +254,12 @@ internal sealed partial class Selection
         for (var i = 0; i < columns.Length; i++)
         {
             var column = columns[i];
+            if (column.Type is XmlSqlType && matches[i]?.NodeType == XmlNodeType.Attribute)
+                throw SimulatedSqlException.OpenXmlAttributeAsXml(column.Name);
             values[i] = column.MetaProperty is { } meta
                 ? MetaPropertyValue(document, rowNode, meta, consumed, column.Type)
                 : matches[i] is { } match
-                    ? OpenXmlValue(column.Type is XmlSqlType && match.NodeType == XmlNodeType.Element ? match.OuterXml : NodeText(match), column.Type)
+                    ? OpenXmlValue(column.Type is XmlSqlType && match.NodeType == XmlNodeType.Element ? match.OuterXml : document.TextOf(match), column.Type)
                     : SqlValue.Null(column.Type);
         }
         return RowEncoder.EncodeRow(schema, values);
@@ -279,10 +286,6 @@ internal sealed partial class Selection
         return null;
     }
 
-    /// <summary>An element's value is its concatenated descendant text; every other node kind carries its own.</summary>
-    private static string NodeText(XmlNode node) =>
-        node.NodeType == XmlNodeType.Element ? node.InnerText : node.Value ?? node.InnerText;
-
     private static SqlValue MetaPropertyValue(PreparedXmlDocument document, XmlNode rowNode, string meta, HashSet<XmlNode> consumed, SqlType type)
     {
         var parent = rowNode.NodeType == XmlNodeType.Attribute ? ((XmlAttribute)rowNode).OwnerElement : rowNode.ParentNode;
@@ -304,7 +307,7 @@ internal sealed partial class Selection
             "PARENTPREFIX" => parent?.Prefix,
             "PREFIX" => isNamespaceDeclaration ? "xmlns" : isDocument ? null : rowNode.Prefix,
             "PREV" => document.IdOf(rowNode.PreviousSibling)?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "XMLTEXT" => PreparedXmlDocument.Serialize(rowNode, consumed),
+            "XMLTEXT" => document.Serialize(rowNode, consumed),
             _ => throw new InvalidOperationException($"'@mp:{meta}' passed OpenXmlColumn.IsMetaProperty without a reading."),
         };
         return string.IsNullOrEmpty(text) ? SqlValue.Null(type) : OpenXmlValue(text, type);

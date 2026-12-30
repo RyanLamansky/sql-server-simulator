@@ -30,12 +30,99 @@ internal sealed class PreparedXmlDocument
     /// <summary>Edge-table id per node. <see cref="XmlNode"/> doesn't override equality, so the default comparer is node identity.</summary>
     private readonly Dictionary<XmlNode, long> nodeIds = [];
 
+    /// <summary>The nodes a stretch of white space alone stood ahead of, and the elements one ended.</summary>
+    private readonly HashSet<XmlNode> followsSpace = [], endsInSpace = [];
+
     private PreparedXmlDocument(XmlDocument document, XmlNamespaceManager namespaces)
     {
         this.Document = document;
         this.Namespaces = namespaces;
+        this.DropWhitespace(document);
         this.AssignNodeIds();
     }
+
+    /// <summary>
+    /// Drops the text nodes of white space alone outside an
+    /// <c>xml:space="preserve"</c>, as MSXML does — an indented document's
+    /// lines take no node id and match no pattern — keeping where they stood,
+    /// which an element's text and <c>@mp:xmltext</c> show (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    private void DropWhitespace(XmlNode parent)
+    {
+        for (var child = parent.FirstChild; child is not null;)
+        {
+            var next = child.NextSibling;
+            if (child.NodeType == XmlNodeType.Whitespace)
+            {
+                _ = next is null ? this.endsInSpace.Add(parent) : this.followsSpace.Add(next);
+                _ = parent.RemoveChild(child);
+            }
+            else
+            {
+                this.DropWhitespace(child);
+            }
+            child = next;
+        }
+    }
+
+    /// <summary>
+    /// The text a column or an edge-table row reads of <paramref name="node"/>:
+    /// an element's own and its descendants', one space standing for each run
+    /// of white space dropped between them, and any node's without the white
+    /// space at its ends, but for what a CDATA section holds (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    public string TextOf(XmlNode node)
+    {
+        if (node.NodeType != XmlNodeType.Element)
+            return node.NodeType == XmlNodeType.CDATA ? node.Value! : (node.Value ?? node.InnerText).Trim(whitespace);
+        var text = new StringBuilder();
+        // What the trim stops at: the first and past the last character of a
+        // CDATA section, or of anything but white space.
+        int? first = null;
+        var last = 0;
+        var gap = false;
+        Append(node);
+        return first is { } start ? text.ToString(start, last - start) : string.Empty;
+
+        void Append(XmlNode element)
+        {
+            foreach (XmlNode child in element.ChildNodes)
+            {
+                if (this.followsSpace.Contains(child))
+                    Space();
+                switch (child.NodeType)
+                {
+                    case XmlNodeType.Element:
+                        Append(child);
+                        break;
+                    case XmlNodeType.Text or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA:
+                        var value = child.Value!;
+                        var kept = child.NodeType == XmlNodeType.CDATA ? value : value.TrimEnd(whitespace);
+                        if (kept.Length != 0)
+                        {
+                            first ??= text.Length + (child.NodeType == XmlNodeType.CDATA ? 0 : value.Length - value.TrimStart(whitespace).Length);
+                            last = text.Length + kept.Length;
+                        }
+                        _ = text.Append(value);
+                        gap = false;
+                        break;
+                }
+            }
+            if (this.endsInSpace.Contains(element))
+                Space();
+        }
+
+        void Space()
+        {
+            if (!gap)
+                _ = text.Append(' ');
+            gap = true;
+        }
+    }
+
+    private static readonly char[] whitespace = [' ', '\t', '\n', '\r'];
 
     /// <summary>
     /// Parses <paramref name="xmlText"/> and the optional
@@ -235,15 +322,15 @@ internal sealed class PreparedXmlDocument
     /// <item>the document element is <c>0</c>, and still consumes the counter slot it would otherwise have taken — which is why a document with no prolog numbers its next node <c>2</c>;</item>
     /// <item>nodes preceding the document element are numbered from <c>1</c>;</item>
     /// <item>an element's attributes are numbered immediately after it, before its children;</item>
-    /// <item>a text node that would be numbered immediately after its own parent element swaps places with the node numbered next;</item>
-    /// <item>attribute value text nodes are numbered last, in document order.</item>
+    /// <item>a text node opening the content of an element with no attributes swaps places with the sibling after it;</item>
+    /// <item>one that is such an element's whole content is numbered last, as the attributes' value text nodes are, in document order with them (probed 2026-12-30): MSXML makes a node of neither until it is read.</item>
     /// </list>
     /// </summary>
     private void AssignNodeIds()
     {
         var next = 1L;
         XmlNode? deferredText = null;
-        var attributeTexts = new List<XmlNode>();
+        var lazyTexts = new List<XmlNode>();
 
         void Assign(XmlNode node)
         {
@@ -257,8 +344,15 @@ internal sealed class PreparedXmlDocument
         void Walk(XmlNode node)
         {
             // The XML declaration and the DTD are not modeled as edge-table
-            // nodes; see the divergences in docs/xml.md.
-            if (node.NodeType is XmlNodeType.XmlDeclaration or XmlNodeType.DocumentType)
+            // nodes; see the divergences in docs/xml.md. The declaration takes
+            // its ids all the same: its own and one for each of its parts.
+            if (node is XmlDeclaration declaration)
+            {
+                this.nodeIds[node] = next;
+                next += 2 + (declaration.Encoding.Length != 0 ? 1 : 0) + (declaration.Standalone.Length != 0 ? 1 : 0);
+                return;
+            }
+            if (node.NodeType == XmlNodeType.DocumentType)
                 return;
 
             if (ReferenceEquals(node, this.Document.DocumentElement))
@@ -268,12 +362,12 @@ internal sealed class PreparedXmlDocument
             }
             else if (IsTextual(node.NodeType))
             {
-                // A text node opening its parent element's content is numbered
-                // one slot late, behind whichever node the walk reaches next.
-                if (node.PreviousSibling is null && node.ParentNode is XmlElement { HasAttributes: false })
-                    deferredText = node;
-                else
+                if (node.NodeType == XmlNodeType.CDATA || node.PreviousSibling is not null || node.ParentNode is not XmlElement { HasAttributes: false })
                     Assign(node);
+                else if (node.NextSibling is null)
+                    lazyTexts.Add(node);
+                else
+                    deferredText = node;
             }
             else
             {
@@ -286,7 +380,7 @@ internal sealed class PreparedXmlDocument
                 {
                     Assign(attribute);
                     if (attribute.FirstChild is { } attributeText)
-                        attributeTexts.Add(attributeText);
+                        lazyTexts.Add(attributeText);
                 }
             }
 
@@ -297,15 +391,11 @@ internal sealed class PreparedXmlDocument
         foreach (XmlNode child in this.Document.ChildNodes)
             Walk(child);
 
-        // A deferred text node with nothing after it still lands at the tail of
-        // the main pass, ahead of the attribute value text nodes.
-        if (deferredText is { } trailing)
-            this.nodeIds[trailing] = next++;
-        foreach (var attributeText in attributeTexts)
-            this.nodeIds[attributeText] = next++;
+        foreach (var text in lazyTexts)
+            this.nodeIds[text] = next++;
     }
 
-    /// <summary>Whether the node kind carries character data — every one of these reports edge-table nodetype 3.</summary>
+    /// <summary>Whether the node kind carries character data.</summary>
     public static bool IsTextual(XmlNodeType type) =>
         type is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace;
 
@@ -314,15 +404,18 @@ internal sealed class PreparedXmlDocument
     /// — empty elements self-close with no space, text and attribute values
     /// take the position-dependent escaping <c>FOR XML</c> applies — omitting
     /// every node in <paramref name="consumed"/> (the flag-8 "not consumed"
-    /// overflow; an empty set gives the plain outer XML).
+    /// overflow; an empty set gives the plain outer XML). White space the
+    /// document dropped comes back as a new line indented by a tab for each
+    /// level under <paramref name="node"/>, and every line ends in a CR and an
+    /// LF (probed 2026-12-30 against SQL Server 2025).
     /// </summary>
-    public static string Serialize(XmlNode node, HashSet<XmlNode> consumed)
+    public string Serialize(XmlNode node, HashSet<XmlNode> consumed)
     {
         var sb = new StringBuilder();
-        Write(node);
+        Write(node, 0);
         return sb.ToString();
 
-        void Write(XmlNode current)
+        void Write(XmlNode current, int depth)
         {
             if (consumed.Contains(current))
                 return;
@@ -338,14 +431,20 @@ internal sealed class PreparedXmlDocument
                         Selection.AppendForXmlText(sb, attribute.Value, isAttribute: true);
                         _ = sb.Append('"');
                     }
-                    if (!current.HasChildNodes)
+                    if (!current.HasChildNodes && !this.endsInSpace.Contains(current))
                     {
                         _ = sb.Append("/>");
                         break;
                     }
                     _ = sb.Append('>');
                     foreach (XmlNode child in current.ChildNodes)
-                        Write(child);
+                    {
+                        if (this.followsSpace.Contains(child))
+                            _ = sb.Append("\r\n").Append('\t', depth + 1);
+                        Write(child, depth + 1);
+                    }
+                    if (this.endsInSpace.Contains(current))
+                        _ = sb.Append("\r\n").Append('\t', depth);
                     _ = sb.Append("</").Append(current.Name).Append('>');
                     break;
                 case XmlNodeType.Attribute:
@@ -362,8 +461,13 @@ internal sealed class PreparedXmlDocument
                 case XmlNodeType.XmlDeclaration:
                 case XmlNodeType.DocumentType:
                     break;
+                case XmlNodeType.CDATA:
+                    _ = sb.Append("<![CDATA[").Append(current.Value).Append("]]>");
+                    break;
                 default:
+                    var from = sb.Length;
                     Selection.AppendForXmlText(sb, current.Value ?? string.Empty, isAttribute: false);
+                    _ = sb.Replace("\n", "\r\n", from, sb.Length - from);
                     break;
             }
         }

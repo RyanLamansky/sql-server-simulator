@@ -1109,6 +1109,19 @@ partial class SimulatedSqlException
         new SimulatedSqlException($"OPENXML encountered unknown metaproperty '@mp:{metaProperty}'.", 7007, 16, 1).EndingBatch();
 
     /// <summary>
+    /// Mimics SQL Server error 6630: an <c>xml</c> column of <c>OPENXML</c>
+    /// without a node pattern of its own, a metaproperty's included, under a
+    /// mapping that isn't element-centric; raised as the rowset opens, rows or
+    /// none (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException OpenXmlColumnNeedsElementMapping() =>
+        new("Element-centric mapping must be used with OPENXML when one of the columns is of type XML.", 6630, 16, 1);
+
+    /// <summary>Mimics SQL Server error 6629: an <c>xml</c> column of <c>OPENXML</c> whose pattern matched an attribute (probed 2026-12-30 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException OpenXmlAttributeAsXml(string column) =>
+        new($"The result of the column expression for column \"{column}\" is not compatible with the requested type \"XML\". The result must be an element, text node, comment node, processing instruction, or document node.", 6629, 16, 1);
+
+    /// <summary>
     /// Msg 8179 state 5: a document handle that <c>sp_xml_preparedocument</c>
     /// never issued on this session, or that <c>sp_xml_removedocument</c>
     /// already released. A NULL handle reports <c>0</c>. Probe-confirmed
