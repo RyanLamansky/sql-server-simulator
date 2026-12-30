@@ -430,6 +430,10 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// </summary>
     private bool Zombied => this.apiCompleted || this.target.Ended;
 
+    // Disposed with the transaction still open, after which SqlClient lets one
+    // Rollback pass in silence.
+    private bool disposedOpen;
+
     /// <summary>
     /// Whether <c>BeginTransaction</c> must refuse to open another transaction
     /// beside this open one: SqlClient refuses while the transaction it began
@@ -507,7 +511,13 @@ public sealed class SimulatedDbTransaction : DbTransaction
     {
         using var culture = CultureScope.Engine();
         using var call = this.Owner.EnterEngine(Completed);
-        if (this.apiCompleted)
+        if (this.disposedOpen)
+        {
+            this.disposedOpen = false;
+            return;
+        }
+        // A close ended it with the connection, which is no silent end.
+        if (this.apiCompleted || this.Owner.State != ConnectionState.Open)
             throw new InvalidOperationException(Completed);
         if (!this.target.Ended)
         {
@@ -589,7 +599,12 @@ public sealed class SimulatedDbTransaction : DbTransaction
         if (this.TryRollbackToSavepoint(name))
             return;
         if (!string.Equals(this.Name, name, StringComparison.Ordinal))
+        {
+            // As any error does, it ends the transaction under XACT_ABORT.
+            if (this.Owner.XactAbort)
+                this.EndRollback();
             throw SimulatedSqlException.CannotRollBackUnknownSavepoint(name);
+        }
         this.EndRollback(TransactionEvent.StatementRollback);
     }
 
@@ -685,7 +700,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
                     if (!this.Zombied)
                     {
                         this.Owner.RefuseBesideOpenReader();
-                        this.apiCompleted = true;
+                        this.apiCompleted = this.disposedOpen = true;
                         this.target.EndRollback();
                     }
                 }

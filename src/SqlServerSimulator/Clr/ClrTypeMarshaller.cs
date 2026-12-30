@@ -355,13 +355,14 @@ internal static class ClrTypeMarshaller
     /// <summary>
     /// The exact-numeric value as a <see cref="SqlDecimal"/>, all 38 digits of
     /// it — the CLR type carries the same width the server does, so this
-    /// crossing is lossless where the .NET <see cref="decimal"/> one is not.
+    /// crossing is lossless where the .NET <see cref="decimal"/> one is not. Its
+    /// precision is <paramref name="declared"/>, else the digits it has.
     /// </summary>
-    private static SqlDecimal ToSqlDecimal(in Decimal38 value)
+    internal static SqlDecimal ToSqlDecimal(in Decimal38 value, int declared = 0)
     {
         Span<byte> bytes = stackalloc byte[16];
         System.Buffers.Binary.BinaryPrimitives.WriteUInt128LittleEndian(bytes, value.Magnitude);
-        var precision = (byte)Math.Clamp(Math.Max(value.SignificantDigits(), value.Scale), 1, Decimal38.MaxPrecision);
+        var precision = (byte)Math.Clamp(Math.Max(Math.Max(value.SignificantDigits(), value.Scale), declared), 1, Decimal38.MaxPrecision);
         return new SqlDecimal(
             precision,
             value.Scale,

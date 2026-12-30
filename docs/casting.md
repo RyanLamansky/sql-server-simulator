@@ -73,6 +73,9 @@ They read the value at 15 (`double`) or 7 (`float`) significant digits, the roun
 
 The target picks the message (probed 2026-09-25 against SQL Server 2025): `tinyint` / `smallint` / `int` / `bit` report Msg 245 naming the value, `bigint` — like `decimal` / `numeric` / `float` / `real`, each named as itself — Msg 8114 naming only the types, `money` Msg 235 and `smallmoney` a message of its own, Msg 293.
 A `char` / `nchar` source is named `varchar` / `nvarchar` in all of them, column or CAST alike.
+Digits are read one by one, so one too many overflows before what follows it is read: `'99999999999x'` for an `int` is Msg 248, `'2147483647x'` Msg 245 (probed 2026-12-30).
+A `max` string or binary of more than 8,000 bytes, trailing blanks or zero bytes aside, is Msg 8152 for every target but a string, a binary, `xml` and the CLR types, whatever it holds and under `TRY_CAST` too, and nothing to `ISNUMERIC` (`SqlValue.OutgrowsScalar`, probed 2026-12-30).
+An error's text past 2,047 characters is cut to 2,044 and `...`.
 A string or a binary compared with a *constant* `tinyint` or `smallint` — a literal, a variable, anything reading no column — converts to `int` rather than to the narrow type (`'300' = CAST(1 AS tinyint)` is false), while against a column-derived one it takes the narrow type and overflows as arithmetic and unification do (`'300' > ti` is Msg 244); an integer compared with `smallmoney` compares as `money` either way (`BooleanExpression.ComparisonType`).
 
 ## Whitespace around a number, by target
@@ -301,7 +304,7 @@ Wrap regular CAST/CONVERT in try/catch that swallows documented "conversion fail
 
 Swallow set (`Cast.IsConversionFailure`, widened by `Cast.TrySwallows`): **210** (a binary the legacy date-time layout can't read), **241** (datetime-from-string parse), **242** (datetime out-of-range), **244** (tinyint/smallint INT1/INT2 overflow), **245** (string→numeric parse), **248** (int overflow), **294** (character → `smallmoney` overflow), **295** (smalldatetime parse), **8114** (decimal conversion), **8115** (generic arithmetic overflow), **8169** (uniqueidentifier-from-string), **8170** (uniqueidentifier→too-narrow-string), **9807** (CONVERT-style mismatch on string input).
 
-NOT swallowed: Msg 529 (explicit-cast disallowed pair like `int → date`), Msg 243 (unknown target type), and any source-evaluation error that fires before the cast itself runs.
+NOT swallowed: Msg 529 (explicit-cast disallowed pair like `int → date`), Msg 243 (unknown target type), a `max` value too long for its target (Msg 8152), and any source-evaluation error that fires before the cast itself runs.
 `TRY_CAST(1/0 AS INT)` raises Msg 8134 on both — the divide-by-zero fires during operand evaluation, before the cast runs, and 8134 isn't in the swallow set either way.
 
 String-source truncation isn't a "conversion failure" path either way — `TRY_CAST('hello' AS varchar(3))` → `'hel'`.

@@ -1032,7 +1032,7 @@ internal sealed class Cast : Expression
     /// Server 2025).
     /// </summary>
     internal static bool TrySwallows(SimulatedSqlException ex, SqlValue source, SqlType target) =>
-        IsConversionFailure(ex.Number) || IsVectorConversionFailure(ex.Number)
+        (IsConversionFailure(ex.Number) && !source.OutgrowsScalar(target)) || IsVectorConversionFailure(ex.Number)
         || ex.Number is 6207 or 9801
         || (ex.Number == 6522 && (target is ClrUdtSqlType or HierarchyIdSqlType || (source.Type is HierarchyIdSqlType && target is NCharSqlType or NVarcharSqlType)
             // Text that won't read as a spatial value, not bytes (probed

@@ -92,7 +92,7 @@ public sealed class Utf8DownLevelWireTests
         var body = new List<byte> { 0xFF, 0xFF, 10, 0, 0, 0 };
         AddParameter(body, "", 0, 0xE7, Encoding.Unicode.GetBytes("set @o = N'aé€'"));
         AddParameter(body, "", 0, 0xE7, Encoding.Unicode.GetBytes("@o varchar(10) output"));
-        AddParameter(body, "@o", 1, 0xA7, null);
+        AddParameter(body, "@o", 1, 0xA7, null, width: 10);
         var response = await client.RpcAsync([.. body], TestContext.CancellationToken);
 
         // The token, ordinal, name, status, user type and flags, then the type.
@@ -104,11 +104,11 @@ public sealed class Utf8DownLevelWireTests
         AreEqual(20, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(i + 1)));
         AreEqual("aé€", Encoding.Unicode.GetString(response, i + 10, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(i + 8))));
 
-        static void AddParameter(List<byte> body, string name, byte status, byte type, byte[]? value)
+        static void AddParameter(List<byte> body, string name, byte status, byte type, byte[]? value, ushort width = 8000)
         {
             body.Add((byte)name.Length);
             body.AddRange(Encoding.Unicode.GetBytes(name));
-            body.AddRange([status, type, 0x40, 0x1F, 0, 0, 0, 0, 0]);
+            body.AddRange([status, type, (byte)width, (byte)(width >> 8), 0, 0, 0, 0, 0]);
             var length = (ushort)(value?.Length ?? 0xFFFF);
             body.AddRange([(byte)length, (byte)(length >> 8), .. value ?? []]);
         }

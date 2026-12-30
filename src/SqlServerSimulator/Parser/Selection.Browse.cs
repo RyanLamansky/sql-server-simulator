@@ -221,7 +221,7 @@ internal sealed partial class Selection
             }
             if (!tableNumbers.TryGetValue(table, out var tableNumber))
             {
-                tables.Add((table.WrittenObjectName ?? table.BrowseReturnTable?.Name ?? table.BackingTable!.Name).Split('.'));
+                tables.Add(BrowseName(table));
                 tableNumbers[table] = tableNumber = tables.Count;
             }
 
@@ -235,6 +235,20 @@ internal sealed partial class Selection
         }
 
         return new BrowseInfo([.. tables], columns);
+    }
+
+    // A table or view as TABNAME has it: as the query wrote it, or as the
+    // synonym it wrote does (probed 2026-12-30 against SQL Server 2025).
+    private static string[] BrowseName(FromSource table)
+    {
+        if (table.ViaSynonym is { } synonym)
+        {
+            var parts = new string[synonym.BaseObject.Count];
+            for (var i = 0; i < parts.Length; i++)
+                parts[i] = synonym.BaseObject[i] ?? string.Empty;
+            return parts;
+        }
+        return (table.WrittenObjectName ?? table.BrowseReturnTable?.Name ?? table.BackingTable?.Name ?? table.BackingView!.Name).Split('.');
     }
 
     /// <summary>
@@ -267,7 +281,7 @@ internal sealed partial class Selection
             }
             if (!tableNumbers.TryGetValue(table, out var tableNumber))
             {
-                tables.Add((table.WrittenObjectName ?? table.BackingTable?.Name ?? table.BackingView!.Name).Split('.'));
+                tables.Add(BrowseName(table));
                 tableNumbers[table] = tableNumber = tables.Count;
             }
             var renamed = !string.Equals(outputColumnNames[i], baseName, StringComparison.Ordinal);
@@ -295,8 +309,9 @@ internal sealed partial class Selection
             return (source, heap.Columns[columnIndex].Name, Array.IndexOf(described ? BrowseKeyOrdinals(heap) : CursorKeyOrdinals(heap), columnIndex) >= 0, false);
         if (source.BackingView is { } view)
         {
-            var key = view is { BaseTable: { } baseTable } && view.BaseColumnOrdinals[columnIndex] is >= 0 and var baseOrdinal
-                && Array.IndexOf(described ? BrowseKeyOrdinals(baseTable) : CursorKeyOrdinals(baseTable), baseOrdinal) >= 0;
+            // Only described, a cursor over a view has no key.
+            var key = !described && view is { BaseTable: { } baseTable } && view.BaseColumnOrdinals[columnIndex] is >= 0 and var baseOrdinal
+                && Array.IndexOf(CursorKeyOrdinals(baseTable), baseOrdinal) >= 0;
             return (source, source.ColumnNames[columnIndex], key, false);
         }
         if (source is { LateralIsQueryBody: true, LateralPlan: { } body })
@@ -327,21 +342,20 @@ internal sealed partial class Selection
     }
 
     // A unique clustered index's key, constraint or not, else the PRIMARY
-    // KEY's, else that of the unique, unfiltered, enabled index with the lowest
-    // index_id, its columns nullable or not (probed 2026-12-30 against SQL
-    // Server 2025).
+    // KEY's, else that of the unique, unfiltered index with the lowest
+    // index_id, its columns nullable or not and the index disabled or not
+    // (probed 2026-12-30 against SQL Server 2025).
     private static int[] BrowseKeyOrdinals(HeapTable table)
     {
         table.SettleIndexIds();
         (int Rank, int[] Ordinals)? best = null;
         foreach (var constraint in table.KeyConstraints)
         {
-            if (!constraint.IsDisabled)
-                Offer(constraint.IsClustered ? -1 : constraint.Kind == KeyConstraintKind.PrimaryKey ? 0 : constraint.IndexId, constraint.FullOrdinals);
+            Offer(constraint.IsClustered ? -1 : constraint.Kind == KeyConstraintKind.PrimaryKey ? 0 : constraint.IndexId, constraint.FullOrdinals);
         }
         foreach (var index in table.Indexes)
         {
-            if (index is { IsUnique: true, IsDisabled: false, Filter: null, IsHypothetical: false })
+            if (index is { IsUnique: true, Filter: null, IsHypothetical: false })
                 Offer(index.IsClustered ? -1 : index.IndexId, index.KeyFullOrdinals);
         }
         return best?.Ordinals ?? [];
@@ -373,6 +387,18 @@ internal sealed partial class Selection
                 return index.KeyFullOrdinals;
         }
         return BrowseKeyOrdinals(table);
+    }
+
+    /// <summary>Computes <see cref="LegacyLobTables"/>: a derived table is read through, a view named itself.</summary>
+    private static string[]?[]? LegacyLobTablesOf(Expression[] expressions, FromSource[] sources, SqlType[] schema)
+    {
+        string[]?[]? tables = null;
+        for (var i = 0; i < expressions.Length; i++)
+        {
+            if (schema[i].IsLegacyLob && CursorBaseColumn(sources, expressions[i], described: true).Table is { } table)
+                (tables ??= new string[]?[expressions.Length])[i] = table.WrittenObjectName?.Split('.') ?? BrowseName(table);
+        }
+        return tables;
     }
 
     private static Expression Unaliased(Expression expression) =>

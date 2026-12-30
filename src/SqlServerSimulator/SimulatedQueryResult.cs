@@ -81,6 +81,15 @@ internal abstract class SimulatedQueryResult : SimulatedStatementOutcome
     public byte[]? ColumnWireFlags;
 
     /// <summary>
+    /// Per column of type <c>text</c>, <c>ntext</c> or <c>image</c>, the parts
+    /// of the name the query wrote for the table or view it reads the column
+    /// of, null for any other: the types' COLMETADATA carries it whether the
+    /// result was read for browsing or not (probed 2026-12-30 with SqlClient
+    /// 8.0.0, whose schema table then names the table).
+    /// </summary>
+    internal string[]?[]? LegacyLobTables;
+
+    /// <summary>
     /// How many of the trailing columns are hidden: counted by <c>FieldCount</c>
     /// but not by <c>VisibleFieldCount</c> or <c>GetValues</c>, and flagged
     /// <c>fHidden</c> in TDS COLMETADATA. Only a cursor fetch's trailing

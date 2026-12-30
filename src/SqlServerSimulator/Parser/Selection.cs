@@ -270,6 +270,15 @@ internal sealed partial class Selection
     internal byte[]? ColumnWireFlags;
 
     /// <summary>
+    /// Per column, for one of type <c>text</c>, <c>ntext</c> or <c>image</c>,
+    /// the parts of the name its table or view is written by, which its
+    /// metadata alone carries — see
+    /// <see cref="SimulatedQueryResult.LegacyLobTables"/>; null when no column
+    /// has one.
+    /// </summary>
+    internal string[]?[]? LegacyLobTables;
+
+    /// <summary>
     /// Per column, the character an enclosing query reads it with when this
     /// query is its derived table, CTE or <c>APPLY</c> body: a column read
     /// passes its source's through, a view's or inline function's as its
@@ -711,8 +720,8 @@ internal sealed partial class Selection
 
     private SimulatedSqlResultSet ExecuteRows(BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
         this.valueRowSource is { } values
-            ? new SimulatedSqlResultSet(this.Schema, this.ColumnNames, values(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks }
-            : new SimulatedSqlResultSet(this.Schema, this.ColumnNames, this.rowSource!(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
+            ? new SimulatedSqlResultSet(this.Schema, this.ColumnNames, values(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, LegacyLobTables = this.LegacyLobTables, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks }
+            : new SimulatedSqlResultSet(this.Schema, this.ColumnNames, this.rowSource!(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, LegacyLobTables = this.LegacyLobTables, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
 
     /// <summary>
     /// Runs this plan with the heap address of its first FROM source's row
@@ -764,7 +773,7 @@ internal sealed partial class Selection
             }
             return bytes;
         }))
-        { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
+        { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, LegacyLobTables = this.LegacyLobTables, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
     }
 
     /// <summary>

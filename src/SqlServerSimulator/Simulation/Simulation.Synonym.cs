@@ -67,29 +67,16 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Parses <c>DROP SYNONYM [IF EXISTS] [schema.]name</c>. Cursor on entry:
-    /// the <c>SYNONYM</c> word (matched by the DROP dispatcher). A name that
+    /// Removes one name of a <c>DROP SYNONYM</c>'s list. One that
     /// belongs to an object of another kind raises Msg 3705 naming that kind
     /// (probe-confirmed, and <c>IF EXISTS</c> doesn't suppress it — the object
     /// does exist); a missing synonym without <c>IF EXISTS</c> raises Msg 3701
     /// (State 5).
     /// </summary>
-    private static bool TryParseDropSynonym(ParserContext context)
+    private static void DropOneSynonym(ParserContext context, MultiPartName synonymName, bool ifExists)
     {
-        context.MoveNextRequired();
-        var ifExists = false;
-        if (context.Token is ReservedKeyword { Keyword: Keyword.If })
-        {
-            if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Exists })
-                return false;
-            ifExists = true;
-            context.MoveNextRequired();
-        }
-        var synonymName = BatchContext.ParseObjectName(context);
-        context.MoveNextOptional();
-
         if (context.Batch.IsSkipping)
-            return true;
+            return;
 
         var leaf = synonymName.Leaf;
         // A missing synonym's Msg 3701 names it as written, its schema
@@ -97,7 +84,11 @@ partial class Simulation
         // against SQL Server 2025).
         var written = synonymName.ImmediateQualifier is { } writtenSchema ? $"{writtenSchema}.{leaf}" : leaf;
         if (!context.Batch.TryResolveSchemaToChange(synonymName, types: false, out var schema))
-            return ifExists ? true : throw SimulatedSqlException.CannotDropSynonymDoesNotExist(written);
+        {
+            if (ifExists)
+                return;
+            throw SimulatedSqlException.CannotDropSynonymDoesNotExist(written);
+        }
         context.Batch.LockDefinitionName(schema, leaf);
         RejectDropOfOtherKind(schema, synonymName, "SYNONYM");
         if (schema.Synonyms.TryGetValue(leaf, out var target))
@@ -109,12 +100,13 @@ partial class Simulation
         if (!schema.Synonyms.TryRemove(leaf, out var dropped))
         {
             context.Batch.ReleaseDefinitionName(schema, leaf);
-            return ifExists ? true : throw SimulatedSqlException.CannotDropSynonymDoesNotExist(written);
+            if (ifExists)
+                return;
+            throw SimulatedSqlException.CannotDropSynonymDoesNotExist(written);
         }
         RecordSlotUndo(context, schema.Synonyms, leaf, dropped);
         NoteDroppedObject(context, schema, dropped);
         RecordDdlEvent(context, "DROP_SYNONYM", schema.Name, leaf, "SYNONYM", dropped.BaseObject.Leaf, targetQualifierElements: SynonymTargetElements(dropped));
-        return true;
     }
 
     /// <summary>

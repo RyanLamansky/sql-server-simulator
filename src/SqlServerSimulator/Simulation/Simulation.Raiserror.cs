@@ -345,8 +345,8 @@ partial class Simulation
     }
 
     /// <summary>
-    /// A raised message — <c>RAISERROR</c>'s at any severity, <c>THROW</c>'s —
-    /// past 2,047 characters is cut to its first 2,044 and <c>...</c>, whatever
+    /// A message — <c>RAISERROR</c>'s at any severity, <c>THROW</c>'s, an
+    /// error's own — past 2,047 characters is cut to its first 2,044 and <c>...</c>, whatever
     /// a substitution's width asked for (probed 2026-10-02 against SQL Server
     /// 2025: <c>ERROR_MESSAGE()</c> then reads 2,047 characters).
     /// </summary>

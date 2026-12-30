@@ -45,9 +45,10 @@ public sealed partial class SimulatedSqlException : DbException
     /// A value a message quotes can't carry a NUL, which real prints as a
     /// period (<c>'a.b'</c> for <c>'a' + CHAR(0) + 'b'</c>; probed 2026-09-25
     /// against SQL Server 2025) where every other control character passes
-    /// through.
+    /// through, and one quoting a long value is cut as a raised one is
+    /// (<see cref="Simulation.CapRaisedMessage"/>, probed 2026-12-30).
     /// </summary>
-    private static string Printable(string message) => message.Replace('\0', '.');
+    private static string Printable(string message) => Simulation.CapRaisedMessage(message.Replace('\0', '.'));
 
     private SimulatedSqlException(string message, params ReadOnlySpan<SimulatedError> errors)
         : base(message)

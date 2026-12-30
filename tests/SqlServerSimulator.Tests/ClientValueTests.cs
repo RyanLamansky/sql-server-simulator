@@ -227,7 +227,9 @@ public sealed class ClientValueTests
         var parameter = Add(command, value == "null" ? DBNull.Value : type == DbType.Decimal ? decimal.Parse(value, CultureInfo.InvariantCulture) : value, type, size);
         (parameter.Precision, parameter.Scale) = ((byte)precision, (byte)scale);
         AreEqual(expected, command.ExecuteScalar());
-        AreEqual(((byte)precision, (byte)scale), (parameter.Precision, parameter.Scale));
+        // One left unset reads as the value's, once the type is set to decimal.
+        var typed = type == DbType.Decimal && value != "null" ? new System.Data.SqlTypes.SqlDecimal(decimal.Parse(value, CultureInfo.InvariantCulture)) : default;
+        AreEqual((precision == 0 && !typed.IsNull ? typed.Precision : (byte)precision, scale == 0 && !typed.IsNull ? typed.Scale : (byte)scale), (parameter.Precision, parameter.Scale));
     }
 
     /// <summary>One text run with a decimal of other digits each time takes each run's own type, though its plans are cached.</summary>

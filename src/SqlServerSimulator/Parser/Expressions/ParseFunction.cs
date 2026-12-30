@@ -69,6 +69,8 @@ internal sealed class ParseFunction : Expression
         var cultureInfo = this.culture is null ? CultureInfo.InvariantCulture : ResolveCulture(this.culture);
         if (src.IsNull)
             return SqlValue.Null(this.targetType);
+        if (src.OutgrowsScalar(this.targetType))
+            throw SimulatedSqlException.StringOrBinaryWouldBeTruncatedLegacy(state: 10);
         var input = src.CoerceTo(SqlType.NVarchar).AsString;
         try
         {

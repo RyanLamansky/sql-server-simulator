@@ -294,7 +294,7 @@ partial class SimulatedSqlException
     /// type's range, or a time part past midnight. Probe-confirmed 2026-09-23.
     /// </summary>
     internal static SimulatedSqlException ConversionFailedFromBinaryToDateTime() =>
-        new("Conversion failed when converting datetime from binary/varbinary string.", 210, 16, 1);
+        new("Conversion failed when converting datetime from binary/varbinary string.", 210, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8114: a non-numeric value was passed to a
@@ -312,8 +312,8 @@ partial class SimulatedSqlException
     /// conversion failure it ends the batch (probed 2026-10-02 against SQL
     /// Server 2025).
     /// </summary>
-    internal static SimulatedSqlException OutputParameterConversionFailed(SqlType source, SqlType target) =>
-        new($"Error converting data type {FamilyRootName(source)} to {FamilyRootName(target)}.", 8114, 16, 2) { TerminatesBatch = true };
+    internal static SimulatedSqlException OutputParameterConversionFailed(SqlType source, bool fromNumeric, SqlType target, bool toNumeric) =>
+        new($"Error converting data type {(fromNumeric ? "numeric" : FamilyRootName(source))} to {(toNumeric ? "numeric" : FamilyRootName(target))}.", 8114, 16, 2) { TerminatesBatch = true };
 
     /// <summary>
     /// Msg 8114 state 31: a <c>datetimeoffset</c> string whose offset moves its
@@ -615,7 +615,7 @@ partial class SimulatedSqlException
     /// with precision suffix.
     /// </summary>
     internal static SimulatedSqlException InvalidStyleForCharacterString(int style, string sourceTypeWord) =>
-        new($"{style} is not a valid style number when converting from {sourceTypeWord} to a character string.", 281, 16, 1);
+        new($"{style} is not a valid style number when converting from {sourceTypeWord} to a character string.", 281, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 2739: a local variable, parameter or the return
@@ -762,7 +762,7 @@ partial class SimulatedSqlException
     /// <c>INT1</c> 1, <c>INT2</c> 2 (probe-confirmed 2026-07-31).
     /// </summary>
     internal static SimulatedSqlException OverflowConvertingNarrowInt(SqlType sourceType, string sourceValue, string targetTypeAlias, byte state) =>
-        new($"The conversion of the {sourceType.SqlServerName} value '{sourceValue}' overflowed an {targetTypeAlias} column. Use a larger integer column.", 244, 16, state);
+        new($"The conversion of the {ConversionSourceName(sourceType)} value '{sourceValue}' overflowed an {targetTypeAlias} column. Use a larger integer column.", 244, 16, state);
 
     /// <summary>
     /// Mimics SQL Server error 248: the int-target counterpart of Msg 244.
@@ -770,7 +770,7 @@ partial class SimulatedSqlException
     /// integer column" sentence — both verified against real SQL Server.
     /// </summary>
     internal static SimulatedSqlException OverflowConvertingToInt(SqlType sourceType, string sourceValue) =>
-        new($"The conversion of the {sourceType.SqlServerName} value '{sourceValue}' overflowed an int column.", 248, 16, 1);
+        new($"The conversion of the {ConversionSourceName(sourceType)} value '{sourceValue}' overflowed an int column.", 248, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 242, state 3: a date/time conversion

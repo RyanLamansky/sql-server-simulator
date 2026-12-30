@@ -846,8 +846,9 @@ internal sealed partial class BatchContext
         // fine inside an SI session regardless of the database flag. The flag
         // that governs is the *table's* database, not the session's: an SI
         // session in a snapshot-enabled database reading a three-part name in
-        // one that isn't raises 3952 naming the target (probe-confirmed).
-        if (isolation == System.Data.IsolationLevel.Snapshot && this.DatabaseFor(table) is { AllowSnapshotIsolation: false } snapshotDisabled)
+        // one that isn't raises 3952 naming the target (probe-confirmed). A read
+        // whose hint names another level reads no snapshot (probed 2026-12-30).
+        if (isolation == System.Data.IsolationLevel.Snapshot && (isWrite || (hints.NamedLevel is null && !hints.NoLock)) && this.DatabaseFor(table) is { AllowSnapshotIsolation: false } snapshotDisabled)
             throw SimulatedSqlException.SnapshotIsolationNotAllowed(snapshotDisabled.Name);
 
         // Read uncommitted / NOLOCK: skip everything. Dirty-read semantics —

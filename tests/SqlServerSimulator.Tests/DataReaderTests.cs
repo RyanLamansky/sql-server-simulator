@@ -455,11 +455,11 @@ public sealed class DataReaderTests
     }
 
     [TestMethod]
-    public void GetBytes_NegativeDataOffset_ThrowsArgumentOutOfRange()
+    public void GetBytes_NegativeDataOffset_ThrowsInvalidOperation()
     {
         using var reader = OpenReader("select cast(0x010203 as varbinary(8))");
         IsTrue(reader.Read());
-        _ = Throws<ArgumentOutOfRangeException>(() => reader.GetBytes(0, -1, new byte[4], 0, 4));
+        _ = Throws<InvalidOperationException>(() => reader.GetBytes(0, -1, new byte[4], 0, 4));
     }
 
     [TestMethod]
@@ -487,11 +487,11 @@ public sealed class DataReaderTests
     }
 
     [TestMethod]
-    public void GetChars_NegativeDataOffset_ThrowsArgumentOutOfRange()
+    public void GetChars_NegativeDataOffset_ReadsNone()
     {
         using var reader = OpenReader("select cast(N'abc' as nvarchar(8))");
         IsTrue(reader.Read());
-        _ = Throws<ArgumentOutOfRangeException>(() => reader.GetChars(0, -1, new char[4], 0, 4));
+        AreEqual(0L, reader.GetChars(0, -1, new char[4], 0, 4));
     }
 
     [TestMethod]

@@ -327,7 +327,7 @@ internal sealed partial class TdsSession
         }
         else
         {
-            TdsTypeCodec.WriteColMetadata(writer, result.Schema, result.ColumnNames, result.ColumnNullability, result.ColumnReportsNumeric, result.HiddenColumnCount, result.ColumnWireFlags, browse: result.Browse, orderColumns: result.OrderColumns, columnAliasTypes: result.ColumnAliasTypes, columnMasks: result.ColumnMasks);
+            TdsTypeCodec.WriteColMetadata(writer, result.Schema, result.ColumnNames, result.ColumnNullability, result.ColumnReportsNumeric, result.HiddenColumnCount, result.ColumnWireFlags, browse: result.Browse, orderColumns: result.OrderColumns, columnAliasTypes: result.ColumnAliasTypes, columnMasks: result.ColumnMasks, legacyLobTables: result.LegacyLobTables);
         }
 
         if (rows is not null)

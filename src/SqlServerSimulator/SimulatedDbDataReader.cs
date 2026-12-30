@@ -3,6 +3,7 @@ using System.Collections;
 using System.Data.Common;
 using System.Data.SqlTypes;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
@@ -463,7 +464,16 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length)
     {
         var v = cursor[ordinal];
-        if (v.IsNull && v.Type is SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType or BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType or RowVersionSqlType)
+        if (v.Type is not (SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType or BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType or RowVersionSqlType
+            or VarcharSqlType { length: SqlType.MaxLengthSentinel } or NVarcharSqlType { length: SqlType.MaxLengthSentinel } or TextSqlType or NTextSqlType or JsonSqlType))
+        {
+            throw NotReadAs("GetBytes", ordinal, "Text, NText, or Image");
+        }
+        if (dataOffset < 0)
+            throw new InvalidOperationException("Invalid value for argument 'dataIndex'. The value must be greater than or equal to 0.");
+        if (dataOffset > int.MaxValue)
+            throw InvalidDataIndex(0, dataOffset);
+        if (v.IsNull)
             throw new SqlNullValueException();
         if (this.inParts is not (var row, var column, _, { } bytes) || !ReferenceEquals(row, this.cursor) || column != ordinal)
         {
@@ -472,27 +482,40 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                 SpatialSqlType => v.SpatialBytes,
                 HierarchyIdSqlType => v.AsHierarchyIdBytes,
                 ClrUdtSqlType or BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType or RowVersionSqlType => v.AsBytes,
-                VarcharSqlType { length: SqlType.MaxLengthSentinel } or NVarcharSqlType { length: SqlType.MaxLengthSentinel } or TextSqlType or NTextSqlType or JsonSqlType =>
-                    v.IsNull ? throw new SqlNullValueException()
-                    : v.Type is JsonSqlType ? System.Text.Encoding.UTF8.GetBytes(v.AsString)
-                    : v.CoerceTo(SqlType.VarbinaryMax).AsBytes,
-                _ => throw NotReadAs("GetBytes", ordinal, "Text, NText, or Image"),
+                JsonSqlType => System.Text.Encoding.UTF8.GetBytes(v.AsString),
+                _ => v.CoerceTo(SqlType.VarbinaryMax).AsBytes,
             };
             this.inParts = (this.cursor, ordinal, null, bytes);
         }
-        if (buffer is null)
-            return bytes.Length;
-        if (dataOffset is < 0 or > int.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(dataOffset));
-        if (dataOffset >= bytes.Length)
-            return 0;
-        var available = bytes.Length - (int)dataOffset;
-        var toCopy = Math.Min(length, available);
-        if (toCopy <= 0)
-            return 0;
-        Buffer.BlockCopy(bytes, (int)dataOffset, buffer, bufferOffset, toCopy);
-        return toCopy;
+        return buffer is null ? bytes.Length : CopyPart(bytes, dataOffset, buffer, bufferOffset, length);
     }
+
+    /// <summary>
+    /// Copies the asked part of a value into the caller's buffer, refusing
+    /// what doesn't fit as SqlClient does, which counts the whole value then
+    /// (probed 2026-12-30 with SqlClient 8.0.0).
+    /// </summary>
+    private static int CopyPart<T>(ReadOnlySpan<T> value, long dataIndex, T[] buffer, int bufferIndex, int length)
+    {
+        if (dataIndex > int.MaxValue)
+            throw InvalidDataIndex(value.Length, dataIndex);
+        if (dataIndex < 0 || dataIndex >= value.Length)
+            return 0;
+        var count = Math.Min(length, value.Length - (int)dataIndex);
+#pragma warning disable CA2201 // As SqlDataReader's own.
+        if (length < 0)
+            throw new IndexOutOfRangeException(string.Create(CultureInfo.InvariantCulture, $"Data length '{length}' is less than 0."));
+        if (count > 0 && (bufferIndex < 0 || bufferIndex >= buffer.Length))
+            throw new ArgumentOutOfRangeException(nameof(bufferIndex), string.Create(CultureInfo.InvariantCulture, $"Invalid destination buffer (size of {buffer.Length}) offset: {bufferIndex}"));
+        if (count > buffer.Length - bufferIndex)
+            throw new IndexOutOfRangeException(string.Create(CultureInfo.InvariantCulture, $"Buffer offset '{bufferIndex}' plus the bytes available '{value.Length}' is greater than the length of the passed in buffer."));
+#pragma warning restore CA2201
+        value.Slice((int)dataIndex, count).CopyTo(buffer.AsSpan(bufferIndex));
+        return count;
+    }
+
+    private static ArgumentOutOfRangeException InvalidDataIndex(int size, long dataIndex) =>
+        new(nameof(dataIndex), string.Create(CultureInfo.InvariantCulture, $"Invalid source buffer (size of {size}) offset: {dataIndex}"));
 
     /// <summary>Not supported, as SqlClient's isn't, whatever the column holds.</summary>
     public override char GetChar(int ordinal) => throw new NotSupportedException();
@@ -514,18 +537,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             s = IsText(v.Type) ? ClientString(v) : ((SqlString)ProviderValue(v)).Value;
             this.inParts = (this.cursor, ordinal, s, null);
         }
-        if (buffer is null)
-            return s.Length;
-        if (dataOffset is < 0 or > int.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(dataOffset));
-        if (dataOffset >= s.Length)
-            return 0;
-        var available = s.Length - (int)dataOffset;
-        var toCopy = Math.Min(length, available);
-        if (toCopy <= 0)
-            return 0;
-        s.CopyTo((int)dataOffset, buffer, bufferOffset, toCopy);
-        return toCopy;
+        return buffer is null ? s.Length : CopyPart(s, dataOffset, buffer, bufferOffset, length);
     }
 
     /// <inheritdoc/>
@@ -639,7 +651,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// <summary>The current result set's columns, as <see cref="GetSchemaTable"/> describes them; none when no result set is current.</summary>
     System.Collections.ObjectModel.ReadOnlyCollection<DbColumn> IDbColumnSchemaGenerator.GetColumnSchema()
     {
-        return this.GetSchemaTable() is not { } table ? new([]) : new([.. table.Rows.Cast<DataRow>().Select(row => new SimulatedDbColumn(row, browse: this.currentResult!.Browse is not null))]);
+        return this.GetSchemaTable() is not { } table ? new([]) : new([.. table.Rows.Cast<DataRow>().Select((row, i) => new SimulatedDbColumn(row, browse: this.currentResult!.Browse is not null, this.currentResult.Browse?.Columns[i].BaseName))]);
     }
 
     /// <inheritdoc/>
@@ -746,7 +758,18 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     internal static object ProviderValue(SqlValue value) =>
         value.Type is SpatialSqlType or HierarchyIdSqlType ? value.IsNull ? DBNull.Value : ClientValue(value)
         : value.Type is XmlSqlType ? value.IsNull ? SqlXml.Null : new SqlXml(XmlFragment(value.AsString))
+        : value.Type is SqlVariantSqlType && !value.IsNull ? ProviderValue(value.AsVariantInner)
+        : value.Type is DecimalSqlType { precision: var precision } && !value.IsNull ? Clr.ClrTypeMarshaller.ToSqlDecimal(value.AsDecimal38, precision)
+        : !value.IsNull && IsText(value.Type) ? InHostCulture(ClientString(value))
         : Clr.ClrTypeMarshaller.ToContextValue(value, value.Type.Collation ?? Collation.Baseline)!;
+
+    // SqlClient's SqlString has the locale of the thread that asks for it
+    // (probed 2026-12-30 with SqlClient 8.0.0), not of its column's collation.
+    private static SqlString InHostCulture(string text)
+    {
+        using var host = CultureScope.Host();
+        return new SqlString(text);
+    }
 
     /// <inheritdoc/>
     public override int GetProviderSpecificValues(object[] values)
@@ -838,17 +861,30 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     public override T GetFieldValue<T>(int ordinal)
     {
         var v = cursor[ordinal];
+        if (typeof(T) == typeof(SqlString) && v.Type is XmlSqlType)
+            return (T)(object)(v.IsNull ? SqlString.Null : new SqlString(ClientString(v)));
         if (typeof(INullable).IsAssignableFrom(typeof(T)))
-            return (T)(typeof(T) == typeof(SqlString) && v.Type is XmlSqlType ? v.IsNull ? SqlString.Null : new SqlString(ClientString(v)) : ProviderValue(v));
+        {
+            // Said here, since the runtime's own message can name the two the
+            // other way about.
+            var provider = ProviderValue(v);
+            return provider is T held ? held : throw new InvalidCastException($"Unable to cast object of type '{provider.GetType()}' to type '{typeof(T)}'.");
+        }
+        // Asked for as an object or as what a NULL is, it's DBNull.
+        if (v.IsNull && (typeof(T) == typeof(object) || typeof(T) == typeof(DBNull)))
+            return (T)(object)DBNull.Value;
         if (typeof(T) == typeof(Stream))
             return (T)(object)this.GetStream(ordinal);
         if (typeof(T) == typeof(TextReader))
             return (T)(object)this.GetTextReader(ordinal);
         if (typeof(T) == typeof(System.Xml.XmlReader))
             return (T)(object)this.GetXmlReader(ordinal);
-        return v.IsNull ? typeof(T) == typeof(object) ? (T)(object)DBNull.Value : throw new SqlNullValueException()
-            : typeof(T) == typeof(DateOnly) && v.Type == SqlType.Date ? (T)(object)v.AsDate
-            : typeof(T) == typeof(TimeOnly) && v.Type is TimeSqlType ? (T)(object)TimeOnly.FromTimeSpan(v.AsTime)
+        if (v.IsNull)
+            throw new SqlNullValueException();
+        // A sql_variant's too.
+        var inner = v.Type is SqlVariantSqlType ? v.AsVariantInner : v;
+        return typeof(T) == typeof(DateOnly) && inner.Type == SqlType.Date ? (T)(object)inner.AsDate
+            : typeof(T) == typeof(TimeOnly) && inner.Type is TimeSqlType ? (T)(object)TimeOnly.FromTimeSpan(inner.AsTime)
             : (T)ClientValue(v);
     }
 

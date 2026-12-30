@@ -667,7 +667,8 @@ partial class Simulation
         // function of that name (probed 2026-09-30 against SQL Server 2025).
         HeapColumn[] outputColumns = [];
         byte[]? outputWireFlags = null;
-        BindBehindDeclarationErrors(HeldDeclarationErrors(declarationErrors), () => outputColumns = InferInlineTvfOutputColumns(context, [.. parameters], bodyText, functionName.Leaf, CountNewlines(commandText, 0, bodyStart), out outputWireFlags));
+        var readsStorage = false;
+        BindBehindDeclarationErrors(HeldDeclarationErrors(declarationErrors), () => outputColumns = InferInlineTvfOutputColumns(context, [.. parameters], bodyText, functionName.Leaf, CountNewlines(commandText, 0, bodyStart), out outputWireFlags, out readsStorage));
 
         var replaced = ResolveFunctionAlterTarget<InlineTableValuedFunction>(context, schema, functionName, isAlter, createOrAlter);
 
@@ -690,6 +691,7 @@ partial class Simulation
             UsesQuotedIdentifier = context.QuotedIdentifiers,
             UsesAnsiNulls = context.Batch.Connection.AnsiNulls,
             OutputWireFlags = outputWireFlags,
+            ReadsStorage = readsStorage,
             BodyLineOffset = CountNewlines(commandText, 0, bodyStart),
         };
         if (replaced is not null)
@@ -822,7 +824,8 @@ partial class Simulation
         string bodyText,
         string functionName,
         int bodyLineOffset,
-        out byte[]? wireFlags)
+        out byte[]? wireFlags,
+        out bool readsStorage)
     {
         // Synthesize a command + batch to parse the body in isolation. The
         // batch shares the outer connection so it sees the same schemas /
@@ -933,6 +936,7 @@ partial class Simulation
                 };
             }
             wireFlags = selection.ColumnWireFlags;
+            readsStorage = selection.ReadsStorage;
             return columns;
         }
         finally

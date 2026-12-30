@@ -43,7 +43,7 @@ internal static class TdsTypeCodec
     /// trailing <c>ROWSTAT</c> that way, with COLMETADATA flags of zero
     /// (captured against SQL Server 2025, 2026-09-25).
     /// </summary>
-    public static void WriteColMetadata(TdsTokenWriter writer, SqlType[] schema, string[] columnNames, bool[]? columnNullability, bool[]? columnReportsNumeric = null, int hiddenColumnCount = 0, byte[]? columnWireFlags = null, string databaseName = "", BrowseInfo? browse = null, ushort[]? orderColumns = null, Schemas.AliasType?[]? columnAliasTypes = null, Parser.DataMask?[]? columnMasks = null)
+    public static void WriteColMetadata(TdsTokenWriter writer, SqlType[] schema, string[] columnNames, bool[]? columnNullability, bool[]? columnReportsNumeric = null, int hiddenColumnCount = 0, byte[]? columnWireFlags = null, string databaseName = "", BrowseInfo? browse = null, ushort[]? orderColumns = null, Schemas.AliasType?[]? columnAliasTypes = null, Parser.DataMask?[]? columnMasks = null, string[]?[]? legacyLobTables = null)
     {
         var firstHidden = schema.Length - hiddenColumnCount;
         writer.EnterComposite();
@@ -67,7 +67,7 @@ internal static class TdsTypeCodec
             var encrypted = keys is null ? null : type as EncryptedSqlType;
             writer.WriteByte((byte)(((character & ColumnCharacter.ColumnSet) != 0 ? 0x04 : 0) | (encrypted is null ? 0 : FlagEncrypted)));
             var reportsNumeric = columnReportsNumeric is not null && columnReportsNumeric[i];
-            WriteTypeInfo(writer, type, notNull, reportsNumeric, databaseName);
+            WriteTypeInfo(writer, type, notNull, reportsNumeric, databaseName, legacyLobTables?[i]);
             if (encrypted is not null)
             {
                 writer.WriteUInt16(checked((ushort)keys!.IndexOf(encrypted.Key)));
@@ -576,7 +576,7 @@ internal static class TdsTypeCodec
     private static bool IsNativeVector(TdsTokenWriter writer, SqlType type) =>
         writer.NativeVector && type is VectorSqlType { IsFloat16: false };
 
-    private static void WriteTypeInfo(TdsTokenWriter writer, SqlType type, bool notNull, bool reportsNumeric = false, string databaseName = "")
+    private static void WriteTypeInfo(TdsTokenWriter writer, SqlType type, bool notNull, bool reportsNumeric = false, string databaseName = "", string[]? table = null)
     {
         type = WireType(writer, type);
         // A NOT NULL fixed-width column carries the FIXEDLENTYPE token (single
@@ -797,7 +797,7 @@ internal static class TdsTypeCodec
                 writer.WriteByte(0x23);
                 writer.WriteUInt32(0x7FFFFFFF);
                 TdsCollationCodec.For(tx.Collation).Write(writer);
-                WriteLegacyLobTableName(writer);
+                WriteLegacyLobTableName(writer, table);
                 break;
             case NTextSqlType nx:
                 // NTEXTTYPE: identical shape to TEXTTYPE but LONGLEN max size
@@ -805,14 +805,14 @@ internal static class TdsTypeCodec
                 writer.WriteByte(0x63);
                 writer.WriteUInt32(0x7FFFFFFE);
                 TdsCollationCodec.For(nx.Collation).Write(writer);
-                WriteLegacyLobTableName(writer);
+                WriteLegacyLobTableName(writer, table);
                 break;
             case ImageSqlType:
                 // IMAGETYPE: LONGLEN max size 0x7FFFFFFF then TableName — no
                 // collation (binary).
                 writer.WriteByte(0x22);
                 writer.WriteUInt32(0x7FFFFFFF);
-                WriteLegacyLobTableName(writer);
+                WriteLegacyLobTableName(writer, table);
                 break;
             default:
                 throw new NotSupportedException($"The network listener does not support '{type.SqlServerName}' result columns.");
@@ -1073,18 +1073,17 @@ internal static class TdsTypeCodec
 
     /// <summary>
     /// The TableName field carried only by the text / ntext / image TYPE_INFO
-    /// (MS-TDS 2.2.7.4). Real SQL Server sends the value's base table as a
-    /// <c>[schema, table]</c> (or <c>[schema, view]</c>) name; the simulator's
-    /// result metadata does not thread per-column source-table identity, so it
-    /// emits the single-empty-part form real uses for expression columns
-    /// (e.g. <c>CAST(x AS text)</c>) — NumParts 1 plus one empty US_VARCHAR.
-    /// Probe-captured 2026-07-19; SqlClient accepts it (the field surfaces only
-    /// as the cosmetic <c>BaseTableName</c> in <c>GetSchemaTable</c>).
+    /// (MS-TDS 2.2.7.4): the parts of the name the query wrote for the table
+    /// or view the column is of (<see cref="SimulatedQueryResult.LegacyLobTables"/>),
+    /// which SqlClient's schema table shows, or one empty part for an
+    /// expression (captured 2026-07-19 and 2026-12-30 from SQL Server 2025).
     /// </summary>
-    private static void WriteLegacyLobTableName(TdsTokenWriter writer)
+    private static void WriteLegacyLobTableName(TdsTokenWriter writer, string[]? table)
     {
-        writer.WriteByte(1);
-        writer.WriteUsVarchar(string.Empty);
+        table ??= [string.Empty];
+        writer.WriteByte(checked((byte)table.Length));
+        foreach (var part in table)
+            writer.WriteUsVarchar(part);
     }
 
     /// <summary>

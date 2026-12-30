@@ -80,6 +80,9 @@ internal readonly partial struct SqlValue
                 : FromInt64(widened);
         }
 
+        if (this.OutgrowsScalar(target))
+            throw SimulatedSqlException.StringOrBinaryWouldBeTruncatedLegacy(state: 10);
+
         if (SqlType.IsStringCategory(this.Type) && SqlType.IsIntegerCategory(target))
             return ParseStringToInteger(this.AsString, this.Type, target);
         if (SqlType.IsIntegerCategory(this.Type) && SqlType.IsStringCategory(target))
@@ -798,11 +801,17 @@ internal readonly partial struct SqlValue
         var hasNul = trimmed.Contains('\0', StringComparison.Ordinal);
         if (hasNul || !long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed))
         {
-            // long.TryParse fails for both bad format and out-of-long-range.
-            // BigInteger disambiguates: if it parses as BigInteger, it's
-            // valid digits — overflow rather than format error.
-            if (!hasNul && System.Numerics.BigInteger.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
+            // Real reads digit by digit, so one too many overflows whatever
+            // stands behind it: '99999999999x' is no int by its size (probed
+            // 2026-12-30 against SQL Server 2025).
+            var signed = trimmed[0] is '+' or '-';
+            var end = trimmed.AsSpan(signed ? 1 : 0).IndexOfAnyExceptInRange('0', '9');
+            var leading = end < 0 ? trimmed : trimmed.AsSpan(0, end + (signed ? 1 : 0));
+            var (least, most) = target == SqlType.BigInt ? (long.MinValue, long.MaxValue) : (int.MinValue, int.MaxValue);
+            if (System.Numerics.BigInteger.TryParse(leading, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var read) && (read < least || read > most))
+            {
                 throw OverflowOnConvert(sourceType, source, target);
+            }
             // A bigint target reports the 8114 form where the narrower integers
             // report Msg 245 (probed 2026-09-25 against SQL Server 2025).
             throw target == SqlType.BigInt
@@ -1251,6 +1260,24 @@ internal readonly partial struct SqlValue
         _ = System.Text.Unicode.Utf8.ToUtf16(bytes.AsSpan(0, Math.Min(bytes.Length, 4)), stackalloc char[4], out var read, out _, replaceInvalidSequences: false, isFinalBlock: false);
         return read == 0;
     }
+
+    /// <summary>
+    /// Whether this is a <c>max</c> string or binary of more than the 8,000
+    /// bytes its type holds without <c>max</c>, a string's trailing spaces or
+    /// a binary's trailing zeros aside, going to a number, a date, a <c>bit</c>, a
+    /// <c>uniqueidentifier</c> or a <c>rowversion</c>: Msg 8152 whatever it
+    /// holds, for <c>TRY_CAST</c> too (probed 2026-12-30 against SQL Server
+    /// 2025).
+    /// </summary>
+    internal bool OutgrowsScalar(SqlType target) =>
+        (target.Category is not (SqlTypeCategory.String or SqlTypeCategory.Other) || target is RowVersionSqlType)
+        && this.Type switch
+        {
+            NVarcharSqlType { length: SqlType.MaxLengthSentinel } => this.AsString is { Length: > 4000 } text && text.AsSpan().TrimEnd(' ').Length > 4000,
+            VarcharSqlType { length: SqlType.MaxLengthSentinel } varchar => this.AsString is { Length: > 2000 } text && varchar.Collation.StorageEncoding.GetByteCount(text.AsSpan().TrimEnd(' ')) > 8000,
+            VarbinarySqlType { length: SqlType.MaxLengthSentinel } => this.AsBytes is { Length: > 8000 } bytes && bytes.AsSpan().TrimEnd((byte)0).Length > 8000,
+            _ => false,
+        };
 
     /// <summary>
     /// A string or binary value converted to <c>xml</c>: parsed, so a

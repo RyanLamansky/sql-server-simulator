@@ -1966,7 +1966,7 @@ partial class Simulation
                 IndexUsageAccounting.NoteWrite(context.Batch, table, WriteKind.Update, 0, updatedColumnOrdinals);
                 FireAfterUpdateTriggers(context, table, affected, updatedColumnOrdinals);
             }
-            return output is null || output.HasTarget ? new SimulatedNonQuery(0) : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, Array.Empty<byte[]>(), 0) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
+            return output is null || output.HasTarget ? new SimulatedNonQuery(0) : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, Array.Empty<byte[]>(), 0) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags };
         }
 
         // SNAPSHOT isolation write-conflict: each affected row must have
@@ -1984,7 +1984,7 @@ partial class Simulation
             FireInsteadOfUpdateTrigger(context, table, insteadOfView, affected, updatedColumnOrdinals);
             return output is null || output.HasTarget
                 ? new SimulatedNonQuery(affected.Count)
-                : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, affected.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
+                : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, affected.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags };
         }
 
         IndexUsageAccounting.NoteWrite(context.Batch, table, WriteKind.Update, affected.Count, updatedColumnOrdinals);
@@ -2089,7 +2089,7 @@ partial class Simulation
             {
                 DropCascadeTriggers(context);
                 FireAfterUpdateTriggers(context, table, affected, updatedColumnOrdinals);
-                return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, affected.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
+                return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, affected.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags };
             }
         }
         FireAfterUpdateTriggers(context, table, affected, updatedColumnOrdinals);

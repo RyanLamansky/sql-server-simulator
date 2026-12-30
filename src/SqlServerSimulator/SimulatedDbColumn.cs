@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 /// </summary>
 internal sealed class SimulatedDbColumn : DbColumn
 {
-    public SimulatedDbColumn(DataRow row, bool browse)
+    public SimulatedDbColumn(DataRow row, bool browse, string? renamedFrom)
     {
         this.ColumnName = (string)row["ColumnName"];
         this.ColumnOrdinal = (int)row["ColumnOrdinal"];
@@ -26,14 +26,17 @@ internal sealed class SimulatedDbColumn : DbColumn
         this.IsLong = (bool)row["IsLong"];
         this.IsReadOnly = (bool)row["IsReadOnly"];
         this.IsUnique = (bool)row["IsUnique"];
+        this.BaseTableName = row["BaseTableName"] as string;
+        this.BaseSchemaName = row["BaseSchemaName"] as string;
+        this.BaseCatalogName = row["BaseCatalogName"] as string;
+        this.BaseServerName = row["BaseServerName"] as string;
         if (!browse)
             return;
         this.IsAliased = (bool)row["IsAliased"];
         this.IsExpression = (bool)row["IsExpression"];
         this.IsHidden = (bool)row["IsHidden"];
         this.IsKey = (bool)row["IsKey"];
-        this.BaseColumnName = row["BaseColumnName"] as string;
-        this.BaseTableName = row["BaseTableName"] as string;
-        this.BaseSchemaName = row["BaseSchemaName"] as string;
+        // SqlClient's says so only of a column under another name.
+        this.BaseColumnName = renamedFrom;
     }
 }

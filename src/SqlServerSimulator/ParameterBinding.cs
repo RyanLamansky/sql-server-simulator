@@ -37,9 +37,11 @@ internal static class ParameterBinding
             if (parameter.WideOutput is { } wide)
                 parameter.Value = parameter.Direction == ParameterDirection.Output ? null : wide;
             TableValuedParameterBinding.CheckAsClient(parameter, command.CommandType);
+            if (parameter.Direction is ParameterDirection.Output or ParameterDirection.ReturnValue)
+                RefuseUnconvertible(parameter);
             parameter.Bound = TableValuedParameterBinding.CarriesTable(parameter) || parameter.Direction == ParameterDirection.ReturnValue
                 ? null
-                : Bind(parameter, database, i);
+                : Bind(parameter, database, i, command);
             // The endpoint judges what it reads, by its place in the request.
             if (parameter is { FromWire: false, Bound.Value: { IsNotFinite: true } value, Direction: not ParameterDirection.Output })
                 throw SimulatedSqlException.RpcValueNotFinite(TableValuedParameterBinding.PlaceInRequest(parameter, command), TableValuedParameterBinding.SentName(parameter), value.Type);
@@ -50,14 +52,15 @@ internal static class ParameterBinding
     /// The type SqlClient declares <paramref name="parameter"/> with, of its
     /// size, precision and scale or else those of its value, and its value in
     /// that type. <paramref name="ordinal"/> is the parameter's place, which a
-    /// refusal names.
+    /// refusal names, among those of <paramref name="command"/>, which may call
+    /// a procedure, with no text that declares it.
     /// </summary>
-    public static BoundParameter Bind(SimulatedDbParameter parameter, Database? database, int ordinal = 0)
+    public static BoundParameter Bind(SimulatedDbParameter parameter, Database? database, int ordinal = 0, SimulatedDbCommand? command = null)
     {
         // What the TDS endpoint sends for a CLR type, a sql_variant or a
         // vector is a value already, which no DbType can express.
         if (parameter.Value is SqlValue sent)
-            return new(sent.Type, null, sent.Type is SqlVariantSqlType && !sent.IsNull ? SqlValue.FromVariant(InDatabase(sent.AsVariantInner, database)) : sent);
+            return new(sent.Type, null, sent.Type is SqlVariantSqlType && !sent.IsNull ? SqlValue.FromVariant(InDatabase(sent.AsVariantInner, database)) : sent, returnType: sent.Type);
         var read = parameter.ReadValue ?? Read(parameter);
         parameter.ReadValue = null;
         var raw = parameter.Direction == ParameterDirection.Output ? null : read ?? parameter.Value;
@@ -67,43 +70,77 @@ internal static class ParameterBinding
         switch (dbType)
         {
             case DbType.AnsiString or DbType.AnsiStringFixedLength or DbType.Binary or DbType.String or DbType.StringFixedLength:
-                return BindSized(parameter, dbType, raw, isRead: read is not null, database, ordinal);
+                return BindSized(parameter, dbType, raw, isRead: read is not null, database, ordinal, called: command is { CommandType: CommandType.StoredProcedure });
             case DbType.DateTime2 or DbType.DateTimeOffset or DbType.Time:
-                return BindScaled(parameter, dbType, raw, ordinal);
+                return BindScaled(parameter, dbType, raw, command);
             case DbType.Decimal:
-                return BindDecimal(parameter, raw, ordinal);
+                return BindDecimal(parameter, raw, command);
             case DbType.Object:
-                return new(SqlType.SqlVariant, null, ToVariant(raw, database));
+                return new(SqlType.SqlVariant, null, ToVariant(raw, database, parameter));
             default:
                 var type = SqlType.GetByDbType(dbType);
-                return new(type, null, raw is null ? SqlValue.Null(type) : type.ConvertParameter(Convert(raw, dbType)));
+                return new(type, null, raw is null ? SqlValue.Null(type) : type.ConvertParameter(Convert(raw, dbType)), returnType: type);
         }
     }
 
-    // A string or binary type is of its parameter's size; without one, of its
-    // value's length, which is 0 for one that isn't text to begin with, and
-    // where that is 0 of the most the type holds, or for an output one of a
-    // single character; and past what the type holds a max type.
-    private static BoundParameter BindSized(SimulatedDbParameter parameter, DbType dbType, object? raw, bool isRead, Database? database, int ordinal)
+    // SqlClient converts what a return value was given, and an output parameter
+    // of a type whose width depends on it, though it sends neither (probed
+    // 2026-12-30 with SqlClient 8.0.0).
+    private static void RefuseUnconvertible(SimulatedDbParameter parameter)
     {
-        var size = isRead ? SqlType.MaxLengthSentinel : parameter.DeclaredSize;
+        if (parameter.FromWire || parameter.HeldValue is null or DBNull or INullable { IsNull: true } or SqlValue || TableValuedParameterBinding.CarriesTable(parameter))
+            return;
+        var dbType = parameter.DbType;
+        if (parameter.Direction == ParameterDirection.Output
+            && dbType is not (DbType.AnsiString or DbType.AnsiStringFixedLength or DbType.String or DbType.StringFixedLength or DbType.Binary or DbType.DateTime2 or DbType.DateTimeOffset or DbType.Time))
+        {
+            return;
+        }
+        var target = TargetOf(dbType);
+        if (dbType != DbType.Object && !(parameter.HeldValue is Stream ? target == typeof(byte[]) : parameter.HeldValue is TextReader or XmlReader && target == typeof(string)))
+            _ = ConvertTo(parameter.HeldValue, dbType, target);
+    }
+
+    // A string or binary parameter has two lengths. The text declares it with
+    // its size, else the length of the value it was given (0 for one that has
+    // none, which is the most the type holds), and the request with the
+    // longest of that and what is sent, an output parameter sending nothing;
+    // the first cuts what the statement reads and assigns, the second what
+    // comes back (probed 2026-12-30 with SqlClient 8.0.0). A procedure's has
+    // the second alone. Past what the type holds either is a max type.
+    private static BoundParameter BindSized(SimulatedDbParameter parameter, DbType dbType, object? raw, bool isRead, Database? database, int ordinal, bool called)
+    {
+        var size = isRead || (!parameter.FromWire && parameter.Value is Stream or TextReader or XmlReader) ? SqlType.MaxLengthSentinel : parameter.DeclaredSize;
         if (size == 0 && parameter is { FromWire: false, Direction: ParameterDirection.InputOutput or ParameterDirection.Output, Value: null or DBNull })
             throw new InvalidOperationException($"{TargetOf(dbType).Name}[{ordinal}]: the Size property has an invalid size of 0.");
         var limit = dbType is DbType.String or DbType.StringFixedLength ? 4000 : 8000;
+        var given = size;
         if (size == 0 && !parameter.FromWire)
+            size = SizeOf(parameter.Value);
+        // SqlClient keeps the max type it goes to for as the parameter's own.
+        if ((size < 0 || size > limit) && !parameter.FromWire)
         {
-            size = LengthOf(parameter.Value);
-            if (size == 0 && parameter.Direction != ParameterDirection.Input)
-                size = 1;
+            size = SqlType.MaxLengthSentinel;
+            parameter.DbType = dbType = dbType switch
+            {
+                DbType.AnsiStringFixedLength => DbType.AnsiString,
+                DbType.StringFixedLength => DbType.String,
+                _ => dbType,
+            };
         }
+        // What comes back, given what is sent of the value.
+        int Requested(int sent) => parameter.FromWire || size < 0 ? size : Math.Max(1, parameter.Direction == ParameterDirection.Output ? given : Math.Max(size, sent));
         var value = raw is null ? null : Convert(raw, dbType);
         if (dbType == DbType.Binary)
         {
             var bytes = (byte[]?)value;
             if (parameter.DeclaredSize > 0 && bytes?.Length > parameter.DeclaredSize)
                 bytes = bytes[..parameter.DeclaredSize];
-            var binary = VarbinarySqlType.Get(size < 0 || size > limit ? SqlType.MaxLengthSentinel : size == 0 ? limit : size);
-            return new(binary, binary.length, bytes is null ? SqlValue.Null(binary) : SqlValue.FromVarbinary(binary, bytes));
+            var returned = VarbinaryOf(Requested(bytes?.Length ?? 0));
+            var binary = called ? returned : VarbinaryOf(size);
+            return new(binary, binary.length, bytes is null ? SqlValue.Null(binary) : SqlValue.FromVarbinary(binary, bytes), returnType: returned, returnLength: returned.length);
+
+            VarbinarySqlType VarbinaryOf(int length) => VarbinarySqlType.Get(length < 0 || length > limit ? SqlType.MaxLengthSentinel : length == 0 ? limit : length);
         }
 
         var text = (string?)value;
@@ -120,16 +157,34 @@ internal static class ParameterBinding
         }
         // A varchar's size is in bytes, which a code page may need more of
         // than the value has characters.
-        if (text is not null && size >= 0 && dbType is DbType.AnsiString or DbType.AnsiStringFixedLength)
-            size = Math.Max(size, collation.StorageEncoding.IsSingleByte ? text.Length : collation.StorageEncoding.GetByteCount(text));
-        size = size < 0 || size > limit ? SqlType.MaxLengthSentinel : size == 0 ? limit : size;
-        SqlType type = dbType switch
+        var ansi = dbType is DbType.AnsiString or DbType.AnsiStringFixedLength;
+        int BytesOf(string of) => collation.StorageEncoding.IsSingleByte ? of.Length : collation.StorageEncoding.GetByteCount(of);
+        var sent = text is null ? 0 : ansi ? BytesOf(text) : text.Length;
+        var (requested, requestedSize) = TypeOf(Requested(sent));
+        if (ansi && size >= 0)
         {
-            DbType.AnsiStringFixedLength when size > 0 => CharSqlType.Get(size, collation, Coercibility.CoercibleDefault),
-            DbType.StringFixedLength when size > 0 => NCharSqlType.Get(size, collation, Coercibility.CoercibleDefault),
-            DbType.AnsiString or DbType.AnsiStringFixedLength => VarcharSqlType.Get(size, collation, Coercibility.CoercibleDefault),
-            _ => NVarcharSqlType.Get(size, collation, Coercibility.CoercibleDefault),
-        };
+            // The text's declaration reads an output parameter's value too.
+            size = Math.Max(size, text is not null ? sent
+                : !parameter.FromWire && parameter.Direction == ParameterDirection.Output && parameter.Value is not (null or DBNull or INullable { IsNull: true }) ? BytesOf((string)ConvertTo(parameter.Value, dbType, typeof(string)))
+                : 0);
+        }
+        (var type, size) = called ? (requested, requestedSize) : TypeOf(size);
+        // A byte's text, whose length SqlClient takes for 1.
+        if (text is not null && size > 0 && text.Length > size)
+            text = text[..size];
+
+        (SqlType Type, int Size) TypeOf(int length)
+        {
+            length = length < 0 || length > limit ? SqlType.MaxLengthSentinel : length == 0 ? limit : length;
+            return (dbType switch
+            {
+                DbType.AnsiStringFixedLength when length > 0 => CharSqlType.Get(length, collation, Coercibility.CoercibleDefault),
+                DbType.StringFixedLength when length > 0 => NCharSqlType.Get(length, collation, Coercibility.CoercibleDefault),
+                DbType.AnsiString or DbType.AnsiStringFixedLength => VarcharSqlType.Get(length, collation, Coercibility.CoercibleDefault),
+                _ => NVarcharSqlType.Get(length, collation, Coercibility.CoercibleDefault),
+            }, length);
+        }
+
         return new(
             type,
             type is CharSqlType or NCharSqlType ? null : size,
@@ -140,43 +195,27 @@ internal static class ParameterBinding
                 // What the code page lacks is lost here, as the client's
                 // encoding of it loses it.
                 _ => Parser.Expressions.Cast.ApplyCoercion(SqlValue.FromNVarchar(text), type, size),
-            });
+            },
+            returnType: requested,
+            returnLength: requested is CharSqlType or NCharSqlType ? null : requestedSize);
     }
 
-    // The length SqlClient reads off a value as it was given, before it is
-    // converted: none for one that isn't text or bytes.
-    private static int LengthOf(object? given) => given switch
-    {
-        string text => text.Length,
-        char[] text => text.Length,
-        byte[] bytes => bytes.Length,
-        char => 1,
-        SqlString { IsNull: false } text => text.Value.Length,
-        SqlChars { IsNull: false } text => (int)text.Length,
-        SqlBinary { IsNull: false } bytes => bytes.Length,
-        SqlBytes { IsNull: false } bytes => (int)bytes.Length,
-        _ => 0,
-    };
-
     // A time cuts to its scale rather than rounding, and a scale of 0 is none
-    // given.
-    private static BoundParameter BindScaled(SimulatedDbParameter parameter, DbType dbType, object? raw, int ordinal)
+    // given; but SqlClient loses the type of an output parameter that has only
+    // its value's, and asks for whole seconds back.
+    private static BoundParameter BindScaled(SimulatedDbParameter parameter, DbType dbType, object? raw, SimulatedDbCommand? command)
     {
         var scale = parameter.Scale == 0 ? 7 : parameter.Scale;
+        var value = raw is null ? null : Convert(raw, dbType);
         if (scale > 7)
         {
-            throw raw is null ? PrecisionOrScaleInvalid(parameter, ordinal, dbType == DbType.Time ? (byte)0x29 : dbType == DbType.DateTime2 ? (byte)0x2A : (byte)0x2B)
+            throw raw is null ? PrecisionOrScaleInvalid(parameter, command, dbType == DbType.Time ? (byte)0x29 : dbType == DbType.DateTime2 ? (byte)0x2A : (byte)0x2B)
                 : new ArgumentException($"Scale value '{scale}' is either less than 0 or greater than the maximum allowed scale of 7.");
         }
-        var type = dbType switch
-        {
-            DbType.DateTime2 => SqlType.GetDateTime2(scale),
-            DbType.Time => SqlType.GetTime(scale),
-            _ => SqlType.GetDateTimeOffset(scale),
-        };
-        if (raw is null)
-            return new(type, null, SqlValue.Null(type));
-        var value = Convert(raw, dbType);
+        var type = TypeOf(scale);
+        var returned = TypeOf(parameter.FromWire || (parameter.Direction == ParameterDirection.Output && !parameter.HasDbType) ? parameter.Scale : scale);
+        if (value is null)
+            return new(type, null, SqlValue.Null(type), returnType: returned);
         if (scale != 7)
         {
             var unit = (long)Math.Pow(10, 7 - scale);
@@ -189,16 +228,22 @@ internal static class ParameterBinding
                 _ => value,
             };
         }
-        return new(type, null, type.ConvertParameter(value));
+        return new(type, null, type.ConvertParameter(value), returnType: returned);
+
+        SqlType TypeOf(int digits) => dbType switch
+        {
+            DbType.DateTime2 => SqlType.GetDateTime2(digits),
+            DbType.Time => SqlType.GetTime(digits),
+            _ => SqlType.GetDateTimeOffset(digits),
+        };
     }
 
-    // A statement's parameters follow its text and its declaration.
-    private static SimulatedSqlException PrecisionOrScaleInvalid(SimulatedDbParameter parameter, int ordinal, byte token) =>
-        SimulatedSqlException.RpcPrecisionOrScaleInvalid(ordinal + 3, parameter.ParameterName, token);
+    private static SimulatedSqlException PrecisionOrScaleInvalid(SimulatedDbParameter parameter, SimulatedDbCommand? command, byte token) =>
+        SimulatedSqlException.RpcPrecisionOrScaleInvalid(command is null ? 1 : TableValuedParameterBinding.PlaceInRequest(parameter, command), parameter.ParameterName, token);
 
     // A decimal is of its parameter's precision and scale, each one left at 0
     // its value's, which rounds to the scale and is refused past the precision.
-    private static BoundParameter BindDecimal(SimulatedDbParameter parameter, object? raw, int ordinal)
+    private static BoundParameter BindDecimal(SimulatedDbParameter parameter, object? raw, SimulatedDbCommand? command)
     {
         int precision = parameter.Precision, scale = parameter.Scale;
         Decimal38 value = default;
@@ -234,9 +279,9 @@ internal static class ParameterBinding
                 break;
         }
         if (scale > precision || precision > Decimal38.MaxPrecision)
-            throw PrecisionOrScaleInvalid(parameter, ordinal, 0x6C);
+            throw PrecisionOrScaleInvalid(parameter, command, 0x6C);
         var type = SqlType.GetDecimal(precision, scale);
-        return new(type, null, raw is null ? SqlValue.Null(type) : SqlValue.FromDecimal(type, value));
+        return new(type, null, raw is null ? SqlValue.Null(type) : SqlValue.FromDecimal(type, value), returnType: type);
     }
 
     /// <summary>
@@ -334,10 +379,14 @@ internal static class ParameterBinding
     /// <summary>
     /// Hands <paramref name="value"/>, what the statement left an output
     /// parameter holding, to the caller: in its
-    /// <see cref="System.Data.SqlTypes"/> form where the parameter was given one.
+    /// <see cref="System.Data.SqlTypes"/> form where the parameter was given
+    /// one, and at the length or scale the request asked for it at
+    /// (<see cref="BoundParameter.ReturnType"/>).
     /// </summary>
     public static void WriteBack(SimulatedDbParameter parameter, SqlValue value)
     {
+        if (parameter.Bound is { ReturnType: { } returned } bound && value.Type != returned)
+            value = ToRequested(parameter, value, returned, bound.ReturnLength);
         if (parameter.HoldsBack(value))
             return;
         if (parameter.Direction != ParameterDirection.ReturnValue)
@@ -348,7 +397,7 @@ internal static class ParameterBinding
             return;
         try
         {
-            parameter.Value = parameter.InProviderForm ? SimulatedDbDataReader.ProviderValue(value)
+            parameter.Value = parameter.InProviderForm && parameter.Direction != ParameterDirection.ReturnValue ? SimulatedDbDataReader.ProviderValue(value)
                 : value.IsNull ? DBNull.Value
                 : value.ToObject();
         }
@@ -359,6 +408,23 @@ internal static class ParameterBinding
         }
     }
 
+    // A request over the network may ask for another type than its text
+    // declares, which the server converts to (captured 2026-12-30 from SQL
+    // Server 2025: a varchar(10) asked for as nvarchar or int comes back as it).
+    private static SqlValue ToRequested(SimulatedDbParameter parameter, SqlValue value, SqlType requested, int? length)
+    {
+        if (!parameter.FromWire && (value.IsNull || value.Type.GetType() != requested.GetType()))
+            return value;
+        try
+        {
+            return value.IsNull ? SqlValue.Null(requested) : Parser.Expressions.Cast.ApplyCoercion(value, requested, length);
+        }
+        catch (Exception refused) when (parameter.FromWire && refused is SimulatedSqlException or NotSupportedException or OverflowException)
+        {
+            return value;
+        }
+    }
+
     /// <summary>The <see cref="SimulatedDbParameter.Size"/> SqlClient tells of a parameter given only <paramref name="value"/>: a string's or binary's length, and 1 for a byte or a character.</summary>
     public static int SizeOf(object? value) => value switch
     {
@@ -366,7 +432,9 @@ internal static class ParameterBinding
         byte[] bytes => bytes.Length,
         char[] characters => characters.Length,
         SqlString { IsNull: false } text => text.Value.Length,
+        SqlChars { IsNull: false } text => (int)text.Length,
         SqlBinary { IsNull: false } bytes => bytes.Length,
+        SqlBytes { IsNull: false } bytes => (int)bytes.Length,
         byte or char => 1,
         _ => 0,
     };
@@ -451,13 +519,18 @@ internal static class ParameterBinding
             return value;
         }
 
-        var target = TargetOf(dbType);
+        var converted = ConvertTo(raw, dbType, TargetOf(dbType));
+        return converted is TimeSpan ofDay ? TimeOfDay(ofDay) : InClientRange(converted, dbType);
+    }
+
+    // The conversion alone, whatever range the type has.
+    private static object ConvertTo(object raw, DbType dbType, Type target)
+    {
         if (raw.GetType() == target)
-            return raw is TimeSpan time ? TimeOfDay(time) : InClientRange(raw, dbType);
-        object converted;
+            return raw;
         try
         {
-            converted = raw switch
+            return raw switch
             {
                 SqlString text when target == typeof(string) => text.Value,
                 SqlChars text when target == typeof(string) => new string(text.Value),
@@ -499,7 +572,6 @@ internal static class ParameterBinding
                 _ => new InvalidCastException(message, refused),
             };
         }
-        return converted is TimeSpan ofDay ? TimeOfDay(ofDay) : InClientRange(converted, dbType);
     }
 
     private static TimeSpan TimeOfDay(TimeSpan time) => time >= TimeSpan.Zero && time.Days == 0 ? time
@@ -508,10 +580,31 @@ internal static class ParameterBinding
     /// <summary>
     /// A <c>sql_variant</c> parameter's value, whose base type is the one
     /// inferred for it. SqlClient sends <see cref="SqlBytes"/> and
-    /// <see cref="SqlChars"/> as NULL and <see cref="SqlXml"/> as empty text.
+    /// <see cref="SqlChars"/> as NULL and <see cref="SqlXml"/> as empty text,
+    /// text of more than the 4,000 characters <c>nvarchar</c> holds as
+    /// <c>varchar</c>, and refuses what is longer than that holds, whatever the
+    /// parameter's size cuts it to (probed 2026-12-30 with SqlClient 8.0.0).
     /// </summary>
-    private static SqlValue ToVariant(object? raw, Database? database)
+    private static SqlValue ToVariant(object? raw, Database? database, SimulatedDbParameter parameter)
     {
+        if (SizeOf(raw) is var length && length > 8000)
+            throw new InvalidOperationException($"Parameter '{parameter.ParameterName}' exceeds the size limit for the sql_variant datatype.");
+        if (parameter.DeclaredSize > 0 && parameter.DeclaredSize < length)
+        {
+            raw = raw switch
+            {
+                string text => text[..parameter.DeclaredSize],
+                SqlString { IsNull: false } text => text.Value[..parameter.DeclaredSize],
+                byte[] bytes => bytes[..parameter.DeclaredSize],
+                SqlBinary { IsNull: false } bytes => bytes.Value[..parameter.DeclaredSize],
+                _ => raw,
+            };
+        }
+        if (length > 4000 && (raw as string ?? (raw is SqlString { IsNull: false } held ? held.Value : null)) is { } characters)
+        {
+            var type = VarcharSqlType.Get(characters.Length, database?.Collation ?? Collation.Baseline, Coercibility.CoercibleDefault);
+            return SqlValue.FromVariant(Parser.Expressions.Cast.ApplyCoercion(SqlValue.FromNVarchar(characters), type, characters.Length));
+        }
         switch (raw)
         {
             case null or SqlBytes or SqlChars:
@@ -558,13 +651,21 @@ internal static class ParameterBinding
 }
 
 /// <summary>A parameter as its statement finds it: the type its declaration gives, the length that type holds of what is assigned to it, and its value.</summary>
-internal readonly struct BoundParameter(SqlType type, int? maxLength, SqlValue value, (XmlSchemaCollection Collection, bool Document)? xml = null)
+internal readonly struct BoundParameter(SqlType type, int? maxLength, SqlValue value, (XmlSchemaCollection Collection, bool Document)? xml = null, SqlType? returnType = null, int? returnLength = null)
 {
     public readonly SqlType Type = type;
 
     public readonly int? MaxLength = maxLength;
 
     public readonly SqlValue Value = value;
+
+    /// <summary>
+    /// The type the request asks for an output value back in, where its length
+    /// or scale may be another than <see cref="Type"/>'s, and that length.
+    /// </summary>
+    public readonly SqlType? ReturnType = returnType;
+
+    public readonly int? ReturnLength = returnLength;
 
     /// <summary>The collection a client's <c>xml(…)</c> declaration types it by, and whether as a document.</summary>
     public readonly (XmlSchemaCollection Collection, bool Document)? Xml = xml;

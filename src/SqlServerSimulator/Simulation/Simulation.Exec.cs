@@ -1093,9 +1093,10 @@ partial class Simulation
 internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue value, VariableSlot? outputSlot, HeapTable? tableValue = null, string? cursorVariableName = null, bool isUntypedNull = false, bool isNumericLiteral = false, bool cursorOutput = false, string? variableName = null)
 {
     /// <summary>
-    /// The argument is a literal with a decimal point, whose type a conversion
-    /// error names <c>numeric</c> as real's does (probed 2026-10-04 against SQL
-    /// Server 2025: <c>Error converting data type numeric to int.</c>).
+    /// The argument is a literal with a decimal point, or a decimal a client
+    /// sent, whose type a conversion error names <c>numeric</c> as real's does
+    /// (probed 2026-10-04 and 2026-12-30 against SQL Server 2025: <c>Error
+    /// converting data type numeric to int.</c>).
     /// </summary>
     public readonly bool IsNumericLiteral = isNumericLiteral;
 

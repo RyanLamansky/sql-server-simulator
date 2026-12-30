@@ -662,7 +662,7 @@ partial class Simulation
                 }
                 catch (SimulatedSqlException failure) when (failure.Number == 8114)
                 {
-                    var refused = SimulatedSqlException.OutputParameterConversionFailed(finalValue.Type, callerSlot.DeclaredType);
+                    var refused = SimulatedSqlException.OutputParameterConversionFailed(finalValue.Type, param.SpelledNumeric, callerSlot.DeclaredType, callerSlot.SpelledNumeric);
                     refused.PreserveDiagnostics(0, attributionName);
                     writebackError ??= refused;
                 }
@@ -793,7 +793,7 @@ partial class Simulation
             // bound `N'abcd'` reads `ab`).
             return Parser.Expressions.Cast.ApplyCoercion(value, target, declaredMaxLength);
         }
-        catch (SimulatedSqlException ex) when (ex.Number is 6359 or (>= 9400 and <= 9465))
+        catch (SimulatedSqlException ex) when (ex.Number is 6359 or (>= 9400 and <= 9465) || value.OutgrowsScalar(target))
         {
             ex.PreserveDiagnostics(0, procedure);
             throw;

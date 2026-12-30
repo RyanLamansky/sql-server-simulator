@@ -28,7 +28,7 @@ internal sealed class IsNumeric(ParserContext context) : Expression
             : v.Type.Category is SqlTypeCategory.Integer or SqlTypeCategory.Decimal
                 or SqlTypeCategory.Approximate or SqlTypeCategory.Money
                 ? SqlValue.FromInt32(1)
-            : !SqlType.IsStringCategory(v.Type) ? SqlValue.FromInt32(0)
+            : !SqlType.IsStringCategory(v.Type) || v.OutgrowsScalar(SqlType.Float) ? SqlValue.FromInt32(0)
             : SqlValue.FromInt32(LooksNumeric(v.AsString) ? 1 : 0);
     }
 

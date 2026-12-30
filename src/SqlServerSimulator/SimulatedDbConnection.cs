@@ -344,7 +344,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal bool FramesEveryStatement;
 
     /// <summary>
-    /// Whether this connection serves a MARS session, where a transaction a
+    /// Whether this connection serves a MARS session its client asked for —
+    /// over the endpoint, or by its connection string — where a transaction a
     /// batch begins by SQL text is scoped to that batch: one still open when
     /// the batch ends is rolled back, with Msg 3997 after a SQL batch and
     /// silently after an RPC (probed 2026-09-30 against SQL Server 2025).
@@ -3197,6 +3198,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     {
         this.connectionString = value ?? "";
         this.allowsOverlappingReaders = false;
+        this.ScopesTransactionsToBatch = false;
         this.connectRetryCount = 1;
         this.pendingUserId = null;
         this.pendingPassword = null;
@@ -3226,7 +3228,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             else if (KeyMatches(key, "Application Name", "App"))
                 this.ClientApplicationName = unquoted;
             else if (KeyMatches(key, "MultipleActiveResultSets", "Multiple Active Result Sets"))
-                this.allowsOverlappingReaders = BuiltInToken.Equals(unquoted, "true") || BuiltInToken.Equals(unquoted, "yes");
+                this.allowsOverlappingReaders = this.ScopesTransactionsToBatch = BuiltInToken.Equals(unquoted, "true") || BuiltInToken.Equals(unquoted, "yes");
             else if (KeyMatches(key, "Connect Retry Count", "ConnectRetryCount") && int.TryParse(unquoted, NumberStyles.None, CultureInfo.InvariantCulture, out var retries))
                 this.connectRetryCount = retries;
         }
@@ -4239,13 +4241,13 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         using var call = this.EnterEngine(ClosedConnection);
         this.RequireOpen();
         using var culture = CultureScope.Engine();
+        this.RefuseBesideOpenReader();
         if (this.CurrentTransaction is { HoldsApiTransaction: true })
             throw new InvalidOperationException("SqlConnection does not support parallel transactions.");
         if (isolationLevel == IsolationLevel.Chaos)
             throw ClientEnumeration.NotSupported(isolationLevel);
         if (isolationLevel == IsolationLevel.Unspecified)
             isolationLevel = IsolationLevel.ReadCommitted;
-        this.RefuseBesideOpenReader();
         this.RefuseTransactionRequestWhileBulkTextWaits();
         this.RefuseApiRequest();
         if (this.OtherRequestsOutstanding())

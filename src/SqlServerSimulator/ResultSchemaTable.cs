@@ -91,6 +91,8 @@ internal static class ResultSchemaTable
             row["UdtAssemblyQualifiedName"] = (object?)info.UdtName ?? DBNull.Value;
             row["NonVersionedProviderType"] = (int)info.ProviderType;
             row["IsColumnSet"] = (character & ColumnCharacter.ColumnSet) != 0;
+            if (result.LegacyLobTables?[i] is { } lobTable)
+                NameTable(row, lobTable);
             if (browse is not null)
             {
                 var (tableNumber, status, baseName) = browse.Columns[i];
@@ -102,15 +104,23 @@ internal static class ResultSchemaTable
                     row["BaseColumnName"] = baseName;
                 if (tableNumber > 0)
                 {
-                    var parts = browse.Tables[tableNumber - 1];
-                    row["BaseTableName"] = parts[^1];
-                    if (parts.Length > 1)
-                        row["BaseSchemaName"] = parts[^2];
+                    NameTable(row, browse.Tables[tableNumber - 1]);
                 }
             }
             table.Rows.Add(row);
         }
         return table;
+
+        static void NameTable(DataRow row, string[] parts)
+        {
+            row["BaseTableName"] = parts[^1];
+            if (parts.Length > 1)
+                row["BaseSchemaName"] = parts[^2];
+            if (parts.Length > 2)
+                row["BaseCatalogName"] = parts[^3];
+            if (parts.Length > 3)
+                row["BaseServerName"] = parts[^4];
+        }
     }
 #pragma warning restore IL2111, IL2057
 

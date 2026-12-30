@@ -227,8 +227,11 @@ Some 2,600 cases of kind, `DbType`, size, precision, scale and direction were co
 - **A value of another type is converted** as `Convert.ChangeType` does, under the invariant culture where SqlClient uses the caller's, and one that doesn't convert is the exception that raised, reworded `Failed to convert parameter value from a … to a ….`
   A `SqlTypes` value converts to its own type alone: a `SqlInt32` is no `bigint`, a `SqlDateTime` no `datetime2`; nor is a `DateOnly` anything but a `date`.
 - **A parameter is declared of its `Size`, `Precision` and `Scale`, or else of its value's**, as SqlClient's `sp_executesql` call declares it, and the statement computes with that type: `1.235` is a `decimal(4,3)`, whose third is `0.411666`, and `"xy"` an `nvarchar(2)`, which keeps two characters of what the batch assigns to it.
-  `Size` cuts a longer value, and one past what the type holds declares a `max` type; an empty string, a NULL, and a value that isn't text to begin with are declared of the most the type holds, or of one character in an output parameter.
+  `Size` cuts a longer value, and one past what the type holds declares a `max` type; an empty string, a NULL, and a value that isn't text to begin with are declared of the most the type holds, but for a `byte`, whose text is declared of one character.
+  What comes back is cut again, to what the request asks for: the `Size`, or else the longest of the value's own length and what is sent of it, which for an `Output` parameter is nothing, so one without a `Size` returns one character; and a time output whose type comes from its value alone returns whole seconds (`BoundParameter.ReturnType`, probed 2026-12-30 with SqlClient 8.0.0, whose endpoint requests are cut the same way).
   A decimal rounds to its `Scale` and is an `ArgumentException` past its `Precision`, while a time is cut to its `Scale`, where the server would round it: EF Core sets one for a `datetime2(3)` column.
+- **A `sql_variant` parameter** holds text of up to 4,000 characters as `nvarchar` and up to 8,000 as `varchar`; anything longer than 8,000 characters or bytes is SqlClient's `InvalidOperationException`.
+- **What an `Output` parameter was given** is converted too where its type's width depends on it (a string, a binary, a time), and a `ReturnValue`'s whatever its type, so either can fail as an input would.
 - **An output parameter without a size or a value** is the `InvalidOperationException` SqlClient throws for a string or binary one, so code that forgets it fails here as it would there.
 - **A stream or reader is read once an execution**, from where it stands to its end or the size, and is left there, so a second execution sends an empty value.
   An asynchronous execution reads it asynchronously, before it runs on its caller's thread: ASP.NET Core's request body refuses to be read otherwise.
@@ -297,7 +300,7 @@ A command takes the lowest request id from 2 that no unread reader holds, as Sql
 `Cancel` targets the command's own request, so a reader cancelled while it reads a SELECT runs none of the statements after it, however many commands ran meanwhile.
 
 **Not modeled yet** (beside the wire's, which apply here too):
-- A transaction a batch began and left open is rolled back with Msg 3997 only when another reader was outstanding as its batch ended, where a MARS batch's always rolls back.
+- A transaction a batch began and left open is rolled back with Msg 3997 only when another reader was outstanding as its batch ended, where a MARS batch's always rolls back, as it does here once the connection string is set to say `MultipleActiveResultSets=True`.
 - A batch's messages don't count toward what a reader's batch runs ahead of, so a procedure printing past the reader's window runs to its end before another command, which over TDS runs beside it — or, behind an `INSERT … EXEC`'s body, is Msg 3980 ([`tds-endpoint.md`](tds-endpoint.md#mars-multiple-active-result-sets)).
 - `ChangeDatabase` changes the database of a reader whose batch is still running, where SqlClient sends it as a request of its own, which leaves the reader's copy alone.
 

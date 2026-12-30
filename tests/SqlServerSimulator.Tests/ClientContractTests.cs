@@ -852,14 +852,25 @@ public sealed class ClientContractTests
         AreEqual(DbType.String, parameter.DbType);
     }
 
+    /// <summary>
+    /// SqlClient declares a parameter without a size by the value it was given,
+    /// and asks it back at the length of what it sends, one character of an
+    /// output parameter (probed 2026-12-30 with SqlClient 8.0.0).
+    /// </summary>
     [TestMethod]
-    public void Output_WithoutASize_IsAsLongAsItsValue()
+    [DataRow(ParameterDirection.Output, "xy", 0, "ab|a")]
+    [DataRow(ParameterDirection.InputOutput, "xy", 0, "ab|ab")]
+    [DataRow(ParameterDirection.Output, "xy", 4, "abcd|abcd")]
+    [DataRow(ParameterDirection.Output, "", 0, "abcdef|a")]
+    [DataRow(ParameterDirection.InputOutput, 7L, 0, "abcdef|a")]
+    public void Output_WithoutASize_IsReturnedAtTheLengthSent(ParameterDirection direction, object value, int size, string expected)
     {
         using var connection = new Simulation().CreateOpenConnection();
-        using var command = connection.CreateCommand("set @p = 'abcdef'");
-        var parameter = Output(command, "@p", ParameterDirection.Output, "xy");
-        _ = command.ExecuteNonQuery();
-        AreEqual("ab", parameter.Value);
+        using var command = connection.CreateCommand("set @p = 'abcdef'; select @p");
+        var parameter = Output(command, "@p", direction, value);
+        parameter.DbType = DbType.String;
+        parameter.Size = size;
+        AreEqual(expected, $"{command.ExecuteScalar()}|{parameter.Value}");
     }
 
     [TestMethod]

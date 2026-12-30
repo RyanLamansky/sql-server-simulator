@@ -723,6 +723,7 @@ internal sealed class Cursor(
             ColumnNullability = nullability,
             ColumnReportsNumeric = selection.ColumnReportsNumeric is { } numeric ? [.. numeric, false] : null,
             ColumnWireFlags = selection.ColumnWireFlags is { } flags ? [.. flags, 0] : null,
+            LegacyLobTables = selection.LegacyLobTables is { } lobTables ? [.. lobTables, null] : null,
             HiddenColumnCount = 1,
             // The browse tokens name each column's base table — every column
             // an expression when the query reads none — and the ROWSTAT

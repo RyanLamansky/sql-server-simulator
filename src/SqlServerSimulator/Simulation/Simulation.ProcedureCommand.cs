@@ -222,14 +222,14 @@ partial class Simulation
             VariableSlot? outputSlot = null;
             if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
             {
-                outputSlot = new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter);
+                outputSlot = new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter) { SpelledNumeric = bound.Type is DecimalSqlType };
                 batch.Variables[OutputSlotKey(argumentIndex, bareName)] = outputSlot;
             }
             // A C# null (not DBNull) input is a parameter SqlClient sends with
             // its default flag and no value, which binds as an omitted
             // argument: the procedure's declared default, or Msg 201.
             var omitted = parameter.Value is null && parameter.Direction is not ParameterDirection.Output;
-            arguments.Add(new ProcArgument(argumentName, isDefault: omitted, bound.Value, outputSlot));
+            arguments.Add(new ProcArgument(argumentName, isDefault: omitted, bound.Value, outputSlot, isNumericLiteral: bound.Type is DecimalSqlType));
         }
         return arguments;
     }

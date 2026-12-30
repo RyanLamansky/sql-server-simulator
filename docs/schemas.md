@@ -204,7 +204,7 @@ Synonyms enroll in `Schema.SchemaObjects()`, so they take an `ObjectId` / `Creat
 - **DROP of the wrong kind** → **Msg 3705** (`CannotUseDropWithObjectKind`): `DROP TABLE syn` says "because 'syn' is a synonym. Use DROP SYNONYM.", `DROP SYNONYM t` says "is a table. Use DROP TABLE."
   The check is kind-general (probe-confirmed wording per kind: table / view / procedure / function / table valued function / sequence / trigger / synonym), so `DROP TABLE` over a view or sequence raises it too.
   `IF EXISTS` doesn't suppress it — the object exists, it's just the wrong kind.
-- **DROP SYNONYM [IF EXISTS] name** removes the entry; a missing target without `IF EXISTS` → **Msg 3701 State 5** (`CannotDropSynonymDoesNotExist`, "Cannot drop the synonym '<n>', because it does not exist or you do not have permission.").
+- **DROP SYNONYM [IF EXISTS] name, …** removes each entry, a list as `DROP SEQUENCE` takes one (probed 2026-12-30); a missing target without `IF EXISTS` → **Msg 3701 State 5** (`CannotDropSynonymDoesNotExist`, "Cannot drop the synonym '<n>', because it does not exist or you do not have permission.").
 
 ### Permissions
 

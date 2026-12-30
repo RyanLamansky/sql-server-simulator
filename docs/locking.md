@@ -1033,7 +1033,9 @@ Both flags are read off the **table's own database**, not the session's (probe-c
 - `Database.AllowSnapshotIsolation` — gates `SET TRANSACTION ISOLATION LEVEL SNAPSHOT` reads.
   When OFF and a session at the Snapshot iso level accesses a user table, **Msg 3952** fires verbatim: `Snapshot isolation transaction failed accessing database '<db>' because snapshot isolation is not allowed in this database. Use ALTER DATABASE to allow snapshot isolation.` (Cls 16, State 1).
   Probe-confirmed the rejection point is the first user-table access — `set transaction isolation level snapshot` is silent, system-catalog reads (sys.tables / sys.objects) succeed silently, and the check fires whether the access is read or write.
-  Table-variable / temp-table / system-catalog access bypasses the gate.
+  It ends the batch and the transaction, or dooms it where a TRY catches it (probed 2026-12-30).
+  Table-variable / temp-table / system-catalog access bypasses the gate, as does a read whose hint names another level or `NOLOCK`.
+  Real raises it as the table is read, so a query it knows to be empty (`WHERE 1 = 0`, `TOP (0)`) answers there; here the statement is refused.
   Real SQL Server's "requires brief stabilization" semantic on the ON flip is not modeled — the simulator's flip takes effect immediately.
 - `Database.ReadCommittedSnapshot` — when ON, default-RC reads switch to version-store reads with a per-statement snapshot Xid (carried in `BatchContext.RcsiStatementSnapshotXid`, cleared between statements by the dispatch loop).
   Writers under RCSI behave identically to vanilla RC (row-X tx-scoped).

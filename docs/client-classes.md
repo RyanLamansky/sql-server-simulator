@@ -43,7 +43,8 @@ Dapper's own suite, run in process, is what showed the gap.
 
 - A parameter is in one collection at a time, an unnamed one is named `Parameter1` as it is added, and a text command naming one twice is Msg 134.
 - `Precision` and `Scale` take through `IDbDataParameter`, which `DbParameter` implements by ignoring both: Dapper sets them so.
-- `Size` left unset tells the value's length.
+- `Size` left unset tells the value's length, and `Precision` and `Scale` a decimal's once the type is set to decimal.
+- Asked its `DbType`, a parameter given a character or an array of them holds a string from then on, and one that has taken an output has the type of what it holds (probed 2026-12-30).
 - An infinity or a NaN is refused as the server refuses it, whatever the text: Msg 8023 naming the parameter by its place in the request SqlClient makes, and Msg 8043 in a table's row; a bulk load's row is Msg 7339 (probed 2026-12-27).
   Real numbers a table-valued parameter 1 or now and then 2, by no rule found; it is 1 here.
   The refusal ends the transaction, whatever `XACT_ABORT` says.

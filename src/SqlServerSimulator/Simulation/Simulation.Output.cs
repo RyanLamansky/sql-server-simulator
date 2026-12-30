@@ -291,10 +291,37 @@ partial class Simulation
                 ? InferOutputNullability(context.Batch, expressions, name =>
                     !BuiltInToken.EqualsAny(name.ImmediateQualifier, "INSERTED", "DELETED") || PseudoColumnIsNullable(pseudoTables, columns, name), ResolveOutputType)
                 : null,
+            WireFlags = outputTarget is not null ? null : OutputCharacters(expressions, pseudoTables, columns, isView: view is not null, name =>
+                partners?.SourceNamed(collation, name.ImmediateQualifier ?? "") is >= 0 and var partner
+                    && Array.FindIndex(partners[partner].ColumnNames, column => MultiPartName.Same(partners[partner].ColumnNaming, column, name.Leaf)) is >= 0 and var ordinal
+                    ? Selection.SourceColumnWireFlags(partners[partner], ordinal, catalog: false)
+                    : ColumnCharacter.UpdatableUnknown),
         });
         return IsClientOutputAfterInto(context, projection)
             ? TryParseOutputClauseForMutation(context, table, allowInserted, allowDeleted, view, logged: projection, partners)
             : projection;
+    }
+
+    /// <summary><see cref="OutputProjection.WireFlags"/>, <paramref name="partner"/> answering for a joined source's column.</summary>
+    private static byte[] OutputCharacters(List<Expression> expressions, Collation pseudoTables, HeapColumn[] columns, bool isView, Func<MultiPartName, byte>? partner = null)
+    {
+        var characters = new byte[expressions.Count];
+        for (var i = 0; i < characters.Length; i++)
+        {
+            var expression = expressions[i];
+            while (expression is NamedExpression or Parenthesized)
+                expression = expression is NamedExpression named ? named.Inner : ((Parenthesized)expression).Wrapped;
+            characters[i] = expression switch
+            {
+                MergeActionReference => ColumnCharacter.Derived,
+                Reference { ReferencedName: var name } when !BuiltInToken.EqualsAny(name.ImmediateQualifier, "INSERTED", "DELETED") => partner?.Invoke(name) ?? ColumnCharacter.UpdatableUnknown,
+                Reference { ReferencedName: var name } when Array.Find(columns, column => name.LeafNames(column.Name, pseudoTables)) is { } column =>
+                    isView ? ColumnCharacter.AsCatalogColumn(column.IdentitySource is null ? Selection.CharacterOf(column) : ColumnCharacter.Identity) : Selection.CharacterOf(column),
+                Reference => ColumnCharacter.UpdatableUnknown,
+                _ => ColumnCharacter.Computed,
+            };
+        }
+        return characters;
     }
 
     /// <summary>
@@ -806,6 +833,7 @@ partial class Simulation
                 ? InferOutputNullability(context.Batch, expressions, name =>
                     !BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED") || PseudoColumnIsNullable(pseudoTables, columns, name), ResolveOutputType)
                 : null,
+            WireFlags = outputTarget is null ? OutputCharacters(expressions, pseudoTables, columns, isView: view is not null) : null,
         });
         return IsClientOutputAfterInto(context, projection)
             ? TryParseOutputClause(context, destinationTable, sourceColumnNames, view, logged: projection)
@@ -911,6 +939,14 @@ partial class Simulation
         /// <see cref="InferOutputNullability"/>), or null to claim all nullable.
         /// </summary>
         public bool[]? Nullability;
+
+        /// <summary>
+        /// Each client-bound column's character (<see cref="ColumnCharacter"/>):
+        /// the target's or a joined source's own, through a view what its
+        /// catalog entry describes, and computed for an expression (probed
+        /// 2026-12-30 against SQL Server 2025).
+        /// </summary>
+        public byte[]? WireFlags;
 
         /// <summary>
         /// The columns <c>INSERTED</c> / <c>DELETED</c> name: the target

@@ -216,6 +216,10 @@ partial class Simulation
         if (browse is null || index >= browse.Columns.Length || browse.Columns[index].Table is not (> 0 and var number))
             return null;
         var parts = browse.Tables[number - 1];
+        // A table variable has no name to give (probed 2026-12-30 against SQL
+        // Server 2025).
+        if (parts[^1].StartsWith('@'))
+            return null;
         var database = parts.Length > 2 && parts[^3].Length > 0 ? parts[^3] : batch.CurrentDatabase.Name;
         var schema = parts.Length > 1 && parts[^2].Length > 0 ? parts[^2]
             : batch.TryResolveView(new MultiPartName(parts[^1]), out var view) ? view.Schema.Name
@@ -299,7 +303,9 @@ partial class Simulation
             source is var (_, sourceSchema, _) ? SqlValue.FromNVarchar(DescribeName, sourceSchema) : nullName,
             source is var (_, _, sourceTable) ? SqlValue.FromNVarchar(DescribeName, sourceTable) : nullName,
             source is null ? nullName : SqlValue.FromNVarchar(DescribeName, baseName ?? name),
-            streamed ? nullBit : SqlValue.FromBoolean((origin?.Identity ?? origin?.IdentitySource ?? result.ColumnIdentitySources?[index]) is not null),
+            streamed ? nullBit : SqlValue.FromBoolean(result.ColumnWireFlags is { } identityFlags
+                ? identityFlags[index] == ColumnCharacter.Identity
+                : (origin?.Identity ?? origin?.IdentitySource ?? result.ColumnIdentitySources?[index]) is not null),
             browseMode == 0 ? nullBit : SqlValue.FromBoolean((browseStatus & 0x08) != 0),
             // Describing reads a column's COLMETADATA character: updatable,
             // computed, a sparse column set — a grouped query's grouping

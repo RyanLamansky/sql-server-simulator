@@ -2515,13 +2515,20 @@ internal sealed partial class Selection
         selection.ColumnXmlTypings = ColumnXmlTypingsOf(expressions);
         var outerMask = parseBatch.Parser.OuterMaskResolver;
         selection.ColumnMasks = ProjectionMasks(parseBatch, expressions, sources, outerMask, resolveColumnType);
-        selection.ColumnIdentitySources = ColumnIdentitySourcesOf(expressions, sources, joins);
+        selection.ColumnIdentitySources = ColumnIdentitySourcesOf(expressions, sources);
         selection.BranchFromSources = sources;
         selection.ClauseExpressions = ClauseExpressionsOf(fromClause, joins, orderBy);
         selection.AutoSourceNames = AutoSourceNamesOf(sources);
         selection.AutoNonTables = Array.ConvertAll(sources, static source => source.NotAutoTable);
         (selection.AutoColumnSource, selection.AutoColumnOrdinal) = AutoColumnBindingOf(expressions, sources);
         selection.ColumnWireFlags = WireFlagsOf(expressions, sources, fromClause.AllGroupingExpressions, ColumnNullabilityContext(sources, joins, fromClause.GroupingSetsWritten, parseBatch, resolveColumnType), out selection.ColumnDerivedWireFlags, out selection.DescribedProjections);
+        // Browse mode's hidden columns are their tables', whatever they pass.
+        for (var i = expressions.Count - browseHidden; i < expressions.Count; i++)
+        {
+            if (BrowseBaseColumn(sources, expressions[i]) is { Table: { BackingTable: not null } hiddenOf, Ordinal: var hiddenOrdinal })
+                selection.ColumnWireFlags[i] = SourceColumnWireFlags(hiddenOf, hiddenOrdinal, catalog: false);
+        }
+        selection.LegacyLobTables = LegacyLobTablesOf(selection.DescribedProjections, sources, outputSchema);
         selection.IsGrouped = isGrouped;
         selection.ReadsStorage = readsStorage;
         if (browse)
@@ -3051,7 +3058,7 @@ internal sealed partial class Selection
     /// table, CTE or <c>APPLY</c> body), what its catalog entry describes
     /// (<see cref="ColumnCharacter.AsCatalogColumn"/>).
     /// </summary>
-    private static byte SourceColumnWireFlags(FromSource from, int ordinal, bool catalog)
+    internal static byte SourceColumnWireFlags(FromSource from, int ordinal, bool catalog)
     {
         // A FOR SYSTEM_TIME source is read-only, as is a period column
         // (probed 2026-10-04 against SQL Server 2025).
@@ -3080,7 +3087,12 @@ internal sealed partial class Selection
                 : ColumnCharacter.ReadOnly;
         }
         if (from.ViewColumnWireFlags is { } viewFlags && ordinal < viewFlags.Length)
-            return catalog ? ColumnCharacter.AsCatalogColumn(viewFlags[ordinal]) : ColumnCharacter.ThroughView(viewFlags[ordinal]);
+        {
+            // A view of more than one source passes no identity on, its column
+            // a plain one (probed 2026-12-30 against SQL Server 2025).
+            var held = viewFlags[ordinal] == ColumnCharacter.Identity && from.Columns[ordinal].IdentitySource is null ? ColumnCharacter.UpdatableUnknown : viewFlags[ordinal];
+            return catalog ? ColumnCharacter.AsCatalogColumn(held) : ColumnCharacter.ThroughView(held);
+        }
         if (from.LateralPlan is { ColumnWireFlags: { } lateral } && ordinal < lateral.Length)
         {
             return from.InlineCall is null ? lateral[ordinal]
@@ -3097,20 +3109,22 @@ internal sealed partial class Selection
         var column = from.BackingView is { BaseTable: { } baseTable } view && BaseOrdinalOf(view, ordinal) is >= 0 and var baseOrdinal
             ? baseTable.Columns[baseOrdinal]
             : from.Columns[ordinal];
-        var character = column switch
-        {
-            { Identity: not null } => ColumnCharacter.Identity,
-            // A column set computes its value from the sparse columns but reads
-            // as updatable (captured 2026-10-17 against SQL Server 2025).
-            { IsColumnSet: true } => (byte)(ColumnCharacter.ColumnSet | ColumnCharacter.UpdatableUnknown),
-            // A graph pseudo-column reads as updatable, not computed (probed
-            // 2026-09-27 against SQL Server 2025).
-            { Computed: not null, GraphKind: GraphColumnKind.None } => ColumnCharacter.Computed,
-            { Type: RowVersionSqlType } or { GeneratedAs: not GeneratedAlwaysAsRow.None } => ColumnCharacter.ReadOnly,
-            _ => ColumnCharacter.UpdatableUnknown,
-        };
-        return catalog && from.BackingView is not null ? ColumnCharacter.AsCatalogColumn(character) : character;
+        return catalog && from.BackingView is not null ? ColumnCharacter.AsCatalogColumn(CharacterOf(column)) : CharacterOf(column);
     }
+
+    /// <summary>The character of a table's own column.</summary>
+    internal static byte CharacterOf(HeapColumn column) => column switch
+    {
+        { Identity: not null } => ColumnCharacter.Identity,
+        // A column set computes its value from the sparse columns but reads
+        // as updatable (captured 2026-10-17 against SQL Server 2025).
+        { IsColumnSet: true } => ColumnCharacter.ColumnSet | ColumnCharacter.UpdatableUnknown,
+        // A graph pseudo-column reads as updatable, not computed (probed
+        // 2026-09-27 against SQL Server 2025).
+        { Computed: not null, GraphKind: GraphColumnKind.None } => ColumnCharacter.Computed,
+        { Type: RowVersionSqlType } or { GeneratedAs: not GeneratedAlwaysAsRow.None } => ColumnCharacter.ReadOnly,
+        _ => ColumnCharacter.UpdatableUnknown,
+    };
 
     /// <summary>
     /// Per projection column, the base-table column it reads directly, or null
@@ -3277,9 +3291,9 @@ internal sealed partial class Selection
     }
 
     /// <summary>Computes <see cref="ColumnIdentitySources"/>.</summary>
-    private static IdentityState?[]? ColumnIdentitySourcesOf(List<Expression> expressions, FromSource[] sources, JoinSpec[] joins)
+    private static IdentityState?[]? ColumnIdentitySourcesOf(List<Expression> expressions, FromSource[] sources)
     {
-        if (Array.Exists(joins, join => join.Kind is not (JoinKind.CrossApply or JoinKind.OuterApply)))
+        if (!PassesIdentity(sources))
             return null;
         IdentityState?[]? identity = null;
         for (var i = 0; i < expressions.Count; i++)

@@ -564,6 +564,7 @@ public sealed partial class Simulation
                             ColumnAliasTypes = selection.ColumnAliasTypes,
                             ColumnIdentitySources = selection.ColumnIdentitySources,
                             ColumnWireFlags = selection.ColumnWireFlags,
+                            LegacyLobTables = selection.LegacyLobTables,
                             HiddenColumnCount = selection.HiddenColumnCount,
                             Browse = selection.Browse,
                             OrderColumns = selection.OrderColumns,

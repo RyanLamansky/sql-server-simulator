@@ -143,18 +143,12 @@ internal static class TdsColumnDecoder
 
     /// <summary>
     /// Skips the TableName field carried only by the text / ntext / image
-    /// TYPE_INFO. In a client value stream SqlClient sends a zero part count
-    /// (the value has no source-table identity to name); a non-zero count is not
-    /// something a <c>SqlBulkCopy</c> / TVP source emits and is rejected rather
-    /// than guessed at. Probe-captured against SqlClient 7.0.2 (2026-07-19): the
-    /// count occupies two bytes.
+    /// TYPE_INFO: a <c>SqlBulkCopy</c> hands back the name the destination
+    /// column's own metadata gave (<see cref="SimulatedQueryResult.LegacyLobTables"/>),
+    /// its length in characters ahead of it (probed 2026-07-19 with SqlClient
+    /// 7.0.2 and 2026-12-30 with 8.0.0).
     /// </summary>
-    private static void SkipLegacyLobTableName(TdsValueReader reader)
-    {
-        var parts = reader.ReadUInt16();
-        if (parts != 0)
-            throw new NotSupportedException("The network listener does not decode a table name in a legacy-LOB client value column.");
-    }
+    private static void SkipLegacyLobTableName(TdsValueReader reader) => _ = reader.ReadUcs2(reader.ReadUInt16());
 
     /// <summary>
     /// Reads what follows an encrypted RPC parameter's value — the plain

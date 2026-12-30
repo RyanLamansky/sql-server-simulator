@@ -85,8 +85,6 @@ partial class Simulation
                 return Simulation.TryParseDropFullText(context);
             case UnquotedString { ContextualKeyword: ContextualKeyword.Xml }:
                 return Simulation.TryParseDropXml(context);
-            case Name synonymWord when synonymWord.Value.Equals("SYNONYM", StringComparison.OrdinalIgnoreCase):
-                return TryParseDropSynonym(context);
             case Name securityWord when securityWord.Value.Equals("SECURITY", StringComparison.OrdinalIgnoreCase):
                 return TryParseDropSecurityPolicy(context);
             case Name assemblyWord when assemblyWord.Value.Equals("ASSEMBLY", StringComparison.OrdinalIgnoreCase):
@@ -112,6 +110,7 @@ partial class Simulation
             ReservedKeyword { Keyword: Keyword.Default } => DropTargetKind.Default,
             ReservedKeyword { Keyword: Keyword.Rule } => DropTargetKind.Rule,
             Name { Value: var word } when word.Equals("AGGREGATE", StringComparison.OrdinalIgnoreCase) => DropTargetKind.Aggregate,
+            Name { Value: var word } when word.Equals("SYNONYM", StringComparison.OrdinalIgnoreCase) => DropTargetKind.Synonym,
             _ => DropTargetKind.None,
         };
         if (targetKind == DropTargetKind.None)
@@ -164,6 +163,9 @@ partial class Simulation
                         break;
                     case DropTargetKind.Sequence:
                         DropOneSequence(context, name, ifExists);
+                        break;
+                    case DropTargetKind.Synonym:
+                        DropOneSynonym(context, name, ifExists);
                         break;
                     case DropTargetKind.Trigger:
                         DropOneTrigger(context, name, ifExists);
@@ -225,7 +227,7 @@ partial class Simulation
         return refused is null ? true : throw SimulatedSqlException.Aggregate(refused);
     }
 
-    private enum DropTargetKind { None, Table, Function, View, Procedure, Type, Sequence, Trigger, Schema, Default, Rule, Aggregate }
+    private enum DropTargetKind { None, Table, Function, View, Procedure, Type, Sequence, Synonym, Trigger, Schema, Default, Rule, Aggregate }
 
     /// <summary>
     /// Parses <c>DROP DATABASE [IF EXISTS] name[, name...]</c>. Each name is a

@@ -4397,6 +4397,7 @@ public sealed partial class Simulation
                 ColumnAliasTypes = selection.ColumnAliasTypes,
                 ColumnIdentitySources = selection.ColumnIdentitySources,
                 ColumnWireFlags = selection.ColumnWireFlags,
+                LegacyLobTables = selection.LegacyLobTables,
                 HiddenColumnCount = selection.HiddenColumnCount,
                 Browse = selection.Browse,
                 OrderColumns = selection.OrderColumns,
@@ -5016,9 +5017,9 @@ public sealed partial class Simulation
                 ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(error.Number));
             }
             else if (!parameter.FromWire && !TableValuedParameterBinding.CarriesTable(parameter)
-                && (parameter.Direction == ParameterDirection.Output || (parameter.Direction == ParameterDirection.InputOutput && IsUnsupplied(parameter))))
+                && parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
             {
-                ParameterBinding.WriteBack(parameter, SqlValue.Null(SqlType.GetByDbType(parameter.DbType)));
+                ParameterBinding.WriteBack(parameter, parameter is { Direction: ParameterDirection.InputOutput, Bound: { } sent } && !IsUnsupplied(parameter) ? sent.Value : SqlValue.Null(SqlType.GetByDbType(parameter.DbType)));
             }
         }
     }

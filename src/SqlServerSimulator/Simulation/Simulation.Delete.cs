@@ -856,7 +856,7 @@ partial class Simulation
             FireInsteadOfDeleteTrigger(context, table, insteadOfView, deleted);
             return output is null || output.HasTarget
                 ? new SimulatedNonQuery(deleted.Count)
-                : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
+                : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags };
         }
 
         // A BEFORE DELETE block predicate judges each row as it stands, ahead
@@ -908,7 +908,7 @@ partial class Simulation
             {
                 DropCascadeTriggers(context);
                 FireAfterDeleteTriggers(context, table, deleted);
-                return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
+                return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags };
             }
         }
         FireAfterDeleteTriggers(context, table, deleted);

@@ -37,11 +37,13 @@ public sealed class FmtOnlyTests
     }
 
     [TestMethod]
-    public void SuppressedWrite_CountsUnderNoCount()
+    [DataRow("set nocount on; set fmtonly on; insert t values (1); set fmtonly off", -1)]
+    [DataRow("set fmtonly on; set nocount on; insert t values (1); set fmtonly off", 0)]
+    public void SuppressedWrite_UnderNoCount(string sql, int expected)
     {
         var sim = new Simulation();
         _ = sim.ExecuteNonQuery("create table t (a int)");
-        AreEqual(0, sim.ExecuteNonQuery("set nocount on; set fmtonly on; insert t values (1); set fmtonly off"));
+        AreEqual(expected, sim.ExecuteNonQuery(sql));
     }
 
     [TestMethod]

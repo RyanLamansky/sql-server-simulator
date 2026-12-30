@@ -1538,7 +1538,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 if (query is SimulatedSqlResultSet { Stream.PendingWrite: not null })
                     writer.HoldSessionFromResultStart();
                 writer.DatabaseCollation = this.connection!.CurrentDatabase.Collation;
-                TdsTypeCodec.WriteColMetadata(writer, query.Schema, query.ColumnNames, query.ColumnNullability, query.ColumnReportsNumeric, query.HiddenColumnCount, query.ColumnWireFlags, this.connection.CurrentDatabase.Name, query.Browse, query.OrderColumns, query.ColumnAliasTypes, query.ColumnMasks);
+                TdsTypeCodec.WriteColMetadata(writer, query.Schema, query.ColumnNames, query.ColumnNullability, query.ColumnReportsNumeric, query.HiddenColumnCount, query.ColumnWireFlags, this.connection.CurrentDatabase.Name, query.Browse, query.OrderColumns, query.ColumnAliasTypes, query.ColumnMasks, query.LegacyLobTables);
                 long rows = 0;
                 using (var cursor = query.CreateClientCursor())
                 {

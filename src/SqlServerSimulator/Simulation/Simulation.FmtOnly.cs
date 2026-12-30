@@ -95,6 +95,8 @@ partial class Simulation
                     ColumnAliasTypes = metadataSelection.ColumnAliasTypes,
                     ColumnIdentitySources = metadataSelection.ColumnIdentitySources,
                     ColumnWireFlags = metadataSelection.ColumnWireFlags,
+                    LegacyLobTables = metadataSelection.LegacyLobTables,
+                    HiddenColumnCount = metadataSelection.HiddenColumnCount,
                     ColumnOrigins = Selection.BaseColumnOrigins(metadataSelection),
                     ColumnIsComputed = Selection.ComputedColumnsOf(metadataSelection),
                     IsGrouped = metadataSelection.IsGrouped,
@@ -106,7 +108,7 @@ partial class Simulation
             {
                 // SELECT … INTO closes with a DONE counting 0, as the
                 // suppressed DML below does.
-                return new SimulatedNonQuery(0) { CountSuppressed = false, DoneKind = StatementDoneKind.SelectInto };
+                return new SimulatedNonQuery(0) { CountSuppressed = connection.NoCount, DoneKind = StatementDoneKind.SelectInto };
             }
         }
 
@@ -142,13 +144,14 @@ partial class Simulation
             batch.SkipModeFlag = false;
         }
 
-        // Real closes the suppressed statement with a DONE counting 0 —
-        // under NOCOUNT too — or, for an OUTPUT clause, with its empty
-        // result set (probed 2026-09-28 against SQL Server 2025).
+        // Real closes the suppressed statement with a DONE counting 0, or,
+        // for an OUTPUT clause, with its empty result set (probed 2026-09-28
+        // against SQL Server 2025); under NOCOUNT it counts nothing, a SET
+        // NOCOUNT of the described batch being passed over (probed 2026-12-30).
         connection.LastStatementRowCount = 0;
         return suppressed is SimulatedSqlResultSet output
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.ColumnNullability }
-            : new SimulatedNonQuery(0) { CountSuppressed = false };
+            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.ColumnNullability, ColumnWireFlags = output.ColumnWireFlags }
+            : new SimulatedNonQuery(0) { CountSuppressed = connection.NoCount };
     }
 
     /// <summary>
@@ -158,7 +161,7 @@ partial class Simulation
     /// </summary>
     private static SimulatedStatementOutcome SkippedWrite(BatchContext batch, OutputProjection? output) =>
         batch.Connection.FmtOnly && output is { HasTarget: false }
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks }
+            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags }
             : new SimulatedNonQuery(0);
 
     /// <summary>

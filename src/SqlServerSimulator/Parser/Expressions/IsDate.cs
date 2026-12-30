@@ -40,6 +40,8 @@ internal sealed class IsDate(ParserContext context) : Expression
         if (v.Type == SqlType.DateTime || v.Type == SqlType.SmallDateTime)
             return SqlValue.FromInt32(1);
 
+        if (v.OutgrowsScalar(SqlType.DateTime))
+            throw SimulatedSqlException.StringOrBinaryWouldBeTruncatedLegacy(state: 10);
         if (SqlType.IsStringCategory(v.Type))
             return SqlValue.FromInt32(TryParseLegacyDateTimeInRange(v.AsString) ? 1 : 0);
 

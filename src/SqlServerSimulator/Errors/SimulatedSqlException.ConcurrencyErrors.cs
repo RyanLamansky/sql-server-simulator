@@ -504,10 +504,11 @@ partial class SimulatedSqlException
     /// ISOLATION LEVEL SNAPSHOT</c> and not at <c>BeginTransaction(Snapshot)</c>.
     /// System-catalog reads (<c>sys.tables</c>, <c>sys.objects</c>) and
     /// statements that never touch a user table both succeed silently
-    /// regardless of the ASI flag.
+    /// regardless of the ASI flag. It ends the batch and the transaction, or
+    /// dooms it where a TRY catches it (probed 2026-12-30).
     /// </summary>
     internal static SimulatedSqlException SnapshotIsolationNotAllowed(string databaseName) =>
-        new($"Snapshot isolation transaction failed accessing database '{databaseName}' because snapshot isolation is not allowed in this database. Use ALTER DATABASE to allow snapshot isolation.", 3952, 16, 1);
+        new($"Snapshot isolation transaction failed accessing database '{databaseName}' because snapshot isolation is not allowed in this database. Use ALTER DATABASE to allow snapshot isolation.", 3952, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 3961 — a SNAPSHOT transaction reaching, to read or write, a table

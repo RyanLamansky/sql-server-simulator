@@ -157,7 +157,7 @@ partial class Simulation
                 {
                     var slot = parameter.NewSlot(type);
                     slot.Assign(BindParameterValue(bound.Value, type, parameter.DeclaredMaxLength, procedure: ""));
-                    sent.Bound = new(type, parameter.DeclaredMaxLength, slot.Value, parameter.Xml);
+                    sent.Bound = new(type, parameter.DeclaredMaxLength, slot.Value, parameter.Xml, bound.ReturnType, bound.ReturnLength);
                 }
             }
             return null;

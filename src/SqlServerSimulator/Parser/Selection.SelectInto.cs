@@ -11,9 +11,9 @@ partial class Selection
     /// schema-inference rules (probe-confirmed 2026-05-11):
     /// <list type="bullet">
     /// <item>Direct column ref preserves source column's nullability + identity.</item>
-    /// <item>Identity propagates only when the FROM clause is a single
-    /// non-joined source — a table, or a view or derived table over one —
-    /// and the column is named once; JOIN / UNION drop it.</item>
+    /// <item>Identity propagates only from the one FROM source that reads a
+    /// table (<see cref="PassesIdentity"/>) — it, or a view or derived table
+    /// over one — and where the column is named once; UNION drops it.</item>
     /// <item>Nullability defers to <see cref="Expression.ResultIsNullable"/>,
     /// whose XML doc carries the whole rule set — the same inference real
     /// applies to result metadata, so a destination column and the wire's
@@ -31,7 +31,7 @@ partial class Selection
     /// <param name="outputSchema">Projection result types (parallel to <paramref name="projections"/>).</param>
     /// <param name="outputColumnNames">Projection column names (parallel to <paramref name="projections"/>).</param>
     /// <param name="sources">FROM-clause sources; null/empty for no-FROM SELECT.</param>
-    /// <param name="joins">FROM-clause join specs; identity drops on any join.</param>
+    /// <param name="joins">FROM-clause join specs.</param>
     /// <param name="parseBatch">The parsing batch, threaded into the nullability inference.</param>
     /// <param name="resolveColumnType">Column-type resolver, threaded into the nullability inference.</param>
     /// <param name="groupsBySets">Whether the query groups by a ROLLUP, CUBE or GROUPING SETS, which may group any column away.</param>
@@ -49,12 +49,11 @@ partial class Selection
         var destColumns = new HeapColumn[projections.Count];
         // A temporary table's columns are tempdb's to compare.
         var seenNames = new HashSet<string>(targetName.Leaf is not ['#', ..] && parseBatch.CurrentDatabase.CaseSensitiveNames is { } naming ? naming : BuiltInToken.Comparer);
-        // Identity propagation: requires exactly one FromSource and no joins.
-        // A view or derived table carries its base column's identity through
+        // Identity propagation: a view or derived table carries its base column's identity through
         // (probed 2026-10-01 against SQL Server 2025); a source with none —
         // OPENJSON say — drops it even on direct refs. Naming the identity
         // column twice drops it from both copies.
-        var identityEligible = sources.Length == 1 && joins.Length == 0;
+        var identityEligible = PassesIdentity(sources);
         var identityReferences = 0;
         if (identityEligible)
         {
@@ -163,13 +162,25 @@ partial class Selection
     }
 
     /// <summary>
-    /// The identity a direct reference to the lone FROM source reads — the
-    /// column's own, or the one a view or derived table carries through.
+    /// Whether a column of <paramref name="sources"/> is an identity to what
+    /// the query makes, a table or a view: no more than one of them reads a
+    /// table or calls a function of a user's, however they are joined, so
+    /// beside constants, a <c>VALUES</c> list or <c>STRING_SPLIT</c> it is and
+    /// beside another table, or a derived table over one, it isn't (probed
+    /// 2026-12-30 against SQL Server 2025, 28 shapes).
+    /// </summary>
+    private static bool PassesIdentity(FromSource[] sources) =>
+        sources.Length == 1 || sources.Count(static source => source is not { BackingTable: null, BackingView: null, BackingCatalogView: null, RemoteTable: null }
+            || (source.InlineCall is var (function, _, _) ? function.ReadsStorage : source.CalledFunction is not null || source.LateralPlan?.ReadsStorage == true)) <= 1;
+
+    /// <summary>
+    /// The identity a direct reference to a FROM source reads — the column's
+    /// own, or the one a view or derived table carries through.
     /// </summary>
     private static IdentityState? SourceIdentity(FromSource[] sources, Reference reference)
     {
         var (s, c) = FindSourceColumn(sources, reference.ReferencedName);
-        return s == 0 ? sources[0].Columns[c].Identity ?? sources[0].Columns[c].IdentitySource : null;
+        return s >= 0 ? sources[s].Columns[c].Identity ?? sources[s].Columns[c].IdentitySource : null;
     }
 
     /// <summary>

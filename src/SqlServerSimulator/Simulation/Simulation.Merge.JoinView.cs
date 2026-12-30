@@ -470,7 +470,7 @@ partial class Simulation
         var totalAffected = baseInserts.Count + baseUpdates.Count + baseDeletes.Count;
         context.Connection.LastStatementRowCount = totalAffected;
         return output is { HasTarget: false }
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, totalAffected) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks }
+            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, totalAffected) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks, ColumnWireFlags = output.WireFlags }
             : new SimulatedNonQuery(totalAffected);
     }
 

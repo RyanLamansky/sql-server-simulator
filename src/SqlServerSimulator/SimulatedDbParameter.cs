@@ -86,9 +86,19 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     /// </remarks>
     public override DbType DbType
     {
-        get => this.dbType ?? (this.HeldValue is null or DBNull && this.typeAsDelivered is { } delivered ? delivered : ParameterBinding.Infer(this.HeldValue));
+        get => this.dbType ?? this.typeAsDelivered ?? this.InferDbType();
         set => this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
             : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
+    }
+
+    // SqlClient takes a character or an array of them for a string from here on.
+    private DbType InferDbType()
+    {
+        if (this.value is char character)
+            this.value = character.ToString();
+        else if (this.value is char[] characters)
+            this.value = new string(characters);
+        return ParameterBinding.Infer(this.HeldValue);
     }
 
     /// <inheritdoc/>
@@ -134,9 +144,13 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     /// <summary>
     /// The precision a <see cref="DbType.Decimal"/> parameter is declared
     /// with, 0 taking its value's; a value of more digits is refused with an
-    /// <see cref="ArgumentException"/>.
+    /// <see cref="ArgumentException"/>, as a precision past 38 is.
     /// </summary>
-    public override byte Precision { get; set; }
+    public override byte Precision
+    {
+        get => field == 0 && this.TypedDecimal is { } value ? value.Precision : field;
+        set => field = value <= 38 || this.DbType != DbType.Decimal ? value : throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"Precision value '{value}' is either less than 0 or greater than the maximum allowed precision of 38."));
+    }
 
     /// <summary>
     /// The scale a <see cref="DbType.Decimal"/> parameter is declared with,
@@ -145,7 +159,20 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     /// <see cref="DbType.Time"/> one, which its value is cut to; 0 takes the
     /// value's scale and all 7 digits.
     /// </summary>
-    public override byte Scale { get; set; }
+    public override byte Scale
+    {
+        get => field == 0 && this.TypedDecimal is { } value ? value.Scale : field;
+        set;
+    }
+
+    // The value of a parameter whose type was set to decimal, which tells its
+    // precision and scale where none was.
+    private System.Data.SqlTypes.SqlDecimal? TypedDecimal => this.dbType != DbType.Decimal ? null : this.value switch
+    {
+        decimal value => new System.Data.SqlTypes.SqlDecimal(value),
+        System.Data.SqlTypes.SqlDecimal { IsNull: false } value => value,
+        _ => null,
+    };
 
     /// <inheritdoc/>
     [AllowNull]
@@ -167,8 +194,8 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     private SqlValue? held;
 
     // The type the running batch's parameter took from its value, and, once a
-    // batch has delivered NULL into it, the type it keeps until it is given
-    // another value.
+    // batch has delivered a value into it, the type it keeps until it is given
+    // another.
     private DbType? typeAsRun, typeAsDelivered;
 
     /// <summary>Has what the batch about to run leaves in the parameter wait for <see cref="DeliverOutput"/>.</summary>
@@ -224,7 +251,14 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
             return;
         this.NoteTypeAsRun();
         ParameterBinding.WriteBack(this, output);
-        this.typeAsDelivered = this.typeAsRun;
+        // The type SqlClient takes from the value it keeps.
+        this.typeAsDelivered = this.Direction == ParameterDirection.ReturnValue ? null : this.typeAsRun switch
+        {
+            DbType.Date => DbType.DateTime,
+            DbType.Xml => DbType.String,
+            DbType.Binary when this.InProviderForm => DbType.Object,
+            var type => type,
+        };
     }
 
     /// <summary>Forgets that a batch was to run: it was refused before it was sent, and leaves the parameter as it was.</summary>

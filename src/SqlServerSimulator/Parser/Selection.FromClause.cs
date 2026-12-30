@@ -1812,7 +1812,7 @@ internal sealed partial class Selection
                     {
                         viewColumns = [
                             .. viewColumns,
-                            .. Enumerable.Range(viewColumns.Length, viewHidden).Select(i => new HeapColumn(viewBody.TrailingHiddenName(i), viewBody.Schema[i], maxLength: null, nullable: true, isHidden: true)),
+                            .. Enumerable.Range(viewColumns.Length, viewHidden).Select(i => new HeapColumn(viewBody.TrailingHiddenName(i), viewBody.Schema[i], maxLength: null, nullable: viewBody.ColumnNullability is not { } carried || i >= carried.Length || carried[i], isHidden: true)),
                         ];
                     }
                     else

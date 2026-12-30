@@ -398,7 +398,9 @@ partial class Simulation
                 AliasType = bodySelection.ColumnAliasTypes?[i],
                 XmlSchemaCollection = bodySelection.ColumnXmlTypings?[i].Collection,
                 XmlDocument = bodySelection.ColumnXmlTypings?[i].Document ?? false,
-                IdentitySource = bodySelection.ColumnIdentitySources?[i],
+                // Beside an inline function it is none, whatever that reads
+                // (probed 2026-12-30 against SQL Server 2025).
+                IdentitySource = bodySelection.BranchFromSources is { Length: > 1 } sources && Array.Exists(sources, static source => source.InlineCall is not null) ? null : bodySelection.ColumnIdentitySources?[i],
                 // A projected pseudo-column keeps its graph type, under any
                 // name (probed 2026-10-11 against SQL Server 2025).
                 GraphKind = bodySelection is { BranchFromSources: [{ BackingTable.GraphKind: not GraphTableKind.None }] } && bodySelection.ProjectionExpressions is { } projections

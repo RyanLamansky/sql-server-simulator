@@ -2386,6 +2386,7 @@ partial class Simulation
             (names, sourceAlias, sourceColumnNames, sourceSchema), context.Batch, outputTarget, sourceMasks, view, logged)
         {
             Nullability = outputTarget is null ? InferOutputNullability(context.Batch, expressions, ColumnIsNullable, ResolveOutputType) : null,
+            WireFlags = outputTarget is null ? OutputCharacters(expressions, pseudoTables, targetColumns, isView: view is not null) : null,
         });
         return IsClientOutputAfterInto(context, projection)
             ? TryParseMergeOutputClause(context, names, destinationTable, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, sides, view, logged: projection)
