@@ -94,10 +94,11 @@ partial class SimulatedSqlException
     /// <summary>
     /// Mimics SQL Server's Msg 557: a function body's <c>EXEC</c> reaching a
     /// procedure, raised as the statement runs — the <c>CREATE</c> accepted it
-    /// (probed 2026-10-04 against SQL Server 2025).
+    /// (probed 2026-10-04 against SQL Server 2025) — and ending the batch and
+    /// its transaction (probed 2026-12-30).
     /// </summary>
     internal static SimulatedSqlException OnlyFunctionsExecutableFromFunction() =>
-        new("Only functions and some extended stored procedures can be executed from within a function.", 557, 16, 2);
+        new("Only functions and some extended stored procedures can be executed from within a function.", 557, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 1054: a construct a schema-bound module's body

@@ -734,9 +734,29 @@ partial class Simulation
             batch, procedure, arguments, returnCodeVar, execSynonym is null ? writtenName : $"{procedure.Schema.Name}.{procedure.Name}", execSynonym,
             framesScope: !insertExecSource, recompile: recompile,
             streams: batch.SendsAsStatementsEnd && !insertExecSource, resultSetsSink: resultSetsSink);
+        if (batch.SuppressDiagnosticsResolution)
+            invocation = OutcomesForAnExpression(invocation);
         foreach (var outcome in resultSets?.Shapes is null ? invocation : ApplyResultSetsContract(invocation, resultSetsSink))
             yield return outcome;
         batch.CurrentStatement.SuppressErrorReset = true;
+    }
+
+    /// <summary>
+    /// The outcomes of a call made in the body of a function an expression
+    /// calls, whose errors are the calling statement's as the body's own are
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static List<SimulatedStatementOutcome> OutcomesForAnExpression(IEnumerable<SimulatedStatementOutcome> call)
+    {
+        try
+        {
+            return [.. call];
+        }
+        catch (SimulatedSqlException error)
+        {
+            error.ForgetPlace();
+            throw;
+        }
     }
 
     /// <summary>
@@ -780,14 +800,16 @@ partial class Simulation
     /// <summary>
     /// A scalar or multi-statement function's body may <c>EXEC</c> only a
     /// function or an extended procedure — <c>sp_set_session_context</c>
-    /// among them — and anything else is Msg 557 as the call runs (probed
-    /// 2026-10-04 against SQL Server 2025).
+    /// among them, and <c>sp_executesql</c> where an <c>EXEC</c> runs the
+    /// function — and anything else is Msg 557 as the call runs (probed
+    /// 2026-10-04 and 2026-12-30 against SQL Server 2025).
     /// </summary>
     private static void RefuseProcedureFromFunctionBody(BatchContext batch, string procedureName)
     {
         if (!batch.IsSkipping && (batch.UdfFrame is not null || batch.ProcFrame is { Function: not null } || batch.MultiStatementTvfBody)
             && !procedureName.StartsWith("xp_", StringComparison.OrdinalIgnoreCase)
-            && !procedureName.Equals("sp_set_session_context", StringComparison.OrdinalIgnoreCase))
+            && !procedureName.Equals("sp_set_session_context", StringComparison.OrdinalIgnoreCase)
+            && !(batch.ProcFrame is not null && procedureName.Equals("sp_executesql", StringComparison.OrdinalIgnoreCase)))
         {
             throw SimulatedSqlException.OnlyFunctionsExecutableFromFunction();
         }

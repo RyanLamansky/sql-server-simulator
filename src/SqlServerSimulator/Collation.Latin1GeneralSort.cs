@@ -644,11 +644,6 @@ internal abstract partial class Collation
                             (this.foreignStart, this.foreignLength) = (start, this.index - start);
                             (this.CharStart, this.CharEnd) = (start, this.index);
                             return true;
-                        case WeightKind.Diacritic when !spelled && this.owner.accentSensitive:
-                            var toneAccents = entry.Secondary + this.owner.AccentsAfter(this.s, ref this.index);
-                            (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (true, 0, LeadToneAccent + Math.Min(toneAccents, MarkSpan - 1), 0, 0);
-                            (this.CharStart, this.CharEnd) = (start, this.index);
-                            return true;
                         default:
                             continue;
                     }
@@ -815,7 +810,8 @@ internal abstract partial class Collation
         {
             // A lone surrogate half reaches here as its own code unit.
             var text = rune <= char.MaxValue ? ((char)rune).ToString() : char.ConvertFromUtf32(rune);
-            if (this.inner.Equals(text, string.Empty))
+            var standsAlone = rune <= char.MaxValue && this.Weightless?.IsStandingMark((char)rune) == true;
+            if (!standsAlone && this.inner.Equals(text, string.Empty))
                 return new(string.Empty, 0, 0);
             if (this.SpellingOf(text) is { } spelling)
                 return new(spelling, 0, 0);
@@ -824,9 +820,11 @@ internal abstract partial class Collation
             // later one as a mark.
             if (rune == 0x651 && ReferenceEquals(this.table, unicode80))
                 return new(null, 0, ushort.MaxValue);
-            if (CharUnicodeInfo.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
+            if (!standsAlone && CharUnicodeInfo.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
                 return new(null, rune is >= 0x300 and <= 0x36F ? 1 + rune - 0x300 : 113 + (rune % 900), 0);
-            return new(null, 0, this.AnchorOf(text));
+            // Whatever weighs at all is above the space that pads a shorter
+            // string.
+            return new(null, 0, Math.Max(this.AnchorOf(text), this.table.Space.Primary));
         }
 
         // The table text the inner body's CompareInfo calls a character equal

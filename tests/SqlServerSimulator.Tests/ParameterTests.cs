@@ -77,6 +77,21 @@ public class ParameterTests
         AreEqual($"The parameterized query '{query}' expects the parameter '@a', which was not supplied.", error.Message);
     }
 
+    /// <summary>The command refused so returns its output parameters, one without a value as NULL (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void CSharpNullValue_OfAnInputOutputParameter_ComesBackNull()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select 1");
+        var missing = Unsupplied("@a", DbType.Int32, direction: ParameterDirection.InputOutput);
+        var given = Unsupplied("@b", DbType.Int32, direction: ParameterDirection.InputOutput);
+        given.Value = 5;
+        _ = command.Parameters.Add(missing);
+        _ = command.Parameters.Add(given);
+        AreEqual(8178, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+        AreEqual<(object?, object?)>((DBNull.Value, 5), (missing.Value, given.Value));
+    }
+
     [TestMethod]
     public void CSharpNullValue_NamesTheFirstUnsupplied_InDeclarationOrder()
     {

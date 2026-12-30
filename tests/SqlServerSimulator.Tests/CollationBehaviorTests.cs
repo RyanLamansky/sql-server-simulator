@@ -428,6 +428,8 @@ public sealed class CollationBehaviorTests
     [DataRow("NCHAR(1614)", "N''", "Arabic_100_CI_AI", "=")]
     [DataRow("N'a' + NCHAR(1614) + N'c'", "N'ab'", "Arabic_CI_AI", ">")]
     [DataRow("NCHAR(1614)", "NCHAR(1569)", "Arabic_CI_AS", "<")]
+    [DataRow("N'कु'", "N'क'", "Latin1_General_100_CI_AI", ">")]
+    [DataRow("NCHAR(2307)", "N''", "Latin1_General_CI_AS", ">")]
     [DataRow("NCHAR(1617)", "NCHAR(1610)", "Arabic_CI_AI", ">")]
     public void Latin1GeneralTables_CompareAsRealDoes(string left, string right, string collation, string expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar(

@@ -742,7 +742,9 @@ partial class Simulation
                 }
                 else if (batch.ProcFrame is { Function: { } function } functionFrame)
                 {
-                    // The body ends here even when an error keeps the value.
+                    // The body ends here even when an error keeps the value,
+                    // which under XACT_ABORT ends the batch.
+                    var completed = false;
                     try
                     {
                         var raw = valueExpr.Run(new RuntimeContext(
@@ -750,10 +752,11 @@ partial class Simulation
                             batch));
                         functionFrame.ReturnedValue = Parser.Expressions.Cast.ApplyCoercion(raw, function.ReturnType, function.ReturnMaxLength).PaddedToFixedLength();
                         batch.Connection.LastErrorNumber = 0;
+                        completed = true;
                     }
                     finally
                     {
-                        batch.ReturnSignaled = true;
+                        batch.ReturnSignaled = completed || !batch.Connection.XactAbort;
                     }
                 }
                 else
@@ -776,9 +779,13 @@ partial class Simulation
                     catch (Exception failure) when (failure is OverflowException || (failure is SimulatedSqlException { AbortsAsUnderXactAbort: false, TerminatesBatch: false } sql && sql.Class == 16))
                     {
                         var error = failure as SimulatedSqlException ?? SimulatedSqlException.ArithmeticOverflow("int");
-                        error.FollowingMessage = SimulatedSqlException.NullReturnStatusMessage(batch, procFrame.ProcedureName);
-                        procFrame.ReturnCode = 0;
-                        batch.ReturnSignaled = true;
+                        // Under XACT_ABORT it ends the batch as any error does.
+                        if (!batch.Connection.XactAbort)
+                        {
+                            error.FollowingMessage = SimulatedSqlException.NullReturnStatusMessage(batch, procFrame.ProcedureName);
+                            procFrame.ReturnCode = 0;
+                            batch.ReturnSignaled = true;
+                        }
                         throw error;
                     }
                     if (coerced.IsNull)

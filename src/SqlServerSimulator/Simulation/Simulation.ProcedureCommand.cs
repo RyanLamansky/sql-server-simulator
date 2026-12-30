@@ -35,8 +35,19 @@ partial class Simulation
         // ends, gives them back as the call ends or is refused.
         try
         {
-            foreach (var outcome in InvokeFromCommandTypeStoredProcedure(command, batch))
-                yield return outcome;
+            SimulatedSqlException? ending = null;
+            using (var outcomes = InvokeFromCommandTypeStoredProcedure(command, batch).GetEnumerator())
+            {
+                while (NextBodyOutcome(outcomes, ref ending))
+                    yield return outcomes.Current;
+            }
+            // The call is the request's one statement, which XACT_ABORT judges
+            // as it does a batch's (probed 2026-12-30 against SQL Server 2025).
+            if (ending is not null)
+            {
+                ApplyXactAbortPromotion(batch.Connection, ending);
+                ExceptionDispatchInfo.Throw(ending);
+            }
         }
         finally
         {
@@ -93,7 +104,8 @@ partial class Simulation
                 missing.PreserveDiagnostics(1, procName.ToString());
                 throw missing;
             }
-            if (groupNumber != 1)
+            // A function takes any number (probed 2026-12-30 against SQL Server 2025).
+            if (groupNumber != 1 && procedure.Function is null)
                 procedure = procedure.Numbered?.GetValueOrDefault(groupNumber) ?? throw NoCalledProcedure(procName.ToString());
         }
 

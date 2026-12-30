@@ -1348,6 +1348,7 @@ public sealed class StoredProcedureTests
             "create procedure dbo.p;2 as return 4",
             "create synonym dbo.syn for s9.p",
             "create table dbo.lg (a int)",
+            "create function dbo.fz() returns int as begin return 5 end",
             "create function dbo.f(@a int, @b int = 7) returns int as begin return @a * 10 + @b end",
             """
             create function dbo.g(@a int) returns int as
@@ -1408,6 +1409,7 @@ public sealed class StoredProcedureTests
     [DataRow("p;2", 4)]
     [DataRow("[p];2", 4)]
     [DataRow("syn", 3)]
+    [DataRow("fz;2", 5)]
     public void CommandType_StoredProcedure_ReadsItsName(string name, int expected)
     {
         using var connection = WithCallables().CreateOpenConnection();
@@ -1512,5 +1514,88 @@ public sealed class StoredProcedureTests
         var error = Throws<SimulatedSqlException>(() => connection.CreateCommand($"begin tran; {call}; insert lg values (1)").ExecuteNonQuery());
         AreEqual((911, (byte)4, 0), (error.Number, error.State, (int)connection.CreateCommand("select @@trancount + count(*) from lg").ExecuteScalar()!));
         AreEqual(911, connection.CreateCommand($"begin try {call} end try begin catch select error_number() end catch").ExecuteScalar());
+    }
+
+    /// <summary>
+    /// What a call refused for its arguments leaves goes by whether the module
+    /// has a plan: with one <c>@@ROWCOUNT</c> is 0 and too many arguments end
+    /// the batch and its transaction (compared 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("dbo.q", "exec dbo.q 1, 2, 3", "8144/2", true)]
+    [DataRow("dbo.q", "exec dbo.q", "201/4", false)]
+    [DataRow("dbo.q", "exec dbo.q 'x'", "8114/1", false)]
+    [DataRow("dbo.f", "exec dbo.f 1, 2, 3", "8144/2", true)]
+    [DataRow("dbo.f", "exec dbo.f 'x'", "8114/1", false)]
+    public void RefusedCall_ByWhetherItHasAPlan(string module, string call, string error, bool ends)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        _ = connection.CreateCommand("create procedure dbo.q @a int, @b int = 2 as return 0").ExecuteNonQuery();
+        SimulatedSqlException Refused() =>
+            Throws<SimulatedSqlException>(() => connection.CreateCommand($"begin tran; insert lg values (1), (2); {call}; insert lg values (@@rowcount)").ExecuteNonQuery());
+        var first = Refused();
+        AreEqual((first.Number == 8114 ? "8114/5" : error, 5), ($"{first.Number}/{first.State}", connection.CreateCommand("select sum(a) from lg").ExecuteScalar()));
+        _ = connection.CreateCommand($"rollback; exec {module} 1").ExecuteNonQuery();
+        var second = Refused();
+        AreEqual((error, ends ? DBNull.Value : 3), ($"{second.Number}/{second.State}", connection.CreateCommand("select sum(a) from lg").ExecuteScalar()!));
+        AreEqual(ends ? 0 : 1, connection.CreateCommand("select @@trancount").ExecuteScalar());
+    }
+
+    /// <summary>A return value its variable can't hold is neither caught nor sent in a TRY, and stops nothing outside one (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    public void ReturnValueThatDoesntFit_IsNotCaught()
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        _ = connection.CreateCommand("create procedure dbo.big as return 300").ExecuteNonQuery();
+        AreEqual("3 0", connection.CreateCommand("declare @t tinyint = 3; begin try exec @t = dbo.big; select concat(@t, ' ', @@error) end try begin catch select 'caught' end catch").ExecuteScalar());
+        AreEqual(8114, Throws<SimulatedSqlException>(() => connection.CreateCommand("set xact_abort on; begin tran; declare @t tinyint = 3; exec @t = dbo.big; insert lg values (@@error)").ExecuteNonQuery()).Number);
+        AreEqual(8115, connection.CreateCommand("select a + @@trancount from lg").ExecuteScalar());
+    }
+
+    /// <summary>
+    /// A function's body run by <c>EXEC</c> may run <c>sp_executesql</c>, and
+    /// anything else but a function ends the batch; one an expression calls
+    /// gives its call's errors to the calling statement, and
+    /// <c>RETURNS NULL ON NULL INPUT</c> counts for that one alone (compared
+    /// 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void FunctionBody_RunByExecOrByAnExpression()
+    {
+        var sim = WithCallables();
+        sim.ExecuteBatches(
+            "create function dbo.calls(@a int) returns int as begin declare @x int; if @a = 1 exec @x = sp_executesql N'select 7'; if @a = 2 exec dbo.p; if @a = 3 exec @x = dbo.f; return 5 end",
+            "create function dbo.nulls(@a int) returns int with returns null on null input as begin return isnull(@a, -1) end",
+            "create function dbo.recurses(@a int, @b int = 2) returns int as begin if @a = 0 return @b; return dbo.recurses(@a - 1, default) end");
+        AreEqual(7, sim.ExecuteScalar("exec dbo.calls 1"));
+        AreEqual("557 -1", sim.ExecuteScalar("begin tran; begin try exec dbo.calls 2 end try begin catch select concat(error_number(), ' ', xact_state()) end catch; rollback"));
+        AreEqual("557 1 -", sim.ExecuteScalar("begin try declare @i int = dbo.calls(1) end try begin catch select concat(error_number(), ' ', error_line(), ' ', isnull(error_procedure(), '-')) end catch"));
+        AreEqual("201 2 -", sim.ExecuteScalar("begin try\ndeclare @i int = dbo.calls(3) end try begin catch select concat(error_number(), ' ', error_line(), ' ', isnull(error_procedure(), '-')) end catch"));
+        AreEqual("-1 -", sim.ExecuteScalar("declare @r int; exec @r = dbo.nulls null; select concat(@r, ' ', isnull(cast(dbo.nulls(null) as varchar(9)), '-'))"));
+        AreEqual(2, sim.ExecuteScalar("select dbo.recurses(3, 9)"));
+    }
+
+    /// <summary>A RETURN that fails under XACT_ABORT ends the batch (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("off", 1)]
+    [DataRow("on", 0)]
+    public void FailingReturn_UnderXactAbort(string option, int after)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        _ = connection.CreateCommand("create procedure dbo.fails as return 1 / 0").ExecuteNonQuery();
+        AreEqual(8134, Throws<SimulatedSqlException>(() => connection.CreateCommand($"set xact_abort {option}; exec dbo.fails; insert lg values (1)").ExecuteNonQuery()).Number);
+        AreEqual(after, connection.CreateCommand("select count(*) from lg").ExecuteScalar());
+    }
+
+    /// <summary>A refused call by name is judged by XACT_ABORT as a statement is (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("off", 1)]
+    [DataRow("on", 0)]
+    public void CommandType_StoredProcedure_RefusedUnderXactAbort(string option, int transactions)
+    {
+        using var connection = WithCallables().CreateOpenConnection();
+        _ = connection.CreateCommand($"set xact_abort {option}; begin tran").ExecuteNonQuery();
+        AreEqual(2812, CallByName(connection, "nosuch").Error!.Number);
+        AreEqual(transactions, connection.CreateCommand("select @@trancount").ExecuteScalar());
     }
 }

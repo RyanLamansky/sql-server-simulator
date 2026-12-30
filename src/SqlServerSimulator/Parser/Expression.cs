@@ -1039,11 +1039,18 @@ internal abstract class Expression : ExpressionNode
             while (true)
             {
                 // A table variable is an argument the function may turn out to
-                // take (probed 2026-12-27 against SQL Server 2025).
-                if (context.Token is AtPrefixedString variable && context.Batch.TryGetTableVariable(variable.Value, out _))
+                // take, and DEFAULT one any of them does (probed 2026-12-27 and
+                // 2026-12-30 against SQL Server 2025).
+                if (context.Token is ReservedKeyword { Keyword: Keyword.Default }
+                    || (context.Token is AtPrefixedString variable && context.Batch.TryGetTableVariable(variable.Value, out _)))
+                {
                     context.MoveNextRequired();
+                }
                 else
+                {
                     _ = Parse(context);
+                }
+
                 if (context.Token is Operator { Character: ')' })
                     break;
                 if (context.Token is not Operator { Character: ',' })

@@ -1006,7 +1006,7 @@ partial class Simulation
                 // leaves @@ROWCOUNT where its last statement put it (probed
                 // 2026-10-02 against SQL Server 2025), as does one that
                 // leaves the transaction count changed.
-                if (!ex.EndedCalledBatch && ex.Number != 266)
+                if (!ex.EndedCalledBatch && ex.Number != 266 && !ex.RefusedAheadOfCompile)
                     connection.LastStatementRowCount = 0;
             }
             else

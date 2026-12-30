@@ -1880,6 +1880,7 @@ public sealed partial class Simulation
         {
             if (command.Connection is { } unsuppliedConnection)
                 unsuppliedConnection.LastErrorNumber = unsupplied.Number;
+            ReturnUncompiled(command, unsupplied);
             yield return new SimulatedErrorOutcome(unsupplied);
             yield break;
         }
@@ -1951,6 +1952,7 @@ public sealed partial class Simulation
         // What the text sets of these it sets as it parses.
         var enteredQuotedIdentifiers = batch.Connection.QuotedIdentifiers;
         var enteredParseOnly = batch.Connection.ParseOnly;
+        var enteredTextSize = batch.Connection.TextSize;
         var enteredTranCount = batch.Connection.OpenTranCount;
         IdentityScope? identityScope = adHocScope ? IdentityScope.Enter(batch.Connection) : null;
         var enteredCallerLevels = batch.Connection.ExecutesqlCallerLevels;
@@ -2002,7 +2004,7 @@ public sealed partial class Simulation
                     foreach (var message in DrainPendingMessages(batch.Connection))
                         yield return message;
                     yield return new SimulatedErrorOutcome(compileError);
-                    ReturnUncompiled(batch, compileError);
+                    ReturnUncompiled(command, compileError);
                     yield break;
                 }
                 batch.StatementsCompiledOnRun = compileContext.StatementsCompiledOnRun;
@@ -2098,6 +2100,7 @@ public sealed partial class Simulation
                 enteredOptions.Restore(batch.Connection);
                 batch.Connection.QuotedIdentifiers = enteredQuotedIdentifiers;
                 batch.Connection.ParseOnly = enteredParseOnly;
+                batch.Connection.TextSize = enteredTextSize;
             }
             batch.Connection.ExecutesqlCallerLevels = enteredCallerLevels;
             identityScope?.Exit(IdentityScopeKind.Procedure);
@@ -4961,7 +4964,7 @@ public sealed partial class Simulation
         if (endedBy is not null)
         {
             if (IsDeferredCompileError(endedBy) || endedBy is { Class: 15, RaisedByRaiserror: false })
-                ReturnUncompiled(batch, endedBy);
+                ReturnUncompiled(batch.Parser.Command, endedBy);
             return;
         }
         var command = batch.Parser.Command;
@@ -4994,18 +4997,22 @@ public sealed partial class Simulation
     /// the batch for returns nothing, as an error of the run does (probed
     /// 2026-12-29 against SQL Server 2025).
     /// </summary>
-    private static void ReturnUncompiled(BatchContext batch, SimulatedSqlException error)
+    private static void ReturnUncompiled(SimulatedDbCommand command, SimulatedSqlException error)
     {
         if (error.XactAbortPromoted)
             return;
-        var command = batch.Parser.Command;
         command.ReturnCode = error.Number;
         foreach (SimulatedDbParameter parameter in command.Parameters)
         {
             if (parameter.Direction == ParameterDirection.ReturnValue)
+            {
                 ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(error.Number));
-            else if (parameter is { Direction: ParameterDirection.Output, FromWire: false } && !TableValuedParameterBinding.CarriesTable(parameter))
+            }
+            else if (!parameter.FromWire && !TableValuedParameterBinding.CarriesTable(parameter)
+                && (parameter.Direction == ParameterDirection.Output || (parameter.Direction == ParameterDirection.InputOutput && IsUnsupplied(parameter))))
+            {
                 ParameterBinding.WriteBack(parameter, SqlValue.Null(SqlType.GetByDbType(parameter.DbType)));
+            }
         }
     }
 

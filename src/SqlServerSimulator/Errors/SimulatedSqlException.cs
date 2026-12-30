@@ -369,6 +369,13 @@ public sealed partial class SimulatedSqlException : DbException
     internal bool RaisedBindingArguments;
 
     /// <summary>
+    /// Of a call refused for its arguments (<see cref="RaisedBindingArguments"/>),
+    /// whether the module had no plan yet, which leaves <c>@@ROWCOUNT</c> as it
+    /// was (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal bool RefusedAheadOfCompile;
+
+    /// <summary>
     /// Whether a function's Msg 313 or 8144 is of a call an expression or a
     /// <c>FROM</c> makes, which real raises compiling the statement, where one
     /// <c>EXEC</c> makes is the call's own error, a <c>TRY</c> catching it.
@@ -821,6 +828,18 @@ public sealed partial class SimulatedSqlException : DbException
             if (procedure is { Length: > 0 } && error.Procedure.Length == 0)
                 error.Procedure = procedure;
         }
+    }
+
+    /// <summary>
+    /// Takes back the place a frame inside gave the error, for one further out
+    /// to give it.
+    /// </summary>
+    internal void ForgetPlace()
+    {
+        this.diagnosticsResolved = false;
+        this.linePinned = false;
+        foreach (var error in this.Errors)
+            (error.LineNumber, error.Procedure) = (0, "");
     }
 
     /// <summary>

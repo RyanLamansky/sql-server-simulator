@@ -374,4 +374,40 @@ public sealed class LikeCollationTests
             select concat((select count(*) from t where v like 'a%'), '|',
                 (select count(*) from (values (cast('abc' as varchar(5)) collate Latin1_General_100_BIN2_UTF8)) x(v) where v like 'A%'))
             """));
+
+    /// <summary>
+    /// The vowel signs of Thai and most Indic scripts are characters of their
+    /// own, by the collation's version, where an accent is part of its letter;
+    /// a prefix pattern splits even that from version 100, and marks behind a
+    /// <c>%</c> with no letter to ride on match anything (compared 2026-12-30
+    /// with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("N'ที่' like N'ท%'", 1)]
+    [DataRow("N'ที่' like N'__'", 1)]
+    [DataRow("N'की' like N'क%'", 1)]
+    [DataRow("N'की' like N'क_'", 1)]
+    [DataRow("N'कु' like N'क_'", 0)]
+    [DataRow("N'कु' collate Latin1_General_100_CI_AS like N'क_'", 1)]
+    [DataRow("N'بَ' like N'ب_'", 1)]
+    [DataRow("N'بَ' collate Arabic_100_CI_AS like N'ب_'", 0)]
+    [DataRow("N'بَ' collate Arabic_100_CI_AS like N'ب%'", 1)]
+    [DataRow("N'e' + nchar(769) like N'e%'", 0)]
+    [DataRow("N'e' + nchar(769) collate Latin1_General_100_CI_AS like N'e%'", 1)]
+    [DataRow("N'e' + nchar(769) collate French_100_CI_AS like N'e%'", 1)]
+    [DataRow("N'xe' + nchar(769) collate Latin1_General_100_CI_AS like N'%e%'", 0)]
+    [DataRow("N'e' + nchar(769) + N'x' collate Latin1_General_100_CI_AS like N'e%x'", 0)]
+    [DataRow("N'abc' like N'%' + nchar(769) + N'%'", 1)]
+    [DataRow("N'ab' + nchar(769) + N'c' like N'%b' + nchar(769) + N'%'", 1)]
+    [DataRow("N'abc' like N'%b' + nchar(769) + N'%'", 0)]
+    public void Marks_AreCharactersByVersion(string condition, int expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select iif({condition}, 1, 0)"));
+
+    [TestMethod]
+    [DataRow("patindex(N'%' + nchar(1614) + N'%', N'بَ')", 2)]
+    [DataRow("patindex(N'%' + nchar(769) + N'%', N'abc')", 1)]
+    [DataRow("patindex(N'e%', N'e' + nchar(769) collate Latin1_General_100_CI_AS)", 1)]
+    [DataRow("charindex(nchar(3656), N'ที่' collate Thai_CI_AS)", 0)]
+    public void PatIndex_ReadsMarksByVersion(string expression, int expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select {expression}"));
 }

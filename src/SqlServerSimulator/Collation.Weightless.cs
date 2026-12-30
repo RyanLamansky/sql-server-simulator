@@ -63,6 +63,9 @@ internal sealed class WeightlessCharacters
     /// <summary>Each character <see cref="CompareInfo"/> ignores where real weighs it, mapped to a private-use character <see cref="CompareInfo"/> weighs.</summary>
     private readonly FrozenDictionary<char, char> searchStandIns;
 
+    /// <summary>The Unicode marks that are characters of their own rather than part of the one before them.</summary>
+    private readonly SearchValues<char> standingMarks;
+
     /// <summary>Version 90 and later weigh every surrogate pair; the unversioned names drop both halves.</summary>
     private readonly bool pairsWeighted;
 
@@ -72,13 +75,31 @@ internal sealed class WeightlessCharacters
     /// </summary>
     internal readonly char Filler;
 
+    /// <summary>
+    /// Whether <c>LIKE N'e%'</c>, a literal and one <c>%</c>, is true of text
+    /// whose next character is a mark on the literal's last letter, as it is
+    /// from version 100 and in no other pattern (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    internal readonly bool PrefixPatternsSplitMarks;
+
     private WeightlessCharacters(int version, CompareInfo info, CompareOptions options)
     {
+        this.PrefixPatternsSplitMarks = version >= 100;
         var accentInsensitive = (options & CompareOptions.IgnoreNonSpace) != 0;
         var real = new bool[0x10000];
         Mark(real, version switch { >= 140 => Weightless140, 100 => Weightless100, 90 => Weightless90, _ => Weightless80 });
         if (accentInsensitive)
             Mark(real, version switch { >= 140 => WeightlessAccentInsensitive140, 100 => WeightlessAccentInsensitive100, 90 => WeightlessAccentInsensitive90, _ => WeightlessAccentInsensitive80 });
+
+        var standing = new List<char>();
+        var standingRanges = version switch { >= 140 => StandingMarks140, 100 => StandingMarks100, 90 => StandingMarks90, _ => StandingMarks80 };
+        for (var i = 0; i < standingRanges.Length; i += 2)
+        {
+            for (var c = 0; c < standingRanges[i + 1]; c++)
+                standing.Add((char)(standingRanges[i] + c));
+        }
+        this.standingMarks = SearchValues.Create(standing.ToArray());
 
         var dropped = new List<char>();
         var minimal = new List<char> { '\'', '-' };
@@ -212,6 +233,17 @@ internal sealed class WeightlessCharacters
         return !this.pairsWeighted || !char.IsSurrogate(c)
             || (char.IsHighSurrogate(c) ? i + 1 >= s.Length || !char.IsLowSurrogate(s[i + 1]) : i == 0 || !char.IsHighSurrogate(s[i - 1]));
     }
+
+    /// <summary>
+    /// Whether <paramref name="mark"/>, a combining mark by its Unicode
+    /// category, is a character of its own: the vowel signs of most Indic
+    /// scripts and Thai, the Arabic ones in the unversioned names, by the
+    /// collation's version alone (probed 2026-12-30 against SQL Server 2025 by
+    /// testing <c>N'a' + NCHAR(n) LIKE N'__'</c> for every BMP mark under 13
+    /// names). <c>N'ที่' LIKE N'ท%'</c> is true where <c>N'é'</c> written as
+    /// two code units isn't <c>LIKE N'e%'</c>.
+    /// </summary>
+    internal bool IsStandingMark(char mark) => this.standingMarks.Contains(mark);
 
     /// <summary>Whether <paramref name="c"/> weighs only at the final level: hyphen, apostrophe, and what <see cref="CompareInfo"/> ignores where real weighs it.</summary>
     internal bool IsMinimal(char c) => this.minimal.Contains(c);
@@ -514,5 +546,66 @@ internal sealed class WeightlessCharacters
         0x1DFC, 4, 0x20D0, 33, 0x2CEF, 3, 0x2D7F, 1, 0x302A, 6, 0x303C, 3, 0x3099, 4, 0xA66F, 1,
         0xA67C, 2, 0xA6F0, 2, 0xA92B, 3, 0xFB1E, 1, 0xFC5E, 6, 0xFCF2, 3, 0xFE20, 7, 0xFE71, 1,
         0xFE77, 1, 0xFE79, 1, 0xFE7B, 1, 0xFE7D, 1, 0xFE7F, 1, 0xFF9E, 2,
+    ];
+
+    // The unversioned names: the marks that are characters of their own.
+    private static ReadOnlySpan<ushort> StandingMarks80 =>
+    [
+        0x064B, 8, 0x0670, 1, 0x0903, 1, 0x093E, 3, 0x0949, 4, 0x0982, 2, 0x09BE, 3, 0x09C7, 2,
+        0x09CB, 2, 0x09D7, 1, 0x0A3E, 3, 0x0A83, 1, 0x0ABE, 3, 0x0ACB, 2, 0x0B02, 2, 0x0B3E, 1,
+        0x0B40, 1, 0x0B47, 2, 0x0B4B, 2, 0x0B57, 1, 0x0B82, 1, 0x0BBE, 2, 0x0BC1, 2, 0x0BC6, 3,
+        0x0BCA, 3, 0x0BD7, 1, 0x0C01, 3, 0x0C41, 4, 0x0C82, 2, 0x0CBE, 1, 0x0CC0, 5, 0x0CC7, 2,
+        0x0CCA, 3, 0x0CD5, 2, 0x0D02, 2, 0x0D3E, 3, 0x0D46, 3, 0x0D4A, 3, 0x0D57, 1, 0x0D82, 2,
+        0x0DCA, 1, 0x0DDE, 1, 0x0DF2, 2, 0x0E31, 1, 0x0E34, 7, 0x0E4E, 1, 0x102B, 2, 0x102F, 1,
+        0x1031, 1, 0x1033, 3, 0x1038, 3, 0x103C, 1,
+    ];
+
+    // Version 90: the marks that are characters of their own.
+    private static ReadOnlySpan<ushort> StandingMarks90 =>
+    [
+        0x064B, 8, 0x0670, 1, 0x0901, 3, 0x093E, 16, 0x0962, 2, 0x0982, 2, 0x09BE, 3, 0x09C7, 2,
+        0x09CB, 2, 0x09D7, 1, 0x0A3E, 5, 0x0A47, 2, 0x0A4B, 2, 0x0A81, 3, 0x0ABE, 8, 0x0AC7, 3,
+        0x0ACB, 3, 0x0B02, 2, 0x0B3E, 1, 0x0B40, 1, 0x0B47, 2, 0x0B4B, 2, 0x0B57, 1, 0x0B82, 1,
+        0x0BBE, 5, 0x0BC6, 3, 0x0BCA, 3, 0x0BD7, 1, 0x0C01, 3, 0x0C3E, 7, 0x0C46, 3, 0x0C4A, 4,
+        0x0C82, 2, 0x0CBE, 7, 0x0CC6, 3, 0x0CCA, 4, 0x0D02, 2, 0x0D3E, 3, 0x0D46, 3, 0x0D4A, 3,
+        0x0D57, 1, 0x0E31, 1, 0x0E34, 7, 0x0E4E, 1,
+    ];
+
+    // Version 100: the marks that are characters of their own.
+    private static ReadOnlySpan<ushort> StandingMarks100 =>
+    [
+        0x0363, 13, 0x0488, 2, 0x06D6, 2, 0x06DF, 2, 0x0901, 3, 0x093E, 16, 0x0962, 2, 0x0982, 2,
+        0x09BE, 3, 0x09C7, 2, 0x09CB, 2, 0x09D7, 1, 0x0A03, 1, 0x0A3E, 5, 0x0A47, 2, 0x0A4B, 2,
+        0x0A81, 3, 0x0ABE, 8, 0x0AC7, 3, 0x0ACB, 3, 0x0AE2, 2, 0x0B01, 3, 0x0B3E, 6, 0x0B47, 2,
+        0x0B4B, 2, 0x0B56, 2, 0x0B82, 1, 0x0BBE, 5, 0x0BC6, 3, 0x0BCA, 3, 0x0BD7, 1, 0x0C01, 3,
+        0x0C3E, 7, 0x0C46, 3, 0x0C4A, 4, 0x0C82, 2, 0x0CBE, 7, 0x0CC6, 3, 0x0CCA, 4, 0x0CE2, 2,
+        0x0D02, 2, 0x0D3E, 6, 0x0D46, 3, 0x0D4A, 3, 0x0D57, 1, 0x0D82, 2, 0x0DCF, 6, 0x0DD6, 1,
+        0x0DD8, 8, 0x0DF2, 2, 0x0E31, 1, 0x0E34, 7, 0x0E4E, 1, 0x0EB1, 1, 0x0EB4, 6, 0x0EBB, 2,
+        0x0EC8, 4, 0x0ECD, 1, 0x0F18, 2, 0x0F35, 1, 0x0F37, 1, 0x0F3E, 2, 0x0F72, 13, 0x0F80, 4,
+        0x0F86, 2, 0x0F90, 8, 0x0F99, 36, 0x0FC6, 1, 0x102C, 7, 0x1036, 4, 0x1056, 4, 0x1712, 3,
+        0x1732, 3, 0x1752, 2, 0x1772, 2, 0x17B4, 32, 0x17DD, 1, 0x1885, 2, 0x18A9, 1, 0x1920, 12,
+        0x1930, 12, 0x1A17, 5, 0x1B00, 5, 0x1B34, 17, 0xA802, 1, 0xA806, 1, 0xA80B, 1, 0xA823, 5,
+    ];
+
+    // Version 140: the marks that are characters of their own.
+    private static ReadOnlySpan<ushort> StandingMarks140 =>
+    [
+        0x0363, 13, 0x0488, 2, 0x06D6, 2, 0x06DF, 2, 0x0816, 2, 0x081B, 1, 0x0901, 3, 0x093A, 2,
+        0x093E, 18, 0x0955, 3, 0x0962, 2, 0x0981, 3, 0x09BE, 7, 0x09C7, 2, 0x09CB, 3, 0x09D7, 1,
+        0x09E2, 2, 0x0A03, 1, 0x0A3E, 5, 0x0A47, 2, 0x0A4B, 3, 0x0A51, 1, 0x0A75, 1, 0x0A81, 3,
+        0x0ABE, 8, 0x0AC7, 3, 0x0ACB, 3, 0x0AE2, 2, 0x0B01, 3, 0x0B3E, 7, 0x0B47, 2, 0x0B4B, 3,
+        0x0B56, 2, 0x0B62, 2, 0x0B82, 1, 0x0BBE, 5, 0x0BC6, 3, 0x0BCA, 4, 0x0BD7, 1, 0x0C01, 3,
+        0x0C3E, 7, 0x0C46, 3, 0x0C4A, 4, 0x0C62, 2, 0x0C82, 2, 0x0CBE, 7, 0x0CC6, 3, 0x0CCA, 4,
+        0x0CE2, 2, 0x0D02, 2, 0x0D3E, 7, 0x0D46, 3, 0x0D4A, 4, 0x0D57, 1, 0x0D62, 2, 0x0D82, 2,
+        0x0DCA, 1, 0x0DCF, 6, 0x0DD6, 1, 0x0DD8, 8, 0x0DF2, 2, 0x0E31, 1, 0x0E34, 7, 0x0E4E, 1,
+        0x0EB1, 1, 0x0EB4, 6, 0x0EBB, 2, 0x0EC8, 4, 0x0ECD, 1, 0x0F18, 2, 0x0F35, 1, 0x0F37, 1,
+        0x0F3E, 2, 0x0F72, 13, 0x0F80, 4, 0x0F86, 2, 0x0F90, 8, 0x0F99, 36, 0x0FC6, 1, 0x102B, 20,
+        0x1056, 4, 0x105E, 3, 0x1062, 3, 0x1067, 7, 0x1071, 4, 0x1082, 12, 0x108F, 1, 0x109A, 4,
+        0x1712, 3, 0x1732, 3, 0x1752, 2, 0x1772, 2, 0x17B4, 32, 0x17DD, 1, 0x1885, 2, 0x18A9, 1,
+        0x1920, 12, 0x1930, 12, 0x1A17, 5, 0x1A55, 10, 0x1A60, 20, 0x1B00, 5, 0x1B34, 17, 0x1B80, 3,
+        0x1BA1, 10, 0x1BE6, 14, 0x1C24, 19, 0x1CD0, 3, 0x1CD4, 21, 0x1CED, 1, 0x1DD2, 21, 0x2DE0, 32,
+        0xA670, 3, 0xA802, 1, 0xA806, 1, 0xA80B, 1, 0xA823, 5, 0xA880, 2, 0xA8B4, 17, 0xA926, 5,
+        0xA947, 13, 0xA980, 4, 0xA9B3, 14, 0xAA29, 14, 0xAA43, 1, 0xAA4C, 2, 0xAA7B, 1, 0xAAB0, 1,
+        0xAAB2, 3, 0xAAB7, 2, 0xAABE, 2, 0xAAC1, 1, 0xABE3, 8, 0xABEC, 2,
     ];
 }

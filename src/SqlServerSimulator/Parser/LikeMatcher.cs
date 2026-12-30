@@ -97,6 +97,9 @@ internal sealed class LikeMatcher
     /// <summary>False only for <c>PATINDEX</c> with a leading <c>%</c>: the reported position is where the rest of the pattern starts matching.</summary>
     private readonly bool anchorStart;
 
+    /// <summary>Whether the pattern is a literal and one <c>%</c>, which may end inside a character (<see cref="WeightlessCharacters.PrefixPatternsSplitMarks"/>).</summary>
+    private readonly bool splitsMarks;
+
     /// <summary>False only for <c>PATINDEX</c> with a trailing <c>%</c>.</summary>
     private readonly bool anchorEnd;
 
@@ -115,6 +118,9 @@ internal sealed class LikeMatcher
         this.compareInfo = collation.LinguisticMatching?.Info;
         this.surrogates = collation.SurrogateMatching;
         this.weightless = collation.Weightless;
+        this.splitsMarks = anchorStart && this.weightless is { PrefixPatternsSplitMarks: true }
+            && segments is [{ Kind: SegmentKind.Literal }, { Kind: SegmentKind.Any }] or [{ Kind: SegmentKind.Literal }]
+            && (segments.Length == 2 || !anchorEnd);
         this.caseSensitive = collation.CaseSensitive;
         this.asciiEligible = asciiEligible;
         for (var i = 0; asciiEligible && i + 1 < segments.Length; i++)
@@ -351,7 +357,23 @@ internal sealed class LikeMatcher
                 : -1
             : this.collation.IsPrefix(rest, run, out var matched) && IsCharacterBoundary(s, pos + matched)
                 ? matched
-                : -1;
+                : pos == 0 && this.splitsMarks ? this.MatchAheadOfMark(rest, run) : -1;
+    }
+
+    /// <summary>
+    /// The length of the text ahead of a mark that is the whole of
+    /// <paramref name="run"/>, for a pattern
+    /// <see cref="WeightlessCharacters.PrefixPatternsSplitMarks"/> describes,
+    /// or <c>-1</c>.
+    /// </summary>
+    private int MatchAheadOfMark(ReadOnlySpan<char> s, string run)
+    {
+        for (var i = 1; i < s.Length; i++)
+        {
+            if (IsCombiningMark(s[i], this.weightless) && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
+                return i;
+        }
+        return -1;
     }
 
     /// <summary>
@@ -437,14 +459,14 @@ internal sealed class LikeMatcher
     /// combining mark, a halfwidth voiced sound mark) nor is the low half of a
     /// surrogate pair whose high half is behind it.
     /// </summary>
-    private static bool IsCharacterBoundary(ReadOnlySpan<char> s, int i) =>
+    private bool IsCharacterBoundary(ReadOnlySpan<char> s, int i) =>
         i >= s.Length
-        || !(IsCombiningMark(s[i]) || (i > 0 && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i])));
+        || !(IsCombiningMark(s[i], this.weightless) || (i > 0 && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i])));
 
     private int TrailingMarks(ReadOnlySpan<char> s, int from)
     {
         var count = 0;
-        while (from + count < s.Length && (IsCombiningMark(s[from + count]) || this.IsWeightlessAt(s, from + count)))
+        while (from + count < s.Length && (IsCombiningMark(s[from + count], this.weightless) || this.IsWeightlessAt(s, from + count)))
             count++;
         return count;
     }
@@ -458,12 +480,15 @@ internal sealed class LikeMatcher
     /// mark categories, plus the halfwidth voiced sound marks (U+FF9E /
     /// U+FF9F), which are modifier letters by category but combine here —
     /// probe-confirmed: halfwidth <c>ｶﾞ</c> matches <c>N'_'</c> and the
-    /// fullwidth <c>ガ</c> it folds onto under <c>Japanese_CI_AS</c>.
+    /// fullwidth <c>ガ</c> it folds onto under <c>Japanese_CI_AS</c> — and minus
+    /// the marks real's version of the table holds apart
+    /// (<see cref="WeightlessCharacters.IsStandingMark"/>).
     /// </summary>
-    private static bool IsCombiningMark(char c) =>
+    private static bool IsCombiningMark(char c, WeightlessCharacters? weights) =>
         c is '\uFF9E' or '\uFF9F'
         || (c >= '\u0300' && CharUnicodeInfo.GetUnicodeCategory(c)
-            is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark);
+            is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark
+            && weights?.IsStandingMark(c) != true);
 
     private enum SegmentKind : byte
     {
@@ -591,7 +616,7 @@ internal sealed class LikeMatcher
                 // `'a!' LIKE 'a!' ESCAPE '!'` is false).
                 if (i + 1 == body.Length)
                 {
-                    FlushLiteral(segments, literal);
+                    FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
                     segments.Add(new Segment(SegmentKind.Never, string.Empty, null));
                     break;
                 }
@@ -603,7 +628,7 @@ internal sealed class LikeMatcher
             switch (c)
             {
                 case '%':
-                    FlushLiteral(segments, literal);
+                    FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
                     // Consecutive `%` add nothing but branching.
                     if (segments.Count == 0 || segments[^1].Kind != SegmentKind.Any)
                         segments.Add(new Segment(SegmentKind.Any, string.Empty, null));
@@ -611,13 +636,13 @@ internal sealed class LikeMatcher
                     break;
 
                 case '_':
-                    FlushLiteral(segments, literal);
+                    FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
                     segments.Add(new Segment(SegmentKind.Single, string.Empty, null));
                     i++;
                     break;
 
                 case '[':
-                    FlushLiteral(segments, literal);
+                    FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
                     i = AppendClass(body, i, collation, segments);
                     break;
 
@@ -628,7 +653,7 @@ internal sealed class LikeMatcher
             }
         }
 
-        FlushLiteral(segments, literal);
+        FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
         foreach (var c in body)
         {
             if (c is < ' ' or > '~')
@@ -638,11 +663,22 @@ internal sealed class LikeMatcher
         return new LikeMatcher([.. segments], collation, asciiEligible, anchorStart, anchorEnd);
     }
 
-    private static void FlushLiteral(List<Segment> segments, StringBuilder literal)
+    /// <summary>
+    /// Appends the literal read so far. Marks that open one behind a <c>%</c>
+    /// have no letter to ride on, and real matches the pattern without them:
+    /// <c>LIKE N'%' + NCHAR(0x0301) + N'%'</c> is true of any string (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static void FlushLiteral(List<Segment> segments, StringBuilder literal, Collation collation, bool followsAny)
     {
-        if (literal.Length == 0)
-            return;
-        segments.Add(new Segment(SegmentKind.Literal, literal.ToString(), null));
+        var from = 0;
+        if ((segments.Count == 0 ? followsAny : segments[^1].Kind == SegmentKind.Any) && collation.Weightless is { } weights)
+        {
+            while (from < literal.Length && IsCombiningMark(literal[from], weights))
+                from++;
+        }
+        if (from < literal.Length)
+            segments.Add(new Segment(SegmentKind.Literal, literal.ToString(from, literal.Length - from), null));
         _ = literal.Clear();
     }
 
@@ -683,7 +719,7 @@ internal sealed class LikeMatcher
             var length = 1;
             if (char.IsHighSurrogate(content[i]) && i + 1 < content.Length && char.IsLowSurrogate(content[i + 1]))
                 length = 2;
-            while (i + length < content.Length && IsCombiningMark(content[i + length]))
+            while (i + length < content.Length && IsCombiningMark(content[i + length], collation.Weightless))
                 length++;
             members.Add(content.Substring(i, length));
             i += length;
