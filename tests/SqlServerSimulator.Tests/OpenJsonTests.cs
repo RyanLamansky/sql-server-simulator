@@ -464,4 +464,43 @@ public sealed class OpenJsonTests
     [TestMethod]
     public void Document_HoldingAnUnpairedSurrogate_IsAnUnmodeledGap()
         => Contains("unpaired surrogate", Throws<NotSupportedException>(() => new Simulation().ExecuteScalar("select json_value(N'{\"' + nchar(55357) + N'\":1}', N'$.\"' + nchar(55357) + N'\"')")).Message);
+
+    /// <summary>
+    /// Text taken from a document or list in the database's collation yields to
+    /// another's as a literal does, so a list parameter compares with a column
+    /// of any collation (compared 2026-12-30 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select x from c where x in (select value from openjson(N'[\"a\"]'))", "a")]
+    [DataRow("declare @l nvarchar(max) = N'[\"a\"]'; select x from c where x in (select v from openjson(@l) with (v nvarchar(9) '$') j)", "a")]
+    [DataRow("select x from c cross join d cross apply openjson(d.y) j where j.value = x", "a")]
+    [DataRow("select x from c where x in (select value from string_split(N'a,b', N','))", "a")]
+    [DataRow("select x from c cross join d cross apply string_split(d.z, ',') s where s.value = x", "a")]
+    [DataRow("select string_agg(concat([key], '=', value), ',') from openjson('{\"a\":1,\"b\":2}')", "a=1,b=2")]
+    public void GeneratedText_YieldsToAnotherCollation(string query, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table c (x nvarchar(9) collate Latin1_General_BIN2); insert c values ('a'); create table d (y nvarchar(20), z varchar(20), f nvarchar(20) collate French_CI_AS); insert d values ('[\"a\"]', 'a,b', '[\"a\"]')");
+        Assert.AreEqual(expected, simulation.ExecuteScalar(query));
+        _ = simulation.AssertSqlError("select x from c cross join d cross apply openjson(d.f) j where j.value = x", 468);
+        _ = simulation.AssertSqlError("select x from c cross join d cross apply string_split(d.f, ',') j where j.value = x", 468);
+    }
+
+    /// <summary>What a strict path to nothing, the root and a range open (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select * from openjson('[]', 'strict $')", 13611)]
+    [DataRow("select * from openjson('{\"items\":[]}', 'strict $.items')", 13611)]
+    [DataRow("select a from openjson('{\"items\":{}}', 'strict $.items') with (a int)", 13611)]
+    [DataRow("select b from openjson('{\"a\":1}') with (b nvarchar(max) 'strict $' as json)", 13608)]
+    [DataRow("select * from openjson('[1,2]', '$[0 to 1]')", 13660)]
+    [DataRow("select * from openjson(cast('[1,2]' as json), '$[0 to 1]')", 13665)]
+    public void OpenJson_IsRefused(string query, int number) => _ = new Simulation().AssertSqlError(query, number);
+
+    [TestMethod]
+    [DataRow("select b from openjson('{\"a\":1}') with (b nvarchar(max) '$' as json)", null)]
+    [DataRow("select b from openjson('[{\"a\":1}]') with (b nvarchar(max) '$' as json)", "{\"a\":1}")]
+    [DataRow("select b from openjson(cast('{\"a\":1}' as json)) with (b nvarchar(max) '$' as json)", "{\"a\":1}")]
+    [DataRow("select concat(json_path_exists('[]', '$[*]'), json_path_exists(cast('[]' as json), '$[*]'))", "01")]
+    public void Root_AsJson(string query, string? expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar(query) is string text ? text : null);
 }

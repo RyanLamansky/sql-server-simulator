@@ -37,6 +37,19 @@ internal sealed partial class Selection
     private static readonly string[] OpenJsonDefaultColumnNames = ["key", "value", "type"];
 
     /// <summary>
+    /// The collation of text <c>OPENJSON</c> or <c>STRING_SPLIT</c> takes out
+    /// of a string of <paramref name="source"/>'s type, and what standing it
+    /// has beside another: the string's own as a column has it, unless that is
+    /// the database's, which yields to any other as a literal's does, a column's
+    /// string included (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static (Collation Collation, Coercibility Coercibility) GeneratedTextCollation(SqlType? source, Database database) =>
+        source is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or SystemNameSqlType or TextSqlType or NTextSqlType
+            && source.Collation is { } collation && collation.Name != database.Collation.Name
+            ? (collation, Coercibility.Implicit)
+            : (database.Collation, Coercibility.CoercibleDefault);
+
+    /// <summary>
     /// Builds a Selection that, when executed, evaluates <paramref name="jsonInput"/>
     /// (and optionally <paramref name="docPath"/>) using the supplied outer
     /// resolver and yields one row per JSON array element / object property.
@@ -44,9 +57,9 @@ internal sealed partial class Selection
     /// <param name="jsonInput">The first argument — the JSON text expression. May correlate to outer columns.</param>
     /// <param name="docPath">The optional second argument — a path expression locating a sub-document; null when omitted.</param>
     /// <param name="withColumns">When non-null, the parsed WITH-clause columns; null selects the default <c>(key, value, type)</c> schema.</param>
-    /// <param name="documentCollation">A string document's collation, which the default schema's <c>value</c> column carries; null for the default.</param>
+    /// <param name="valueCollation">What the default schema's <c>value</c> column reads in (<see cref="GeneratedTextCollation"/>).</param>
     /// <param name="names">What the WITH-clause columns' names compare under where it tells case apart (<see cref="MultiPartName.Same"/>).</param>
-    public static Selection FromOpenJson(Expression jsonInput, Expression? docPath, OpenJsonColumn[]? withColumns, Collation? documentCollation = null, Collation? names = null)
+    public static Selection FromOpenJson(Expression jsonInput, Expression? docPath, OpenJsonColumn[]? withColumns, (Collation Collation, Coercibility Coercibility)? valueCollation = null, Collation? names = null)
     {
         SqlType[] schema;
         string[] columnNames;
@@ -54,9 +67,9 @@ internal sealed partial class Selection
         {
             // The value column reads in the document's collation (probed
             // 2026-10-02 against SQL Server 2025); the key keeps its binary one.
-            schema = documentCollation is null
+            schema = valueCollation is not var (collation, coercibility)
                 ? OpenJsonDefaultSchema
-                : [OpenJsonKeyType, SqlType.NVarcharMax.WithCollation(documentCollation, Coercibility.Implicit), SqlType.TinyInt];
+                : [OpenJsonKeyType, SqlType.NVarcharMax.WithCollation(collation, coercibility), SqlType.TinyInt];
             columnNames = OpenJsonDefaultColumnNames;
         }
         else
@@ -152,7 +165,7 @@ internal sealed partial class Selection
             JsonWalkResult result;
             if (path.IsAdvanced)
             {
-                result = SelectAdvancedDocumentPath(root, path, jsonValue.Type, out match);
+                result = SelectAdvancedDocumentPath(root, path, jsonValue.Type, withColumns is not null, out match);
             }
             else
             {
@@ -171,8 +184,10 @@ internal sealed partial class Selection
                     throw SimulatedSqlException.JsonStrictPathNotFound(jsonValue.Type is JsonSqlType ? (byte)7 : (byte)3);
                 yield break;
             }
-            if (strict && match.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
-                throw SimulatedSqlException.JsonNotObjectOrArrayForOpenJson(withColumns is null ? (byte)1 : (byte)2);
+            // An empty object or array is refused as the scalar is (probed
+            // 2026-12-30 against SQL Server 2025).
+            if (strict && result == JsonWalkResult.Resolved && !(match.ValueKind == JsonValueKind.Object ? match.EnumerateObject().MoveNext() : match.ValueKind == JsonValueKind.Array && match.GetArrayLength() != 0))
+                throw SimulatedSqlException.JsonNotObjectOrArrayForOpenJson(jsonValue.Type is JsonSqlType ? (byte)3 : withColumns is null ? (byte)1 : (byte)2);
             root = match;
             targetTruncated = result == JsonWalkResult.Truncated;
         }
@@ -189,7 +204,7 @@ internal sealed partial class Selection
         if (root.ValueKind == JsonValueKind.Object && withColumns is not null)
         {
             if (root.EnumerateObject().MoveNext())
-                yield return BuildOpenJsonRow(root, withColumns, schema, key: "", jsonValue.Type);
+                yield return BuildOpenJsonRow(root, withColumns, schema, key: "", jsonValue.Type, isLoneObject: true);
         }
         else if (root.ValueKind == JsonValueKind.Array)
         {
@@ -215,24 +230,24 @@ internal sealed partial class Selection
 
     /// <summary>
     /// An <c>OPENJSON</c> document path with SQL Server 2025's advanced
-    /// accessors (probed 2026-09-27 against SQL Server 2025): a wildcard is
-    /// Msg 13665 state 5 over <c>json</c> and Msg 13660 state 2 over text,
-    /// which also refuses <c>last</c> and a list; otherwise the one value the
+    /// accessors (probed 2026-09-27 and 2026-12-30 against SQL Server 2025): a
+    /// wildcard or a range of two different ends is Msg 13665 state 5 over
+    /// <c>json</c> and Msg 13660 over text, which also refuses <c>last</c> and a list; otherwise the one value the
     /// path selects is opened, and a path selecting none or several opens
     /// nothing.
     /// </summary>
-    private static JsonWalkResult SelectAdvancedDocumentPath(JsonElement root, in JsonPath path, SqlType documentType, out JsonElement match)
+    private static JsonWalkResult SelectAdvancedDocumentPath(JsonElement root, in JsonPath path, SqlType documentType, bool explicitSchema, out JsonElement match)
     {
         if (documentType is JsonSqlType)
         {
-            if (path.HasWildcard)
+            if (path.HasWildcard || path.HasWideRange)
                 throw SimulatedSqlException.JsonOpenJsonComplexPath(5);
         }
         else
         {
             JsonText.RejectTextAccessors(path, documentType);
-            if (path.HasWildcard)
-                throw SimulatedSqlException.JsonAdvancedAccessorNotSupported("OpenJson with default schema", 2);
+            if (path.HasWildcard || path.HasWideRange)
+                throw SimulatedSqlException.JsonAdvancedAccessorNotSupported(explicitSchema ? "OpenJson with explicit schema" : "OpenJson with default schema", explicitSchema ? (byte)3 : (byte)2);
         }
 
         var nodes = new List<JsonElement>();
@@ -262,7 +277,7 @@ internal sealed partial class Selection
             : null;
     }
 
-    private static byte[] BuildOpenJsonRow(JsonElement element, OpenJsonColumn[]? withColumns, SqlType[] schema, string key, SqlType documentType)
+    private static byte[] BuildOpenJsonRow(JsonElement element, OpenJsonColumn[]? withColumns, SqlType[] schema, string key, SqlType documentType, bool isLoneObject = false)
     {
         if (withColumns is null)
         {
@@ -300,6 +315,11 @@ internal sealed partial class Selection
             var matched = column.Path.IsAdvanced
                 ? SelectAdvancedColumnPath(element, column.Path, documentType, strictState)
                 : column.Path.Walk(element, strictNotFoundState: strictState);
+            // A text document's lone object isn't its own subtree (probed
+            // 2026-12-30 against SQL Server 2025: '$' AS JSON is NULL, or a
+            // strict miss, where an array's element or a json document answers).
+            if (isLoneObject && column.AsJson && column.Path.Segments.Length == 0 && documentType is not JsonSqlType)
+                matched = column.Path.Mode == JsonPathMode.Strict ? throw SimulatedSqlException.JsonStrictPathNotFound(strictState) : null;
             values[i] = matched is null
                 ? SqlValue.Null(column.Type)
                 : ExtractColumnValue(matched.Value, column, documentType);
@@ -439,28 +459,26 @@ internal sealed partial class Selection
         context.MoveNextOptional();
 
         // A string document's collation is the one its text columns read in.
-        Collation? documentCollation;
+        SqlType? documentType;
         try
         {
-            var documentType = jsonInput.GetSqlType(context.Batch, outerTypeResolver ?? (static name => throw SimulatedSqlException.InvalidColumnName(name)));
-            documentCollation = documentType is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or TextSqlType or NTextSqlType
-                ? documentType.Collation
-                : null;
+            documentType = jsonInput.GetSqlType(context.Batch, outerTypeResolver ?? (static name => throw SimulatedSqlException.InvalidColumnName(name)));
         }
         catch (SimulatedSqlException)
         {
-            documentCollation = null;
+            documentType = null;
         }
+        var valueCollation = GeneratedTextCollation(documentType, context.CurrentDatabase);
 
         OpenJsonColumn[]? withColumns = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
         {
-            withColumns = ParseOpenJsonWithColumns(context, outerTypeResolver, documentCollation);
+            withColumns = ParseOpenJsonWithColumns(context, outerTypeResolver, valueCollation);
             // ParseOpenJsonWithColumns leaves Token on the WITH `)`; advance past.
             context.MoveNextOptional();
         }
 
-        return MaskedByArguments(context, FromOpenJson(jsonInput, docPath, withColumns, documentCollation, context.CurrentDatabase.CaseSensitiveNames), jsonInput, docPath);
+        return MaskedByArguments(context, FromOpenJson(jsonInput, docPath, withColumns, valueCollation, context.CurrentDatabase.CaseSensitiveNames), jsonInput, docPath);
     }
 
     /// <summary>
@@ -470,7 +488,7 @@ internal sealed partial class Selection
     /// <c>AS JSON</c> is accepted only on <c>nvarchar(max)</c> columns
     /// (Msg 13618 otherwise) and flags the column for subtree extraction.
     /// </summary>
-    private static OpenJsonColumn[] ParseOpenJsonWithColumns(ParserContext context, Func<MultiPartName, SqlType>? outerTypeResolver, Collation? documentCollation)
+    private static OpenJsonColumn[] ParseOpenJsonWithColumns(ParserContext context, Func<MultiPartName, SqlType>? outerTypeResolver, (Collation Collation, Coercibility Coercibility) valueCollation)
     {
         _ = outerTypeResolver;
         if (context.GetNextRequired() is not Operator { Character: '(' })
@@ -551,8 +569,8 @@ internal sealed partial class Selection
             if (resolvedType is HierarchyIdSqlType or SpatialSqlType or ClrUdtSqlType)
                 throw SimulatedSqlException.OpenJsonUnsupportedClrType();
 
-            if (documentCollation is not null && resolvedType is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType)
-                resolvedType = resolvedType.WithCollation(documentCollation, Coercibility.Implicit);
+            if (resolvedType is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType)
+                resolvedType = resolvedType.WithCollation(valueCollation.Collation, valueCollation.Coercibility);
             if (context.Token is ReservedKeyword { Keyword: Keyword.Collate })
             {
                 // Real's grammar takes COLLATE after a type of at most one
