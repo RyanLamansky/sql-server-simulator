@@ -137,9 +137,10 @@ An unquoted name is ASCII letters, digits and `_`, starting with a letter or `_`
 A quoted name is a JSON string literal: `\"`, `\\`, `\/`, `\b \f \n \r \t` and `\uXXXX` escape, any other escape is State 17 at the character behind the backslash, a `\u` short of four hex digits State 17 at the fourth digit's position, and a doubled `""` closes the name and leaves a stray quote (State 14).
 More than 128 steps is Msg 13606 State 4, raised as the 129th is read (all probed 2026-10-02 against SQL Server 2025).
 
-Names compare in one form on the path and the document alike (`JsonPath.NameForm`): a `\uXXXX` escape decoded, every other escape kept as the two characters written.
-So `$."a\u0041"` finds `{"aA":1}` and `{"a\u0041":1}`, `$."a\/b"` finds `{"a\/b":1}` but not `{"a/b":1}`, and `$."a\nb"` doesn't find `{"a\u000ab":1}`.
-`JSON_MODIFY` writes an inserted key in that form, verbatim: `$."a\/b"` inserts `"a\/b"`, `$."a/b"` inserts `"a/b"`.
+A name finds the document's key only as it is **written** there, escapes and all, in every function and over the `json` type (probed 2026-12-30 against SQL Server 2025, eleven documents by nine paths).
+So `$."a/b"` misses `{"a\/b":1}`, and a document whose serializer escapes its names, as `System.Text.Json` escapes `Größe` to `"Gr\u00F6\u00DFe"`, hides them from `$."Größe"`; `$."Gr\u00F6\u00DFe"` finds that one.
+A `WITH` column given no path looks for its own name escaped as `STRING_ESCAPE` escapes it: `[h/i]` finds `"h\/i"` and misses `"h/i"`.
+`JSON_MODIFY` writes an inserted key as the path writes it: `$."a\/b"` inserts `"a\/b"`, `$."a/b"` inserts `"a/b"`.
 An index reads up to eleven digits and tops out at `uint`'s ceiling.
 
 **Msg 13607** — `JSON path is not properly formatted. Unexpected character '<c>' is found at position <n>.` — names the character the parser stopped on and its zero-based index, with `.` at the path's length standing in for running off the end (the same placeholder [Msg 13609](#msg-13609--the-document-isnt-json-text) uses).
@@ -179,7 +180,9 @@ The shared parser takes them everywhere, and what each reader does with a set di
 
 The grammar's own states extend the table above: after `[` a word that isn't a lower-case `last` reports 21, `to` must be lower case with whitespace before it (a word there reports 21 after whitespace and 15 without), a second `to` reports 14, whatever follows `[*` or `.*` reports 21 and 14 respectively, and `,` and `*` join the punctuation that reports 14 wherever it turns up out of place.
 
-Divergences: over a malformed text document the selection runs on what read cleanly and raises Msg 13609 only when it found nothing there, an approximation of the early-stopping reader the plain paths model exactly; and a range ending at exactly `4294967295`, which real reports as a corrupted json value (Msg 13643), selects as any other.
+Over a **`json` document**, a scalar's own type counts where a text document's scalar is its text (`ExtractNativeScalar`, probed 2026-12-30 against SQL Server 2025, 15 values into 17 types by five paths): a number too long for a string column is Msg 8115 rather than cut, and under the path `'$'`, an array's own elements, a fraction or a `true` in an integer column is NULL, and a binary column takes the text's bytes rather than its base64.
+
+Divergences: `nchar(n)` and `binary(n)` columns come back padded, where real leaves them as long as what it found; over a malformed text document the selection runs on what read cleanly and raises Msg 13609 only when it found nothing there, an approximation of the early-stopping reader the plain paths model exactly; and a range ending at exactly `4294967295`, which real reports as a corrupted json value (Msg 13643), selects as any other.
 
 ## `JSON_MODIFY` edits the source text
 

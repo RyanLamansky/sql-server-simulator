@@ -318,7 +318,7 @@ internal sealed partial class Selection
             // A text document's lone object isn't its own subtree (probed
             // 2026-12-30 against SQL Server 2025: '$' AS JSON is NULL, or a
             // strict miss, where an array's element or a json document answers).
-            if (isLoneObject && column.AsJson && column.Path.Segments.Length == 0 && documentType is not JsonSqlType)
+            if (isLoneObject && column.Path.Segments.Length == 0 && documentType is not JsonSqlType)
                 matched = column.Path.Mode == JsonPathMode.Strict ? throw SimulatedSqlException.JsonStrictPathNotFound(strictState) : null;
             values[i] = matched is null
                 ? SqlValue.Null(column.Type)
@@ -363,6 +363,8 @@ internal sealed partial class Selection
         // the words — except that a character target cuts it to length rather
         // than refusing it, and a binary one decodes it as base64.
         var asText = element.ValueKind == JsonValueKind.String ? JsonText.StringValue(element) : element.GetRawText();
+        if (documentType is JsonSqlType && ExtractNativeScalar(element, asText, column) is { } native)
+            return native;
         return column.Type switch
         {
             VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType => SqlValue.FromNVarchar(Truncate(asText, column.Type)).CoerceTo(column.Type),
@@ -370,6 +372,57 @@ internal sealed partial class Selection
             _ => SqlValue.FromNVarchar(SqlType.NVarcharMax, asText).OutgrowsScalar(column.Type) ? throw SimulatedSqlException.StringOrBinaryWouldBeTruncatedLegacy(state: 10)
                 : CoerceNamingDecimal(SqlValue.FromNVarchar(asText), column),
         };
+    }
+
+    /// <summary>
+    /// What a scalar of a <c>json</c> document reads as where its text's own
+    /// conversion wouldn't say, null anywhere else. A number is a number to a
+    /// string column, which is too short for it (Msg 8115) rather than cutting
+    /// it. Under the path <c>'$'</c>, an array's own elements, it is one to an
+    /// integer column too, which answers NULL for a fraction, and for a
+    /// <c>true</c>, unless its whole part doesn't fit an <c>int</c>; and a binary
+    /// column takes the text's bytes, where under any other path it refuses a
+    /// number (Msg 13665). Probed 2026-12-30 against SQL Server 2025, 15 values
+    /// into 17 types by five paths.
+    /// </summary>
+    private static SqlValue? ExtractNativeScalar(JsonElement element, string text, OpenJsonColumn column)
+    {
+        var isNumber = element.ValueKind == JsonValueKind.Number;
+        var isElement = column.Path.Segments.Length == 0;
+        switch (column.Type)
+        {
+            case VarcharSqlType or CharSqlType or NVarcharSqlType or NCharSqlType when isNumber:
+                var length = Expressions.Cast.VarFormOfFixedString(column.Type)?.Length ?? column.Type switch
+                {
+                    VarcharSqlType { length: var characters } => characters,
+                    NVarcharSqlType { length: var characters } => characters,
+                    _ => SqlType.MaxLengthSentinel,
+                };
+                return length < 0 || text.Length <= length ? null : Expressions.Cast.ApplyCoercion(NumberOf(text), column.Type, length);
+            case VarbinarySqlType or BinarySqlType when isElement:
+                return SqlValue.FromVarbinary(System.Text.Encoding.UTF8.GetBytes(text)) is var bytes && column.Type is VarbinarySqlType { length: > 0 and var most } && bytes.AsBytes.Length > most
+                    ? SqlValue.FromVarbinary(bytes.AsBytes[..most])
+                    : bytes.CoerceTo(column.Type);
+            case VarbinarySqlType or BinarySqlType when isNumber:
+                throw SimulatedSqlException.JsonOpenJsonComplexPath(state: 5);
+            case BitSqlType when isElement && isNumber && text.Contains('.', StringComparison.Ordinal):
+                return SqlValue.Null(column.Type);
+            case Int32SqlType or SmallIntSqlType or TinyIntSqlType when isElement && element.ValueKind != JsonValueKind.String:
+                if (!isNumber)
+                    return SqlValue.Null(column.Type);
+                var number = NumberOf(text);
+                if (number.Type is not DecimalSqlType)
+                    return Expressions.Cast.ApplyCoercion(number, column.Type, null);
+                return Decimal38.TryTruncate(number.AsDecimal38, Decimal38.MaxPrecision, 0, out var whole) && whole.Magnitude <= (whole.IsNegative ? 1u + int.MaxValue : int.MaxValue)
+                    ? SqlValue.Null(column.Type)
+                    : throw SimulatedSqlException.ArithmeticOverflow(column.Type.SqlServerName);
+            default:
+                return null;
+        }
+
+        static SqlValue NumberOf(string text) => int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var small) ? SqlValue.FromInt32(small)
+            : long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var large) ? SqlValue.FromInt64(large)
+            : SqlValue.FromNVarchar(text).CoerceTo(SqlType.GetDecimal(Decimal38.MaxPrecision, 10));
     }
 
     /// <summary>
@@ -602,7 +655,7 @@ internal sealed partial class Selection
             }
 
             // Optional per-column path literal; defaults to the column's own
-            // name as a quoted member, escaped as a JSON string would be.
+            // name as a quoted member, escaped as STRING_ESCAPE does.
             string path;
             if (context.Token is Literal literal && SqlType.IsStringCategory(literal.Value.Type))
             {
@@ -613,7 +666,7 @@ internal sealed partial class Selection
             {
                 var quoted = new System.Text.StringBuilder("$.");
                 Expressions.JsonValueRender.AppendJsonString(quoted, columnName);
-                path = quoted.ToString();
+                path = quoted.Replace("/", "\\/").ToString();
             }
 
             // AS JSON modifier — real SQL Server accepts it only on

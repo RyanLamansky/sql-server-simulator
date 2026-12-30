@@ -333,6 +333,8 @@ internal sealed partial class Selection
         Func<MultiPartName, SqlValue>? outerResolver)
     {
         var right = sources[level];
+        if (join.Ahead is { } ahead)
+            left = PassingAhead(left, ahead, batch, resolve);
         // Equi-join fast path: when the ON predicate carries at least one
         // `left.col = right.col` conjunct, hash the right source by the
         // equality keys and probe per left row — O(L + R) instead of the
@@ -961,6 +963,100 @@ internal sealed partial class Selection
                 (rewritten ??= (JoinSpec[])joins.Clone())[level - 1] = join;
         }
         return rewritten ?? joins;
+    }
+
+    /// <summary>
+    /// <paramref name="joins"/> with every condition of the <c>WHERE</c> that
+    /// an <c>APPLY</c>, or a join after one, can test before it reads its own
+    /// source: <c>CROSS APPLY OPENJSON(o.value) … WHERE o.type = 4</c> opens no
+    /// scalar, which would be Msg 13609 (probed 2026-12-30 against SQL Server
+    /// 2025). The condition stays in the <c>WHERE</c>, so what it rejects early
+    /// is what the statement leaves out anyway; it reads the sources before the
+    /// join alone, and no join from there on makes rows of its own.
+    /// </summary>
+    internal static JoinSpec[] FilterAheadOfApplies(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders)
+    {
+        if (excluders.Count == 0 || !Array.Exists(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply) || ContainsJoinGroup(joins))
+            return joins;
+        var keepsRows = Array.FindLastIndex(joins, static join => join.Kind is JoinKind.Right or JoinKind.Full);
+        var firstApply = Array.FindIndex(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply);
+        var lastApply = Array.FindLastIndex(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply);
+        List<BooleanExpression> conjuncts = [];
+        foreach (var excluder in excluders)
+            excluder.CollectConjuncts(conjuncts);
+        List<BooleanExpression>?[]? ahead = null;
+        foreach (var conjunct in conjuncts)
+        {
+            // The join at an index reads the source one past it.
+            var last = LastSourceReadRepeatably(conjunct, sources);
+            if (last >= 0 && last < joins.Length && last > keepsRows && (last <= lastApply || last > firstApply))
+                ((ahead ??= new List<BooleanExpression>?[joins.Length])[last] ??= []).Add(conjunct);
+        }
+        if (ahead is null)
+            return joins;
+        var filtered = (JoinSpec[])joins.Clone();
+        for (var i = 0; i < ahead.Length; i++)
+        {
+            if (ahead[i] is { } tested)
+                filtered[i] = joins[i].After([.. tested]);
+        }
+        return filtered;
+    }
+
+    // The last of the sources a condition reads, or -1 for one that reads none
+    // of them, may answer otherwise when asked again, or calls a function
+    // whose body would run twice.
+    private static int LastSourceReadRepeatably(BooleanExpression condition, FromSource[] sources)
+    {
+        var state = (Sources: sources, Last: -1, Qualifies: true);
+        condition.Walk(ref state, static (node, shape, ref state) =>
+        {
+            if (node is Reference reference)
+            {
+                switch (ResolvesLocally(state.Sources, reference.ReferencedName))
+                {
+                    case null:
+                        state.Qualifies = false;
+                        break;
+                    case true:
+                        state.Last = Math.Max(state.Last, FindSourceColumn(state.Sources, reference.ReferencedName, reads: false).SourceIndex);
+                        break;
+                }
+                return false;
+            }
+            state.Qualifies &= Repeats(node, shape);
+            return state.Qualifies;
+        });
+        return state.Qualifies ? state.Last : -1;
+    }
+
+    // The tuples of the sources so far that no condition rejects. One that
+    // raises is left to the WHERE, which raises it if the tuple gets there.
+    private static IEnumerable<byte[]?[]> PassingAhead(IEnumerable<byte[]?[]> left, BooleanExpression[] ahead, BatchContext batch, Func<MultiPartName, SqlValue> resolve)
+    {
+        var runtime = new RuntimeContext(resolve, batch);
+        foreach (var tuple in left)
+        {
+            if (Passes())
+                yield return tuple;
+        }
+
+        bool Passes()
+        {
+            foreach (var condition in ahead)
+            {
+                try
+                {
+                    if (condition.Run(runtime) != true)
+                        return false;
+                }
+                catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
+                {
+                    return true;
+                }
+            }
+            return true;
+        }
     }
 
     // Whether a WHERE conjunct is an equality, comparison or BETWEEN that reads

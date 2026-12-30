@@ -3355,7 +3355,7 @@ internal sealed partial class Selection
         if (sources.Length < 2)
             return (sources, joins);
         var (ordered, orderedJoins) = NarrowAndOrderJoinSources(sources, joins, excluders, batch, outerResolver);
-        return (ordered, JoinCrossesByComparisons(ordered, orderedJoins, excluders, batch));
+        return (ordered, FilterAheadOfApplies(ordered, JoinCrossesByComparisons(ordered, orderedJoins, excluders, batch), excluders));
     }
 
     // NarrowJoinSources, but for the cross products the order it settles on leaves.

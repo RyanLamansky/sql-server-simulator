@@ -310,8 +310,8 @@ internal sealed class JsonModify : Expression
         // An append onto a key the object lacks creates it holding a
         // one-element array, NULL value included.
         var rendered = this.Render(newValue);
-        // The key goes in as the path names it, in JsonPath.NameForm: escapes
-        // written in the path stay escaped, and nothing else is escaped.
+        // The key goes in as the path writes it: its escapes stay escaped, and
+        // nothing else is escaped.
         var inserted = new StringBuilder(site.ContainerEmpty ? "" : ",").Append('"').Append(leaf.Property).Append('"');
         _ = path.Append
             ? inserted.Append(":[").Append(rendered).Append(']')

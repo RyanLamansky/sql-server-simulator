@@ -1057,6 +1057,24 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
     /// </summary>
     public bool IsUnread;
 
+    /// <summary>
+    /// What the <c>WHERE</c> asks of the sources before this join alone, tested
+    /// before it reads its own (<see cref="Selection.FilterAheadOfApplies"/>);
+    /// null for nothing.
+    /// </summary>
+    public BooleanExpression[]? Ahead;
+
+    /// <summary>This join, testing <paramref name="ahead"/> before it reads its source.</summary>
+    public JoinSpec After(BooleanExpression[] ahead) => new(this.Kind, this.OnPredicate)
+    {
+        IsComma = this.IsComma,
+        ScopeStart = this.ScopeStart,
+        ScopeEnd = this.ScopeEnd,
+        Algorithm = this.Algorithm,
+        Remote = this.Remote,
+        Ahead = ahead,
+    };
+
     /// <summary>This join over a FROM whose sources moved, its ON bound already.</summary>
     public JoinSpec SeeingEverySource() =>
         new(this.Kind, this.OnPredicate) { IsComma = this.IsComma, GroupCount = this.GroupCount, Algorithm = this.Algorithm, Remote = this.Remote };

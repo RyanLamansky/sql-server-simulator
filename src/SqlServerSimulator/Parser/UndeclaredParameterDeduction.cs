@@ -34,6 +34,9 @@ internal sealed class UndeclaredParameterDeduction(HashSet<string> names)
     /// <summary>Each deduced parameter's type, and whether it spells as <c>numeric</c>.</summary>
     public readonly Dictionary<string, (SqlType Type, bool Numeric)> Deduced = new(BatchContext.VariableNameComparer);
 
+    /// <summary>Whether the session's temporary tables are none to the batch.</summary>
+    public bool HidesTemporaryTables;
+
     /// <summary>The refusal the deduction met — Msg 11503 or 11507 — which the procedure raises.</summary>
     public SimulatedSqlException? Failure;
 

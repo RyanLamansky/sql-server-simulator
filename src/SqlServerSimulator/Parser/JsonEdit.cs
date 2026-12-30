@@ -125,10 +125,10 @@ internal static class JsonEdit
     /// <summary>
     /// Compares a source property name — the quoted token spanning
     /// <paramref name="start"/> to <paramref name="end"/>, escapes and all —
-    /// against a path segment's name, both in <see cref="JsonPath.NameForm"/>.
+    /// against a path segment's name, which is written so too.
     /// </summary>
     private static bool KeyEquals(string text, int start, int end, string name) =>
-        JsonPath.NameForm(text.AsSpan(start + 1, end - start - 2)) == name;
+        text.AsSpan(start + 1, end - start - 2).SequenceEqual(name);
 
     /// <summary>Advances past the value starting at <paramref name="i"/>.</summary>
     private static void SkipValue(string text, ref int i)

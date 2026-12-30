@@ -177,6 +177,15 @@ internal sealed partial class BatchContext
             // replay would project the wrong table.
             this.ResolvedTempTable = true;
             this.CurrentStatement.ReadsTemporaryObject = true;
+            // sp_describe_undeclared_parameters sees none of the session's
+            // (probed 2026-12-30 against SQL Server 2025), which is why pyodbc
+            // sends a None for a temporary table's column as a varchar.
+            if (this.DescribedParameters is { HidesTemporaryTables: true })
+            {
+                this.HasSessionScopedReference = true;
+                table = null;
+                return false;
+            }
             if (this.Connection.TempTables.TryGetValue(name.Leaf, out table) && this.StatementTempTables is { } bound)
                 bound.Add((name.Leaf, table));
             else

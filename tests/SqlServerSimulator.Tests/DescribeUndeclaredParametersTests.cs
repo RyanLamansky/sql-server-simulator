@@ -33,6 +33,19 @@ public sealed class DescribeUndeclaredParametersTests
         return string.Join(", ", rows);
     }
 
+    /// <summary>The session's temporary tables are none to it (probed 2026-12-30 against SQL Server 2025), though sp_describe_first_result_set sees them.</summary>
+    [TestMethod]
+    [DataRow("insert #q (v) values (@p)")]
+    [DataRow("select * from dq where id = @p and exists (select 1 from #q)")]
+    public void ATemporaryTable_IsNotFound(string tsql)
+    {
+        using var connection = WithTable().CreateOpenConnection();
+        _ = connection.CreateCommand("create table #q (v varbinary(9))").ExecuteNonQuery();
+        var refused = Throws<SimulatedSqlException>(() => connection.CreateCommand($"exec sp_describe_undeclared_parameters N'{tsql}'").ExecuteScalar());
+        AreEqual("208 11501", string.Join(' ', refused.Errors.Select(static error => error.Number)));
+        AreEqual("v", connection.CreateCommand("select name from sys.dm_exec_describe_first_result_set(N'select v from #q', null, 0)").ExecuteScalar());
+    }
+
     [TestMethod]
     [DataRow("insert into dq (b, vb, c, nc, d, dt, dd, t, f, bi, bt, x, ch, m) values (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10, @P11, @P12, @P13, @P14)",
         "@P1 varbinary(max), @P2 varbinary(10), @P3 varchar(20), @P4 nvarchar(30), @P5 decimal(10,2), @P6 datetime2(3), @P7 date, @P8 time(5), @P9 float, @P10 bigint, @P11 bit, @P12 xml, @P13 char(4), @P14 money")]

@@ -139,6 +139,31 @@ public sealed class DeclaredParameterWireTests
         AreEqual(expected, read);
     }
 
+    /// <summary>
+    /// ODBC prepares a statement with its columns described, declaring a long
+    /// binary <c>image</c>: the NULLs described with are of no type of the
+    /// client's to refuse.
+    /// </summary>
+    [TestMethod]
+    [DataRow("@p int, @b image, @m money, @g uniqueidentifier, @x xml", "select @p p, datalength(@b) b, @m m, @g g, @x x")]
+    [DataRow("@p int, @b varbinary(9)", "insert t (a) values (@p)")]
+    public async Task PreparedWithItsColumnsDescribed(string declaration, string statement)
+    {
+        var token = TestContext.CancellationToken;
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create table t (a int)");
+        await using var listener = await simulation.ListenLocalAsync(0, token);
+        await using var connection = await Wire.OpenAsync(listener, token);
+        await using var command = new SqlCommand("sp_prepare", connection) { CommandType = CommandType.StoredProcedure };
+        var handle = command.Parameters.Add("@handle", SqlDbType.Int);
+        handle.Direction = ParameterDirection.Output;
+        command.Parameters.Add("@params", SqlDbType.NVarChar, -1).Value = declaration;
+        command.Parameters.Add("@stmt", SqlDbType.NVarChar, -1).Value = statement;
+        command.Parameters.Add("@options", SqlDbType.Int).Value = 1;
+        _ = await command.ExecuteNonQueryAsync(token);
+        IsGreaterThan(0, (int)handle.Value);
+    }
+
     /// <summary>A prepared command whose text doesn't compile says so after what kept it from it, but not where a statement ran first (probed 2026-12-30 against SQL Server 2025).</summary>
     [TestMethod]
     [DataRow("select nope from t where a = @p", 1, "207 8180")]

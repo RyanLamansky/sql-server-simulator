@@ -465,22 +465,30 @@ public sealed class JsonScalarTests
         => AreEqual((byte)14, new Simulation().AssertSqlError("select json_modify('{\"a\":1}', 'strict append $.a', 3)", 13607).Errors[0].State);
 
     [TestMethod]
-    [DataRow("{\"aA\":3}", "$.\"a\\u0041\"", "3")]
-    [DataRow("{\"a\\u0041\":3}", "$.\"aA\"", "3")]
+    [DataRow("{\"aA\":3}", "$.\"a\\u0041\"", null)]
+    [DataRow("{\"a\\u0041\":3}", "$.\"aA\"", null)]
+    [DataRow("{\"a\\u0041\":3}", "$.aA", null)]
+    [DataRow("{\"a\\u0041\":3}", "$.\"a\\u0041\"", "3")]
+    [DataRow("{\"a\\u0041\":2,\"aA\":3}", "$.aA", "3")]
     [DataRow("{\"a\\\"b\":3}", "$.\"a\\\"b\"", "3")]
     [DataRow("{\"a\\/b\":3}", "$.\"a\\/b\"", "3")]
     [DataRow("{\"a\\/b\":3}", "$.\"a/b\"", null)]
     [DataRow("{\"a/b\":3}", "$.\"a\\/b\"", null)]
     [DataRow("{\"a\\u000ab\":3}", "$.\"a\\nb\"", null)]
-    public void QuotedNames_CompareWithUnicodeEscapesDecodedAndShortEscapesAsWritten(string document, string path, string? expected)
+    public void Names_CompareAsWritten(string document, string path, string? expected)
     {
         var value = ExecuteScalar($"select json_value(N'{document}', N'{path}')");
+        AreEqual(expected, value is DBNull ? null : value);
+        value = ExecuteScalar($"select json_value(cast(N'{document}' as json), N'{path}')");
+        AreEqual(expected, value is DBNull ? null : value);
+        AreEqual(expected is null ? 0 : 1, ExecuteScalar($"select json_path_exists(N'{document}', N'{path}')"));
+        value = ExecuteScalar($"select max(x) from openjson(N'{document}') with (x nvarchar(9) N'{path}')");
         AreEqual(expected, value is DBNull ? null : value);
     }
 
     [TestMethod]
     public void JsonModify_InsertedKey_IsWrittenAsThePathNamesIt()
-        => AreEqual("{\"a/b\":1,\"a\\/b\":2,\"aA\":3}", ExecuteScalar("select json_modify(json_modify(json_modify('{}', '$.\"a/b\"', 1), '$.\"a\\/b\"', 2), '$.\"a\\u0041\"', 3)"));
+        => AreEqual("{\"a/b\":1,\"a\\/b\":2,\"a\\u0041\":3}", ExecuteScalar("select json_modify(json_modify(json_modify('{}', '$.\"a/b\"', 1), '$.\"a\\/b\"', 2), '$.\"a\\u0041\"', 3)"));
 
     [TestMethod]
     public void Nesting_PastTheLimit_RaisesMsg13606WhenTheReaderGetsThere()

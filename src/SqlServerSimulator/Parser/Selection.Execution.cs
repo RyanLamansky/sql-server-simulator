@@ -3694,7 +3694,7 @@ internal sealed partial class Selection
         (var narrowed, var narrowedJoins, target) = NarrowMutationJoinSources(sources, joins, narrowing, target, reorder, batch);
         if (!ReferenceEquals(narrowedJoins, joins))
             targetIndex = Array.IndexOf(narrowed, target);
-        joins = JoinCrossesByComparisons(narrowed, narrowedJoins, narrowing, batch);
+        joins = FilterAheadOfApplies(narrowed, JoinCrossesByComparisons(narrowed, narrowedJoins, narrowing, batch), narrowing);
         return narrowed;
     }
 

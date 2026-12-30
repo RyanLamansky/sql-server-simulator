@@ -95,7 +95,7 @@ partial class Simulation
         UndeclaredParameterDeduction deduction;
         while (true)
         {
-            deduction = new UndeclaredParameterDeduction(undeclared);
+            deduction = new UndeclaredParameterDeduction(undeclared) { HidesTemporaryTables = true };
             var slots = new Dictionary<string, VariableSlot>(declared, BatchContext.VariableNameComparer);
             foreach (var name in undeclared)
                 slots[name] = new VariableSlot(SqlType.Int32, declaredMaxLength: null, SqlValue.Null(SqlType.Int32), parameter: null);

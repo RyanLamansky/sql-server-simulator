@@ -1,5 +1,5 @@
-using System.Buffers;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -32,8 +32,11 @@ namespace SqlServerSimulator.Parser;
 /// are lower case only (probed 2026-10-02 against SQL Server 2025).
 /// </para>
 /// <para>
-/// Names compare in the form <see cref="NameForm"/> describes, on the path
-/// and on the document alike.
+/// A name finds the document's key written as the path writes it, escapes and
+/// all: <c>$.ab</c> misses <c>{"a\u0062":1}</c>, which <c>$."a\u0062"</c>
+/// finds, and <c>$."a/b"</c> misses <c>{"a\/b":1}</c> (probed 2026-12-30
+/// against SQL Server 2025, eleven documents by nine paths in every function
+/// and over the <c>json</c> type).
 /// </para>
 /// </remarks>
 internal readonly struct JsonPath
@@ -303,7 +306,7 @@ internal readonly struct JsonPath
 
     /// <summary>
     /// Reads a <c>"…"</c> property name from the opening quote as a JSON
-    /// string literal, returning it in <see cref="NameForm"/>. An escape
+    /// string literal, returning it as it is written. An escape
     /// JSON doesn't define is State 17 at the character behind the
     /// backslash, and a <c>\u</c> short of four hex digits State 17 at the
     /// fourth digit's position; running off the end inside the name is the
@@ -311,15 +314,13 @@ internal readonly struct JsonPath
     /// </summary>
     private static string ReadQuotedName(string text, ref int i)
     {
-        i++;
-        var sb = new StringBuilder();
+        var start = ++i;
         while (i < text.Length)
         {
             var c = text[i];
             if (c == '"')
             {
-                i++;
-                return sb.ToString();
+                return text[start..i++];
             }
             if (c == '\\' && i + 1 < text.Length)
             {
@@ -330,55 +331,19 @@ internal readonly struct JsonPath
                     if (last >= text.Length)
                         throw SimulatedSqlException.JsonInvalidPath(EndOfPathCharacter, last, StateInEscape);
                     var hex = text.AsSpan(i + 2, 4);
-                    if (!int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code))
+                    if (!int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _))
                         throw SimulatedSqlException.JsonInvalidPath(text[last], last, StateInEscape);
-                    _ = sb.Append((char)code);
                     i += 6;
                     continue;
                 }
                 if (escape is not ('"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't'))
                     throw SimulatedSqlException.JsonInvalidPath(escape, i + 1, StateInEscape);
-                _ = sb.Append(c).Append(escape);
                 i += 2;
                 continue;
             }
-            _ = sb.Append(c);
             i++;
         }
         throw SimulatedSqlException.JsonInvalidPath(EndOfPathCharacter, text.Length, StateInQuotedName);
-    }
-
-    /// <summary>
-    /// A property name as SQL Server's JSON reader compares it, path and
-    /// document alike: a <c>\uXXXX</c> escape decoded to its character, and
-    /// every other escape kept as the two characters written. So
-    /// <c>$."a\u0041"</c> finds <c>{"aA":1}</c> and <c>$."a\/b"</c> finds
-    /// <c>{"a\/b":1}</c> but not <c>{"a/b":1}</c> (probed 2026-10-02 against
-    /// SQL Server 2025). <paramref name="raw"/> is the text between a
-    /// document key's quotes, already known to be well-formed.
-    /// </summary>
-    internal static string NameForm(ReadOnlySpan<char> raw)
-    {
-        if (!raw.Contains("\\u", StringComparison.Ordinal))
-            return raw.ToString();
-        var sb = new StringBuilder(raw.Length);
-        for (var i = 0; i < raw.Length; i++)
-        {
-            if (raw[i] == '\\' && i + 1 < raw.Length)
-            {
-                if (raw[i + 1] == 'u' && i + 5 < raw.Length)
-                {
-                    _ = sb.Append((char)int.Parse(raw.Slice(i + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
-                    i += 5;
-                    continue;
-                }
-                _ = sb.Append(raw[i]).Append(raw[i + 1]);
-                i++;
-                continue;
-            }
-            _ = sb.Append(raw[i]);
-        }
-        return sb.ToString();
     }
 
     /// <summary>
@@ -630,7 +595,7 @@ internal readonly struct JsonPath
         var firstMatch = -1;
         foreach (var property in current.EnumerateObject())
         {
-            if (firstMatch < 0 && string.Equals(property.Name, segment.Property, StringComparison.Ordinal))
+            if (firstMatch < 0 && IsNamed(property, segment.PropertyUtf8!))
                 firstMatch = index;
             index++;
         }
@@ -641,7 +606,7 @@ internal readonly struct JsonPath
         ? (current.ValueKind == JsonValueKind.Array && segment.Index < current.GetArrayLength()
             ? current[segment.Index]
             : null)
-        : (current.ValueKind == JsonValueKind.Object ? FirstProperty(current, segment.Property!) : null);
+        : (current.ValueKind == JsonValueKind.Object ? FirstProperty(current, segment.PropertyUtf8!) : null);
 
     /// <summary>
     /// The first member of <paramref name="current"/> named
@@ -650,54 +615,17 @@ internal readonly struct JsonPath
     /// <see cref="JsonElement.TryGetProperty(string, out JsonElement)"/>
     /// hands back the last instead.
     /// </summary>
-    private static JsonElement? FirstProperty(JsonElement current, string name)
+    private static JsonElement? FirstProperty(JsonElement current, byte[] name)
     {
-        // A decoded document name can only differ from its NameForm by a
-        // short escape, which always decodes to one of these characters; a
-        // name holding none of them compares decoded.
-        if (name.AsSpan().IndexOfAny(ShortEscapeTargets) < 0)
-        {
-            foreach (var property in current.EnumerateObject())
-            {
-                if (string.Equals(property.Name, name, StringComparison.Ordinal))
-                    return property.Value;
-            }
-            return null;
-        }
-
-        var index = RawPropertyIndex(current, name);
-        if (index < 0)
-            return null;
         foreach (var property in current.EnumerateObject())
         {
-            if (index-- == 0)
+            if (IsNamed(property, name))
                 return property.Value;
         }
         return null;
     }
 
-    /// <summary>What a JSON short escape decodes to, the backslash included.</summary>
-    private static readonly SearchValues<char> ShortEscapeTargets = SearchValues.Create("\"\\/\b\f\n\r\t");
-
-    /// <summary>
-    /// The position among <paramref name="current"/>'s members of the first
-    /// whose key, read raw, has <paramref name="name"/> as its
-    /// <see cref="NameForm"/>; -1 when none does.
-    /// </summary>
-    private static int RawPropertyIndex(JsonElement current, string name)
-    {
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(current.GetRawText()));
-        _ = reader.Read();
-        var index = 0;
-        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-        {
-            if (NameForm(Encoding.UTF8.GetString(reader.ValueSpan)) == name)
-                return index;
-            index++;
-            reader.Skip();
-        }
-        return -1;
-    }
+    private static bool IsNamed(JsonProperty property, byte[] name) => JsonMarshal.GetRawUtf8PropertyName(property).SequenceEqual(name);
 
     /// <summary>
     /// Evaluates the path as SQL Server 2025's advanced accessors read it: a
@@ -751,7 +679,7 @@ internal readonly struct JsonPath
         switch (segment.Kind)
         {
             case SegmentKind.Property:
-                if (node.ValueKind == JsonValueKind.Object && FirstProperty(node, segment.Property!) is { } member)
+                if (node.ValueKind == JsonValueKind.Object && FirstProperty(node, segment.PropertyUtf8!) is { } member)
                 {
                     into.Add(member);
                     return true;
@@ -882,7 +810,13 @@ internal readonly struct JsonPath
         public readonly SegmentKind Kind;
         public readonly bool IsIndex;
         public readonly int Index;
+
+        /// <summary>The name as the path writes it, escapes and all.</summary>
         public readonly string? Property;
+
+        /// <summary><see cref="Property"/> as a parsed document holds its keys.</summary>
+        public readonly byte[]? PropertyUtf8;
+
         public readonly ArrayItem[]? Items;
 
         private Segment(SegmentKind kind, int index, string? property, ArrayItem[]? items)
@@ -891,6 +825,7 @@ internal readonly struct JsonPath
             this.IsIndex = kind == SegmentKind.Index;
             this.Index = index;
             this.Property = property;
+            this.PropertyUtf8 = property is null ? null : Encoding.UTF8.GetBytes(property);
             this.Items = items;
         }
 

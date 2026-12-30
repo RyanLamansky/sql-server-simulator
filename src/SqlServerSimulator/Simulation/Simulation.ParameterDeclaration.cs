@@ -151,7 +151,10 @@ partial class Simulation
                     continue;
                 // Ciphertext makes its parameter one of its encryption.
                 var type = bound.Value.Type is EncryptedSqlType encrypted ? encrypted.Of(parameter.Type) : parameter.Type;
-                AssignmentRules.RequireAssignable(bound.Value.Type, type, sourceIsNumeric: true);
+                // A NULL's type counts too, but not that of one the endpoint
+                // stands in to describe a statement being prepared.
+                if (sent.FromWire || !bound.Value.IsNull)
+                    AssignmentRules.RequireAssignable(bound.Value.Type, type, sourceIsNumeric: true);
                 // An output meets the rule the other way too, ahead of the text
                 // (probed 2026-12-30 against SQL Server 2025).
                 if (bound.ReturnType is { } returned && sent.Direction is ParameterDirection.Output or ParameterDirection.InputOutput && bound.Value.Type is not EncryptedSqlType)

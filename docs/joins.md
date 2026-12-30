@@ -187,6 +187,13 @@ The leftmost slot keeps its long-standing unconditional attempt.
 
 A joined UPDATE / DELETE narrows through `NarrowMutationJoinSources`, the same pushdown over every source its target included, gated at every slot including the leftmost — see [`dml.md`](dml.md#joined-row-sources).
 
+### WHERE conditions ahead of an APPLY
+
+`FilterAheadOfApplies` hands the join after a condition's last source the condition to test before it reads its own source (`JoinSpec.Ahead`), in a query with an `APPLY`.
+`FROM t CROSS APPLY OPENJSON(t.doc) o WHERE ISJSON(t.doc) = 1` opens no document that isn't one, and `… CROSS APPLY OPENJSON(o.value) i WHERE o.type = 4` no scalar, where either is Msg 13609 if the `WHERE` waits for the whole row; a join on an opened value converts only the values that pass.
+Real places every filter so (probed 2026-12-30 against SQL Server 2025, 28 shapes and 12,000 random `OPENJSON` queries).
+The condition stays in the `WHERE`, so testing it early leaves out only rows the statement leaves out anyway, as long as no `RIGHT` or `FULL` join after it makes rows of its own; one that raises passes its row on, and one that calls a user's function or may answer otherwise the second time isn't moved.
+
 ### WHERE pushdown into a view / derived-table body
 
 A base-table source can be seeked where it stands; a source reading through a *query body* can't, because the filter above it never reaches the scan inside it.
