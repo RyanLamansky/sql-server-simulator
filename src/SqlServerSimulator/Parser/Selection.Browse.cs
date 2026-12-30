@@ -252,14 +252,14 @@ internal sealed partial class Selection
     /// names <c>t</c>, <c>SELECT x.v FROM t x CROSS JOIN u</c> names no
     /// <c>u</c>, <c>SELECT u.b, t.v …</c> names <c>u</c> first).
     /// </remarks>
-    private static BrowseInfo CursorBrowseInfoFor(FromSource[] sources, List<Expression> expressions, string[] outputColumnNames)
+    private static BrowseInfo CursorBrowseInfoFor(FromSource[] sources, List<Expression> expressions, string[] outputColumnNames, bool described = false)
     {
         var tables = new List<string[]>();
         var tableNumbers = new Dictionary<FromSource, int>(ReferenceEqualityComparer.Instance);
         var columns = new (byte Table, byte Status, string? BaseName)[expressions.Count];
         for (var i = 0; i < expressions.Count; i++)
         {
-            var (table, baseName, key, isExpression) = CursorBaseColumn(sources, expressions[i]);
+            var (table, baseName, key, isExpression) = CursorBaseColumn(sources, expressions[i], described);
             if (table is null || baseName is null)
             {
                 columns[i] = (0, (byte)(isExpression ? 0x04 : 0), null);
@@ -279,10 +279,11 @@ internal sealed partial class Selection
     /// <summary>
     /// The table or view a cursor's fetch names for <paramref name="expression"/>
     /// (<see cref="CursorBrowseInfoFor"/>), the column's name there and
-    /// whether it is the table's cursor key; or, reading none, whether it is
-    /// an expression.
+    /// whether it is the table's cursor key — browse mode's own where the
+    /// cursor is only <paramref name="described"/> (probed 2026-12-30 against
+    /// SQL Server 2025); or, reading none, whether it is an expression.
     /// </summary>
-    private static (FromSource? Table, string? BaseName, bool Key, bool IsExpression) CursorBaseColumn(FromSource[] sources, Expression expression)
+    private static (FromSource? Table, string? BaseName, bool Key, bool IsExpression) CursorBaseColumn(FromSource[] sources, Expression expression, bool described)
     {
         if (Unaliased(expression) is not Reference reference)
             return (null, null, false, true);
@@ -291,11 +292,11 @@ internal sealed partial class Selection
             return (null, null, false, false);
         var source = sources[sourceIndex];
         if (source is { BackingTable: { } heap, IsPlaceholder: false })
-            return (source, heap.Columns[columnIndex].Name, Array.IndexOf(CursorKeyOrdinals(heap), columnIndex) >= 0, false);
+            return (source, heap.Columns[columnIndex].Name, Array.IndexOf(described ? BrowseKeyOrdinals(heap) : CursorKeyOrdinals(heap), columnIndex) >= 0, false);
         if (source.BackingView is { } view)
         {
             var key = view is { BaseTable: { } baseTable } && view.BaseColumnOrdinals[columnIndex] is >= 0 and var baseOrdinal
-                && Array.IndexOf(CursorKeyOrdinals(baseTable), baseOrdinal) >= 0;
+                && Array.IndexOf(described ? BrowseKeyOrdinals(baseTable) : CursorKeyOrdinals(baseTable), baseOrdinal) >= 0;
             return (source, source.ColumnNames[columnIndex], key, false);
         }
         if (source is { LateralIsQueryBody: true, LateralPlan: { } body })
@@ -306,15 +307,14 @@ internal sealed partial class Selection
             {
                 return Unaliased(projections[columnIndex]) is AggregateExpression
                     ? (null, null, false, true)
-                    : CursorBaseColumn(inner, body.DescribedProjections is { } described && columnIndex < described.Length ? described[columnIndex] : projections[columnIndex]);
+                    : CursorBaseColumn(inner, body.DescribedProjections is { } shown && columnIndex < shown.Length ? shown[columnIndex] : projections[columnIndex], described);
             }
         }
         return (null, null, false, false);
     }
 
-    // The key browse mode identifies a table's rows by — its PRIMARY KEY,
-    // else a UNIQUE constraint, else an enabled unfiltered unique index — then
-    // its rowversion column, which a keyless table contributes on its own.
+    // The key browse mode identifies a table's rows by, then its rowversion
+    // column, which a keyless table contributes on its own.
     private static IEnumerable<int> BrowseColumnOrdinals(HeapTable table)
     {
         foreach (var ordinal in BrowseKeyOrdinals(table))
@@ -326,22 +326,31 @@ internal sealed partial class Selection
         }
     }
 
+    // A unique clustered index's key, constraint or not, else the PRIMARY
+    // KEY's, else that of the unique, unfiltered, enabled index with the lowest
+    // index_id, its columns nullable or not (probed 2026-12-30 against SQL
+    // Server 2025).
     private static int[] BrowseKeyOrdinals(HeapTable table)
     {
-        foreach (var kind in (KeyConstraintKind[])[KeyConstraintKind.PrimaryKey, KeyConstraintKind.Unique])
+        table.SettleIndexIds();
+        (int Rank, int[] Ordinals)? best = null;
+        foreach (var constraint in table.KeyConstraints)
         {
-            foreach (var constraint in table.KeyConstraints)
-            {
-                if (constraint.Kind == kind && !constraint.IsDisabled)
-                    return constraint.FullOrdinals;
-            }
+            if (!constraint.IsDisabled)
+                Offer(constraint.IsClustered ? -1 : constraint.Kind == KeyConstraintKind.PrimaryKey ? 0 : constraint.IndexId, constraint.FullOrdinals);
         }
         foreach (var index in table.Indexes)
         {
-            if (index.IsUnique && !index.IsDisabled && index.Filter is null)
-                return index.KeyFullOrdinals;
+            if (index is { IsUnique: true, IsDisabled: false, Filter: null, IsHypothetical: false })
+                Offer(index.IsClustered ? -1 : index.IndexId, index.KeyFullOrdinals);
         }
-        return [];
+        return best?.Ordinals ?? [];
+
+        void Offer(int rank, int[] ordinals)
+        {
+            if (best is not { } held || rank < held.Rank)
+                best = (rank, ordinals);
+        }
     }
 
     /// <summary>

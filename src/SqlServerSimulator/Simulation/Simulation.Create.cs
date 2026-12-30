@@ -333,7 +333,10 @@ partial class Simulation
                 computedExpression: pending.Expression,
                 isPersisted: pending.Persisted,
                 computedDefinition: pending.Definition,
-                spelledNumeric: resolvedType is DecimalSqlType && pending.Expression.ResultReportsNumeric);
+                spelledNumeric: resolvedType is DecimalSqlType && pending.Expression.ResultReportsNumeric)
+            {
+                ComputesNullable = inferredNullable,
+            };
         }
 
         // Created under SET ANSI_PADDING OFF, the columns trim what they store.
@@ -445,7 +448,7 @@ partial class Simulation
 
         var (keyObjectIds, indexObjectIds) = AllocateDeclarationObjectIds(tableDatabase, pendingKeys, pendingIndexes);
         var keyConstraints = ResolveKeyConstraints(tableName.Leaf, heapColumns!, pendingKeys, tableDatabase, context.Batch.CurrentStatement.UtcNow, keyObjectIds, tableName.ToString());
-        var checkConstraints = ResolveCheckConstraints(tableName.Leaf, pendingChecks, tableDatabase, context.Batch.CurrentStatement.UtcNow);
+        var checkConstraints = ResolveCheckConstraints(tableName.Leaf, pendingChecks, tableDatabase, context.Batch.CurrentStatement.UtcNow, columns: heapColumns);
 
         // History-table pre-validation when SYSTEM_VERSIONING = ON: the parent
         // must have PeriodColumns, and the history table's schema must
@@ -3927,7 +3930,8 @@ partial class Simulation
         IReadOnlyList<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks,
         Database database,
         DateTime createDate,
-        int tempNamePadding = 16)
+        int tempNamePadding = 16,
+        List<HeapColumn?>? columns = null)
     {
         if (pendingChecks.Count == 0)
             return [];
@@ -3936,7 +3940,10 @@ partial class Simulation
         for (var c = 0; c < pendingChecks.Count; c++)
         {
             var pending = pendingChecks[c];
+            // Named and reported as the column is, however the CHECK spells it
+            // (probed 2026-12-30 against SQL Server 2025).
             var column = pending.InlineColumn ?? SingleCheckedColumn(database.Collation, pending.Predicate);
+            column = columns?.FirstOrDefault(candidate => candidate is not null && database.Collation.Equals(candidate.Name, column))?.Name ?? column;
             var name = pending.Name ?? AutoCheckName(tableName, column, c, tempNamePadding);
             resolved[c] = new CheckConstraint(name, pending.Predicate, column, database.AllocateObjectId(), createDate)
             {

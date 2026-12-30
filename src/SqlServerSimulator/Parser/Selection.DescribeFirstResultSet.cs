@@ -45,18 +45,19 @@ partial class Selection
         return new Selection(DescribeDmvSchema, DescribeDmvColumnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => EnumerateDescribeFirstResultSet(arguments[0], arguments[1], batch, outerResolver));
+            (batch, outerResolver) => EnumerateDescribeFirstResultSet(arguments[0], arguments[1], arguments[2], batch, outerResolver));
     }
 
     private static List<byte[]> EnumerateDescribeFirstResultSet(
-        Expression tsqlExpr, Expression paramsExpr, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+        Expression tsqlExpr, Expression paramsExpr, Expression browseExpr, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var runtime = new RuntimeContext(outerResolver ?? (n => throw SimulatedSqlException.InvalidColumnName(n)), batch);
         var tsql = tsqlExpr.Run(runtime);
         if (tsql.IsNull)
             return [];
         var parameters = paramsExpr.Run(runtime);
-        return DescribedRows(() => batch.Connection.Simulation.DescribeFirstResult(batch, tsql.AsString, parameters));
+        var browseMode = browseExpr.Run(runtime);
+        return DescribedRows(() => batch.Connection.Simulation.DescribeFirstResult(batch, tsql.AsString, parameters, browseMode.IsNull ? 0 : ScalarArguments.CoerceToInt(browseMode)));
     }
 
     /// <summary>
@@ -76,11 +77,12 @@ partial class Selection
             (batch, outerResolver) =>
             {
                 var id = arguments[0].Run(new RuntimeContext(outerResolver ?? (n => throw SimulatedSqlException.InvalidColumnName(n)), batch));
-                return DescribedRows(() => DescribeObject(batch, id.IsNull ? 0 : ScalarArguments.CoerceToInt(id)));
+                var browse = arguments[1].Run(new RuntimeContext(outerResolver ?? (n => throw SimulatedSqlException.InvalidColumnName(n)), batch));
+                return DescribedRows(() => DescribeObject(batch, id.IsNull ? 0 : ScalarArguments.CoerceToInt(id), browse.IsNull ? 0 : ScalarArguments.CoerceToInt(browse)));
             });
     }
 
-    private static List<SqlValue[]> DescribeObject(BatchContext batch, int objectId)
+    private static List<SqlValue[]> DescribeObject(BatchContext batch, int objectId, int browseMode)
     {
         var database = batch.CurrentDatabase;
         if (!PermissionEnforcement.TryMetadataVisibilityPrincipal(batch, database, out var principalId)
@@ -92,7 +94,7 @@ partial class Selection
         return described switch
         {
             Procedure { ClrEntry: null } procedure => batch.Connection.Simulation.DescribeFirstResult(
-                batch, $"exec {Simulation.QuoteName(procedure.Schema.Name)}.{Simulation.QuoteName(procedure.Name)}", parameters: null),
+                batch, $"exec {Simulation.QuoteName(procedure.Schema.Name)}.{Simulation.QuoteName(procedure.Name)}", parameters: null, browseMode),
             Trigger { ClrEntry: null } => throw new NotSupportedException("Describing a trigger's first result set (sys.dm_exec_describe_first_result_set_for_object) isn't supported."),
             _ => throw SimulatedSqlException.DescribedObjectNotProcedure(objectId),
         };

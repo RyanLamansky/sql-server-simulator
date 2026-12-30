@@ -398,6 +398,7 @@ partial class Simulation
         BindCheckConstraint(context.Batch, table.Columns, predicate, table.Name);
         RejectCheckOverNonPersistedComputedColumn(table.Names, table.Name, table.Columns, predicate);
         var column = SingleCheckedColumn(table.Names, predicate);
+        column = Array.Find(table.Columns, candidate => table.Names.Equals(candidate.Name, column))?.Name ?? column;
         var name = explicitName ?? AutoCheckName(table.Name, column, table.CheckConstraints.Items.Length);
         var constraint = new CheckConstraint(name, predicate, column, TableDatabaseFor(context.Batch, table.Name, table.OwningDatabase ?? context.CurrentDatabase).AllocateObjectId(), context.Batch.CurrentStatement.UtcNow)
         {

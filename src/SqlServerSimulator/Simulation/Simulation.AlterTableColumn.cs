@@ -324,7 +324,7 @@ partial class Simulation
 
             if (pendingChecks.Count > 0)
             {
-                var checks = ResolveCheckConstraints(table.Name, pendingChecks, tableDatabase, context.Batch.CurrentStatement.UtcNow);
+                var checks = ResolveCheckConstraints(table.Name, pendingChecks, tableDatabase, context.Batch.CurrentStatement.UtcNow, columns: [.. table.Columns]);
                 foreach (var ck in checks)
                     table.CheckConstraints.Add(ck);
             }
@@ -598,7 +598,10 @@ partial class Simulation
                 Array.Exists(table.Columns, peer => peer.SpelledNumeric && collation.Equals(peer.Name, name.Leaf))
                 || heapColumns.Exists(peer => peer is { SpelledNumeric: true } && collation.Equals(peer.Name, name.Leaf)));
             heapColumns[pc.Index] = new HeapColumn(pc.Name, computedType, maxLength: null, nullable: pc.Nullable && inferredNullable, computedExpression: pc.Expression, isPersisted: pc.Persisted, computedDefinition: pc.Definition,
-                spelledNumeric: computedType is DecimalSqlType && pc.Expression.ResultReportsNumeric);
+                spelledNumeric: computedType is DecimalSqlType && pc.Expression.ResultReportsNumeric)
+            {
+                ComputesNullable = inferredNullable,
+            };
         }
     }
 

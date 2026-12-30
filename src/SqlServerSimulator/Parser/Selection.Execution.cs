@@ -2549,6 +2549,8 @@ internal sealed partial class Selection
             parseBatch.Parser.CursorStatement = false;
             selection.CursorBrowse = CursorBrowseInfoFor(sources, [.. selection.DescribedProjections], outputColumnNames);
         }
+        if (parseBatch.Connection.DescribesCursor && scope.Position == QueryPosition.Statement)
+            selection.Browse = CursorBrowseInfoFor(sources, [.. selection.DescribedProjections], outputColumnNames, described: true);
         selection.StartsConstants = startsConstants;
         selection.HasWindows = windows.Count > 0;
         foreach (var window in windows)
@@ -2818,7 +2820,7 @@ internal sealed partial class Selection
             if (groupingSetsWritten)
                 return true;
             var (s, c) = FindSourceColumn(sources, name);
-            return s == -1 ? parseBatch.Parser.AppliedColumnIsNullable?.Invoke(name) ?? true : nullFilled[s] || sources[s].Columns[c].Nullable;
+            return s == -1 ? parseBatch.Parser.AppliedColumnIsNullable?.Invoke(name) ?? true : nullFilled[s] || sources[s].Columns[c].ReadsNullable;
         }
 
         return new NullabilityContext(parseBatch, ResolveNullable, resolveColumnType);

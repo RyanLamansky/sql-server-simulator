@@ -76,7 +76,7 @@ partial class Selection
         bool ResolveColumnNullable(MultiPartName name)
         {
             var (s, c) = FindSourceColumn(sources, name);
-            return s == -1 || groupsBySets || nullFilled[s] || sources[s].Columns[c].Nullable;
+            return s == -1 || groupsBySets || nullFilled[s] || sources[s].Columns[c].ReadsNullable;
         }
 
         var nullabilityContext = new NullabilityContext(parseBatch, ResolveColumnNullable, resolveColumnType);

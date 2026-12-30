@@ -105,6 +105,20 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     public readonly bool SpelledNumeric = spelledNumeric;
 
     /// <summary>
+    /// Whether this is a computed column declared NOT NULL whose expression can
+    /// be NULL.
+    /// </summary>
+    public bool ComputesNullable;
+
+    /// <summary>
+    /// Whether a query reads the column as nullable: a computed one is what its
+    /// expression is, so <c>c AS a + 1 PERSISTED NOT NULL</c> describes as
+    /// nullable and is NOT NULL in <c>sys.columns</c> (probed 2026-12-30 against
+    /// SQL Server 2025).
+    /// </summary>
+    public bool ReadsNullable => this.Nullable || this.ComputesNullable;
+
+    /// <summary>
     /// A derived table's or CTE's column its body fills with nothing but the
     /// bare <c>NULL</c> keyword, which carries no type: an aggregate or an
     /// offset window function over it is refused as over a bare <c>NULL</c>
@@ -405,6 +419,7 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
             this.GeneratedAs, hidden, this.Collation, this.ComputedDefinition, this.IsRowGuidCol, this.SpelledNumeric)
         {
             ColumnId = this.ColumnId,
+            ComputesNullable = this.ComputesNullable,
             IsUntypedNull = this.IsUntypedNull,
             IsSparse = this.IsSparse,
             IsAnsiPaddingOff = this.IsAnsiPaddingOff,

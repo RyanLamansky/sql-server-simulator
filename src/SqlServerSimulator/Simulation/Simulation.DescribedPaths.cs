@@ -231,15 +231,22 @@ partial class Simulation
     /// variable-length type, nullable where either is, and unnamed where the
     /// names differ, in their case too. Any other difference is a conflict.
     /// </summary>
-    private static List<Storage.SqlValue[]> DescribeCommonShape(List<(SimulatedQueryResult Set, string Statement, string Procedure)> sets, string databaseName)
+    private static List<Storage.SqlValue[]> DescribeCommonShape(List<(SimulatedQueryResult Set, string Statement, string Procedure)> sets, BatchContext batch, int browseMode)
     {
         var (first, statement, procedure) = sets[0];
-        var common = DescribeColumns(first, databaseName);
+        var common = DescribeColumns(first, batch, browseMode);
         foreach (var (set, otherStatement, otherProcedure) in sets.Skip(1))
         {
-            var other = DescribeColumns(set, databaseName);
+            var other = DescribeColumns(set, batch, browseMode);
             if (other.Count != common.Count || !common.Zip(other).All(static pair => Merge(pair.First, pair.Second)))
                 throw SimulatedSqlException.DescribedSetsConflict((statement, procedure), (otherStatement, otherProcedure));
+        }
+        // A cursor's rows each end in their status.
+        if (browseMode == 2)
+        {
+            var status = DescribeColumn(new SimulatedSqlResultSet([Storage.SqlType.Int32], ["ROWSTAT"], new List<byte[]>()) { ColumnNullability = [false], ColumnWireFlags = [ColumnCharacter.Derived] }, 0, batch, browseMode);
+            (status[0], status[1]) = (Storage.SqlValue.FromBoolean(true), Storage.SqlValue.FromInt32(common.Count + 1));
+            common.Add(status);
         }
         return common;
 
@@ -276,11 +283,11 @@ partial class Simulation
     private const int TdsTypeOrdinal = 35;
     private const int TdsLengthOrdinal = 36;
 
-    private static List<Storage.SqlValue[]> DescribeColumns(SimulatedQueryResult set, string databaseName)
+    private static List<Storage.SqlValue[]> DescribeColumns(SimulatedQueryResult set, BatchContext batch, int browseMode)
     {
         var columns = new List<Storage.SqlValue[]>(set.Schema.Length);
         for (var i = 0; i < set.Schema.Length; i++)
-            columns.Add(DescribeColumn(set, i, databaseName));
+            columns.Add(DescribeColumn(set, i, batch, browseMode));
         return columns;
     }
 }

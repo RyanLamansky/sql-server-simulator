@@ -40,9 +40,11 @@ partial class Simulation
     /// found by walking it under <c>SET FMTONLY ON</c>.
     /// A batch that doesn't compile reports its errors followed by Msg 11501,
     /// and one with no result set describes nothing. Column shapes and values
-    /// probed 2026-09-24 against SQL Server 2025; browse information (the
-    /// <c>source_*</c> columns and key membership) isn't built, so every
-    /// browse mode answers as mode 0 does.
+    /// probed 2026-09-24 against SQL Server 2025. Browse mode 1 describes the
+    /// query as <c>FOR BROWSE</c> sends it, each column with its base table and
+    /// the tables' unselected key columns hidden after them, and mode 2 as a
+    /// cursor does, under the table or view it was read of and with a hidden
+    /// <c>ROWSTAT</c> (probed 2026-12-30).
     /// </summary>
     private IEnumerable<SimulatedStatementOutcome> InvokeSpDescribeFirstResultSet(BatchContext batch)
     {
@@ -78,7 +80,7 @@ partial class Simulation
         if (browseMode is { IsNull: false } mode && (!SqlType.IsIntegerCategory(mode.Type) || mode.CoerceTo(SqlType.BigInt).AsInt64 is < 0 or > 2))
             throw SimulatedSqlException.BrowseInformationModeNotValid();
 
-        var rows = this.DescribeFirstResult(batch, text.AsString, parameters);
+        var rows = this.DescribeFirstResult(batch, text.AsString, parameters, browseMode is { IsNull: false } asked ? (int)asked.CoerceTo(SqlType.BigInt).AsInt64 : 0);
         yield return new SimulatedSqlResultSet(DescribeSchema, DescribeColumnNames, rows.ConvertAll(row => RowEncoder.EncodeRow(DescribeSchema, row)));
     }
 
@@ -93,7 +95,7 @@ partial class Simulation
     /// parameter declaration list — that doesn't compile raises its errors
     /// followed by Msg 11501.
     /// </summary>
-    internal List<SqlValue[]> DescribeFirstResult(BatchContext batch, string tsql, SqlValue? parameters)
+    internal List<SqlValue[]> DescribeFirstResult(BatchContext batch, string tsql, SqlValue? parameters, int browseMode = 0)
     {
         try
         {
@@ -103,7 +105,7 @@ partial class Simulation
             {
                 try
                 {
-                    paths = this.WalkDescribedBatch(batch, tsql, parameters, undeclared);
+                    paths = this.WalkDescribedBatch(batch, tsql, parameters, undeclared, browseMode);
                 }
                 catch (SimulatedSqlException error) when (error.Number == 137 && UndeclaredName(error) is { } name && undeclared.Add(name))
                 {
@@ -114,7 +116,7 @@ partial class Simulation
             }
             return paths switch
             {
-                { Sets.Count: not 0 } => DescribeCommonShape(paths.Sets, batch.CurrentDatabase.Name),
+                { Sets.Count: not 0 } => DescribeCommonShape(paths.Sets, batch, browseMode),
                 { ReachesEnd: true } => [],
                 { Missed: { } missed } => throw missed,
                 _ => throw SimulatedSqlException.DescribedBatchNeverEnds(),
@@ -148,7 +150,7 @@ partial class Simulation
     /// its code paths to their first result sets, <paramref name="undeclared"/>
     /// taking each name nothing declares.
     /// </summary>
-    private FirstResultSetPaths WalkDescribedBatch(BatchContext batch, string tsql, SqlValue? parameters, HashSet<string> undeclared)
+    private FirstResultSetPaths WalkDescribedBatch(BatchContext batch, string tsql, SqlValue? parameters, HashSet<string> undeclared, int browseMode)
     {
         var connection = batch.Connection;
         var (savedFmtOnly, savedPaths, savedDeduction) = (connection.FmtOnly, connection.DescribedPaths, UndeclaredParameterDeduction.Current);
@@ -158,6 +160,8 @@ partial class Simulation
         var savedImplicitTransactions = connection.ImplicitTransactions;
         connection.ImplicitTransactions = false;
         connection.FmtOnly = true;
+        var (savedNoBrowseTable, savedDescribesCursor) = (connection.NoBrowseTable, connection.DescribesCursor);
+        (connection.NoBrowseTable, connection.DescribesCursor) = (browseMode == 1, browseMode == 2);
         var paths = connection.DescribedPaths = new();
         // The deduction settles the pairs an undeclared parameter's
         // placeholder type would clash in.
@@ -193,6 +197,7 @@ partial class Simulation
         {
             (connection.FmtOnly, connection.DescribedPaths, UndeclaredParameterDeduction.Current) = (savedFmtOnly, savedPaths, savedDeduction);
             connection.ImplicitTransactions = savedImplicitTransactions;
+            (connection.NoBrowseTable, connection.DescribesCursor) = (savedNoBrowseTable, savedDescribesCursor);
         }
     }
 
@@ -202,8 +207,28 @@ partial class Simulation
 
     private static readonly VarcharSqlType Float16DescribeType = VarcharSqlType.Get(-1, Collation.Get("Latin1_General_100_BIN2_UTF8"), Coercibility.Implicit);
 
-    private static SqlValue[] DescribeColumn(SimulatedQueryResult result, int index, string databaseName)
+    /// <summary>
+    /// The base table browse information names for a column — its database,
+    /// schema, table and own name — the name resolved as the batch reads it.
+    /// </summary>
+    private static (string Database, string Schema, string Table)? DescribedSource(BatchContext batch, BrowseInfo? browse, int index)
     {
+        if (browse is null || index >= browse.Columns.Length || browse.Columns[index].Table is not (> 0 and var number))
+            return null;
+        var parts = browse.Tables[number - 1];
+        var database = parts.Length > 2 && parts[^3].Length > 0 ? parts[^3] : batch.CurrentDatabase.Name;
+        var schema = parts.Length > 1 && parts[^2].Length > 0 ? parts[^2]
+            : batch.TryResolveView(new MultiPartName(parts[^1]), out var view) ? view.Schema.Name
+            : batch.TryResolveTable(new MultiPartName(parts[^1]), out var table) && table.OwningDatabase is { } owner && owner.Schemas.EnumerateValues().FirstOrDefault(candidate => candidate.SchemaId == table.SchemaId) is { } own ? own.Name
+            : Database.DefaultSchemaName;
+        return (database, schema, parts[^1]);
+    }
+
+    private static SqlValue[] DescribeColumn(SimulatedQueryResult result, int index, BatchContext batch, int browseMode)
+    {
+        var databaseName = batch.CurrentDatabase.Name;
+        var source = DescribedSource(batch, browseMode == 0 ? null : result.Browse, index);
+        var (_, browseStatus, baseName) = browseMode != 0 && result.Browse is { } browse && index < browse.Columns.Length ? browse.Columns[index] : default;
         // An unsized string result describes as the width the wire reports
         // for it (COLMETADATA's 8000 bytes).
         var type = result.Schema[index] switch
@@ -248,7 +273,7 @@ partial class Simulation
         var systemUserType = systemClrType is not null || type is SystemNameSqlType;
         return
         [
-            SqlValue.FromBoolean(false),
+            SqlValue.FromBoolean((browseStatus & 0x10) != 0),
             SqlValue.FromInt32(index + 1),
             string.IsNullOrEmpty(name) ? nullName : SqlValue.FromNVarchar(DescribeName, name),
             SqlValue.FromBoolean(nullable),
@@ -269,9 +294,13 @@ partial class Simulation
             SqlValue.FromBoolean(false),
             SqlValue.FromBoolean(type is XmlSqlType || (collation is not null && (collation.Name.Contains("_CS", StringComparison.OrdinalIgnoreCase) || collation.Name.Contains("_BIN", StringComparison.OrdinalIgnoreCase)))),
             SqlValue.FromBoolean(false),
-            nullName, nullName, nullName, nullName, nullName,
+            nullName,
+            source is var (sourceDatabase, _, _) ? SqlValue.FromNVarchar(DescribeName, sourceDatabase) : nullName,
+            source is var (_, sourceSchema, _) ? SqlValue.FromNVarchar(DescribeName, sourceSchema) : nullName,
+            source is var (_, _, sourceTable) ? SqlValue.FromNVarchar(DescribeName, sourceTable) : nullName,
+            source is null ? nullName : SqlValue.FromNVarchar(DescribeName, baseName ?? name),
             streamed ? nullBit : SqlValue.FromBoolean((origin?.Identity ?? origin?.IdentitySource ?? result.ColumnIdentitySources?[index]) is not null),
-            nullBit,
+            browseMode == 0 ? nullBit : SqlValue.FromBoolean((browseStatus & 0x08) != 0),
             // Describing reads a column's COLMETADATA character: updatable,
             // computed, a sparse column set — a grouped query's grouping
             // columns as updatable as any (probed 2026-10-17 against SQL

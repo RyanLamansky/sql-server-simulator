@@ -583,7 +583,9 @@ internal static class ModuleDependencies
                 continue;
             }
             var name = ReadName(tokens, ref i);
-            if (name.SegmentCount >= 2)
+            // A column may be qualified by its table (probed 2026-12-30).
+            var ofOwner = name is { SegmentCount: 2, IsCall: false } && owner.Names.Equals(name.Qualifier, owner.Name);
+            if (name.SegmentCount >= 2 && !ofOwner)
             {
                 if (name.IsCall && BuildCallReference(analysis, name) is { } call)
                 {

@@ -171,6 +171,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal bool FmtOnly;
 
+    /// <summary>Whether the describing in progress asks what a cursor over the query sends (browse mode 2), each column under the table or view it was read of.</summary>
+    internal bool DescribesCursor;
+
     /// <summary>The code paths an <c>sp_describe_first_result_set</c> in progress follows through its batch, described under <see cref="FmtOnly"/>; null otherwise.</summary>
     internal FirstResultSetPaths? DescribedPaths;
 
@@ -4029,6 +4032,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.PublishedSettings = null;
         this.FipsFlagger = 0;
         this.NoBrowseTable = false;
+        this.DescribesCursor = false;
         this.ListedOnlyOptions = default;
         this.TraceFlags.Clear();
         this.SwitchedTraceFlag = false;
