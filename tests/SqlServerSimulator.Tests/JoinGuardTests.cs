@@ -75,6 +75,8 @@ public sealed class JoinGuardTests
     [DataRow("select t.id from t join n on n.k = 1 join n m on m.k = 5 and t.id <> 2 where 100 / (t.id - 2) > 40 order by 1", "3, 4")]
     [DataRow("select t.id from t join n on n.k = cast(t.s as int) join n m on m.k = 1 and upper(t.kind) = 'N' order by 1", "1, 3")]
     [DataRow("select t.id from t join n on n.k = 1 and cast(t.s as int) > 1 where isnumeric(t.s) = 1 order by 1", "245")]
+    [DataRow("select t.id from t join n on n.k = 1 and exists (select 1 where t.kind = 'n') where cast(t.s as int) > 0 order by 1", "1, 3")]
+    [DataRow("select t.id from n join t on n.k = 1 and t.kind = (select 'n') where cast(t.s as int) > 0 order by 1", "1, 3")]
     public void AnOnsConditions_GuardTheWheres(string query, string expected) => AreEqual(expected, Rows(query));
 
     /// <summary>A condition no NULL answers makes an outer join keep fewer unmatched rows, and guards as an inner join's does; a function's isn't taken for one.</summary>

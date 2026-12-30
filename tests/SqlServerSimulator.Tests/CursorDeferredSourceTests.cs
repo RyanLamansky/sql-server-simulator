@@ -524,4 +524,32 @@ public sealed class CursorDeferredSourceTests
         _ = command.ExecuteNonQuery();
         AreEqual(expectedMessages, messages);
     }
+
+    /// <summary>A body an outer join adds that nothing reads changes no row, and the cursor writes the table beside it (read off SQL Server 2025 on 2026-12-30).</summary>
+    [TestMethod]
+    [DataRow("", "select a.v from a left join (select id from b) d on d.id = a.id * 100")]
+    [DataRow("keyset", "select a.v from a left join (select id from b) d on d.id = a.id * 100")]
+    [DataRow("dynamic", "select a.v from (select id from b) d right join a on d.id = a.id * 100")]
+    [DataRow("fast_forward", "select a.v from a left join (select id from b) d on d.id = a.id * 100")]
+    [DataRow("", "select a.v from a left join va d on d.id = a.id")]
+    [DataRow("dynamic", "select a.v from a left join va d on d.id = a.id left join vwhere e on e.id = d.id")]
+    [DataRow("static", "select a.v from a left join va d on d.id = a.id")]
+    public void ABodyNothingReads_LeavesTheRows(string options, string query) =>
+        AreEqual("10 20 30", Seeded().ExecuteScalar($"""
+            declare c cursor {options} for {query};
+            declare @v int, @all varchar(100) = '';
+            open c; fetch next from c into @v;
+            while @@fetch_status = 0 begin set @all = concat_ws(' ', nullif(@all, ''), @v); fetch next from c into @v end;
+            close c; deallocate c;
+            select string_agg(value, ' ') within group (order by value) from string_split(@all, ' ')
+            """));
+
+    [TestMethod]
+    public void ABodyNothingReads_LeavesTheTableWritable() =>
+        AreEqual("11 20 30", Seeded().ExecuteScalar("""
+            declare c cursor for select a.v from a left join (select id from b) d on d.id = a.id * 100 for update;
+            declare @v int;
+            open c; fetch next from c into @v; update a set v = v + 1 where current of c; close c; deallocate c;
+            select string_agg(v, ' ') within group (order by v) from a
+            """));
 }

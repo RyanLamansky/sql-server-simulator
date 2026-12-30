@@ -50,10 +50,12 @@ public sealed class TransactionEndingErrorTests
         while (reader.NextResult());
     }
 
-    /// <summary>A metric or norm written as a literal is refused as the batch compiles, and vectors of two sizes only where there are two.</summary>
+    /// <summary>Vectors of two sizes are refused only where there are two, and a wrong norm not while a module is created.</summary>
     [TestMethod]
-    [DataRow("select vector_distance('nope', cast(two as vector(2)), cast(two as vector(2))) from t where 1 = 0", 42201)]
-    [DataRow("if 1 = 0 select vector_norm(cast(two as vector(2)), 'nope') from t", 42210)]
+    [DataRow("exec ('create procedure p as select vector_norm(cast(two as vector(2)), ''nope'') from t')", 0)]
+    [DataRow("exec ('create view v as select vector_norm(cast(two as vector(2)), ''nope'') n from t')", 0)]
+    [DataRow("if 1 = 0 select vector_norm(cast('[1,2]' as vector(2)), 'nope')", 0)]
+    [DataRow("select vector_norm(cast('[1,2]' as vector(2)), 'nope')", 42210)]
     [DataRow("if 1 = 0 select vector_distance('cosine', cast(two as vector(2)), cast(two as vector(3))) from t", 0)]
     [DataRow("select vector_distance('cosine', cast(two as vector(2)), cast(two as vector(3))) from t where 1 = 0", 0)]
     public void AVectorFunctionsArguments(string batch, int number)

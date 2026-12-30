@@ -738,6 +738,14 @@ internal sealed class FromSource(
     public DeferredColumn?[]? DeferredColumns;
 
     /// <summary>
+    /// Where the source stands among its query's as written, once a deferred
+    /// column of an <c>APPLY</c> reads it by that
+    /// (<see cref="DeferredBindingKind.Sibling"/>), kept as the joins are
+    /// reordered and those nothing reads dropped; -1 before.
+    /// </summary>
+    public int WrittenPlace = -1;
+
+    /// <summary>
     /// The columns a joined reader re-draws per output row, taken from the
     /// query body this source reads (<see cref="Selection.VolatileColumns"/>) — null
     /// when there are none, or when the body draws its values once itself.
@@ -795,6 +803,7 @@ internal sealed class FromSource(
             ReadColumns = this.ReadColumns,
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
+            WrittenPlace = this.WrittenPlace,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
@@ -827,6 +836,7 @@ internal sealed class FromSource(
             ReadColumns = this.ReadColumns,
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
+            WrittenPlace = this.WrittenPlace,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
@@ -863,6 +873,7 @@ internal sealed class FromSource(
             ReadColumns = this.ReadColumns,
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
+            WrittenPlace = this.WrittenPlace,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
@@ -895,6 +906,7 @@ internal sealed class FromSource(
             ReadColumns = this.ReadColumns,
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
+            WrittenPlace = this.WrittenPlace,
             MaterializedRows = [],
         };
 
@@ -914,6 +926,7 @@ internal sealed class FromSource(
             ReadColumns = this.ReadColumns,
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
+            WrittenPlace = this.WrittenPlace,
             MaterializedRows = materialized,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,

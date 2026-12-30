@@ -1288,6 +1288,7 @@ internal sealed partial class Selection
             source.BackingTable, source.BackingView, unaliasedName: source.UnaliasedName)
         {
             ColumnNaming = source.ColumnNaming,
+            WrittenPlace = source.WrittenPlace,
             Seeks = seeks,
             SeekOrdinals = seekOrdinals,
             SeekIsEquality = equality,

@@ -853,6 +853,11 @@ internal sealed class ProjectionDemand
             }
         }
         DeferredColumn.ComputeDependenciesInstead(mask, deferred);
+        if (deferred is not null && this.lateral.Length > slot && this.lateral[slot])
+        {
+            for (var s = 0; s < slot; s++)
+                this.sources[s].WrittenPlace = s;
+        }
         return deferred;
     }
 

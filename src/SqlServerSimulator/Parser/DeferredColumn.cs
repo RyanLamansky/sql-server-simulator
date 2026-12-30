@@ -387,12 +387,25 @@ internal sealed class DeferredColumn
         {
             DeferredBindingKind.Output => Selection.DecodeOrCompute(sources[slot], binding.Column, tuple[slot]!, batch),
             DeferredBindingKind.Nested => binding.Nested!.Evaluate(sources, tuple, slot, batch, outerResolver, memo),
-            // A sibling sits left of the APPLY slot in the reader's own
-            // source array; a narrower array never holds one.
-            DeferredBindingKind.Sibling when binding.Source < slot => Selection.ReadSourceColumn(sources, tuple, binding.Source, binding.Column, batch, outerResolver, memo),
+            // A sibling is among the sources left of the APPLY slot in the
+            // reader's own array, in whatever order they are joined; a
+            // narrower array never holds one.
+            DeferredBindingKind.Sibling when SiblingSlot(sources, binding.Source, slot) is >= 0 and var sibling => Selection.ReadSourceColumn(sources, tuple, sibling, binding.Column, batch, outerResolver, memo),
             DeferredBindingKind.Outer when outerResolver is not null => outerResolver(name),
             _ => throw new InvalidOperationException($"'{name}' in a deferred column reads outside the row it was handed."),
         };
+    }
+
+    private static int SiblingSlot(FromSource[] sources, int writtenPlace, int slot)
+    {
+        if (writtenPlace < slot && sources[writtenPlace].WrittenPlace == writtenPlace)
+            return writtenPlace;
+        for (var s = 0; s < slot; s++)
+        {
+            if (sources[s].WrittenPlace == writtenPlace)
+                return s;
+        }
+        return -1;
     }
 
     /// <summary>
@@ -464,7 +477,7 @@ internal readonly struct DeferredBinding
 {
     public readonly DeferredBindingKind Kind;
 
-    /// <summary>The reader's source a <see cref="DeferredBindingKind.Sibling"/> binding reads.</summary>
+    /// <summary>The reader's source a <see cref="DeferredBindingKind.Sibling"/> binding reads, by its <see cref="FromSource.WrittenPlace"/>.</summary>
     public readonly int Source;
 
     /// <summary>The column an <see cref="DeferredBindingKind.Output"/> or <see cref="DeferredBindingKind.Sibling"/> binding reads.</summary>

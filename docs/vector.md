@@ -19,7 +19,9 @@ The reader's order of refusal is its own and matters:
 - A non-number value is Msg 13670 as soon as it is read — `null`, a string, `true` / `false` (whose phrases differ in capitalization) — so `["a", 1e39]` is the string error and `[1e39, "a"]` the range error.
 - A nested container is judged by its first member: `[[` runs off the end (13609), `[[]` is the empty-array error, anything else is `Malformed JSON`; objects likewise (`{}` has its own misspelled phrase).
 - `CAST(… AS sys.vector)` needs no dimension count, and gets 30, where the bare name is an unknown type (probed 2026-12-27 against SQL Server 2025).
-- Two dimension counts in one call are Msg 42204 of the vectors themselves, so not over no rows, where a metric or norm written as a literal that isn't one is refused as the batch compiles (probed 2026-12-30 against SQL Server 2025).
+- Two dimension counts in one call are Msg 42204 of the vectors themselves, so not over no rows (probed 2026-12-30 against SQL Server 2025).
+- A metric or norm that isn't one is refused as a row is read, where real refuses a literal one as it optimizes a statement that reads a table (Msg 42201, 42210): over no rows and in an untaken `IF` too, but not in `CREATE PROCEDURE` or `CREATE VIEW`, nor in a query with no `FROM` (probed 2026-12-30).
+  Not modeled yet.
 - A root-level number is `Malformed JSON`; the dimension count (Msg 42204 state 4) is checked only after a complete array with nothing but whitespace after it.
 - An element is parsed as a double and narrowed; only a narrowing to infinity is Msg 42241, so `3.4028235e38` is accepted and `1e-50` reads as 0.
 

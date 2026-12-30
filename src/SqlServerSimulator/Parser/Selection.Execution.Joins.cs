@@ -991,7 +991,9 @@ internal sealed partial class Selection
     /// returned beside the joins. So does a test an inner join's <c>ON</c> makes
     /// of the sources before it, a later join's too, and one an <c>ON</c> makes
     /// of its own source; those made at one place are ordered as one filter's,
-    /// an <c>ON</c>'s ahead of the <c>WHERE</c>'s that cost the same.
+    /// an <c>ON</c>'s ahead of the <c>WHERE</c>'s that cost the same. A test
+    /// that may raise stays behind an <c>ON</c> holding one that can't be moved,
+    /// a function's or a subquery's, which may be its guard.
     /// </remarks>
     internal static (JoinSpec[] Joins, List<BooleanExpression> Excluders) TestAheadOfJoins(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders)
     {
@@ -1003,6 +1005,8 @@ internal sealed partial class Selection
         // The last join so far that makes rows of its own, which no test made
         // after it goes ahead of.
         var keepsRows = -1;
+        // The last join whose ON holds a test that can't be moved.
+        var fixedThrough = -1;
         for (var i = 0; i < joins.Length; i++)
         {
             if (joins[i] is { Kind: JoinKind.Inner or JoinKind.Left, OnPredicate: { } on })
@@ -1011,7 +1015,10 @@ internal sealed partial class Selection
                 on.CollectConjuncts(tests);
                 foreach (var test in tests)
                 {
-                    if (SourcesReadRepeatably(test, sources) is not (var first, >= 0 and var last))
+                    var (first, last) = SourcesReadRepeatably(test, sources);
+                    if (first < 0)
+                        fixedThrough = i;
+                    if (last < 0)
                         continue;
                     if (first <= i && last <= i && joins[i].Kind == JoinKind.Inner)
                         _ = Place(test, first, last);
@@ -1052,13 +1059,14 @@ internal sealed partial class Selection
         // at an index reads the source one past it.
         bool Place(BooleanExpression test, int first, int last)
         {
-            if (last > 0 && first == last && joins[last - 1] is { Kind: JoinKind.Inner or JoinKind.Right, MayRaise: true } && !IsNullExtended(joins, last))
+            var waits = test.MayRaise ? fixedThrough : -1;
+            if (last - 1 > waits && last > 0 && first == last && joins[last - 1] is { Kind: JoinKind.Inner or JoinKind.Right, MayRaise: true } && !IsNullExtended(joins, last))
             {
                 Add(ref own, last - 1, test);
                 if (joins[last - 1].Kind == JoinKind.Inner)
                     return true;
             }
-            if (last < 0 || last > lastRaising || last <= keepsRows)
+            if (last < 0 || last > lastRaising || last <= keepsRows || last <= waits)
                 return false;
             Add(ref ahead, last, test);
             return true;
@@ -1084,9 +1092,9 @@ internal sealed partial class Selection
         return state.Several;
     }
 
-    // The first and last of the sources a test reads, -1 for one that reads
-    // none of them, may answer otherwise when asked again, or calls a function
-    // whose body would run twice.
+    // The first and last of the sources a test reads, the last -1 for one that
+    // reads none of them and both for one that may answer otherwise when asked
+    // again, or calls a function whose body would run twice.
     private static (int First, int Last) SourcesReadRepeatably(BooleanExpression test, FromSource[] sources)
     {
         var state = (Sources: sources, First: int.MaxValue, Last: -1, Qualifies: true);
