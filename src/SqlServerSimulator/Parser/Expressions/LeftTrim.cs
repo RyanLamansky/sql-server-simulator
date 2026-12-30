@@ -41,12 +41,13 @@ internal sealed class LeftTrim : Expression
             return SqlValue.Null(value.Type);
         // An empty explicit set removes nothing.
         var setString = set.AsString;
+        var collation = StringScalars.CollationFor(runtime.Batch, value.Type, set.Type);
         var trimmed = setString.Length == 0
             ? value.AsString
             : StringScalars.TrimUnderCollation(
                 value.AsString,
-                setString,
-                StringScalars.CollationFor(runtime.Batch, value.Type, set.Type),
+                StringScalars.TextUnder(set, collation),
+                collation,
                 leading: true,
                 trailing: false);
         return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), trimmed);

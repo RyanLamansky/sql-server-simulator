@@ -568,7 +568,11 @@ internal sealed class LikeMatcher
         {
             anchorStart = !StartsWithUnescapedPercent(pattern, escapeChar);
             anchorEnd = !EndsWithUnescapedPercent(pattern, escapeChar);
+            // A run of them is one: PATINDEX('%%b', 'aab') is 3 (probed
+            // 2026-12-30 against SQL Server 2025).
             var start = anchorStart ? 0 : 1;
+            while (start > 0 && start < pattern.Length && pattern[start] == '%' && escapeChar != '%')
+                start++;
             var end = !anchorEnd && pattern.Length > start ? pattern.Length - 1 : pattern.Length;
             body = pattern[start..end];
         }

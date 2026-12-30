@@ -117,7 +117,7 @@ internal sealed class Trim : Expression
             return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), text);
 
         var collation = StringScalars.CollationFor(runtime.Batch, value.Type, suppliedChars.Type);
-        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), StringScalars.TrimUnderCollation(text, set, collation, leading, trailing));
+        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), StringScalars.TrimUnderCollation(text, StringScalars.TextUnder(suppliedChars, collation), collation, leading, trailing));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)

@@ -428,8 +428,9 @@ internal abstract partial class Collation
         // The names sorting their Unicode data by a Latin1-General table get
         // its byte-exact body wrapping the generic culture comparer (which
         // still supplies metadata + the fallback past the table's repertoire):
-        // the Windows Latin1_General names, unversioned and _100_, and the SQL
-        // ones over code pages 1, 850 and 437, which order nvarchar as the
+        // the Windows Latin1_General names, unversioned and _100_, those of the
+        // families that order every script as they do, and the SQL ones over
+        // code pages 1, 850 and 437, which order nvarchar as the
         // unversioned Windows names do (probed 2026-10-02 against SQL Server
         // 2025) — save a _KS / _WS name, whose width-sensitivity splits the
         // table's case level (a superscript '3' differs from '3' there). See
@@ -439,12 +440,32 @@ internal abstract partial class Collation
             : cultureBody;
     }
 
+    /// <summary>
+    /// The Windows families whose order over Latin, Greek, Cyrillic, Hebrew,
+    /// Arabic, Thai, Georgian and Devanagari letters is Latin1_General's of the
+    /// same version (probed 2026-12-30 against SQL Server 2025, by the ranks of
+    /// every character and of letter pairs). Their neighbors tailor it: the
+    /// Ukrainian names Cyrillic, the Persian ones Arabic, French the order it
+    /// weighs accents in, and the other Latin ones their own letters.
+    /// </summary>
+    private static bool SharesLatin1GeneralOrder(string prefix, int? version)
+    {
+        Span<char> folded = stackalloc char[prefix.Length];
+        _ = prefix.AsSpan().ToUpperInvariant(folded);
+        return folded switch
+        {
+            "ALBANIAN" => version is null,
+            "ARABIC" or "CYRILLIC_GENERAL" or "GREEK" or "HEBREW" or "LATIN1_GENERAL" or "THAI" => version is null or 100,
+            "BOSNIAN_CYRILLIC" or "CORSICAN" or "INDIC_GENERAL" or "UZBEK_LATIN" => version is 100,
+            _ => false,
+        };
+    }
+
     private static bool SortsByLatin1GeneralTable(string prefix, int? version, int? codePage) =>
-        prefix.Equals("Latin1_General", StringComparison.OrdinalIgnoreCase)
-            ? version is null or 100
-            : version is null
+        SharesLatin1GeneralOrder(prefix, version)
+            || (version is null
                 && (prefix.Equals("SQL_Latin1_General", StringComparison.OrdinalIgnoreCase) || prefix.Equals("SQL_Latin1_General_Pref", StringComparison.OrdinalIgnoreCase))
-                && codePage is 1252 or 850 or 437;
+                && (codePage is 1252 or 850 or 437));
 
     /// <summary>
     /// Generates the human-readable description that

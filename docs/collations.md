@@ -360,6 +360,8 @@ Validated by a fuzz harness diffing random string pairs over those repertoires a
 
 **Which table.**
 The unversioned Windows names and every `SQL_Latin1_General` name share one Unicode table; the `_100_` names have their own, which adds characters the older one weighs nothing (the `ȸ` / `ȹ` digraphs expand, U+202F weighs as a space) and drops `¼ ½ ¾` from its repertoire.
+The Arabic, Cyrillic_General, Greek, Hebrew and Thai names take the same tables, as do Albanian unversioned and Bosnian_Cyrillic, Corsican, Indic_General and Uzbek_Latin at `_100_`: real ranks every Latin, Greek, Cyrillic, Hebrew, Arabic, Thai, Georgian and Devanagari letter, and letter pairs, under them exactly as under Latin1_General (`Collation.SharesLatin1GeneralOrder`, probed 2026-12-30 against SQL Server 2025).
+The names that tailor the table — the national Latin ones, French's accent order, Ukrainian, Persian, Kazakh, Macedonian — go through `CompareInfo`, which has their letters right and differs on what the tables hold besides: over random lists of words of everyday letters about 2% ordered differently from real, and `æ` isn't equal to `ae`.
 A Windows name's `varchar` data compares as its Unicode data does.
 A `SQL_` name's `varchar` data takes its SQL sort order instead, in `varcharBody`: 52 for `CP1_CI_AS`, 51 for `CP1_CS_AS`, 54 for `CP1_CI_AI`, 53 for `Pref_CP1_CI_AS`, and the code page 850 and 437 orders for those names.
 
