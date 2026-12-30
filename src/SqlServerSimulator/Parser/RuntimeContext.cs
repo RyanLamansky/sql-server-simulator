@@ -17,11 +17,20 @@ namespace SqlServerSimulator.Parser;
 /// column default's <c>getutcdate()</c> parsed at CREATE TABLE and run on
 /// every later INSERT).
 /// </summary>
-internal readonly struct RuntimeContext(Func<MultiPartName, SqlValue> resolveColumn, BatchContext batch)
+internal readonly struct RuntimeContext(Func<MultiPartName, SqlValue> resolveColumn, BatchContext batch, bool runningVariables = false)
 {
     /// <summary>Maps a (possibly qualified) column name to its value for the current row.</summary>
     public readonly Func<MultiPartName, SqlValue> ResolveColumn = resolveColumn;
 
     /// <summary>The batch this expression is executing in.</summary>
     public readonly BatchContext Batch = batch;
+
+    /// <summary>
+    /// Whether a variable the statement assigns reads as the rows so far left
+    /// it, as in the list assigning it. Anywhere else of the statement — its
+    /// <c>WHERE</c> and <c>ON</c>, a subquery or a derived table's column in the
+    /// list itself, an <c>OUTPUT</c> — it reads as the statement began (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    public readonly bool RunningVariables = runningVariables;
 }

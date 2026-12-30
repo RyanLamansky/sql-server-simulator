@@ -1504,9 +1504,14 @@ partial class Simulation
         var newValues = new SqlValue[destinationTable.Columns.Length];
         Array.Copy(targetValues, newValues, targetValues.Length);
 
+        // The variables first, which the columns read as just assigned, as
+        // ComputeUpdatedRow has them (probed 2026-12-30 against SQL Server 2025).
+        var runtime = new RuntimeContext(name => resolveCombined(targetValues, sourceValues, name), context.Batch, runningVariables: true);
+        foreach (var variableAssignment in clause.VariableAssignments ?? [])
+            _ = variableAssignment.Run(runtime);
         foreach (var (ord, expr) in clause.Assignments!)
         {
-            var raw = expr.Run(new RuntimeContext(name => resolveCombined(targetValues, sourceValues, name), context.Batch));
+            var raw = expr.Run(runtime);
             if (writeMasks?[ord] is { } mask)
                 raw = DataMasking.ForStorage(mask.Apply(raw, destinationTable.Columns[ord].Type));
             raw = EnforceMaxLength(raw, destinationTable.Columns[ord], destinationTable, context.Batch);
@@ -1514,8 +1519,6 @@ partial class Simulation
             EnforceRule(destinationTable, newValues, ord, context.Batch);
         }
         WriteAssignedColumnSet(destinationTable, clause.Assignments!, newValues);
-        foreach (var variableAssignment in clause.VariableAssignments ?? [])
-            _ = variableAssignment.Run(new RuntimeContext(name => resolveCombined(targetValues, sourceValues, name), context.Batch));
 
         StampUpdatedRow(destinationTable, newValues, context.Batch);
         // A trigger that takes the update writes what it will itself.

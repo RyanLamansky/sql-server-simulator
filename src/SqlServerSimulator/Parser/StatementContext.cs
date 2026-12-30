@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using SqlServerSimulator.Storage;
 
@@ -55,6 +56,47 @@ internal sealed class StatementContext
     /// <see cref="SubqueryResults"/>, whose materialized rows it indexes.
     /// </summary>
     public Dictionary<BooleanExpression, Selection.MaterializedEqualityIndex>? MaterializedEqualityIndexes;
+
+    /// <summary>
+    /// Per <c>IN</c> list of literals and variables, its values hashed once a
+    /// few rows have asked (<see cref="BooleanExpression.InListProbe"/>).
+    /// Several threads of a parallel read ask at once. A list in a variable's
+    /// own assignment, whose values the rows change, has none.
+    /// </summary>
+    public ConcurrentDictionary<BooleanExpression, BooleanExpression.InListProbe>? InListProbes;
+
+    /// <summary>What each variable the statement's rows have assigned held before the first did; null while none has.</summary>
+    private List<(VariableSlot Slot, SqlValue Value)>? startValues;
+
+    /// <summary>Keeps what <paramref name="slot"/> holds, a row being about to assign it, for the statement's other readers (<see cref="RuntimeContext.RunningVariables"/>).</summary>
+    public void NoteAssigning(VariableSlot slot)
+    {
+        if (this.StartValueOf(slot) is null)
+            (this.startValues ??= []).Add((slot, slot.Value));
+    }
+
+    /// <summary>What <paramref name="slot"/> held as the statement began, or null where no row has assigned it.</summary>
+    public SqlValue? StartValueOf(VariableSlot slot)
+    {
+        if (this.startValues is not { } held)
+            return null;
+        foreach (var (assigned, value) in held)
+        {
+            if (ReferenceEquals(assigned, slot))
+                return value;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What <paramref name="slot"/> held as the statement began, which is what
+    /// a <c>sql:variable</c> reads wherever its method stands (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    public SqlValue AsBegan(VariableSlot slot) => this.StartValueOf(slot) ?? slot.Value;
+
+    /// <summary>Leaves the variables as the statement's last row did, for whatever runs next.</summary>
+    public void EndAssigning() => this.startValues = null;
 
     /// <summary>
     /// Per base-table source a correlated plan scans once per outer row, its
@@ -869,6 +911,8 @@ internal sealed class StatementContext
         this.StatementScopedValues = null;
         this.SubqueryResults = null;
         this.MaterializedEqualityIndexes = null;
+        this.InListProbes = null;
+        this.startValues = null;
         this.CorrelatedScanPartitions = null;
         this.OrderedSequenceDraws = null;
         this.AutoOpenedKeys = null;

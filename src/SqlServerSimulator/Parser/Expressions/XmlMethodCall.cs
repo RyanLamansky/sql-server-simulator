@@ -297,7 +297,7 @@ internal sealed class XmlMethodCall : Expression
         {
             var value = accessor.IsColumn
                 ? runtime.ResolveColumn(XmlDml.ColumnNameOf(accessor.Name))
-                : runtime.Batch.Variables[accessor.Name[1..]].Value;
+                : runtime.Batch.CurrentStatement.AsBegan(runtime.Batch.Variables[accessor.Name[1..]]);
             scope.Write(accessor.Slot, value.IsNull ? [] : [XmlAtomicTypes.FromSql(value)]);
         }
         return scope;

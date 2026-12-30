@@ -49,16 +49,19 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
 
     public override SqlValue Run(RuntimeContext runtime)
     {
+        var slot = runtime.Batch.GetVariableSlot(this.VariableName);
+        runtime.Batch.CurrentStatement.NoteAssigning(slot);
+        runtime = new(runtime.ResolveColumn, runtime.Batch, runningVariables: true);
         // An append returns a NULL in the value's stead rather than build the
         // string it grew, which no reader of the rows asks for.
-        if (this.append is { } append && append.TryAppend(runtime.Batch.GetVariableSlot(this.VariableName), runtime))
+        if (this.append is { } append && append.TryAppend(slot, runtime))
             return SqlValue.Null(this.DeclaredType);
         var value = this.Source.Run(runtime);
         Cast.RejectRoundingUnderRoundAbort(value, this.DeclaredType, runtime.Batch);
         var coerced = SqlValue.NameVariantBase(value, Assigned(value, this.DeclaredType, this.declaredMaxLength, runtime.Batch), this.Source.ResultReportsNumeric);
         if (this.Mask is { } mask)
             coerced = DataMasking.ForAssignment(runtime.Batch, mask, value, coerced, this.DeclaredType);
-        runtime.Batch.GetVariableSlot(this.VariableName).Assign(coerced);
+        slot.Assign(coerced);
         return coerced;
     }
 

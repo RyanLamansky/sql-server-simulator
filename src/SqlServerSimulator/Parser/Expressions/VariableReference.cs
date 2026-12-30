@@ -80,7 +80,11 @@ internal sealed class VariableReference : Expression
 
     internal override bool ParallelSafe => true;
 
-    public override SqlValue Run(RuntimeContext runtime) => (this.declarationSnapshot ?? runtime.Batch.Variables[this.VariableName]).Value;
+    public override SqlValue Run(RuntimeContext runtime)
+    {
+        var slot = this.declarationSnapshot ?? runtime.Batch.Variables[this.VariableName];
+        return !runtime.RunningVariables && runtime.Batch.CurrentStatement.StartValueOf(slot) is { } began ? began : slot.Value;
+    }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.DeclaredType;
 

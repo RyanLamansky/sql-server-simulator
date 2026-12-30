@@ -3145,7 +3145,7 @@ partial class Simulation
         // as just assigned (probed 2026-09-24 against SQL Server 2025).
         // `@v = col = expr` is an AssignmentExpression on its column's entry:
         // the variable pass runs it, and the column takes the variable's value.
-        var runtime = new RuntimeContext(resolver, context.Batch);
+        var runtime = new RuntimeContext(resolver, context.Batch, runningVariables: true);
         foreach (var (_, expr) in assignments)
         {
             if (expr is AssignmentExpression variableAssignment)

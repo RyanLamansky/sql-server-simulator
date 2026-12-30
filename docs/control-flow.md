@@ -22,6 +22,9 @@ The text joins on when the variable is read, in the one copy a read costs, so a 
   Real assigns row by row too once its optimizer proves the rows unique and drops the distinct, and it accepts an `ORDER BY` naming an assigned value, which is Msg 145 here (probed 2026-10-25 against SQL Server 2025).
 - Empty result-set keeps prior value (no rows iterate, slot unchanged); `SET @v = (SELECT no rows)` differs — assigns NULL.
 - Multi-row last-row-wins post-ORDER-BY (per-row evaluation, last write wins).
+- The list assigning a variable reads it as the rows so far left it; its `WHERE` and `ON`, a subquery or a derived table's column in that list, and an `UPDATE`'s `OUTPUT` read it as the statement began, so `SELECT @max = v FROM t WHERE v > @max` ends with the last row above the first `@max` (`RuntimeContext.RunningVariables`; probed 2026-12-30 against SQL Server 2025, 45 shapes).
+  In that list too, a `sql:variable` reads it as the statement began.
+  Real assigns from one row alone under an `ORDER BY` of an expression of the variable and under `DISTINCT`, which assign from every row here; and in the list its `SUM(@v)` and a `LAG`'s default read the running value and a `CHOOSE` of constants the starting one, where each is the other way here, and the left side of an `IN (SELECT …)` or a quantified comparison what the row before left, where it is the running value here.
 - The dispatch drains rows for side-effects and yields a `SimulatedNonQuery` rather than a result set (matches SQL Server's no-result-set-envelope behavior for SELECT-assign).
 
 **Re-execution is not re-declaration.**

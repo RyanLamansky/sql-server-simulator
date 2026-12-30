@@ -107,6 +107,7 @@ partial class Simulation
             return ordinal < 0 ? throw SimulatedSqlException.InvalidColumnName(name) : current[ordinal];
         }
         var runtime = new RuntimeContext(Resolve, batch);
+        var assigning = new RuntimeContext(Resolve, batch, runningVariables: true);
 
         foreach (var (row, levelRow) in DmlTopIsZero(top, batch) ? [] : ReadInsteadOfRows(batch, view, columns, level, where))
         {
@@ -126,7 +127,7 @@ partial class Simulation
             foreach (var (ordinal, expr) in assignments)
             {
                 if (ordinal >= 0)
-                    updated[ordinal] = CoerceForInsert(expr is AssignmentExpression { VariableName: var assigned } ? batch.GetVariableSlot(assigned).Value : expr.Run(runtime), columns[ordinal]);
+                    updated[ordinal] = CoerceForInsert(expr is AssignmentExpression { VariableName: var assigned } ? batch.GetVariableSlot(assigned).Value : expr.Run(assigning), columns[ordinal]);
             }
             deletedRows.Add(row);
             insertedRows.Add(updated);

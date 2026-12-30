@@ -403,6 +403,7 @@ partial class Simulation
         private readonly void Leave(BatchContext batch)
         {
             var connection = batch.Connection;
+            batch.CurrentStatement.EndAssigning();
             if (this.StatementStart.Token is { } read)
                 batch.SettleNonAnsiStatement(read.StartIndex, this.Error is null);
             // A statement read whole records where it ends; one an error

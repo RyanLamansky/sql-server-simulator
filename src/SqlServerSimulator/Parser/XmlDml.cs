@@ -101,7 +101,7 @@ internal readonly struct XmlDmlTerm
 
     /// <summary>Reads the term's value for the row being mutated.</summary>
     public SqlValue Evaluate(RuntimeContext runtime) =>
-        this.IsColumn ? runtime.ResolveColumn(XmlDml.ColumnNameOf(this.Name)) : runtime.Batch.Variables[this.Name].Value;
+        this.IsColumn ? runtime.ResolveColumn(XmlDml.ColumnNameOf(this.Name)) : runtime.Batch.CurrentStatement.AsBegan(runtime.Batch.Variables[this.Name]);
 }
 
 /// <summary>
@@ -568,7 +568,7 @@ internal sealed class XmlDml
         {
             var value = accessor.IsColumn
                 ? runtime.ResolveColumn(ColumnNameOf(accessor.Name))
-                : runtime.Batch.Variables[accessor.Name.StartsWith('@') ? accessor.Name[1..] : accessor.Name].Value;
+                : runtime.Batch.CurrentStatement.AsBegan(runtime.Batch.Variables[accessor.Name.StartsWith('@') ? accessor.Name[1..] : accessor.Name]);
             scope.Write(accessor.Slot, value.IsNull ? [] : [value.Type is XmlSqlType ? value.AsString : XmlAtomicTypes.FromSql(value)]);
         }
         return scope;
