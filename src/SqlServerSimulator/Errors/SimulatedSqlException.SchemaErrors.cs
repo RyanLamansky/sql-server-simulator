@@ -106,6 +106,13 @@ partial class SimulatedSqlException
         return pair;
     }
 
+    /// <summary>This error as one of the statement's own compile, which ends the batch past a <c>TRY</c> in its scope and leaves the transaction as it was.</summary>
+    internal SimulatedSqlException RefusedCompiling()
+    {
+        this.RefusedRecompilingDeferred = true;
+        return this;
+    }
+
     /// <summary>
     /// Pairs <paramref name="error"/> with the Msg 3727 real sends after a
     /// constraint drop it refuses — a name that isn't a constraint (Msg 3728),
@@ -1843,10 +1850,10 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 8147: a column cannot be both <c>IDENTITY</c>
-    /// and <c>NULL</c>.
+    /// and <c>NULL</c>, at state 2 from an <c>ALTER COLUMN</c>.
     /// </summary>
-    internal static SimulatedSqlException IdentityOnNullableColumn(string columnName, string tableName) =>
-        new($"Could not create IDENTITY attribute on nullable column '{columnName}', table '{tableName}'.", 8147, 16, 1);
+    internal static SimulatedSqlException IdentityOnNullableColumn(string columnName, string tableName, byte state = 1) =>
+        new($"Could not create IDENTITY attribute on nullable column '{columnName}', table '{tableName}'.", 8147, 16, state);
 
     /// <summary>
     /// Mimics SQL Server error 8148: one column definition carries two inline
@@ -2758,10 +2765,18 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 1762 — a FOREIGN KEY declares <c>SET DEFAULT</c>
-    /// with a NOT NULL referencing column that has no default.
+    /// with a NOT NULL referencing column that has no default — then Msg 1750.
     /// </summary>
     internal static SimulatedSqlException ForeignKeySetDefaultWithoutDefault(string foreignKeyName) =>
-        new($"Cannot create the foreign key \"{foreignKeyName}\" with the SET DEFAULT referential action, because one or more referencing not-nullable columns lack a default constraint.", 1762, 16, 1);
+        FollowedByConstraintNotCreated(new($"Cannot create the foreign key \"{foreignKeyName}\" with the SET DEFAULT referential action, because one or more referencing not-nullable columns lack a default constraint.", 1762, 16, 0));
+
+    /// <summary>
+    /// Mimics SQL Server error 1788, then Msg 1750: a FOREIGN KEY from an
+    /// identity column declares any cascading action, <c>ON DELETE CASCADE</c>
+    /// included (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException CascadingForeignKeyOnIdentity(string foreignKeyName, string tableName, string columnName) =>
+        FollowedByConstraintNotCreated(new($"Cascading foreign key '{foreignKeyName}' cannot be created where the referencing column '{tableName}.{columnName}' is an identity column.", 1788, 16, 0));
 
     /// <summary>
     /// Mimics SQL Server error 8112: a single CREATE TABLE declares more than
@@ -2867,7 +2882,7 @@ partial class SimulatedSqlException
     /// <c>CREATE TABLE</c>).
     /// </summary>
     internal static SimulatedSqlException CheckConstraintOnNonPersistedComputedColumn(string columnName, string tableName) =>
-        FollowedByConstraintNotCreated(NonPersistedComputedColumnInConstraint(columnName, tableName, "CHECK CONSTRAINT"), state: 0);
+        ConstraintRefusedCompiling(NonPersistedComputedColumnInConstraint(columnName, tableName, "CHECK CONSTRAINT"));
 
     /// <summary>
     /// Shared Msg 1764 body. Real names the offending constraint family in the
@@ -2967,7 +2982,23 @@ partial class SimulatedSqlException
     /// (probed 2026-10-01 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException DefaultOnIdentityColumn(string tableName, string columnName) =>
-        FollowedByConstraintNotCreated(new($"Defaults cannot be created on columns with an IDENTITY attribute. Table '{tableName}', column '{columnName}'.", 1754, 16, 0), state: 0);
+        ConstraintRefusedCompiling(new($"Defaults cannot be created on columns with an IDENTITY attribute. Table '{tableName}', column '{columnName}'.", 1754, 16, 0));
+
+    /// <summary>
+    /// Mimics SQL Server error 1755, then Msg 1750: a <c>DEFAULT</c> on a
+    /// <c>rowversion</c> column, declared with it or added (probed 2026-12-30
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException DefaultOnTimestampColumn(string tableName, string columnName) =>
+        ConstraintRefusedCompiling(new($"Defaults cannot be created on columns of data type timestamp. Table '{tableName}', column '{columnName}'.", 1755, 16, 0));
+
+    /// <summary>
+    /// Mimics SQL Server error 1900: an inline clustered index with a filter,
+    /// at class 15 whatever <c>sys.messages</c> says (probed 2026-12-30 against
+    /// SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException FilteredClusteredIndex() =>
+        new("Cannot create a clustered index with a predicate clause. Filtered clustered indexes are not supported.", 1900, 15, 1);
 
     /// <summary>
     /// Mimics SQL Server error 1752: <c>ALTER TABLE … ADD CONSTRAINT …
@@ -3419,6 +3450,14 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException FilterConstantOfHigherPrecedence(string indexName, string tableName, string columnName) =>
         new($"Filtered index '{indexName}' cannot be created on table '{tableName}' because the column '{columnName}' in the filter expression is compared with a constant of higher data type precedence or of a different collation. Converting a column to the data type of a constant is not supported for filtered indexes. To resolve this error, explicitly convert the constant to the same data type and collation as the column '{columnName}'.", 10611, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server error 10612: a filtered index comparing a column with
+    /// a constant its type can't read (probed 2026-12-30 against SQL Server
+    /// 2025).
+    /// </summary>
+    internal static SimulatedSqlException FilterConstantNotConvertible(string indexName, string tableName, string columnName) =>
+        new($"Filtered index '{indexName}' cannot be created on table '{tableName}' because the column '{columnName}' in the filter expression is compared with a constant that cannot be converted to the data type of the column. Rewrite the filter expression so that it does not include this comparison.", 10612, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 10619: a filtered index's predicate reading a
@@ -4601,7 +4640,7 @@ partial class SimulatedSqlException
     /// with a DEFAULT (probed 2026-09-25 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SparseColumnWithDefault(string columnName, string tableName) =>
-        FollowedByConstraintNotCreated(new($"A DEFAULT constraint cannot be created on the column '{columnName}' in the table '{tableName}' because the column is a sparse column or sparse column set. Sparse columns or sparse column sets cannot have a DEFAULT constraint.", 1791, 16, 0), state: 0);
+        ConstraintRefusedCompiling(new($"A DEFAULT constraint cannot be created on the column '{columnName}' in the table '{tableName}' because the column is a sparse column or sparse column set. Sparse columns or sparse column sets cannot have a DEFAULT constraint.", 1791, 16, 0));
 
     /// <summary>
     /// Mimics SQL Server error 11410: a column carrying a DEFAULT can't be made

@@ -162,9 +162,20 @@ Real applies the list as a whole rather than in writing order (probed 2026-09-25
 The statement is **atomic**: an element that raises leaves none of the others behind (probe-confirmed for a binder error, a CHECK the existing rows violate, and a foreign key to a missing table).
 `AlterTableAddUndo` captures the three constraint lists' lengths plus each existing column's `Default` / `DefaultConstraint` — a `DEFAULT … FOR` element writes onto the column instance rather than into a list — and `AddedColumnsUndo` the column array, the column-id watermark and the `Heap` the row rewrite replaced.
 
-Two elements naming one constraint alike are Msg 8168 before anything is added (probed 2026-10-01 against SQL Server 2025).
+Two elements naming one constraint alike are Msg 8168 before anything is added (probed 2026-10-01 against SQL Server 2025), and two primary keys Msg 8110.
 
-**Divergence**: a list declaring two primary keys reports only the second's problem here, where real leads with Msg 8110 (`Cannot add multiple PRIMARY KEY constraints`) before carrying on to it.
+### What binds as the batch compiles
+
+The list binds against the table as it stands when the batch compiles (`BindAddedColumns`), so what the definitions decide keeps the whole batch from running, in a branch not taken and past any `TRY` (probed 2026-12-30 against SQL Server 2025).
+The trap in it is a script that makes a column NOT NULL and keys it in one batch, which is Msg 8111 with neither statement run; the key needs a batch, or an `EXEC`, of its own.
+
+- **Before the batch starts**: a primary key over a nullable column (Msg 8111, unless the table has a primary key already), a type no key takes in an added column (Msg 1919), an added key over a computed column (Msg 1711), a CHECK's or computed column's names and types, a column's CHECK on another column (Msg 8141), a DEFAULT its column can't take (Msg 206 / 257), a name the list repeats (Msg 2705 / 8168).
+- **As the statement runs, the transaction left open**: a column the table already has (Msg 2705), a second rowversion or identity (Msg 2738 / 2744), a second primary key or default (Msg 1779 / 1781), a key's or DEFAULT's missing column (Msg 1911 / 1752), a key over an existing column of such a type, a DEFAULT on a sparse, rowversion, identity or computed column.
+- **As the statement runs, rolling the transaction back**: what the rows, other tables or indexes refuse — Msg 4901, 1505, 1767, 1902, 2729, 4936.
+
+Creating a procedure binds none of this: it is created whatever its `ALTER TABLE` couldn't do, a collation that doesn't exist aside, and the call is refused before its first statement.
+
+**Not modeled yet**: a caller's `CATCH` over a dynamic batch reads Msg 1750 for a CHECK or DEFAULT refused by its types, though real sends no Msg 1750; here it reads the type error.
 
 ## Column attributes
 
@@ -360,6 +371,8 @@ ALTER TABLE [schema.]table ADD [COLUMN] col TYPE [(N | MAX [, scale])]
 ```
 
 Inline column-level constraints (CHECK / UNIQUE / PRIMARY KEY / REFERENCES, with or without `CONSTRAINT name`) all parse through the shared `ParseOneColumnIntoLists` helper that backs CREATE TABLE.
+An added `sysname` column is nullable, where `CREATE TABLE`'s isn't and an alias type of the user's own keeps its nullability either way (probed 2026-12-30 against SQL Server 2025).
+`PRIMARY KEY` or `UNIQUE` without `CLUSTERED` leaves a clustered index the table has where it is, and with it is Msg 1902.
 Computed columns via `col AS expr [PERSISTED [NOT NULL]] [inline constraints]` are supported and resolve against the combined (existing + new) column view — which is also the view the added column's inline CHECK is validated against, so a predicate reaching a non-persisted computed column already on the table raises Msg 1764 (see [`constraints.md`](constraints.md#computed-columns-in-a-check-constraint)).
 
 
@@ -519,7 +532,8 @@ One Msg 5074 per blocker then Msg 4922 naming `ALTER COLUMN`, in DROP COLUMN's o
 | New type is rowversion / timestamp | Msg 4927 | `Cannot alter column 'X' to be data type timestamp.` (probed 2026-10-01) |
 | The table is a view | Msg 4909 | `Cannot alter 'v' because it is not a table.`, for every `ALTER TABLE` action (probed 2026-10-01). |
 | Column is `GENERATED ALWAYS AS ROW START/END` — a period column | Msg 13599 | `Period column 'X' in a system-versioned temporal table cannot be altered.` Checked ahead of the type reference, so a period column with an unparseable target type still reports 13599. |
-| ALTER COLUMN of an IDENTITY column to a non-integer type | Msg 2749 state 3 | `Identity column 'X' must be of data type int, bigint, smallint, tinyint, or decimal or numeric with a scale of 0…` Checked after the type resolves, since it reads the new type. The gate is `SqlType.IsIntegerCategory`, so the `decimal` / `numeric` scale-0 half of the message real honours isn't accepted yet, though `CREATE TABLE` takes one. |
+| ALTER COLUMN of an IDENTITY column to NULL | Msg 8147 state 2 | Saying neither leaves it NOT NULL, where any other column becomes nullable (probed 2026-12-30). |
+| ALTER COLUMN of an IDENTITY column to a type no identity takes | Msg 2749 state 3 | `Identity column 'X' must be of data type int, bigint, smallint, tinyint, or decimal or numeric with a scale of 0…` Checked after the type resolves, since it reads the new type. The gate is `SqlType.IsIntegerCategory`, so the `decimal` / `numeric` scale-0 half of the message real honours isn't accepted yet, though `CREATE TABLE` takes one. |
 
 Adding or removing identity itself never reaches either check: real's `ALTER COLUMN` grammar has no IDENTITY slot, so it is a parse-level Msg 156.
 

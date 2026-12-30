@@ -124,7 +124,7 @@ partial class Simulation
                 pending.Name,
                 resolvedType,
                 maxLength: computedMaxLength,
-                nullable: pending.Nullable && !IsPendingPrimaryKeyOrdinal(pendingKeys, pending.Index),
+                nullable: pending.Nullable && ComputedColumnIsNullable(context, heapColumns, pending.Expression, ResolveComputedReference) && !(pending.Persisted && IsPendingPrimaryKeyOrdinal(pendingKeys, pending.Index)),
                 computedExpression: pending.Expression,
                 isPersisted: pending.Persisted,
                 computedDefinition: pending.Definition);
@@ -136,19 +136,7 @@ partial class Simulation
         BindCheckConstraints(context.Batch, heapColumns, pendingChecks);
         RejectChecksOverNonPersistedComputedColumns(context.DeclaredNames, typeName.Leaf, heapColumns, pendingChecks);
 
-        // Inline-CHECK peer-ref check (Msg 8141) — same structural walk as
-        // CREATE TABLE / DECLARE @t TABLE.
-        foreach (var pending in pendingChecks)
-        {
-            if (pending.InlineColumn is not { } owningColumn)
-                continue;
-            pending.Predicate.VisitOperandExpressions(op =>
-                op.VisitColumnReferences(name =>
-                {
-                    if (!context.DeclaredNames.Equals(name.Leaf, owningColumn))
-                        throw SimulatedSqlException.InlineCheckReferencesAnotherColumn(owningColumn, typeName.Leaf);
-                }));
-        }
+        RejectInlineChecksOfOtherColumns(context.DeclaredNames, typeName.Leaf, pendingChecks);
 
         RejectUnusableKeysAndIndexes(context.DeclaredNames, typeName.Leaf, typeName.ToString(), [.. heapColumns!], pendingKeys, pendingIndexes);
 

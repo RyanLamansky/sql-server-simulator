@@ -100,6 +100,9 @@ internal sealed class LikeMatcher
     /// <summary>Whether the pattern is a literal and one <c>%</c>, which may end inside a character (<see cref="Collation.PrefixPatternsSplitMarks"/>).</summary>
     private readonly bool splitsMarks;
 
+    // Whether accents don't count in the collation.
+    private readonly bool ignoresAccents;
+
     /// <summary>False only for <c>PATINDEX</c> with a trailing <c>%</c>.</summary>
     private readonly bool anchorEnd;
 
@@ -118,6 +121,7 @@ internal sealed class LikeMatcher
         this.compareInfo = collation.LinguisticMatching?.Info;
         this.surrogates = collation.SurrogateMatching;
         this.weightless = collation.Weightless;
+        this.ignoresAccents = collation.LinguisticMatching is { Options: var options } && (options & CompareOptions.IgnoreNonSpace) != 0;
         this.splitsMarks = anchorStart && collation.PrefixPatternsSplitMarks
             && segments is [{ Kind: SegmentKind.Literal }, { Kind: SegmentKind.Any }] or [{ Kind: SegmentKind.Literal }]
             && (segments.Length == 2 || !anchorEnd);
@@ -342,6 +346,9 @@ internal sealed class LikeMatcher
     private int MatchLiteral(ReadOnlySpan<char> s, int pos, string run, bool ascii)
     {
         var rest = s[pos..];
+        // A pattern that weighs nothing before its one % is that % alone.
+        if (pos == 0 && this.splitsMarks && !ascii && this.LastWeighing(run) < 0)
+            return 0;
         if (pos == 0 && this.anchorStart && !ascii && this.weightless is not null && ReferenceEquals(run, this.segments[0].Text) && this.OpensWithOtherMarks(s, run))
             return -1;
         if (!ascii && !this.collation.MayMatchAt(rest, run))
@@ -382,13 +389,24 @@ internal sealed class LikeMatcher
         {
             if (s[i] >= '\u0300'
                 && (this.IsStandingMark(s[i]) || (FollowsALeadingVowel(s, i) && !IsCombiningMark(s[i], this.weightless)) ? !this.collation.JoinsAt(s, i - 1)
-                    : splitsAny && IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)) && this.EndsOnLetter(run[^1], s[i - 1]))
+                    : splitsAny && IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)) && this.EndsOnLetter(run[Math.Max(0, this.LastWeighing(run))], s[i - 1]))
                 && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
             {
                 return i;
             }
         }
         return -1;
+    }
+
+    // Where the last character of a literal that weighs anything is: a mark
+    // doesn't where accents don't count (probed 2026-12-30 against SQL Server
+    // 2025: NCHAR(769) + N'a' LIKE NCHAR(770) + N'%' under a _CI_AI name).
+    private int LastWeighing(string run)
+    {
+        var last = run.Length - 1;
+        while (last >= 0 && (this.IsWeightlessAt(run, last) || (this.ignoresAccents && IsCombiningMark(run[last], this.weightless))))
+            last--;
+        return last;
     }
 
     // A mark parts from the letter it stands on alone, not from another mark,

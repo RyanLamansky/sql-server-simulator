@@ -151,6 +151,7 @@ partial class Simulation
 
         // `AS NODE` / `AS EDGE` follows the column list, which an edge table
         // may leave out altogether.
+        using var columnsDatabase = ParserScope.Enter(ref context.ColumnsDatabase, tableDatabase);
         var hasColumnList = context.GetNextRequired() is Operator { Character: '(' };
         if (!hasColumnList && (context.Token is not ReservedKeyword { Keyword: Keyword.As } || PeekGraphKeyword(context) == GraphTableKind.None))
             return false;
@@ -172,7 +173,6 @@ partial class Simulation
                 heapColumns.AddRange(GraphColumns.Create(graphKind, tableName.Leaf, tableDatabase.Collation));
             using (ParserScope.Enter(ref context.VariablesRefusedIn, "CREATE TABLE"))
             using (ParserScope.Enter(ref context.ColumnIndexOptions, IndexOptionStatement.CreateTable))
-            using (ParserScope.Enter(ref context.ColumnsDatabase, tableDatabase))
             {
                 if (!ParseColumnList(context, tableName.Leaf, isTableVariable: false, isTableType: false, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingPeriod, pendingForeignKeys, pendingIndexes, pendingEdgeConstraints))
                     return false;
@@ -277,22 +277,6 @@ partial class Simulation
             throw SimulatedSqlException.InvalidColumnName(reference);
         }
 
-        // A computed column's own nullability is what its expression's is —
-        // real derives it with the same rules it derives a projection's
-        // COLMETADATA flag with, so `CONCAT(a, b)` and `ISNULL(b, 0)` are NOT
-        // NULL while `a + b` and `LEN(a)` are nullable (probe-confirmed cell
-        // for cell). The declaration matters: a history table's matching column
-        // has to agree, which is what SYSTEM_VERSIONING's shape check reads.
-        bool ResolveComputedReferenceNullable(MultiPartName reference)
-        {
-            foreach (var existing in heapColumns)
-            {
-                if (existing is not null && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
-                    return existing.Nullable;
-            }
-            return true;
-        }
-
         foreach (var pending in pendingComputed)
         {
             if (Parser.Expressions.XmlMethodCall.AppearsIn(pending.Expression))
@@ -307,8 +291,7 @@ partial class Simulation
             // The column has to settle on one collation, as a projection does.
             if (UnresolvedCollation.On(resolvedType) is { } conflict)
                 throw SimulatedSqlException.UnresolvedCollationInOutputColumn(conflict.RightName, conflict.LeftName, conflict.OperatorName, "CREATE TABLE", pending.Index + 1, state: 16);
-            var inferredNullable = pending.Expression.ResultIsNullable(
-                new NullabilityContext(context.Batch, ResolveComputedReferenceNullable, ResolveComputedReference));
+            var inferredNullable = ComputedColumnIsNullable(context, heapColumns, pending.Expression, ResolveComputedReference);
             // Pull the declared length off the resolved type for the var-length
             // string/binary families so EnforceMaxLength sees the same cap that
             // GetSqlType inferred. Char/binary fixed-length types report their
@@ -346,7 +329,7 @@ partial class Simulation
                 pending.Name,
                 resolvedType,
                 maxLength: computedMaxLength,
-                nullable: pending.Nullable && inferredNullable && !IsPendingPrimaryKeyOrdinal(pendingKeys, pending.Index),
+                nullable: pending.Nullable && inferredNullable && !(pending.Persisted && IsPendingPrimaryKeyOrdinal(pendingKeys, pending.Index)),
                 computedExpression: pending.Expression,
                 isPersisted: pending.Persisted,
                 computedDefinition: pending.Definition,
@@ -369,23 +352,7 @@ partial class Simulation
         BindCheckConstraints(context.Batch, heapColumns, pendingChecks, tableName.Leaf);
         RejectChecksOverNonPersistedComputedColumns(context.DeclaredNames, tableName.Leaf, heapColumns, pendingChecks);
 
-        // Real SQL Server's Msg 8141 (probed against SQL Server 2025) rejects
-        // an inline column-level CHECK that references any column other than
-        // its owning column — table-level CHECK has no such restriction.
-        // Walk each inline predicate's Expression operands structurally via
-        // <see cref="Expression.VisitColumnReferences(Action{MultiPartName})"/> and reject any peer
-        // reference, however deep it sits.
-        foreach (var pending in pendingChecks)
-        {
-            if (pending.InlineColumn is not { } owningColumn)
-                continue;
-            pending.Predicate.VisitOperandExpressions(op =>
-                op.VisitColumnReferences(name =>
-                {
-                    if (!context.DeclaredNames.Equals(name.Leaf, owningColumn))
-                        throw SimulatedSqlException.InlineCheckReferencesAnotherColumn(owningColumn, tableName.Leaf);
-                }));
-        }
+        RejectInlineChecksOfOtherColumns(context.DeclaredNames, tableName.Leaf, pendingChecks);
 
         context.Batch.NoteTempTableCreation(tableName.Leaf);
 
@@ -472,6 +439,9 @@ partial class Simulation
             throw SimulatedSqlException.ThereIsAlreadyAnObject(tableName.Leaf);
         RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, constraintNames, isTempTable ? context.Connection : null);
         ValidateTableDeclaration(createTargetDatabase, tableName.Leaf, memoryOptimization, heapColumns, pendingKeys, pendingIndexes);
+
+        if (tableCompression.Data is > 0 && heapColumns.Exists(static column => column!.IsSparse || column.IsColumnSet))
+            throw SimulatedSqlException.SparseColumnsIncompatibleWithCompression(tableName.Leaf, creating: true);
 
         var (keyObjectIds, indexObjectIds) = AllocateDeclarationObjectIds(tableDatabase, pendingKeys, pendingIndexes);
         var keyConstraints = ResolveKeyConstraints(tableName.Leaf, heapColumns!, pendingKeys, tableDatabase, context.Batch.CurrentStatement.UtcNow, keyObjectIds, tableName.ToString());
@@ -2404,6 +2374,8 @@ partial class Simulation
         List<PendingEdgeConstraint>? pendingEdgeConstraints)
     {
         var identityCount = 0;
+        // The columns a key or reference names ahead of their declaration.
+        var undeclared = new List<string>();
         // A node or edge table's internal columns arrive already in the list.
         var leadingColumns = heapColumns.Count;
         // Parallel to heapColumns: true when the user wrote an explicit
@@ -2445,7 +2417,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNearKeyword("FOREIGN");
             if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint or Keyword.Primary or Keyword.Unique or Keyword.Check or Keyword.Foreign })
             {
-                ParseTableLevelConstraint(context, tableName, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingForeignKeys, pendingEdgeConstraints);
+                ParseTableLevelConstraint(context, tableName, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingForeignKeys, pendingEdgeConstraints, undeclared);
                 continue;
             }
             if (pendingEdgeConstraints is not null && IsEdgeConstraintAhead(context))
@@ -2498,8 +2470,11 @@ partial class Simulation
                 continue;
             }
 
-            ParseOneColumnIntoLists(context, tableName, isTableVariable, isTableType, heapColumns, explicitNull, pendingKeys, pendingChecks, pendingComputed, pendingPeriod, pendingForeignKeys, ref identityCount, pendingIndexes);
+            ParseOneColumnIntoLists(context, tableName, isTableVariable, isTableType, heapColumns, explicitNull, pendingKeys, pendingChecks, pendingComputed, pendingPeriod, pendingForeignKeys, ref identityCount, pendingIndexes, undeclared: undeclared);
         } while (context.Token is Operator { Character: ',' });
+
+        if (undeclared.Count > 0)
+            ResolveColumnsDeclaredLater(context, tableName, heapColumns, pendingComputed, pendingKeys, pendingForeignKeys, undeclared);
 
         // Table-level PK promotion: probe-confirmed against SQL Server 2025
         // that `CREATE TABLE t (a int, b int, PRIMARY KEY (a, b))` promotes
@@ -2646,7 +2621,8 @@ partial class Simulation
         List<PendingInlineIndex>? pendingIndexes = null,
         List<int>? withValuesColumns = null,
         int ordinalOffset = 0,
-        HeapColumn[]? existingColumns = null)
+        HeapColumn[]? existingColumns = null,
+        List<string>? undeclared = null)
     {
         if (context.Token is not Name columnName)
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -2695,7 +2671,7 @@ partial class Simulation
             pendingComputed.Add((computedIndex, columnName.Value, computed, persisted, computedNullable, computedDefinition));
             heapColumns.Add(null);
             explicitNull.Add(false);
-            ParseComputedColumnInlineConstraint(context, tableName, columnName.Value, computedIndex, persisted, heapColumns, pendingComputed, existingColumns, pendingKeys, pendingChecks, pendingForeignKeys);
+            ParseComputedColumnInlineConstraint(context, tableName, columnName.Value, computedIndex, persisted, heapColumns, pendingComputed, existingColumns, pendingKeys, pendingChecks, pendingForeignKeys, undeclared);
             return;
         }
 
@@ -2757,6 +2733,7 @@ partial class Simulation
         // a table-variable column raises Msg 102 explicitly (real SQL
         // Server's grammar disallows FKs there); CONSTRAINT-named likewise.
         IdentitySpec? identitySpec = null;
+        var identityEnd = -1;
         var identityNotForReplication = false;
         var withValues = false;
         bool? nullable = null;
@@ -2801,7 +2778,7 @@ partial class Simulation
                 case UnquotedString encryptedWord when encryptedWord.Value.Equals("ENCRYPTED", StringComparison.OrdinalIgnoreCase) && NothingButCollateOrSparseYet():
                     encryption = isTableType ? throw SimulatedSqlException.SyntaxErrorNearText("ENCRYPTED") : new(context);
                     continue;
-                case ReservedKeyword { Keyword: Keyword.Collate } when columnCollation is null && maskingFunctionText is null && encryption is null:
+                case ReservedKeyword { Keyword: Keyword.Collate } when columnCollation is null && !isSparse && NothingButCollateOrSparseYet():
                     // Column-level COLLATE clause. Validated against the
                     // recognized whitelist; the parsed name is stored as
                     // metadata on the HeapColumn for catalog-view round-trip
@@ -2824,6 +2801,7 @@ partial class Simulation
                     continue;
                 case ReservedKeyword { Keyword: Keyword.Identity } when identitySpec is null:
                     identitySpec = ParseIdentitySpec(context);
+                    identityEnd = context.Token?.StartIndex ?? -1;
                     continue;
                 // A second IDENTITY is a doubled column constraint (probed
                 // 2026-10-21 against SQL Server 2025).
@@ -2896,7 +2874,10 @@ partial class Simulation
                 case ReservedKeyword { Keyword: Keyword.Not }:
                     // NOT introduces either the NOT NULL nullability marker or
                     // the IDENTITY column's NOT FOR REPLICATION clause. There's
-                    // no lookahead, so the token after NOT disambiguates.
+                    // no lookahead, so the token after NOT disambiguates; the
+                    // clause follows IDENTITY with nothing between (probed
+                    // 2026-12-30 against SQL Server 2025).
+                    var followsIdentity = context.Token.StartIndex == identityEnd;
                     switch (context.GetNextRequired())
                     {
                         case ReservedKeyword { Keyword: Keyword.Null } when !nullable.HasValue:
@@ -2904,7 +2885,7 @@ partial class Simulation
                             break;
                         case ReservedKeyword { Keyword: Keyword.Null }:
                             throw SimulatedSqlException.MultipleNullConstraints(columnName.Value, tableName);
-                        case ReservedKeyword { Keyword: Keyword.For } when identitySpec is not null && !identityNotForReplication:
+                        case ReservedKeyword { Keyword: Keyword.For } when followsIdentity:
                             // IDENTITY(s, i) NOT FOR REPLICATION — replication
                             // isn't modeled, so the clause round-trips as
                             // metadata only. REPLICATION classifies as either a
@@ -2923,8 +2904,9 @@ partial class Simulation
                     continue;
                 // SPARSE: a storage marker the row encoder has nothing to buy
                 // from (it already omits a NULL), validated once the type
-                // resolves. After IDENTITY it's Msg 102, as on real.
-                case UnquotedString { ContextualKeyword: ContextualKeyword.Sparse } when !isSparse && identitySpec is null && maskingFunctionText is null && encryption is null && !isTableType && !context.RefusesSparseColumns:
+                // resolves. After any clause but COLLATE it's Msg 102 (probed
+                // 2026-12-30 against SQL Server 2025).
+                case UnquotedString { ContextualKeyword: ContextualKeyword.Sparse } when !isSparse && NothingButCollateOrSparseYet() && !isTableType && !context.RefusesSparseColumns:
                     isSparse = true;
                     context.MoveNextOptional();
                     continue;
@@ -3070,7 +3052,7 @@ partial class Simulation
                 case ReservedKeyword { Keyword: Keyword.Foreign or Keyword.References }:
                     if (ConsumeOptionalForeignKeyNoisePhrase(context, tableName) is { } listedFkColumn)
                     {
-                        ParseInlineForeignKeyTail(context, tableName, listedFkColumn, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName.Value, [(listedFkColumn, false)])[0], inlineFkName: inlineFkName, pendingForeignKeys);
+                        ParseInlineForeignKeyTail(context, tableName, listedFkColumn, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName.Value, [(listedFkColumn, false)], undeclared)[0], inlineFkName: inlineFkName, pendingForeignKeys);
                     }
                     else
                     {
@@ -3082,7 +3064,8 @@ partial class Simulation
             break;
         }
 
-        // A sparse column must be nullable as written; the NOT NULL an inline
+        // A sparse column must be nullable as written, or as its type has it
+        // where nothing is (sysname, an alias type); the NOT NULL an inline
         // PRIMARY KEY implies is the key's refusal (Msg 1919) instead.
         var writtenNotNull = nullable == false;
         if (inlineKeyKind == KeyConstraintKind.PrimaryKey && inlineKeyColumns.Count == 0)
@@ -3137,6 +3120,12 @@ partial class Simulation
         {
             nullable ??= false;
         }
+        writtenNotNull |= nullable is null && aliasIsNullable == false;
+        // An added sysname is nullable, where a declared one isn't and an alias
+        // type of the user's own keeps its nullability (probed 2026-12-30
+        // against SQL Server 2025).
+        if (withValuesColumns is not null && aliasType is null)
+            aliasIsNullable = null;
         nullable ??= aliasIsNullable;
         var actualNullable = nullable ?? (identitySpec is null
             && (isTableVariable || isTableType || withValuesColumns is not null || DefaultsColumnsToNull(context, tableName)));
@@ -3147,7 +3136,7 @@ partial class Simulation
                 throw SimulatedSqlException.BothKeyAndIndexOnColumn(columnName.Value, tableName);
             pendingKeys.Add(inlineKeyColumns.Count == 0
                 ? (kind, inlineKeyName, [heapColumns.Count], inlineKeyClustered, inlineKeyOptions, [])
-                : (kind, inlineKeyName, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName.Value, inlineKeyColumns), inlineKeyClustered, inlineKeyOptions, [.. inlineKeyColumns.Select(column => column.Descending)]));
+                : (kind, inlineKeyName, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName.Value, inlineKeyColumns, undeclared), inlineKeyClustered, inlineKeyOptions, [.. inlineKeyColumns.Select(column => column.Descending)]));
         }
 
         IdentityState? identity = null;
@@ -3162,13 +3151,13 @@ partial class Simulation
             // complaint, as Hangfire's script does behind a version check
             // (probed 2026-12-27 against SQL Server 2025).
             if (++identityCount > 1 && !(context.Batch.IsSkipping && existingColumns is not null && Array.Exists(existingColumns, static column => column.Identity is not null)))
-                throw SimulatedSqlException.MultipleIdentityColumns(tableName);
+                throw SimulatedSqlException.MultipleIdentityColumns(tableName).RefusedCompiling();
             identity = spec.Resolve(resolvedType, columnName.Value, identityNotForReplication);
             if (defaultExpression is not null)
                 throw SimulatedSqlException.DefaultOnIdentityColumn(tableName, columnName.Value);
         }
 
-        if (isSparse && (writtenNotNull || isRowGuidCol || !SparseEligible(resolvedType)))
+        if (isSparse && (writtenNotNull || isRowGuidCol || identitySpec is not null || !SparseEligible(resolvedType)))
             throw SimulatedSqlException.CannotCreateSparseColumn(columnName.Value, tableName);
         if (isSparse && defaultExpression is not null)
             throw SimulatedSqlException.SparseColumnWithDefault(columnName.Value, tableName);
@@ -3199,6 +3188,10 @@ partial class Simulation
                 if (heapColumns[i] is { } existing && existing.Type == SqlType.RowVersion)
                     throw SimulatedSqlException.MultipleTimestampColumns(tableName, columnName.Value);
             }
+            if (!context.Batch.IsSkipping && existingColumns is not null && Array.Exists(existingColumns, static column => column.Type == SqlType.RowVersion))
+                throw SimulatedSqlException.MultipleTimestampColumns(tableName, columnName.Value).RefusedCompiling();
+            if (defaultExpression is not null)
+                throw SimulatedSqlException.DefaultOnTimestampColumn(tableName, columnName.Value);
             actualNullable = nullable == true;
         }
 
@@ -3429,7 +3422,8 @@ partial class Simulation
         HeapColumn[]? existingColumns,
         List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)> pendingKeys,
         List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks,
-        List<PendingForeignKey>? pendingForeignKeys)
+        List<PendingForeignKey>? pendingForeignKeys,
+        List<string>? undeclared)
     {
         var checkSeen = false;
         while (true)
@@ -3450,7 +3444,7 @@ partial class Simulation
                     var (inlineKind, inlineClustered, inlineOptions) = ParseInlineKeyKindAndModifiers(context, keyColumns);
                     pendingKeys.Add(keyColumns.Count == 0
                         ? (inlineKind, constraintName, [computedIndex], inlineClustered, inlineOptions, [])
-                        : (inlineKind, constraintName, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName, keyColumns), inlineClustered, inlineOptions, [.. keyColumns.Select(column => column.Descending)]));
+                        : (inlineKind, constraintName, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName, keyColumns, undeclared), inlineClustered, inlineOptions, [.. keyColumns.Select(column => column.Descending)]));
                     continue;
                 case ReservedKeyword { Keyword: Keyword.Check }:
                     if (!persisted)
@@ -3465,7 +3459,7 @@ partial class Simulation
                     if (!persisted)
                         throw SimulatedSqlException.ComputedColumnConstraintRequiresPersisted();
                     var listedColumn = ConsumeOptionalForeignKeyNoisePhrase(context, tableName);
-                    ParseInlineForeignKeyTail(context, tableName, listedColumn ?? columnName, listedColumn is null ? computedIndex : ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName, [(listedColumn, false)])[0], constraintName, pendingForeignKeys);
+                    ParseInlineForeignKeyTail(context, tableName, listedColumn ?? columnName, listedColumn is null ? computedIndex : ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName, [(listedColumn, false)], undeclared)[0], constraintName, pendingForeignKeys);
                     continue;
                 default:
                     // No further constraint — the cursor is on the column
@@ -3487,8 +3481,10 @@ partial class Simulation
     /// TABLE … ADD</c> — one the table already has
     /// (<paramref name="existingColumns"/>, numbered below zero so the
     /// caller's shift by the existing count lands it). A name none of them
-    /// holds is Msg 1911, and a repeated one Msg 1909, each followed by Msg
-    /// 1750 (probed 2026-10-02 against SQL Server 2025).
+    /// holds waits for the list's end on <paramref name="undeclared"/>, or
+    /// where a column is added is Msg 1911, and a repeated one Msg 1909, each
+    /// followed by Msg 1750 (probed 2026-10-02 and 2026-12-30 against SQL
+    /// Server 2025).
     /// </summary>
     private static int[] ResolveColumnLevelKeyList(
         ParserContext context,
@@ -3496,7 +3492,8 @@ partial class Simulation
         List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)> pendingComputed,
         HeapColumn[]? existingColumns,
         string currentColumn,
-        List<(string Name, bool Descending)> keyColumns)
+        List<(string Name, bool Descending)> keyColumns,
+        List<string>? undeclared)
     {
         var collation = context.DeclaredNames;
         var ordinals = new int[keyColumns.Count];
@@ -3506,11 +3503,18 @@ partial class Simulation
             var found = FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, name, out _);
             if (found < 0 && collation.Equals(name, currentColumn))
                 found = heapColumns.Count;
-            var existing = found < 0 && existingColumns is not null ? Array.FindIndex(existingColumns, column => collation.Equals(column.Name, name)) : -1;
-            if (existing >= 0)
-                found = existing - existingColumns!.Length;
-            else if (found < 0)
-                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(name));
+            if (found < 0 && undeclared is not null)
+            {
+                undeclared.Add(name);
+                found = -undeclared.Count;
+            }
+            else if (found < 0 && existingColumns is not null)
+            {
+                found = Array.FindIndex(existingColumns, column => collation.Equals(column.Name, name)) - existingColumns.Length;
+                // An added column's key waits for its statement to miss one.
+                if (found < -existingColumns.Length)
+                    return context.Batch.IsSkipping ? [heapColumns.Count] : throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(name));
+            }
             for (var j = 0; j < i; j++)
             {
                 if (ordinals[j] == found)
@@ -3777,10 +3781,10 @@ partial class Simulation
 
     /// <summary>
     /// Binds each CHECK predicate against the table's columns while compiling,
-    /// as real does: a name no column carries is Msg 207, and any other binder
-    /// error — an illegal conversion (Msg 529), say — arrives with the Msg 1750
-    /// trailer. Real's 207 beats the Msg 8141 peer-reference walk and carries
-    /// no trailer (probed 2026-09-24 against SQL Server 2025).
+    /// as real does: a name no column carries is Msg 207, ahead of the Msg
+    /// 8141 peer-reference walk, and an explicit conversion no value makes (Msg
+    /// 529) alone of the binder's errors arrives with the Msg 1750 trailer
+    /// (probed 2026-09-24 and 2026-12-30 against SQL Server 2025).
     /// </summary>
     internal static void BindCheckConstraints(
         BatchContext batch,
@@ -3858,7 +3862,7 @@ partial class Simulation
                 Parser.Expressions.Reference.RejectEncryptedArguments(predicate, ResolveColumnType, batch);
             predicate.Bind(batch, ResolveColumnType);
         }
-        catch (SimulatedSqlException error) when (error.Number != 207)
+        catch (SimulatedSqlException error) when (error.Number == 529)
         {
             throw SimulatedSqlException.FollowedByConstraintNotCreated(error, state: 0);
         }
@@ -4092,8 +4096,9 @@ partial class Simulation
         List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)> pendingKeys,
         List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks,
         List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)> pendingComputed,
-        List<PendingForeignKey>? pendingForeignKeys = null,
-        List<PendingEdgeConstraint>? pendingEdgeConstraints = null)
+        List<PendingForeignKey>? pendingForeignKeys,
+        List<PendingEdgeConstraint>? pendingEdgeConstraints,
+        List<string> undeclared)
     {
         string? constraintName = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint })
@@ -4111,7 +4116,7 @@ partial class Simulation
                 pendingChecks.Add((constraintName, tableCheck.Predicate, null, tableCheck.Definition, tableCheck.NotForReplication));
                 return;
             case ReservedKeyword { Keyword: Keyword.Foreign }:
-                ParseTableLevelForeignKey(context, tableName, constraintName, heapColumns, pendingComputed, pendingForeignKeys);
+                ParseTableLevelForeignKey(context, tableName, constraintName, heapColumns, pendingComputed, pendingForeignKeys, undeclared);
                 return;
             case ReservedKeyword { Keyword: Keyword.Primary or Keyword.Unique }:
                 break;
@@ -4144,7 +4149,10 @@ partial class Simulation
                 ? pair.Select(name => heapColumns.FindIndex(column => column?.Name == name)).ToArray()
                 : [FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, keyColumn.Value, out _)];
             if (keyedOrdinals[0] < 0)
-                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(keyColumn.Value));
+            {
+                undeclared.Add(keyColumn.Value);
+                keyedOrdinals[0] = -undeclared.Count;
+            }
             ordinals.AddRange(keyedOrdinals);
 
             // Optional ASC/DESC after each column. No runtime effect (rows are
@@ -4240,6 +4248,8 @@ partial class Simulation
         {
             var pending = pendingKeys[c];
             var constraintName = pending.Name ?? AutoConstraintName(tableName, pending.Kind, pending.FullOrdinals, heapColumns);
+            if (IsCompressedOverSparse(heapColumns, pending.Options))
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.CompressedIndexOverSparseColumns(constraintName));
             var storageOrdinals = new int[pending.FullOrdinals.Length];
             for (var i = 0; i < pending.FullOrdinals.Length; i++)
             {
@@ -4345,6 +4355,47 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Finds the columns a table-level key or foreign key named before the
+    /// list declared them (probed 2026-12-30 against SQL Server 2025:
+    /// <c>UNIQUE (b), b int</c> creates the key). Each stands in its ordinals
+    /// as minus its one-based place in <paramref name="undeclared"/>.
+    /// </summary>
+    private static void ResolveColumnsDeclaredLater(
+        ParserContext context,
+        string tableName,
+        List<HeapColumn?> heapColumns,
+        List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)> pendingComputed,
+        List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)> pendingKeys,
+        List<PendingForeignKey>? pendingForeignKeys,
+        List<string> undeclared)
+    {
+        foreach (var key in pendingKeys)
+        {
+            for (var i = 0; i < key.FullOrdinals.Length; i++)
+            {
+                if (key.FullOrdinals[i] >= 0)
+                    continue;
+                var name = undeclared[-key.FullOrdinals[i] - 1];
+                key.FullOrdinals[i] = FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, name, out _) is var found and >= 0
+                    ? found
+                    : throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.IndexColumnMissing(name));
+            }
+        }
+        foreach (var foreignKey in pendingForeignKeys ?? [])
+        {
+            for (var i = 0; i < foreignKey.ChildFullOrdinals.Length; i++)
+            {
+                if (foreignKey.ChildFullOrdinals[i] >= 0)
+                    continue;
+                var name = undeclared[-foreignKey.ChildFullOrdinals[i] - 1];
+                foreignKey.ChildFullOrdinals[i] = FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, name, out foreignKey.ChildColumnNames[i]) is var found and >= 0
+                    ? found
+                    : throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.ForeignKeyInvalidColumn(name, tableName, foreignKey.ConstraintName ?? name));
+            }
+        }
+    }
+
+    /// <summary>
     /// Resolves a table-level constraint's column reference against the
     /// in-flight CREATE TABLE column list. A computed column holds a
     /// <see langword="null"/> placeholder in <paramref name="heapColumns"/>
@@ -4412,7 +4463,8 @@ partial class Simulation
         string? constraintName,
         List<HeapColumn?> heapColumns,
         List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)> pendingComputed,
-        List<PendingForeignKey>? pendingForeignKeys)
+        List<PendingForeignKey>? pendingForeignKeys,
+        List<string> undeclared)
     {
         if (pendingForeignKeys is null)
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -4433,7 +4485,10 @@ partial class Simulation
             if (found < 0 && tableName is ['#', ..])
                 found = 0;
             if (found < 0)
-                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.ForeignKeyInvalidColumn(childCol.Value, tableName, constraintName ?? childCol.Value));
+            {
+                undeclared.Add(childCol.Value);
+                found = -undeclared.Count;
+            }
             childColumnNames.Add(declaredName);
             childOrdinals.Add(found);
             context.MoveNextRequired();
@@ -4721,6 +4776,8 @@ partial class Simulation
         var (includeColumnNames, filter, filterDefinition, options) = ParseIndexTail(context, indexName, tableName, acceptsInclude: listsColumns, context.ColumnIndexOptions, rangeIndex: !isHash);
         if (isHash)
             options = options.AsHash();
+        if (isClustered && filter is not null)
+            throw SimulatedSqlException.FilteredClusteredIndex();
         if (isClustered && includeColumnNames.Count > 0)
             throw SimulatedSqlException.IncludedColumnsOnClusteredIndex(inline: true);
         if (options.IgnoreDupKey && !isUnique)
@@ -5250,6 +5307,15 @@ partial class Simulation
             }
             if (unstoredReference >= 0)
                 throw SimulatedSqlException.ForeignKeyReferencesNonPersistedComputedColumn(fkName, referencedTable.Name, referencedTable.Columns[refOrdinals[unstoredReference]].Name);
+
+            if (pf.DeleteAction != ReferentialAction.NoAction || pf.UpdateAction != ReferentialAction.NoAction)
+            {
+                foreach (var childOrdinal in pf.ChildFullOrdinals)
+                {
+                    if (childTable.Columns[childOrdinal].Identity is not null)
+                        throw SimulatedSqlException.CascadingForeignKeyOnIdentity(fkName, childTable.Name, childTable.Columns[childOrdinal].Name);
+                }
+            }
 
             if (pf.DeleteAction == ReferentialAction.SetNull || pf.UpdateAction == ReferentialAction.SetNull)
             {

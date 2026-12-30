@@ -122,9 +122,23 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException ComputedColumnWhileSystemVersioned() =>
         new("System-versioned table schema modification failed because adding computed column while system-versioning is ON is not supported.", 13724, 16, 1);
 
-    /// <summary>Mimics SQL Server error 11418: adding a sparse column a compressed table — an engine-built history — can't hold.</summary>
-    internal static SimulatedSqlException SparseColumnsIncompatibleWithCompression(string tableName) =>
-        new($"Cannot alter table '{tableName}' because the table either contains sparse columns or a column set column which are incompatible with compression.", 11418, 16, 2);
+    /// <summary>
+    /// Mimics SQL Server error 11418: adding a sparse column a compressed
+    /// table — an engine-built history, or one any of whose indexes is
+    /// compressed — can't hold, or at state 3 creating a compressed table with
+    /// one (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException SparseColumnsIncompatibleWithCompression(string tableName, bool creating = false) =>
+        new($"Cannot {(creating ? "create" : "alter")} table '{tableName}' because the table either contains sparse columns or a column set column which are incompatible with compression.", 11418, 16, creating ? (byte)3 : (byte)2);
+
+    /// <summary>
+    /// Mimics SQL Server error 10622: a compressed index over a table with a
+    /// sparse column or column set, at state 2 where <paramref name="rebuilding"/>
+    /// names what is rebuilt compressed, <c>index</c> or a heap's <c>table</c>
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException CompressedIndexOverSparseColumns(string name, string? rebuilding = null) =>
+        new($"The {rebuilding ?? "index"} '{name}' could not be created or rebuilt. A compressed index is not supported on table that contains sparse columns or a column set column.", 10622, 16, rebuilding is null ? (byte)1 : (byte)2);
 
     /// <summary>Mimics SQL Server error 13550 / 13551 / 13548: adding, dropping or altering a column of a history table directly.</summary>
     internal static SimulatedSqlException HistoryTableColumnChange(string operation, string? columnName, string qualifiedTableName) => operation switch

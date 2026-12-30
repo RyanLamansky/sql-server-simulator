@@ -1,3 +1,4 @@
+using SqlServerSimulator.Parser;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
@@ -67,8 +68,8 @@ partial class Simulation
     /// Refuses a declaration's PRIMARY KEY and UNIQUE constraints for more
     /// than one primary key (Msg 8110) or clustered key (Msg 8112), a key of
     /// too many columns (Msg 1904) or of one twice (Msg 1909), a primary key
-    /// over a computed column that isn't persisted (Msg 1711) or a nullable
-    /// one (Msg 8111), and a type no key takes (Msg 1919), a sparse column's
+    /// over a nullable computed column that isn't persisted (Msg 1711) or any
+    /// other nullable one (Msg 8111), and a type no key takes (Msg 1919), a sparse column's
     /// at state 2 in a UNIQUE constraint; a primary key over one is refused as
     /// the statement runs.
     /// </summary>
@@ -106,10 +107,11 @@ partial class Simulation
                 var column = columns[ordinals[i]];
                 if (ordinals.AsSpan(0, i).Contains(ordinals[i]))
                     throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DuplicateIndexColumn(column.Name, state: 1));
-                // A PRIMARY KEY needs the value stored and non-nullable; UNIQUE
-                // takes a non-persisted computed column, subject to the same
-                // determinism / precision gate CREATE INDEX applies.
-                if (column.Computed is not null && !column.IsPersisted && kind == KeyConstraintKind.PrimaryKey)
+                // A PRIMARY KEY takes a computed column that isn't persisted
+                // only where its expression can't be NULL (probed 2026-12-30
+                // against SQL Server 2025); UNIQUE takes any. The determinism
+                // and precision CREATE INDEX asks for are the run's to check.
+                if (column is { Computed: not null, IsPersisted: false, Nullable: true } && kind == KeyConstraintKind.PrimaryKey)
                     throw SimulatedSqlException.ComputedColumnPkRequiresPersisted(column.Name, tableName);
                 if (IsTypeNoKeyTakes(column))
                     throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName));
@@ -118,6 +120,41 @@ partial class Simulation
                 if (kind == KeyConstraintKind.Unique && column.IsSparse)
                     throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.KeyColumnInvalidType(column.Name, tableName, state: 2));
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether a computed column's expression can be NULL — real derives it by
+    /// the rules that give a projection its COLMETADATA flag, so
+    /// <c>CONCAT(a, b)</c> and <c>ISNULL(b, 0)</c> can't while <c>a + b</c> and
+    /// <c>LEN(a)</c> can (probe-confirmed cell for cell). A history table's
+    /// matching column has to agree, and a primary key over one asks.
+    /// </summary>
+    private static bool ComputedColumnIsNullable(ParserContext context, List<HeapColumn?> heapColumns, Expression expression, Func<MultiPartName, SqlType> resolveType) =>
+        expression.ResultIsNullable(new NullabilityContext(
+            context.Batch,
+            reference => heapColumns.Find(column => column is not null && context.DeclaredNames.Equals(column.Name, reference.Leaf)) is not { Nullable: false },
+            resolveType));
+
+    /// <summary>
+    /// Refuses a column's own CHECK that reads another column (Msg 8141),
+    /// however deep the reference sits; a table-level one may read any (probed
+    /// against SQL Server 2025, an added column's 2026-12-30).
+    /// </summary>
+    private static void RejectInlineChecksOfOtherColumns(
+        Collation names,
+        string tableName,
+        List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks)
+    {
+        foreach (var pending in pendingChecks)
+        {
+            if (pending.InlineColumn is not { } owningColumn)
+                continue;
+            pending.Predicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
+            {
+                if (!names.Equals(name.Leaf, owningColumn))
+                    throw SimulatedSqlException.InlineCheckReferencesAnotherColumn(owningColumn, tableName);
+            }));
         }
     }
 

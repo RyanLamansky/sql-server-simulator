@@ -1563,6 +1563,7 @@ Two argument-sensitive splits, both probed:
   `DATENAME` needs no such split: it is language-dependent for every unit.
 - `RAND` is nondeterministic only without a seed: `RAND(1)` is deterministic.
 - A date function (`DATEPART`, `DATEADD`, `DATEDIFF` and their siblings) given a character literal where it takes a date converts it implicitly, which is nondeterministic — the indexed-view battery's Msg 10139 (probed 2026-10-04 against SQL Server 2025).
+  So is one given a character column, variable or function result there, though not `DATEADD`'s number, and any conversion out of a `sql_variant`, whatever its style (probed 2026-12-30).
 - Probed *deterministic* despite looking otherwise, so deliberately absent from the table: `CHECKSUM` / `BINARY_CHECKSUM` / `HASHBYTES`, `QUOTENAME` (while `PARSENAME` is nondeterministic), `MIN_ACTIVE_ROWVERSION`, `DECOMPRESS` (while `COMPRESS` is nondeterministic — probed, not a typo), `APPROX_COUNT_DISTINCT`, `ISNUMERIC`, `TEXTPTR`, `DATEDIFF` / `DATEADD` / `DATETRUNC` / `DATE_BUCKET` / `EOMONTH`, and every window function.
 
 **The `CAST` / `CONVERT` style rule** (`Schemas/ModuleDeterminism.Conversions.cs`).

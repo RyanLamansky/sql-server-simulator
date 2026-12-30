@@ -74,8 +74,10 @@ internal sealed class StringConcat : Expression
         var anyUnspecified = false;
         var width = 0;
         var separatorWidth = 0;
+        var binaryExcess = 0;
         var collation = new CollationAccumulator();
         SqlType? unconvertible = null;
+        var rowVersion = false;
         List<SimulatedSqlException>? vectorRefusals = null;
         for (var i = 0; i < this.arguments.Length; i++)
         {
@@ -86,6 +88,7 @@ internal sealed class StringConcat : Expression
                 (vectorRefusals ??= []).Add(SimulatedSqlException.InvalidArgumentDataType(type.SqlServerName, i + 1, LowercaseName(this.kind), 9));
             if (type is XmlSqlType or JsonSqlType or SqlVariantSqlType or ImageSqlType or ClrUdtSqlType)
                 unconvertible ??= type;
+            rowVersion |= type == SqlType.RowVersion;
             anyNational |= SqlType.IsNationalStringCategory(type);
             anyMax |= IsMaxForm(type);
             collation.Fold(type, this.kind);
@@ -95,6 +98,7 @@ internal sealed class StringConcat : Expression
                 separatorWidth = Math.Max(0, argumentWidth);
             else
                 width += Math.Max(0, argumentWidth);
+            binaryExcess += BinaryExcess(type);
         }
         if (vectorRefusals is not null)
             throw vectorRefusals.Count == 1 ? vectorRefusals[0] : SimulatedSqlException.Aggregate(vectorRefusals);
@@ -109,7 +113,11 @@ internal sealed class StringConcat : Expression
                 ? SimulatedSqlException.OperandTypeClash("image", target)
                 : SimulatedSqlException.ImplicitConversionNotAllowed(unconvertible.SqlServerName, target);
         }
-        return ResolveResultType(anyNational, anyMax, anyUnspecified, width + SeparatorTotal(separatorWidth), batch, collation);
+        // A rowversion converts to varchar and not to nvarchar (probed
+        // 2026-12-30 against SQL Server 2025).
+        return rowVersion && anyNational
+            ? throw SimulatedSqlException.OperandTypeClash("timestamp", "nvarchar")
+            : ResolveResultType(anyNational, anyMax, anyUnspecified, width + SeparatorTotal(separatorWidth) - (anyNational ? binaryExcess : 0), batch, collation);
     }
 
     // CONCAT / CONCAT_WS never return NULL — NULL arguments are skipped and an
@@ -176,6 +184,7 @@ internal sealed class StringConcat : Expression
         var anyUnspecified = false;
         var width = 0;
         var separatorWidth = 0;
+        var binaryExcess = 0;
         var collation = new CollationAccumulator();
         for (var i = 0; i < this.arguments.Length; i++)
         {
@@ -188,8 +197,9 @@ internal sealed class StringConcat : Expression
                 separatorWidth = Math.Max(0, argumentWidth);
             else
                 width += Math.Max(0, argumentWidth);
+            binaryExcess += BinaryExcess(values[i].Type);
         }
-        return ResolveResultType(anyNational, anyMax, anyUnspecified, width + SeparatorTotal(separatorWidth), batch, collation);
+        return ResolveResultType(anyNational, anyMax, anyUnspecified, width + SeparatorTotal(separatorWidth) - (anyNational ? binaryExcess : 0), batch, collation);
     }
 
     /// <summary>
@@ -372,6 +382,14 @@ internal sealed class StringConcat : Expression
         > 0 and var width => width,
         _ => type is VarcharSqlType or NVarcharSqlType or VarbinarySqlType ? UnspecifiedWidth : 8000,
     };
+
+    /// <summary>
+    /// How much shorter than its bytes a binary argument is in an
+    /// <c>nvarchar</c> result, which reads two of them a character (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static int BinaryExcess(SqlType type) =>
+        type is VarbinarySqlType or BinarySqlType && StringScalars.ConvertedWidth(type) is > 0 and var bytes ? bytes / 2 : 0;
 
     private static string LowercaseName(StringConcatKind kind) => kind switch
     {

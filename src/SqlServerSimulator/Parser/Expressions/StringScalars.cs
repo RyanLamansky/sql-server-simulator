@@ -152,6 +152,7 @@ internal static class StringScalars
             TextSqlType or NTextSqlType => acceptsLegacyLob,
             ImageSqlType => acceptsLegacyLob && acceptsBinary,
             BinarySqlType or VarbinarySqlType => acceptsBinary,
+            _ when type == SqlType.RowVersion => acceptsBinary && functionName == "substring",
             XmlSqlType => false,
             _ => SqlType.IsStringCategory(type),
         };
@@ -268,8 +269,8 @@ internal static class StringScalars
     /// <see cref="SqlType.MaxLengthSentinel"/>), and the fixed-width types their
     /// conversion maxima: bit 1, tinyint 4, smallint 6, int 12, bigint 24,
     /// real / float 23, money / smallmoney 40, decimal / numeric 41, the date
-    /// and time types and uniqueidentifier 40 (probed 2026-07-22 and
-    /// 2026-10-01 against SQL Server 2025). A var-family string or binary of no
+    /// and time types, uniqueidentifier and rowversion 40 (probed 2026-07-22,
+    /// 2026-10-01 and 2026-12-30 against SQL Server 2025). A var-family string or binary of no
     /// declared length answers 0.
     /// </summary>
     public static int ConvertedWidth(SqlType type) => type switch
@@ -293,6 +294,7 @@ internal static class StringScalars
             SqlTypeCategory.DateTime => 40,
             SqlTypeCategory.Money => 40,
             SqlTypeCategory.UniqueIdentifier => 40,
+            _ when type == SqlType.RowVersion => 40,
             _ => 0,
         },
     };
@@ -399,7 +401,7 @@ internal static class StringScalars
             || SqlType.IsApproximateNumericCategory(type)
             || SqlType.IsDateTimeCategory(type)
             || type == SqlType.UniqueIdentifier
-            || type is VarbinarySqlType or BinarySqlType;
+            || type is VarbinarySqlType or BinarySqlType || type == SqlType.RowVersion;
 
     /// <summary>
     /// The family maximum width — 4000 for the national (nvarchar / nchar)

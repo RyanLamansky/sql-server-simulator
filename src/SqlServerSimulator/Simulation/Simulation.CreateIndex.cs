@@ -270,8 +270,10 @@ partial class Simulation
         if (ignoreDupKey && !isUnique)
             throw SimulatedSqlException.IgnoreDupKeyOnNonUniqueIndex();
         // A column named twice refuses the batch as it compiles, over a table
-        // the batch creates too (probed 2026-10-19 against SQL Server 2025).
-        RejectDuplicateIndexColumns(context.Batch.CurrentDatabase.Collation, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, inline: false);
+        // the batch creates too (probed 2026-10-19 against SQL Server 2025),
+        // and not the module holding it as that is created (2026-12-30).
+        if (!context.Batch.IsSkipping || context.Batch.CompilingForRun)
+            RejectDuplicateIndexColumns(context.Batch.CurrentDatabase.Collation, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, inline: false);
 
         if (context.Batch.IsSkipping)
             return BindTableToChange(context.Batch, targetTableName);
@@ -340,6 +342,8 @@ partial class Simulation
             RejectComputedColumnInIndexFilter(table, indexName, targetTableName.ToString(), filter);
             RejectFilterConstantTypes(context.Batch, table, indexName, targetTableName.ToString(), filter);
         }
+        if (IsCompressedOverSparse(table.Columns, indexOptions))
+            throw SimulatedSqlException.CompressedIndexOverSparseColumns(indexName);
 
         // An edge's $from_id / $to_id keys the hidden object id and graph id
         // pair it renders from, in that order and the written direction
@@ -604,7 +608,10 @@ partial class Simulation
     /// </summary>
     private static void RejectFilterConstantTypes(BatchContext batch, HeapTable table, string indexName, string writtenTableName, BooleanExpression filter)
     {
-        var collation = table.Names;
+        // The filter's types meet before its constants are judged (probed
+        // 2026-12-30 against SQL Server 2025: a uniqueidentifier against 5 is
+        // the binder's Msg 206).
+        filter.Bind(batch, name => Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))?.Type ?? throw SimulatedSqlException.InvalidColumnName(name));
         filter.VisitFilterComparisons((name, constant) =>
         {
             if (Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf)) is not { } column)
@@ -624,11 +631,30 @@ partial class Simulation
             var columnIsString = columnType.Category == SqlTypeCategory.String;
             var refused = (constantType.Category == SqlTypeCategory.Approximate && columnType.Category != SqlTypeCategory.Approximate)
                 || (columnIsString && constantType.Category != SqlTypeCategory.String && constantType is not (VarbinarySqlType or BinarySqlType))
-                || (columnType is VarcharSqlType or CharSqlType && constantType is NVarcharSqlType or NCharSqlType);
+                || (columnType is VarcharSqlType or CharSqlType && constantType is NVarcharSqlType or NCharSqlType)
+                || (columnType is VarbinarySqlType or BinarySqlType && constantType is not (VarbinarySqlType or BinarySqlType));
             if (refused)
                 throw SimulatedSqlException.FilterConstantOfHigherPrecedence(indexName, writtenTableName, column.Name);
+            if (columnIsString || constantType.Category != SqlTypeCategory.String)
+                return;
+            try
+            {
+                _ = constant.Run(new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch)).CoerceTo(columnType);
+            }
+            catch (SimulatedSqlException)
+            {
+                throw SimulatedSqlException.FilterConstantNotConvertible(indexName, writtenTableName, column.Name);
+            }
         });
     }
+
+    /// <summary>
+    /// Whether an index's <c>DATA_COMPRESSION</c> meets a sparse column or
+    /// column set, which no compressed index stands over (Msg 10622).
+    /// </summary>
+    private static bool IsCompressedOverSparse(IReadOnlyList<HeapColumn> columns, IndexOptions options) =>
+        (options.DataCompression is > 0 || options.PartitionCompressions?.Exists(static clause => clause.Level > 0) == true)
+            && columns.Any(static column => column.IsSparse || column.IsColumnSet);
 
     /// <summary>
     /// An inline index's column, whose absence (Msg 1911) real follows with
@@ -693,8 +719,22 @@ partial class Simulation
             // fails every statement naming the table with Msg 207 and 4184
             // (probed 2026-12-30 against SQL Server 2025); CREATE INDEX's
             // refusal says what is wrong.
+            // A constant CREATE INDEX refuses makes real end the session here
+            // (probed 2026-12-30), so it is refused the same way too.
             if (pending.Filter is not null)
+            {
                 RejectComputedColumnInIndexFilter(table, pending.Name, writtenTableName, pending.Filter);
+                try
+                {
+                    RejectFilterConstantTypes(batch, table, pending.Name, writtenTableName, pending.Filter);
+                }
+                catch (SimulatedSqlException refused) when (refused.Errors.Count == 1)
+                {
+                    throw SimulatedSqlException.FollowedByConstraintNotCreated(refused);
+                }
+            }
+            if (IsCompressedOverSparse(table.Columns, pending.Options))
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.CompressedIndexOverSparseColumns(pending.Name));
 
             if (pending.IsColumnstore)
             {
@@ -729,6 +769,7 @@ partial class Simulation
             {
                 var fullOrdinal = ResolveInlineIndexColumn(table, pendingColumns[i].ColumnName, included: false);
                 RejectRandomizedKeyColumn(table.Columns[fullOrdinal], table.Name, viaConstraint: true);
+                RejectComputedKeyColumnNotIndexable(batch.CurrentDatabase, table.Columns, writtenTableName, table.Columns[fullOrdinal], pending.Name, viaConstraint: true);
                 keyColumns[i] = new IndexKeyColumn(table.StorageOrdinals[fullOrdinal], fullOrdinal, pendingColumns[i].IsDescending);
             }
             var includeColumns = new int[pendingIncludes.Count];
@@ -736,6 +777,11 @@ partial class Simulation
             for (var i = 0; i < includeColumns.Length; i++)
             {
                 var fullOrdinal = ResolveInlineIndexColumn(table, pendingIncludes[i], included: true);
+                if (table.Columns[fullOrdinal] is { Computed: not null, IsPersisted: false, ComputedDefinition: { } definition } included
+                    && !Schemas.ModuleDeterminism.IsComputedColumnDeterministic(batch.CurrentDatabase, table.Columns, definition))
+                {
+                    throw SimulatedSqlException.ComputedColumnNotDeterministicForIndex(included.Name, writtenTableName, viaConstraint: true);
+                }
                 includeColumns[i] = table.StorageOrdinals[fullOrdinal];
                 includeOrdinals[i] = fullOrdinal;
             }
@@ -808,7 +854,7 @@ partial class Simulation
                 if (!collation.Equals(all[i], all[j]))
                     continue;
                 var duplicate = SimulatedSqlException.DuplicateIndexColumn(all[i], state: i < keyColumnNames.Length ? (byte)1 : (byte)2);
-                throw inline ? SimulatedSqlException.FollowedByConstraintNotCreated(duplicate, state: 0) : duplicate;
+                throw inline ? SimulatedSqlException.ConstraintRefusedCompiling(duplicate) : duplicate;
             }
         }
     }
@@ -1186,6 +1232,10 @@ partial class Simulation
             {
                 case ReservedKeyword { Keyword: Keyword.With or Keyword.On } when depth == 0:
                 case Operator { Character: ';' }:
+                // The end of an inline index's element, whose list goes on, or
+                // the next statement with no semicolon before it.
+                case Operator { Character: ',' or ')' } when depth == 0:
+                case var _ when depth == 0 && IsStatementBoundary(token):
                     context.RestoreCheckpoint(checkpoint);
                     return;
                 case ReservedKeyword { Keyword: Keyword.Or or Keyword.Like or Keyword.Between or Keyword.Exists } keyword:

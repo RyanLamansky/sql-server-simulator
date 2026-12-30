@@ -50,6 +50,7 @@ internal static partial class ModuleDeterminism
         Other,
         DateTimeValue,
         CharacterString,
+        Variant,
     }
 
     /// <summary>
@@ -144,6 +145,7 @@ internal static partial class ModuleDeterminism
             // varying`, `national char`), each a string type on real.
             "char" or "character" or "national" or "nchar" or "ntext" or "nvarchar" or "sysname" or "text" or "varchar" => ConversionFamily.CharacterString,
             "date" or "datetime" or "datetime2" or "datetimeoffset" or "smalldatetime" or "time" => ConversionFamily.DateTimeValue,
+            "sql_variant" => ConversionFamily.Variant,
             _ => ConversionFamily.Other,
         };
     }
@@ -157,12 +159,14 @@ internal static partial class ModuleDeterminism
         {
             SqlTypeCategory.String => ConversionFamily.CharacterString,
             SqlTypeCategory.DateTime => ConversionFamily.DateTimeValue,
-            _ => ConversionFamily.Other,
+            _ => type is SqlVariantSqlType ? ConversionFamily.Variant : ConversionFamily.Other,
         };
 
     /// <summary>
     /// Whether every date/time ↔ character-string conversion in
-    /// <paramref name="tokens"/> carries a deterministic style.
+    /// <paramref name="tokens"/> carries a deterministic style and none reads a
+    /// <c>sql_variant</c>, which no style redeems (probed 2026-12-30 against
+    /// SQL Server 2025).
     /// <paramref name="nameFamilies"/> maps the column and <c>@variable</c>
     /// names the body can reach to their families.
     /// </summary>
@@ -170,8 +174,13 @@ internal static partial class ModuleDeterminism
     {
         for (var i = 0; i < tokens.Count; i++)
         {
+            if (ReadsCharacterDate(tokens, i, nameFamilies))
+                return false;
             if (!TryReadConversion(tokens, i, out var conversion))
                 continue;
+
+            if (conversion.Target != ConversionFamily.Variant && ExtentReaches(tokens, conversion.SourceFrom, conversion.SourceTo, ConversionFamily.Variant, nameFamilies))
+                return false;
 
             var wanted = conversion.Target switch
             {
@@ -187,6 +196,68 @@ internal static partial class ModuleDeterminism
         }
         return true;
     }
+
+    /// <summary>
+    /// Whether the call at <paramref name="index"/> is a date function whose
+    /// date argument is a character string, an implicit conversion no style
+    /// makes deterministic: <c>YEAR(s)</c>, <c>DATEDIFF(day, d, s)</c>; a string
+    /// for <c>DATEADD</c>'s number is no such thing (probed 2026-12-30 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static bool ReadsCharacterDate(List<Token> tokens, int index, Dictionary<string, ConversionFamily> nameFamilies)
+    {
+        if (index + 1 >= tokens.Count || tokens[index] is not Name name || tokens[index + 1] is not Operator { Character: '(' }
+            || (index > 0 && tokens[index - 1] is Operator { Character: '.' or ':' })
+            || !FirstDateArguments.TryGetValue(name.Value, out var firstDate))
+        {
+            return false;
+        }
+        var depth = 0;
+        var argument = 0;
+        var from = index + 2;
+        for (var i = index + 1; i < tokens.Count; i++)
+        {
+            switch (tokens[i])
+            {
+                case Operator { Character: '(' }:
+                    depth++;
+                    continue;
+                case Operator { Character: ')' } when --depth > 0:
+                    continue;
+                case Operator { Character: ')' }:
+                    return Reads(i);
+                case Operator { Character: ',' } when depth == 1:
+                    if (Reads(i))
+                        return true;
+                    argument++;
+                    from = i + 1;
+                    continue;
+            }
+        }
+        return false;
+
+        bool Reads(int to) =>
+            (argument == firstDate || (argument == firstDate + 1 && name.Value.StartsWith("DATEDIFF", StringComparison.OrdinalIgnoreCase)))
+                && ExtentReaches(tokens, from, to, ConversionFamily.CharacterString, nameFamilies);
+    }
+
+    /// <summary>The place of each date function's date argument, <c>DATEDIFF</c>'s second one following its first.</summary>
+    private static readonly FrozenDictionary<string, int> FirstDateArguments =
+        new Dictionary<string, int>
+        {
+            ["DATEADD"] = 2,
+            ["DATEDIFF"] = 1,
+            ["DATEDIFF_BIG"] = 1,
+            ["DATEPART"] = 1,
+            ["DATETRUNC"] = 1,
+            ["DATE_BUCKET"] = 2,
+            ["DAY"] = 0,
+            ["EOMONTH"] = 0,
+            ["MONTH"] = 0,
+            ["SWITCHOFFSET"] = 0,
+            ["TODATETIMEOFFSET"] = 0,
+            ["YEAR"] = 0,
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// One <c>CAST</c> / <c>CONVERT</c> site: its named target family, the

@@ -714,7 +714,7 @@ partial class Simulation
                 pending.Name,
                 resolvedType,
                 maxLength: computedMaxLength,
-                nullable: pending.Nullable && !IsPendingPrimaryKeyOrdinal(pendingKeys, pending.Index),
+                nullable: pending.Nullable && ComputedColumnIsNullable(context, heapColumns, pending.Expression, ResolveComputedReference) && !(pending.Persisted && IsPendingPrimaryKeyOrdinal(pendingKeys, pending.Index)),
                 computedExpression: pending.Expression,
                 isPersisted: pending.Persisted,
                 computedDefinition: pending.Definition);
@@ -725,19 +725,7 @@ partial class Simulation
         // Msg 1764, ahead of the Msg 8141 walk. Same as CREATE TABLE.
         RejectChecksOverNonPersistedComputedColumns(context.DeclaredNames, fullName, heapColumns, pendingChecks);
 
-        // Inline column-level CHECK predicates may only reference their
-        // owning column — Msg 8141. Same structural walk as CREATE TABLE.
-        foreach (var pending in pendingChecks)
-        {
-            if (pending.InlineColumn is not { } owningColumn)
-                continue;
-            pending.Predicate.VisitOperandExpressions(op =>
-                op.VisitColumnReferences(name =>
-                {
-                    if (!context.DeclaredNames.Equals(name.Leaf, owningColumn))
-                        throw SimulatedSqlException.InlineCheckReferencesAnotherColumn(owningColumn, fullName);
-                }));
-        }
+        RejectInlineChecksOfOtherColumns(context.DeclaredNames, fullName, pendingChecks);
 
         resolvedColumns = [.. heapColumns!];
         RejectUnusableKeysAndIndexes(context.DeclaredNames, fullName, fullName, resolvedColumns, pendingKeys, pendingIndexes ?? []);

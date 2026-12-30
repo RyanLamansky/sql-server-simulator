@@ -591,7 +591,7 @@ public sealed class KeyConstraintTests
         var ex = sim.AssertSqlError(second, 1902);
         Assert.AreEqual(
             $"Cannot create more than one clustered index on table 't'. Drop the existing clustered index '{existingName}' before creating another.",
-            ex.Message);
+            ex.Errors[0].Message);
         Assert.AreEqual(3, ex.State);
     }
 
@@ -609,7 +609,7 @@ public sealed class KeyConstraintTests
         var ex = sim.AssertSqlError("alter table t add constraint pk_t primary key clustered (b)", 1902);
         Assert.AreEqual(
             "Cannot create more than one clustered index on table 't'. Drop the existing clustered index 'ix_t' before creating another.",
-            ex.Message);
+            ex.Errors[0].Message);
     }
 
     /// <summary>

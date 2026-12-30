@@ -2220,6 +2220,26 @@ partial class Simulation
     /// </remarks>
     private static bool TryParseAlterTable(ParserContext context)
     {
+        if (!context.Batch.IsSkipping || context.Batch.CompilingForRun)
+            return ParseAlterTable(context);
+
+        // A module is created whatever its ALTER TABLE couldn't do, a
+        // collation that doesn't exist aside, and the statement refused as the
+        // module is called (probed 2026-12-30 against SQL Server 2025).
+        var start = context.SaveCheckpoint();
+        try
+        {
+            return ParseAlterTable(context);
+        }
+        catch (SimulatedSqlException refused) when (refused.Class == 16 && !refused.EndedLockWait && refused.Number is not (448 or 4902))
+        {
+            StatementLifecycle.SkipToNextStatement(context, start);
+            return true;
+        }
+    }
+
+    private static bool ParseAlterTable(ParserContext context)
+    {
         context.MoveNextRequired();
         if (context.Token is not Name)
             return false;
@@ -2835,6 +2855,11 @@ partial class Simulation
                 : (byte)0;
             var options = new IndexOptions(false, null, null, dataCompression: level, xmlCompression: xmlCompression,
                 partitionCompressions: partitionCompressions, xmlPartitionCompressions: xmlPartitionCompressions);
+            if (IsCompressedOverSparse(table.Columns, options))
+            {
+                var clustered = table.KeyConstraints.Find(static key => key.IsClustered)?.Name ?? table.Indexes.Find(static index => index.IsClustered)?.Name;
+                throw SimulatedSqlException.CompressedIndexOverSparseColumns(clustered ?? table.Name, rebuilding: clustered is null ? "table" : "index");
+            }
             if (table.KeyConstraints.Find(static key => key.IsClustered) is { } clusteredKey)
             {
                 ApplyRebuildCompressions(ref clusteredKey.DataCompression, ref clusteredKey.PartitionDataCompression, ref clusteredKey.XmlCompression, ref clusteredKey.PartitionXmlCompression,

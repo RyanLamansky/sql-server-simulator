@@ -80,10 +80,20 @@ internal sealed class IsNullExpression : Expression
     // ISNULL(x, y) is non-null iff EITHER operand is non-null: a non-null x
     // short-circuits, otherwise the result is the (possibly-non-null) y. Over
     // an xml or json check real reports the result nullable whatever the
-    // replacement (probed 2026-10-02 against SQL Server 2025).
+    // replacement (probed 2026-10-02 against SQL Server 2025), and over a MAX
+    // one where the replacement converts to it from another family:
+    // ISNULL(v, 0) but not ISNULL(v, N'x') (probed 2026-12-30).
     internal override bool ResultIsNullable(NullabilityContext context) =>
         this.Check.ResultIsNullable(context)
-        && (this.Replacement.ResultIsNullable(context) || context.TypeOf(this.Check) is XmlSqlType or JsonSqlType);
+        && (this.Replacement.ResultIsNullable(context) || context.TypeOf(this.Check) switch
+        {
+            XmlSqlType or JsonSqlType => true,
+            var type when StringConcat.IsMaxForm(type) => IsBinary(context.TypeOf(this.Replacement)) != IsBinary(type)
+                || SqlType.IsStringCategory(context.TypeOf(this.Replacement)) != SqlType.IsStringCategory(type),
+            _ => false,
+        });
+
+    private static bool IsBinary(SqlType type) => type is VarbinarySqlType or BinarySqlType or ImageSqlType;
 
     private Expression? namingArm;
 

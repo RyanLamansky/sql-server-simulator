@@ -18,7 +18,7 @@ namespace SqlServerSimulator.Schemas;
 /// <c>CONVERT(int, CONVERT(float, i))</c> all imprecise even though each lands
 /// on <c>int</c> (probe-confirmed against SQL Server 2025).
 /// So the walk looks for an approximate type in five places: the column's own
-/// type, a referenced column's type, an explicit <c>float</c> / <c>real</c>
+/// type (unless a string made it so), a referenced column's type, an explicit <c>float</c> / <c>real</c>
 /// conversion target, a built-in whose result is <c>float</c> whatever its
 /// arguments, and a scientific-notation literal — the last three being what
 /// <c>CAST(SQRT(i) AS int)</c> and <c>i + CAST(1.5e0 AS int)</c> turn on, since
@@ -33,14 +33,13 @@ namespace SqlServerSimulator.Schemas;
 internal static class ComputedColumnPrecision
 {
     /// <summary>
-    /// Built-ins whose result is <c>float</c> whatever their arguments, so a
-    /// call to one makes its expression imprecise even under a narrowing
-    /// conversion. Taken from the simulator's own catalog — every expression
-    /// class whose <c>GetSqlType</c> is unconditionally <see cref="SqlType.Float"/>.
-    /// The neighbours that instead follow their argument's type
-    /// (<c>POWER</c>, <c>DEGREES</c>, <c>RADIANS</c>, <c>ABS</c>) are absent:
-    /// a float argument to one of those is already an approximate column or a
-    /// nested call, which the same walk sees.
+    /// Built-ins that compute in <c>float</c>, so a call to one makes its
+    /// expression imprecise even under a narrowing conversion: every
+    /// expression class whose <c>GetSqlType</c> is unconditionally
+    /// <see cref="SqlType.Float"/>, and <c>POWER</c>, <c>DEGREES</c> and
+    /// <c>RADIANS</c>, which return their argument's type but compute alike
+    /// (probed 2026-12-30 against SQL Server 2025: <c>POWER(i, 2)</c> can't be
+    /// indexed). <see cref="FollowArgument"/> holds those that don't.
     /// </summary>
     private static readonly FrozenSet<string> ApproximateResultBuiltIns = new[]
     {
@@ -50,10 +49,13 @@ internal static class ComputedColumnPrecision
         "ATN2",
         "COS",
         "COT",
+        "DEGREES",
         "EXP",
         "LOG",
         "LOG10",
         "PI",
+        "POWER",
+        "RADIANS",
         "RAND",
         "SIN",
         "SQRT",
@@ -61,6 +63,13 @@ internal static class ComputedColumnPrecision
         "STR",
         "TAN",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Built-ins that read a string as <c>float</c> yet leave the expression
+    /// precise, their own result included (probed 2026-12-30 against SQL Server
+    /// 2025: <c>ABS(s)</c> and <c>ABS(s) + 1</c> can be indexed).
+    /// </summary>
+    private static readonly FrozenSet<string> FollowArgument = new[] { "ABS", "CEILING", "FLOOR", "ROUND", "SIGN" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether <paramref name="definition"/> — the computed column's parenthesized
@@ -71,9 +80,6 @@ internal static class ComputedColumnPrecision
     /// </summary>
     internal static bool IsPrecise(HeapColumn[] scopeColumns, SqlType resolvedType, string definition)
     {
-        if (IsApproximate(resolvedType))
-            return false;
-
         List<Token> tokens;
         try
         {
@@ -91,6 +97,8 @@ internal static class ComputedColumnPrecision
         }
 
         var approximateBuiltIns = ApproximateResultBuiltIns.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (IsApproximate(resolvedType) && !tokens.Exists(static token => token is UnquotedString { Value: var word } && FollowArgument.Contains(word)))
+            return false;
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];

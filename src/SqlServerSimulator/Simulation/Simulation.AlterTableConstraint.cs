@@ -54,6 +54,7 @@ partial class Simulation
         List<ParserContext.Checkpoint> constraintStarts = [];
         List<string>? primaryKeyColumns = null;
         List<string>? constraintNames = null;
+        var primaryKeys = 0;
         var onlineBefore = context.OnlineIndexBuildsParsed;
         var items = 0;
         while (true)
@@ -82,7 +83,7 @@ partial class Simulation
                     constraintNames.Add(named.Value);
                     context.RestoreCheckpoint(start);
                 }
-                NotePrimaryKeyColumns(context, ref primaryKeyColumns);
+                primaryKeys += NotePrimaryKeyColumns(context, ref primaryKeyColumns) ? 1 : 0;
                 context.RestoreCheckpoint(start);
                 var wasSkipping = batch.SkipModeFlag;
                 batch.SkipModeFlag = true;
@@ -105,17 +106,27 @@ partial class Simulation
         // constraint), refused as the batch compiles.
         if ((items > 1 || columns is not null) && context.OnlineIndexBuildsParsed > onlineBefore)
             throw SimulatedSqlException.OnlineConstraintNotAlone();
+        // Two primary keys in one list, whatever the table has (probed
+        // 2026-12-30 against SQL Server 2025).
+        if (primaryKeys + (columns?.PendingKeys.FindAll(static key => key.Kind == KeyConstraintKind.PrimaryKey).Count ?? 0) > 1)
+            throw SimulatedSqlException.MultiplePrimaryKey(tableName.Leaf);
         if (batch.IsSkipping)
         {
-            // A CHECK binds as the batch compiles, against the table as it
-            // stands then, unless the list adds the columns it may read.
-            if (columns is null)
+            // The list binds as the batch compiles, against the table as it
+            // stands then, and not as a module holding it is created (probed
+            // 2026-12-30 against SQL Server 2025).
+            if (batch.CompilingForRun && batch.TryResolveTable(tableName, out var compiled))
             {
+                if (columns is not null)
+                    BindAddedColumns(context, columns, primaryKeyColumns, constraintNames);
+                else
+                    RejectNullablePrimaryKeyColumns(compiled, primaryKeyColumns, added: null);
+                HeapColumn?[] visible = [.. compiled.Columns, .. columns?.HeapColumns ?? []];
                 var resume = context.SaveCheckpoint();
                 foreach (var start in constraintStarts)
                 {
                     context.RestoreCheckpoint(start);
-                    _ = ParseOneAddedConstraint(context, tableName, withNoCheck, bindsWhileCompiling: true);
+                    _ = ParseOneAddedConstraint(context, tableName, withNoCheck, bindsAgainst: visible);
                 }
                 context.RestoreCheckpoint(resume);
             }
@@ -129,7 +140,7 @@ partial class Simulation
         {
             if (columns is not null)
             {
-                columnsUndo = ApplyAddedColumns(context, columns, primaryKeyColumns);
+                columnsUndo = ApplyAddedColumns(context, columns, primaryKeyColumns, constraintNames);
                 ApplyAddedPeriod(context, columns);
             }
             foreach (var start in constraintStarts)
@@ -151,10 +162,10 @@ partial class Simulation
     /// <summary>
     /// When the element at the cursor is a <c>PRIMARY KEY</c>, adds the names
     /// in its column list to <paramref name="names"/>, so the columns the same
-    /// ADD list defines can be made NOT NULL before they're added. Leaves the
-    /// cursor anywhere; the caller restores it.
+    /// ADD list defines can be made NOT NULL before they're added, and answers
+    /// whether it is one. Leaves the cursor anywhere; the caller restores it.
     /// </summary>
-    private static void NotePrimaryKeyColumns(ParserContext context, ref List<string>? names)
+    private static bool NotePrimaryKeyColumns(ParserContext context, ref List<string>? names)
     {
         if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint })
         {
@@ -164,27 +175,30 @@ partial class Simulation
         if (context.Token is not ReservedKeyword { Keyword: Keyword.Primary }
             || context.GetNextOptional() is not ReservedKeyword { Keyword: Keyword.Key })
         {
-            return;
+            return false;
         }
         context.MoveNextOptional();
         if (context.Token is ReservedKeyword { Keyword: Keyword.Clustered or Keyword.NonClustered })
             context.MoveNextOptional();
         if (context.Token is not Operator { Character: '(' })
-            return;
+            return true;
         while (context.GetNextOptional() is Name column)
         {
             (names ??= []).Add(column.Value);
             if (context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Asc or Keyword.Desc })
                 context.MoveNextOptional();
             if (context.Token is not Operator { Character: ',' })
-                return;
+                break;
         }
+        return true;
     }
 
     /// <summary>
     /// Parses one constraint element of an <c>ALTER TABLE … ADD</c> list.
+    /// <paramref name="bindsAgainst"/> is the table's columns and those the
+    /// list adds, while the batch compiles: a CHECK or a DEFAULT binds then.
     /// </summary>
-    private static bool ParseOneAddedConstraint(ParserContext context, MultiPartName tableName, bool withNoCheck, bool bindsWhileCompiling = false)
+    private static bool ParseOneAddedConstraint(ParserContext context, MultiPartName tableName, bool withNoCheck, HeapColumn?[]? bindsAgainst = null)
     {
         // Optional explicit CONSTRAINT name.
         string? explicitName = null;
@@ -206,10 +220,10 @@ partial class Simulation
 
         return context.Token switch
         {
-            ReservedKeyword { Keyword: Keyword.Check } => ParseAddCheckConstraint(context, tableName, explicitName, withNoCheck, bindsWhileCompiling),
+            ReservedKeyword { Keyword: Keyword.Check } => ParseAddCheckConstraint(context, tableName, explicitName, withNoCheck, bindsAgainst),
             ReservedKeyword { Keyword: Keyword.Foreign } => ParseAddForeignKeyConstraint(context, tableName, explicitName, withNoCheck),
             ReservedKeyword { Keyword: Keyword.Primary or Keyword.Unique } => ParseAddKeyConstraint(context, tableName, explicitName),
-            ReservedKeyword { Keyword: Keyword.Default } => ParseAddDefaultConstraint(context, tableName, explicitName),
+            ReservedKeyword { Keyword: Keyword.Default } => ParseAddDefaultConstraint(context, tableName, explicitName, bindsAgainst),
             ReservedKeyword { Keyword: Keyword.Index } when explicitName is null => ParseAddIndex(context, tableName),
             UnquotedString { Value: var word } when word.Equals("CONNECTION", StringComparison.OrdinalIgnoreCase) => ParseAddEdgeConstraint(context, tableName, explicitName, withNoCheck),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
@@ -313,7 +327,7 @@ partial class Simulation
     /// Parses a CHECK clause inline and applies it. <c>WITH NOCHECK</c>
     /// bypasses existing-row validation.
     /// </summary>
-    private static bool ParseAddCheckConstraint(ParserContext context, MultiPartName tableName, string? explicitName, bool withNoCheck, bool bindsWhileCompiling)
+    private static bool ParseAddCheckConstraint(ParserContext context, MultiPartName tableName, string? explicitName, bool withNoCheck, HeapColumn?[]? bindsAgainst)
     {
         // Inline equivalent of ParseInlineCheckPredicate without the trailing
         // MoveNextRequired — ADD CHECK at end-of-batch has no follow-on
@@ -347,8 +361,11 @@ partial class Simulation
             // is Msg 207, an un-taken branch's check included — while one over
             // a table the batch creates waits for its statement (probed
             // 2026-10-19 against SQL Server 2025).
-            if (bindsWhileCompiling && context.Batch.TryResolveTable(tableName, out var compiled))
-                BindCheckConstraint(context.Batch, compiled.Columns, predicate, compiled.Name);
+            if (bindsAgainst is not null)
+            {
+                BindCheckConstraint(context.Batch, bindsAgainst, predicate, tableName.Leaf);
+                RejectCheckOverNonPersistedComputedColumn(context.DeclaredNames, tableName.Leaf, bindsAgainst, predicate);
+            }
             return true;
         }
         if (!context.Batch.TryResolveTable(tableName, out var table))
@@ -552,7 +569,7 @@ partial class Simulation
             }
             foreach (var ord in fullOrdinals)
             {
-                if (table.Columns[ord].Nullable)
+                if (table.Columns[ord].Nullable && !IsTypeNoKeyTakes(table.Columns[ord]))
                     throw SimulatedSqlException.PrimaryKeyOnNullableColumn(table.Name);
             }
         }
@@ -567,17 +584,13 @@ partial class Simulation
         {
             var col = table.Columns[fullOrdinals[i]];
             RejectRandomizedKeyColumn(col, table.Name, viaConstraint: true);
-            // A vector or json key is refused with the constraint's own Msg 1750
-            // after it (probed 2026-09-26 against SQL Server 2025).
-            if (col.Type is VectorSqlType or JsonSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false })
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(col.Name, table.Name), state: 0);
-            if (col.IsLob)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(col.Name, table.Name), state: 0);
+            if (IsTypeNoKeyTakes(col))
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.KeyColumnInvalidType(col.Name, table.Name));
             // A PRIMARY KEY over a sparse column raised Msg 8111 above, since a
             // sparse column is always nullable (probed 2026-09-30 against SQL
             // Server 2025).
             if (col.IsSparse)
-                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.KeyColumnInvalidType(col.Name, table.Name, state: 2), state: 0);
+                throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.KeyColumnInvalidType(col.Name, table.Name, state: 2));
             // A non-persisted computed column is a legal UNIQUE key — its value
             // is evaluated per row by the enforcement paths — subject to the
             // determinism / precision gate CREATE INDEX applies. PRIMARY KEY on
@@ -595,6 +608,8 @@ partial class Simulation
         var isClustered = clustered ?? (kind == KeyConstraintKind.PrimaryKey
             && !table.KeyConstraints.Exists(static k => k.IsClustered) && !table.Indexes.Exists(static ix => ix.IsClustered));
         RejectIndexShapeForTable(table, explicitName, isClustered, isColumnstore: false, indexOptions, hasFilter: false, hasInclude: false);
+        if (IsCompressedOverSparse(table.Columns, indexOptions))
+            throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.CompressedIndexOverSparseColumns(name));
 
         // One clustered index per table, counting a clustered PK / UNIQUE
         // constraint as well as a CREATE CLUSTERED INDEX. Real raises Msg 1902
@@ -607,7 +622,7 @@ partial class Simulation
                 table.KeyConstraints.FirstOrDefault(k => k.IsClustered)?.Name
                 ?? table.Indexes.FirstOrDefault(ix => ix.IsClustered)?.Name;
             if (existingClustered is not null)
-                throw SimulatedSqlException.MoreThanOneClusteredIndex(table.Name, existingClustered);
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.MoreThanOneClusteredIndex(table.Name, existingClustered));
         }
 
         var constraint = new KeyConstraint(kind, name, storageOrdinals, fullOrdinals, TableDatabaseFor(context.Batch, table.Name, table.OwningDatabase ?? context.CurrentDatabase).AllocateObjectId(), isClustered, indexOptions, context.Batch.CurrentStatement.UtcNow, [.. descending]);
@@ -643,7 +658,7 @@ partial class Simulation
     /// not already have a default (Msg 1781). Auto-names when CONSTRAINT name
     /// is omitted (matches inline-DEFAULT-at-CREATE naming).
     /// </summary>
-    private static bool ParseAddDefaultConstraint(ParserContext context, MultiPartName tableName, string? explicitName)
+    private static bool ParseAddDefaultConstraint(ParserContext context, MultiPartName tableName, string? explicitName, HeapColumn?[]? bindsAgainst)
     {
         // The DEFAULT value's parentheses are optional — real SQL Server
         // accepts both `DEFAULT (0) FOR col` and the bare `DEFAULT 0 FOR col`.
@@ -688,7 +703,14 @@ partial class Simulation
         }
 
         if (context.Batch.IsSkipping)
+        {
+            // What the column can't hold is refused as the batch compiles,
+            // where what no DEFAULT may sit on waits for the statement.
+            var bound = bindsAgainst is null ? null : Array.Find(bindsAgainst, column => column is not null && context.DeclaredNames.Equals(column.Name, columnName));
+            if (bound is { Computed: null, IsSparse: false, Default: null, Identity: null, Type: not (EncryptedSqlType or VectorSqlType or RowVersionSqlType) })
+                AssignmentRules.RequireAssignable(expression, expression.GetSqlType(context.Batch, NoColumnTypeResolver), bound.Type);
             return true;
+        }
 
         if (!context.Batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
@@ -709,10 +731,19 @@ partial class Simulation
             throw SimulatedSqlException.DefaultOnEncryptedColumn(targetColumn.Name, table.Name);
         if (targetColumn.Type is VectorSqlType)
             throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DefaultColumnInvalid(targetColumn.Name, table.Name, 1));
+        // What a DEFAULT declared with the column is refused for, one added to
+        // it is too (probed 2026-12-30 against SQL Server 2025).
+        if (targetColumn.Computed is not null && !targetColumn.IsColumnSet)
+            throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DefaultColumnInvalid(targetColumn.Name, table.Name));
+        if (targetColumn.Type == SqlType.RowVersion)
+            throw SimulatedSqlException.DefaultOnTimestampColumn(table.Name, targetColumn.Name);
+        if (targetColumn.IsSparse || targetColumn.IsColumnSet)
+            throw SimulatedSqlException.SparseColumnWithDefault(targetColumn.Name, table.Name);
         if (targetColumn.Default is not null)
             throw SimulatedSqlException.ColumnAlreadyHasDefault();
         if (targetColumn.Identity is not null)
             throw SimulatedSqlException.DefaultOnIdentityColumn(table.Name, targetColumn.Name);
+        AssignmentRules.RequireAssignable(expression, expression.GetSqlType(context.Batch, NoColumnTypeResolver), targetColumn.Type);
 
         var name = explicitName ?? AutoDefaultName(table.Name, targetColumn.Name);
         targetColumn.Default = expression;
@@ -1374,7 +1405,7 @@ partial class Simulation
             }
             if (context.Batch.IsSkipping)
                 return true;
-            var columnsUndo = ApplyAddedColumns(context, added, primaryKeyColumns: null);
+            var columnsUndo = ApplyAddedColumns(context, added, primaryKeyColumns: null, constraintNames: null);
             try
             {
                 ApplyAddedPeriod(context, added);

@@ -1,0 +1,249 @@
+using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
+
+namespace SqlServerSimulator;
+
+/// <summary>
+/// What a table's declaration or an addition to it may say, found by playing
+/// random declarations beside SQL Server 2025 on 2026-12-30, whose answer each
+/// expectation is.
+/// </summary>
+[TestClass]
+public sealed class TableDeclarationTests
+{
+    private static string Numbers(SimulatedSqlException ex) => string.Join(' ', ex.Errors.Select(static error => error.Number));
+
+    /// <summary>A table-level key or foreign key may name a column the list declares after it.</summary>
+    [TestMethod]
+    [DataRow("create table t (x int, primary key (y), y int not null, unique (z), z as x + 1)", "y z")]
+    [DataRow("create table t (unique (b, a), a int, b int)", "b a")]
+    [DataRow("create table t (constraint fk foreign key (b) references p (id), a int primary key, b int)", "a")]
+    public void AKey_NamesAColumnDeclaredLater(string create, string keyed)
+        => AreEqual(keyed, new Simulation().ExecuteScalar($"""
+            create table p (id int primary key);
+            {create};
+            select string_agg(col_name(object_id, column_id), ' ') within group (order by index_id, key_ordinal) from sys.index_columns where object_id = object_id('t')
+            """));
+
+    [TestMethod]
+    public void AKeyOverALaterColumn_WorksInATableVariableAndAType()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create type tt as table (primary key (y), y int not null)");
+        AreEqual(3, sim.ExecuteScalar("""
+            declare @t table (primary key (y), y int not null);
+            declare @u tt;
+            insert @t values (1), (2);
+            insert @u values (1);
+            select (select count(*) from @t) + (select count(*) from @u)
+            """));
+    }
+
+    /// <summary>A primary key takes a computed column that isn't persisted where its expression can't be NULL.</summary>
+    [TestMethod]
+    [DataRow("create table t (x int, c as isnull(x * 2, 0) primary key)")]
+    [DataRow("create table t (x int, c as isnull(x * 2, 0), primary key (c))")]
+    [DataRow("create table t (x int); alter table t add c as isnull(x * 2, 0) primary key")]
+    [DataRow("create table t (x int not null, c as case when x > 1 then x else 0 end, constraint k primary key (c))")]
+    public void PrimaryKeyOverAComputedColumn_IsEnforced(string create)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery(create);
+        _ = sim.ExecuteNonQuery("insert t (x) values (2), (3)");
+        _ = sim.AssertSqlError("insert t (x) values (2)", 2627);
+        IsFalse((bool)sim.ExecuteScalar("select is_persisted from sys.computed_columns")!);
+    }
+
+    /// <summary>A key added with its column to a table that has a clustered index is nonclustered.</summary>
+    [TestMethod]
+    [DataRow("create clustered index ci on t (x)")]
+    [DataRow("alter table t add constraint ci unique clustered (x)")]
+    public void KeyAddedWithItsColumn_LeavesTheClusteredIndex(string index)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table t (x int not null); {index}; alter table t add z int not null constraint pk primary key");
+        AreEqual("ci 1, pk 2", sim.ExecuteScalar("select string_agg(concat(name, ' ', type), ', ') within group (order by index_id) from sys.indexes where object_id = object_id('t')"));
+        AreEqual("1902 1750", Numbers(Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery("alter table t add w int not null unique clustered"))));
+    }
+
+    [TestMethod]
+    [DataRow("add default getdate() for g", "206")]
+    [DataRow("add default getdate() for f", "257")]
+    [DataRow("add default 5 for dt", "206")]
+    [DataRow("add default 1 for s", "1791 1750")]
+    [DataRow("add default 1 for r", "1755 1750")]
+    [DataRow("add default 1 for c", "1752 1750")]
+    [DataRow("add r2 rowversion", "2738")]
+    [DataRow("add n int check (i > 0)", "8141 1750")]
+    [DataRow("add n int, m int check (n > 0)", "8141 1750")]
+    [DataRow("add n sysname sparse", "1731")]
+    [DataRow("add n int sparse identity", "1731")]
+    [DataRow("add n as concat(cs, vc)", "451")]
+    [DataRow("rebuild with (data_compression = page)", "10622")]
+    [DataRow("add constraint q unique (i) with (data_compression = page)", "10622 1750")]
+    public void AnAddition_IsRefusedForWhatADeclarationIs(string addition, string numbers)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (i int, g uniqueidentifier, f float, s int sparse, r rowversion, c as i + 1, dt date, cs varchar(5) collate Latin1_General_CS_AS, vc varchar(5))");
+        AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery($"alter table t {addition}"))));
+    }
+
+    [TestMethod]
+    [DataRow("r rowversion default 1", "1755 1750")]
+    [DataRow("r rowversion sparse null", "1731")]
+    [DataRow("x int, index i clustered (x) where x > 1", "1900")]
+    [DataRow("s varchar(9), index i (s) where s = 5", "10611 1750")]
+    [DataRow("f float, c as f * f, index i (c)", "2799 1750")]
+    [DataRow("d datetime, c as datename(month, d), index i (c)", "2729 1750")]
+    [DataRow("v sql_variant, c as convert(varchar(9), v, 121) persisted", "4936")]
+    [DataRow("s varchar(9), c as year(s) persisted", "4936")]
+    [DataRow("s varchar(9), d date, c as datediff(day, d, s) persisted", "4936")]
+    [DataRow("i int, c as power(i, 2) unique", "2799 1750")]
+    [DataRow("a int sparse, b int unique with (data_compression = page)", "10622 1750")]
+    [DataRow("a int sparse, b int, index i (b) with (data_compression = row)", "10622 1750")]
+    [DataRow("a int null sparse", "102")]
+    [DataRow("a int unique sparse", "102")]
+    [DataRow("a varchar(5) not null collate Latin1_General_CI_AS", "156")]
+    [DataRow("a varchar(5) sparse collate Latin1_General_CI_AS", "156")]
+    public void ADeclaration_IsRefused(string columns, string numbers)
+        => AreEqual(numbers, Numbers(Throws<SimulatedSqlException>(() => new Simulation().ExecuteNonQuery($"create table t ({columns})"))));
+
+    [TestMethod]
+    [DataRow("x int, index i (x) where x is not null, y int not null")]
+    [DataRow("x int, index i (x) where x > 1, y varchar(5) not null check (y like 'a%' or y = 'b')")]
+    [DataRow("x int, index i (x) where x in (1, 2), primary key (y), y int not null")]
+    [DataRow("s varchar(20), c as abs(s) unique")]
+    [DataRow("d date, i int, c as dateadd(day, i, d) persisted")]
+    [DataRow("s varchar(9), c as year(convert(date, s, 112)) persisted")]
+    [DataRow("a varchar(5) collate Latin1_General_CI_AS sparse null")]
+    [DataRow("a varchar(5) default 'x' collate Latin1_General_CI_AS")]
+    [DataRow("a int not null identity(1, 1) not for replication")]
+    public void ADeclaration_IsAccepted(string columns)
+        => AreEqual(1, new Simulation().ExecuteScalar($"create table t ({columns}); select count(*) from sys.tables"));
+
+    [TestMethod]
+    [DataRow("where g = 5", 206)]
+    [DataRow("where b = 3", 10611)]
+    [DataRow("where d = 'x'", 10612)]
+    [DataRow("where i in (1, 'x')", 10612)]
+    [DataRow("where dt = '20201301'", 10612)]
+    public void AFiltersConstant_MustSuitItsColumn(string filter, int number)
+        => _ = new Simulation().AssertSqlError($"create table t (i int, g uniqueidentifier, b varbinary(16), d decimal(9, 2), dt date); create index ix on t (i) {filter}", number);
+
+    [TestMethod]
+    [DataRow("where i = '5'")]
+    [DataRow("where dt = '20200101'")]
+    [DataRow("where i = 5000000000")]
+    [DataRow("where b = 0x01")]
+    public void AFiltersConstant_ThatConverts_IsAccepted(string filter)
+        => IsTrue((bool)new Simulation().ExecuteScalar($"create table t (i int, dt date, b varbinary(16)); create index ix on t (i) {filter}; select has_filter from sys.indexes where name = 'ix'")!);
+
+    /// <summary>A filter ends where the next statement begins, with no semicolon between them.</summary>
+    [TestMethod]
+    [DataRow("create index ix on t (i) where i > 0")]
+    [DataRow("create statistics st on t (i) where i > 0")]
+    [DataRow("create index ix on t (i) where i in (1, 2) with (fillfactor = 80)")]
+    [DataRow("create table u (a int, index ix (a) where a is not null)")]
+    [DataRow("declare @t table (a int, index ix (a) where a > 0)")]
+    public void AFilter_EndsAtTheNextStatement(string statement)
+    {
+        foreach (var next in (string[])["if not exists (select 1 from t) select 1", "drop table if exists nosuch select 1", "create table v (a int not null) select 1", "select 1 where 1 not in (2)", "while not exists (select 1 from t) break select 1", "select 1 where 'a' like 'a' or 1 = 2"])
+            AreEqual(1, new Simulation().ExecuteScalar($"create table t (i int);\n{statement}\n{next}"), next);
+    }
+
+    [TestMethod]
+    [DataRow("where i > 0 or i < 5", 156)]
+    [DataRow("where not i > 0", 156)]
+    [DataRow("where i not in (1)", 102)]
+    [DataRow("where i between 1 and 5", 156)]
+    public void AFilter_TakesOnlyAnAndOfComparisons(string filter, int number)
+        => _ = new Simulation().AssertSqlError($"create table t (i int); create index ix on t (i) {filter} select 1", number);
+
+    /// <summary>The names in a declaration compare by the database the table goes in.</summary>
+    [TestMethod]
+    public void ADeclarationIntoAnotherDatabase_ComparesNamesAsThatDatabaseDoes()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create database cs collate Latin1_General_CS_AS");
+        _ = sim.ExecuteNonQuery("create table cs.dbo.t (a int, A int, constraint C1 check (a > 0), constraint c1 check (A > 0), index ix (a), index IX (A), unique (a, A))");
+        AreEqual(2, sim.ExecuteScalar("select count(*) from cs.sys.columns where object_id = object_id('cs.dbo.t')"));
+        _ = sim.AssertSqlError("create table t (a int, A int)", 2705);
+    }
+
+    [TestMethod]
+    [DataRow("a int primary key (a, b), b int not null", "a b")]
+    [DataRow("a int unique (b, a), b int", "b a")]
+    public void AColumnsKeyList_NamesALaterColumn(string columns, string keyed)
+        => AreEqual(keyed, new Simulation().ExecuteScalar($"create table t ({columns}); select string_agg(col_name(object_id, column_id), ' ') within group (order by key_ordinal) from sys.index_columns where object_id = object_id('t')"));
+
+    [TestMethod]
+    [DataRow("on delete cascade")]
+    [DataRow("on update cascade")]
+    [DataRow("on delete set null")]
+    [DataRow("on update set default")]
+    public void ACascadingForeignKey_FromAnIdentity_IsMsg1788(string action)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table p (id int primary key)");
+        sim.AssertSqlError(
+            $"create table c (i int identity constraint fk references p {action})",
+            1788,
+            "Cascading foreign key 'fk' cannot be created where the referencing column 'c.i' is an identity column.");
+        _ = sim.ExecuteNonQuery("create table c (i int identity references p)");
+    }
+
+    /// <summary>An identity column stays NOT NULL whatever type it takes, where another column a change says nothing of becomes nullable.</summary>
+    [TestMethod]
+    [DataRow("bigint")]
+    [DataRow("decimal(9, 0)")]
+    public void AlteringAnIdentitysType_KeepsItNotNull(string type)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table t (i int identity, j int not null); alter table t alter column i {type}; alter table t alter column j bigint; insert t (j) values (5)");
+        AreEqual("01", sim.ExecuteScalar("select string_agg(cast(is_nullable as int), '') within group (order by column_id) from sys.columns where object_id = object_id('t')"));
+        AreEqual(1, sim.ExecuteScalar("select cast(i as int) from t"));
+        AreEqual((byte)2, sim.AssertSqlError("alter table t alter column i int null", 8147).State);
+    }
+
+    /// <summary>An added <c>sysname</c> column is nullable; a declared one and an alias type's aren't.</summary>
+    [TestMethod]
+    public void AnAddedSysname_IsNullable()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create type tnn from int not null");
+        _ = sim.ExecuteNonQuery("create table t (a sysname, b tnn); alter table t add a2 sysname, b2 tnn");
+        AreEqual("0010", sim.ExecuteScalar("select string_agg(cast(is_nullable as int), '') within group (order by column_id) from sys.columns where object_id = object_id('t')"));
+    }
+
+    [TestMethod]
+    [DataRow("isnull(v, 0)", true)]
+    [DataRow("isnull(v, getdate())", true)]
+    [DataRow("isnull(v, N'x')", false)]
+    [DataRow("isnull(s, 0)", false)]
+    [DataRow("isnull(b, 1)", true)]
+    [DataRow("isnull(b, 0x01)", false)]
+    public void IsNull_OverAMaxColumn_IsNullableWhereItConverts(string expression, bool nullable)
+        => AreEqual(nullable, new Simulation().ExecuteScalar($"create table t (v varchar(max), s varchar(9), b varbinary(max), c as {expression}); select is_nullable from sys.columns where name = 'c'"));
+
+    /// <summary>A string function reads a <c>rowversion</c> as the <c>varchar(40)</c> it converts to, and <c>SUBSTRING</c> as its bytes.</summary>
+    [TestMethod]
+    [DataRow("upper(r)", "varchar", (short)40)]
+    [DataRow("left(r, 3)", "varchar", (short)3)]
+    [DataRow("replicate(r, 2)", "varchar", (short)80)]
+    [DataRow("substring(r, 1, 3)", "varbinary", (short)3)]
+    [DataRow("concat(r, '-', r)", "varchar", (short)81)]
+    [DataRow("concat(b, N'x')", "nvarchar", (short)18)]
+    [DataRow("concat(b5, N'x')", "nvarchar", (short)8)]
+    public void StringFunctions_OverBinaries_AreTyped(string expression, string type, short length)
+    {
+        using var reader = new Simulation().ExecuteReader($"create table t (r rowversion, b varbinary(16), b5 binary(5), c as {expression}); insert t default values; select type_name(user_type_id), max_length from sys.columns where name = 'c'; select c from t");
+        IsTrue(reader.Read());
+        AreEqual(type, reader.GetString(0));
+        AreEqual(length, reader.GetInt16(1));
+        IsTrue(reader.NextResult());
+        IsTrue(reader.Read());
+    }
+
+    [TestMethod]
+    public void Concat_OfARowVersionAndNvarchar_IsMsg206()
+        => new Simulation().AssertSqlError("create table t (r rowversion); select concat(r, N'x') from t", 206, "Operand type clash: timestamp is incompatible with nvarchar");
+}

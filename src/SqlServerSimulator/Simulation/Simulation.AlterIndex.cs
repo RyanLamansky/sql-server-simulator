@@ -576,6 +576,8 @@ partial class Simulation
                     throw SimulatedSqlException.IgnoreDupKeyOnConstraintIndex(constraint.Name);
                 if (constraint.IsDisabled)
                     ValidateExistingRowsForKeyConstraint(table, constraint, batch);
+                if (IsCompressedOverSparse(table.Columns, rebuildOptions))
+                    throw SimulatedSqlException.CompressedIndexOverSparseColumns(constraint.Name, rebuilding: "index");
                 constraint.IsDisabled = false;
                 constraint.FillFactor = rebuildOptions.FillFactor ?? constraint.FillFactor;
                 constraint.IsPadded = rebuildOptions.PadIndex ?? constraint.IsPadded;
@@ -843,6 +845,8 @@ partial class Simulation
                 index.IsDisabled = false;
                 // A rebuild keeps the FILLFACTOR / PAD_INDEX its WITH leaves
                 // out (probed 2026-09-26 against SQL Server 2025).
+                if (IsCompressedOverSparse(table.Columns, rebuildOptions))
+                    throw SimulatedSqlException.CompressedIndexOverSparseColumns(index.Name, rebuilding: "index");
                 index.FillFactor = rebuildOptions.FillFactor ?? index.FillFactor;
                 index.IsPadded = rebuildOptions.PadIndex ?? index.IsPadded;
                 index.AllowRowLocks = rebuildOptions.AllowRowLocks ?? index.AllowRowLocks;

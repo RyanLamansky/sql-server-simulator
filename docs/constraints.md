@@ -80,7 +80,13 @@ The list sits between the clustering and the `WITH` options, a direction after i
 In `ALTER TABLE … ADD` the list reaches the table's existing columns too.
 A column-level `FOREIGN KEY (col) REFERENCES` names its referencing column the same way, and more than one column on either side is **Msg 8140**.
 
-**Not modeled yet**: a list naming a column declared later in the statement, which real accepts — here, as for a table-level key, the name must already be declared.
+In `CREATE TABLE` the list, and a table-level key's or foreign key's, may name a column declared after it (`ResolveColumnsDeclaredLater`, probed 2026-12-30 against SQL Server 2025).
+
+## Computed columns as a primary key
+
+A primary key takes a computed column that isn't persisted where its expression can't be NULL, `c AS ISNULL(a * 2, 0) PRIMARY KEY`, and is Msg 1711 otherwise (probed 2026-12-30 against SQL Server 2025).
+A persisted one becomes NOT NULL for its key instead.
+Either has to be deterministic and precise, as an index's column does.
 
 ## Generated constraint names
 

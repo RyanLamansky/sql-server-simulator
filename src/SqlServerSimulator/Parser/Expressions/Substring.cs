@@ -113,7 +113,7 @@ internal sealed class Substring : Expression
         return ((int)start, (int)count);
     }
 
-    private static bool IsBinarySource(SqlType type) => type is VarbinarySqlType or BinarySqlType or ImageSqlType;
+    private static bool IsBinarySource(SqlType type) => type is VarbinarySqlType or BinarySqlType or ImageSqlType or RowVersionSqlType;
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
@@ -190,6 +190,7 @@ internal sealed class Substring : Expression
         {
             VarbinarySqlType { length: > 0 and var w } => w,
             BinarySqlType b => b.length,
+            RowVersionSqlType => 8,
             _ => 8000,
         };
         return this.constantLength is int n

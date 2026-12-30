@@ -1622,7 +1622,7 @@ partial class SimulatedSqlException
     /// wording verbatim, followed by Msg 1750 (probed 2026-10-01).
     /// </summary>
     internal static SimulatedSqlException InlineCheckReferencesAnotherColumn(string owningColumn, string tableName) =>
-        FollowedByConstraintNotCreated(new($"Column CHECK constraint for column '{owningColumn}' references another column, table '{tableName}'.", 8141, 16, 0), state: 0);
+        ConstraintRefusedCompiling(new($"Column CHECK constraint for column '{owningColumn}' references another column, table '{tableName}'.", 8141, 16, 0));
 
     /// <summary>
     /// Mimics SQL Server's Msg 4701 — <c>TRUNCATE TABLE</c> against a name

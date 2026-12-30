@@ -196,7 +196,7 @@ partial class Simulation
     /// simple at the cost of an O(rows) scan (real has a metadata-only
     /// optimization for many shapes).
     /// </remarks>
-    private static AddedColumnsUndo ApplyAddedColumns(ParserContext context, AddedColumns added, List<string>? primaryKeyColumns)
+    private static AddedColumnsUndo ApplyAddedColumns(ParserContext context, AddedColumns added, List<string>? primaryKeyColumns, List<string>? constraintNames)
     {
         var table = added.Table;
         // A history table's columns follow its base's, never a statement of
@@ -213,29 +213,7 @@ partial class Simulation
             break;
         }
 
-        if (added.PendingComputed.Count > 0)
-            ResolveComputedColumnsForAddColumn(context.Batch, collation, table, heapColumns, added.PendingComputed);
-
-        if (primaryKeyColumns is not null)
-        {
-            for (var i = 0; i < heapColumns.Count; i++)
-            {
-                if (heapColumns[i] is { Nullable: true } column && !added.ExplicitNull[i] && primaryKeyColumns.Exists(name => collation.Equals(name, column.Name)))
-                    heapColumns[i] = WithNotNull(column);
-            }
-        }
-
-        // An added column's inline CHECK may not read a non-persisted computed
-        // column — Msg 1764, over the pre-existing columns as well as the ones
-        // this statement adds.
-        if (pendingChecks.Count > 0)
-        {
-            var visibleColumns = new List<HeapColumn?>(table.Columns.Length + heapColumns.Count);
-            visibleColumns.AddRange(table.Columns);
-            visibleColumns.AddRange(heapColumns);
-            BindCheckConstraints(context.Batch, visibleColumns, pendingChecks, table.Name);
-            RejectChecksOverNonPersistedComputedColumns(collation, table.Name, visibleColumns, pendingChecks);
-        }
+        BindAddedColumns(context, added, primaryKeyColumns, constraintNames);
 
         var existingCount = table.Columns.Length;
         var newColumns = new HeapColumn[heapColumns.Count];
@@ -252,19 +230,14 @@ partial class Simulation
         if (Array.Exists(newColumns, column => column.IsRowGuidCol) && Array.Exists(table.Columns, column => column.IsRowGuidCol))
             throw SimulatedSqlException.MultipleRowGuidColumns(16);
 
-        // State 4 for a name the table already has, 3 for one the list repeats
-        // (probed 2026-09-25 against SQL Server 2025).
-        for (var i = 0; i < newColumns.Length; i++)
+        // State 4 for a name the table already has, where one the list repeats
+        // is state 3 (probed 2026-09-25 against SQL Server 2025).
+        foreach (var column in newColumns)
         {
             foreach (var existing in table.Columns)
             {
-                if (collation.Equals(existing.Name, newColumns[i].Name))
-                    throw SimulatedSqlException.DuplicateColumnInTable(newColumns[i].Name, table.Name, 4);
-            }
-            for (var j = 0; j < i; j++)
-            {
-                if (collation.Equals(newColumns[j].Name, newColumns[i].Name))
-                    throw SimulatedSqlException.DuplicateColumnInTable(newColumns[i].Name, table.Name, 3);
+                if (collation.Equals(existing.Name, column.Name))
+                    throw SimulatedSqlException.DuplicateColumnInTable(column.Name, table.Name, 4);
             }
         }
 
@@ -279,6 +252,9 @@ partial class Simulation
                 throw SimulatedSqlException.AddColumnRequiresDefaultOrNullable(c.Name, table.Name);
             }
         }
+
+        if (Array.Exists(newColumns, static column => column.IsSparse || column.IsColumnSet) && HoldsCompressedRows(table))
+            throw SimulatedSqlException.SparseColumnsIncompatibleWithCompression(table.Name);
 
         // A system-versioned table's history takes the columns too, which
         // refuses an identity or a computed column outright, and a sparse one
@@ -298,14 +274,19 @@ partial class Simulation
             }
         }
 
-        // Shift PK / UQ FullOrdinals to the combined-column index space.
+        // Shift PK / UQ FullOrdinals to the combined-column index space. A key
+        // written without CLUSTERED over a table that has a clustered index is
+        // nonclustered, as ADD CONSTRAINT's is (probed 2026-12-30 against SQL
+        // Server 2025).
+        var clusteredName = table.KeyConstraints.FirstOrDefault(static key => key.IsClustered)?.Name
+            ?? table.Indexes.FirstOrDefault(static index => index.IsClustered)?.Name;
         var shiftedKeys = new List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)>();
         foreach (var k in added.PendingKeys)
         {
-            var shifted = new int[k.FullOrdinals.Length];
-            for (var i = 0; i < k.FullOrdinals.Length; i++)
-                shifted[i] = k.FullOrdinals[i] + existingCount;
-            shiftedKeys.Add((k.Kind, k.Name, shifted, k.Clustered, k.Options, k.Descending));
+            if (clusteredName is not null && k.Clustered == true)
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.MoreThanOneClusteredIndex(table.Name, clusteredName));
+            int[] shifted = [.. k.FullOrdinals.Select(ordinal => ordinal + existingCount)];
+            shiftedKeys.Add((k.Kind, k.Name, shifted, clusteredName is null ? k.Clustered : false, k.Options, k.Descending));
         }
 
         var undo = new AddedColumnsUndo(table);
@@ -393,6 +374,77 @@ partial class Simulation
 
         WarnOfOversizedMaximumRow(context.Batch, table.Columns, table.Name, state: 2);
         return undo;
+    }
+
+    /// <summary>
+    /// Settles the columns an ADD list defines, against the table as it stands
+    /// and touching nothing of it: computed columns take their type, the
+    /// list's PRIMARY KEY makes its columns NOT NULL, and what the definitions
+    /// alone decide is refused — as the batch compiles, so that nothing of it
+    /// runs (probed 2026-12-30 against SQL Server 2025). A column the table
+    /// already has, and what its rows or indexes refuse, wait for the run.
+    /// </summary>
+    private static void BindAddedColumns(ParserContext context, AddedColumns added, List<string>? primaryKeyColumns, List<string>? constraintNames)
+    {
+        var table = added.Table;
+        var heapColumns = added.HeapColumns;
+        var collation = table.Names;
+        if (added.PendingComputed.Count > 0)
+            ResolveComputedColumnsForAddColumn(context.Batch, collation, table, heapColumns, added.PendingComputed);
+
+        for (var i = 1; i < heapColumns.Count; i++)
+        {
+            if (heapColumns.FindIndex(column => collation.Equals(column!.Name, heapColumns[i]!.Name)) < i)
+                throw SimulatedSqlException.DuplicateColumnInTable(heapColumns[i]!.Name, table.Name, 3);
+        }
+        foreach (var name in ConstraintNamesOf(collation, heapColumns, added.PendingKeys, added.PendingChecks, added.PendingForeignKeys, []))
+        {
+            if (constraintNames?.Exists(other => collation.Equals(other, name)) == true)
+                throw SimulatedSqlException.DuplicateNameInStatement(name);
+        }
+
+        RejectNullablePrimaryKeyColumns(table, primaryKeyColumns, added);
+
+        // An added column's inline CHECK may not read a non-persisted computed
+        // column — Msg 1764, over the pre-existing columns as well as the ones
+        // this statement adds.
+        List<HeapColumn?> visible = [.. table.Columns, .. heapColumns];
+        if (added.PendingChecks.Count > 0)
+        {
+            BindCheckConstraints(context.Batch, visible, added.PendingChecks, table.Name);
+            RejectChecksOverNonPersistedComputedColumns(collation, table.Name, visible, added.PendingChecks);
+            RejectInlineChecksOfOtherColumns(collation, table.Name, added.PendingChecks);
+        }
+        if (!table.KeyConstraints.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey) || !added.PendingKeys.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey))
+        {
+            RejectUnusableKeys(table.Name, table.Name, visible!,
+                [.. added.PendingKeys.Select(key => key with { FullOrdinals = [.. key.FullOrdinals.Select(ordinal => ordinal + table.Columns.Length)] })]);
+        }
+    }
+
+    /// <summary>
+    /// Makes NOT NULL the added columns a list's PRIMARY KEY names, as
+    /// <c>CREATE TABLE</c> does, and refuses one written <c>NULL</c> or a
+    /// nullable column of the table's own (Msg 8111) — which a batch that
+    /// makes the column NOT NULL just ahead of the key meets too, compiled
+    /// against the table as it was (probed 2026-12-30 against SQL Server
+    /// 2025). A table with a primary key refuses the second first, as the
+    /// statement runs.
+    /// </summary>
+    private static void RejectNullablePrimaryKeyColumns(HeapTable table, List<string>? primaryKeyColumns, AddedColumns? added)
+    {
+        if (primaryKeyColumns is null || table.KeyConstraints.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey))
+            return;
+        foreach (var name in primaryKeyColumns)
+        {
+            var at = added is null ? -1 : added.HeapColumns.FindIndex(column => table.Names.Equals(column!.Name, name));
+            var column = at >= 0 ? added!.HeapColumns[at] : Array.Find(table.Columns, column => table.Names.Equals(column.Name, name));
+            if (column is not { Nullable: true } || IsTypeNoKeyTakes(column))
+                continue;
+            if (at < 0 || added!.ExplicitNull[at] || column is { Computed: not null, IsPersisted: false })
+                throw SimulatedSqlException.PrimaryKeyOnNullableColumn(table.Name);
+            added.HeapColumns[at] = WithNotNull(column);
+        }
     }
 
     /// <summary>
@@ -521,9 +573,9 @@ partial class Simulation
                 throw SimulatedSqlException.XmlMethodInComputedColumn(pc.Name, table.Name, "ALTER TABLE", tableVariable: false);
             // Same PERSISTED gate CREATE TABLE applies, under ALTER's own verb
             // (probe-confirmed Msg 1934 "ALTER TABLE failed …").
-            if (pc.Persisted && IncorrectSetOptionNames(batch.Parser) is { } setOptions)
+            if (pc.Persisted && !batch.IsSkipping && IncorrectSetOptionNames(batch.Parser) is { } setOptions)
                 throw SimulatedSqlException.IncorrectSetOptions("ALTER TABLE", setOptions);
-            if (pc.Persisted)
+            if (pc.Persisted && !batch.IsSkipping)
             {
                 var scope = new List<HeapColumn?>(table.Columns.Length + heapColumns.Count);
                 scope.AddRange(table.Columns);
@@ -533,6 +585,8 @@ partial class Simulation
             if (batch.Connection.Simulation.DeclaresColumnEncryption)
                 Parser.Expressions.Reference.RejectEncryptedArguments(pc.Expression, ResolveReference, batch);
             var computedType = pc.Expression.GetSqlType(batch, ResolveReference);
+            if (UnresolvedCollation.On(computedType) is { } conflict)
+                throw SimulatedSqlException.UnresolvedCollationInOutputColumn(conflict.RightName, conflict.LeftName, conflict.OperatorName, "ALTER TABLE", table.Columns.Length + pc.Index + 1, state: 16);
             var inferredNullable = pc.Expression.ResultIsNullable(new NullabilityContext(batch, ResolveReferenceNullable, ResolveReference));
             Parser.Expressions.Reference.MarkNumericSpelled(pc.Expression, name =>
                 Array.Exists(table.Columns, peer => peer.SpelledNumeric && collation.Equals(peer.Name, name.Leaf))
@@ -720,6 +774,8 @@ partial class Simulation
                 context.MoveNextRequired();
             if (context.Token is not Name next)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
+            if (names.Exists(name => context.DeclaredNames.Equals(name, next.Value)))
+                throw SimulatedSqlException.DuplicateNameInStatement(next.Value);
             names.Add(next.Value);
             context.MoveNextOptional();
         }
@@ -1172,8 +1228,11 @@ partial class Simulation
         // A restatement naming neither NULL nor NOT NULL leaves the column
         // nullable — `ALTER COLUMN a bigint` over a NOT NULL `a`, and under
         // SET ANSI_NULL_DFLT_ON OFF too (probed 2026-10-01 against SQL Server
-        // 2025) — unless an alias type says otherwise.
-        var newNullable = nullable ?? aliasIsNullable ?? true;
+        // 2025) — unless an alias type says otherwise or the column is an
+        // identity, which is never nullable (probed 2026-12-30).
+        if (nullable == true && existingCol.Identity is not null)
+            throw SimulatedSqlException.IdentityOnNullableColumn(columnName, table.Name, state: 2);
+        var newNullable = nullable ?? aliasIsNullable ?? (existingCol.Identity is null);
 
         // A SPARSE the new definition can't carry is refused ahead of the
         // conversion check (probed 2026-10-02 against SQL Server 2025:
@@ -1233,11 +1292,10 @@ partial class Simulation
 
         // Identity preservation: ALTER COLUMN keeps the IdentityState alive
         // (probe-confirmed — INT IDENTITY → BIGINT keeps the counter), and
-        // SQL Server forbids changing identity to a non-integer type. The
-        // grammar already excludes IDENTITY in the ALTER COLUMN clause (Msg
-        // 156 from the parser), so we only need to validate that an existing
-        // identity column targets an integer family.
-        if (existingCol.Identity is not null && !SqlType.IsIntegerCategory(newType))
+        // SQL Server forbids changing identity to a type no identity takes.
+        // The grammar already excludes IDENTITY in the ALTER COLUMN clause
+        // (Msg 156 from the parser), so the target type is all to validate.
+        if (existingCol.Identity is not null && !IdentityState.IsIdentityType(newType))
             throw SimulatedSqlException.IdentityColumnMustBeIntegerType(columnName);
 
         // Blocker detection. Computed-column and schema-bound module
@@ -1878,9 +1936,17 @@ partial class Simulation
             throw SimulatedSqlException.CannotMakeColumnSparseWithDefault(columnName, table.Name);
         if (!target.Nullable || target.Identity is not null || target.IsRowGuidCol || !SparseEligible(target.Type))
             throw SimulatedSqlException.CannotCreateSparseColumn(columnName, table.Name);
+        if (HoldsCompressedRows(table))
+            throw SimulatedSqlException.SparseColumnsIncompatibleWithCompression(table.Name);
         target.IsSparse = true;
         return true;
     }
+
+    /// <summary>Whether the table or any of its indexes is compressed, which a sparse column can't join (Msg 11418).</summary>
+    private static bool HoldsCompressedRows(HeapTable table) =>
+        table.HeapDataCompression > 0
+            || table.KeyConstraints.Exists(static key => key.DataCompression > 0)
+            || table.Indexes.Exists(static index => index.DataCompression > 0);
 
     private enum ColumnAttribute
     {
@@ -2050,5 +2116,5 @@ partial class Simulation
     /// </summary>
     private static bool SparseEligible(SqlType type) =>
         type is not TextSqlType && type is not NTextSqlType && type != SqlType.Image
-        && type != SqlType.Geography && type != SqlType.Geometry;
+        && type != SqlType.Geography && type != SqlType.Geometry && type != SqlType.RowVersion;
 }

@@ -62,7 +62,7 @@ public sealed class DeferredCompileRefusalTests
 
     /// <summary>
     /// An added constraint real refuses from the table's definition alone — a
-    /// second primary key, a second default, a key over a nullable column —
+    /// second primary key, a second default —
     /// ends the batch past its TRY, while through EXEC the TRY catches it; a
     /// data-dependent refusal stays catchable (probed 2026-10-19 against SQL
     /// Server 2025).
@@ -71,15 +71,78 @@ public sealed class DeferredCompileRefusalTests
     [DataRow("alter table t add constraint pk2 primary key (v)", 1779)]
     [DataRow("alter table t add constraint t primary key (v)", 1779)]
     [DataRow("alter table t add constraint df2 default 8 for v", 1781)]
-    [DataRow("alter table u add constraint pku primary key (id)", 8111)]
     public void DefinitionRefusedConstraint_EndsTheBatchPastTheTry(string statement, int number)
     {
         var simulation = new Simulation();
-        simulation.ExecuteBatches("create table t (id int not null primary key, v int null constraint df default 9); create table u (id int)");
+        simulation.ExecuteBatches("create table t (id int not null primary key, v int null constraint df default 9)");
         var (rows, error) = Run(simulation, $"select 'first';\nbegin try {statement}; end try begin catch select 'caught' end catch;\nselect 'after'");
         CollectionAssert.AreEqual(new object[] { "first" }, rows);
         AreEqual(number, error.Number);
         AreEqual(1750, error.Errors[^1].Number);
+    }
+
+    /// <summary>
+    /// What an ALTER TABLE adds binds against the table as it stands when the
+    /// batch compiles, so a refusal the definitions decide keeps the batch from
+    /// starting — in an untaken branch too, and for a column the batch makes
+    /// NOT NULL just ahead of its key (probed 2026-12-30 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table u add constraint pku primary key (id)", 8111)]
+    [DataRow("begin try alter table u add constraint pku primary key (id) end try begin catch select 'caught' end catch", 8111)]
+    [DataRow("alter table u alter column id int not null; alter table u add constraint pku primary key (id)", 8111)]
+    [DataRow("if 1 = 0 alter table u add constraint pku primary key (id)", 8111)]
+    [DataRow("alter table u add g int null, constraint pku primary key (g)", 8111)]
+    [DataRow("alter table u add constraint k1 primary key (id), constraint k2 primary key (id)", 8110)]
+    [DataRow("alter table u add g xml unique", 1919)]
+    [DataRow("alter table u add g as id + 1 primary key", 1711)]
+    [DataRow("alter table u add g int check (id > 0)", 8141)]
+    [DataRow("alter table u add g as nosuch + 1", 207)]
+    [DataRow("alter table u add g int, g int", 2705)]
+    [DataRow("alter table u add g int constraint d1 unique, h int constraint d1 check (h > 0)", 8168)]
+    [DataRow("alter table u add constraint d default getdate() for id", 257)]
+    public void AnAddition_RefusedCompiling_StopsTheBatchFromStarting(string statement, int number)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table u (id int)");
+        var (rows, error) = Run(simulation, $"select 'first'; {statement}; select 'after'");
+        IsEmpty(rows);
+        AreEqual(number, error.Errors[0].Number);
+    }
+
+    /// <summary>What the table's own columns decide waits for the statement, as does anything over a table the batch creates.</summary>
+    [TestMethod]
+    [DataRow("alter table u add id int", 2705)]
+    [DataRow("alter table u add r2 rowversion", 2738)]
+    [DataRow("alter table u add constraint q unique (x)", 1919)]
+    [DataRow("alter table u add constraint q unique (nosuch)", 1911)]
+    [DataRow("alter table u add g int unique (nosuch)", 1911)]
+    [DataRow("alter table u add constraint d default 1 for r", 1755)]
+    [DataRow("create table w (id int); alter table w add primary key (id)", 8111)]
+    public void AnAddition_RefusedRunning_FollowsWhatRanAhead(string statement, int number)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table u (id int, r rowversion, x xml)");
+        var (rows, error) = Run(simulation, $"select 'first'; begin try {statement} end try begin catch select 'caught' end catch; select 'after'");
+        CollectionAssert.AreEqual(new object[] { "first" }, rows);
+        AreEqual(number, error.Errors[0].Number);
+    }
+
+    /// <summary>A procedure is created whatever its ALTER TABLE couldn't do, and refuses the whole call.</summary>
+    [TestMethod]
+    [DataRow("alter table u add constraint q unique (id, id)", 1909)]
+    [DataRow("alter table u add g int null primary key", 8111)]
+    [DataRow("alter table u add constraint c check (nosuch > 1)", 207)]
+    [DataRow("alter table u drop constraint zz, zz", 8168)]
+    [DataRow("create index ix on u (id, id)", 1909)]
+    public void AProceduresAlterTable_IsRefusedAsItIsCalled(string statement, int number)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table u (id int)", $"create procedure p as begin select 'first'; {statement} end");
+        var (rows, error) = Run(simulation, "exec p");
+        IsEmpty(rows);
+        AreEqual(number, error.Errors[0].Number);
     }
 
     [TestMethod]

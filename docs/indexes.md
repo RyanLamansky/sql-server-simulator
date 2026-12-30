@@ -31,6 +31,8 @@ An index whose key can exceed its 1,700- or 900-byte limit (a `sql_variant` key,
 It fires ahead of every name-resolution error (a missing table and a missing INCLUDE column alike) and ahead of Msg 1916, all probe-confirmed, so it sits beside the `IGNORE_DUP_KEY` shape check in `TryParseCreateIndex` and covers the indexed-view path with it.
 
 **The filter's grammar is a restricted one**: an `AND` of `column <op> constant`, `column IN (constants)` and `column IS [NOT] NULL`, the column on the left and each constant a literal, a negated one or a CAST of one.
+Its types meet as a query's do (Msg 206), a constant of higher precedence than its column is Msg 10611 — any but a binary one, for a binary column — and one the column's type can't read Msg 10612 (probed 2026-12-30 against SQL Server 2025).
+In an inline index real answers a constant of higher precedence by ending the session (Msg 1750, class 21), where this raises Msg 10611 all the same.
 Real refuses the other connectives where its parser meets them — **Msg 156** at `OR`, `LIKE`, `BETWEEN`, `EXISTS` or a leading `NOT`, **Msg 102** near `'NOT'` for `NOT IN` — and any other comparison (`a = b`, `1 = a`, `a + 1 = 2`, `a = ABS(1)`, `a = @@SPID`) is **Msg 10735** (probed 2026-09-24).
 A bare column, parenthesized or not, is the plain syntax error at the token after it — Msg 102, or Msg 156 for a keyword — where a condition elsewhere would be Msg 4145 (`ParserContext.InFilterPredicate`; probed 2026-10-06), for a filtered statistic as for an index.
 A CAST constant is stored as real stores it, `CONVERT([int],(1))`.
@@ -101,6 +103,7 @@ While an index is disabled:
 
 `REBUILD` re-validates the rows that accumulated while the index was out, exactly as a fresh `CREATE UNIQUE INDEX` would: **Msg 1505** if any duplicate got in, naming the index (or constraint) whose key collided.
 Once rebuilt, enforcement returns with the wording of whatever declared it — Msg 2601 for an index, **Msg 2627** for a constraint.
+No compressed index or table holds a sparse column or a column set: building or rebuilding one is Msg 10622, and creating the table compressed or adding such a column to it Msg 11418 (probed 2026-12-30 against SQL Server 2025).
 A `REBUILD` of an index that was never disabled changes no row, and the form accepts `PARTITION = ALL` plus its own `WITH (…)` block, whose options take effect (`FILLFACTOR`, `DATA_COMPRESSION` …).
 `sys.indexes.is_disabled` projects the flag.
 
@@ -940,6 +943,7 @@ A **non-persisted** computed column is a legal key for an index, a UNIQUE constr
 - **Msg 2729** — the expression must be **deterministic**, off the same walk `OBJECTPROPERTY`'s `IsDeterministic` and PERSISTED's own Msg 4936 use.
 - **Msg 2799** — it must be **precise**, meaning no `float` / `real` anywhere in it.
   That reaches past the column's own resolved type: `CAST(f AS int)`, `CAST(SQRT(i) AS int)`, `CONVERT(int, CONVERT(float, i))` and `i + CAST(1.5e0 AS int)` are all imprecise even though each lands on `int`, so the check reads the definition's tokens for an approximate column, an explicit `float` / `real` conversion target, a float-returning built-in and a scientific-notation literal (`ComputedColumnPrecision`).
+  `POWER`, `DEGREES` and `RADIANS` compute in `float` whatever they return, so any call of one is imprecise, while `ABS`, `CEILING`, `FLOOR`, `ROUND` and `SIGN` of a string are precise though their result is a `float` (probed 2026-12-30 against SQL Server 2025).
   A **persisted** column skips this one — its value is stored, so nothing is re-evaluated.
 
 Both gates fire for a *non-unique* index and for `CREATE STATISTICS` as readily as for a unique one, and both append real's `Could not create constraint or index. See previous errors.` when the failure arrived through a constraint rather than a bare `CREATE INDEX` — the same suffix Msg 1711 carries when a `PRIMARY KEY` names a non-persisted computed column (which stays refused: a PK needs the value stored and non-nullable).

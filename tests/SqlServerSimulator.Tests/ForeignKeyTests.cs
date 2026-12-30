@@ -716,7 +716,7 @@ public sealed class ForeignKeyTests
             1762);
         Assert.AreEqual(
             "Cannot create the foreign key \"fk_c\" with the SET DEFAULT referential action, because one or more referencing not-nullable columns lack a default constraint.",
-            ex.Message);
+            ex.Errors[0].Message);
     }
 
     /// <summary>
