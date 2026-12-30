@@ -159,6 +159,7 @@ internal sealed class SwitchOffset : Expression
     {
         DateTimeOffsetSqlType o => o.precision,
         DateTime2SqlType d => d.precision,
+        TimeSqlType t => t.precision,
         _ when source == SqlType.DateTime => 3,
         _ when source == SqlType.SmallDateTime => 0,
         _ => 7,

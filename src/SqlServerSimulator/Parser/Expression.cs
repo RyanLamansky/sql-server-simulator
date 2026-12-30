@@ -1696,13 +1696,13 @@ internal abstract class Expression : ExpressionNode
     /// <c>CASE WHEN 1 = 1 THEN 'ab' ELSE 'abcde' END</c> is <c>varchar(2)</c>
     /// and <c>IIF(1 = 1, CAST('a' AS char(5)), CAST('b' AS varchar(2)))</c>
     /// <c>char(5)</c> — and <paramref name="unified"/> otherwise: a number,
-    /// a date, an arm of the other string kind, or one meeting a <c>max</c>
-    /// sibling keeps the unification (probed 2026-10-06 against SQL Server
-    /// 2025).
+    /// a date, an arm of the other string kind, one meeting a <c>max</c>
+    /// sibling, or fixed-length arms alone, which pad to the longest, keeps the
+    /// unification (probed 2026-10-06 and 2026-12-30 against SQL Server 2025).
     /// </summary>
     internal static SqlType SettledArmType(Expression? settledArm, SqlType unified, ReadOnlySpan<Expression> arms, ReadOnlySpan<SqlType?> armTypes)
     {
-        if (settledArm is null || IsUntypedNullLiteral(settledArm) || SqlType.IsMaxLength(unified))
+        if (settledArm is null || IsUntypedNullLiteral(settledArm) || SqlType.IsMaxLength(unified) || unified is CharSqlType or NCharSqlType or BinarySqlType)
             return unified;
         var at = 0;
         while (!ReferenceEquals(arms[at], settledArm))

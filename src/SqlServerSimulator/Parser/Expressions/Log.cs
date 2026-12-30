@@ -23,15 +23,16 @@ internal sealed class Log : MathFunction
     protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var v = MathScalars.CoerceImplicit(this.value.Run(runtime));
-        if (v.IsNull) return SqlValue.Null(SqlType.Float);
+        // A NULL base answers NULL whatever the value (probed 2026-12-30
+        // against SQL Server 2025).
+        var b = this.logBase is null ? SqlValue.FromDouble(Math.E) : MathScalars.CoerceImplicit(this.logBase.Run(runtime));
+        if (v.IsNull || b.IsNull) return SqlValue.Null(SqlType.Float);
         var d = MathScalars.AsDouble(v);
         if (d <= 0) throw SimulatedSqlException.InvalidFloatingPointOperation();
 
         if (this.logBase is null)
             return SqlValue.FromDouble(Math.Log(d));
 
-        var b = MathScalars.CoerceImplicit(this.logBase.Run(runtime));
-        if (b.IsNull) return SqlValue.Null(SqlType.Float);
         var bd = MathScalars.AsDouble(b);
         return bd is <= 0 or 1 ? throw SimulatedSqlException.InvalidFloatingPointOperation() : SqlValue.FromDouble(Math.Log(d, bd));
     }

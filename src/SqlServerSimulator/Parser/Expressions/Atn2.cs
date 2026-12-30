@@ -35,9 +35,8 @@ internal sealed class Atn2 : MathFunction
     protected override SqlValue Compute(RuntimeContext runtime, ref SqlType resultType)
     {
         var y = MathScalars.CoerceImplicit(this.first.Run(runtime));
-        if (y.IsNull) return SqlValue.Null(SqlType.Float);
         var x = MathScalars.CoerceImplicit(this.second.Run(runtime));
-        if (x.IsNull) return SqlValue.Null(SqlType.Float);
+        if (y.IsNull || x.IsNull) return SqlValue.Null(SqlType.Float);
         var yd = MathScalars.AsDouble(y);
         var xd = MathScalars.AsDouble(x);
         return yd == 0 && xd == 0

@@ -52,7 +52,8 @@ The integer arm truncates toward zero, `money` comes back at its own scale of 4,
   Result `datetimeoffset(N)` matching input precision.
 - Both — and `AT TIME ZONE` — keep the source's fractional precision: `datetime2(N)` / `datetimeoffset(N)` their own, `datetime` 3, `smalldatetime` 0, a string or a `date` 7 (`SwitchOffset.ResultTypeFor`); a value the offset carries out of range in UTC or local time is Msg 9813, state 0 for `SWITCHOFFSET` and 2 for `TODATETIMEOFFSET` (probed 2026-10-01 against SQL Server 2025).
 - **`DATE_BUCKET(part, bucket_width, date [, origin])`** (`Parser/Expressions/DateBucket.cs`) — bucket-aligned floor.
-  `origin` defaults to `1900-01-01` for date/datetime inputs, `1900-01-01 00:00:00` for time-bearing types and midnight for a `time`, and a NULL origin is the default one; `bucket_width` must be positive (Msg 9834) and refuses a bare `NULL` (Msg 8116), while a typed NULL width answers NULL.
+  `origin` defaults to `1900-01-01` for date/datetime inputs, `1900-01-01 00:00:00` for time-bearing types and midnight for a `time`, whose bucket wraps past midnight only once it is found (`DATE_BUCKET(hour, 3, '00:00', '10:00')` is `22:00`, probed 2026-12-30), and a NULL origin is the default one; `bucket_width` must be positive (Msg 9834) and refuses a bare `NULL` (Msg 8116), while a typed NULL width answers NULL.
+  A bucket starting before its type's range is Msg 9835 (probed 2026-12-30).
   The parts are year through millisecond: a day of year, weekday, ISO week, offset, microsecond or nanosecond is Msg 9810 state 1 for every type (probed 2026-10-01 against SQL Server 2025).
   Returns the same type as `date`.
 - **`CURRENT_DATE`** — parens-less, dispatched directly from `Expression.Parse`'s expression-start switch (same shape as `CURRENT_TIMESTAMP`).
@@ -437,8 +438,9 @@ The bit-manipulation family gates its own arguments under a separate rule — se
 
 `GET_BIT` / `SET_BIT` / `LEFT_SHIFT` / `RIGHT_SHIFT` take their position / distance / value argument as a **`bigint`** and never narrow it, so an out-of-`int`-range argument is an ordinary out-of-range outcome rather than a conversion overflow (probe-confirmed 2026-07-31):
 
-- The argument must already be an integer type; decimal, float, money, string, binary and NULL all raise **Msg 8116** naming the type, argument index and function (`Argument data type decimal is invalid for argument 2 of get_bit function.`).
+- The argument must already be an integer type; decimal, float, money, string, binary and a bare `NULL` all raise **Msg 8116** naming the type, argument index and function (`Argument data type decimal is invalid for argument 2 of get_bit function.`).
   `bit` is rejected everywhere except `SET_BIT`'s third argument, which alone admits it.
+- Any other NULL argument, a column's or a variable's, answers NULL whatever the others are, a position out of range included (probed 2026-12-30 against SQL Server 2025).
 - A position outside `[0, bit-width - 1]` raises **Msg 9838** — `Parameter 2 in function 'get_bit' is out of range 0 to 31.` — at state **0** for `get_bit` over an integer, **1** over a binary value and **2** for `set_bit` (probed 2026-10-21 against SQL Server 2025).
   The width follows the *first* operand's type (0 to 7 for `tinyint`, 0 to 63 for `bigint`).
 - `SET_BIT`'s third argument must be exactly 0 or 1; anything else, at any magnitude, raises **Msg 9839** at state 0 (`Parameter 3 in function 'set_bit' must be 0 or 1.`).
@@ -515,12 +517,12 @@ Probed 2026-09-26 against SQL Server 2025; none is gated on the compatibility le
 
 ## SOUNDEX-family + STR + TRANSLATE + STRING_ESCAPE
 
-- **`SOUNDEX(s)`** (`Parser/Expressions/SoundexStrAdditions.cs`) — returns a 4-character SOUNDEX code typed `varchar(5)` whatever the argument (probed 2026-10-01) under the standard algorithm (first letter uppercased, then the consonant-digit map B/F/P/V=1, C/G/J/K/Q/S/X/Z=2, D/T=3, L=4, M/N=5, R=6, vowels/H/W skipped, runs of identical-code letters collapsed, padded with `0` or truncated to length 4).
-  A string whose first character isn't a letter is `0000` — a leading space included (probed 2026-09-25 against SQL Server 2025).
+- **`SOUNDEX(s)`** (`Parser/Expressions/SoundexStrAdditions.cs`) — returns a 4-character SOUNDEX code typed `varchar(5)` whatever the argument (probed 2026-10-01) under the standard algorithm (first letter uppercased, then the consonant-digit map B/F/P/V=1, C/G/J/K/Q/S/X/Z=2, D/T=3, L=4, M/N=5, R=6, vowels/H/W skipped, runs of identical-code letters collapsed, one a vowel or a small `h` or `w` separates counting twice and one a capital `H` or `W` does once: `Ashcraft` is `A226` and `ASHCRAFT` `A261`, probed 2026-12-30, padded with `0` or truncated to length 4).
+  A string whose first character isn't a letter is `0000` — a leading space included (probed 2026-09-25 against SQL Server 2025) — and the letters are the plain ones and Latin-1's accented ones, so `Š` isn't one.
   Empty input → `'0000'`.
   NULL → NULL.
 - **`DIFFERENCE(s1, s2)`** — scores 0–4 how alike the two strings sound, `int`, NULL on either side → NULL; the rule is on `Difference.Score`, matched against some 87,000 pairs probed 2026-10-17 against SQL Server 2025.
-  It is not a comparison of the two `SOUNDEX` results: real codes each string as SOUNDEX does but without letting the first letter's code absorb the run after it (`cc` is `C200` there, `C000` to SOUNDEX), and scores asymmetrically, reading the first code's digits as a needle in the second's — so `'xc'` and `'x'` score 1 and 0 against `'abcd'`, and `DIFFERENCE('x', '1')` is 0 where `DIFFERENCE('1', 'x')` is 3.
+  It is not a comparison of the two `SOUNDEX` results: real codes each string as SOUNDEX does but without letting the first letter's code absorb the run after it (`cc` is `C200` there, `C000` to SOUNDEX) and with a capital `H` or `W` separating a run too, and scores asymmetrically, reading the first code's digits as a needle in the second's — so `'xc'` and `'x'` score 1 and 0 against `'abcd'`, and `DIFFERENCE('x', '1')` is 0 where `DIFFERENCE('1', 'x')` is 3.
   The digit-by-digit count is the odd part: each search starts where the earlier hits' positions add up to, and a digit just missed is sought again from the start.
   Unlike SOUNDEX it accepts a `text` argument (implicitly converted to `varchar`) while refusing `ntext` / `image` — see *Legacy LOB arguments* above.
 - **`STR(float [, length [, decimals]])`** — right-aligned fixed-width numeric-to-string.
@@ -558,7 +560,6 @@ Non-integer input raises **Msg 8116** (`ArgumentDataTypeInvalidForBitFunction`).
 
 - **`BIT_COUNT(num)`** — popcount, returns `bigint`.
 - **`GET_BIT(num, index)`** — returns `bit` (0 / 1).
-  NULL on either operand → NULL.
 - **`SET_BIT(num, index [, value])`** — returns the input type with the bit at `index` set to `value` (defaults to 1).
   NULL on `num` / `index` → NULL.
 - **`LEFT_SHIFT(num, n)`** — arithmetic left shift; high bits truncated when they overflow the input bit-width.

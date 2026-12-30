@@ -505,4 +505,55 @@ public sealed class ScalarFunctionTests
             "create table dbo.t (a int, c as dbo.f(a))");
         sim.AssertSqlError("drop function dbo.f", 3729, "Cannot DROP FUNCTION 'dbo.f' because it is being referenced by object 't'.");
     }
+
+    /// <summary>What random calls of the built-in functions found wrong (compared 2026-12-30 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("date_bucket(second, 3, cast('23:59:59.9999999' as time))", "23:59:57")]
+    [DataRow("date_bucket(hour, 3, cast('00:00' as time), cast('10:00' as time))", "22:00:00")]
+    [DataRow("date_bucket(hour, 100000, cast('09:59:59' as time), cast('10:00' as time))", "18:00:00")]
+    [DataRow("bit_count(cast(null as int))", null)]
+    [DataRow("bit_count(cast(null as varbinary(4)))", null)]
+    [DataRow("get_bit(cast(null as int), 99)", null)]
+    [DataRow("set_bit(5, 1, cast(null as bit))", null)]
+    [DataRow("left_shift(1, cast(null as int))", null)]
+    [DataRow("cast(null as int) >> 1", null)]
+    [DataRow("log(0.0, null)", null)]
+    [DataRow("soundex('ASHCRAFT')", "A261")]
+    [DataRow("soundex('Ashcraft')", "A226")]
+    [DataRow("soundex('BOWHF')", "B100")]
+    [DataRow("soundex(N'日本')", "0000")]
+    [DataRow("soundex(N'Šab')", "0000")]
+    [DataRow("soundex('Éb')", "É100")]
+    [DataRow("difference('b', 'nHkfHb')", "0")]
+    [DataRow("binary_checksum(1, null)", "1")]
+    [DataRow("quotename(N'a' + nchar(0))", null)]
+    [DataRow("convert(varchar(40), cast('11:59:59' as time(0)), 130)", "11:59:59AM")]
+    [DataRow("convert(varchar(40), cast('01:59:59' as time(0)), 22)", " 1:59:59 AM")]
+    [DataRow("convert(varchar(40), cast(cast(43000.7 as real) as datetime), 121)", "2017-09-24 16:46:52.500")]
+    [DataRow("concat(switchoffset(cast('10:00' as time(0)), 60), '')", "1900-01-01 11:00:00 +01:00")]
+    [DataRow("concat('[', coalesce(cast('a' as char(2)), cast('b' as char(5))), ']')", "[a    ]")]
+    [DataRow("concat('[', iif(1 = 1, cast('a' as char(5)), cast('b' as varchar(2))), ']')", "[a    ]")]
+    public void Call_Answers(string expression, string? expected)
+    {
+        var value = new Simulation().ExecuteScalar($"select {expression}");
+        AreEqual(expected, value is DBNull ? null : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>A part of a char value is a varchar, unpadded, however its length is given.</summary>
+    [TestMethod]
+    [DataRow("left(c, n)", "[ab ]")]
+    [DataRow("right(c, n)", "[   ]")]
+    [DataRow("substring(c, 1, n)", "[ab ]")]
+    [DataRow("substring(c, 2, len(c))", "[b ]")]
+    [DataRow("left(w, n - 1)", "[ab]")]
+    public void PartOfAChar_IsAsLongAsAsked(string expression, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"create table t (c char(5), w nchar(5), n int); insert t values ('ab', N'ab', 3); select concat('[', {expression}, ']') from t"));
+
+    /// <summary>A bucket starting before its type's range is Msg 9835, and a part its type hasn't is refused for a NULL too.</summary>
+    [TestMethod]
+    [DataRow("date_bucket(year, 7, cast('0001-01-01' as date))", 9835)]
+    [DataRow("date_bucket(second, 100000, cast('1753-01-01' as datetime))", 9835)]
+    [DataRow("date_bucket(hour, 5, cast(null as date))", 9810)]
+    [DataRow("bit_count(null)", 8116)]
+    public void Call_IsRefused(string expression, int number) => _ = new Simulation().AssertSqlError($"select {expression}", number);
 }

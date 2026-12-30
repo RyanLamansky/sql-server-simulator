@@ -84,7 +84,8 @@ internal sealed class QuoteName : Expression
         var nameString = SqlType.IsStringCategory(nameValue.Type)
             ? nameValue.AsString
             : nameValue.CoerceTo(SqlType.NVarchar).AsString;
-        if (nameString.Length > MaxInputLength)
+        // One holding a NUL is NULL (probed 2026-12-30 against SQL Server 2025).
+        if (nameString.Length > MaxInputLength || nameString.Contains('\0', StringComparison.Ordinal))
             return SqlValue.Null(resultType);
 
         // Closing-character doubling: only matters when open != close; when

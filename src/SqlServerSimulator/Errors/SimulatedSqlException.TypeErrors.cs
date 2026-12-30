@@ -913,6 +913,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException DateBucketWidthNotPositive() =>
         new("Invalid bucket width value passed to date_bucket function. Only positive values are allowed.", 9834, 16, 1);
 
+    /// <summary>Mimics SQL Server error 9835: a <c>DATE_BUCKET</c> starting before its type's range (probed 2026-12-30 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException DateBucketOverflow(SqlType type) =>
+        new($"Calculating date bucket for '{FamilyRootName(type)}' column caused an overflow.", 9835, 16, 1);
+
     /// <summary>
     /// Mimics SQL Server error 9837: a date function's result fell before the
     /// first day the operand's type holds — <c>DATETRUNC(week, '0001-01-03')</c>

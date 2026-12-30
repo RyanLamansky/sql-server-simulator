@@ -35,9 +35,8 @@ internal sealed class Power : MathFunction
     {
         var b = MathScalars.CoerceImplicit(this.baseExpr.Run(runtime));
         resultType = MathScalars.PowerResult(b.Type);
-        if (b.IsNull) return SqlValue.Null(resultType);
         var e = MathScalars.CoerceImplicit(this.exponent.Run(runtime));
-        if (e.IsNull) return SqlValue.Null(resultType);
+        if (b.IsNull || e.IsNull) return SqlValue.Null(resultType);
 
         var bd = MathScalars.AsDouble(b);
         var ed = MathScalars.AsDouble(e);

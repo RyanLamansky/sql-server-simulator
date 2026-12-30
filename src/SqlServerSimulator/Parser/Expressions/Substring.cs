@@ -167,8 +167,9 @@ internal sealed class Substring : Expression
         }
 
         var inputWidth = StringScalars.DeclaredWidth(sourceType);
-        return inputWidth > 0 && hasConstantLength
-            ? StringScalars.SizedResultType(sourceType, Math.Min(inputWidth, StringScalars.CharacterSpan(sourceType, n)), batch)
+        // A char's part is a varchar, whose length is the value's.
+        return inputWidth > 0
+            ? StringScalars.SizedResultType(sourceType, hasConstantLength ? Math.Min(inputWidth, StringScalars.CharacterSpan(sourceType, n)) : inputWidth, batch)
             : sourceType;
     }
 

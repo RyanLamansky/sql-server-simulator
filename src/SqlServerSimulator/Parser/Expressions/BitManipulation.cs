@@ -6,9 +6,10 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// Shared helpers for the SQL Server 2022+ bit-manipulation family
 /// (<c>BIT_COUNT</c> / <c>GET_BIT</c> / <c>SET_BIT</c> / <c>LEFT_SHIFT</c> /
 /// <c>RIGHT_SHIFT</c>). All five share an "argument-1 must be an integer
-/// or binary type" rule with the same Msg 8116 wording on NULL or
-/// disallowed types — kept here so each per-function class stays
-/// type-dispatch only.
+/// or binary type" rule with the same Msg 8116 wording on a bare NULL or
+/// disallowed types, and answer NULL for any other NULL argument, whatever
+/// the rest are (probed 2026-12-30 against SQL Server 2025) — kept here so
+/// each per-function class stays type-dispatch only.
 /// </summary>
 internal static class BitOperandHelpers
 {
@@ -88,14 +89,8 @@ internal static class BitOperandHelpers
     /// <c>int</c> range is an ordinary out-of-range failure rather than a
     /// conversion overflow (probe-confirmed 2026-07-31).
     /// </summary>
-    /// <remarks>
-    /// A NULL argument reports the same "data type NULL" Msg 8116 the first
-    /// operand does. Real distinguishes the bare NULL keyword (this error)
-    /// from a NULL-valued typed argument (result NULL); the simulator
-    /// resolves both to the same placeholder-typed value, so the family
-    /// answers uniformly the way its first operand always has.
-    /// </remarks>
-    /// <param name="value">The evaluated argument.</param>
+    /// <param name="argument">The argument, a bare <c>NULL</c> being refused.</param>
+    /// <param name="runtime">What it is evaluated in.</param>
     /// <param name="functionName">Lowercase function name for the error wording.</param>
     /// <param name="argumentIndex">1-based argument position for the error wording.</param>
     /// <param name="allowBit">
@@ -103,18 +98,24 @@ internal static class BitOperandHelpers
     /// other position rejects it alongside the non-integer types, which is
     /// real's own split.
     /// </param>
-    public static long IntegerArgument(SqlValue value, string functionName, int argumentIndex, bool allowBit) =>
-        value.IsNull ? throw ArgInvalidForBitFunc(functionName, "NULL", argumentIndex)
+    /// <returns>The argument's value, or null for a NULL.</returns>
+    public static long? IntegerArgument(Expression argument, RuntimeContext runtime, string functionName, int argumentIndex, bool allowBit) =>
+        Evaluate(argument, runtime, functionName, argumentIndex) is var value && value.IsNull ? null
             : !SqlType.IsIntegerCategory(value.Type) || (value.Type == SqlType.Bit && !allowBit)
                 ? throw ArgInvalidForBitFunc(functionName, value.Type.SqlServerName, argumentIndex)
                 : value.CoerceTo(SqlType.BigInt).AsInt64;
+
+    /// <summary>The value of <paramref name="argument"/>, a bare <c>NULL</c> being Msg 8116.</summary>
+    public static SqlValue Evaluate(Expression argument, RuntimeContext runtime, string functionName, int argumentIndex) =>
+        argument.Run(runtime) is var value && value.IsNull && Expression.IsUntypedNullLiteral(argument)
+            ? throw ArgInvalidForBitFunc(functionName, "NULL", argumentIndex)
+            : value;
 }
 
 /// <summary>
 /// SQL <c>BIT_COUNT(num)</c>: returns the count of 1-bits in the integer
 /// or binary input as <c>bigint</c>. Probe-confirmed against SQL Server
-/// 2025 (2026-05-22): NULL input raises Msg 8116 (not accepted); binary
-/// inputs count across all bytes.
+/// 2025 (2026-05-22): binary inputs count across all bytes.
 /// </summary>
 internal sealed class BitCount : Expression
 {
@@ -129,9 +130,9 @@ internal sealed class BitCount : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
-        var v = this.operand.Run(runtime);
+        var v = BitOperandHelpers.Evaluate(this.operand, runtime, "bit_count", 1);
         return v.IsNull
-            ? throw BitOperandHelpers.ArgInvalidForBitFunc("bit_count", "NULL", 1)
+            ? SqlValue.Null(SqlType.BigInt)
             : v.Type is BinarySqlType or VarbinarySqlType
                 ? SqlValue.FromInt64((long)ToUnsignedBits(v))
                 : SqlValue.FromInt64(System.Numerics.BitOperations.PopCount(ToUnsignedBits(v)));
@@ -203,17 +204,12 @@ internal sealed class GetBit : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
-        var v = this.numArg.Run(runtime);
-        if (v.IsNull)
-        {
-            return v.Type is BinarySqlType or VarbinarySqlType
-                ? SqlValue.Null(SqlType.Bit)
-                : throw BitOperandHelpers.ArgInvalidForBitFunc("get_bit", "NULL", 1);
-        }
+        var v = BitOperandHelpers.Evaluate(this.numArg, runtime, "get_bit", 1);
+        if (BitOperandHelpers.IntegerArgument(this.positionArg, runtime, "get_bit", 2, allowBit: false) is not { } position || v.IsNull)
+            return SqlValue.Null(SqlType.Bit);
         if (v.Type is BinarySqlType or VarbinarySqlType)
         {
             var bytes = v.AsBytes;
-            var position = BitOperandHelpers.IntegerArgument(this.positionArg.Run(runtime), "get_bit", 2, allowBit: false);
             return position < 0 || position >= bytes.Length * 8L
                 ? throw SimulatedSqlException.BitFunctionPositionOutOfRange("get_bit", (bytes.Length * 8) - 1, state: 1)
                 : SqlValue.FromBoolean(BitOperandHelpers.BinaryBit(bytes, position));
@@ -221,11 +217,10 @@ internal sealed class GetBit : Expression
         var width = BitOperandHelpers.IntegerBitWidth(v.Type);
         if (width < 0)
             throw BitOperandHelpers.ArgInvalidForBitFunc("get_bit", SimulatedSqlException.FamilyRootName(v.Type), 1);
-        var pos = BitOperandHelpers.IntegerArgument(this.positionArg.Run(runtime), "get_bit", 2, allowBit: false);
-        if (pos < 0 || pos >= width)
+        if (position < 0 || position >= width)
             throw SimulatedSqlException.BitFunctionPositionOutOfRange("get_bit", width - 1, state: 0);
         var bits = BitCount.ToUnsignedBits(v);
-        return SqlValue.FromBoolean(((bits >> (int)pos) & 1UL) == 1UL);
+        return SqlValue.FromBoolean(((bits >> (int)position) & 1UL) == 1UL);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
@@ -268,18 +263,18 @@ internal sealed class SetBit : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
-        var v = this.numArg.Run(runtime);
+        var v = BitOperandHelpers.Evaluate(this.numArg, runtime, "set_bit", 1);
+        var position = BitOperandHelpers.IntegerArgument(this.positionArg, runtime, "set_bit", 2, allowBit: false);
+        var value = this.valueArg is null ? 1L : BitOperandHelpers.IntegerArgument(this.valueArg, runtime, "set_bit", 3, allowBit: true);
+        if (v.IsNull || position is not { } pos || value is not { } setTo)
+            return SqlValue.Null(v.Type);
         if (v.Type is BinarySqlType or VarbinarySqlType)
-            return this.SetBinaryBit(runtime, v);
-        if (v.IsNull)
-            throw BitOperandHelpers.ArgInvalidForBitFunc("set_bit", "NULL", 1);
+            return SetBinaryBit(v, pos, setTo);
         var width = BitOperandHelpers.IntegerBitWidth(v.Type);
         if (width < 0)
             throw BitOperandHelpers.ArgInvalidForBitFunc("set_bit", SimulatedSqlException.FamilyRootName(v.Type), 1);
-        var pos = BitOperandHelpers.IntegerArgument(this.positionArg.Run(runtime), "set_bit", 2, allowBit: false);
         if (pos < 0 || pos >= width)
             throw SimulatedSqlException.BitFunctionPositionOutOfRange("set_bit", width - 1, state: 2);
-        var setTo = this.valueArg is null ? 1L : BitOperandHelpers.IntegerArgument(this.valueArg.Run(runtime), "set_bit", 3, allowBit: true);
         if (setTo is not (0 or 1))
             throw SimulatedSqlException.BitFunctionValueNotZeroOrOne();
         var bits = BitCount.ToUnsignedBits(v);
@@ -293,12 +288,8 @@ internal sealed class SetBit : Expression
     /// argument other than 0 sets the bit (probed 2026-09-26 against SQL
     /// Server 2025).
     /// </summary>
-    private SqlValue SetBinaryBit(RuntimeContext runtime, SqlValue v)
+    private static SqlValue SetBinaryBit(SqlValue v, long position, long setTo)
     {
-        var position = BitOperandHelpers.IntegerArgument(this.positionArg.Run(runtime), "set_bit", 2, allowBit: false);
-        var setTo = this.valueArg is null ? 1L : BitOperandHelpers.IntegerArgument(this.valueArg.Run(runtime), "set_bit", 3, allowBit: true);
-        if (v.IsNull)
-            return v;
         var bytes = (byte[])v.AsBytes.Clone();
         if (position < 0 || position >= bytes.Length * 8L)
             throw SimulatedSqlException.BitFunctionPositionOutOfRange("set_bit", (bytes.Length * 8) - 1, state: 3);
@@ -392,23 +383,19 @@ internal sealed class BitShift : Expression
         // holds the chain is Msg 8631, never an overflow (real's own Msg 8631
         // comes at 3,029 terms, probed 2026-10-25 against SQL Server 2025).
         Expression.EnsureParseStack();
-        var v = this.numArg.Run(runtime);
+        var v = BitOperandHelpers.Evaluate(this.numArg, runtime, this.functionName, 1);
+        if (BitOperandHelpers.IntegerArgument(this.shiftArg, runtime, this.functionName, 2, allowBit: false) is not { } shift || v.IsNull)
+            return SqlValue.Null(v.Type);
         if (v.Type is BinarySqlType or VarbinarySqlType)
         {
-            var binaryShift = BitOperandHelpers.IntegerArgument(this.shiftArg.Run(runtime), this.functionName, 2, allowBit: false);
-            if (v.IsNull)
-                return v;
             var bytes = v.AsBytes;
             var binaryWidth = bytes.Length * 8L;
-            var binaryDistance = binaryShift <= -binaryWidth || binaryShift >= binaryWidth ? binaryWidth : Math.Abs(binaryShift);
-            return BitOperandHelpers.BinaryOfType(v.Type, BitOperandHelpers.ShiftBinary(bytes, (int)binaryDistance, this.isLeftShift ^ (binaryShift < 0)));
+            var binaryDistance = shift <= -binaryWidth || shift >= binaryWidth ? binaryWidth : Math.Abs(shift);
+            return BitOperandHelpers.BinaryOfType(v.Type, BitOperandHelpers.ShiftBinary(bytes, (int)binaryDistance, this.isLeftShift ^ (shift < 0)));
         }
-        if (v.IsNull)
-            throw BitOperandHelpers.ArgInvalidForBitFunc(this.functionName, "NULL", 1);
         var width = BitOperandHelpers.IntegerBitWidth(v.Type);
         if (width < 0)
             throw BitOperandHelpers.ArgInvalidForBitFunc(this.functionName, SimulatedSqlException.FamilyRootName(v.Type), 1);
-        var shift = BitOperandHelpers.IntegerArgument(this.shiftArg.Run(runtime), this.functionName, 2, allowBit: false);
         var mask = width == 64 ? ulong.MaxValue : (1UL << width) - 1;
         var bits = BitCount.ToUnsignedBits(v) & mask;
 

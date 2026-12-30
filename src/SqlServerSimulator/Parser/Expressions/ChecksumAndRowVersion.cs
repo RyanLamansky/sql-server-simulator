@@ -159,6 +159,8 @@ internal sealed class Checksum : Expression
         var hash = 0u;
         foreach (var argument in this.args)
         {
+            if (IsUntypedNullLiteral(argument))
+                continue;
             var value = argument.Run(runtime);
             if (!IsUnhashable(value.Type))
                 hash = BitOperations.RotateLeft(hash, 4) ^ ValueHash(value, this.isBinary);

@@ -74,8 +74,9 @@ internal sealed class Left : Expression
         if (StringScalars.IsMaxForm(stringType))
             return stringType;
         var inputWidth = StringScalars.DeclaredWidth(stringType);
-        return inputWidth > 0 && this.constantCount is int n
-            ? StringScalars.SizedResultType(stringType, Math.Min(inputWidth, StringScalars.CharacterSpan(stringType, Math.Max(0, n))), batch)
+        // A char's part is a varchar, whose length is the value's.
+        return inputWidth > 0
+            ? StringScalars.SizedResultType(stringType, this.constantCount is int n ? Math.Min(inputWidth, StringScalars.CharacterSpan(stringType, Math.Max(0, n))) : inputWidth, batch)
             : stringType;
     }
 

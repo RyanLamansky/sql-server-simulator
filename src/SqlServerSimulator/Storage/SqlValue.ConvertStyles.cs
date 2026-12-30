@@ -172,8 +172,8 @@ internal readonly partial struct SqlValue
         {
             0 or 100 => FormatAmPm12HourTime(time, paddedHour: false, includeSeconds: false, '.', "", spaceBeforeAmPm: false),
             9 or 109 => FormatAmPm12HourTime(time, paddedHour: false, includeSeconds: true, '.', frac, spaceBeforeAmPm: false),
-            22 => " " + FormatAmPm12HourTime(time, paddedHour: false, includeSeconds: true, '.', "", spaceBeforeAmPm: true),
-            130 or 131 => " " + FormatAmPm12HourTime(time, paddedHour: false, includeSeconds: true, '.', frac, spaceBeforeAmPm: false),
+            22 => FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', "", spaceBeforeAmPm: true),
+            130 or 131 => FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', frac, spaceBeforeAmPm: false),
             8 or 24 or 108 or 20 or 120 => Format24HourTime(time, '.', ""),
             13 or 113 or 14 or 114 or 21 or 25 or 121 => Format24HourTime(time, '.', frac),
             126 or 127 => Format24HourTime(time, '.', IsoFraction(frac)),

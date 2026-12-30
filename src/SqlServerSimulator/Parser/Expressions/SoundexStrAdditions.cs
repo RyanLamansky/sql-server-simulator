@@ -33,7 +33,7 @@ internal sealed class Soundex : Expression
         StringScalars.RejectLegacyLob(v, "soundex");
         return v.IsNull
             ? SqlValue.Null(SqlType.Varchar)
-            : SqlValue.FromVarchar(Compute(v.CoerceTo(SqlType.NVarchar).AsString));
+            : SqlValue.FromVarchar(Compute(CodePageText(v)));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
@@ -48,34 +48,53 @@ internal sealed class Soundex : Expression
 
     internal override void Describe(NodeShape shape) => shape.Child(this.input);
 
+    /// <summary>
+    /// <paramref name="value"/> as the family reads it, in its collation's code
+    /// page: a letter the page doesn't hold is a question mark, no letter
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    internal static string CodePageText(SqlValue value)
+    {
+        var type = VarcharSqlType.Get(SqlType.MaxLengthSentinel, value.Type.Collation ?? Collation.Baseline, Coercibility.CoercibleDefault);
+        return RowEncoder.StorageForm(value.CoerceTo(type), type).AsString;
+    }
+
+    // A plain letter or an accented one of Latin-1, which leaves out Š and Ž
+    // (probed 2026-12-30 against SQL Server 2025, every varchar character).
+    private static bool IsLetter(char c) => char.IsAsciiLetter(c) || c is >= 'À' and <= 'ÿ' and not ('×' or '÷');
+
     /// <param name="source">The string to code.</param>
-    /// <param name="firstLetterJoinsRun">
+    /// <param name="joinsRuns">
     /// Whether the first letter's own code absorbs a run of equal codes right
-    /// after it, as SOUNDEX's does (<c>cc</c> is <c>C000</c>); the code
-    /// DIFFERENCE compares leaves it out (<c>C200</c>).
+    /// after it, and a capital H or W leaves a run going, as SOUNDEX's do
+    /// (<c>cc</c> is <c>C000</c>); the code DIFFERENCE compares has neither
+    /// (<c>C200</c>).
     /// </param>
-    internal static string Compute(string source, bool firstLetterJoinsRun = true)
+    internal static string Compute(string source, bool joinsRuns = true)
     {
         if (string.IsNullOrEmpty(source))
             return "0000";
         // A code starts from the first character, which must be a letter:
         // ' a', '1a' and '[a]' are all 0000 (probed 2026-09-25 against SQL
         // Server 2025).
-        if (!char.IsLetter(source[0]))
+        if (!IsLetter(source[0]))
             return "0000";
         var sb = new StringBuilder(4);
         var firstIdx = 0;
         var first = char.ToUpperInvariant(source[firstIdx]);
         _ = sb.Append(first);
-        var prevCode = firstLetterJoinsRun ? Encode(first) : '0';
+        var prevCode = joinsRuns ? Encode(first) : '0';
         for (var i = firstIdx + 1; i < source.Length && sb.Length < 4; i++)
         {
-            // Real's two departures from the textbook algorithm, probe-
-            // confirmed 2026-09-23: H and W separate a run of equal codes as a
-            // vowel does (`Ashcraft` is A226, not A261), and the first
-            // non-letter ends the code (`A-hc` is A000).
-            if (!char.IsLetter(source[i]))
+            // Real's two departures from the textbook algorithm: a small h
+            // or w separates a run of equal codes as a vowel does (`Ashcraft`
+            // is A226, where `ASHCRAFT` is A261), and the first non-letter
+            // ends the code (`A-hc` is A000) (probed 2026-09-23 and
+            // 2026-12-30).
+            if (!IsLetter(source[i]))
                 break;
+            if (joinsRuns && source[i] is 'H' or 'W')
+                continue;
             var c = char.ToUpperInvariant(source[i]);
             var code = Encode(c);
             if (code == '0')
@@ -137,7 +156,7 @@ internal sealed class Difference : Expression
         StringScalars.RejectLegacyLob(r, "difference", argumentIndex: 2, allowAnsiText: true);
         if (l.IsNull || r.IsNull)
             return SqlValue.Null(SqlType.Int32);
-        return SqlValue.FromInt32(Score(l.CoerceTo(SqlType.NVarchar).AsString, r.CoerceTo(SqlType.NVarchar).AsString));
+        return SqlValue.FromInt32(Score(Soundex.CodePageText(l), Soundex.CodePageText(r)));
     }
 
     /// <summary>
@@ -158,8 +177,8 @@ internal sealed class Difference : Expression
     /// </summary>
     internal static int Score(string left, string right)
     {
-        var needle = Soundex.Compute(left, firstLetterJoinsRun: false);
-        var haystack = Soundex.Compute(right, firstLetterJoinsRun: false);
+        var needle = Soundex.Compute(left, joinsRuns: false);
+        var haystack = Soundex.Compute(right, joinsRuns: false);
         if (needle == haystack)
             return 4;
         if (haystack[0] == '0')

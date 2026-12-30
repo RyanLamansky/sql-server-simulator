@@ -47,10 +47,10 @@ internal sealed class DateBucket : Expression
     {
         var dateValue = this.date.Run(runtime);
         _ = DatePartKinds.RequireDateArgument(this.date, dateValue.Type, 3, "Date_Bucket", acceptsString: false, acceptsTime: true);
-        if (dateValue.IsNull)
-            return SqlValue.Null(dateValue.Type);
         // Real spells the function Date_Bucket in this one message.
         DatePartKinds.RequireCompatible(this.kind, dateValue.Type, "Date_Bucket");
+        if (dateValue.IsNull)
+            return SqlValue.Null(dateValue.Type);
         var width = this.bucketWidth.Run(runtime);
         if (width.IsNull)
             return SqlValue.Null(dateValue.Type);
@@ -60,6 +60,8 @@ internal sealed class DateBucket : Expression
         // A NULL origin is the default one rather than a NULL answer (probed
         // 2026-10-01 against SQL Server 2025).
         var originValue = this.origin?.Run(runtime) is { IsNull: false } written ? written : DefaultOriginFor(dateValue.Type);
+        if (dateValue.Type is TimeSqlType)
+            return this.TimeBucket(dateValue, originValue.CoerceTo(dateValue.Type).AsTime, widthInt);
         // The bucket is the latest origin + k * width at or before the date,
         // counted in whole spans — probe-confirmed 2026-09-23: weeks are
         // 7-day spans from the origin (1900-01-01 is a Monday), not the
@@ -71,11 +73,11 @@ internal sealed class DateBucket : Expression
         // The offset stays a long: a millisecond count from 1900 is past int's
         // range, and narrowing it sent the settling loops round forever.
         var bucketOffset = (long)Math.Floor((double)distance / widthInt) * widthInt;
-        var bucket = DatePartKinds.Add(this.kind, originValue, bucketOffset);
+        var bucket = this.BucketStart(originValue, bucketOffset, dateValue.Type);
         while (Later(bucket, dateValue))
         {
             bucketOffset -= widthInt;
-            bucket = DatePartKinds.Add(this.kind, originValue, bucketOffset);
+            bucket = this.BucketStart(originValue, bucketOffset, dateValue.Type);
         }
         while (NextBucketStart(originValue, bucketOffset + widthInt) is { } next && !Later(next, dateValue))
         {
@@ -87,6 +89,37 @@ internal sealed class DateBucket : Expression
         return dateValue.Type is DateTimeOffsetSqlType && bucket.Type is DateTimeOffsetSqlType
             ? SqlValue.FromDateTimeOffset(bucket.Type, bucket.AsDateTimeOffset.ToOffset(dateValue.AsDateTimeOffset.Offset))
             : bucket;
+    }
+
+    /// <summary>
+    /// The bucket of a time of day: its distance from <paramref name="origin"/>,
+    /// ahead of it or behind, is that within the one day, and only the bucket's
+    /// start wraps past midnight (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private SqlValue TimeBucket(SqlValue time, TimeSpan origin, int width)
+    {
+        var span = (Int128)width * this.kind switch
+        {
+            DatePartKind.Hour => TimeSpan.TicksPerHour,
+            DatePartKind.Minute => TimeSpan.TicksPerMinute,
+            DatePartKind.Second => TimeSpan.TicksPerSecond,
+            _ => TimeSpan.TicksPerMillisecond,
+        };
+        var (whole, rest) = Int128.DivRem(time.AsTime.Ticks - origin.Ticks, span);
+        var start = (origin.Ticks + ((rest < 0 ? whole - 1 : whole) * span)) % TimeSpan.TicksPerDay;
+        return SqlValue.FromTime(time.Type, TimeSpan.FromTicks((long)(start < 0 ? start + TimeSpan.TicksPerDay : start)));
+    }
+
+    private SqlValue BucketStart(SqlValue origin, long offset, SqlType type)
+    {
+        try
+        {
+            return DatePartKinds.Add(this.kind, origin, offset);
+        }
+        catch (SimulatedSqlException overflow) when (overflow.Number == 517)
+        {
+            throw SimulatedSqlException.DateBucketOverflow(type);
+        }
     }
 
     private SqlValue? NextBucketStart(SqlValue origin, long offset)
