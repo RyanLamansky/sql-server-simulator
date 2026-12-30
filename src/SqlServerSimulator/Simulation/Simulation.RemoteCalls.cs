@@ -374,6 +374,9 @@ partial class Simulation
                 {
                     if (refusal is not null)
                         break;
+                    // The scopes the server's own calls open stay with it.
+                    if (outcome is SimulatedProcScopeBoundary)
+                        continue;
                     // The parameterized batch a procedure call runs in repeats the
                     // procedure's Msg 266, which the call itself sends once.
                     if (procedure is not null && outcome is SimulatedErrorOutcome { Exception.Number: 266 } && outcomes is [.., SimulatedErrorOutcome { Exception.Number: 266 }])
