@@ -859,26 +859,15 @@ internal sealed partial class Selection
         // (probe-confirmed: real SQL Server errors at compile time here).
         if (AnyPlaceholderSource(sources))
             return SqlType.Int32;
-        if (outerTypeResolver is null)
-            throw UnresolvedNameError(sources, name);
-        if (name.ImmediateQualifier is null || !QualifiesAnySource(sources, name))
-            return outerTypeResolver(name);
-        try
-        {
-            return outerTypeResolver(name);
-        }
-        catch (SimulatedSqlException ex) when (ex.Number == MultiPartIdentifierNotBoundNumber)
-        {
-            // This scope exposes the qualifier, so the name is a known source's
-            // unknown column rather than an unbindable multi-part identifier —
-            // real splits the two errors exactly there. The outer scopes that
-            // couldn't answer classified it 4104 without knowing about this one.
-            throw SimulatedSqlException.InvalidColumnName(name);
-        }
+        // A source here that answers to the qualifier settles the name, with no
+        // look at an enclosing query whose source of that name has the column:
+        // `(SELECT s.a FROM d s) … FROM s` is Msg 207 where only the outer `s`
+        // has an `a` (probed 2026-12-30 against SQL Server 2025, in every clause
+        // of a subquery, a derived table and an APPLY's body).
+        return outerTypeResolver is null || (name.ImmediateQualifier is not null && QualifiesAnySource(sources, name))
+            ? throw UnresolvedNameError(sources, name)
+            : outerTypeResolver(name);
     }
-
-    /// <summary>Msg 4104's number, so <see cref="ResolveColumnTypeAcrossSources"/>'s downgrade reads as what it matches.</summary>
-    private const int MultiPartIdentifierNotBoundNumber = 4104;
 
     /// <summary>
     /// The error for a name no scope could bind. Real splits by <em>what</em>

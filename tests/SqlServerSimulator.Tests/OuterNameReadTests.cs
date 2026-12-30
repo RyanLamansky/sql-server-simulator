@@ -164,4 +164,50 @@ public sealed class OuterNameReadTests
             rows.Add(string.Join(' ', Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "~" : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture))));
         AreEqual(expected, string.Join(", ", rows));
     }
+
+    /// <summary>
+    /// A qualified name is a column of the nearest source of that name or of
+    /// none, though an enclosing query's source of the name has it (probed
+    /// 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select (select s.a from d s) from s")]
+    [DataRow("select (select max(s.a) from d s) from s s")]
+    [DataRow("select * from s where exists (select 1 from d s where s.a = 1)")]
+    [DataRow("select * from s where 1 in (select s.a from d s)")]
+    [DataRow("select * from s cross apply (select s.a r from d s) x")]
+    [DataRow("select * from s cross apply (select w.r from (select s.a r from d s) w) x")]
+    [DataRow("select * from s cross apply (select s.a r from (select b from d) s) x")]
+    [DataRow("select (select s.a from vd s) from s")]
+    [DataRow("select (select s.a from (values (1)) s(b)) from s")]
+    [DataRow("select * from s where exists (select 1 from d s join d t on t.b = s.a)")]
+    [DataRow("select * from s where exists (select 1 from d s group by s.a)")]
+    [DataRow("select * from s where exists (select 1 from d s order by s.a offset 0 rows)")]
+    [DataRow("select (select top 1 b from d s order by s.a) from s")]
+    [DataRow("update s set b = (select max(s.a) from d s)")]
+    [DataRow("delete s where exists (select 1 from d s where s.a = 1)")]
+    [DataRow("merge s using d on 1 = 1 when matched then update set b = (select max(s.a) from d s);")]
+    [DataRow("select * from s outer apply openjson((select max(s.a) from d s)) x")]
+    [DataRow("select (select s.a from d as [S]) from s")]
+    [DataRow("select (select (select s.a from d) from d s) from s")]
+    [DataRow("select (select s.a from d s, s t) from s")]
+    [DataRow("select s.a from s where s.b = (select count(*) from string_split('a', 'b') s where s.a = 1)")]
+    [DataRow("select (select s.a from openjson('[1]') s) from s")]
+    public void AQualifiedNameStopsAtItsNearestSource(string query)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table s (a int, b int); insert s values (1, 2); create table d (b int, c int); insert d values (5, 6)", "create view vd as select b, c from d");
+        _ = sim.AssertSqlError(query, 207);
+    }
+
+    [TestMethod]
+    [DataRow("select (select dbo.s.a from d s) from dbo.s", 1)]
+    [DataRow("select (select x.a from d s) from s x", 1)]
+    [DataRow("select (select a from d s) from s", 1)]
+    public void ANameNoNearerSourceHasReadsTheEnclosingQuery(string query, int expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table s (a int, b int); insert s values (1, 2); create table d (b int, c int); insert d values (5, 6)");
+        AreEqual(expected, sim.ExecuteScalar(query));
+    }
 }
