@@ -605,6 +605,14 @@ internal abstract class TwoSidedExpression : Expression
 
         var l = ToDecimal38(left);
         var r = ToDecimal38(right);
+        // A bit converts to the other operand's own type, which has no room for
+        // a 1 where all its digits are past the point (probed 2026-12-30
+        // against SQL Server 2025: 0.1 + CAST(1 AS bit)).
+        if ((left.Type == SqlType.Bit && !l.IsZero && right.Type is DecimalSqlType { } rightType && rightType.precision == rightType.scale)
+            || (right.Type == SqlType.Bit && !r.IsZero && left.Type is DecimalSqlType { } leftType && leftType.precision == leftType.scale))
+        {
+            throw SimulatedSqlException.ArithmeticOverflowConverting(SqlType.TinyInt, "numeric", 8);
+        }
         if (r.IsZero && op is '/' or '%')
             throw SimulatedSqlException.DivideByZero();
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using SqlServerSimulator.Storage;
 
@@ -206,7 +207,9 @@ internal sealed partial class Format
     /// zero loses its sign, and a large one pads with zeros past the fifteenth
     /// digit. <c>'R'</c> tries 15 digits and falls back to 17 only when they
     /// don't read back. Past what a decimal holds the digits are laid out
-    /// directly, and past 38 digits either way .NET formats the value itself.
+    /// directly, and past 38 digits a specifier that writes every digit has
+    /// zeros after the fifteenth all the same (probed 2026-12-30 against SQL
+    /// Server 2025), while .NET formats the value itself for any other.
     /// </summary>
     private static string FormatFloating(double value, bool single, string? format, CultureInfo culture)
     {
@@ -276,6 +279,9 @@ internal sealed partial class Format
 
         if (exponent < 38 && power >= -38)
             return WideNumericFormat.Render(Decimal38.FromParts(power > 0 ? mantissa * UInt128Pow10(power) : mantissa, negative, Math.Max(0, -power)), format ?? "G", culture);
+
+        if (power > 0 && specifier is 'N' or 'n' or 'F' or 'f' or 'C' or 'c' or 'P' or 'p')
+            return ((negative ? -1 : 1) * (BigInteger)mantissa * BigInteger.Pow(10, power)).ToString(format, culture);
 
         return value.ToString(format, culture);
     }

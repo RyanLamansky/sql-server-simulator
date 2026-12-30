@@ -533,6 +533,11 @@ public sealed class ScalarFunctionTests
     [DataRow("concat(switchoffset(cast('10:00' as time(0)), 60), '')", "1900-01-01 11:00:00 +01:00")]
     [DataRow("concat('[', coalesce(cast('a' as char(2)), cast('b' as char(5))), ']')", "[a    ]")]
     [DataRow("concat('[', iif(1 = 1, cast('a' as char(5)), cast('b' as varchar(2))), ']')", "[a    ]")]
+    [DataRow("format(1.7e40, 'N0')", "17,000,000,000,000,000,000,000,000,000,000,000,000,000")]
+    [DataRow("format(-1.23456789012345678e39, 'F1')", "-1234567890123460000000000000000000000000.0")]
+    [DataRow("convert(varchar(40), cast('2024-02-29' as datetime), 130)", "20 ????? 1445 12:00:00:000AM")]
+    [DataRow("1.5 + cast(1 as bit)", "2.5")]
+    [DataRow("0.1 + cast(0 as bit)", "0.1")]
     public void Call_Answers(string expression, string? expected)
     {
         var value = new Simulation().ExecuteScalar($"select {expression}");
@@ -555,5 +560,7 @@ public sealed class ScalarFunctionTests
     [DataRow("date_bucket(second, 100000, cast('1753-01-01' as datetime))", 9835)]
     [DataRow("date_bucket(hour, 5, cast(null as date))", 9810)]
     [DataRow("bit_count(null)", 8116)]
+    [DataRow("0.1 + cast(1 as bit)", 8115)]
+    [DataRow("cast(1 as bit) * cast(0.25 as decimal(4, 4))", 8115)]
     public void Call_IsRefused(string expression, int number) => _ = new Simulation().AssertSqlError($"select {expression}", number);
 }
