@@ -1307,9 +1307,19 @@ partial class SimulatedSqlException
     /// that SqlClient cut a <c>sql_variant</c>'s long string to its Size for
     /// (probed 2026-12-30 against SQL Server 2025, SqlClient 8.0.0).
     /// </summary>
-    internal static SimulatedSqlException RpcUnknownType(int ordinal, string parameterName, byte token)
+    internal static SimulatedSqlException RpcUnknownType(int ordinal, string parameterName, byte token) =>
+        MalformedRpc($"Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} is unknown.", 8009, 1);
+
+    /// <summary>Msg 8004: a remote procedure call whose name is empty (state 2) or whose procedure id is none (state 1).</summary>
+    internal static SimulatedSqlException RpcNameInvalid(byte state) => MalformedRpc("The RPC name is invalid.", 8004, state);
+
+    /// <summary>Msg 8016: a parameter whose type or value has a length its type has none of, at a state of the type's and the fault's own.</summary>
+    internal static SimulatedSqlException RpcLengthInvalid(int ordinal, string parameterName, byte token, byte state) =>
+        MalformedRpc($"Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} has an invalid data length or metadata length.", 8016, state);
+
+    private static SimulatedSqlException MalformedRpc(string fault, int number, byte state)
     {
-        var refused = new SimulatedSqlException($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} is unknown.", 8009, 16, 1);
+        var refused = new SimulatedSqlException("The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. " + fault, number, 16, state);
         refused.PreserveDiagnostics(1, null);
         return refused;
     }
@@ -1354,7 +1364,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025 through SqlClient 8.0.0.
     /// </summary>
     internal static SimulatedSqlException RpcPrecisionOrScaleInvalid(int ordinal, string parameterName, byte token) =>
-        new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} has an invalid precision or scale.", 8017, 16, token == 0x6C ? (byte)4 : (byte)5);
+        MalformedRpc($"Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} has an invalid precision or scale.", 8017, token switch { 0x29 => 5, 0x2A => 6, 0x2B => 7, 0x6A => 3, _ => 4 });
 
     /// <summary>
     /// Returns the type name SQL Server uses in Msg 402 / 206 / 529 for a

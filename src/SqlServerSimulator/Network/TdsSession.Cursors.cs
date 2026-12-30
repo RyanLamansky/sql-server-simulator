@@ -76,7 +76,7 @@ internal sealed partial class TdsSession
         var prepHandle = AsInt(parameters, 0);
         if (!this.connection!.PreparedApiCursors.TryGetValue(prepHandle, out var prepared))
         {
-            WriteErrors(writer, Simulation.AtProcedureLine(SimulatedSqlException.CouldNotFindPreparedStatement(prepHandle, state: 4), "sp_cursorexecute", 1));
+            this.WriteCursorErrors(writer, Simulation.AtProcedureLine(SimulatedSqlException.CouldNotFindPreparedStatement(prepHandle, state: 4), "sp_cursorexecute", 1));
             writer.WriteReturnStatus(8179);
             this.CompleteCursorRpc(writer, moreRequests, error: true);
             return;
@@ -112,7 +112,7 @@ internal sealed partial class TdsSession
         var prepHandle = AsInt(request.Parameters, 0);
         if (!Simulation.Unprepare(this.connection!, prepHandle))
         {
-            WriteErrors(writer, Simulation.AtProcedureLine(SimulatedSqlException.CouldNotFindPreparedStatement(prepHandle, state: 8), "sp_cursorunprepare", 1));
+            this.WriteCursorErrors(writer, Simulation.AtProcedureLine(SimulatedSqlException.CouldNotFindPreparedStatement(prepHandle, state: 8), "sp_cursorunprepare", 1));
             writer.WriteReturnStatus(8179);
             this.CompleteCursorRpc(writer, moreRequests, error: true);
             return;
@@ -178,7 +178,7 @@ internal sealed partial class TdsSession
             });
 
         if (opening.Error is { } error)
-            WriteErrors(writer, error);
+            this.WriteCursorErrors(writer, error);
         else
             WriteCursorMetadata(writer, opening.Cursor!.Cursor, opening.Fetched);
         writer.WriteReturnStatus(opening.ReturnStatus);
@@ -218,7 +218,7 @@ internal sealed partial class TdsSession
             && ((parameters.Count > 2 && parameters[2].IsOutput) || (parameters.Count > 3 && parameters[3].IsOutput)))
         {
             var rownumOutput = parameters[2].IsOutput;
-            WriteErrors(writer, Simulation.AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid("sp_cursorfetch", rownumOutput ? "rownum" : "nrows", rownumOutput ? (byte)5 : (byte)6), "sp_cursorfetch", 1));
+            this.WriteCursorErrors(writer, Simulation.AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid("sp_cursorfetch", rownumOutput ? "rownum" : "nrows", rownumOutput ? (byte)5 : (byte)6), "sp_cursorfetch", 1));
             writer.WriteReturnStatus(1);
             EchoFetchOutputs(writer, parameters, rownum, nrows);
             this.CompleteCursorRpc(writer, moreRequests, error: true);
@@ -227,7 +227,7 @@ internal sealed partial class TdsSession
 
         var fetching = Simulation.FetchApiCursor(this.connection, handle, fetchType, rownum, nrows);
         if (fetching.Error is { } error)
-            WriteErrors(writer, error);
+            this.WriteCursorErrors(writer, error);
         if (fetching.Rows is { } rows)
             WriteCursorMetadata(writer, fetching.Cursor!.Cursor, rows, request.NoMetadata);
         writer.WriteReturnStatus(fetching.ReturnStatus);
@@ -249,7 +249,7 @@ internal sealed partial class TdsSession
             AsInt(parameters, 0),
             AsInt(parameters, 1),
             AsInt(parameters, 2),
-            parameters.Count > 3 ? AsString(parameters, 3) : "",
+            AsString(parameters, 3),
             [.. values.Select(static value => value.Name)],
             write =>
             {
@@ -263,7 +263,7 @@ internal sealed partial class TdsSession
             });
 
         if (operating.Error is { } error)
-            WriteErrors(writer, error);
+            this.WriteCursorErrors(writer, error);
 
         // A positioned write reports its row twice, in two DONEINPROC tokens,
         // and an INSERT once, which SQL Server's OLE DB provider reads a
@@ -280,7 +280,7 @@ internal sealed partial class TdsSession
     {
         var error = Simulation.CloseApiCursor(this.connection!, AsInt(request.Parameters, 0));
         if (error is not null)
-            WriteErrors(writer, error);
+            this.WriteCursorErrors(writer, error);
         writer.WriteReturnStatus(error is null ? 0 : 1);
         this.CompleteCursorRpc(writer, moreRequests, error: error is not null);
     }
@@ -299,7 +299,7 @@ internal sealed partial class TdsSession
             : SqlValue.Null(SqlType.Int32);
         var error = Simulation.SetApiCursorOption(this.connection!, AsInt(parameters, 0), AsInt(parameters, 1), value);
         if (error is not null)
-            WriteErrors(writer, error);
+            this.WriteCursorErrors(writer, error);
         writer.WriteReturnStatus(error is null ? 0 : 1);
         this.CompleteCursorRpc(writer, moreRequests, error: error is not null);
     }
@@ -360,10 +360,14 @@ internal sealed partial class TdsSession
         writer.WriteDoneToken(Tds.TokenDoneProc, status, 0, StatementDoneKind.Execute);
     }
 
+    private void WriteCursorErrors(TdsTokenWriter writer, SimulatedSqlException error)
+    {
+        this.connection!.LastErrorNumber = error.Number;
+        WriteErrors(writer, error);
+    }
+
     private static string AsString(List<TdsRpcParameter> parameters, int index) =>
-        index < parameters.Count && parameters[index].Value is string text
-            ? text
-            : throw new InvalidDataException($"Cursor RPC parameter {index} was expected to be a string.");
+        index < parameters.Count && parameters[index].Value is string text ? text : "";
 
     private static int AsInt(List<TdsRpcParameter> parameters, int index) =>
         index < parameters.Count && parameters[index].Value is not null and not DBNull

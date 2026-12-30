@@ -96,7 +96,11 @@ internal sealed class TdsRpcRequest
             parameters.Add(ParseParameter(reader, connection, parameters.Count + 1));
         }
 
-        return new TdsRpcRequest(procName, procId, parameters, (optionFlags & 0x2) != 0);
+        return nameLenProcId == 0 ? throw SimulatedSqlException.RpcNameInvalid(state: 2)
+            : nameLenProcId == 0xFFFF && procId is 0 or > Tds.ProcIdUnprepare ? throw SimulatedSqlException.RpcNameInvalid(state: 1)
+            // Real reads on for the handle it takes sp_execute's request to have.
+            : procId == Tds.ProcIdExecute && parameters is not [{ DbType: DbType.Int32 or DbType.Int64 or DbType.Int16 or DbType.Byte, Value: not null }, ..] ? throw new InvalidDataException("An sp_execute request opens with its handle.")
+            : new TdsRpcRequest(procName, procId, parameters, (optionFlags & 0x2) != 0);
     }
 
     private static TdsRpcParameter ParseParameter(TdsValueReader reader, SimulatedDbConnection connection, int ordinal)
@@ -107,7 +111,128 @@ internal sealed class TdsRpcRequest
         var token = reader.ReadByte();
         if (isOutput && token is 0x22 or 0x23 or 0x63)
             throw SimulatedSqlException.RpcOutputOfDeprecatedType(ordinal, name, token);
-        var parameter = token switch
+        CheckLengths(reader, token, ordinal, name);
+        TdsRpcParameter parameter;
+        try
+        {
+            parameter = Decode(reader, token, name, isOutput, connection, ordinal);
+        }
+        catch (Exception invalid) when (invalid is ArgumentException or OverflowException)
+        {
+            // A day or a time past the calendar's end.
+            throw SimulatedSqlException.RpcValueNotFinite(ordinal, name, TypeOfToken(token));
+        }
+        if (parameter.Value switch
+        {
+            SqlValue value => value.IsNotFinite,
+            double value => !double.IsFinite(value),
+            float value => !float.IsFinite(value),
+            TimeSpan value => value >= TimeSpan.FromDays(1),
+            decimal or Decimal38 when parameter.DbType == DbType.Decimal && parameter.Precision < Decimal38.MaxPrecision => ExceedsPrecision(parameter),
+            _ => false,
+        })
+        {
+            throw SimulatedSqlException.RpcValueNotFinite(ordinal, name, token == 0x62 ? SqlType.SqlVariant : parameter.DbType == DbType.Single ? SqlType.Real : TypeOfToken(token));
+        }
+        // fDefaultValue: the client left the parameter to its default — SqlClient's
+        // C# null Value — so it binds as not supplied rather than as NULL.
+        parameter.IsDefault = (status & 0x02) != 0;
+        return (status & 0x08) == 0 ? parameter : TdsColumnDecoder.ReadEncryptedParameter(reader, connection, parameter);
+    }
+
+    private static SqlType TypeOfToken(byte token) => token switch
+    {
+        0x28 => SqlType.Date,
+        0x29 => SqlType.GetTime(7),
+        0x2A => SqlType.GetDateTime2(7),
+        0x2B => SqlType.GetDateTimeOffset(7),
+        0x37 or 0x3F or 0x6A or 0x6C => DecimalSqlType.Get(18, 0),
+        0x6F => SqlType.DateTime,
+        _ => SqlType.Float,
+    };
+
+    /// <summary>
+    /// Refuses a parameter whose type declares a length the type has none of,
+    /// or whose value has one its type doesn't allow (probed 2026-12-30 against
+    /// SQL Server 2025, every token's lengths through 17 and the string types'
+    /// limits).
+    /// </summary>
+    private static void CheckLengths(TdsValueReader reader, byte token, int ordinal, string name)
+    {
+        var start = reader.Position;
+        var state = token switch
+        {
+            0x24 => reader.ReadByte() > 16 ? 1 : reader.ReadByte() is 0 or 16 ? 0 : 2,
+            0x26 => Sized(5, 4, 45, reader.ReadByte(), reader.PeekByte(), declared => declared is 1 or 2 or 4 or 8),
+            0x28 => reader.ReadByte() is 0 or 3 ? 0 : 77,
+            0x29 => Scaled(80, extra: 0),
+            0x2A => Scaled(83, extra: 3),
+            0x2B => Scaled(86, extra: 5),
+            0x68 => reader.ReadByte() > 1 ? 3 : reader.ReadByte() > 1 ? 44 : 0,
+            0x6A => Decimal(18, 51),
+            0x6C => Decimal(19, 52),
+            0x6D => Sized(8, 7, 46, reader.ReadByte(), reader.PeekByte(), IsFourOrEight),
+            0x6E => Sized(11, 10, 47, reader.ReadByte(), reader.PeekByte(), IsFourOrEight),
+            0x6F => Sized(14, 13, 48, reader.ReadByte(), reader.PeekByte(), IsFourOrEight),
+            0xA5 => Sequence(38, 24, 24, isMaxAllowed: true, hasCollation: false),
+            0xA7 => Sequence(40, 26, 26, isMaxAllowed: true),
+            0xAD => Sequence(39, 25, 25, isMaxAllowed: false, hasCollation: false),
+            0xAF => Sequence(41, 28, 53, isMaxAllowed: false),
+            0xE7 => Sequence(42, 30, 30, isMaxAllowed: true, odd: 31),
+            0xEF => Sequence(43, 33, 33, isMaxAllowed: false, odd: 34),
+            _ => 0,
+        };
+        reader.Position = start;
+        if (state != 0)
+            throw SimulatedSqlException.RpcLengthInvalid(ordinal, name, token, (byte)state);
+
+        static bool IsFourOrEight(byte declared) => declared is 4 or 8;
+
+        static int Sized(int smaller, int larger, int value, byte declared, byte given, Predicate<byte> isLength) =>
+            declared > 8 ? larger : !isLength(declared) ? smaller : given == 0 || given == declared ? 0 : value;
+
+        int Scaled(int value, int extra)
+        {
+            var scale = reader.ReadByte();
+            return scale > 7 ? throw SimulatedSqlException.RpcPrecisionOrScaleInvalid(ordinal, name, token)
+                : reader.ReadByte() is var given && (given == 0 || given == TdsWireValue.TimeValueBytes(scale) + extra) ? 0
+                : value;
+        }
+
+        int Decimal(int length, int value)
+        {
+            var declared = reader.ReadByte();
+            var precision = reader.ReadByte();
+            return declared > 17 ? length
+                : precision > 38 || reader.ReadByte() > precision ? throw SimulatedSqlException.RpcPrecisionOrScaleInvalid(ordinal, name, token)
+                : reader.ReadByte() is var given && (given == 1 || given > declared) ? value
+                : 0;
+        }
+
+        int Sequence(int empty, int longer, int value, bool isMaxAllowed, int odd = 0, bool hasCollation = true)
+        {
+            var declared = reader.ReadUInt16();
+            if (declared == 0xFFFF && isMaxAllowed)
+                return 0;
+            if (declared is 0 or > 8000)
+                return declared == 0 ? empty : longer;
+            if (odd != 0 && (declared & 1) != 0)
+                return odd;
+            if (hasCollation)
+                _ = reader.ReadBytes(5);
+            var given = reader.ReadUInt16();
+            return given == 0xFFFF ? 0 : given > declared ? value : odd != 0 && (given & 1) != 0 ? odd : 0;
+        }
+    }
+
+    private static bool ExceedsPrecision(TdsRpcParameter parameter)
+    {
+        var value = parameter.Value is Decimal38 wide ? wide : Decimal38.FromDotNetDecimal((decimal)parameter.Value!);
+        return value.SignificantDigits() > parameter.Precision;
+    }
+
+    private static TdsRpcParameter Decode(TdsValueReader reader, byte token, string name, bool isOutput, SimulatedDbConnection connection, int ordinal) =>
+        token switch
         {
             0x22 => DecodeImage(reader, name, isOutput),
             0x23 => DecodeLegacyLob(reader, name, isOutput, ansi: true),
@@ -140,13 +265,6 @@ internal sealed class TdsRpcRequest
             // against SQL Server 2025).
             _ => throw SimulatedSqlException.RpcUnknownType(ordinal, name, token),
         };
-        if (parameter.Value switch { SqlValue value => value.IsNotFinite, double value => !double.IsFinite(value), float value => !float.IsFinite(value), _ => false })
-            throw SimulatedSqlException.RpcValueNotFinite(ordinal, name, token == 0x62 ? SqlType.SqlVariant : parameter.DbType == DbType.Single ? SqlType.Real : SqlType.Float);
-        // fDefaultValue: the client left the parameter to its default — SqlClient's
-        // C# null Value — so it binds as not supplied rather than as NULL.
-        parameter.IsDefault = (status & 0x02) != 0;
-        return (status & 0x08) == 0 ? parameter : TdsColumnDecoder.ReadEncryptedParameter(reader, connection, parameter);
-    }
 
     /// <summary>
     /// Decodes a legacy <c>image</c> RPC parameter (type token <c>0x22</c>):

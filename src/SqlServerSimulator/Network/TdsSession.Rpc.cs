@@ -56,6 +56,7 @@ internal sealed partial class TdsSession
             catch (SimulatedSqlException ex)
             {
                 _ = this.FlushInfoMessages(writer);
+                this.connection.LastErrorNumber = ex.Number;
                 WriteErrors(writer, ex);
                 if (!moreRequests)
                     this.WriteSessionEnvChangesIfAny(writer);
@@ -110,6 +111,7 @@ internal sealed partial class TdsSession
             return;
         }
 
+        this.RequireArguments(procId, request.Parameters);
         switch (procId)
         {
             case 0:
@@ -166,11 +168,7 @@ internal sealed partial class TdsSession
                 {
                     var handle = Convert.ToInt32(request.Parameters[0].Value, CultureInfo.InvariantCulture);
                     if (!this.connection!.PreparedStatements.TryGetValue(handle, out var prepared))
-                    {
-                        writer.WriteErrorOrInfo(Tds.TokenError, 8179, 1, 16, $"Could not find prepared statement with handle {handle}.", "SIMULATED", "", 1);
-                        writer.WriteDoneToken(Tds.TokenDoneProc, (ushort)(Tds.DoneError | (moreRequests ? Tds.DoneMore : Tds.DoneFinal)), 0, StatementDoneKind.Execute);
-                        break;
-                    }
+                        throw AtLineOne(SimulatedSqlException.CouldNotFindPreparedStatement(handle, state: 1));
 
                     var bound = NameUnnamedParameters(request.Parameters, 1, prepared.ParameterNames);
                     await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, request.Parameters.Count - bound.Count, handleReturn: null, writer, moreRequests, cancellationToken, byHandle: true).ConfigureAwait(true);
@@ -191,7 +189,9 @@ internal sealed partial class TdsSession
                 }
 
             case Tds.ProcIdUnprepare:
-                _ = Simulation.Unprepare(this.connection!, Convert.ToInt32(request.Parameters[0].Value, CultureInfo.InvariantCulture));
+                var released = AsInt(request.Parameters, 0);
+                if (!Simulation.Unprepare(this.connection!, released))
+                    throw AtLineOne(SimulatedSqlException.CouldNotFindPreparedStatement(released, state: 8));
                 writer.WriteReturnStatus(0);
                 writer.WriteDoneToken(Tds.TokenDoneProc, moreRequests ? Tds.DoneMore : Tds.DoneFinal, 0, StatementDoneKind.Execute);
                 break;
@@ -292,7 +292,8 @@ internal sealed partial class TdsSession
         // the error's number as the return status and the output parameters as
         // they were sent when it was raised compiling one, and after nothing
         // when it was raised running one. A text that didn't compile wasn't
-        // prepared either: sp_prepexec returns 8180 and no handle; and
+        // prepared either: sp_prepexec returns 8180 and no handle, with the
+        // message too where no statement ran (probed 2026-12-30); and
         // sp_execute returns as a procedure does, -6 past an error (captured
         // 2026-09-28 and 2026-12-27 from SQL Server 2025).
         var ended = this.rpcEndingError is not null;
@@ -300,6 +301,12 @@ internal sealed partial class TdsSession
         if (command.ReturnCode is { } returnCode)
         {
             var unprepared = ended && handleReturn is not null;
+            if (unprepared && this.rpcEndedAtOnce)
+            {
+                var notPrepared = AtLineOne(SimulatedSqlException.StatementsCouldNotBePrepared());
+                this.connection!.LastErrorNumber = notPrepared.Number;
+                WriteErrors(writer, notPrepared);
+            }
             writer.WriteReturnStatus(unprepared ? 8180 : byHandle && !ended && returnCode != 0 ? -6 : returnCode);
             if (handleReturn is { } handleValue)
             {
@@ -487,10 +494,116 @@ internal sealed partial class TdsSession
         return bound;
     }
 
+    // A NULL one is a batch of no statements.
     private static string ParameterText(List<TdsRpcParameter> parameters, int index) =>
-        index < parameters.Count && parameters[index].Value is string text
-            ? text
-            : throw new InvalidDataException($"RPC parameter {index} was expected to be a statement or declaration string.");
+        parameters[index].Value as string is { Length: > 0 } text ? text : " ";
+
+    /// <summary>
+    /// Refuses a call of one of the well-known procedures that lacks an argument
+    /// it needs, or has one of another type (probed 2026-12-30 against SQL
+    /// Server 2025).
+    /// </summary>
+    private void RequireArguments(ushort procId, List<TdsRpcParameter> parameters)
+    {
+        switch (procId)
+        {
+            case Tds.ProcIdExecuteSql:
+                RequireSupplied("sp_executesql", 10, "statement");
+                RequireUnicode(0, "@statement", 2);
+                RequireUnicode(1, "@params", 3);
+                break;
+            case Tds.ProcIdPrepare or Tds.ProcIdPrepExec:
+                RequireSupplied(procId == Tds.ProcIdPrepare ? "sp_prepare" : "sp_prepexec", 11, "handle", "params", "stmt");
+                RequireInteger(0, "@handle", 2);
+                RequireUnicode(1, "params", 3);
+                RequireUnicode(2, "@statement", 2);
+                if (procId == Tds.ProcIdPrepare)
+                    RequireInteger(3, "@options", 3);
+                if (!parameters[0].IsOutput)
+                    throw EndingTheTransaction(SimulatedSqlException.FormalParameterNotOutput(procId == Tds.ProcIdPrepare ? "sp_prepare" : "sp_prepexec", "@handle", procId == Tds.ProcIdPrepare ? (byte)52 : (byte)53));
+                break;
+            case Tds.ProcIdUnprepare or Tds.ProcIdCursorUnprepare:
+                RequireSupplied("sp_unprepare/sp_cursorunprepare", 13, "handle");
+                if (parameters.Count > 1)
+                    throw EndingTheTransaction(SimulatedSqlException.TooManyArgumentsToFunction("sp_unprepare", state: 5));
+                RequireInteger(0, "@handle", 2);
+                break;
+            case Tds.ProcIdCursorOpen:
+                RequireCount("sp_cursoropen", 2, 29);
+                RequireStatement("sp_cursoropen", 1);
+                break;
+            case Tds.ProcIdCursorPrepare:
+                RequireCount("sp_cursorprepare", 3, 5);
+                RequireStatement("sp_cursorprepare", 2);
+                break;
+            case Tds.ProcIdCursorPrepExec:
+                RequireCount("sp_cursorprepexec", 4, 29);
+                RequireStatement("sp_cursorprepexec", 3);
+                break;
+            case Tds.ProcIdCursorExecute:
+                RequireCount("sp_cursorexecute", 1, 5);
+                RequireInputHandle("sp_cursorexecute", "prepared handle", 16);
+                break;
+            case Tds.ProcIdCursor:
+                RequireCount("sp_cursor", 1, 1);
+                RequireInputHandle("sp_cursor", "cursor", 1);
+                break;
+            case Tds.ProcIdCursorFetch:
+                RequireCount("sp_cursorfetch", 1, 1);
+                RequireInputHandle("sp_cursorfetch", "cursor", 1);
+                break;
+            case Tds.ProcIdCursorOption:
+                RequireCount("sp_cursoroption", 1, 1);
+                RequireInputHandle("sp_cursoroption", "cursor", 1);
+                break;
+            case Tds.ProcIdCursorClose:
+                RequireCount("sp_cursorclose", 1, 1);
+                RequireInputHandle("sp_cursorclose", "cursor", 1);
+                break;
+        }
+
+        SimulatedSqlException EndingTheTransaction(SimulatedSqlException refused)
+        {
+            Simulation.NoteRefusedRequest(this.connection!, refused);
+            return AtLineOne(refused);
+        }
+
+        void RequireInputHandle(string procedure, string name, byte state)
+        {
+            if (parameters[0].IsOutput)
+                throw AtLineOne(SimulatedSqlException.ApiCursorParameterInvalid(procedure, name, state));
+        }
+
+        void RequireSupplied(string procedure, byte state, params ReadOnlySpan<string> names)
+        {
+            if (parameters.Count < names.Length)
+                throw AtLineOne(SimulatedSqlException.ProcedureExpectsParameter(procedure, names[parameters.Count], state));
+        }
+
+        void RequireUnicode(int index, string name, byte state)
+        {
+            if (index < parameters.Count && parameters[index].DbType is not (DbType.String or DbType.StringFixedLength))
+                throw AtLineOne(SimulatedSqlException.ProcedureExpectsParameterOfType(name, "ntext/nchar/nvarchar", state));
+        }
+
+        void RequireInteger(int index, string name, byte state)
+        {
+            if (index < parameters.Count && parameters[index].DbType is not (DbType.Int32 or DbType.Int64 or DbType.Int16 or DbType.Byte))
+                throw AtLineOne(SimulatedSqlException.ProcedureExpectsParameterOfType(name, "int", state));
+        }
+
+        void RequireCount(string procedure, int count, byte state)
+        {
+            if (parameters.Count < count)
+                throw AtLineOne(SimulatedSqlException.ApiCursorWrongParameterCount(procedure, state));
+        }
+
+        void RequireStatement(string procedure, int index)
+        {
+            if (parameters[index].Value is not string)
+                throw AtLineOne(SimulatedSqlException.ApiCursorParameterInvalid(procedure, "stmt", 18));
+        }
+    }
 
     /// <summary>
     /// A parameter-declaration argument, which may be NULL for a statement

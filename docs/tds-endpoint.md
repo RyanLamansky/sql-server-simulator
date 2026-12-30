@@ -310,13 +310,15 @@ Dispatch (`TdsSession.Rpc.cs`):
 - **Response shape**: per statement outcome DONEINPROC (0xFF, always `DONE_MORE` since trailing tokens follow), then RETURNSTATUS, RETURNVALUE per output parameter (name-matched by the client), then DONEPROC final.
   Each value goes back in the type the request sent its parameter in, which the declared type has to be assignable to before the text runs (Msg 206 or 257 at line 0, a NULL's type counting too).
   One that doesn't convert afterwards is Msg 8114 state 2, and then neither an output nor the return status goes back (probed 2026-12-30 with SqlClient 8.0.0, 380 pairs of types through a procedure and `sp_executesql`).
-- **A malformed request** is Msg 8009 for a parameter of no known type (a fixed-length one is none) or Msg 4002 for one that ends early, wherever it does; its transaction is rolled back and the connection stays open.
-  SqlClient 8.0.0 sends such itself, for a string of more than 4,000 characters in a `sql_variant` parameter with a smaller `Size`.
   A RETURNVALUE's ordinal is the parameter's place among all the call's arguments, `sp_executesql`'s text and declaration ahead of it, which mssql-jdbc reads (captured 2026-12-29).
   Its flags are all clear, and a scalar function called by name answers with one in place of the RETURNSTATUS: unnamed, status 2, the return type's user type (captured 2026-12-30 from SQL Server 2025).
   Errors: ERROR token(s) + DONEPROC with `DONE_ERROR`.
   Msg 266 sits between the RETURNSTATUS and the output parameters.
   A call refused for a value it brings (Msg 8023) closes with a batch's DONE, after the ENVCHANGE for the transaction the refusal ends: ODBC's manual-commit mode otherwise rolls back one it still believes open, Msg 3903.
+- **A malformed request** is Msg 8009 for a parameter of no known type (a fixed-length one is none), Msg 8016 for a length its type has none of or a value longer than declared, Msg 8017 for such a precision or scale, Msg 8023 for a value its type can't hold, Msg 8004 for no procedure's name or id, or Msg 4002 for one that ends early, wherever it does; its transaction is rolled back and the connection stays open.
+  SqlClient 8.0.0 sends such itself, for a string of more than 4,000 characters in a `sql_variant` parameter with a smaller `Size`.
+  One of the well-known procedures called without an argument it needs, or with one of another type, is that procedure's own error (Msg 201, 214, 16902, 16903) and ends nothing.
+  All probed 2026-12-30 against SQL Server 2025 with crafted requests: every type's lengths through 17 and the string types' limits, and each procedure's argument counts and types.
 - Output-parameter writeback happens when the engine's outcome enumerator is fully drained — the streaming loop always drains, which is what makes RETURNVALUE correct.
 
 ## API server cursors (sp_cursor\* RPC family)

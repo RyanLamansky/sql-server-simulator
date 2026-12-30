@@ -1095,6 +1095,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// </summary>
     private SimulatedSqlException? rpcEndingError;
 
+    /// <summary>Whether <see cref="rpcEndingError"/> came before anything else the statements sent.</summary>
+    private bool rpcEndedAtOnce;
+
     /// <summary>The language the session last announced with ENVCHANGE type 2.</summary>
     private string announcedLanguage = "us_english";
 
@@ -1375,7 +1378,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             return more;
         }
 
-        while (hasOutcome)
+        var sentAny = false;
+        for (; hasOutcome; sentAny = true)
         {
             // Client attention (SqlCommand.Cancel / CommandTimeout) observed at
             // an outcome boundary: stop producing, leaving the DONE_ATTN ack to
@@ -1657,6 +1661,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 if (trailingTokensFollow && (errorKind == StatementDoneKind.Batch || Simulation.EndsBatch(errorOutcome.Exception)))
                 {
                     this.rpcEndingError = errorOutcome.Exception;
+                    this.rpcEndedAtOnce = !sentAny;
                     closed = false;
                     continue;
                 }

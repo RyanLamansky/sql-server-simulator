@@ -139,6 +139,35 @@ public sealed class DeclaredParameterWireTests
         AreEqual(expected, read);
     }
 
+    /// <summary>A prepared command whose text doesn't compile says so after what kept it from it, but not where a statement ran first (probed 2026-12-30 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select nope from t where a = @p", 1, "207 8180")]
+    [DataRow("select a from nosuch where a = @p", 1, "208 8180")]
+    [DataRow("select a from t where a = @p", null, "8178 8180")]
+    [DataRow("select 1; select a from nosuch where a = @p", 1, "208")]
+    [DataRow("select cast('x' as int) + @p", 1, "245")]
+    public async Task PreparedCommand_ThatDoesntCompile(string text, object? value, string expected)
+    {
+        var token = TestContext.CancellationToken;
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create table t (a int)");
+        await using var listener = await simulation.ListenLocalAsync(0, token);
+        await using var connection = await Wire.OpenAsync(listener, token);
+        await using var command = new SqlCommand(text, connection);
+        var parameter = command.Parameters.Add("@p", SqlDbType.Int);
+        await command.PrepareAsync(token);
+        parameter.Value = value;
+        var refused = await ThrowsAsync<SqlException>(async () =>
+        {
+            await using var reader = await command.ExecuteReaderAsync(token);
+            while (await reader.NextResultAsync(token))
+            {
+            }
+        });
+        AreEqual(expected, string.Join(' ', refused.Errors.Cast<SqlError>().Select(static error => error.Number)));
+        AreEqual(8179, (await ThrowsAsync<SqlException>(() => command.ExecuteScalarAsync(token))).Number);
+    }
+
     [TestMethod]
     public async Task Parameters_AreFoundByName()
     {
