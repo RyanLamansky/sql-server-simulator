@@ -5,7 +5,7 @@ Everything here was probed 2026-10-16 against SQL Server 2025 (17.0.4065.4) on L
 
 ## The engine's catalog
 
-`sys.dm_xe_packages`, `sys.dm_xe_objects`, `sys.dm_xe_object_columns` and `sys.dm_xe_map_values` list real's own rows, byte for byte and in real's order: 18 packages, 3,864 objects, 32,264 object columns and 10,275 map values.
+`sys.dm_xe_packages`, `sys.dm_xe_objects`, `sys.dm_xe_object_columns` and `sys.dm_xe_map_values` list real's own rows, byte for byte and in real's order: 18 packages, 3,869 objects, 32,314 object columns and 10,285 map values.
 The rows live as tab-separated text under `src/SqlServerSimulator/ExtendedEvents/Metadata/`, one file per view, with each package and object referenced by its line number so a GUID is written once; the build zips the folder into the assembly (`ZipXeMetadata` in the project file), since the text is some 3 MB and the zip a sixth of that.
 `XeMetadata` reads it once per process on first use.
 A refreshed dump replaces the files wholesale: the format is in `XeMetadata`'s remarks.

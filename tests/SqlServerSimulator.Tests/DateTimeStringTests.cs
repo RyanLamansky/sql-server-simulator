@@ -150,6 +150,8 @@ public sealed class DateTimeStringTests
     [DataRow("10:20-January 5 2024", null, "2024-01-05")]
     [DataRow("January,5,2024", null, "2024-01-05")]
     [DataRow("January,2024 5", null, "2024-01-05")]
+    [DataRow("5,January,2024", null, "2024-01-05")]
+    [DataRow("5, Jan, 24", null, "2024-01-05")]
     [DataRow("January ,2024", "2024-01-01", "2024-01-01")]
     [DataRow("5/January, 2024", null, "2024-01-05")]
     [DataRow("January, 2024,5", null, null)]

@@ -1007,7 +1007,7 @@ internal sealed partial class Selection
                 if (table.Names.Equals(table.Columns[k].Name, name.Leaf))
                     return ColumnTypeWithMaxLength(table.Columns[k]);
             }
-            return (GraphColumns.FindPseudoColumn(table, name) is var pseudo and >= 0) || (pseudo = HeapColumn.FindKeyPseudoColumn(table.Columns, name)) >= 0
+            return (GraphColumns.FindPseudoColumn(table.Columns, name) is var pseudo and >= 0) || (pseudo = HeapColumn.FindKeyPseudoColumn(table.Columns, name)) >= 0
                 ? ColumnTypeWithMaxLength(table.Columns[pseudo])
                 : throw SimulatedSqlException.InvalidColumnName(name);
         };
@@ -1861,6 +1861,9 @@ internal sealed partial class Selection
                 ? sources[pseudoSource].ColumnNames[pseudoColumn]
                 : i < hiddenFrom ? expressions[i].Name : HiddenColumnName(i - hiddenFrom);
         }
+
+        if (orderBy.Exists(static term => term.OutputName is not null))
+            SettleNamedOrderTerms(parseBatch, orderBy, [.. expressions.Take(hiddenFrom).Select((expression, i) => expression is AssignmentExpression ? "" : outputColumnNames[i])]);
 
         // Where case tells names apart, a reference to a column whose name it
         // doesn't, a temporary table's, may differ from another to the same

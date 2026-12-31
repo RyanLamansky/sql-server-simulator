@@ -30,6 +30,34 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// Makes each term written as a string the ordinal of the output column it
+    /// names: <c>SELECT v AS 'Total' … ORDER BY 'Total' DESC</c> sorts by the
+    /// column, a column a <c>*</c> gives and one without an alias too, under
+    /// the database's collation. A name none has is Msg 408, as any constant
+    /// is, and one two share Msg 209 (probed 2026-12-31 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static void SettleNamedOrderTerms(BatchContext batch, List<OrderBySpec> orderBy, IReadOnlyList<string> outputColumnNames)
+    {
+        for (var i = 0; i < orderBy.Count; i++)
+        {
+            if (orderBy[i].OutputName is not { } name)
+                continue;
+            var names = batch.CurrentDatabase.Collation;
+            var ordinal = 0;
+            for (var c = 0; c < outputColumnNames.Count; c++)
+            {
+                if (string.IsNullOrEmpty(outputColumnNames[c]) || !names.Equals(outputColumnNames[c], name))
+                    continue;
+                if (ordinal != 0)
+                    throw SimulatedSqlException.AmbiguousColumnName(outputColumnNames[c]);
+                ordinal = c + 1;
+            }
+            orderBy[i] = ordinal != 0 ? OrderBySpec.FromOrdinal(ordinal, orderBy[i].Descending) : throw SimulatedSqlException.ConstantExpressionInOrderBy(i + 1);
+        }
+    }
+
+    /// <summary>
     /// Settles a query's <c>ORDER BY</c> against its select list: refuses a
     /// term repeating another (<see cref="RefuseRepeatedOrderTerms"/>) and,
     /// for a statement's own query (<paramref name="statement"/>), answers

@@ -51,7 +51,7 @@ All three take the bare, `sys.` and legacy `::` forms, and refuse a call without
 
 `fn_trace_gettable(file, number_files)` reads a user trace's file and the rollover files after it — all of them when `number_files` is NULL, `DEFAULT` or below 1 — in its 66-column shape.
 A file real wrote holds, besides the events, rows real's reader synthesizes from its header: `65528` with the header block as `BinaryData`, `65534` at each start, `65533` at each stop, and `65527` opening a rollover file in place of the start row.
-The header block is byte for byte real's: `FF FE`, its length 656, the product name, version 17.0.4065, the file options (2, 3 with rollover), the server name, then each event with its columns and the union of every event's columns with `EventClass`.
+The header block is byte for byte real's: `FF FE`, its length 656, the product name, version 17.0.5075, the file options (2, 3 with rollover), the server name, then each event with its columns and the union of every event's columns with `EventClass`.
 A trace never started has an empty file.
 
 ## Events

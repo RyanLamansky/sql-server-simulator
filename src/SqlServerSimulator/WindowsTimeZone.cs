@@ -13,7 +13,7 @@ namespace SqlServerSimulator;
 /// </summary>
 /// <remarks>
 /// <para>The rules were reconstructed black-box from SQL Server 2025's own
-/// answers (probed 2026-10-16): every offset change of every zone between
+/// answers (probed 2026-10-16, and 2026-12-31 against CU11): every offset change of every zone between
 /// 1900 and 2104 found to the millisecond, local wall-clock times on both
 /// sides of each change, and samples across years 1 to 9999 in both
 /// directions. The evaluation below is the algorithm those answers fix,

@@ -414,7 +414,7 @@ public sealed class CatalogViewTests
 
     [TestMethod]
     public void SysConfigurations_HasHundredSixRows()
-        => AreEqual(106, new Simulation().ExecuteScalar("select count(*) from sys.configurations"));
+        => AreEqual(107, new Simulation().ExecuteScalar("select count(*) from sys.configurations"));
 
     [TestMethod]
     public void SysConfigurations_ColumnShape()
@@ -477,7 +477,7 @@ public sealed class CatalogViewTests
 
     [TestMethod]
     public void SysConfigurations_ReadableViaThreePartMasterName()
-        => AreEqual(106, new Simulation().ExecuteScalar(
+        => AreEqual(107, new Simulation().ExecuteScalar(
             "select count(*) from master.sys.configurations"));
 
     // === sys.databases: full 98-column projection (SQL Server 2025) ===

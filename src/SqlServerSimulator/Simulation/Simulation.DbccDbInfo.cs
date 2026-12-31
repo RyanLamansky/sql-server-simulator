@@ -141,7 +141,7 @@ partial class Simulation
         ("DBINFO STRUCTURE:", null, "dbi_localState", "0"),
         ("DBINFO STRUCTURE:", null, "dbi_safety", "0"),
         ("DBINFO STRUCTURE:", null, "dbi_modDate", "2026-10-16 05:23:38.540"),
-        ("DBINFO STRUCTURE:", null, "dbi_verRDB", "285216737"),
+        ("DBINFO STRUCTURE:", null, "dbi_verRDB", ReferenceBuild.MicrosoftVersion.ToString(CultureInfo.InvariantCulture)),
         ("DBINFO STRUCTURE:", null, "dbi_delayedDurabilityOption", "0"),
         ("DBINFO STRUCTURE:", null, "dbi_transactionFlags", "0"),
         ("DBINFO STRUCTURE:", null, "dbi_stalePageDetectionOption", "0"),

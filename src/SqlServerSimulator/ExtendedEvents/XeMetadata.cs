@@ -9,7 +9,7 @@ namespace SqlServerSimulator.ExtendedEvents;
 /// hold, with each object's columns and each map's values — exactly as SQL
 /// Server 2025's <c>sys.dm_xe_packages</c>, <c>sys.dm_xe_objects</c>,
 /// <c>sys.dm_xe_object_columns</c> and <c>sys.dm_xe_map_values</c> list them
-/// (dumped 2026-10-16 from 17.0.4065.4 on Linux). The rows live in
+/// (dumped 2026-12-31 from 17.0.5075.4 on Linux). The rows live in
 /// <c>ExtendedEvents/Metadata/*.tsv</c>, zipped into the assembly at build
 /// time, and are read once per process on first use.
 /// </summary>

@@ -343,4 +343,25 @@ public sealed class AtTimeZoneTests
         });
         AreEqual($"Argument data type {typeName} is invalid for argument 1 of AT TIME ZONE function.", error.Errors[0].Message);
     }
+
+    /// <summary>
+    /// The rules of CU11's time zones: three Canadian provinces that stopped
+    /// changing their clocks, Morocco back on UTC, and the years Israel,
+    /// Greenland and the West Bank write one by one (probed 2026-12-31 against
+    /// SQL Server 2025 CU11).
+    /// </summary>
+    [TestMethod]
+    [DataRow("British Columbia Standard Time", "2026-01-15 12:00", "-08:00")]
+    [DataRow("British Columbia Standard Time", "2027-01-15 12:00", "-07:00")]
+    [DataRow("British Columbia Standard Time", "2027-01-01 07:30", "-08:00")]
+    [DataRow("Alberta Standard Time", "2030-01-15 12:00", "-06:00")]
+    [DataRow("Manitoba Standard Time", "2030-07-15 12:00", "-05:00")]
+    [DataRow("Morocco Standard Time", "2026-09-20 00:30", "+01:00")]
+    [DataRow("Morocco Standard Time", "2027-07-01 12:00", "+00:00")]
+    [DataRow("Israel Standard Time", "2028-03-25 12:00", "+03:00")]
+    [DataRow("Greenland Standard Time", "2029-03-26 12:00", "-01:00")]
+    [DataRow("West Bank Standard Time", "2027-03-26 23:00", "+02:00")]
+    [DataRow("Syria Standard Time", "2022-12-01 12:00", "+03:00")]
+    public void RulesOfTheNewestBuild(string zone, string utc, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select right(convert(varchar(33), convert(datetime2(0), '{utc}') at time zone 'UTC' at time zone '{zone}', 126), 6)"));
 }

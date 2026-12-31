@@ -362,11 +362,14 @@ partial class Simulation
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output })
         {
             // Without a FROM, or with one that has no source of its name, the
-            // target is a missing object, whose OUTPUT has nothing to bind.
+            // target is a missing object, whose OUTPUT has nothing to bind, as
+            // where the source of its name is one.
             SkipOutputClause(context);
-            if (context.Token is ReservedKeyword { Keyword: Keyword.From }
+            if (context.Token is ReservedKeyword { Keyword: Keyword.From } && !context.Batch.CurrentStatement.BindsDeferredSource
                 && (from is null || Array.Exists([.. from.Sources], source => context.CurrentDatabase.Collation.Equals(source.Qualifier, name.Leaf))))
             {
+                if (from is null)
+                    Selection.RaiseMutationFromError(context);
                 throw new NotSupportedException($"OUTPUT with an alias-form {(action == TriggerActions.Delete ? "DELETE" : "UPDATE")} whose alias names no table isn't modeled.");
             }
         }
@@ -714,7 +717,7 @@ partial class Simulation
                 return Base(k);
         }
         return RowLocator.IsLocatorName(name) ? ReadTargetRowLocator(table, row, address, name)
-            : GraphColumns.FindPseudoColumn(table, name) is var pseudo and >= 0 ? row[pseudo]
+            : GraphColumns.FindPseudoColumn(table.Columns, name) is var pseudo and >= 0 ? row[pseudo]
             : HeapColumn.FindKeyPseudoColumn(table.Columns, name) is var key and >= 0 ? row[key]
             : throw SimulatedSqlException.InvalidColumnName(name);
 

@@ -229,7 +229,7 @@ public sealed class NetworkListenerTests
 
     // SqlConnection.ServerVersion is parsed from the LOGINACK token's
     // ProgVersion (major.minor.build). The simulator reports the SQL Server
-    // 2025 reference build 17.0.4065.4, so SqlClient reads "17.00.4065" — a
+    // 2025 reference build 17.0.5075.4, so SqlClient reads "17.00.5075" — a
     // real build number is what lets SSMS's per-build feature gates proceed.
     [TestMethod]
     public async Task LoginAck_ReportsReferenceBuild()
@@ -238,6 +238,6 @@ public sealed class NetworkListenerTests
         await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
         await using var connection = new SqlConnection(ConnectionString(listener));
         await connection.OpenAsync(TestContext.CancellationToken);
-        AreEqual("17.00.4065", connection.ServerVersion);
+        AreEqual("17.00.5075", connection.ServerVersion);
     }
 }

@@ -339,11 +339,39 @@ internal abstract partial class Collation
             return hash.Result;
         }
 
+        /// <summary>
+        /// In a range a mark by itself is below what else weighs least, a hyphen
+        /// or an apostrophe, that is below the space, which as text is nothing, and the space
+        /// below the rest; what repeats the letter before it is above every
+        /// other bound but outside a range without one (every character of the
+        /// basic plane probed 2026-12-31 against SQL Server 2025).
+        /// </summary>
+        internal override bool IsInClassRange(string element, string low, string high) =>
+            this.CompareInClass(element, low) >= 0
+                && (high.Length == 0 ? CollationWeights.KindOf(this.Table[element[0]]) != CollationWeights.Kind.Repeats : this.CompareInClass(element, high) <= 0);
+
+        private int CompareInClass(string element, string bound) =>
+            this.RankInClass(element) is var rank && rank.CompareTo(this.RankInClass(bound)) is not 0 and var order ? order
+            : rank == 2 ? 0
+            : this.Compare(element, bound);
+
+        /// <summary>0 for a mark by itself, 1 for what else weighs least, 2 for a space, 3 for the rest.</summary>
+        private int RankInClass(string text)
+        {
+            var cursor = new Cursor(text, this, 0);
+            return cursor.MoveNext() switch
+            {
+                Element.Letter => (cursor.Weight & CollationWeights.PrimaryMask) == (this.Table.Space & CollationWeights.PrimaryMask) ? 2 : 3,
+                Element.Minimal => 1,
+                _ => 0,
+            };
+        }
+
         internal override ulong[] ElementsOf(string text)
         {
             var elements = new List<ulong>(text.Length);
             var cursor = new Cursor(text, this, 0);
-            var space = this.Table.Space & this.weighed;
+            var space = this.Weighed(this.Table.Space);
             var afterLigature = false;
             var kept = 0;
             while (cursor.MoveNext() is not Element.End and var element)
@@ -355,15 +383,17 @@ internal abstract partial class Collation
                     continue;
                 }
                 afterLigature = element == Element.Letter && cursor.Ligature != '\0';
-                var weight = cursor.Weight & (element == Element.Letter ? this.weighed : ulong.MaxValue);
-                if (element == Element.Letter && !this.accentSensitive && (cursor.Weight & CollationWeights.KeepsAccent) == 0)
-                    weight &= ~(CollationWeights.AccentMask | CollationWeights.SmallMask);
+                var weight = element == Element.Letter ? this.Weighed(cursor.Weight) : cursor.Weight;
                 elements.Add(weight);
                 if (weight != space)
                     kept = elements.Count;
             }
             return [.. elements[..kept]];
         }
+
+        /// <summary>What of a letter's weight tells it from another.</summary>
+        private ulong Weighed(ulong letter) =>
+            letter & this.weighed & (this.accentSensitive || (letter & CollationWeights.KeepsAccent) != 0 ? ulong.MaxValue : ~(CollationWeights.AccentMask | CollationWeights.SmallMask));
 
         private ulong HashedBits => this.accentSensitive ? CollationWeights.PrimaryMask | CollationWeights.AccentMask : CollationWeights.PrimaryMask;
 

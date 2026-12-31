@@ -185,6 +185,38 @@ public sealed class SelectListSyntaxTests
         AreEqual("lit", sim.ExecuteScalar("select 'lit' alias, a from t"));
     }
 
+    /// <summary>What is named ahead of its value, or assigns a variable, takes no name behind it (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select a = 1 b", 102)]
+    [DataRow("select 'a' = 1 'b'", 102)]
+    [DataRow("select a = 1 as b", 156)]
+    [DataRow("declare @v int; select @v = 1 b", 102)]
+    [DataRow("declare @v int; select @v += 1 as b", 156)]
+    [DataRow("select a = (select 1) b", 102)]
+    public void ASecondName_IsRefused(string sql, int number) => _ = new Simulation().AssertSqlError(sql, number);
+
+    /// <summary>A function whose name is a reserved word is nothing without its parenthesis, a missing table or not (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select coalesce from missing", 156)]
+    [DataRow("select left, 1 from missing", 102)]
+    [DataRow("select 1 + nullif", 102)]
+    [DataRow("select 1 where right = 1", 102)]
+    [DataRow("select a from missing order by convert", 102)]
+    public void AFunctionKeywordAlone_IsASyntaxError(string sql, int number) => _ = new Simulation().AssertSqlError(sql, number);
+
+    /// <summary>One query has one <c>ORDER BY</c>, and a <c>FETCH</c> behind it with no count is a cursor's (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select 1 a order by a order by a", 156)]
+    [DataRow("select a from (select 1 a) t order by a offset 0 rows order by a", 156)]
+    [DataRow("select a from (select 1 a) t order by a fetch next 1 rows only", 153)]
+    public void ASecondOrderBy_IsASyntaxError(string sql, int number) => _ = new Simulation().AssertSqlError(sql, number);
+
+    [TestMethod]
+    [DataRow("fetch c into @v")]
+    [DataRow("fetch next from c into @v")]
+    public void AFetchBehindAnOrderBy_IsTheCursors(string fetch) =>
+        AreEqual(7, new Simulation().ExecuteScalar($"declare @v int; declare c cursor for select 7; open c; declare @t table (a int); insert @t select a from (select 1 a) t order by a {fetch}; select @v"));
+
     [TestMethod]
     [DataRow("select 1 a null")]
     [DataRow("select 1 as a null")]

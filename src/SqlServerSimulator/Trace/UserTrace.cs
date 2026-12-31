@@ -403,7 +403,7 @@ internal sealed class UserTrace(int id, int options, string stem, long maxSizeMe
         writer.Write((ushort)1);
         WritePadded(writer, "Microsoft SQL Server", 384);
         writer.Write((ushort)17);
-        writer.Write((ushort)4065);
+        writer.Write((ushort)ReferenceBuild.Version.Build);
         writer.Write(this.IsRollover ? 3 : 2);
         WritePadded(writer, Simulation.ServerNameValue, 256);
         writer.Write([0x0C, 0x00, 0xED, 0xFB, 0x00]);

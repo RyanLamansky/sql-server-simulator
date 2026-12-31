@@ -390,7 +390,7 @@ public sealed class SqlTraceTests
         _ = sim.ExecuteNonQuery($"declare @on bit = 1; exec sp_trace_setevent {id}, 17, 1, @on; exec sp_trace_setevent {id}, 17, 10, @on; exec sp_trace_setevent {id}, 41, 1, @on; exec sp_trace_setstatus {id}, 1; exec sp_trace_setstatus {id}, 0");
         var header = (byte[])sim.ExecuteScalar("select BinaryData from sys.fn_trace_gettable(N'/var/opt/mssql/log/h.trc', default) where EventClass = 65528")!;
         AreEqual("FFFE900201004D006900630072006F0073006F0066007400", Convert.ToHexString(header, 0, 24));
-        AreEqual("1100E10F03000000", Convert.ToHexString(header, 390, 8));
+        AreEqual("1100D31303000000", Convert.ToHexString(header, 390, 8));
         AreEqual("0C00EDFB00FCFF08110001000A000C00FCFF06290001000C00FCFB0801000A000C001B00", Convert.ToHexString(header, 654, header.Length - 654));
     }
 

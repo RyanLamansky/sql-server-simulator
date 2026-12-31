@@ -488,6 +488,9 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             {
                 var month = this.ReadMonthName();
                 _ = this.SkipSpaces();
+                // 5,Jan,2024 to the legacy pair.
+                if (this.legacy && this.TryConsume(','))
+                    _ = this.SkipSpaces();
                 if (!this.StartsNumber() || this.StartsTime())
                     return DateTimeTextError.Syntax;
                 var last = this.ReadNumber(out var lastDigits);

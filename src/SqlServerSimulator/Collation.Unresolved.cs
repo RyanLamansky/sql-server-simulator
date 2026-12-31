@@ -182,6 +182,10 @@ internal sealed class UnresolvedCollation(Collation inner, string rightName, str
 
     internal override bool EndsClassWithPattern => this.inner.EndsClassWithPattern;
 
+    internal override bool EndsRangeWithBracket => this.inner.EndsRangeWithBracket;
+
+    internal override bool IsInClassRange(string element, string low, string high) => this.inner.IsInClassRange(element, low, high);
+
     internal override int TableMatch(ReadOnlySpan<char> subject, ReadOnlySpan<char> run, bool anchored) => this.inner.TableMatch(subject, run, anchored);
 
     internal override bool BeginsTableMatch(ReadOnlySpan<char> s, int index) => this.inner.BeginsTableMatch(s, index);

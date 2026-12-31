@@ -585,7 +585,7 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
         this.WriteByte(versionMajor);
         this.WriteByte(versionMinor);
         // ProgVersion build is a big-endian 16-bit field; SqlConnection.ServerVersion
-        // reads it as "major.minor.build" (build 4065 → "17.00.4065"), matching the
+        // reads it as "major.minor.build" (build 5075 → "17.00.5075"), matching the
         // SQL Server 2025 reference instance the simulator emulates.
         this.WriteByte((byte)(build >> 8));
         this.WriteByte((byte)(build & 0xFF));

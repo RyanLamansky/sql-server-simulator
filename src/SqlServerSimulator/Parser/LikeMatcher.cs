@@ -633,29 +633,12 @@ internal sealed class LikeMatcher
 
             for (var i = 0; i < this.rangeBounds.Length; i += 2)
             {
-                // A reversed range is simply unsatisfiable, which is what real
-                // does: `[c-a1]` still matches `1`.
-                if (AgainstBound(element, this.rangeBounds[i], collation) >= 0
-                    && (this.rangeBounds[i + 1].Length == 0 || AgainstBound(element, this.rangeBounds[i + 1], collation) <= 0))
-                {
+                if (collation.IsInClassRange(element, this.rangeBounds[i], this.rangeBounds[i + 1]))
                     return true;
-                }
             }
 
             return false;
         }
-
-        /// <summary>
-        /// How <paramref name="element"/> compares with a range's
-        /// <paramref name="bound"/>: as text but for the space, which as text
-        /// is nothing and in a range stands above the hyphen and the apostrophe
-        /// where they weigh least (probed 2026-12-31 against SQL Server 2025).
-        /// </summary>
-        private static int AgainstBound(string element, string bound, Collation collation) =>
-            !collation.EndsClassWithPattern ? collation.Compare(element, bound)
-            : element is " " && bound is "-" or "'" ? 1
-            : element is "-" or "'" && bound is " " ? -1
-            : collation.Compare(element, bound);
     }
 
     /// <summary>
@@ -784,6 +767,10 @@ internal sealed class LikeMatcher
         var negated = at < pattern.Length && pattern[at] == '^' && escapeChar != '^';
         if (negated)
             at++;
+        // Read by weights, every more `^` goes with the first: `[^^]` holds
+        // all, itself too (probed 2026-12-31 against SQL Server 2025).
+        while (negated && collation.EndsClassWithPattern && at < pattern.Length && pattern[at] == '^')
+            at++;
 
         // Class members are characters, not code units: `[e + U+0301]` is one
         // member (probe-confirmed — it matches the composed é and neither the
@@ -830,7 +817,24 @@ internal sealed class LikeMatcher
                     bounds.Add(members[i + 2] is ("-", false) && i + 3 < members.Count && collation.EndsClassWithPattern ? "" : members[i + 2].Text);
                 }
                 i += 3;
+                // Read by weights, the `-` behind a range is a member only at
+                // the class's end, and one more takes the character after it
+                // along: `[a-b-z]` holds a, b and z, `[a-b--z]` a and b alone
+                // (probed 2026-12-31 against SQL Server 2025).
+                if (collation.EndsClassWithPattern && IsHyphen(i) && i + 1 < members.Count)
+                {
+                    i++;
+                    if (IsHyphen(i) && i + 1 < members.Count)
+                        i += 2;
+                }
                 continue;
+            }
+
+            if (i + 2 == members.Count && IsHyphen(i + 1) && collation.EndsRangeWithBracket)
+            {
+                bounds.Add(members[i].Text);
+                bounds.Add("]");
+                break;
             }
 
             if (!WeighsNothing(members[i].Text))
@@ -840,6 +844,8 @@ internal sealed class LikeMatcher
 
         segments.Add(new Segment(SegmentKind.Class, string.Empty, new CharClass(negated, [.. singles], [.. bounds], collation)));
         return at;
+
+        bool IsHyphen(int member) => member < members.Count && members[member] is ("-", false);
 
         int Never()
         {

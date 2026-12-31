@@ -52,7 +52,7 @@ partial class BuiltInResources
         [
             new("constid", SqlType.Int32, null, false),
             new("fkeyid", SqlType.Int32, null, false),
-            new("rkeyid", SqlType.Int32, null, false),
+            new("rkeyid", SqlType.Int32, null, true),
             new("rkeyindid", SqlType.SmallInt, null, true),
             new("keycnt", SqlType.SmallInt, null, true),
             new("forkeys", VarbinarySqlType.Get(32), 32, true),

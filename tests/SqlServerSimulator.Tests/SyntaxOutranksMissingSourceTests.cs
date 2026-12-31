@@ -47,5 +47,7 @@ public sealed class SyntaxOutranksMissingSourceTests
     [DataRow("select 1 from sys.objects a (select 1 c)", 156)]
     [DataRow("insert missing output inserted.a select 1, 2", 208)]
     [DataRow("update missing set a = 1 output deleted.a from sys.objects", 208)]
+    [DataRow("create table t (a int); update t set a = 1 output inserted.a from missing t", 208)]
+    [DataRow("create table t (a int); delete t output deleted.a from missing t", 208)]
     public void AnEmptyOutputClauseOrAQueryForHints(string sql, int number) => _ = new Simulation().AssertSqlError(sql, number);
 }

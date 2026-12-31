@@ -136,6 +136,18 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// Raises the error for which <see cref="PreParseMutationFrom"/> found no
+    /// <c>FROM</c> clause at the cursor, a missing table's say.
+    /// </summary>
+    internal static void RaiseMutationFromError(ParserContext context)
+    {
+        var from = context.SaveCheckpoint();
+        using var mutationFrom = ParserScope.Enter(ref context.AllowNextValueForInFromClause, true);
+        _ = ParseSourcesAndJoins(context, QueryScope.Statement, [], []);
+        context.RestoreCheckpoint(from);
+    }
+
+    /// <summary>
     /// Parses the FROM clause: the leftmost source plus zero or more JOIN
     /// clauses, followed by the optional WHERE / GROUP BY / HAVING /
     /// ORDER BY tail. Builds the <see cref="FromSource"/>[] /
@@ -2062,7 +2074,7 @@ internal sealed partial class Selection
                         if (context.Token is Operator { Character: '(' })
                         {
                             var arguments = context.SaveCheckpoint();
-                            if (context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Select })
+                            if (context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Select or Keyword.Values })
                                 throw SimulatedSqlException.SyntaxErrorNear(context);
                             context.RestoreCheckpoint(arguments);
                             SkipBalancedParens(context);

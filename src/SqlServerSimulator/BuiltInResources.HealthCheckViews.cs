@@ -359,7 +359,7 @@ internal static partial class BuiltInResources
     /// </summary>
     private static readonly SqlValue[][] LoadedModuleRows =
     [[
-        SqlValue.FromVarbinary(StandInAddress(0x20, 0, 0)), SqlValue.FromVarchar("2025.170:4065.4"), SqlValue.FromVarchar("17.0:4065.4"),
+        SqlValue.FromVarbinary(StandInAddress(0x20, 0, 0)), SqlValue.FromVarchar($"2025.170:{ReferenceBuild.Version.Build}.{ReferenceBuild.Version.Revision}"), SqlValue.FromVarchar($"17.0:{ReferenceBuild.Version.Build}.{ReferenceBuild.Version.Revision}"),
         SqlValue.FromBoolean(false), SqlValue.FromBoolean(false), SqlValue.FromBoolean(false), SqlValue.FromBoolean(false), SqlValue.FromBoolean(false),
         SqlValue.FromInt32(67699888), SqlValue.FromNVarchar("Microsoft Corporation"), SqlValue.FromNVarchar("SQL Server Windows NT - 64 Bit"),
         SqlValue.FromNVarchar("sqlservr.exe"), SqlValue.FromNVarchar("AMD64"),

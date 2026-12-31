@@ -127,4 +127,5 @@ Real settles each depth in a `DISTINCT` sort over the candidates, the frontier w
 
 ## Not modeled yet
 
+- **A pseudo-column through a view that names it otherwise**: over `CREATE VIEW v AS SELECT $node_id AS n FROM p`, real's `$node_id` still reads the column, in a query and an `OUTPUT` alike, where this raises Msg 207; `n` reads it here too (probed 2026-12-31 against SQL Server 2025 CU11).
 - **`NOT MATCH(SHORTEST_PATH(… {1, n}))`**: real fails the batch with an error carrying no message (sqlcmd reports SqlState 42000 alone); the simulator reads it as the `+` form under a `NOT` (probed 2026-10-16 against SQL Server 2025).

@@ -58,23 +58,23 @@ public sealed class ServerPropertyTests
 
     [TestMethod]
     public void ProductVersion_ReturnsReferenceBuild()
-        => AreEqual("17.0.4065.4", new Simulation().ExecuteScalar("select serverproperty('ProductVersion')"));
+        => AreEqual("17.0.5075.4", new Simulation().ExecuteScalar("select serverproperty('ProductVersion')"));
 
     [TestMethod]
     public void ProductBuild_ReturnsReferenceBuild()
-        => AreEqual("4065", new Simulation().ExecuteScalar("select serverproperty('ProductBuild')"));
+        => AreEqual("5075", new Simulation().ExecuteScalar("select serverproperty('ProductBuild')"));
 
     [TestMethod]
-    public void ProductUpdateLevel_ReturnsCU7()
-        => AreEqual("CU7", new Simulation().ExecuteScalar("select serverproperty('ProductUpdateLevel')"));
+    public void ProductUpdateLevel_ReturnsCU11()
+        => AreEqual("CU11", new Simulation().ExecuteScalar("select serverproperty('ProductUpdateLevel')"));
 
     [TestMethod]
     public void ProductUpdateReference_ReturnsKb()
-        => AreEqual("KB5096981", new Simulation().ExecuteScalar("select serverproperty('ProductUpdateReference')"));
+        => AreEqual("KB5133577", new Simulation().ExecuteScalar("select serverproperty('ProductUpdateReference')"));
 
     [TestMethod]
     public void ResourceVersion_ReturnsReferenceBuild()
-        => AreEqual("17.00.4065", new Simulation().ExecuteScalar("select serverproperty('ResourceVersion')"));
+        => AreEqual("17.00.5075", new Simulation().ExecuteScalar("select serverproperty('ResourceVersion')"));
 
     // The result is always sql_variant, whether or not the name argument is a
     // compile-time constant (a runtime @variable resolves the same value).
@@ -118,19 +118,19 @@ public sealed class ServerPropertyTests
         => AreEqual("RTM", new Simulation().ExecuteScalar("select serverproperty('PRODUCTLEVEL')"));
 
     // Every version-bearing surface must agree on the reference build
-    // 17.0.4065.4: SSMS gates report viewers and Activity Monitor on a
+    // 17.0.5075.4: SSMS gates report viewers and Activity Monitor on a
     // per-build feature check that chokes on the old build-0 identity.
     [TestMethod]
     public void VersionSurfaces_AgreeOnReferenceBuild()
     {
         var sim = new Simulation();
-        AreEqual("17.0.4065.4", sim.ExecuteScalar("select serverproperty('ProductVersion')"));
+        AreEqual("17.0.5075.4", sim.ExecuteScalar("select serverproperty('ProductVersion')"));
         AreEqual("17", sim.ExecuteScalar("select serverproperty('ProductMajorVersion')"));
         AreEqual("0", sim.ExecuteScalar("select serverproperty('ProductMinorVersion')"));
-        AreEqual("4065", sim.ExecuteScalar("select serverproperty('ProductBuild')"));
-        // @@MICROSOFTVERSION = (major << 24) | build = (17 << 24) | 4065.
-        AreEqual((17 << 24) | 4065, sim.ExecuteScalar("select @@microsoftversion"));
-        Assert.Contains("17.0.4065.4", (string)sim.ExecuteScalar("select @@version")!);
+        AreEqual("5075", sim.ExecuteScalar("select serverproperty('ProductBuild')"));
+        // @@MICROSOFTVERSION = (major << 24) | build = (17 << 24) | 5075.
+        AreEqual((17 << 24) | 5075, sim.ExecuteScalar("select @@microsoftversion"));
+        Assert.Contains("17.0.5075.4", (string)sim.ExecuteScalar("select @@version")!);
     }
 
     // SSMS Activity Monitor reads both at startup and casts without a NULL
@@ -155,7 +155,7 @@ public sealed class ServerPropertyTests
     [DataRow("HadrManagerStatus", "1")]
     [DataRow("IsExternalAuthenticationOnly", "0")]
     [DataRow("SuspendedDatabaseCount", "0")]
-    [DataRow("ResourceLastUpdateDateTime", "2026-07-09 00:30:00.627")]
+    [DataRow("ResourceLastUpdateDateTime", "2026-12-02 23:44:22.050")]
     public void AProperty_AnswersAsTheReferenceBuildDoes(string property, string expected)
         => AreEqual(expected, new Simulation().ExecuteScalar(property == "ResourceLastUpdateDateTime"
             ? $"select convert(varchar(30), cast(serverproperty('{property}') as datetime), 121)"

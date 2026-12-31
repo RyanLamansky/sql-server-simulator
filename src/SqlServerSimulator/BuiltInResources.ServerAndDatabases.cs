@@ -1033,6 +1033,7 @@ internal static partial class BuiltInResources
         (1611, "availability group commit time (ms)", 0, 0, 10, 0, "Configure availability group commit time in milliseconds for SQL Server only.", true, true),
         (1612, "tiered memory enabled", 0, 0, 1, 0, "tiered memory memory-optimized is disabled by default.", false, true),
         (1613, "max server tiered memory (MB)", 2147483647, 0, 2147483647, 2147483647, "Maximum size of server tiered memory (MB)", false, true),
+        (1614, "max lock manager cache memory (%)", 20, 20, 60, 20, "Maximum size of lock manager cache memory as a percentage of the SQLOS committed memory", false, true),
         (16384, "Agent XPs", 0, 0, 1, 0, "Enable or disable Agent XPs", true, true),
         (16386, "Database Mail XPs", 0, 0, 1, 0, "Enable or disable Database Mail XPs", true, true),
         (16387, "SMO and DMO XPs", 1, 0, 1, 1, "Enable or disable SMO and DMO XPs", true, true),

@@ -406,6 +406,49 @@ public class OrderByTests
     }
 
     /// <summary>
+    /// A term that is a string by itself is the output column it names, with
+    /// or without an alias, a <c>*</c>'s too, under the database's collation
+    /// (probed 2026-12-31 against SQL Server 2025); one no column has is Msg
+    /// 408 (<see cref="OrderBy_ConstantTerm_RaisesMsg408"/>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select v 'x' from t order by 'x' desc", "3,2,1")]
+    [DataRow("select v as 'My Total' from t order by 'my total'", "1,2,3")]
+    [DataRow("select v as [x] from t order by N'x '", "1,2,3")]
+    [DataRow("select 'x' = v from t order by ('x') desc", "3,2,1")]
+    [DataRow("select v from t order by 'v' desc", "3,2,1")]
+    [DataRow("select * from t order by 'w'", "3,2,1")]
+    [DataRow("select v 'w', w 'v' from t order by 'v'", "3,2,1")]
+    [DataRow("select v % 2 'g', max(v) 'm' from t group by v % 2 order by 'm' desc", "1,0")]
+    [DataRow("select distinct v 'x' from t order by 'x' desc", "3,2,1")]
+    [DataRow("select v 'x' from t union all select 9 order by 'x' desc", "9,3,2,1")]
+    [DataRow("select v 'x' from t order by 'x' offset 1 rows fetch next 1 rows only", "2")]
+    [DataRow("select top 2 v 'x' from t order by 'x' desc", "3,2")]
+    [DataRow("select x from (select top 2 v 'x' from t order by 'x' desc) d order by 'x'", "2,3")]
+    [DataRow("select v 'x', row_number() over (order by w) 'rn' from t order by 'rn'", "3,2,1")]
+    [DataRow("select 1 'x' order by 'x'", "1")]
+    public void OrderBy_AString_IsTheColumnItNames(string commandText, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (v int, w char); insert t values (3, 'a'), (1, 'c'), (2, 'b')");
+        AreEqual(expected, string.Join(",", Column(sim, commandText)));
+    }
+
+    [TestMethod]
+    [DataRow("select v 'x', w 'x' from t order by 'x'", 209)]
+    [DataRow("select v 'x' from t order by 'x', 1", 169)]
+    [DataRow("select v 'x' from t order by v, 'x'", 169)]
+    [DataRow("select 1 'x', 2 'x' order by 'x'", 209)]
+    [DataRow("declare @a int; select @a = v from t order by 'v'", 408)]
+    [DataRow("select v 'x' from t order by 'x' + ''", 408)]
+    public void OrderBy_AStringNamingAColumn_ItsErrors(string commandText, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (v int, w char)");
+        _ = sim.AssertSqlError(commandText, number);
+    }
+
+    /// <summary>
     /// The Msg 408 gate is syntactic: a term that reaches a variable, a
     /// subquery, a UDF, or any server- / session-state function sorts, because
     /// real evaluates rather than folds it. A select-list alias naming a

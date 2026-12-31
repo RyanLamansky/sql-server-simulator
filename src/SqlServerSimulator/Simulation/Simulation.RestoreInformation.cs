@@ -178,7 +178,7 @@ partial class Simulation
             SqlValue.FromInt32(BackupSoftwareVendorId),
             SqlValue.FromInt32(17),
             SqlValue.FromInt32(0),
-            SqlValue.FromInt32(4065),
+            SqlValue.FromInt32(ReferenceBuild.Version.Build),
             NText(128, server),
             SqlValue.FromInt32(set.Flags),
             SqlValue.FromGuid(set.DatabaseGuid),

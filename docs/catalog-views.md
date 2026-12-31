@@ -385,9 +385,9 @@ Within a statement, a call of an inlined function runs once for each set of argu
   On Linux `host_distribution` / `host_release` parse `NAME=` / `VERSION_ID=` from `/etc/os-release` (quote-stripped, file-access failures fall back to `'Linux'` / `''`); on Windows they are `'Windows'` / `Environment.OSVersion.Version` as `"major.minor"`.
   `host_sku` is `48` on Windows and **NULL off-Windows** (matching real SQL Server on Linux); `os_language_version` is `1033`; `host_service_pack_level` is the empty string.
   Materialized once into `BuiltInResources.DmOsHostInfoRows` since host identity is fixed for the process lifetime.
-- **`sys.configurations`** (106-row, server-scope static config catalog): `configuration_id int`, `name nvarchar(35)`, `value` / `minimum` / `maximum` / `value_in_use`, `description nvarchar(255)`, `is_dynamic` / `is_advanced bit`.
+- **`sys.configurations`** (107-row, server-scope static config catalog): `configuration_id int`, `name nvarchar(35)`, `value` / `minimum` / `maximum` / `value_in_use`, `description nvarchar(255)`, `is_dynamic` / `is_advanced bit`.
   Like real SQL Server the four `value*` columns are **`sql_variant`**, each carrying an **`int`** inner (probe-confirmed against SQL Server 2025 — every stock config value, even `'max server memory (MB)'`, reports an `int` inner).
-  The 106 rows are a stock instance's **defaults** baked into `BuiltInResources.ConfigurationData` and materialized once into `ConfigurationsRows` — `configuration_id` and `name` are stable across instances, and `value` mirrors `value_in_use` on a fresh server.
+  The 107 rows are a stock instance's **defaults** baked into `BuiltInResources.ConfigurationData` and materialized once into `ConfigurationsRows` — `configuration_id` and `name` are stable across instances, and `value` mirrors `value_in_use` on a fresh server.
   `sp_configure` writes are layered over those defaults per simulation (`Simulation.ServerConfiguration`, keyed by `configuration_id`): a staged value moves `value`, and `RECONFIGURE` moves `value_in_use` to match — see the `sp_configure` entry below.
   `SET` options are still not reflected here.
   `clr enabled` starts as the `Simulation.EnableClr` host opt-in rather than the stock 0, and `sp_configure` moves it from there (see [`clr-assemblies.md`](clr-assemblies.md#clr-enabled)).
@@ -441,7 +441,7 @@ Within a statement, a call of an inlined function runs once for each set of argu
 - **`xp_msver`** system procedure (`Simulation.XpMsver.cs`, dispatched via `ResolveSystemProcedureName` / `ParseExec` like the `sp_*` family): returns a single 20-row result set with columns `Index smallint`, `Name nvarchar`, `Internal_Value int` (nullable), `Character_Value nvarchar` (nullable) — the version / host-info table SSMS calls on connect.
   Callable as `xp_msver`, `dbo.xp_msver`, and `master.dbo.xp_msver` from any current database (the leaf resolves regardless of qualifier, matching real SQL Server's `sp_`/`xp_`-through-master resolution).
   The result flows through the standard outcome enumerator (not a bypass) so a future `INSERT … EXEC` can consume it.
-  Every cell is a fixed value mirroring the SQL Server 2025 reference instance (17.0.4065.4, RTM-CU7): version-identity cells carry the real build (ProductVersion `Internal_Value` packs `major << 16` = `1114112`, `'17.0.4065.4'`; FileVersion `'2025.0170.4065.04 ((sql2025_rtm_qfe-cu7).260709-0512)'`), and the host-shaped cells report the reference's fixed values rather than the simulator's live host — `Platform` `'NT x64'`, `WindowsVersion` `266403844` / `'6.3 (20348)'`, `ProcessorCount` `16`, `ProcessorType` `8664`, `PhysicalMemory` `3072` / `'3072 (3221225472)'` (documented fixed placeholders).
+  Every cell is a fixed value mirroring the SQL Server 2025 reference instance (17.0.5075.4, RTM-CU11-GDR): version-identity cells carry the real build (ProductVersion `Internal_Value` packs `major << 16` = `1114112`, `'17.0.5075.4'`; FileVersion `'2025.0170.5075.04 ((sql2025_rtm_qfe-cu11-gdr1).261203-0524)'`), and the host-shaped cells report the reference's fixed values rather than the simulator's live host — `Platform` `'NT x64'`, `WindowsVersion` `332595204` / `'6.3 (20348)'`, `ProcessorCount` `16`, `ProcessorType` `8664`, `PhysicalMemory` `3072` / `'3072 (3221225472)'` (documented fixed placeholders).
   This matches real, whose `xp_msver` reports Windows-style host strings even on Linux.
   All rows are materialized once into `XpMsverRows`.
   **`@optname` filtering** (`FilterXpMsverRows`, probe-confirmed against SQL Server 2025): each argument names one row to return — the result carries only the requested rows, **always in `Index` order regardless of argument order**; with no arguments every row returns.
@@ -1292,11 +1292,11 @@ The "referenced by" set lists a table whose computed columns read it against its
 
 ## `sys.time_zone_info`
 
-The Windows time-zone catalog, server-scope: `name` / `current_utc_offset` / `is_currently_dst`, 141 rows matching the reference server.
+The Windows time-zone catalog, server-scope: `name` / `current_utc_offset` / `is_currently_dst`, 144 rows matching the reference server.
 ORMs probe it as a zoneinfo-capability check (mssql-django's `has_zoneinfo_database` runs `SELECT TOP 1 1 FROM sys.time_zone_info`), and the capability is genuine — the rows read the same embedded Windows rules `AT TIME ZONE` does ([`scalars.md`](scalars.md#windows-rules-not-the-hosts)).
 
-The rows come in real's order, by standard offset rather than by id — `Dateline Standard Time` first, `Line Islands Standard Time` last — and the offset and DST flag are the zone's at the statement's instant (probed 2026-10-16 against SQL Server 2025).
-All 141 rows matched real's offset and flag at the probe.
+The rows come in real's order, by standard offset rather than by id — `Dateline Standard Time` first, `Line Islands Standard Time` last — and the offset and DST flag are the zone's at the statement's instant (probed 2026-12-31 against SQL Server 2025 CU11).
+All 144 rows matched real's offset and flag at the probe.
 
 ## Stable column ids
 
@@ -1476,7 +1476,7 @@ NULL on any arg / unknown type / unknown property → NULL.
 Like real SQL Server the result is always **`sql_variant`** (`GetSqlType` returns `SqlType.SqlVariant` unconditionally), and each property carries its probed inner base type — numeric properties an `int` inner (`EngineEdition`=3, `LCID`=1033, `CollationID`, `ComparisonStyle`, `EditionID`, the `Is*` flags, …) or `tinyint` (`SqlCharSet`=1, `SqlSortOrder`), string properties an `nvarchar` inner (`Edition`, `ProductVersion`, `MachineName`, `Collation`, …).
 SSMS's `(int)SERVERPROPERTY('EngineEdition')` unbox works because the reader surfaces the inner `int` object (`GetValue`) while `GetDataTypeName` reports `sql_variant`.
 `SqlSortOrder` is derived from the server collation's SQL sort-order id (`Collation.SqlServerSortOrders`; 52 for the default `SQL_Latin1_General_CP1_CI_AS`, 0 for collations with no SQL sort order); `SqlSortOrderName` reports `"nocase_iso"` only for sortId 52 (no name table ships), else `"BIN"`.
-The version-identity properties mirror the SQL Server 2025 reference build 17.0.4065.4 (RTM-CU7): `ProductVersion` `"17.0.4065.4"`, `ProductBuild` `"4065"`, `ProductUpdateLevel` `"CU7"`, `ProductUpdateReference` `"KB5096981"`, `ResourceVersion` `"17.00.4065"`; `ProductBuildType` is NULL (real reports NULL on a CU build, non-null only for GDR/OD branches).
+The version-identity properties mirror the SQL Server 2025 reference build 17.0.5075.4 (RTM-CU11-GDR): `ProductVersion` `"17.0.5075.4"`, `ProductBuild` `"5075"`, `ProductUpdateLevel` `"CU11"`, `ProductUpdateReference` `"KB5133577"`, `ResourceVersion` `"17.00.5075"` and `ProductBuildType` `"GDR"`, which a plain cumulative update has NULL for.
 A `UNION`/`CASE` mixing a numeric property with a string one keeps each row's own inner type (no promotion, like real).
 An unknown property (or NULL name) → a NULL `sql_variant`.
 

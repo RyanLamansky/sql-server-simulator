@@ -2581,7 +2581,7 @@ partial class Simulation
                     return column.Type;
                 }
             }
-            if (HeapColumn.FindKeyPseudoColumn(columns, name, passedThrough: true) is var key and >= 0)
+            if ((GraphColumns.FindPseudoColumn(columns, name) is var key and >= 0) || (key = HeapColumn.FindKeyPseudoColumn(columns, name, passedThrough: true)) >= 0)
             {
                 reads?.Add(columns[key].Name);
                 return columns[key].Type;

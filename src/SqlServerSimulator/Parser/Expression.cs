@@ -301,6 +301,20 @@ internal abstract class Expression : ExpressionNode
         return ParseBinaryContinuation(operand, minTightness: 2, context);
     }
 
+    /// <summary>
+    /// A function's name that is a reserved word, which is nothing without its
+    /// parenthesis: <c>SELECT COALESCE FROM t</c> is Msg 156 at <c>FROM</c>
+    /// though <c>t</c> is missing (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    private static Reference FunctionKeyword(ParserContext context, ReservedKeyword reserved)
+    {
+        var checkpoint = context.SaveCheckpoint();
+        if (context.GetNextOptional() is not Operator { Character: '(' })
+            throw SimulatedSqlException.SyntaxErrorNear(context);
+        context.RestoreCheckpoint(checkpoint);
+        return Counted(context, new Reference(reserved.ToString()));
+    }
+
     /// <summary>Flags the keyword atom <paramref name="keyword"/> for <c>FIPS_FLAGGER</c> (<see cref="FipsFlagger"/>), passing <paramref name="atom"/> through.</summary>
     private static Expression FlaggedAtom(ParserContext context, ReservedKeyword keyword, string upperName, Expression atom)
     {
@@ -387,7 +401,7 @@ internal abstract class Expression : ExpressionNode
         // LEFT, RIGHT, CONVERT, TRY_CONVERT, COALESCE, and NULLIF are
         // reserved keywords but dispatch as function calls when followed
         // by '(' — the postfix loop hands the call shape off to ResolveBuiltIn.
-        ReservedKeyword { Keyword: Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf } reserved => Counted(context, new Reference(reserved.ToString())),
+        ReservedKeyword { Keyword: Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf } reserved => FunctionKeyword(context, reserved),
         UnquotedString { ContextualKeyword: ContextualKeyword.Next } nextToken => (Expression?)TryParseNextValueForOrFallback(context) ?? Counted(context, new Reference(nextToken, context.CurrentDatabase.Naming)),
         UnquotedString { IsDollarPartition: true } => PartitionFunctionCall.Parse(context, databaseName: null),
         UnquotedString { IsDollarWord: true } dollarWord when context.ReadsMergeAction && dollarWord.Value.Equals(MergeActionReference.Column.Leaf, StringComparison.OrdinalIgnoreCase) => new MergeActionReference(),

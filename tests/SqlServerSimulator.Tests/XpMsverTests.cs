@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 /// (columns <c>Index smallint</c>, <c>Name nvarchar</c>,
 /// <c>Internal_Value int</c>, <c>Character_Value nvarchar</c>) that SSMS calls
 /// on connect. Every cell is fixed, mirroring the SQL Server 2025 reference
-/// (17.0.4065.4, RTM-CU7); the host-shaped cells (processor count, memory,
+/// (17.0.5075.4, RTM-CU11); the host-shaped cells (processor count, memory,
 /// platform) report the reference's fixed placeholders. The proc resolves as
 /// <c>xp_msver</c>, <c>dbo.xp_msver</c>, and <c>master.dbo.xp_msver</c> from
 /// any current database.
@@ -62,7 +62,7 @@ public sealed class XpMsverTests
     {
         var row = ReadRows("exec xp_msver").Single(r => r.Name == "ProductVersion");
         AreEqual(17 << 16, row.InternalValue);
-        AreEqual("17.0.4065.4", row.CharacterValue);
+        AreEqual("17.0.5075.4", row.CharacterValue);
     }
 
     [TestMethod]
@@ -151,7 +151,7 @@ public sealed class XpMsverTests
             insert #SVer exec master.dbo.xp_msver
             """).ExecuteNonQuery();
         AreEqual(20, connection.CreateCommand("select count(*) from #SVer").ExecuteScalar());
-        AreEqual("17.0.4065.4", connection.CreateCommand(
+        AreEqual("17.0.5075.4", connection.CreateCommand(
             "select Value from #SVer where Name = 'ProductVersion'").ExecuteScalar());
     }
 }

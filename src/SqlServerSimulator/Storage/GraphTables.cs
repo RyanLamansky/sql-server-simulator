@@ -107,13 +107,13 @@ internal static class GraphColumns
     /// <paramref name="name"/> spells — a bare <c>$node_id</c>, never a
     /// delimited one — or -1.
     /// </summary>
-    public static int FindPseudoColumn(HeapTable table, Parser.MultiPartName name)
+    public static int FindPseudoColumn(HeapColumn[] columns, Parser.MultiPartName name)
     {
         if (name.LeafDelimited || !name.Leaf.StartsWith('$'))
             return -1;
-        for (var i = 0; i < table.Columns.Length; i++)
+        for (var i = 0; i < columns.Length; i++)
         {
-            if (IsPseudoColumnFor(table.Columns[i].Name, name.Leaf))
+            if (IsPseudoColumnFor(columns[i].Name, name.Leaf))
                 return i;
         }
         return -1;

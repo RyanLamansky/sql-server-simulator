@@ -16,20 +16,23 @@ namespace SqlServerSimulator;
 internal static class ReferenceBuild
 {
     /// <summary>
-    /// SQL Server 2025 RTM-CU7 — the live reference instance behavior probes
+    /// SQL Server 2025 RTM-CU11 with its security update — the live reference instance behavior probes
     /// run against. SSMS gates report viewers and Activity Monitor on
     /// per-build client feature checks, so a real build number is
     /// load-bearing, not cosmetic.
     /// </summary>
-    public static readonly Version Version = new(17, 0, 4065, 4);
+    public static readonly Version Version = new(17, 0, 5075, 4);
 
     /// <summary>Servicing level paired with <see cref="Version"/> (<c>SERVERPROPERTY('ProductUpdateLevel')</c>).</summary>
-    public const string UpdateLevel = "CU7";
+    public const string UpdateLevel = "CU11";
 
     /// <summary>Servicing KB paired with <see cref="Version"/> (<c>SERVERPROPERTY('ProductUpdateReference')</c>).</summary>
-    public const string UpdateReference = "KB5096981";
+    public const string UpdateReference = "KB5133577";
 
-    /// <summary>"17.0.4065.4" — <c>SERVERPROPERTY('ProductVersion')</c> and the <c>xp_msver</c> ProductVersion row.</summary>
+    /// <summary>The kind of servicing release <see cref="Version"/> is, which a plain cumulative update has none of (<c>SERVERPROPERTY('ProductBuildType')</c>).</summary>
+    public const string BuildType = "GDR";
+
+    /// <summary>"17.0.5075.4" — <c>SERVERPROPERTY('ProductVersion')</c> and the <c>xp_msver</c> ProductVersion row.</summary>
     public static readonly string ProductVersion = Version.ToString();
 
     /// <summary>"17" — <c>SERVERPROPERTY('ProductMajorVersion')</c>.</summary>
@@ -38,11 +41,11 @@ internal static class ReferenceBuild
     /// <summary>"0" — <c>SERVERPROPERTY('ProductMinorVersion')</c>.</summary>
     public static readonly string ProductMinorVersion = Version.Minor.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>"4065" — <c>SERVERPROPERTY('ProductBuild')</c>.</summary>
+    /// <summary>"5075" — <c>SERVERPROPERTY('ProductBuild')</c>.</summary>
     public static readonly string ProductBuild = Version.Build.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// "17.00.4065" (two-digit minor) — <c>SERVERPROPERTY('ResourceVersion')</c>,
+    /// "17.00.5075" (two-digit minor) — <c>SERVERPROPERTY('ResourceVersion')</c>,
     /// and the string real SqlClient computes from the LOGINACK version bytes,
     /// which <c>SimulatedDbConnection.ServerVersion</c> mirrors in-process.
     /// </summary>
@@ -50,7 +53,7 @@ internal static class ReferenceBuild
 
     /// <summary>
     /// <c>@@MICROSOFTVERSION</c>: <c>(major &lt;&lt; 24) | (minor &lt;&lt; 16) | build</c>
-    /// = 285216737 (0x11000FE1), matching the reference instance.
+    /// = 285217747 (0x110013D3), matching the reference instance.
     /// </summary>
     public static readonly int MicrosoftVersion = (Version.Major << 24) | (Version.Minor << 16) | Version.Build;
 
@@ -60,8 +63,8 @@ internal static class ReferenceBuild
     /// line.
     /// </summary>
     public static readonly string Banner =
-        $"Microsoft SQL Server 2025 (RTM-{UpdateLevel}) ({UpdateReference}) - {ProductVersion} (X64) \n" +
-        "\tJul  8 2026 23:26:08 \n" +
+        $"Microsoft SQL Server 2025 (RTM-{UpdateLevel}-{BuildType}) ({UpdateReference}) - {ProductVersion} (X64) \n" +
+        "\tDec  2 2026 22:35:02 \n" +
         "\tCopyright (C) 2025 Microsoft Corporation\n" +
         "\tEnterprise Developer Edition (64-bit) on SQL Server Simulator";
 
@@ -71,12 +74,12 @@ internal static class ReferenceBuild
     /// build-date stamp) is the reference binary's literal file-version
     /// resource — not derivable, so bump it together with <see cref="Version"/>.
     /// </summary>
-    public const string FileVersion = "2025.0170.4065.04 ((sql2025_rtm_qfe-cu7).260709-0512)";
+    public const string FileVersion = "2025.0170.5075.04 ((sql2025_rtm_qfe-cu11-gdr1).261203-0524)";
 
     /// <summary>
     /// <c>SERVERPROPERTY('ResourceLastUpdateDateTime')</c>: when the reference
     /// build's resource database was stamped — bump it together with
     /// <see cref="Version"/>.
     /// </summary>
-    public static readonly DateTime ResourceLastUpdate = new(2026, 7, 9, 0, 30, 0, 627, DateTimeKind.Unspecified);
+    public static readonly DateTime ResourceLastUpdate = new(2026, 12, 2, 23, 44, 22, 50, DateTimeKind.Unspecified);
 }

@@ -102,9 +102,7 @@ internal sealed class ServerProperty : Expression
             "PATHSEPARATOR" => Text("/"),
             "PROCESSID" => SqlValue.FromInt32(Environment.ProcessId),
             "PRODUCTBUILD" => Text(ReferenceBuild.ProductBuild),
-            // Real SQL Server reports NULL for ProductBuildType on a CU build
-            // (it's non-null only for GDR/OD servicing branches).
-            "PRODUCTBUILDTYPE" => SqlValue.Null(SqlType.NVarchar),
+            "PRODUCTBUILDTYPE" => Text(ReferenceBuild.BuildType),
             "PRODUCTLEVEL" => Text("RTM"),
             "PRODUCTMAJORVERSION" => Text(ReferenceBuild.ProductMajorVersion),
             "PRODUCTMINORVERSION" => Text(ReferenceBuild.ProductMinorVersion),

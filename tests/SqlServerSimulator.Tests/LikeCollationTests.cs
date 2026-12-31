@@ -466,6 +466,11 @@ public sealed class LikeCollationTests
     [DataRow("[a!", "", "")]
     [DataRow("[b--^]", "b c ^", "^")]
     [DataRow("[b--]", "", "")]
+    [DataRow("[a-b-c]", "a b c", "a b c -")]
+    [DataRow("[a-b--c]", "a b", "a b c ] - ^")]
+    [DataRow("[a-b---c]", "a b c", "a b c -")]
+    [DataRow("[^^]", "a b c ! % ] - ^", "a b c ! % ] -")]
+    [DataRow("[^^a]", "b c ! % ] - ^", "b c ! % ] -")]
     public void AClass_ItsEscapesAndItsMissingEnd(string pattern, string byWeights, string otherwise)
     {
         using var connection = new Simulation().CreateOpenConnection();
@@ -479,6 +484,20 @@ public sealed class LikeCollationTests
             (string)connection.CreateCommand($"select isnull(string_agg(s, ' ') within group (order by id), '') from t where {subject} like '{pattern}' escape '!'").ExecuteScalar()!;
     }
 
+    /// <summary>To <c>nvarchar</c> under a binary name the bracket ending a class bounds a range too (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("[A-]", "Z", 1, 0)]
+    [DataRow("[A-]", "-", 0, 1)]
+    [DataRow("[a-]", "a", 0, 1)]
+    [DataRow("[1a-]", "1", 1, 1)]
+    [DataRow("[a-b-]", "-", 1, 1)]
+    [DataRow("[-]", "-", 1, 1)]
+    public void ABracketEndingABinaryClass_BoundsItsRange(string pattern, string text, int national, int ansi)
+    {
+        AreEqual(national, new Simulation().ExecuteScalar($"select iif(N'{text}' collate Latin1_General_BIN2 like N'{pattern}', 1, 0)"));
+        AreEqual(ansi, new Simulation().ExecuteScalar($"declare @t table (v varchar(9) collate Latin1_General_BIN2, p varchar(9) collate Latin1_General_BIN2); insert @t values ('{text}', '{pattern}'); select iif(v like p, 1, 0) from @t"));
+    }
+
     [TestMethod]
     [DataRow("%[ab%", "xb%", 3)]
     [DataRow("%[ab", "xa", 2)]
@@ -488,6 +507,10 @@ public sealed class LikeCollationTests
     [DataRow("[--1]", " ", 1)]
     [DataRow("[''--]", " ", 0)]
     [DataRow("[ -1]", "-", 0)]
+    [DataRow("[-- ]", "‐", 1)]
+    [DataRow("[--a]", "\u0301", 0)]
+    [DataRow("[a--^]", "ー", 0)]
+    [DataRow("[a-ー]", "ー", 1)]
     public void PatIndex_OfAClassWithoutItsEnd(string pattern, string text, int expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"select patindex(N'{pattern}', N'{text}')"));
 }

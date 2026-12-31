@@ -18,7 +18,7 @@ partial class Simulation
 
     /// <summary>
     /// The <c>xp_msver</c> rows, materialized once. Every cell is a fixed value
-    /// mirroring the SQL Server 2025 reference instance (17.0.4065.4, RTM-CU7):
+    /// mirroring the SQL Server 2025 reference instance (17.0.5075.4, RTM-CU11):
     /// version-identity cells carry the real build, and the host-shaped cells
     /// (platform, OS version, processor count/type/mask, physical memory) report
     /// the reference's fixed values rather than the simulator's live host —
@@ -104,11 +104,11 @@ partial class Simulation
             XpMsverRow(11, "LegalTrademarks", null, "Microsoft SQL Server is a registered trademark of Microsoft Corporation."),
             XpMsverRow(12, "OriginalFilename", null, "SQLSERVR.EXE"),
             XpMsverRow(13, "PrivateBuild", null, null),
-            XpMsverRow(14, "SpecialBuild", 266403844, null),
+            XpMsverRow(14, "SpecialBuild", (ReferenceBuild.Version.Build << 16) | ReferenceBuild.Version.Revision, null),
             // Fixed host-shaped placeholders (see XpMsverRows summary): the
             // reference reports a Windows OS version, 16 processors, and 3 GB
             // even on Linux.
-            XpMsverRow(15, "WindowsVersion", 266403844, "6.3 (20348)"),
+            XpMsverRow(15, "WindowsVersion", (ReferenceBuild.Version.Build << 16) | ReferenceBuild.Version.Revision, "6.3 (20348)"),
             XpMsverRow(16, "ProcessorCount", 16, "16"),
             XpMsverRow(17, "ProcessorActiveMask", null, "ffff"),
             XpMsverRow(18, "ProcessorType", 8664, null),

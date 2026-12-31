@@ -28,8 +28,8 @@ public class SelectTests
     [DataRow("select @@version")]
     [DataRow("Select @@Version")]
     public void SelectVersion(string commandText) => AreEqual(
-        "Microsoft SQL Server 2025 (RTM-CU7) (KB5096981) - 17.0.4065.4 (X64) \n" +
-        "\tJul  8 2026 23:26:08 \n" +
+        "Microsoft SQL Server 2025 (RTM-CU11-GDR) (KB5133577) - 17.0.5075.4 (X64) \n" +
+        "\tDec  2 2026 22:35:02 \n" +
         "\tCopyright (C) 2025 Microsoft Corporation\n" +
         "\tEnterprise Developer Edition (64-bit) on SQL Server Simulator",
         new Simulation().ExecuteScalar(commandText));

@@ -506,6 +506,10 @@ The gate is syntactic on the written term, not on what it resolves to: `SELECT 5
 
 The **ordinal form is a signed integer literal**, parentheses included — `(1)` and `+1` name the first column, `-1` and `-(1)` are position -1 (Msg 108) — while an arithmetic expression folding to the same number is a constant instead (`2 - 1` → Msg 408).
 
+A **string by itself is the output column it names**: `SELECT v AS 'Total' … ORDER BY 'Total' DESC` sorts by the column, whether the alias was written as a string, bare or in brackets, and by a column without an alias or one a `*` gives too (`Selection.SettleNamedOrderTerms` makes it that column's ordinal; probed 2026-12-31 against SQL Server 2025).
+The name is matched under the database's collation with the spaces at its end aside, parentheses around it are nothing and a `COLLATE` behind it makes it a constant again; two columns of the name are Msg 209, and none is the Msg 408 above.
+A window's `ORDER BY 'x'` stays the constant it is (Msg 5309).
+
 Rejected (probe-confirmed): a literal of any type (`'x'`, `1.5`, `1e0`, `0x01`, `NULL`), arithmetic or concatenation over literals (`1 + 0`, `'a' + 'b'`), `CAST` / `CONVERT` of one, `COALESCE` over literals, a `COLLATE` postfix over one (`'x' COLLATE Latin1_General_CI_AS`), a `CASE` / `IIF` whose conditions and arms are all constant, a call to a **folded built-in** over constant arguments (below), and any of those in parentheses.
 Accepted: a variable inside an expression (`@v + 1`), a subquery (`(SELECT 1)`), a scalar UDF call — schema-bound-deterministic or not — and every function reading server or session state (`GETDATE()`, `NEWID()`, `RAND()`, `DB_NAME()`, `@@SPID`, `@@VERSION`) — real evaluates rather than folds those.
 `ISNULL(NULL, 1)` is accepted where `COALESCE(NULL, 1)` is rejected, matching real's own split (COALESCE desugars to a CASE the folder reaches; ISNULL stays a runtime call).

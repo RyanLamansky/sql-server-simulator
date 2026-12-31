@@ -2053,6 +2053,7 @@
 457	MEMOBJ_DW_METADATA_SHARING
 312	MEMOBJ_DW_TRANSACTIONSMGR
 392	MEMOBJ_EDC_CLIENT
+513	MEMOBJ_EKM_COMM_MGR
 393	MEMOBJ_EMC_CLIENT
 190	MEMOBJ_ENTITYVERSIONINFO
 309	MEMOBJ_ET_STATS
@@ -2134,7 +2135,7 @@
 265	MEMOBJ_LANGSVC_BLOB_HANDLE_FACTORY
 266	MEMOBJ_LANGSVC_CLR
 264	MEMOBJ_LANGSVC_PROJECT
-513	MEMOBJ_LAST
+514	MEMOBJ_LAST
 205	MEMOBJ_LBSSCACHE
 456	MEMOBJ_LIST_DIRECTORY
 274	MEMOBJ_LMCACHE
@@ -3090,7 +3091,7 @@
 3	RESERVED_PAGE_ALLOCATION
 1	VIRTUAL_COMMIT
 0	VIRTUAL_RESERVE
-@1115
+@1117
 0	broker
 1	data_retention
 2	server
@@ -3130,22 +3131,22 @@
 36	change_tracking
 37	vectordb
 38	ai_generate_chunks
-@1116
+@1118
 0	Normal
 1	Recompiled
-@1117
+@1119
 1	Shutdown
 2	Started
 3	Paused
 4	Continue
-@1118
+@1120
 0	Begin
 1	End
-@1119
+@1121
 0	Begin
 1	Commit
 2	Rollback
-@1120
+@1122
 0	AckTimerExpired
 1	ReceivedNewMessages
 2	ReceivedDupeMessages
@@ -3155,7 +3156,7 @@
 6	Reset
 7	MaxEvent
 8	NoEvent
-@1121
+@1123
 0	Idle
 1	AckTimerSet
 2	AckPending
@@ -3165,12 +3166,12 @@
 6	BadState
 7	NoStateChange
 8	Ignore
-@1122
+@1124
 0	NullAction
 1	CancelAckTimer
 2	SetAckTimer
 3	MaxAction
-@1123
+@1125
 0	STARTED_INBOUND
 1	STARTED_OUTBOUND
 2	CONVERSING
@@ -3178,7 +3179,7 @@
 4	ERROR
 5	DISCONNECT_OUTBOUND
 6	CLOSED
-@1124
+@1126
 0	CONVERTED_TREE
 1	INPUT_TREE
 2	SIMPLIFIED_TREE
@@ -3187,11 +3188,11 @@
 5	TREE_AFTER_PROJECT_NORM
 6	OUTPUT_TREE
 7	TREE_COPIED_OUT
-@1125
+@1127
 1	Give up
 2	Queue full
 3	Exception
-@1126
+@1128
 1	Other
 2	Queued
 3	Starting
@@ -3202,21 +3203,21 @@
 8	Loading and updating stats
 9	Loading stats without updating
 10	Checking mod-counter
-@1127
+@1129
 1	New Sampling Rate Found
 2	Keep Old Sampling Rate
 3	Resample Specified
 4	Persisted Sample Rate Found
-@1128
+@1130
 1	RG Classifier UDF
 2	Logon Trigger
-@1129
+@1131
 1	Compplan Remove
 2	Proc Cache Flush
 3	Object Plans Cache Flush
 4	SQL Plans Cache Flush
 5	Bound Trees Cache Flush
-@1130
+@1132
 0	Unknown
 1	Algebrizer recompile
 2	Algebrizer schema changed
@@ -3255,21 +3256,21 @@
 35	Table-Valued Function update
 36	Transient replica drop
 37	Trigger update
-@1131
+@1133
 0	Normal
 1	Recompiled
 2	Execution Plan Flush
-@1132
+@1134
 1	Query from Stored Procedure or Batch
 2	Stored Procedure
 3	Trigger
-@1133
+@1135
 1	Clock Run Started
 2	Clock Run Finished
 3	Master Cleanup Task Started
 4	Master Cleanup Task Finished
 5	Master Cleanup Task Skipped
-@1134
+@1136
 1	Subscription Registered
 2	Subscription Rewound
 3	Notification Sent
@@ -3279,7 +3280,7 @@
 7	Subscription Deletion Attempt
 8	Subscription Deletion Failed
 9	Subscription Deleted
-@1135
+@1137
 1	Table Created
 2	Table Drop Attempt
 3	Table Drop Attempt Failed
@@ -3291,21 +3292,21 @@
 9	Usage Counter Reset
 10	Subscription Cleanup Task Started
 11	Subscription Cleanup Task Finished
-@1136
+@1138
 1	Template Created
 2	Template Matched
 3	Template Dropped
-@1137
+@1139
 1	Started
 2	Ended
 3	Aborted
 4	Notified
 5	Task Output
 6	Failed to start
-@1138
+@1140
 1	Create
 2	Drop
-@1139
+@1141
 1	Send Message
 2	End Conversation
 3	End Conversation with Error
@@ -3319,31 +3320,31 @@
 11	BEGIN DIALOG
 12	Dialog Created
 13	END CONVERSATION WITH CLEANUP
-@1140
+@1142
 1	Local
 2	Remote
 3	Delayed
-@1141
+@1143
 0	Transport
 1	Local
-@1142
+@1144
 1	Sequenced Message
 2	Unsequenced Message
-@1143
+@1145
 1	Operational
 2	Operational with principal only
 3	Not operational
-@1144
+@1146
 1	Message with Acknowledgement Sent
 2	Acknowledgement Sent
 3	Message with Acknowledgement Received
 4	Acknowledgement Received
-@1145
+@1147
 0	OK
 1	Error
 2	Abort
 3	Skipped
-@1146
+@1148
 1	Schema changed
 2	Statistics changed
 3	Deferred compile
@@ -3378,15 +3379,15 @@
 32	RSC version mismatch
 33	Column mismatch while optimizing consumer spool
 34	Cardinality estimation feedback
-@1147
+@1149
 1	CREATE DATABASE
 2	DROP DATABASE
 3	USE DATABASE
 4	ALTER DATABASE
-@1148
+@1150
 1	change_tracked
 2	refresh_happened
-@1149
+@1151
 1	StopList changed
 2	Thesaurus changed
 3	Catalog property changed
@@ -3396,84 +3397,90 @@
 7	Additional buffers required
 8	Fewer buffers required
 9	Transform noise words setting changed
-@1150
+@599
 0	execution_begin
 1	execution_succeed
 2	execution_end
-@1151
+@1153
 0	reason_none
 1	parameter_defaults
 2	named_parameters
 3	parameter_conversion
 4	parameter_error
-@1152
+@1154
 0	No 'EXECUTE AS' clause was specified
-@1153
+@1155
 1	Abort Time out
 2	Abort Memory limit exceeded
-@1154
+@1156
 0	Unknown
 1	Cardinality Estimate
 2	Seek Plan
-@1155
+@1157
 1	LOCK_INDEX_REBUILD_RESOURCE
 2	LOCK_TABLE
 3	UPGRADE_TO_SCHEMA_MOD_LOCK
 4	SCHEMA_MOD_LOCK
-@1156
+@1158
 3	suser_sid_start
 4	suser_sid_end
 5	suser_sname_start
 6	suser_sname_end
-@1157
+@1159
 1	add_generated_always
 2	remove_generated_always
-@1158
+@1160
 1	DataMaskingAdd
 2	DataMaskingChange
 3	DataMaskingDrop
-@1159
+@1161
 0	DataClassificationUnknown
 1	DataClassificationAdd
 2	DataClassificationDrop
 3	DataClassificationAlter
-@1160
+@1162
 1	NULL
 2	Error
 3	Info
 4	Warning
 5	Exception
-@1161
+@1163
 1	NULL
 2	Exception
 3	Error
 4	Info
 5	Warning
-@1162
+@1164
 0	ACP
 1	OEM
 65001	UTF8
 99999	RAW
-@1163
+@1165
 0	MiniDump
 1	FilteredDump
 2	FullDump
 3	FilteredDoubleDump
 4	FullDoubleDump
-@1164
+@1166
 0	TempTable
 1	TableVar
 2	TableParam
 3	TableTyped
 4	NULL
-@1165
+@1167
 0	unknown
 1	http
 2	https
-@1166
+@1168
 0	http1
 1	http2
-@1167
+@1169
+0	Launched
+1	LaunchFailed
+2	UnexpectedDeath
+3	Shutdown
+4	RespawnDeferred
+@1170
 1	COLUMN_SEGMENT
 5	COLUMN_SEGMENT_BULKINSERT_DICTIONARY
 6	COLUMN_SEGMENT_DELETE_BITMAP
@@ -3484,7 +3491,7 @@
 4	COLUMN_SEGMENT_SECONDARY_DICTIONARY
 10	EXTERNAL_FILE_METADATA
 0	UNDEFINED
-@1168
+@1171
 170	AadOnlyAuthenicationEnabled
 211	AccessRejectedForUserConnections
 188	AzureKerberosAADSystemError
@@ -3703,11 +3710,11 @@
 163	x_elVnetInterfaceEndpointsListExistsVnetIdLockTimeout
 165	x_elVnetInterfaceEndpointsMismatch
 166	x_elVnetInterfaceEndpointsUnexpected
-@1169
+@1172
 2	Deny
 0	NotApplicable
 1	Permit
-@1170
+@1173
 215	x_estpyCreateEvtNotif
 216	x_estpyDropEvtNotif
 85	AddDropRoleMember
@@ -4007,7 +4014,7 @@
 16	XactEnd
 17	XactSave
 13	XMLSelect
-@1171
+@1174
 5	DeliveryTimerExpired
 0	DialogEndpointDeleted
 1	EnqueuedMessages
@@ -4021,7 +4028,7 @@
 2	SendError
 6	SendMessages
 7	SentMessages
-@1172
+@1175
 6	BadState
 0	Idle
 8	Ignore
@@ -4031,7 +4038,7 @@
 3	Resending_Waiting
 1	Sending
 2	SendingAck
-@1173
+@1176
 1	CancelDeliveryTimer
 14	CheckForDeletedEndpoint
 9	CheckForIdle
@@ -4048,12 +4055,12 @@
 5	SendMessages
 6	SentMessages
 2	SetDeliveryTimer
-@1174
+@1177
 2	Delivery
 1	OutgoingAck
 0	OutOfOrderWatch
 3	x_NumTransmissionTimer
-@1175
+@1178
 9	Count
 7	DatabaseScopedConfigurationSet
 6	DBCompatibility140
@@ -4064,7 +4071,7 @@
 5	SelectQueryOnly
 4	ShowPlan
 2	XmlPlanForce
-@1176
+@1179
 8	AggregatingAssignment
 40	ColumnEncryption
 19	CommonChecks
@@ -4127,11 +4134,11 @@
 7	UserDefinedTypes
 22	ViewTVFSystemDataAccess
 18	XMLRelated
-@1177
+@1180
 2	DepTablesLimit
 1	ExprReEvalLimit
 0	UdfInlineNodesLimit
-@1178
+@1181
 0	Default
 3	Disabled_Conflicting_QueryHintsProvided
 7	Disabled_DatabaseScopedConfigurationSet
@@ -4144,11 +4151,11 @@
 4	Disabled_TraceFlagProvided
 11	Max
 1	Succeeded
-@1179
+@1182
 2	Exception
 1	NotFound
 0	Success
-@1180
+@1183
 1	FAST_SHUTDOWN
 6	JUST_EXIT_SHUTDOWN
 3	NICE_SHUTDOWN
@@ -4156,10 +4163,10 @@
 5	NO_EXIT_ORDERLY_SHUTDOWN
 2	ORDERLY_SHUTDOWN
 0	SHUTDOWN_NOT_SET
-@1181
+@1184
 1	Invalid
 0	StatsUpdate
-@1182
+@1185
 3	Retired_Enum_FEATURE_DISABLED
 13	ALTERNATE_PLAN_FORCED
 4	COMPAT_130_DISABLED
@@ -4174,12 +4181,12 @@
 5	PRIMARY_IS_HEKATON_TABLE
 7	TOO_FEW_CONSTRAINTS
 9	UNSUPPORTED_CONSTRAINT
-@1183
+@1186
 1	MessageDequeued
 0	MessageEnqueued
 3	MessageFailed
 2	MessageProcessed
-@1184
+@1187
 1	cardGuessAscendingKey
 2	cardGuessAscendingKeyJoin
 3	cardGuessComparisonDependent
@@ -4197,7 +4204,7 @@
 14	cardGuessUnknown
 16	cardGuessUnsupportedIntrinsic
 15	cardGuessUnsupportedOperator
-@1185
+@1188
 6	BACKUP
 3	FAILOVER
 8	LAST
@@ -4206,7 +4213,7 @@
 5	SECAUDIT
 2	SERVER
 7	SQLSNMP
-@1186
+@1189
 20801	ADHOC
 17985	AGG
 19521	AKEYLOGIN
@@ -4323,13 +4330,13 @@
 22611	XMLSCHEMA
 8280	XPROC
 21080	XREL
-@1187
+@1190
 4	AUTOPROP
 1	FULLCRAWL
 2	INCREMENTALCRAWL
 3	MANUALPROP
 0	NONE
-@1188
+@1191
 4	CheckpointUndeploy
 5	FinishCheckpointUndeploy
 2	InitialCkpt
@@ -4337,11 +4344,11 @@
 6	Last
 3	SwitchToInactiveUndeploy
 1	Version
-@1189
+@1192
 1	KeepDTCXact
 2	KeepXact
 0	None
-@1190
+@1193
 0	CONTEXT
 260	DATABASE_CORRUPTION
 257	DEADLOCKED_SCHEDS
@@ -4353,7 +4360,7 @@
 265	STUCK_SP_SERVER_DIAG
 258	UNRESOLVED_DEADLOCK
 262	WS_TRIMMED
-@1191
+@1194
 27	ASSERT
 39	ASYNC_TRANSPORT
 32	CLR_CRITICAL_RESOURCE
@@ -4403,7 +4410,7 @@
 5	WORKING_SET_TRIMMED
 25	XDB_CONFIG_CHANGE
 0	XEVENT
-@1192
+@1195
 8	CTAIP_PROV
 0	HTTP_PROV
 10	INVALID_PROV
@@ -4415,7 +4422,7 @@
 6	SSL_PROV
 3	SSPI_PROV
 7	TCP_PROV
-@1193
+@1196
 5	AGS
 4	EVENTS
 3	IO_SUBSYSTEM
@@ -4423,21 +4430,21 @@
 2	QUERY_PROCESSING
 1	RESOURCE
 0	SYSTEM
-@1194
+@1197
 1	CLEAN
 3	ERROR
 4	LAST
 0	UNKNOWN
 2	WARNING
-@1195
+@1198
 4	SM_COUNT_DISTINCT_WORK_ITEM_PRIORITIES
 0	SM_PRIORITY_CRITICAL
 1	SM_PRIORITY_HIGH
 3	SM_PRIORITY_LOW
 2	SM_PRIORITY_MEDIUM
-@1196
+@1199
 0	SM_MATRIX_BRICK_DOWN
-@1197
+@1200
 65535	x_enet_All
 2	x_enet_Assembly
 64	x_enet_CreateIndex
@@ -4447,20 +4454,20 @@
 0	x_enet_NotSet
 1	x_enet_Object
 4	x_enet_Type
-@1198
+@1201
 2	x_enci_Drop
 128	x_enci_LocalOnly
 0	x_enci_None
 256	x_enci_RenameTempTable
 1	x_enci_SchemaChange
-@1199
+@1202
 5	COLDFG
 1	FILESTREAM
 2	FILESTREAMLOG
 3	MEMORY_OPTIMIZED
 0	ROWS
 4	WARMFG
-@1200
+@1203
 3	CheckConstraint
 16	ClrColumn
 5	DatabaseUpgrade
@@ -4480,7 +4487,7 @@
 4	TraceFlag
 8	TypeConversion
 17	UDF
-@1201
+@1204
 4	ActiveTrans
 9	ActiveTransaction
 12	AppLock
@@ -4500,13 +4507,13 @@
 5	TempObj
 6	Traceflg
 10	XmlDoc
-@1202
+@1205
 2	LargeIn
 3	LargeNumberOfOrInPredicate
 4	Max
 1	NonOptimalOrLogic
 0	TypeConvertPreventingSeek
-@1203
+@1206
 104	XE_XVT_BIT
 34	XE_XVT_BLOB
 50	XE_XVT_BOOL
@@ -4546,7 +4553,7 @@
 99	XE_XVT_WLOB
 241	XE_XVT_XML
 242	XE_XVT_XMLNODE
-@1204
+@1207
 822136840	SQL_1xCompat_CP850_CI_AS
 2030096392	SQL_AltDiction_CP1253_CS_AS
 956362760	SQL_AltDiction_CP850_CI_AI
@@ -4574,6 +4581,7 @@
 1442893837	SQL_Hungarian_CP1250_CI_AS
 1426112525	SQL_Hungarian_CP1250_CS_AS
 -1174351858	SQL_Icelandic_Pref_CP1_CI_AS
+657637	SQL_Japanese_180_EBCDIC930_CS_AS_UTF8
 906031112	SQL_Latin1_General_CP1_CI_AI
 872468488	SQL_Latin1_General_CP1_CI_AS
 855687176	SQL_Latin1_General_CP1_CS_AS
@@ -4624,7 +4632,7 @@
 -1207906294	SQL_SwedishStd_Pref_CP1_CI_AS
 1811992603	SQL_Ukrainian_CP1251_CI_AS
 1795211291	SQL_Ukrainian_CP1251_CS_AS
-@1205
+@1208
 0	eAlterTableStmt_disable
 1	eAlterTableStmt_enable
 6	eAlterTableStmt_merge
@@ -4632,17 +4640,17 @@
 5	eAlterTableStmt_split
 3	eAlterTableStmt_switch
 4	eAlterTableStmt_unstretch
-@1206
+@1209
 0	STRETCHDB_DISABLE
 1	STRETCHDB_ENABLE
 2	STRETCHDB_MODIFY
-@1207
+@1210
 0	STT_RECONCILE_INDEX
-@1208
+@1211
 2	x_esd_Inbound
 1	x_esd_Outbound
 0	x_esd_Paused
-@1209
+@1212
 10	OpCreateDbCopy
 3	OpCreateExtDataSource
 5	OpCreateRemoteDatabase
@@ -4653,20 +4661,20 @@
 9	OpRemoveMetadata
 0	OpValidatePrerequisites
 11	OpWaitForDbCopy
-@1210
+@1213
 0	AtTheBeginning
 16	AtTheEnd
-@1211
+@1214
 1	APP_TIME
 0	SYSTEM_TIME
-@1212
+@1215
 5	x_edmft_DateTime
 1	x_edmft_Default
 2	x_edmft_Email
 0	x_edmft_None
 3	x_edmft_Partial
 4	x_edmft_Random
-@1213
+@1216
 32	AbortIdleTransactions
 112	AbortLongRunningActiveTransactions
 14	CloudPartitionFatalError
@@ -4719,12 +4727,12 @@
 13	UnhandledCCException
 25	UtHandlerKill
 8	VersioningInvalid
-@1214
+@1217
 1	Enqueued
 2	Idle
 0	Running
 3	Running_NO_TASK
-@1215
+@1218
 32	AdaptiveJoinBadPlanRecompile
 39	CEFeedbackV2
 1	Continue
@@ -4766,7 +4774,7 @@
 36	TridentRecompileForRSCVersionMismatch
 33	UDFInliningRecompile
 16	WithRecompileOption
-@1216
+@1219
 32	AdaptiveJoinBadPlanRecompile
 39	CEFeedbackV2
 1	Continue
@@ -4808,23 +4816,23 @@
 36	TridentRecompileForRSCVersionMismatch
 33	UDFInliningRecompile
 16	WithRecompileOption
-@1217
+@1220
 2	Capture
 4	CaptureDisabled
 1	None
 3	Replay
-@1218
+@1221
 1	FeedbackApplied
 2	FeedbackGetTimeOut
 3	FeedbackInvalid
 0	FeedbackNotApplied
-@1219
+@1222
 4	Count
 1	Failed_Args
 3	Failed_Query
 2	Failed_TmpTable
 0	Successful
-@1220
+@1223
 19	AnsiNullsOff
 18	AnsiPaddingOff
 12	BucketEndStatementNoVarsBucketized
@@ -4854,7 +4862,7 @@
 3	Variable
 5	VariableAssignment
 6	WhereCurrentOf
-@1221
+@1224
 17	CheckSum
 15	ConstFoldableExpr
 11	EcDMLOutput
@@ -4869,12 +4877,13 @@
 2	EcTopOrPaging
 7	EcTSEqualCall
 0	None
+19	StringSplitTvf
 16	StyleConvert
 12	XvtDate
 13	XvtGuid
 14	XvtNull
 18	usprJsonValue
-@1222
+@1225
 4	AutoParameterized
 14	CLRModule
 32	CompatLevelBelow160
@@ -4920,7 +4929,7 @@
 34	UnsupportedStatementType
 19	UsePlan
 6	WithRecompileFlag
-@1223
+@1226
 4	AutoParameterized
 14	CLRModule
 32	CompatLevelBelow160
@@ -4966,10 +4975,10 @@
 34	UnsupportedStatementType
 19	UsePlan
 6	WithRecompileFlag
-@1224
+@1227
 1	NotNull
 0	Null
-@1225
+@1228
 9	AdminHint
 2	AnalysisTriggeredRecompile
 44	Autopilot
@@ -5040,13 +5049,13 @@
 33	XSCCreate
 35	XSCDrop
 8	ZeroCostPlan
-@1226
+@1229
 1	CSV
 3	ExternallyExtracted
 0	None
 2	PARALLEL_CSV
 4	x_BulkImp_DataTableFormat_ExternallyExtracted
-@1227
+@1230
 8	eajsrAJNotPreviouslyChosen
 7	eajsrDifferentOuterSideColumns
 2	eajsrExchangeTypeNotSupported
@@ -5056,7 +5065,7 @@
 5	eajsrOuterCardMaxOne
 3	eajsrOuterSideParallelMarked
 0	eajsrUnMatchedOuter
-@1228
+@1231
 7	abort
 2	disable
 17	drop_order
@@ -5068,23 +5077,23 @@
 6	resume
 4	setOptions
 5	setSXIPaths
-@1229
+@1232
 3	Auto
 2	Custom
 1	Inherit
 0	NotSet
 4	Unspecified
-@1230
+@1233
 1	Algebrizer
 0	Parser
-@1231
+@1234
 3	CREATE_PROC_FAILED
 2	DROP_PROC_FAILED
 4	EXECUTE_PROC_FAILED
 5	EXECUTE_PROC_SUCCESS
 0	FAILED_TO_GET_SECRET_BLOCK
 1	PROPERTY_NOT_FOUND
-@1232
+@1235
 8	SNI_SSL2_CLIENT
 4	SNI_SSL2_SERVER
 32	SNI_SSL3_CLIENT
@@ -5098,7 +5107,7 @@
 128	SNI_TLS1_CLIENT
 64	SNI_TLS1_SERVER
 0	SNI_UNDEFINED_PROTOCOL
-@1233
+@1236
 32773	MAC
 32771	MD5
 32772	SHA
@@ -5106,7 +5115,7 @@
 32781	SHA_384
 32782	SHA_512
 0	UNDEFINED_HASH
-@1234
+@1237
 26129	AES
 26126	AES_128
 26127	AES_192
@@ -5119,7 +5128,7 @@
 26125	RC5
 26122	SKIPJACK
 0	UNDEFINED_CIPHER
-@1235
+@1238
 458944	SSL_CK_DES_192_EDE3_CBC_WITH_MD5
 393280	SSL_CK_DES_64_CBC_WITH_MD5
 327808	SSL_CK_IDEA_128_CBC_WITH_MD5
@@ -5177,17 +5186,17 @@
 4	TLS_RSA_WITH_RC4_128_MD5
 5	TLS_RSA_WITH_RC4_128_SHA
 0	UNDEFINED_CIPHER_SUITE
-@1236
+@1239
 3	LIBRARY_ADAL
 1	LIBRARY_IDENTITY_CLIENT
 0	LIBRARY_NONE
 2	LIBRARY_SECURITY_TOKEN
-@1237
+@1240
 2	ADAL_WORKFLOW_INTEGRATED
 3	ADAL_WORKFLOW_INTERACTIVE
 0	ADAL_WORKFLOW_NONE
 1	ADAL_WORKFLOW_PASSWORD
-@1238
+@1241
 0	CANDIDATE
 1	ELEVATING_ONLINE
 4	ELEVATING_RESUMABLE
@@ -5196,7 +5205,7 @@
 6	FAILING_RESUMABLE
 2	FORCING_ONLINE
 5	FORCING_RESUMABLE
-@1239
+@1242
 2	ALTER_INDEX_ALL_REBUILD
 1	ALTER_INDEX_REBUILD
 9	ALTER_TABLE_ADD_COLUMN
@@ -5207,11 +5216,11 @@
 0	BAD
 3	CREATE_INDEX
 4	DROP_INDEX
-@1240
+@1243
 2	ELEVATE_FAIL_UNSUPPORTED
 0	ELEVATE_OFF
 1	ELEVATE_WHEN_SUPPORTED
-@1241
+@1244
 13	RECEIVE_MESSAGE_DATABASE_NOT_FOUND
 10	RECEIVE_MESSAGE_DESERIALIZATION_FAILED
 14	RECEIVE_MESSAGE_PRU_NOT_FOUND
@@ -5227,9 +5236,9 @@
 6	SEND_TO_PRIMARY_UNABLE_TO_SERIALIZE_MESSAGE
 1	SEND_TO_PRIMARY_ZERO_SIZE_BATCH
 12	UNABLE_TO_SEND_TO_PRIMARY_SIZE_ABOVE_LIMIT
-@1242
+@1245
 1	SEND_TO_PRIMARY_SIZE_ABOVE_LIMIT
-@1243
+@1246
 0	ExternalEndpointGenericRingBufferRecord
 7	ExternalEndpointWinHttpAddRequestHeaders
 15	ExternalEndpointWinHttpCloseHandle
@@ -5247,22 +5256,22 @@
 3	ExternalEndpointWinHttpSetStatusCallback
 5	ExternalEndpointWinHttpSetTimeouts
 9	ExternalEndpointWinHttpWriteData
-@1244
+@1247
 1	ExternalEndpointWinHttpRequestState_Active
 2	ExternalEndpointWinHttpRequestState_Closing
 3	ExternalEndpointWinHttpRequestState_Completing
 0	ExternalEndpointWinHttpRequestState_Invalid
-@1245
+@1248
 1	JSON
 3	TEXT
 0	UNSUPPORTED
 2	XML
-@1246
+@1249
 1	VECTOR_DISTANCE
 2	VECTOR_NORM
 3	VECTOR_NORMALIZE
 0	VECTOR_UNKNOWN_INTRINSIC
-@1247
+@1250
 1	COSINE
 2	DOT
 3	EUCLIDEAN
@@ -5270,21 +5279,21 @@
 6	NORM2
 4	NORMINF
 0	VECTOR_UNKNOWN_METRIC
-@1248
+@1251
 0	x_vec_dist_metric_cosine
 1	x_vec_dist_metric_dot
 2	x_vec_dist_metric_euclidean
-@1249
+@1252
 0	x_vec_idx_type_DiskANN
-@1250
+@1253
 0	DefaultState
 1	VectorIndexPercentCompleteCheck
-@1251
+@1254
 3	x_crt_vec_idx_marked_online
 1	x_crt_vec_idx_metadata_update_completed
 2	x_crt_vec_idx_population_completed
 0	x_crt_vec_idx_validations_completed
-@1252
+@1255
 0	x_cln_vec_idx_cleaned_index
 8	x_cln_vec_idx_db_must_do_recovery
 2	x_cln_vec_idx_db_not_found
@@ -5295,12 +5304,12 @@
 7	x_cln_vec_idx_recovery_unit_mismatch
 4	x_cln_vec_idx_rel_not_found
 1	x_cln_vec_idx_requeue
-@1253
+@1256
 2	NestedCTE_InvalidDupName
 1	NestedCTE_InvalidHasChooseOp
 0	NestedCTE_InvalidHasRecursion
 3	NestedCTE_SuccessBinding
-@1254
+@1257
 25	cache_FInitProcCacheStores
 31	dbmgr_AttachDatabaseFragment
 1	dbmgr_CreateAndFormatFiles
@@ -5384,14 +5393,14 @@
 72	startup_WaitForTempDbReady
 74	stdb_CreateDatabase
 73	upgradedb_UpgradeDatabase
-@1255
+@1258
 1	CaptureFailure
 3	NotAttempted
 2	PersistFailure
 0	Success
-@1256
+@1259
 0	Adhoc
-@1257
+@1260
 10	CompileFinished_MarkedSyncCookieCompileFinished
 9	CompileFinished_MarkedSyncCookieForRemoval
 8	CompileStarting_InsertedSyncCookieIntoCache
@@ -5403,10 +5412,10 @@
 6	SecondLookup_FoundCookie
 4	SecondLookup_FoundSyncCookie
 7	SecondLookup_NotFound
-@1258
+@1261
 1	GenEmbeddings_Error
 0	GenEmbeddings_Information
-@1259
+@1262
 16384	AutoClose
 8192	AutoFetch
 32768	CheckAcceptedTypes
@@ -5416,7 +5425,7 @@
 1	Keyset
 4096	ParameterizeStmt
 0	UnInitialized
-@1260
+@1263
 16	BUFFER
 1	DEFAULT
 128	DEFAULT_NO_USER
@@ -5426,7 +5435,7 @@
 0	NONE
 2	USER
 64	USER_WITH_SDS_TRANSLATION
-@1261
+@1264
 1024	CriticalClrDump
 16	ExternalDebugger
 2	Frames
@@ -5441,7 +5450,7 @@
 256	SystemInitiatedDump
 4096	UserInitiatedDump
 32	WatsonReporting
-@1262
+@1265
 16	ClrType
 64	Columnstore
 8192	Cursor
@@ -5458,17 +5467,17 @@
 2048	Tempdb
 8	UnsupportedIntrinsic
 4	UnsupportedScaOp
-@1324
+@1327
 0	report
 1	terminate_server
 2	fail_operation
-@1419
+@1423
 0	ucs
 1	task
 2	transport
 3	transmitter
 4	session
-@1420
+@1424
 0	Subscribe
 1	Unsubscribe
 2	Process
@@ -5477,7 +5486,7 @@
 5	TransportReady
 6	TransportFlowControl
 7	TransportDisconnect
-@1421
+@1425
 0	NoConnectionHasSubscription
 1	NoConnectionNoSubscription
 2	NotReadyHasSubscription
@@ -5500,11 +5509,11 @@
 19	MaxValidStates
 20	Error
 21	Ignore
-@1422
+@1426
 0	Begin
 2	End
 1	Process
-@1423
+@1427
 8	Any
 2	AsyncTransport
 3	AsyncTransportFwd
@@ -5515,10 +5524,10 @@
 -1	Invalid
 4	Proxy
 6	Storage
-@1424
+@1428
 0	Endpoint
 1	Metadata
-@1425
+@1429
 17	ActivationScheduler
 11	AsyncDialogError
 15	BrokerInitializer
@@ -5545,17 +5554,17 @@
 12	Transmission
 19	UnitTest
 13	XmitQueueDeferredDelete
-@1426
+@1430
 1	NotScheduled
 3	Running
 4	RunningAndReScheduled
 2	Scheduled
 0	x_NotInit
-@1427
+@1431
 1	Begin
 2	End
 0	Submit
-@1428
+@1432
 6	Accepted
 13	AddSslSupport
 14	AddSslSupportCompletion
@@ -5572,12 +5581,12 @@
 11	Redirected
 12	ReNegotiate
 10	SendError
-@1429
+@1433
 2	EnterRecvFlowCtrl
 0	EnterSendFlowCtrl
 3	ExitRecvFlowCtrl
 1	ExitSendFlowCtrl
-@1430
+@1434
 16	ArbitrationLost
 3	Connecting
 11	ConnectionError
@@ -5605,7 +5614,7 @@
 17	Shutdown
 25	SocketDuplicated
 1	Unavailable
-@1431
+@1435
 13	Error
 18	MaxState
 0	None
@@ -5625,7 +5634,7 @@
 14	WaitPostValid
 8	WaitReject
 10	WaitValidation
-@1432
+@1436
 25	AddSslComplete
 26	AddSslProvider
 7	AuthComplete
@@ -5654,7 +5663,7 @@
 13	StartAuthTwo
 22	StartPxForwarding
 20	StartWaitPostValid
-@1433
+@1437
 5	Accept_SSPI
 32	AddSslSupport
 23	Arbitrate
@@ -5689,37 +5698,37 @@
 27	StopEncryption
 16	ValidateHandshake
 6	Verify_SSPI
-@1434
+@1438
 0	BeginEvent
 1	ChangeState
 3	EndEvent
 2	ExecuteAction
-@1435
+@1439
 3	DelimitMessage
 4	DispatchBegin
 5	DispatchEnd
 2	ProcessRecv
 0	RecvBegin
 1	RecvComplete
-@1436
+@1440
 4	BoxcarAdd
 2	ProcessBoxcar
 0	SendBegin
 1	SendComplete
 3	SendNotify
-@1437
+@1441
 3	EnteringDown
 1	EnteringUp
 2	LeavingFlowControlled
 0	None
-@1438
+@1442
 0	AlreadyConnected
 2	DnsLookupFailed
 1	DnsLookupSucceeded
 4	InvalidEndpointString
 5	NoProxy
 3	OutOfMemory
-@1439
+@1443
 2	AES
 6	AES_RC4
 9	Max
@@ -5730,27 +5739,27 @@
 7	None_RC4_AES
 1	RC4
 5	RC4_AES
-@1440
+@1444
 3	AES
 0	Invalid
 2	RC4
 1	SigningOnly
 4	SSL
-@1441
+@1445
 3	CRC32
 2	CRC64
 0	Invalid
 5	Max
 1	SHA1HMAC
 4	SHA256HMAC
-@1442
+@1446
 3	CRC32
 2	CRC64
 0	Invalid
 1	SHA1HMAC
 4	SHA256HMAC
 5	SignBySSL
-@1443
+@1447
 2	Kerberos
 6	Kerberos_SChannel
 11	MaxValidAuth
@@ -5763,7 +5772,7 @@
 9	SChannel_Kerberos
 10	SChannel_Negotiate
 8	SChannel_NTLM
-@1444
+@1448
 2	Kerberos
 3	Negotiate
 5	NoAuth
@@ -5772,37 +5781,37 @@
 6	NumLoginAuthLevels
 4	SChannel
 7	Unknown
-@1445
+@1449
 0	Default
 1	DisableEncryption
 2	ForceEncryption
 3	UpperlayRequestedDisableEncryption
-@1446
+@1450
 2	Denali
 0	Invalid
 4	Latest
 3	RedirectSup
 1	Yukon
-@1447
+@1451
 2	Process
 0	Subscribe
 1	Unsubscribe
-@1448
+@1452
 0	Create
 1	Match
 4	Reclassify
 2	Subscribe
 5	Transmit
 3	Unsubscribe
-@1449
+@1453
 0	NotReady
 1	Ready
 2	Unavailable
-@1450
+@1454
 1	Process
 0	Select
 2	Verify
-@1451
+@1455
 8	SNI_SSL2_CLIENT
 4	SNI_SSL2_SERVER
 32	SNI_SSL3_CLIENT
@@ -5816,7 +5825,7 @@
 128	SNI_TLS1_CLIENT
 64	SNI_TLS1_SERVER
 0	SNI_UNDEFINED_PROTOCOL
-@1452
+@1456
 32773	MAC
 32771	MD5
 32772	SHA
@@ -5824,7 +5833,7 @@
 32781	SHA_384
 32782	SHA_512
 0	UNDEFINED_HASH
-@1453
+@1457
 26129	AES
 26126	AES_128
 26127	AES_192
@@ -5837,7 +5846,7 @@
 26125	RC5
 26122	SKIPJACK
 0	UNDEFINED_CIPHER
-@1454
+@1458
 458944	SSL_CK_DES_192_EDE3_CBC_WITH_MD5
 393280	SSL_CK_DES_64_CBC_WITH_MD5
 327808	SSL_CK_IDEA_128_CBC_WITH_MD5
@@ -5895,31 +5904,31 @@
 4	TLS_RSA_WITH_RC4_128_MD5
 5	TLS_RSA_WITH_RC4_128_SHA
 0	UNDEFINED_CIPHER_SUITE
-@1466
+@1470
 0	garbage_collection
 1	memory
 2	init
 3	unload
 4	appdomain
-@1467
+@1471
 0	Begin
 1	End
-@1468
+@1472
 0	Task Critical
 1	Appdomain Critical
 2	Process Critical
-@1469
+@1473
 8192	Virtual Reserve
 4096	Virtual Commit
-@1470
+@1474
 0	None
 1	Bad Installation
 2	Recoverable
 3	NonRecoverable
-@1484
+@1488
 0	filestream
 1	filetable
-@1485
+@1489
 0	Startup
 1	Shutdown
 2	EnableOOB
@@ -5928,34 +5937,34 @@
 5	UnregisterDatabase
 6	RegisterTable
 7	UnregisterTable
-@1486
+@1490
 0	Startup
 1	Shutdown
 2	ModifyOutOfBandAccessLevel
-@1487
+@1491
 0	PreCommit
 1	Commit
 2	Rollback
-@1488
+@1492
 0	Startup
 1	Shutdown
 2	Alter
-@1489
+@1493
 0	Create
 1	Drop
 2	Alter
-@1490
+@1494
 0	DeleteItem
 1	UpdateItem
-@1491
+@1495
 0	Databases
 1	Tables
 2	Directory
-@1492
+@1496
 0	UserTriggerFailedClose
 1	ConstraintFailure
 2	PathLocatorTooDeep
-@1493
+@1497
 10	EnumerateDirectory
 7	Fsctl
 14	GetLogicalFileName
@@ -5975,19 +5984,19 @@
 9	SetInfo
 12	SetSecurity
 16	WriteCompletion
-@1494
+@1498
 3	Count
 2	Full
 0	Off
 1	ReadOnly
-@1495
+@1499
 4	Delete
 0	None
 1	Read
 8	ReadAttr
 2	Write
 16	WriteAttr
-@3100
+@3105
 0	server
 1	database
 2	transactions
@@ -6030,7 +6039,7 @@
 39	fido
 40	xfile
 41	mi_link
-@3101
+@3106
 0	ALLOC_EXT_CACHE_INIT
 1	ALLOC_EXT_CACHE_ADD_ENTRY
 2	ALLOC_EXT_CACHE_RMV_ENTRY
@@ -6064,21 +6073,21 @@
 70	TEMPDB_RG_ALLOC
 71	TEMPDB_RG_DEALLOC
 72	TEMPDB_RG_LIMIT_VIOLATION
-@3102
+@3107
 0	Contiguous
 1	Scatter/Gather
-@3103
+@3108
 0	Global
 1	Session
-@3104
+@3109
 0	Begin
 1	End
-@3105
+@3110
 1	PageModCountBelowThreshold
 2	OnlyOneRecordFound
 3	NewGeneratedInfoSameAsOld
 4	NoSpaceSavings
-@3106
+@3111
 1	CleanupStatusChange
 2	UpdateRetention
 3	UpdateInvalidCleanup
@@ -6105,7 +6114,7 @@
 24	FailedToFlushDuplicateRecords
 25	SkipDatabaseCleanup
 26	UniqueRowsInsertSyscommittabLatency
-@3107
+@3112
 1	CaptureJobEnqueued
 2	CaptureJobStarted
 3	CaptureJobFinished
@@ -6123,14 +6132,14 @@
 15	CleanupJobProgress
 16	SchedulerGeneric
 17	SchedulerCacheUpdate
-@3108
+@3113
 0	SynapseTimerTaskFailed
 1	SynapseTimerTaskSkipped
 2	SynapseLinkMiscTrace
 3	SynapseLinkMiscError
 4	SynapseLinkPublishWorkerFailed
 5	SynapseLinkPublishWorkerPoolWorkCompleted
-@3109
+@3114
 0	LznFileCreate
 1	LznFileClose
 2	LznFileAppend
@@ -6141,7 +6150,7 @@
 7	LznMemAlloc
 8	LznMemFree
 9	LznLogWrite
-@3110
+@3115
 1	SYNAPSE_CHANGE_TABLE_ENABLED
 2	SYNAPSE_CHANGE_TABLE_EXPORTING
 3	SYNAPSE_CHANGE_TABLE_EXPORTED
@@ -6149,18 +6158,18 @@
 5	SYNAPSE_CHANGE_TABLE_DISABLED
 6	SYNAPSE_CHANGE_TABLE_PENDING_DISABLEMENT
 7	SYNAPSE_CHANGE_TABLE_RESEEDING
-@3111
+@3116
 0	phase_start
 1	phase_end
 2	phase_progress
 3	phase_CompleteBatchPopulating
 4	phase_PopulateLsnTimeMappingTable
-@3112
+@3117
 0	repldone_start
 1	repldone_end
 2	repldone_progress
 3	repldone_failure
-@3113
+@3118
 0	repldone_no_failure
 1	repldone_temp_tf
 2	repldone_get_db_category
@@ -6173,7 +6182,7 @@
 9	repldone_clear_repl_fields
 10	repldone_mark_all_xact_as_dist
 11	repldone_mark_all_xact_as_last_backedup
-@3114
+@3119
 0	replflush_no_failure
 1	replflush_failure_with_temp_tf
 2	replflush_failure_in_getreplflushparams
@@ -6181,7 +6190,7 @@
 4	replhelp_failure_with_temp_tf
 5	replhelp_failure_in_disableperdbhistorycache_executionaborted
 6	replhelp_failure_in_cleardbarticlecache_executionaborted
-@3115
+@3120
 0	LogScanTerminationReason_Unknown
 1	LogScanTerminationReason_MaxCmdsReached
 2	LogScanTerminationReason_MaxCmdsEarlyFlush
@@ -6189,15 +6198,15 @@
 4	LogScanTerminationReason_MaxTransReached
 5	LogScanTerminationReason_EndOfLogReached
 6	LogScanTerminationReason_FailureEncountered
-@3116
+@3121
 0	AddColumn
 1	DropColumn
 2	AlterColumn
-@3117
+@3122
 0	AddDdlLogsInTrigger
 1	CreateNewChangeTable
 2	AlterActiveChangeTable
-@3118
+@3123
 0	SortInputStateChange
 1	SortMergeStateChange
 2	SortPostInputStateChange
@@ -6205,68 +6214,68 @@
 4	SortFinishedStateChange
 5	SortCleanupStateChange
 6	SortBestMerge
-@3119
+@3124
 0	Backup
 1	Restore
-@3120
+@3125
 0	Information of major steps in the operation
 1	Verbose I/O related information
-@3121
+@3126
 0	PreRecovery
 1	Analysis
 2	Redo
 3	Undo
 4	Complete
 5	PostRecovery
-@3122
+@3127
 0	Waiters limit reached
 1	Time limit reached
 2	Immediate request
-@3123
+@3128
 0	Regular
 1	Locked
-@3124
+@3129
 0	SetMaxDOP
 1	SetTraceflag
 2	CalculateBasedOnAvailableThreads
 3	PostCalculate
-@3125
+@3130
 0	Read
 1	Write
-@3126
+@3131
 0	Memory
 1	Disk
-@3127
+@3132
 1	Single pass
 2	Multiple pass
-@3128
+@3133
 0	Normal
 1	OnException
 2	Parallel
-@3129
+@3134
 1	Server Memory Increased
 2	Server Memory Decreased
-@3130
+@3135
 0	Data file
 1	Log file
-@3131
+@3136
 0	NoReason
 1	CheckpointStuck
 2	AccumulatedDirtyPages
-@3132
+@3137
 256	Read Uncommitted
 4096	Read Committed
 65536	Repeatable Read
 1048576	Serializable
-@3133
+@3138
 0	Begin
 1	Commit
 2	Rollback
 3	Savepoint
-@3134
+@3139
 0	System
 1	User
-@3135
+@3140
 0	Get address
 1	Propagate Transaction
 2	Do Work
@@ -6295,14 +6304,14 @@
 25	Transaction is rolled back
 26	Transaction is doomed
 27	Unknown
-@3136
+@3141
 0	Unknown
 1	MSDTC
 2	GT
-@3137
+@3142
 1	JDBC
 2	ODBC
-@3138
+@3143
 0	Start
 1	End
 2	Prepare
@@ -6315,17 +6324,17 @@
 9	ForgetEx
 10	Init
 11	InitEx
-@3139
+@3144
 1	Commit
 2	Abort
 3	Unknown
-@3140
+@3145
 0	None
 1	DTC
 2	User
 3	Policy
 4	TraceFlag
-@3141
+@3146
 0	Message for TM
 1	Message for RM
 2	Enlist
@@ -6357,10 +6366,10 @@
 28	Dwheartbeat Response
 29	DwShellDbProperty Request
 30	DwShellDbProperty Response
-@3142
+@3147
 0	BeforeRollbackLogRecord
 1	AfterHardenRollbackLogRecord
-@3143
+@3148
 1	Start
 2	Stage 1 execution begin
 3	Stage 1 execution end
@@ -6371,42 +6380,42 @@
 8	Query failed
 9	Deleted row
 10	Error
-@3144
+@3149
 1	Non-optimized insert in mapping index successful
 2	Non-optimized insert in build successful
 3	Non-optimized update mapping index successful
-@3145
+@3150
 0	Lock threshold
 1	Memory threshold
-@3146
+@3151
 0	Recursion
 1	Bailout
-@3147
+@3152
 1	Select
 2	Insert
 3	Update
 4	Delete
 5	Merge
-@3148
+@3153
 0	Standalone
 1	RX Plan
 2	RPC Plan
 3	Mixed Plan
-@3149
+@3154
 0	Send
 1	Receive
-@3150
+@3155
 0	Rowset is being built online
 1	Rowset is orphaned by online index build rollback
 2	Rowset is a source for online index build
 3	Rowset is NCCI during background tuple mover merge
 4	Rowset is skipped by DW advanced updates
-@3151
+@3156
 0	Write
 1	Write Immediate
 2	Write Eventual
 3	Write Latch Acquire
-@3152
+@2125
 0	Starting
 1	WaitingForClusterAvailability
 2	WaitingForNodeAvailability
@@ -6415,43 +6424,43 @@
 5	WaitingForEvent
 6	Stopping
 7	Stopped
-@3153
+@3158
 0	AttemptToAcquire
 1	Acquired
 2	Released
-@3154
+@3159
 0	AttemptToEnter
 1	Entered
 2	Exit
-@3155
+@3160
 0	Starting
 1	Stopping
-@3156
+@3161
 1	Database SE Options
 2	Database RE Options
 3	Database State or Access Option
 5	Database Collation
-@3157
+@3162
 0	Cleanup lock acquire failed
 1	Cleanup data mismatch
 2	Cleanup batch complete
 4	Cleanup finished
-@3158
+@3163
 0	Full
 1	Partial
-@3159
+@3164
 0	create
 1	drop
 2	alter
-@3160
+@3165
 0	begin
 1	commit
 2	rollback
-@3161
+@3166
 0	HkTransactionCreateSavePoint
 1	HkTransactionRollbackToSavePoint
 2	SaveErrorForCatchBlock
-@3162
+@3167
 0	vStage1_MigratedRowElt_Alloc
 1	vStage1_Row_Array_Alloc
 2	vPreMigration_SetupHkTls
@@ -6523,28 +6532,28 @@
 68	vRGCStage2_SegDictCursorAlloc
 69	vRGCStage2_SegDictCursorGet
 70	vMigrationStarted
-@3163
+@3168
 0	NONE
 1	BLOCKERS
 2	SELF
-@3164
+@3169
 0	ALTER TABLE REBUILD
 1	ALTER TABLE SWITCH
 2	ALTER INDEX REBUILD
-@3165
+@3170
 0	Low Priority Period Started
 1	Low Priority Period Expired
 2	Normal Priority
 3	Abort Blockers
 4	Abort Self
-@3166
+@3171
 1	ENCRYPTION SCAN
 2	DECRYPTION SCAN
 3	UNKNOWN
-@3167
+@3172
 0	Row
 1	Batch
-@3168
+@3173
 1	EmptyToAntimatterGhost
 2	EmptyToNormalRow
 3	AntimatterGhostToAntimatter
@@ -6552,24 +6561,24 @@
 5	AntimatterToAntimatterGhost
 6	NormalRowToAntimatterGhost
 7	NormalRowToNormalRow
-@3169
+@3174
 1	create_new
 2	create_always
 3	open_existing
 4	open_always
 5	truncate_existing
-@3170
+@3175
 1	InternalXactBeforeCommit
 2	InternalXactAfterCommit
 3	AfterEndOfOperation
-@3171
+@3176
 1	LobFastAllocator
 2	CompactSpaceAllocator
 3	AppendOnlySpaceAllocator
 4	BulkSpaceAllocator
 5	CBulkAllocator
 6	CBulkAllocatorOnline
-@3172
+@3177
 0	BTREE_HANDLE_ROOT
 1	BTREE_SEEK_INDEX_PAGE
 2	BTREE_ADVANCE_SCAN_POINT
@@ -6585,26 +6594,26 @@
 12	HEAP_ROW_SETUPVERSION
 13	BLOB_ROW_SETUPVERSION
 14	BTREE_ROW_GETVERSION
-@3173
+@3178
 0	RootLogNotCaughtUp
 1	NonRootLogNotCaughtUp
 2	NonRootDependentUnchangedAfterWaitForRedo
 3	DependentChangedRetrying
 4	RootChangedRetrying
-@3174
+@3179
 0	LaqSkippedConflictCount
 1	LaqSkippedWastedWork
 2	LaqStarted
 3	LaqStatementNestAbortedForRetry
 4	LaqConflictDetected
 5	LaqQueryLevelHeuristicsUsed
-@3175
+@3180
 1	Recovery
 2	BackgroundThread
-@3176
+@3181
 0	RbpeFCB
 1	DataFCB
-@3177
+@3182
 13	ALLOCATION_UNIT
 10	APPLICATION
 2	DATABASE
@@ -6623,7 +6632,7 @@
 0	UNKNOWN_LOCK_RESOURCE
 4	UNUSED1
 16	XACT
-@3178
+@3183
 2	Cursor
 5	ExclusiveXactWorkspace
 9	LastLockInfoOwner
@@ -6633,7 +6642,7 @@
 3	Session
 4	SharedXactWorkspace
 1	Transaction
-@3179
+@3184
 13	BOOT_PAGE
 20	BULK_OPERATION_PAGE
 1	DATA_PAGE
@@ -6658,20 +6667,20 @@
 19	UNLINKED_REORG_PAGE
 5	UNUSED_1
 6	WF_PAGE
-@3180
+@3185
 2	Aborted
 3	AbortedWithDeadlock
 4	AbortedWithTimedoutDeadlock
 1	Sucessful
 0	Unknown
-@3181
+@3186
 3	LK_DEADLOCK
 2	LK_FAILED
 0	LK_GRANTED
 1	LK_GRANTEDWAIT
 -2	LK_HELDBYPARENT
 -1	LK_NOTNEEDED
-@3182
+@3187
 12	BU
 6	IS
 7	IU
@@ -6696,7 +6705,7 @@
 4	U
 11	UIX
 5	X
-@3183
+@3188
 5	DT
 4	EX
 1	KP
@@ -6704,7 +6713,7 @@
 0	NL
 2	SH
 3	UP
-@3184
+@3189
 1	BotBackupDatabase
 17	BotBackupFSLog
 3	BotBackupLogicalLog
@@ -6723,7 +6732,7 @@
 9	BotWriteLeadingConfiguration
 16	BotWriteMbc
 10	BotWriteTrailingConfiguration
-@3185
+@3190
 129	AM_ACCESSOR_CACHE
 152	AM_COLUMN_CACHE_SHARING
 142	AM_INDEX_BUILD_ALLOC
@@ -6909,7 +6918,7 @@
 160	XSTORE_CREDENTIAL_MANAGER
 120	XVB
 121	XVB_CHAIN
-@3186
+@3191
 4	LOGBLOCKBUFFERSIZE_16K
 0	LOGBLOCKBUFFERSIZE_1K
 1	LOGBLOCKBUFFERSIZE_2K
@@ -6918,7 +6927,7 @@
 6	LOGBLOCKBUFFERSIZE_64K
 3	LOGBLOCKBUFFERSIZE_8K
 7	LOGBLOCKBUFFERSIZE_LASTENTRY
-@3187
+@3192
 -8	BUFERR_AUDITFAILURE
 -12	BUFERR_BAD_KEY
 -10	BUFERR_BAD_PROTECTION
@@ -6937,10 +6946,10 @@
 -15	BUFFER_INVALID_FCB
 -17	BUFFER_MAX_ERROR
 -14	BUFFER_MISSING_KEY
-@3188
+@3193
 1	FastLoadContext_Activated
 0	FastLoadContext_Deactivated
-@3189
+@3194
 130	LOP_ABORT_XACT
 241	LOP_AUDIT
 150	LOP_BEGIN_CKPT
@@ -7032,7 +7041,7 @@
 207	LOP_TEXT_VALUE
 12	LOP_UNDO_DELETE_SPLIT
 152	LOP_XACT_CKPT
-@3190
+@3195
 3	DelayedFlush
 5	DifferentFile
 10	HeaderUpdate
@@ -7044,7 +7053,7 @@
 6	PreferredSizeReached
 0	Standalone
 2	TooManyOutstandingWrites
-@3191
+@3196
 -10	FIDO_MANAGER_CANCEL
 -9	FIDO_MANAGER_NOT_FOUND
 -8	FIDO_PARSING_FAILED
@@ -7057,7 +7066,7 @@
 -5	RESULTS_IN_DISTRIBUTED_MODE
 -1	TIMEDOUT
 -4	TMABORT
-@3192
+@3197
 87	AdaptiveBufReader
 24	Aggregation
 15	Assert
@@ -7151,7 +7160,7 @@
 76	Window
 84	WindowAggregate
 89	XcsScan
-@3193
+@3198
 78	AdaptiveBufReader
 79	AdaptiveJoin
 6	Assert
@@ -7241,7 +7250,7 @@
 75	WindowAggregate
 55	WorkfileScan
 81	XcsScan
-@3194
+@3199
 63	ColList
 2	Executable
 0	Invalid
@@ -7318,7 +7327,7 @@
 53	XWindowAggregate
 35	XXchngFilter
 36	XXchngSort
-@3195
+@3200
 6	CLASS_COUNT
 0	DATA_PAGE
 1	INDEX_PAGE
@@ -7326,16 +7335,16 @@
 5	OTHER_PAGE
 2	QE_PAGE
 4	TEXT_PAGE
-@3196
+@3201
 2	QUERY TIMEOUT
 1	QUERY WAIT
-@3197
+@3202
 3	Disabled
 2	Enabled
 4	InRowActivated
 5	InRowLowLevelActivated
 1	MostSelective
-@3198
+@3203
 2	BAD CHECKSUM
 7	DEALLOCATED
 6	FORMATTED
@@ -7345,15 +7354,15 @@
 5	REPAIRED
 4	RESTORED
 3	TORN PAGE
-@3199
+@3204
 1	FS_ADD
 2	FS_REMOVE
-@3200
+@3205
 4	ADD_TO_FS
 3	FS_CHANGE_STATE
 1	MODIFY_PFS
 2	SPACE_SCAN
-@3201
+@3206
 2	ALLOC_IAM_PAGE
 0	CACHE_INIT
 10	DBCC_CLEAR_CACHE
@@ -7368,15 +7377,15 @@
 7	REDO_INVALIDATE_CACHE
 4	REMOVE_IAM_PAGE
 13	SECONDARY_REPLICA_FALLBACK
-@3202
+@3207
 1	ColumnstoreBulkInsert
 0	ColumnstoreIndexBuild
 2	ColumnstoreLoadUnknown
-@3203
+@3208
 0	DISABLED
 2	ENABLED
 1	TELEMETRY_ONLY
-@3204
+@3209
 13	FCBIoTypeCopySnapshot
 18	FCBIoTypeCreateAndWrite
 6	FCBIoTypeCreateFile
@@ -7398,7 +7407,7 @@
 1	FCBIoTypeWrite
 2	FCBIoTypeWriteMultiple
 5	FCBIoTypeZeroFile
-@3205
+@3210
 20	XIOTypeCloseHandles
 14	XIOTypeCopyBlob
 13	XIOTypeCopySnapshot
@@ -7432,7 +7441,7 @@
 1	XIOTypeWrite
 2	XIOTypeWriteMultiple
 5	XIOTypeZeroFile
-@3206
+@3211
 0	AccountAlreadyExists
 1	AccountBeingCreated
 2	AccountIsDisabled
@@ -7516,7 +7525,7 @@
 80	UnsupportedHttpVerb
 81	UnsupportedQueryParameter
 82	UnsupportedXmlNode
-@3207
+@3212
 9	SKAState_Fin_CreateHash
 8	SKAState_Fin_CreateHashObject
 6	SKAState_Fin_DecodeSecret
@@ -7529,14 +7538,14 @@
 2	SKAState_Init_ParseUri
 4	SKAState_Initialized
 0	SKAState_NotYetInitialized
-@3208
+@3213
 4	CloseHandle
 0	OpenRequest
 5	QueryHeaders
 2	ReadData
 1	SendRequest
 3	WriteData
-@3209
+@3214
 22	NoRetry_Cancelled
 19	NoRetry_ConnectionError
 23	NoRetry_ExceededMaxIOTime
@@ -7562,13 +7571,13 @@
 1	Retry_RetriableStorageError
 3	Retry_SNConditionNotMet
 11	Retry_ThrottlingError
-@3210
+@3215
 3	Aborted
 4	Failed
 2	Pending
 1	Success
 0	Unknown
-@3211
+@3216
 0	Available
 3	Breaking
 4	Broken
@@ -7577,22 +7586,22 @@
 5	LeasedAndChecked
 7	Max
 6	Unknown
-@3212
+@3217
 1	XIOLeaseAcquire
 0	XIOLeaseBreak
 4	XIOLeaseChange
 5	XIOLeaseMax
 2	XIOLeaseRelease
 3	XIOLeaseRenewal
-@3213
+@3218
 0	BlobAccessRetryPolicy_Default
 1	BlobAccessRetryPolicy_NoRetryOnThrottling
-@3214
+@3219
 2	RequestStateActive
 3	RequestStateInRetryQueue
 1	RequestStateNotSentYet
 0	RequestStateUnknown
-@3215
+@3220
 6	S3_PATH_TYPE
 0	BLOB
 2	CONTAINER
@@ -7601,12 +7610,12 @@
 3	HDFS
 7	NONE
 1	SNAPSHOT
-@3216
+@3221
 1	BlobSync
 2	DirectoryAsync
 3	Heuristic
 0	None
-@3217
+@3222
 1	COLUMN_SEGMENT
 5	COLUMN_SEGMENT_BULKINSERT_DICTIONARY
 6	COLUMN_SEGMENT_DELETE_BITMAP
@@ -7617,7 +7626,7 @@
 4	COLUMN_SEGMENT_SECONDARY_DICTIONARY
 10	EXTERNAL_FILE_METADATA
 0	UNDEFINED
-@3218
+@3223
 20	BOOT_PAGE
 23	BOOT_PAGE_CKPT
 29	BULK_OPERATION_PAGE
@@ -7657,7 +7666,7 @@
 37	TRY_TRANSITION_TO_NON_CTR
 28	UNLINKED_REORG_PAGE
 33	WORK_FILE_PAGE
-@3219
+@3224
 8	AutomaticFailover
 9	Disabled
 7	ManualFailover
@@ -7673,11 +7682,11 @@
 2	ShippingAsPrimaryNoWitness
 3	ShippingAsSecondary
 4	ShippingAsSecondaryNoWitness
-@3220
+@3225
 2	CT_AFTER_ADJUSTING_BOOTPAGE_TIMESTAMP
 1	CT_BEFORE_ADJUSTING_BOOTPAGE_TIMESTAMP
 0	CT_WHILE_COMPUTING_RECOVERY_TIMESTAMP
-@3221
+@3226
 20801	ADHOC
 17985	AGG
 19521	AKEYLOGIN
@@ -7794,7 +7803,7 @@
 22611	XMLSCHEMA
 8280	XPROC
 21080	XREL
-@3222
+@3227
 1	CHECK_ALLOCATIONS
 6	CHECK_CATALOG
 28	CHECK_PHASE_LAST
@@ -7824,14 +7833,14 @@
 3	USER_TABLE_CHECKS
 14	VERIFY_FILESTREAM_TOMBSTONES
 10	XML_INDEX_CHECKS
-@3223
+@3228
 2	EMERGENCY
 3	LARGEPAGE
 5	LAST
 0	NONE
 4	RESERVATION
 1	SINGLE
-@3224
+@3229
 9	COUNT_SPLIT_OP
 6	SPLIT_EMPTY_BTREE
 2	SPLIT_FOR_DELETE
@@ -7842,7 +7851,7 @@
 7	SPLIT_FOR_REVERT
 5	SPLIT_FOR_ROOT_NODE
 3	SPLIT_FOR_UPDATE
-@3225
+@3230
 1	COLUMN_SEGMENT
 5	COLUMN_SEGMENT_BULKINSERT_DICTIONARY
 6	COLUMN_SEGMENT_DELETE_BITMAP
@@ -7853,7 +7862,7 @@
 4	COLUMN_SEGMENT_SECONDARY_DICTIONARY
 10	EXTERNAL_FILE_METADATA
 0	UNDEFINED
-@3226
+@3231
 1	TSRB_Allocated
 19	TSRB_Complete
 0	TSRB_Constructed
@@ -7875,17 +7884,17 @@
 12	TSRB_WriteToBlockBlobInProgress
 16	TSRB_WriteToSBS
 18	TSRB_WriteToSBSComplete
-@3227
+@3232
 2	BATCH
 1	DB
 3	ROW
 0	TASK
-@3228
+@3233
 2	Drop
 1	Recv
 0	Send
 3	TypeCount
-@3229
+@3234
 27	AckForUnsentMessage
 5	ArriveAtCaptureApplyLayer
 43	DeferringLogMessageToPendingList
@@ -7938,7 +7947,7 @@
 36	UnsupportedMessageVersion
 34	UnsupportedPartnerMsgType
 44	VlfSuccessfullyAddedToMap
-@3230
+@3235
 43	HadrMsgTypeBackupBmsUpdateMsg
 41	HadrMsgTypeBackupCmdMsg
 42	HadrMsgTypeBackupCmdResultMsg
@@ -7987,7 +7996,7 @@
 46	HadrMsgTypeTestConfigMsg
 37	HadrMsgTypeUpdateAgConfigMsg
 10	HadrMsgTypeVLFHeaderMsg
-@3231
+@3236
 23	uaeHadrAttachDataPacket
 22	uaeHadrDbMgrPartnerDequeueMessage
 21	uaeHadrDbMgrPartnerEnqueueMessage
@@ -8050,7 +8059,7 @@
 25	uaeUcsTransportMgrSendNotifySync
 4	uaeUcsWireMsgPreDispatch
 0	uaeUnused
-@3232
+@3237
 1	Configuring
 5	Connected
 7	Count
@@ -8059,7 +8068,7 @@
 3	FailurePendingSend
 2	Timeout
 0	Uninitialized
-@3233
+@3238
 1	ConfigRequest
 6	Configured
 7	Failure
@@ -8072,7 +8081,7 @@
 10	e_stateRedirectSynAck
 8	e_stateSendPreConfig
 9	e_stateWaitingSyn
-@3234
+@3239
 0	Remove_for_Disjoin
 1	Remove_for_JoinError
 7	Resume_Replica
@@ -8081,14 +8090,14 @@
 3	Stop_Replica
 5	Stop_Scan
 6	Suspend_Replica
-@3235
+@3240
 0	eOriginInvalid
 1	eOriginPrimary
 2	eOriginSecondary
-@3236
+@3241
 1	Cleared
 0	Set
-@3237
+@3242
 6	AcceptingLog
 7	Count
 5	SendingLog
@@ -8097,7 +8106,7 @@
 4	WaitForRedo
 3	WaitForUndo
 1	WaitForWatermark
-@3238
+@3243
 4	ClusterResourceFailed
 0	ClusterResourceInherited
 1	ClusterResourceInitializing
@@ -8107,13 +8116,13 @@
 129	ClusterResourceOnlinePending
 128	ClusterResourcePending
 -1	ClusterResourceStateUnknown
-@3239
+@3244
 1	ClusterNodeDown
 3	ClusterNodeJoining
 2	ClusterNodePaused
 -1	ClusterNodeStateUnknown
 0	ClusterNodeUp
-@3240
+@3245
 8	COUNT
 7	FORWARDER
 6	GLOBAL_PRIMARY
@@ -8123,11 +8132,11 @@
 0	RESOLVING_NORMAL
 1	RESOLVING_PENDING_FAILOVER
 4	SECONDARY_NORMAL
-@3241
+@3246
 2	OFFLINE
 1	ONLINE
 0	PENDING_WSFC_COMMUNICATION
-@3242
+@3247
 0	Created
 6	Invalid
 3	Started
@@ -8135,7 +8144,7 @@
 5	Stopped
 4	Stopping
 2	Undo
-@3243
+@3248
 0	DbMgr
 5	Filestream
 4	FullText
@@ -8143,29 +8152,29 @@
 2	Redo
 1	Scans
 3	Users
-@3244
+@3249
 5	COUNT
 3	FORWARDING_SECONDARY
 4	INVALID
 1	PRIMARY
 0	RESOLVING
 2	SECONDARY
-@3245
+@3250
 0	Clean
 1	Immediate
-@3246
+@3251
 1	Entry
 0	Exit
-@3247
+@3252
 0	Disable
 2	Enable
 1	Suspend
-@3248
+@3253
 1	RESUMED
 0	SUSPEND_NULL
 2	SUSPENDED
 3	SUSPENDED_INVALID
-@3249
+@3254
 4	APPLY
 3	CAPTURE
 9	Count
@@ -8177,15 +8186,15 @@
 6	UNDO
 0	USER
 8	XRF_UPDATE
-@3250
+@3255
 0	Entry
 3	Exit
 1	Scanning
 2	Snip_Log
-@3251
+@3256
 0	CATCHUP_QUEUE_EXCEEDS_MAX_SIZE
 1	SLOW_TRUNCATING_SECONDARY_REPLICA
-@3252
+@3257
 21	AgConfigProcess
 20	AgConfigResent
 8	ArMgrDbOp
@@ -8239,7 +8248,7 @@
 5	TransportNotification
 1	TransportRouting
 9	TransportVersioned
-@3253
+@3258
 7	Aborted
 8	Completed
 0	Created
@@ -8249,18 +8258,18 @@
 5	OnRedundantQueue
 3	OnResourceQueue
 2	OnTimerQueue
-@3254
+@3259
 4	ArrayLast
 1	Delay
 0	DoNothing
 3	KillAll
 2	WaitForHarden
-@3255
+@3260
 3	MaxHardenStatus
 2	MinSyncCommitFailure
 0	NoCommitFailure
 1	QuorumCommitFailure
-@3256
+@3261
 128	INVALID
 12	LAST
 4	LOG
@@ -8268,18 +8277,18 @@
 0	NOT_JOINED
 8	REDO
 2	SUSPENDED
-@3257
+@3262
 1	Data
 2	Log
-@3258
+@3263
 0	INVALID
 1	READ
 2	WRITE
-@3259
+@3264
 0	MODE_INVALID
 1	MODE_READ
 2	MODE_WRITE
-@3260
+@3265
 13	Test_Point_DisJoin_BackupLSNs
 6	Test_Point_EstablishDB_Recv
 5	Test_Point_EstablishDB_Send
@@ -8308,7 +8317,7 @@
 21	Test_Point_Update_AG_DB_Replica_No_Commit_Before
 16	Test_Point_Update_Suspend_Resume_After
 15	Test_Point_Update_Suspend_Resume_Before
-@3261
+@3266
 6	Test_Point_After_Laying_Down_VLF_Header
 5	Test_Point_After_Physical_File_Create
 3	Test_Point_After_Physical_File_Grow
@@ -8320,7 +8329,7 @@
 10	Test_Point_Last
 0	Test_Point_NULL
 7	Test_Point_Scan_Passed_Failover_LSN
-@3262
+@3267
 4	ExcessSleepSucceeded
 2	FailedExcessSleepInvalidOnlineLease
 9	FailedWithWindowsError
@@ -8332,7 +8341,7 @@
 3	SkipExcessSleep
 1	StartedExcessLeaseSleep
 7	StopLeaseRenewal
-@3263
+@3268
 9	Test_Point_After_Log_Copy_Steps
 4	Test_Point_Backup_File_Closed
 5	Test_Point_Before_Commit_On_Primary
@@ -8343,7 +8352,7 @@
 3	Test_Point_Lock_Taken_On_Secondary
 0	Test_Point_NULL
 7	Test_Point_Within_Data_Backup
-@3264
+@3269
 13	COLUMN_SEGMENT_ADD
 15	COLUMN_SEGMENT_DELETE
 14	COLUMN_SEGMENT_UPDATE
@@ -8364,7 +8373,7 @@
 7	REMOVE
 3	SHARE
 4	UNSHARE
-@3265
+@3270
 4	ADDCOLUMN
 2	ALLOCUNIT
 5	ALTERCOLUMN
@@ -8373,34 +8382,34 @@
 7	LAST
 0	NONE
 1	ROWSETATTR
-@3266
+@2200
 1	DATA
 4	LAST
 3	LOB
 0	NONE
 2	SLOB
-@3267
+@3272
 4	ALLOCUNIT_LAST
 2	FIRST
 3	IAM
 0	NONE
 1	ROOT
-@3268
+@3273
 0	ACTION
 3	LAST
 2	REDO
 1	UNDO
-@3269
+@3274
 3	Columnstore
 4	ColumnstoreArchive
 0	None
 2	Page
 1	Row
-@3270
+@3275
 2	Clean
 1	Unclean
 0	Unknown
-@3271
+@3276
 7	Test_Point_Before_Clearing_Suspect_Entry
 3	Test_Point_Before_Fixing_Page
 2	Test_Point_Before_Page_Recorded
@@ -8412,13 +8421,13 @@
 9	Test_Point_In_Getting_Corrupted_Page
 10	Test_Point_Last
 0	Test_Point_NULL
-@3272
+@3277
 4	RESOURCE_MEM_STEADY
 1	RESOURCE_MEMPHYSICAL_HIGH
 2	RESOURCE_MEMPHYSICAL_LOW
 8	RESOURCE_MEMVIRTUAL_LOW
 0	RESOURCE_NOINFO
-@3273
+@3278
 8	ComputedNextLogBlock
 0	Constructed
 9	DerefedCurrentLogBlock
@@ -8433,7 +8442,7 @@
 2	LogConsumerStartedScan
 10	RefedCurrentLogBlock
 6	UnlockedLogBlock
-@3274
+@3279
 5	Emergency
 7	LastAvailableState
 6	Offline
@@ -8442,7 +8451,7 @@
 3	RecoveryPending
 1	Restoring
 4	Suspect
-@3275
+@3280
 4	ATTACH_DATABASE_FRAGMENT
 12	CACHE_DATABASE_FRAGMENT
 1	CREATE_DATABASE_FRAGMENT
@@ -8455,7 +8464,7 @@
 5	START_DATABASE_FRAGMENT
 7	STATE_OPTION
 3	VALIDATE_FILE
-@3276
+@3281
 59	edbrtAddBrick
 16	edbrtAutoDb
 17	edbrtAutoDbLock
@@ -8537,7 +8546,7 @@
 32	edbrtWorkfile
 57	edbrtXdesTsVerMgrUpdate
 53	eSSBQueueMonitor
-@3277
+@3282
 16	Filegrowth
 64	FixedVlfSize
 8	Maxsize
@@ -8547,25 +8556,25 @@
 1073741824	Overflow
 2	Physname
 4	Size
-@3278
+@3283
 5	COLDFG
 1	FILESTREAM
 2	FILESTREAMLOG
 3	MEMORY_OPTIMIZED
 0	ROWS
 4	WARMFG
-@3279
+@3284
 4	AutogrowAllFiles
 5	AutogrowSingleFile
 2	Offline
 3	Online
 0	ReadOnly
 1	ReadWrite
-@3280
+@3285
 0	DATABASE
 2	DATABASE_INTERNAL
 1	PAGE
-@3281
+@3286
 9	Count
 8	Failed
 6	FailureWaitingForAsyncCallback
@@ -8576,7 +8585,7 @@
 5	SuccessWaitingForAsyncCallback
 4	WaitingForRestoreToFinish
 1	WaitingForRestoreToStart
-@3282
+@3287
 10	Count
 9	Failed
 5	FailureWaitingForAsyncCallback
@@ -8588,7 +8597,7 @@
 6	WaitingForBackupToAckSuccess
 1	WaitingForBackupToStartSending
 3	WaitingForRestoreToFinish
-@3283
+@3288
 12	Count
 11	Failed
 7	FailureWaitingForAsyncCallback
@@ -8602,7 +8611,7 @@
 4	WaitingForRestoreToFinish
 2	WaitingForTargetsToBeOnline
 5	WaitingForTargetsToRestore
-@3284
+@3289
 5	Failure
 0	Initial
 6	Last
@@ -8610,7 +8619,7 @@
 4	Success
 3	WaitingForRestoreToFinish
 1	WaitingForRestoreToStart
-@3285
+@3290
 8	DatabaseLogSpaceUsed
 9	InstanceLogSpaceUsed
 4	InstanceStorageSize
@@ -8621,7 +8630,7 @@
 2	QueueSize
 1	Seeding
 7	SloDowngrade
-@3286
+@3291
 3	ActiveBackup
 4	ActiveTransaction
 9	AvailabilityReplica
@@ -8643,13 +8652,13 @@
 10	SEReplCatchupQueue
 12	SEReplTemporaryReservation
 17	SLogScan
-@3287
+@3292
 2	hkftData
 3	hkftDelta
 1	hkftFirst
 4	hkftLargeData
 0	hkftUnknown
-@3288
+@3293
 104	XE_XVT_BIT
 34	XE_XVT_BLOB
 50	XE_XVT_BOOL
@@ -8689,7 +8698,7 @@
 99	XE_XVT_WLOB
 241	XE_XVT_XML
 242	XE_XVT_XMLNODE
-@3289
+@3294
 3	HASH_PRIMARY_32_SECONDARY_32
 4	HASH_PRIMARY_32_SECONDARY_64
 5	HASH_PRIMARY_64_SECONDARY_32
@@ -8699,7 +8708,7 @@
 7	STRING_VALUE
 2	VALUE
 1	VALUE_FAST
-@3290
+@3295
 7	BYTES8
 1	DATETIMEOFFSET_GREATER_THAN_64_BITS
 2	DECIMAL
@@ -8709,7 +8718,7 @@
 0	INT
 8	LOB
 6	STRING
-@3291
+@3296
 5	BITMAP_COMPLEX
 4	BITMAP_COMPLEX_DENSE
 6	BITMAP_COMPLEX_PREFETCH
@@ -8732,7 +8741,7 @@
 8	IS_NOT_NULL
 7	IS_NULL
 0	NONE
-@3292
+@3297
 3	EQ
 1	FALSE
 6	GT
@@ -8746,16 +8755,16 @@
 0	NONE
 12	RAWBITMAP
 2	TRUE
-@3293
+@3298
 2	AVX2
 3	AVX512
 6	MAX
 0	NOSIMD
 1	SSE42
-@3294
+@3299
 1	LogCapture
 0	LogWriter
-@3295
+@3300
 7	ContainsMustCatchupReplica
 5	FailedToSend
 6	FailPoint
@@ -8766,14 +8775,14 @@
 2	ScanGenerationChange
 8	UnableToGetPartnerLock
 1	UnableToGetScanLock
-@3296
+@3301
 2	FeatureSwitchModified
 4	MapFull
 5	MapTooBigWithGap
 1	MissedAckSequence
 0	RestartReasonNone
 3	TimeoutDetected
-@3297
+@3302
 3	AlterAgAddRemoveDbOrReplica
 11	CommitAgConfigurationUpdateInternal
 2	FIsAgConfigDataValid
@@ -8786,7 +8795,7 @@
 10	RaiseErrorForInvalidatedAgConfiguration
 8	RefreshAgConfiguration
 9	RollbackAgConfigurationUpdate
-@3298
+@3303
 16	x_etssArbitrationLost
 3	x_etssConnecting
 11	x_etssConnectionError
@@ -8814,7 +8823,7 @@
 17	x_etssShutdown
 25	x_etssSocketDuplicated
 1	x_etssUnavailable
-@3299
+@3304
 2	AUT_CLUST_INDEX
 6	AUT_DROPPED
 1	AUT_HEAP
@@ -8824,7 +8833,7 @@
 3	AUT_NC_INDEX
 5	AUT_SLOB
 7	AUT_SYSTEMPAGE
-@3300
+@3305
 2	QUERY_EXIT_CANCELLED
 3	QUERY_EXIT_DEADLOCK
 5	QUERY_EXIT_GRANTED
@@ -8832,7 +8841,7 @@
 0	QUERY_EXIT_NOT_TRIED
 4	QUERY_EXIT_OTHER_ERROR
 1	QUERY_EXIT_TIMEDOUT
-@3301
+@3306
 4	CheckpointUndeploy
 5	FinishCheckpointUndeploy
 2	InitialCkpt
@@ -8840,25 +8849,25 @@
 6	Last
 3	SwitchToInactiveUndeploy
 1	Version
-@3302
+@3307
 1	BULK_PAGE_CHECK_LATCH_FAIL
 0	BULK_PAGE_CHECK_LOCK_FAIL
 3	BULK_PAGE_CHECK_OWNERSHIP_FAIL
 2	BULK_PAGE_CHECK_PAGE_TYPE_FAIL
 4	BULK_PAGE_CHECK_SUCCESS
-@3303
+@3308
 0	Bulk
 2	ColumnsetAdapter
 3	ColumnsetBulk
 4	ColumnsetLobOrphan
 1	Regular
-@3304
+@3309
 2	ALLOCATIONS_ONLY
 4	BULK
 3	FULL
 0	INVALID
 1	NONE
-@3305
+@3310
 3	XLogClientRbIoFcbAsyncReadInternal
 4	XLogClientRbIoFsReadFile
 2	XLogClientRbioInitLocalPages
@@ -8866,7 +8875,7 @@
 5	XLogClientRUInit
 1	XLogClientSQLServerLogMgrXLogReader
 0	XLogClientXLogIterForward
-@3306
+@3311
 8	Finished
 1	Initial
 9	NumStates
@@ -8877,12 +8886,12 @@
 6	StartValidating
 0	Uninitialized
 7	Validating
-@3307
+@3312
 2	FirstPage
 0	FirstPfsPage
 3	SecondPage
 1	SecondPfsPage
-@3308
+@3313
 0	DIRECT_CONVERTER
 1	DIRECT_READER
 6	EXPORT_READER
@@ -8895,7 +8904,7 @@
 10	REJECT_WRITER
 5	ROUNDROBIN_CONVERTER
 11	WRITER
-@3309
+@3314
 0	BulkInsertProcessing
 1	DistributingLoadFile
 2	Execute
@@ -8903,20 +8912,20 @@
 4	StepCancelled
 5	StepComplete
 6	StepError
-@3310
+@3315
 1	Destination
 2	Provider
 0	Source
-@3311
+@3316
 2	Broadcast
 0	Invalid
 3	RoundRobin
 1	Shuffle
 4	Trim
-@3312
+@3317
 -1	GLOBAL
 0	SESSION
-@3313
+@3318
 1	EAGG_KEYS_LIMITED
 12	EALWAYS_FALSE_FILTER
 6	ECOLUMN_LIMITED
@@ -8933,7 +8942,7 @@
 8	EOOM_HOST
 15	EREASON_COUNT
 13	ETOO_MANY_AGGS
-@3314
+@3319
 7	EDELETE_BITMAP
 0	EDEVICE_OVERLOAD
 11	EDISABLE_REASON_COUNT
@@ -8946,7 +8955,7 @@
 2	ETOO_MANY_KEY_BITS
 4	EUNSUPPORT_DATATYPE
 3	EUNSUPPORT_ENCODE
-@3315
+@3320
 10	AsyncReadStatsLast
 0	AsyncReadTotalTimeStats
 2	ForeignRedoWaitTimeStats
@@ -8958,26 +8967,26 @@
 9	RbIoPlaceholderTimeStats
 8	RbIoSendResponseStats
 3	ReadAheadTimeStats
-@3316
+@3321
 1	ApplyBsnToFlushBsn
 0	ApplyBsnToRequestBsn
 2	MaxPageBsnToRequestBsn
 4	PageServerBsnDistanceStatsLast
 3	RequestBsnToFlushBsn
-@3317
+@3322
 2	RedirectionFallback
 0	RedirectionStart
 1	RedirectionSuccess
-@3318
+@3323
 4	PageServerClientRoleLast
 3	PageServerClientRolePageServer
 1	PageServerClientRolePrimaryCompute
 2	PageServerClientRoleSecondaryCompute
 0	PageServerClientRoleUnknown
-@3319
+@3324
 0	E_SIMULATION
 1	E_SYNTHESIS
-@3320
+@3325
 4	Fido_Abort_Request
 5	Fido_Abort_Response
 24	Fido_Begin
@@ -9004,7 +9013,7 @@
 7	Fido_TransactionState_Response
 16	Fido_UnenlistClient_Request
 17	Fido_UnenlistClient_Response
-@3321
+@3326
 7	BeginCount
 0	BeginInvalid
 1	BeginRMRequest
@@ -9013,13 +9022,13 @@
 2	GetHeartbeatCounter
 4	PointInTime
 5	Write
-@3322
+@3327
 4	AbortCount
 0	AbortInvalid
 1	AbortRMRequest
 3	ForgetAllForClient
 2	NotActiveInClient
-@3323
+@3328
 3	AddColumns
 26	AddCSGlobalStrDict
 95	AddDataRetentionInfo
@@ -9132,7 +9141,7 @@
 12	DropXmlIndxPath
 78	DropXSDCollect
 107	NotCare
-@3324
+@3329
 135	BPool_LatchOnlyNoWait_attemps
 136	BPool_LatchOnlyNoWait_deferred_bps_free
 292	FCB_DataReadBytesLarge
@@ -9523,7 +9532,7 @@
 73	XLOG_LogBlockReadEncryptedBytes
 74	XLOG_LogBlockReadEncryptedRatio
 75	XLOG_LogBlockReadTotalBytes
-@3325
+@3330
 2	ExternalStorageDiskCache
 5	ExternalStorageMemoryBuffer
 1	ExternalStorageMemoryCache
@@ -9532,21 +9541,21 @@
 4	ExternalStoragePrefetch
 3	ExternalStorageRemoteFile
 0	ExternalStorageUnknown
-@3326
+@3331
 4	Cancel
 3	Canceled
 2	Failed
 0	Started
 1	Succeeded
-@3327
+@3041
 0	Add
 1	Remove
-@3328
+@3333
 105	Inline
 0	None
 112	Path
 117	Uuid
-@3329
+@3334
 10	MANAGED_DISKS_VOL
 11	MAX_VOL
 0	OS_LOCAL_VOL
@@ -9559,11 +9568,11 @@
 3	XSTORE_MANAGED_VOL
 2	XSTORE_PREMIUM_VOL
 1	XSTORE_VOL
-@3330
+@3335
 2	WbMdStateLast
 0	WbMdStateLocal
 1	WbMdStateRemote
-@3331
+@3336
 13	ConfidentialLedgerAadTokenLengthExceededError
 6	ConfidentialLedgerAuthError
 7	ConfidentialLedgerIdentityError
@@ -9578,16 +9587,16 @@
 2	NoPermissionsToContainer
 5	NoSpaceInFile
 11	OutbondFireWallError
-@3332
+@3337
 2	AzureConfidentialLedger
 1	AzureStorage
 0	None
-@3333
+@3338
 3	hkopexdbHkRtCreateOrInitDatabase
 2	hkopexdbHKSystemInitialized
 1	hkopexdbInitializedDBAllocator
 4	hkopexdbOpenExistingHkDatabase
-@3334
+@3339
 4	AnalysisStoppedDueToHighParallelismEfficiency
 11	AnalysisStoppedDueToThrottling
 3	AnalysisStoppedDueToUnstableExecutions
@@ -9600,12 +9609,12 @@
 9	RegressionDueToAbort
 10	Stable
 8	VerificationRegressed
-@3335
+@3340
 3	LAST
 0	Request
 1	SubrequestCompute
 2	SubrequestPageserver
-@3336
+@3341
 1	CpuTime
 0	Duration
 10	LAST
@@ -9617,7 +9626,7 @@
 8	RowsRead
 9	RowsReturned
 3	Subrequests
-@3337
+@3342
 2	eMwcCallbackBadInput
 4	eMwcCallbackInitLockFailed
 3	eMwcCallbackNotInitialized
@@ -9632,22 +9641,22 @@
 7	eMwcHttpSendFailed
 12	eMwcRenewalTaskFailure
 1	eMwcSuccessfulDownload
-@3338
+@3343
 2	TransactionOperationFailed
 0	TransactionOperationStarted
 1	TransactionOperationSucceeded
-@3339
+@3344
 2	TransactionManifestFileLookupCreatedNewFile
 4	TransactionManifestFileLookupException
 1	TransactionManifestFileLookupFoundInHashMap
 3	TransactionManifestFileLookupNoFileFound
 0	TransactionManifestFileLookupStarted
-@3340
+@3345
 1	TransactionManifestFileXdesCommittedFile
 3	TransactionManifestFileXdesCompletedDropTable
 2	TransactionManifestFileXdesFoundDropTableFile
 0	TransactionManifestFileXdesFoundFile
-@3341
+@3346
 6	Failed
 3	FlushCheckpoint
 4	FlushMetadata
@@ -9655,7 +9664,7 @@
 1	Skipped
 0	Started
 5	Succeeded
-@3342
+@3347
 0	ABORTED_TRANSACTION
 2	AUTO_STATISTICS_LAKEHOUSE_TRIGGER
 5	DATABASE_RESTORE_IN_PLACE
@@ -9665,16 +9674,16 @@
 1	MANIFESTS_COMMITTED
 7	REQUEST_CONFIGURATION_CHANGE
 6	SYSTEM_TASK_STATE_CHANGE
-@3343
+@3348
 2	TransactionManifestFlushBlobBlocksFailed
 3	TransactionManifestFlushBlobBlocksSkipped
 0	TransactionManifestFlushBlobBlocksStarted
 1	TransactionManifestFlushBlobBlocksSucceeded
-@3344
+@3349
 1	TransactionWriteWriteConflictDetectionFinishedWithConflict
 2	TransactionWriteWriteConflictDetectionFinishedWithNoConflict
 0	TransactionWriteWriteConflictDetectionStarted
-@3345
+@3350
 2	EmptyStatisticsBlob
 8	GetClusteringColumnInfoFailed
 5	GetSourceHistogramFailed
@@ -9684,7 +9693,7 @@
 4	NoTableMetadata
 0	NotDisabled
 3	SmallEstimatedRowCount
-@3346
+@3351
 31	DATABASE_BACKUP
 25	DATABASE_BACKUP_POLICY_JSON_PARSER
 26	DATABASE_BACKUP_POLICY_JSON_PARSER_FAILED
@@ -9736,7 +9745,7 @@
 5	TABLE_CLONE_SETUP_PHYSICAL_METADATA_COPY
 2	TABLE_CLONE_VALIDATION
 48	TIME_TRAVEL_DATA_SOURCE
-@3347
+@3352
 4	Brotli
 2	Gzip
 5	Lz4
@@ -9744,29 +9753,29 @@
 1	Snappy
 0	Uncompressed
 6	Zstd
-@3348
+@3353
 1	CQScanSpoolNew_GetRow
 2	DbIndexLogicalCorruptionsTable_InternalGetRow
 0	DefaultState
 3	IndexOnExpression_AfterComputedColumnCreation
-@3349
+@3354
 1	COLUMN_COUNT_MISMATCH
 2	CONVERSION_NEEDED
 3	NULLABILITY_MISMATCH
-@3350
+@3355
 6	Count
 1	Critical
 2	Error
 4	Info
 5	Verbose
 3	Warning
-@3351
+@3356
 2	Inherit
 4	InheritOrNew
 1	New
 0	NoAction
 3	SetExplicitly
-@3352
+@3357
 2	LockHeldToBlockDDL
 3	OOMFailpoint
 5	PostVLR
@@ -9774,7 +9783,7 @@
 4	ValidateEntityVersion
 7	VersionCount
 6	VLRUndone
-@3353
+@3358
 5	xSQL_BIGINT
 16	xSQL_BINARY
 1	xSQL_BIT
@@ -9801,7 +9810,7 @@
 17	xSQL_VARBINARY
 14	xSQL_VARCHAR
 25	xSQL_VARIANT
-@3354
+@3359
 0	BSTATS_NONE
 16	AUDITED
 1048576	CHECKWRITE
@@ -9833,7 +9842,7 @@
 4096	PTD
 1024	READ
 512	SIMULATED
-@3355
+@3360
 65536	RESOURCE_SUBTYPE_SYNCPOINT
 4	EXCHANGE
 16	EXTERNAL
@@ -9843,7 +9852,7 @@
 0	NONE
 2	THREAD
 32	WAITFOR
-@3356
+@3361
 1	ColdBuffer
 16	DecommitPage
 4	ForShortTermUse
@@ -9852,17 +9861,17 @@
 0	NoStealOption
 8	NoZeroing
 2	PartOfReservation
-@3357
+@3362
 4	DBRANGE_EXCLUDENULLS
 2	DBRANGE_EXCLUSIVEEND
 1	DBRANGE_EXCLUSIVESTART
 0	DBRANGE_INCLUSIVEEND
 16	DBRANGE_MATCH
 8	DBRANGE_PREFIX
-@3358
+@3363
 1	IsoLevel
 0	None
-@3359
+@3364
 1	BOOLEAN
 64	BYTE_ARRAY
 32	DOUBLE
@@ -9872,7 +9881,7 @@
 4	INT64
 8	INT96
 256	UNDEFINED
-@3360
+@3365
 2097152	BSON
 128	DATE
 64	DECIMAL
@@ -9900,7 +9909,7 @@
 4096	UINT_8
 67108864	UNDEFINED
 2	UTF8
-@3361
+@3366
 1	DATA_PAGE__1
 16	DATA_PAGE__2
 256	DATA_PAGE__3
@@ -9931,7 +9940,7 @@
 33554432	INDEX_PAGE__7
 -2147483648	MISSING
 1073741824	MORE_UNIQUE_SETS
-@3362
+@3367
 16	BIT_PACKED__1
 16384	BIT_PACKED__2
 16777216	BIT_PACKED__3
@@ -9961,7 +9970,7 @@
 256	RLE_DICTIONARY__1
 262144	RLE_DICTIONARY__2
 268435456	RLE_DICTIONARY__3
-@3363
+@3368
 16	BROTLI
 4	GZIP
 32	LZ4
@@ -9970,7 +9979,7 @@
 2	SNAPPY
 1	UNCOMPRESSED
 64	ZSTD
-@3427
+@3432
 0	satellite_boot
 1	satellite_cargo_messages
 2	satellite_authentication
@@ -9982,7 +9991,7 @@
 8	language_management
 9	satellite_sessions
 10	management_sessions
-@3428
+@3433
 0	CONTEXT
 260	DATABASE_CORRUPTION
 257	DEADLOCKED_SCHEDS
@@ -9994,7 +10003,7 @@
 265	STUCK_SP_SERVER_DIAG
 258	UNRESOLVED_DEADLOCK
 262	WS_TRIMMED
-@3429
+@3434
 27	ASSERT
 39	ASYNC_TRANSPORT
 32	CLR_CRITICAL_RESOURCE
@@ -10044,17 +10053,17 @@
 5	WORKING_SET_TRIMMED
 25	XDB_CONFIG_CHANGE
 0	XEVENT
-@3430
+@3435
 3	ModeCount
 0	None
 1	Read
 2	Write
-@3431
+@3436
 0	OpBindBuffer
 3	OpCounts
 1	OpUnbindBuffer
 2	OpWriteType
-@3432
+@3437
 4	Abort
 12	Ack
 15	ActiveRGPools
@@ -10082,34 +10091,36 @@
 18	XdbDataPackageStop
 23	XdbLaunchedProcessInfoResponse
 19	XdbPackageResume
-@3433
+@3438
 4	ESQLSatelliteScript_AIRuntime
-5	ESQLSatelliteScript_Count
+6	ESQLSatelliteScript_Count
+5	ESQLSatelliteScript_EkmHost
 3	ESQLSatelliteScript_Exthost
 2	ESQLSatelliteScript_Python
 1	ESQLSatelliteScript_R
 0	ESQLSatelliteScript_Test
-@3434
+@3439
 3	ESQLSatelliteSession_AIRuntime
-4	ESQLSatelliteSession_Count
+5	ESQLSatelliteSession_Count
+4	ESQLSatelliteSession_EkmHost
 2	ESQLSatelliteSession_Language
 1	ESQLSatelliteSession_Library
 0	ESQLSatelliteSession_Script
-@3435
+@3440
 0	SQLSatellite_LibraryInstall
 1	SQLSatellite_LibraryResync
 2	SQLSatellite_LibraryUninstall
-@3436
+@3441
 3	ConnectionProviderCount
 2	ConnectionProviderNamedpipe
 0	ConnectionProviderNone
 1	ConnectionProviderTCP
-@3437
+@3442
 3	HostContextExternalSatellite
 0	HostContextInvalid
 2	HostContextLaunchpad
 1	HostContextSqlServer
-@3438
+@3443
 8	CTAIP_PROV
 0	HTTP_PROV
 10	INVALID_PROV
@@ -10121,10 +10132,10 @@
 6	SSL_PROV
 3	SSPI_PROV
 7	TCP_PROV
-@3439
+@3444
 1	Extensibility_Error
 0	Extensibility_Information
-@3440
+@3445
 24	CLOSE_LAUNCHPAD_CONN_TORNDOWN
 23	CLOSE_SATELLITE_CONN_TORNDOWN
 4	COLUMN_SCHEMA_CONVERTED
@@ -10150,7 +10161,7 @@
 0	RUNTIME_INIT
 1	SERVICE_INFO_CREATED
 3	TELEMETRY_BUILT
-@3441
+@3446
 1024	CriticalClrDump
 16	ExternalDebugger
 2	Frames
@@ -10165,11 +10176,11 @@
 256	SystemInitiatedDump
 4096	UserInitiatedDump
 32	WatsonReporting
-@3476
+@3481
 0	errors
 1	io
 2	session
-@3477
+@3482
 1	PhysicalConnectionIsKilled
 2	DisconnectDueToReadError
 4	NetworkErrorFoundInInputStream
@@ -10179,15 +10190,15 @@
 64	NormalLogout
 128	RoutingCompleted
 256	IdleSessionKilled
-@3478
+@3483
 1	ConnClose
 0	Error
 2	LoginTimers
-@3479
+@3484
 0	SNI
 1	TDS
 2	TDSBySNIConn
-@3480
+@3485
 8	CTAIP_PROV
 0	HTTP_PROV
 10	INVALID_PROV
@@ -10199,57 +10210,57 @@
 6	SSL_PROV
 3	SSPI_PROV
 7	TCP_PROV
-@3481
+@3486
 1	EnqueueLoginPool
 2	EnqueueTask
 0	GetReq
 5	MarkComplete
 4	ProcessReq
 3	RunTaskInLine
-@3601
+@3606
 0	query_store
 1	automatic_tuning
-@3602
+@3607
 1	QDR_AFTER_SHUTDOWN
 3	QDR_FAILURE
 4	QDR_PERSISTENCE_FAILURE
 2	QDR_PLAN_REMOVED
 0	QDR_UNKNOWN
-@3603
+@3608
 0	CAPTURE
 2	DO_NOT_CAPTURE
 1	UNDECIDED
-@3604
+@3609
 1	x_qdsCaptureModeAll
 2	x_qdsCaptureModeAuto
 4	x_qdsCaptureModeCustom
 0	x_qdsCaptureModeInvalid
 3	x_qdsCaptureModeNone
-@3605
+@3610
 1	x_qdsSizeBasedCleanupModeAuto
 0	x_qdsSizeBasedCleanupModeMin
-@3606
+@3611
 1	x_qdsWaitStatsCaptureModeMax
 0	x_qdsWaitStatsCaptureModeMin
-@3607
+@3612
 0	Disabled
 2	CorrectionEnabled
 1	DetectionEnabled
-@3608
+@3613
 0	DetectionCheck
 1	VerificationCheck
-@3609
+@3614
 1	TestHypothesisAccepted
 3	TestHypothesisRejected
 2	TestHypothesisUncertain
-@3610
+@3615
 1	x_qdsPlanForcingModeAuto
 0	x_qdsPlanForcingModeManual
-@3611
+@3616
 1	x_qdsQueryTuningModeAuto
 2	x_qdsQueryTuningModeDisabled
 0	x_qdsQueryTuningModeMin
-@3612
+@3617
 1	APRC_FEATURE_SWITCH_REFRESH
 10	CDBQDS_BCKGTASK_LCK_TIMEOUT
 15	CDBQDS_CAPTURE_POLICY_THRESHOLD_REDUCTION_FAILED
@@ -10272,14 +10283,14 @@
 19	CQDSMANAGER_PREPARE_FOR_CLEAN_SHUTDOWN
 5	CQDSMANAGER_WALK_DATABASES
 17	FEEDBACK_FEATURE_SWITCH_REFRESH
-@3613
+@3618
 1	x_QdsResourceType_BufferedItemsMemory
 0	x_QdsResourceType_StmtHashMapMemory
-@3614
+@3619
 0	x_Captured
 2	x_UndecidedAggregated
 1	x_UndecidedSingle
-@3615
+@3620
 6	AutomaticTuningOptionDisabled
 12	BrowsePermissionChanged
 11	DatabaseVersionChanged
@@ -10297,7 +10308,7 @@
 7	UnsupportedStatementType
 8	VerificationAborted
 9	VerificationForcedQueryRecompile
-@3616
+@3621
 215	x_estpyCreateEvtNotif
 216	x_estpyDropEvtNotif
 85	x_estypAddDropRoleMember
@@ -10597,7 +10608,7 @@
 16	x_estypXactEnd
 17	x_estypXactSave
 13	x_estypXMLSelect
-@3617
+@3622
 6	BUFFERIO
 5	BUFFERLATCH
 7	COMPILATION
@@ -10623,14 +10634,14 @@
 18	USERWAIT
 2	WORKERTHREAD
 24	LAST_CATEGORY
-@3618
+@3623
 1	x_qdsFastPathOptimizationModeMax
 0	x_qdsFastPathOptimizationModeMin
-@3619
+@3624
 2	x_qdsPlanForcingTypeAuto
 1	x_qdsPlanForcingTypeManual
 0	x_qdsPlanForcingTypeMin
-@3620
+@3625
 1	ASYNC_PROCESSING_NOT_ENABLED
 13	CONTEXT_SETTINGS_NOT_FOUND
 17	DELETING_UNDECIDED_STATEMENT
@@ -10673,39 +10684,39 @@
 24	UPDATE_PLAN_FORCING_LOCATIONS_CALLED_ON_PRIMARY
 11	UPDATE_PLANID_CALLED_ON_PRIMARY
 15	WAITSTATS_RECEIVED_WITHOUT_RUNTIMESTATS
-@3621
+@3626
 3	MESSAGE_FRAGMENT_INVALID_PIECE_COUNT
 2	MESSAGE_FRAGMENT_INVALID_START_END_OFFSET
 4	MESSAGE_FRAGMENT_INVALID_TOTAL_LENGTH
 5	MESSAGE_FRAGMENT_RECEIVE_FAILED
 1	MESSAGE_LIFETIME_ENDED
-@3622
+@3627
 4	x_QDSGeoHASecondary
 3	x_QDSGeoSecondary
 0	x_QDSInvalidReplicaRole
 5	x_QDSMaxReplicaRole
 1	x_QDSPrimary
 2	x_QDSSecondary
-@3664
+@3669
 2	ASYNC_ROW_GROUP_POPULATION
 5	NOT_AVAILABLE
 1	PARALLEL
 0	SERIAL
 4	SYNCHED
 3	SYNCHING
-@3677
+@3682
 0	deploy
 1	failpoint
 2	stackhasher
 3	crdb_trace
-@3678
+@3683
 2	hkcrdbRootFileVersionObtained
 1	hkcrdbStorageInterfaceCreated
-@3689
+@3694
 0	deploy
 1	failpoint
 2	stackhasher
-@3849
+@3854
 0	transaction
 1	iostream
 2	checkpoint
@@ -10726,39 +10737,39 @@
 17	xtp_shutdown
 18	memory
 19	recovery
-@3850
+@3855
 0	Active
 1	Committed
 2	Aborted
 3	Validating
-@3851
+@3856
 0	GC_NOTIFY_UNKNOWN
 1	GC_NOTIFY_RUN_IMMEDIATE
 2	GC_NOTIFY_EXIT_WHEN_DONE
 3	GC_NOTIFY_MEMORY_PRESSURE
 4	GC_NOTIFY_NORMAL_CYCLE
-@3852
+@3857
 0	ASYNC_NOTIFICATION
 1	SYNC_NOTIFICATION
 2	SYNC_YIELD_NOTIFICATION
-@3853
+@3858
 0	CreateTable
 1	CreateTableVariable
 2	Insert
 3	Update
-@3854
+@3859
 0	Start
 1	Complete
-@3855
+@3860
 0	ftData
 1	ftDelta
-@3856
+@3861
 2	hkftData
 3	hkftDelta
 1	hkftFirst
 4	hkftLargeData
 0	hkftUnknown
-@3857
+@3862
 10	HK_HOST_LOP_CHAINED
 8	HK_HOST_LOP_COMPLETE_CKPT
 14	HK_HOST_LOP_CREATE_FILE
@@ -10785,13 +10796,13 @@
 17	HK_LOP_TX_SEGMENT
 5	HK_LOP_UPDATE_ROW
 24	HK_LOP_UPGRADE
-@3858
+@3863
 3	mrsAbandoned
 2	mrsInstalled
 1	mrsPending
 0	mrsRequested
 65535	mrsUnspecified
-@3859
+@3864
 9	x_dbe_CountStates
 5	x_dbe_DecryptionInProgress
 3	x_dbe_Encrypted
@@ -10802,7 +10813,7 @@
 6	x_dbe_ProtectionChangeInProgress
 8	x_dbe_ProtectionChangeInProgressUnencrypted
 1	x_dbe_Unencrypted
-@3860
+@3865
 12	hkclpAppliedTailOfLog
 10	hkclpBuiltRangeIndices
 3	hkclpCompiledTables
@@ -10816,17 +10827,17 @@
 11	hkclpPostCkptProcessing
 9	hkclpProcessedUnusedTableFilters
 2	hkclpStarted
-@3861
+@3866
 1	blpExtractedRows
 3	blpLast
 2	blpSortedRows
 0	blpStarted
-@3862
+@3867
 2	hkCkptCtrlLargeDataFilesCleanUp
 4	hkCkptCtrlServiceDeferralQueue
 1	hkCkptCtrlStorageArrayCleanUp
 3	hkCkptCtrlTailCacheDestroy
-@3863
+@3868
 1	hkdestroyRedoController
 4	hkfreeInternalDatabase
 3	hkGcUnregisterDatabase

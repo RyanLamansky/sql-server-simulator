@@ -377,6 +377,7 @@ objectname_written	event	3	ObjectName qualified errorlog written	1024	no_block	n
 fulltextlog_written	event	3	Errorlog written	1026	sds_visible no_block	null	0	0
 certified_event	event	3	Certified event.	\N	\N	null	0	0
 sec_ekm_provider_called	event	3	External Key Management external API called	\N	\N	null	0	0
+sec_ekm_satellite_lifecycle	event	3	Linux EKM satellite process lifecycle transition: phase 0=Launched, 1=LaunchFailed, 2=UnexpectedDeath, 3=Shutdown	\N	\N	null	0	0
 module_start	event	3	Start of module execution	\N	\N	null	0	0
 module_end	event	3	End of module execution	2	sds_visible	null	0	0
 filestream_file_io_request	event	3	FILESTREAM file I/O streaming access request	\N	\N	null	0	0
@@ -1057,6 +1058,7 @@ synapse_link_ddl_granular_info	event	3	Synapse Link DDL granular info	\N	\N	null
 track_latency	event	3	Track latency library telemetry.	8	mi_hidden	null	0	0
 track_latency_results	event	3	Track latency library telemetry results.	8	mi_hidden	null	0	0
 qo_column_mod_ctr_cache_usage	event	3	Usage stats on QO column modification counter cache.	8	mi_hidden	null	0	0
+trigger_execution_blocked_on_backend	event	3	Trigger execution was blocked because the session is an Azure SQL MI backend connection.	1026	sds_visible no_block	null	0	0
 database_id	action	3	Collect database ID	2	sds_visible	uint16	0	2
 transaction_id	action	3	Collect transaction ID	2	sds_visible	int64	0	8
 session_id	action	3	Collect session ID	2	sds_visible	uint16	0	2
@@ -1165,6 +1167,7 @@ dump_type_requested	map	3		\N	\N	uint32	0	4
 temp_table_object_type	map	3		\N	\N	uint32	0	4
 internet_scheme	map	3	Internet scheme protocol	\N	\N	uint32	0	4
 http_protocol_map	map	3	HTTP protocol version	\N	\N	uint32	0	4
+sec_ekm_lifecycle_phase	map	3	Linux EKM satellite process lifecycle phase	\N	\N	uint32	0	4
 columnstore_object_type	map	3	Column store object	\N	\N	uint32	0	4
 state_description	map	3	Description of state column	\N	\N	uint32	0	4
 external_governance_policy_authorization_types	map	3	Indicates if this is a connection that was established with external policy permission.	\N	\N	uint32	0	4
@@ -1360,6 +1363,7 @@ ucs_task_periodic_work	event	5	UCS task manager periodic work	\N	\N	null	0	0
 ucs_task_count	event	5	UCS task manager task count number	1024	no_block	null	0	0
 ucs_connection_setup	event	5	UCS transport connection setup	1024	no_block	null	0	0
 ucs_connection_ssl_protocol	event	5	UCS connection ssl provider protocol	1024	no_block	null	0	0
+ucs_sspi_auth_encryption_info	event	5	UCS SSPI authenticator encryption info	1024	no_block	null	0	0
 ucs_connection_receive_ssl_renegotiation	event	5	UCS connection ssl provider returns SEC_I_RENEGOTIATE	1024	no_block	null	0	0
 ucs_connection_ssl_renegotiation_callback	event	5	UCS connection ssl provider renegotiation callback	1024	no_block	null	0	0
 ucs_connection_flow_control	event	5	UCS transport connection send or receive flow controlled	1024	no_block	null	0	0
@@ -1944,6 +1948,7 @@ dsm_setbit_lsn_checking	event	8	To check LSNs during DSMSetbitmap.	2	sds_visible
 dsm_candidate_hash_table_overflow	event	8	To check candidate hash table overflow.	2	sds_visible	null	0	0
 deferred_au_deallocation_to_next_run	event	8	Dropping of allocation unti marked for deferred drop is delayed to the next run.	2	sds_visible	null	0	0
 deferred_drop_au_queue_size	event	8	Number of dropped allocation units in the queue. Also, database_id may show as 0, indicating that the event is in instance scope 	2	sds_visible	null	0	0
+deferred_drop_enqueued	event	8	Fired when allocation units are enqueued as part of a deferred drop.	1026	sds_visible no_block	null	0	0
 exception_in_deferred_drop_au_cleaner	event	8	Exception details for deferred drop AU cleaner.	2	sds_visible	null	0	0
 row_per_batch_size	event	8	Xevent to check row per batch size of ReclaimSpaceInHoBt.	2	sds_visible	null	0	0
 deferred_deallocation_page_count	event	8	Count of pages marked for Deferred deallocation.	2	sds_visible	null	0	0

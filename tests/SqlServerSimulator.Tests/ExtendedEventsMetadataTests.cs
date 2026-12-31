@@ -6,14 +6,14 @@ namespace SqlServerSimulator;
 /// The Extended Events engine's catalog — <c>sys.dm_xe_packages</c>,
 /// <c>sys.dm_xe_objects</c>, <c>sys.dm_xe_object_columns</c> and
 /// <c>sys.dm_xe_map_values</c> — listing SQL Server 2025's own rows (dumped
-/// 2026-10-16 from 17.0.4065.4).
+/// 2026-12-31 from 17.0.5075.4).
 /// </summary>
 [TestClass]
 public sealed class ExtendedEventsMetadataTests
 {
     [TestMethod]
     public void Views_ListRealsRowCounts()
-        => AreEqual("18,3864,32264,10275", new Simulation().ExecuteScalar("""
+        => AreEqual("18,3869,32314,10285", new Simulation().ExecuteScalar("""
             select concat((select count(*) from sys.dm_xe_packages), ',', (select count(*) from sys.dm_xe_objects), ',',
                 (select count(*) from sys.dm_xe_object_columns), ',', (select count(*) from sys.dm_xe_map_values))
             """));

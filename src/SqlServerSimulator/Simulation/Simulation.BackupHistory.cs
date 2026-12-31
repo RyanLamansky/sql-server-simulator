@@ -37,7 +37,7 @@ partial class Simulation
             row["user_name"] = SqlValue.FromNVarchar(set.UserName);
             row["software_major_version"] = SqlValue.FromByte(17);
             row["software_minor_version"] = SqlValue.FromByte(0);
-            row["software_build_version"] = SqlValue.FromInt16(4065);
+            row["software_build_version"] = SqlValue.FromInt16((short)ReferenceBuild.Version.Build);
             row["time_zone"] = SqlValue.FromInt16(0);
             row["mtf_minor_version"] = SqlValue.FromByte(0);
             row["first_lsn"] = Lsn(set.FirstLsnBlock);

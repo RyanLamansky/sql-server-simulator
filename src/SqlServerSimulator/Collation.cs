@@ -689,6 +689,8 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
             this.varcharBody = varcharBody;
         }
 
+        internal override bool EndsRangeWithBracket => true;
+
         public override string Name => this.name;
 
         public override string Description => this.description;

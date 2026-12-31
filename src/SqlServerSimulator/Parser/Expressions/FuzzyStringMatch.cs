@@ -65,20 +65,17 @@ internal sealed class FuzzyStringMatch : Expression
         // Two holding nothing the collation weighs are alike, but not an empty
         // one and one that isn't.
         var empty = a.Length + b.Length == 0 && string.IsNullOrEmpty(l.AsString.TrimEnd(' ')) == string.IsNullOrEmpty(r.AsString.TrimEnd(' '));
-        switch (this.kind)
+        return this.kind switch
         {
-            case FuzzyStringMatchKind.EditDistance:
-                var distance = EditDistance(a, b);
-                // One past the maximum stands for anything further (a negative
-                // one is none).
-                return SqlValue.FromInt32(most is { } given && ScalarArguments.CoerceToInt(given) is >= 0 and var cap && distance > cap ? cap + 1 : distance);
-            case FuzzyStringMatchKind.EditDistanceSimilarity:
-                return SqlValue.FromInt32(a.Length + b.Length == 0 ? 100 : Percent(1 - ((double)EditDistance(a, b) / Math.Max(a.Length, b.Length))));
-            case FuzzyStringMatchKind.JaroWinklerDistance:
-                return SqlValue.FromDouble(empty ? 0 : 1 - JaroWinkler(a, b));
-            default:
-                return SqlValue.FromInt32(empty ? 100 : Percent(JaroWinkler(a, b)));
-        }
+            // One past the maximum stands for anything further (a negative one
+            // is none).
+            FuzzyStringMatchKind.EditDistance =>
+                SqlValue.FromInt32(EditDistance(a, b, most is { } given && ScalarArguments.CoerceToInt(given) is >= 0 and var cap ? cap : int.MaxValue, runtime.Batch)),
+            FuzzyStringMatchKind.EditDistanceSimilarity =>
+                SqlValue.FromInt32(a.Length + b.Length == 0 ? 100 : Percent(1 - ((double)EditDistance(a, b, int.MaxValue, runtime.Batch) / Math.Max(a.Length, b.Length)))),
+            FuzzyStringMatchKind.JaroWinklerDistance => SqlValue.FromDouble(empty ? 0 : 1 - JaroWinkler(a, b, runtime.Batch)),
+            _ => SqlValue.FromInt32(empty ? 100 : Percent(JaroWinkler(a, b, runtime.Batch))),
+        };
     }
 
     private static int Percent(double share) => (int)Math.Floor((share * 100) + 0.5);
@@ -86,36 +83,45 @@ internal sealed class FuzzyStringMatch : Expression
     /// <summary>
     /// The insertions, deletions, substitutions and swaps of neighbors between
     /// the two, no part of either edited twice, so <c>ca</c> and <c>abc</c> are
-    /// three apart.
+    /// three apart; one past <paramref name="most"/> where they are further
+    /// than that.
     /// </summary>
-    private static int EditDistance(ulong[] a, ulong[] b)
+    private static int EditDistance(ulong[] a, ulong[] b, int most, BatchContext batch)
     {
         var (before, previous, current) = (new int[b.Length + 1], new int[b.Length + 1], new int[b.Length + 1]);
         for (var j = 0; j <= b.Length; j++)
             previous[j] = j;
+        var nearest = 0;
         for (var i = 1; i <= a.Length; i++)
         {
-            current[0] = i;
+            batch.PollCancellation();
+            var nearestBefore = nearest;
+            nearest = current[0] = i;
             for (var j = 1; j <= b.Length; j++)
             {
                 var least = Math.Min(Math.Min(previous[j], current[j - 1]) + 1, previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
                 if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
                     least = Math.Min(least, before[j - 2] + 1);
                 current[j] = least;
+                nearest = Math.Min(nearest, least);
             }
+            // A swap reads two rows back, so both have to be past it.
+            if (nearest > most && nearestBefore > most)
+                return most + 1;
             (before, previous, current) = (previous, current, before);
         }
-        return previous[b.Length];
+        return previous[b.Length] > most ? most + 1 : previous[b.Length];
     }
 
     /// <summary>Jaro's share of matching characters, raised a tenth of what is missing for each of up to four the two open with.</summary>
-    private static double JaroWinkler(ulong[] a, ulong[] b)
+    private static double JaroWinkler(ulong[] a, ulong[] b, BatchContext batch)
     {
         var window = Math.Max(0, (Math.Max(a.Length, b.Length) / 2) - 1);
         var matched = new bool[b.Length];
         var partners = new List<int>(Math.Min(a.Length, b.Length));
         for (var i = 0; i < a.Length; i++)
         {
+            batch.PollCancellation();
             for (var j = Math.Max(0, i - window); j < Math.Min(b.Length, i + window + 1); j++)
             {
                 if (matched[j] || a[i] != b[j])

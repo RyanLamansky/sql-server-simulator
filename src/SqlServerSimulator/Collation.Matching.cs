@@ -44,6 +44,23 @@ internal abstract partial class Collation
     internal virtual bool EndsClassWithPattern => false;
 
     /// <summary>
+    /// Whether the <c>]</c> ending a class bounds the range a <c>-</c> before
+    /// it opens too, as it does for <c>nvarchar</c> under a binary name:
+    /// <c>[A-]</c> holds <c>A</c> to <c>]</c>, and <c>[a-]</c> nothing (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    internal virtual bool EndsRangeWithBracket => false;
+
+    /// <summary>
+    /// Whether <paramref name="element"/> stands between two bounds of a
+    /// <c>LIKE</c> class's range; an empty <paramref name="high"/> bounds
+    /// nothing. A reversed range holds nothing, as on real: <c>[c-a1]</c>
+    /// still matches <c>1</c>.
+    /// </summary>
+    internal virtual bool IsInClassRange(string element, string low, string high) =>
+        this.Compare(element, low) >= 0 && (high.Length == 0 || this.Compare(element, high) <= 0);
+
+    /// <summary>
     /// What <paramref name="text"/> is made of to the collation, a number for
     /// each letter of the language, equal where the letters are, the spaces at
     /// the end aside: what the fuzzy string functions count

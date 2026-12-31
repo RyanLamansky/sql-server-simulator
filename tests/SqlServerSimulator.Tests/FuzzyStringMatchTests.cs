@@ -43,10 +43,16 @@ public sealed class FuzzyStringMatchTests
     [DataRow("edit_distance('a' collate Latin1_General_BIN2, 'A')", 1)]
     [DataRow("edit_distance(N'é' collate Latin1_General_CI_AI, N'e')", 0)]
     [DataRow("edit_distance('ch' collate Czech_CI_AS, 'x')", 1)]
+    [DataRow("edit_distance(N'a ' collate Latin1_General_100_CI_AI, N'é')", 1)]
+    [DataRow("edit_distance(N'e  ' collate Latin1_General_100_CI_AI, N'é')", 0)]
+    [DataRow("edit_distance(cast(N'ab' as nchar(9)) collate Latin1_General_100_CI_AI, N'ab')", 0)]
     [DataRow("edit_distance(N'ß' collate Latin1_General_100_CI_AS, N'a')", 2)]
     [DataRow("edit_distance('kitten' collate Latin1_General_CI_AS, 'sitting', 1)", 2)]
     [DataRow("edit_distance('kitten' collate Latin1_General_CI_AS, 'sitting', 3)", 3)]
     [DataRow("edit_distance('kitten' collate Latin1_General_CI_AS, 'sitting', -1)", 3)]
+    [DataRow("edit_distance('kitten' collate Latin1_General_CI_AS, 'sitting', 0)", 1)]
+    [DataRow("edit_distance('abcdefgh' collate Latin1_General_CI_AS, 'badcfehg', 4)", 4)]
+    [DataRow("edit_distance('abcdefgh' collate Latin1_General_CI_AS, 'badcfehg', 3)", 4)]
     [DataRow("jaro_winkler_similarity('acc' collate Latin1_General_BIN2, 'ccabbb')", 67)]
     public void Letters_AreTheCollations(string call, int expected) => AreEqual(expected, new Simulation().ExecuteScalar($"select {call}"));
 
@@ -68,6 +74,21 @@ public sealed class FuzzyStringMatchTests
     [DataRow("edit_distance('a', 'b', 1.5)", 8116, "Argument data type numeric is invalid for argument 3 of edit_distance function.")]
     [DataRow("jaro_winkler_similarity(cast('a' as varchar(max)), 'b')", 8116, "Argument data type VARCHAR(MAX)/NVARCHAR(MAX) is invalid for argument 1 of jaro_winkler_similarity function.")]
     public void Refusals(string call, int number, string message) => new Simulation().AssertSqlError($"select {call}", number, message);
+
+    /// <summary>One of long strings stops where its command is told to.</summary>
+    [TestMethod]
+    public void ALongOne_StopsAtTheTimeout()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("""
+            select max(edit_distance(replicate(cast('ab' as varchar(8000)), 4000) collate Latin1_General_CI_AS, replicate(cast('cd' as varchar(8000)), 3990 + value % 10)))
+            from generate_series(1, 200)
+            """);
+        command.CommandTimeout = 1;
+        var began = System.Diagnostics.Stopwatch.StartNew();
+        AreEqual(-2, Throws<SimulatedSqlException>(command.ExecuteScalar).Number);
+        IsLessThan(10, began.Elapsed.TotalSeconds);
+    }
 
     /// <summary>A <c>SQL_</c> collation is refused as a row is read, and one with a NULL isn't.</summary>
     [TestMethod]

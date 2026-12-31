@@ -928,6 +928,9 @@ internal sealed partial class Selection
         // when the cursor sits on FETCH after no ORDER BY was consumed.
         if (context.Token is ReservedKeyword { Keyword: Keyword.Order })
         {
+            // One query has one ORDER BY.
+            if (combined is { IsSetOperationResult: false, HasOrderBy: true })
+                throw SimulatedSqlException.SyntaxErrorNear(context);
             if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.By })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             // The ORDER BY a set-op chain carries applies to the combined
@@ -945,6 +948,7 @@ internal sealed partial class Selection
             // An ordered set operation inlines none of its branches' calls.
             if (combined.IsSetOperationResult)
                 context.Batch.InlinedCalls?.DropFrom(inlinedCallsBefore);
+            SettleNamedOrderTerms(context.Batch, orderBy, combined.ColumnNames);
             var orderColumns = SettleOrderTerms([], orderBy, combined.ProjectionExpressions ?? [], combined.ColumnNames, scope.Position == QueryPosition.Statement);
             combined = ApplyTopLevelOrderBy(combined, orderBy, topLevelTail.OffsetExpression, topLevelTail.FetchExpression);
             combined.OrderColumns = orderColumns;
@@ -1397,6 +1401,7 @@ internal sealed partial class Selection
             ParseOrderByItems(context, orderBy);
             var tail = new FromClause();
             ConsumeOffsetFetch(context, tail, scope);
+            SettleNamedOrderTerms(context.Batch, orderBy, inner.ColumnNames);
             inner = ApplyTopLevelOrderBy(inner, orderBy, tail.OffsetExpression, tail.FetchExpression);
         }
 
@@ -2752,8 +2757,9 @@ internal sealed partial class Selection
 
                 // A star takes no alias (probed 2026-10-15 against SQL Server
                 // 2025: `SELECT * x FROM t` is Msg 102 at x, `SELECT * AS x`
-                // Msg 156 at AS).
-                case Name or Literal { Value.Type.Category: SqlTypeCategory.String } or ReservedKeyword { Keyword: Keyword.As } when expressions[^1] is StarProjection:
+                // Msg 156 at AS), nor does what has one ahead of it or assigns
+                // a variable, `a = 1 b` and `@v = 1 b` (probed 2026-12-31).
+                case Name or Literal { Value.Type.Category: SqlTypeCategory.String } or ReservedKeyword { Keyword: Keyword.As } when expressions[^1] is StarProjection or NamedExpression or AssignmentExpression:
                     throw SimulatedSqlException.SyntaxErrorNear(context);
 
                 // A $-word is never an alias (probed 2026-10-21 against SQL
@@ -4189,7 +4195,7 @@ internal sealed partial class Selection
     /// tail. Must be called immediately after <see cref="ParseOrderByItems"/>
     /// — SQL Server requires OFFSET/FETCH to follow ORDER BY (no ORDER BY → the
     /// OFFSET keyword is just an unexpected identifier and falls through to a
-    /// generic Msg 102 syntax error). FETCH alone (without preceding OFFSET) is
+    /// generic Msg 102 syntax error). FETCH with a count but no OFFSET is
     /// rejected with Msg 153 here. <c>ROW</c> and <c>ROWS</c> are interchangeable;
     /// <c>NEXT</c> and <c>FIRST</c> are interchangeable. Both counts validate at
     /// parse time — non-negativity (Msg 10742) and &gt; 0 (Msg 10744) — and
@@ -4207,9 +4213,19 @@ internal sealed partial class Selection
                 _ = ResolveRowCountLimit(expression, kind, context.Batch);
         }
 
-        // FETCH at this position with no preceding OFFSET → Msg 153.
+        // FETCH with no OFFSET before it is Msg 153 with a count behind it, and
+        // a cursor's FETCH, the next statement, without one (probed 2026-12-31
+        // against SQL Server 2025: `… ORDER BY a FETCH NEXT FROM c`).
         if (context.Token is ReservedKeyword { Keyword: Keyword.Fetch })
-            throw SimulatedSqlException.FetchInvalidUsageWithoutOffset();
+        {
+            var fetch = context.SaveCheckpoint();
+            var direction = context.GetNextOptional();
+            var count = context.GetNextOptional();
+            if (direction is UnquotedString { ContextualKeyword: ContextualKeyword.Next or ContextualKeyword.First } && count is Numeric or AtPrefixedString or Operator { Character: '(' or '-' or '+' })
+                throw SimulatedSqlException.FetchInvalidUsageWithoutOffset();
+            context.RestoreCheckpoint(fetch);
+            return;
+        }
 
         if (context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.Offset })
             return;
@@ -4260,7 +4276,8 @@ internal sealed partial class Selection
     /// <see cref="Expression"/> followed by an optional <c>ASC</c>/<c>DESC</c>
     /// keyword (default ASC). A signed integer literal is recorded as an
     /// ordinal reference into the projection (validated against the projection
-    /// count later, Msg 108); any other term built purely from literals is
+    /// count later, Msg 108), and a string by itself as the output column it
+    /// names; any other term built purely from literals is
     /// rejected with Msg 408, and a bare variable with Msg 1008.
     /// </summary>
     private static void ParseOrderByItems(ParserContext context, List<OrderBySpec> orderBy)
@@ -4298,6 +4315,14 @@ internal sealed partial class Selection
             if (IntegerOrdinalOf(expr) is { } ordinal)
             {
                 orderBy.Add(OrderBySpec.FromOrdinal(ordinal, descending));
+                continue;
+            }
+
+            // A string by itself is the output column it names, which waits for
+            // the select list to be known (SettleNamedOrderTerms).
+            if (UnwrapParentheses(expr) is Value { IsLiteral: true, Constant: { IsNull: false } text } && SqlType.IsStringCategory(text.Type))
+            {
+                orderBy.Add(OrderBySpec.FromOutputName(expr, text.AsString, descending));
                 continue;
             }
 
@@ -4382,6 +4407,8 @@ internal sealed partial class Selection
                     : throw star.Unexpandable();
             }
         }
+
+        SettleNamedOrderTerms(parseBatch, orderBy, expressions.ConvertAll(static expression => expression is AssignmentExpression ? "" : expression.Name));
 
         // Msg 108 while compiling, as on the FROM path.
         foreach (var spec in orderBy)
@@ -5259,13 +5286,17 @@ internal sealed class TemporalRowSource(
 /// <summary>
 /// One entry in an ORDER BY clause: either a positional ordinal (1-based
 /// index into the projection) or an arbitrary expression, plus the direction
-/// flag.
+/// flag. A string by itself (<see cref="OutputName"/>) becomes the ordinal of
+/// the output column it names once the select list is bound.
 /// </summary>
 internal readonly struct OrderBySpec
 {
     public readonly Expression? Expr;
     public readonly int Ordinal;
     public readonly bool Descending;
+
+    /// <summary>The text of a term written as a string, which names an output column; null for any other.</summary>
+    public readonly string? OutputName;
 
     /// <summary>
     /// Whether the term is a bare column name (parentheses aside), the only
@@ -5279,8 +5310,9 @@ internal readonly struct OrderBySpec
 
     public bool IsOrdinal => this.Expr is null;
 
-    private OrderBySpec(Expression? expr, int ordinal, bool descending)
+    private OrderBySpec(Expression? expr, int ordinal, bool descending, string? outputName = null)
     {
+        this.OutputName = outputName;
         this.Expr = expr;
         this.Ordinal = ordinal;
         this.Descending = descending;
@@ -5296,4 +5328,5 @@ internal readonly struct OrderBySpec
 
     public static OrderBySpec FromExpression(Expression expr, bool descending) => new(expr, 0, descending);
     public static OrderBySpec FromOrdinal(int ordinal, bool descending) => new(null, ordinal, descending);
+    public static OrderBySpec FromOutputName(Expression expr, string name, bool descending) => new(expr, 0, descending, name);
 }
