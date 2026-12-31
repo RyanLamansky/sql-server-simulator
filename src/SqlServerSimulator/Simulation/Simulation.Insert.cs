@@ -812,7 +812,7 @@ partial class Simulation
             {
                 sourceRows = batch.IsSkipping
                     ? []
-                    : EvaluateParsedTuples(plan.ValueTuples!, batch, out valueTupleStamps, evaluated, ComputesInTurn(plan.ValueTuples!, context.Simulation));
+                    : EvaluateParsedTuples(plan.ValueTuples!, batch, out valueTupleStamps, evaluated, ComputesInTurn(plan.ValueTuples!, context.Simulation, plan.DestinationTable));
             }
             catch (SimulatedSqlException) when (ExplicitIdentityOrdinal(batch, plan.DestinationTable, plan.DestinationColumns) is var explicitIdentity and >= 0)
             {
@@ -966,8 +966,8 @@ partial class Simulation
                 RejectIdentityInsertState(context.Batch, destinationTable, identityListed);
         }
 
-        if (valueTuples is not null)
-            UnifyValueRows(valueTuples, sourceRows, context.Batch);
+        var computesInTurn = valueTuples is not null && ComputesInTurn(plan.ValueTuples!, context.Simulation, destinationTable);
+        var unifiedTypes = valueTuples is null ? null : UnifyValueRows(valueTuples, sourceRows, context.Batch, computesInTurn);
 
         ApplyDmlTopCap(top, sourceRows, context.Batch, capApplied: topTaken);
         // Keep the parsed tuples aligned 1:1 with sourceRows so per-cell DEFAULT
@@ -1015,10 +1015,8 @@ partial class Simulation
         // written for a listed column reads the rows ahead of its own: a "next
         // number" default gives every row of an INSERT … SELECT the same
         // (probed 2026-12-30 against SQL Server 2025).
-        var computesInTurn = valueTuples is not null && ComputesInTurn(plan.ValueTuples!, context.Simulation);
-        var calledDefaults = Array.Exists(destinationTable.Columns, static column => column.Default is { } called && ReadsSubquery([called]))
-            ? new SqlValue?[destinationTable.Columns.Length]
-            : null;
+        var callsAsDefault = Array.ConvertAll(destinationTable.Columns, static column => column.Default is { } expression && CallsAnyFunction(expression));
+        var calledDefaults = Array.IndexOf(callsAsDefault, true) < 0 ? null : new SqlValue?[destinationTable.Columns.Length];
         if (!insteadOfActive)
             IndexUsageAccounting.NoteWrite(context.Batch, destinationTable, WriteKind.Insert, 0);
         // A key referencing the table itself is checked once the rows are in.
@@ -1141,7 +1139,7 @@ partial class Simulation
                 if (listed) continue;
                 var defaultValue = calledDefaults?[i] ?? column.Default.Run(new RuntimeContext(name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch));
                 // One given a NEWID() draws again.
-                if (calledDefaults is not null && ReadsSubquery([column.Default]) && context.Connection.VolatileEvaluations == drawnBefore)
+                if (calledDefaults is not null && callsAsDefault[i] && context.Connection.VolatileEvaluations == drawnBefore)
                     calledDefaults[i] = defaultValue;
                 rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Batch), column);
             }
@@ -1173,9 +1171,13 @@ partial class Simulation
                     continue;
                 }
 
-                var source = rowIndex > 0 && computesInTurn && ReadsInTurn(valueTuples![rowIndex][i])
-                    ? valueTuples[rowIndex][i].Run(new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), context.Batch))
-                    : sourceRow[i];
+                var source = sourceRow[i];
+                if (rowIndex > 0 && computesInTurn && ReadsInTurn(valueTuples![rowIndex][i]))
+                {
+                    source = valueTuples[rowIndex][i].Run(new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), context.Batch));
+                    if (unifiedTypes?[i] is { } unified && !source.Type.Equals(unified))
+                        source = source.CoerceTo(unified);
+                }
                 source = EnforceMaxLength(source, targetColumn, destinationTable, context.Batch);
                 SqlValue coerced;
                 try
@@ -1663,12 +1665,18 @@ partial class Simulation
     /// (dbo.next_no())</c> counts up: a list calling a function that reads and
     /// that real doesn't inline, with no subquery in it and no function inlined
     /// as one, either of which has real compute the whole list first
-    /// (probed 2026-12-31 against SQL Server 2025).
+    /// (probed 2026-12-31 against SQL Server 2025). So has a nonclustered
+    /// <c>IGNORE_DUP_KEY</c> index, whose duplicates real drops ahead of the
+    /// write.
     /// </summary>
-    private static bool ComputesInTurn(List<Expression[]> tuples, Simulation simulation)
+    private static bool ComputesInTurn(List<Expression[]> tuples, Simulation simulation, HeapTable target)
     {
-        if (tuples.Count < 2 || simulation.DeclaresDataMasks)
+        if (tuples.Count < 2 || simulation.DeclaresDataMasks
+            || target.KeyConstraints.Exists(static key => key is { IgnoreDupKey: true, IsClustered: false })
+            || target.Indexes.Exists(static index => index is { IgnoreDupKey: true, IsClustered: false }))
+        {
             return false;
+        }
         var state = (Reads: false, Whole: false);
         foreach (var tuple in tuples)
         {
@@ -2002,12 +2010,15 @@ partial class Simulation
     /// ('a')</c> converts <c>'a'</c> to <c>int</c> and raises Msg 245, and
     /// <c>VALUES (1.50), ('2')</c> stores <c>2.00</c> (probed 2026-09-25
     /// against SQL Server 2025). A single row converts straight to the target.
-    /// A <c>DEFAULT</c> cell and a bare <c>NULL</c> take no part.
+    /// A <c>DEFAULT</c> cell and a bare <c>NULL</c> take no part. The types,
+    /// null for a column left as it is, are for the cells
+    /// <paramref name="inTurn"/> leaves to their row's write.
     /// </summary>
-    private static void UnifyValueRows(List<Expression[]> tuples, List<SqlValue[]> rows, BatchContext batch)
+    private static SqlType?[]? UnifyValueRows(List<Expression[]> tuples, List<SqlValue[]> rows, BatchContext batch, bool inTurn)
     {
         if (tuples.Count < 2 || rows.Count != tuples.Count)
-            return;
+            return null;
+        var types = inTurn ? new SqlType?[tuples[0].Length] : null;
         var cells = new (SqlType Type, int IntegerLiteralDigits, Expression Source)[tuples.Count];
         for (var c = 0; c < tuples[0].Length; c++)
         {
@@ -2021,12 +2032,14 @@ partial class Simulation
             if (count < 2)
                 continue;
             var unified = SqlType.PromoteBranches(cells.AsSpan(0, count));
+            _ = types?[c] = unified;
             for (var r = 0; r < rows.Count; r++)
             {
-                if (tuples[r][c] is not Parser.Expressions.DefaultValueExpression && !rows[r][c].Type.Equals(unified))
+                if (tuples[r][c] is not Parser.Expressions.DefaultValueExpression && !rows[r][c].Type.Equals(unified) && !(inTurn && r > 0 && ReadsInTurn(tuples[r][c])))
                     rows[r][c] = rows[r][c].CoerceTo(unified);
             }
         }
+        return types;
     }
 
     /// <summary>

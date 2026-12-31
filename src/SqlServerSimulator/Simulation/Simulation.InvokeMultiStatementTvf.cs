@@ -156,6 +156,7 @@ partial class Simulation
         // 2025).
         var callerIo = connection.StatementIo;
         connection.StatementIo = null;
+        var queuedAhead = connection.PendingMessages.SetAside();
         try
         {
             PushModuleExecuteAsFrame(connection, function.ExecuteAsClause, function.ExecuteAsPrincipalId, function.Schema.Database, innerBatch.OwnershipChainOwnerId ?? Database.DboPrincipalId);
@@ -181,6 +182,7 @@ partial class Simulation
             TeardownFrameCursors(innerBatch);
             connection.Security.RevertTo(savedImpersonationDepth);
             connection.StatementIo = callerIo;
+            connection.PendingMessages.PutBack(queuedAhead);
             connection.NestingLevel--;
             connection.QuotedIdentifiers = savedQuotedIdentifiers;
             connection.AnsiNulls = savedAnsiNulls;

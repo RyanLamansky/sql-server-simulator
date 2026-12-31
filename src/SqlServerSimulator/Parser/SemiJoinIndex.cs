@@ -256,6 +256,15 @@ internal static class SemiJoinProbe
     private const int InnerRowsPerOuterRow = 4;
 
     /// <summary>
+    /// Whether <paramref name="inner"/>'s site may come to be answered from a
+    /// structure, or is: an eligible shape that hasn't declined. Any other runs
+    /// its plan per row for good, and may keep its results by what it read.
+    /// </summary>
+    internal static bool MayAnswer(RuntimeContext runtime, Selection inner) =>
+        inner.SemiJoin is not null
+        && !(runtime.Batch.CurrentStatement.SubqueryResults is { } memo && memo.TryGetValue(inner, out var site) && ((SemiJoinSite)site).Declined);
+
+    /// <summary>
     /// The structure to probe for this outer row, or null when the site runs its
     /// plan per row (ineligible shape, still under the threshold, or declined).
     /// </summary>

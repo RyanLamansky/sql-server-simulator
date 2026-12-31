@@ -1091,7 +1091,7 @@ partial class Simulation
                     : declarations) : null;
                 BatchContext? compileContext = null;
                 List<SimulatedSqlException>? inliningFailures = null;
-                if (!this.CompiledBefore(dynamicKey, Volatile.Read(ref this.SchemaVersion)))
+                if (!this.CompiledBefore(innerBatch, dynamicKey, Volatile.Read(ref this.SchemaVersion)))
                 {
                     compileContext = CompileContextFor(innerBatch, dynCommand);
                     if (this.CompileBatch(compileContext, key: null, out inliningFailures, dynamicKey: dynamicKey) is { } compileError)

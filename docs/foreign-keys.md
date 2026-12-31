@@ -73,7 +73,7 @@ A failure unwinds the partial `CREATE TABLE` by removing the new table from its 
 
 Messages 1767, 1770, 1773, 1776, 1778, 1753 and 1757 end the batch and roll the transaction back, from `CREATE TABLE` as from `ALTER TABLE … ADD`; caught by `TRY`, they doom it (`XACT_STATE()` -1, `ERROR_NUMBER()` 1750) (probed 2026-09-28 against SQL Server 2025).
 
-A **temporary table** takes no foreign key: each one it declares is skipped unresolved with the class-0 **Msg 1756** naming the table (`Skipping FOREIGN KEY constraint '#t' definition for temporary table. …`), and its child rows are never checked.
+A **temporary table** takes no foreign key: each one it declares, or `ALTER TABLE` adds, is skipped unresolved with the class-0 **Msg 1756** naming the table (`Skipping FOREIGN KEY constraint '#t' definition for temporary table. …`), and its child rows are never checked.
 
 ### The Msg 1785 rule
 

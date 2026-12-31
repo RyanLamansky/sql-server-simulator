@@ -290,6 +290,7 @@ A body that doesn't compile keeps no plan, so the next call compiles and reports
 
 A deferral raised partway through a statement — a binder error in one reading a table the batch creates, `CREATE TABLE t …; SELECT a FROM t WHERE a = CAST(1 AS xml);`, whose Msg 529 real defers — leaves the walk going on from the statement's end when the recovery scan finds it for certain, so a later statement's binder error refuses the batch before anything runs, as on real (probed 2026-10-06 and 2026-10-17 against SQL Server 2025).
 The scan is certain at the statement's `;` or the end of the text, and, for a `SELECT`, `INSERT`, `UPDATE` or `DELETE`, at a keyword that statement can't hold at its own level: another query or DML statement past the clauses the scan gives it, or a statement no query holds — `PRINT`, `DECLARE`, `SET`, `IF`, `BEGIN`, `EXEC` and the like (`StoppedAtStatementStart`).
+An `ALTER TABLE` or `CREATE INDEX` ends as surely at such a keyword but `DROP`, `ALTER`, `UPDATE` or `DELETE`, which it may hold itself, so `CREATE TABLE #t (…) ALTER TABLE #t ADD b int IF 1 = 0 SELECT @nope` is refused whole without a semicolon in it (probed 2026-12-31 against SQL Server 2025).
 
 ### Not modeled yet
 

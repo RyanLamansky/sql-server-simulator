@@ -53,7 +53,7 @@ namespace SqlServerSimulator.Parser;
 /// reads a name outside the key starts the memo over under the wider key.
 /// An <c>EXISTS</c> or <c>IN</c> whose body a hash semi-join can answer keeps
 /// its per-row runs for the switch to one, which counts them
-/// (<c>SemiJoinProbe</c>). An <c>APPLY</c>'s right side replays its rows the
+/// (<c>SemiJoinProbe</c>), and replays by key once that has declined. An <c>APPLY</c>'s right side replays its rows the
 /// same way, within one enumeration of its join (<c>Selection.AppliedRows</c>).
 /// </para>
 /// <para>
@@ -73,6 +73,12 @@ internal static class UncorrelatedSubqueryCache
     /// allocation for the rest of the statement.
     /// </summary>
     private static readonly object PerRowSite = new();
+
+    /// <summary>
+    /// Stored in place of a result for a site that read the outer row while it
+    /// didn't replay by key; one that later does starts over from it.
+    /// </summary>
+    private static readonly object UnkeyedSite = new();
 
     /// <summary>
     /// Looks <paramref name="site"/> up in the executing statement's memo and
@@ -98,6 +104,8 @@ internal static class UncorrelatedSubqueryCache
     /// <summary><see cref="Open"/> for a caller that holds the site's <paramref name="entry"/> itself, null before its first run.</summary>
     internal static SubqueryMemo OpenEntry(RuntimeContext runtime, object? entry, bool replaysByKey)
     {
+        if (ReferenceEquals(entry, UnkeyedSite))
+            entry = replaysByKey ? null : PerRowSite;
         if (entry is KeyedSite keyed)
         {
             if (keyed.Exhausted)
@@ -119,7 +127,7 @@ internal static class UncorrelatedSubqueryCache
     /// </summary>
     internal static bool? HasRun(BatchContext batch, object site) =>
         batch.CurrentStatement.SubqueryResults is { } memo && memo.TryGetValue(site, out var entry)
-            ? entry is not KeyedSite && !ReferenceEquals(entry, PerRowSite)
+            ? entry is not KeyedSite && !ReferenceEquals(entry, PerRowSite) && !ReferenceEquals(entry, UnkeyedSite)
             : null;
 
     /// <summary>
@@ -146,7 +154,7 @@ internal static class UncorrelatedSubqueryCache
         result is null || probe.DrewVolatile(runtime) ? PerRowSite
             : probe.Key is null && probe.ConsultedNothing ? result
             : probe.ReplaysByKey ? KeyedSite.File(entry as KeyedSite, probe, runtime, result, rows) ?? PerRowSite
-            : PerRowSite;
+            : UnkeyedSite;
 
     /// <summary>
     /// A site whose plan read the outer row: its results by the values of the

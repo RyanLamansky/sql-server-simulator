@@ -223,6 +223,15 @@ partial class Simulation
         return false;
     }
 
+    /// <summary>Whether <paramref name="expression"/> calls a user or CLR function, whatever its body does.</summary>
+    private static bool CallsAnyFunction(Expression expression)
+    {
+        var found = false;
+        expression.Walk(ref found, static (node, _, ref found) => !(found |= node is Parser.Expressions.ClrFunctionCall or Parser.Expressions.UserFunctionCall));
+        return found;
+    }
+
+    // Whether a node calls a function that may read data.
     private static bool CallsAFunction(ExpressionNode node) =>
         node is Parser.Expressions.ClrFunctionCall || (node is Parser.Expressions.UserFunctionCall { Function: var called } && Schemas.SchemaBinding.MayReadData(called));
 

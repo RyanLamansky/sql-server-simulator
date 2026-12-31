@@ -648,6 +648,13 @@ internal sealed partial class BatchContext
     public StatementsCompiledOnRun? StatementsCompiledOnRun;
 
     /// <summary>
+    /// Where in this batch's text its compile stopped, every statement
+    /// starting ahead of it having been read: past the text for a walk that
+    /// reached the end, 0 for a text no compile read.
+    /// </summary>
+    public int CompiledUpTo;
+
+    /// <summary>
     /// The statements, by where each starts in the text, whose Msg 8625 this
     /// batch's compile sent ahead of everything it runs — set to an empty set
     /// by any compile that walked the text and copied to the batch that runs

@@ -60,6 +60,52 @@ public sealed class UntakenBranchBindTests
     public void IsNeverBound(string statement) => AreEqual("ok", new Simulation().ExecuteScalar(
         $"declare @i int; create table #q (a int, b int); insert #q values (1, 2); if @i = 1 begin {statement} end else select 'ok'"));
 
+    /// <summary>
+    /// A batch with no semicolon after its <c>ALTER TABLE</c> or
+    /// <c>CREATE INDEX</c> over its own #temp table is still read to its end
+    /// before any of it runs, an untaken branch over other tables included.
+    /// </summary>
+    [TestMethod]
+    [DataRow("if 1 = 0 select @nope", 137)]
+    [DataRow("if 1 = 0 select top (-1) v from t", 127)]
+    [DataRow("if 1 = 0 insert t (id, v) values (1)", 109)]
+    [DataRow("if 1 = 0 select v from t where (v)", 4145)]
+    [DataRow("if 1 = 0 select id from t group by id order by v", 8127)]
+    [DataRow("declare @i int while @i < 0 begin select @nope end", 137)]
+    [DataRow("insert t values (1, 1) if 1 = 0 insert t values (1)", 213)]
+    public void IsBoundPastATemporaryTablesChange(string rest, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int, v int)");
+        foreach (var change in new[] { "alter table #x add b int", "alter table #x add constraint df default 1 for a", "alter table #x drop column if exists c", "alter table #x alter column a bigint", "create index ix on #x (a)", "create unique clustered index ix on #x (a) with (fillfactor = 80)" })
+        {
+            foreach (var separator in new[] { " ", "; " })
+            {
+                var text = $"create table #x (a int){separator}{change}{separator}{rest} select 'after'";
+                _ = sim.AssertSqlError(text, number);
+                _ = sim.AssertSqlError($"exec sp_executesql N'{text.Replace("'", "''", StringComparison.Ordinal)}'", number);
+            }
+        }
+        AreEqual(0, sim.ExecuteScalar("select count(*) from t"));
+    }
+
+    /// <summary>A word an <c>ALTER TABLE</c> or <c>CREATE INDEX</c> holds itself doesn't end it.</summary>
+    [TestMethod]
+    [DataRow("alter table #x add b int references t (id) on delete set null")]
+    [DataRow("alter table #x add b int constraint fk foreign key references t (id) on update set default on delete cascade")]
+    [DataRow("alter table #x alter column g add rowguidcol alter table #x alter column g drop rowguidcol")]
+    [DataRow("alter table #x drop constraint if exists k, column if exists c")]
+    [DataRow("alter table #x add b int default (case when 1 = 1 then 2 else 3 end)")]
+    [DataRow("alter table #x add b date default getdate() with values")]
+    [DataRow("alter table #x set (lock_escalation = disable)")]
+    [DataRow("create index ix on #x (a) include (g) where a > 0 with (online = off, drop_existing = off)")]
+    public void AChangeWithoutASemicolonRuns(string change)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int primary key)");
+        AreEqual("ok", sim.ExecuteScalar($"create table #x (a int, g uniqueidentifier) {change} if 1 = 1 begin {(change.StartsWith("create", StringComparison.Ordinal) ? "print 'x'" : "alter table #x add z int")} end select 'ok'"));
+    }
+
     [TestMethod]
     [DataRow("select x.m from #q t cross apply (select max(t.a) m from sys.objects o) x", 4101)]
     [DataRow("select a from #q group by (select 1)", 144)]

@@ -13,7 +13,7 @@ partial class Simulation
     /// recorded. A hit only ever skips the pass, so an input the key leaves out
     /// can cost a batch its up-front error, never raise one it shouldn't.
     /// </summary>
-    private readonly BoundedCache<PlanCacheKey, long> compiledBatches = new(PlanCacheCapacity);
+    private readonly BoundedCache<PlanCacheKey, (long SchemaVersion, int UpTo)> compiledBatches = new(PlanCacheCapacity);
 
     /// <summary>
     /// Compiles a batch before any of it runs, as real does, so an error that
@@ -70,7 +70,7 @@ partial class Simulation
         // A dynamic batch's statements are placed for the statement events
         // alone, and by a walk of its own where one taken before them wasn't.
         var placesDynamic = dynamicKey is not null && ExtendedEvents.XeStatementEvents.AnyTaken(this);
-        if (this.CompiledBefore(remembered, schemaVersion) && !(placesDynamic && this.StatementEndIndex(compileBatch.Parser.Command.SentText, 0) is null))
+        if (this.CompiledBefore(compileBatch.CompiledFor, remembered, schemaVersion) && !(placesDynamic && this.StatementEndIndex(compileBatch.Parser.Command.SentText, 0) is null))
             return null;
 
         var errors = new List<SimulatedSqlException>();
@@ -88,13 +88,13 @@ partial class Simulation
         // parse for it ended at (see TryParseQueryForRun).
         if (compileBatch.CompiledFor is { PlanCacheKey: not null })
             compileBatch.Parser.TokenizeAhead();
-        var walkedToEnd = true;
+        var compiledUpTo = int.MaxValue;
         try
         {
             if (!this.BindWithoutRunning(compileBatch, errors) || compileBatch.BatchAborted)
             {
-                walkedToEnd = false;
-                inlined.CompileOnRunFrom(compileBatch.Parser.Token?.StartIndex ?? int.MaxValue);
+                compiledUpTo = compileBatch.Parser.Token?.StartIndex ?? compileBatch.Parser.Command.SentText.Length;
+                inlined.CompileOnRunFrom(compiledUpTo);
                 if (compileBatch.StatementEnds is { } walked)
                     walked.Incomplete = true;
             }
@@ -125,7 +125,7 @@ partial class Simulation
 
         // A literal real's lexer refuses fails the batch with every other one
         // it holds, whatever the walk found past it.
-        if ((compileBatch.Parser.ReadPastLexError || !walkedToEnd) && WithLexErrors(compileBatch, null, 0) is { } lexed)
+        if ((compileBatch.Parser.ReadPastLexError || compiledUpTo != int.MaxValue) && WithLexErrors(compileBatch, null, 0) is { } lexed)
             return lexed;
 
         // What FIPS_FLAGGER flags goes out ahead of the compile's errors too.
@@ -149,7 +149,8 @@ partial class Simulation
         if (errors.Count > 0 && (cachedBody || (remembered is { } text && this.compiledBatches.TryGetValue(text, out _))) && errors.TrueForAll(IsDeferredCompileError))
         {
             if (remembered is { } standing)
-                this.compiledBatches.Set(standing, schemaVersion);
+                this.compiledBatches.Set(standing, (schemaVersion, compiledUpTo));
+            _ = compileBatch.CompiledFor?.CompiledUpTo = compiledUpTo;
             return null;
         }
         if (errors.Count > 0)
@@ -170,6 +171,7 @@ partial class Simulation
             return optimizerError;
 
         compileBatch.StatementsCompiledOnRun = inlined.CompiledOnRun;
+        _ = compileBatch.CompiledFor?.CompiledUpTo = compiledUpTo;
         compileBatch.JoinOrderWarnedStatements ??= [];
         // A text compiled before under the current schema — dynamic SQL,
         // whose compile no key remembers — runs on real's cached plan, so
@@ -217,7 +219,7 @@ partial class Simulation
         }
         if (remembered is { } compiled && !compileBatch.ResolvedTempTable && !inlined.RecompilesEveryRun)
         {
-            this.compiledBatches.Set(compiled, schemaVersion);
+            this.compiledBatches.Set(compiled, (schemaVersion, compiledUpTo));
         }
         return null;
     }
@@ -328,9 +330,16 @@ partial class Simulation
     /// Whether a batch under <paramref name="remembered"/> compiled under
     /// <paramref name="schemaVersion"/>, so <see cref="CompileBatch"/> skips
     /// it — which a caller asks first to skip building the walk's context too.
+    /// <paramref name="running"/> takes how far that compile read
+    /// (<see cref="BatchContext.CompiledUpTo"/>).
     /// </summary>
-    private bool CompiledBefore(PlanCacheKey? remembered, long schemaVersion) =>
-        remembered is { } cached && this.compiledBatches.TryGetValue(cached, out var compiledUnder) && compiledUnder == schemaVersion;
+    private bool CompiledBefore(BatchContext? running, PlanCacheKey? remembered, long schemaVersion)
+    {
+        if (remembered is not { } cached || !this.compiledBatches.TryGetValue(cached, out var compiled) || compiled.SchemaVersion != schemaVersion)
+            return false;
+        _ = running?.CompiledUpTo = compiled.UpTo;
+        return true;
+    }
 
     /// <summary>
     /// The throwaway context <see cref="CompileBatch"/> walks

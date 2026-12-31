@@ -501,6 +501,8 @@ partial class Simulation
 
         var beforeCount = table.OutgoingForeignKeys.Items.Length;
         ResolveForeignKeys(table, [pending], context);
+        if (table.OutgoingForeignKeys.Items.Length == beforeCount)
+            return true;
         var newFk = table.OutgoingForeignKeys.Items[beforeCount];
         newFk.IsNotTrusted |= withNoCheck;
         if (!withNoCheck)

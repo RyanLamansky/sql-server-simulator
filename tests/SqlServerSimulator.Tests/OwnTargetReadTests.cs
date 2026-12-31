@@ -214,6 +214,72 @@ public sealed class OwnTargetReadTests
         AreEqual("7,7", Run(sim, Insert));
     }
 
+    /// <summary>A cell left to its row's own write still takes the type its column's rows unify to.</summary>
+    [TestMethod]
+    [DataRow("insert m (v) values (cast(1 as bigint)), (dbo.ri()), (null); select string_agg(isnull(cast(sql_variant_property(v, 'BaseType') as varchar(20)), '-'), ' ') from m", "bigint bigint -")]
+    [DataRow("insert m (s) values (1.5), (dbo.ri()); select string_agg(s, ' ') from m", "1.5 7.0")]
+    [DataRow("insert m (s, v) values (default, dbo.ri()), (dbo.rs(), 1.25), (dbo.rs(), default); select string_agg(concat(s, ':', cast(v as varchar(20))), ' ') from m", ":7.00 zz:1.25 zz:")]
+    public void ACellComputedInTurnTakesItsColumnsType(string statement, string expected) => AreEqual(expected, Run(WithReaders(), statement));
+
+    [TestMethod]
+    [DataRow("insert m (s) values (1), (dbo.rs())", 245)]
+    [DataRow("insert m (v) values (cast('2020-01-01' as date)), (dbo.rs())", 241)]
+    public void ACellComputedInTurnFailsToConvert(string statement, int number)
+    {
+        var sim = WithReaders();
+        _ = sim.AssertSqlError(statement, number);
+        AreEqual(0, sim.ExecuteScalar("select count(*) from m"));
+    }
+
+    private static Simulation WithReaders()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (a int); insert t values (1); create table m (s varchar(20), v sql_variant)",
+            "create function ri () returns int with inline = off as begin return (select 7 from dbo.t) end",
+            "create function rs () returns varchar(20) with inline = off as begin return (select 'zz' from dbo.t) end");
+        return sim;
+    }
+
+    /// <summary>A read through a synonym, or another database's name for the function, is a read.</summary>
+    [TestMethod]
+    [DataRow("dbo.sn()")]
+    [DataRow("simulated.dbo.mx()")]
+    public void AFunctionReadingThroughAnotherName(string call)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (a int, b int); insert t values (1, 1), (2, 2), (3, 3)",
+            "create function mx () returns int with inline = off as begin return (select max(b) from dbo.t) end",
+            "create synonym sn for dbo.mx",
+            $"create function via () returns int with inline = off as begin return {call} end");
+        AreEqual("4,4,4", Run(sim, "begin tran; merge t using (values (1), (2), (3)) s (a) on s.a = t.a when matched then update set b = dbo.via() + 1; select string_agg(b, ',') from t; rollback"));
+        AreEqual("4 / 4 / 4", Run(sim, "update t set b = dbo.via() + 1 output inserted.b"));
+    }
+
+    /// <summary>
+    /// A clustered key ignoring duplicates leaves the list row by row, a
+    /// nonclustered one has it computed first; the notice goes out though a
+    /// later row's function runs statements of its own.
+    /// </summary>
+    [TestMethod]
+    [DataRow("create table t (a int primary key with (ignore_dup_key = on), b int)", "1:0 2:1 3:2")]
+    [DataRow("create table t (a int, b int); create unique index ix on t (a) with (ignore_dup_key = on)", "1:0 2:0 3:0")]
+    [DataRow("create table t (a int primary key nonclustered with (ignore_dup_key = on), b int)", "1:0 2:0 3:0")]
+    public void AListWithADuplicateIgnored(string table, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(table, "create function n () returns int with inline = off as begin declare @i int = 1; return (select count(*) from dbo.t) end");
+        using var connection = sim.CreateDbConnection();
+        connection.Open();
+        var messages = new List<string>();
+        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        using var command = connection.CreateCommand("insert t values (1, dbo.n()), (1, dbo.n()), (2, dbo.n()), (3, dbo.n())");
+        AreEqual(3, command.ExecuteNonQuery());
+        AreEqual("Duplicate key was ignored.", string.Join('|', messages));
+        AreEqual(expected, Run(sim, "select string_agg(concat(a, ':', b), ' ') within group (order by a) from t"));
+    }
+
     /// <summary>A function's argument that is a subquery naming the written table, in a function's argument of its own or not.</summary>
     [TestMethod]
     [DataRow("update t set b = 9 where 2 in (select n.a from tf(b) n); select string_agg(concat(a, ':', b), ' ') from t", "1:9 2:5")]

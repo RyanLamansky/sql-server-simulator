@@ -892,14 +892,14 @@ partial class Simulation
             // name resolution defers, along with any binder error in a
             // statement that parsed over a missing FROM source — syntax /
             // structural errors carry other numbers and still propagate.
-            // Once the batch has compiled, none of a skipped statement's
+            // Once the batch's compile has read it, none of a skipped statement's
             // binding matters: only DDL ahead of it can have made it fail,
             // `ALTER TABLE t ADD c int; IF 1 = 0 INSERT t VALUES (1)` (probed
             // 2026-12-29 against SQL Server 2025) — but for a full-text
             // condition's syntax, Msg 7630, which is read only as it runs.
             if (batch.IsSkipping
                 && (DefersWithItsStatement(batch, ex)
-                    || (!batch.CreateTimeBinding && (IsDeferredCompileError(ex) || (this.beganSkipped && !batch.CompilingForRun && ex.Class is >= 11 and <= 16 && ex.Number != 7630)))))
+                    || (!batch.CreateTimeBinding && (IsDeferredCompileError(ex) || (this.beganSkipped && this.StatementStart.Token?.StartIndex < batch.CompiledUpTo && ex.Class is >= 11 and <= 16 && ex.Number != 7630)))))
             {
                 this.Ending = StatementEnding.Deferred;
                 // Real parses the whole batch and binds every statement it
@@ -1118,6 +1118,11 @@ partial class Simulation
                         Keyword.With when word is Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge => true,
                         Keyword.Update => word == Keyword.Set && !clauseTaken,
                         Keyword.Insert => word is Keyword.Select or Keyword.Exec or Keyword.Execute && !clauseTaken,
+                        // ON DELETE SET NULL.
+                        Keyword.Alter or Keyword.Create when word == Keyword.Set && previous is ReservedKeyword { Keyword: Keyword.Delete or Keyword.Update } => true,
+                        // GENERATED ALWAYS AS ROW END, of a period or a ledger.
+                        Keyword.Alter or Keyword.Create when word == Keyword.End => previous is UnquotedString { Value: var generated }
+                            && (BuiltInToken.Equals(generated, "ROW") || BuiltInToken.Equals(generated, "TRANSACTION_ID") || BuiltInToken.Equals(generated, "SEQUENCE_NUMBER")),
                         // What an ALTER does: DROP COLUMN, ALTER COLUMN, SET (…).
                         Keyword.Alter when word is Keyword.Drop or Keyword.Alter or Keyword.Set => !clauseTaken,
                         // DROP COLUMN IF EXISTS.
@@ -1181,7 +1186,8 @@ partial class Simulation
         }
 
         /// <summary>
-        /// Whether the recovery scan stopped a query or DML statement on a
+        /// Whether the recovery scan stopped a query, a DML statement, an
+        /// <c>ALTER TABLE</c> or a <c>CREATE INDEX</c> on a
         /// keyword that statement can't hold at its own level — another query
         /// or DML statement past the clauses the scan gives it, or a statement
         /// of a kind no query holds — so the next statement certainly begins
@@ -1191,7 +1197,10 @@ partial class Simulation
         /// <c>WITH</c>, which a hint or a clause may lead, stays a guess.
         /// </summary>
         private readonly bool StoppedAtStatementStart(ParserContext parser) =>
-            this.StatementStart.Token is ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete }
+            (this.StatementStart.Token is ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete }
+                // An ALTER TABLE may hold these past its first clause:
+                // ALTER COLUMN g DROP ROWGUIDCOL.
+                || (parser.Token is not ReservedKeyword { Keyword: Keyword.Alter or Keyword.Delete or Keyword.Drop or Keyword.Update } && this.ChangesTable(parser)))
             && parser.Token is ReservedKeyword
             {
                 Keyword: Keyword.Alter or Keyword.Begin or Keyword.Break or Keyword.Close or Keyword.Commit or Keyword.Continue
@@ -1201,6 +1210,22 @@ partial class Simulation
                     or Keyword.Rollback or Keyword.Save or Keyword.Select or Keyword.Set or Keyword.Truncate or Keyword.Update
                     or Keyword.Use or Keyword.While
             };
+
+        // Whether the statement is an ALTER TABLE or a CREATE INDEX: the other
+        // ALTERs and CREATEs may hold a body of statements.
+        private readonly bool ChangesTable(ParserContext parser)
+        {
+            if (this.StatementStart.Token is not ReservedKeyword { Keyword: Keyword.Alter or Keyword.Create })
+                return false;
+            var stoppedAt = parser.SaveCheckpoint();
+            parser.RestoreCheckpoint(this.StatementStart);
+            parser.MoveNextOptional();
+            var changes = this.StatementStart.Token is ReservedKeyword { Keyword: Keyword.Alter }
+                ? parser.Token is ReservedKeyword { Keyword: Keyword.Table }
+                : parser.Token is ReservedKeyword { Keyword: Keyword.Index or Keyword.Unique or Keyword.Clustered or Keyword.NonClustered };
+            parser.RestoreCheckpoint(stoppedAt);
+            return changes;
+        }
 
         /// <summary>
         /// Ends a <see cref="StatementEnding.Deferred"/> statement or one whose

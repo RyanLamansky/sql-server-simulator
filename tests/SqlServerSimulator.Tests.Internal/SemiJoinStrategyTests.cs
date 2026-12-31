@@ -284,6 +284,21 @@ public sealed class SemiJoinStrategyTests
         AreEqual(400L, executions);
     }
 
+    /// <summary>
+    /// A correlation the key plan can't lose — a function's argument, a nested
+    /// subquery's — declines the build, after which the rows left run once per
+    /// key.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id from outer_rows o where exists (select 1 from inner_rows i where i.k = o.k and i.tag in (select x.tag from inner_rows x where x.v <> o.k))")]
+    [DataRow("select id from outer_rows o where o.k in (select i.k from inner_rows i where i.k = o.k and i.tag in (select x.tag from inner_rows x where x.v <> o.k))")]
+    public void ADeclinedBuild_RunsPerKeyFromThere(string query)
+    {
+        using var connection = OpenWithRows(1600);
+        var (_, executions, _) = Run(connection, query);
+        IsLessThanOrEqualTo((2 * SemiJoinProbe.PerRowEvaluationsBeforeBuild) + (4 * DistinctKeys), executions);
+    }
+
     [TestMethod]
     public void AggregateBody_RunsPerKey()
     {

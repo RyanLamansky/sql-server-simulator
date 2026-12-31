@@ -520,8 +520,9 @@ internal static class SchemaBinding
 
     /// <summary>
     /// Whether running <paramref name="function"/>'s body may read data: it
-    /// holds a <c>SELECT</c>, or calls a function that does. A CLR function,
-    /// whose code isn't read, may.
+    /// holds a <c>SELECT</c>, or calls a function that does, by its own name
+    /// or a synonym's. One it names in another database may, as may a CLR
+    /// function, whose code isn't read.
     /// </summary>
     internal static bool MayReadData(ScalarFunction function) => MayReadData(function, visited: null);
 
@@ -529,17 +530,24 @@ internal static class SchemaBinding
     {
         if (function is not ScalarFunction scalar || function.BodyText.Length == 0)
             return true;
-        if (scalar.BodyReadsData is { } settled)
-            return settled;
-        var tokens = Tokenize(function.BodyText);
-        if (tokens.Exists(static token => token is ReservedKeyword { Keyword: Keyword.Select }))
-            return (scalar.BodyReadsData = true).Value;
-        var calls = ScanNames(tokens).FindAll(static name => name.SegmentCount == 2);
-        if (calls.Count == 0)
-            return (scalar.BodyReadsData = false).Value;
-        // What it calls may be altered, so the answer isn't kept.
-        return (visited ??= []).Add(function)
-            && calls.Exists(name => Resolve(function.Schema.Database, name.Qualifier!, name.Leaf) is UserDefinedFunction called && MayReadData(called, visited));
+        var holds = scalar.BodyHolds ??= BodyHolds(function.BodyText);
+        if (holds.Reads || holds.Names.Length == 0)
+            return holds.Reads;
+        // What it calls may be altered or dropped and created again, so each
+        // question looks the names up.
+        if (!(visited ??= []).Add(function))
+            return false;
+        foreach (var (qualifier, leaf) in holds.Names)
+        {
+            var database = function.Schema.Database;
+            if (Resolve(database, qualifier, leaf) is UserDefinedFunction called
+                ? MayReadData(called, visited)
+                : database.Schemas.TryGetValue(qualifier, out var schema) && schema.Synonyms.ContainsKey(leaf))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -548,8 +556,34 @@ internal static class SchemaBinding
     /// variable, where a lone <c>RETURN</c> or an <c>IF</c> of them stays an
     /// expression (probed 2026-12-31 against SQL Server 2025).
     /// </summary>
-    internal static bool InlinesAsAQuery(ScalarFunction function) =>
-        MayReadData(function) || Tokenize(function.BodyText).Exists(static token => token is ReservedKeyword { Keyword: Keyword.Declare });
+    internal static bool InlinesAsAQuery(ScalarFunction function) => MayReadData(function) || function.BodyHolds!.Declares;
+
+    private static FunctionBodyText BodyHolds(string bodyText)
+    {
+        var tokens = Tokenize(bodyText);
+        var (reads, declares) = (false, false);
+        foreach (var token in tokens)
+        {
+            switch (token)
+            {
+                // EXEC runs a function by a name of one part too.
+                case ReservedKeyword { Keyword: Keyword.Select or Keyword.Exec or Keyword.Execute }:
+                    reads = true;
+                    break;
+                case ReservedKeyword { Keyword: Keyword.Declare }:
+                    declares = true;
+                    break;
+            }
+        }
+        List<(string, string)> names = [];
+        foreach (var name in reads ? [] : ScanNames(tokens))
+        {
+            if (name.SegmentCount == 2)
+                names.Add((name.Qualifier!, name.Leaf));
+            reads |= name.SegmentCount > 2;
+        }
+        return new(reads, declares, [.. names]);
+    }
 
     private static void AddWhenReferencing(
         Database database, SchemaObject module, string bodyText,

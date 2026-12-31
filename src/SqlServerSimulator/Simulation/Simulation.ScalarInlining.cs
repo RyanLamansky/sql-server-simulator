@@ -140,6 +140,7 @@ partial class Simulation
         if (!recompile && plan is { } standing && standing.Stands(Volatile.Read(ref this.SchemaVersion), generation))
         {
             body.StatementsCompiledOnRun = standing.CompiledOnRun;
+            body.CompiledUpTo = standing.CompiledOnRun?.From ?? int.MaxValue;
             compileError = null;
             return null;
         }

@@ -153,8 +153,8 @@ internal sealed class ScalarFunction(
     /// <summary>Whether the body is one the optimizer inlines (<see cref="ModuleInlining"/>), read on first use.</summary>
     public bool? BodyInlines;
 
-    /// <summary>Whether the body reads data by its own text, once <see cref="SchemaBinding.MayReadData(ScalarFunction)"/> has read it; null while unread, and where that hangs on the functions it calls.</summary>
-    public bool? BodyReadsData;
+    /// <summary>What the body's text holds, once <see cref="SchemaBinding.MayReadData(ScalarFunction)"/> has read it; null while unread.</summary>
+    public FunctionBodyText? BodyHolds;
 
     /// <summary>
     /// The <c>WITH INLINE = ON | OFF</c> setting; null when not written. OFF

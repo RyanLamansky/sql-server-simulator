@@ -114,6 +114,7 @@ partial class Simulation
         // The caller's @@ROWCOUNT survives the call: the body's statements
         // count for the body alone (probed 2026-10-04 against SQL Server 2025).
         var savedRowCount = connection.LastStatementRowCount;
+        var queuedAhead = connection.PendingMessages.SetAside();
         try
         {
             PushModuleExecuteAsFrame(connection, function.ExecuteAsClause, function.ExecuteAsPrincipalId, function.Schema.Database, functionOwner);
@@ -131,6 +132,7 @@ partial class Simulation
         {
             EndCachedModuleCall(innerBatch, planCall);
             TeardownFrameCursors(innerBatch);
+            connection.PendingMessages.PutBack(queuedAhead);
             connection.LastStatementRowCount = savedRowCount;
             connection.NestingLevel--;
             connection.QuotedIdentifiers = savedQuotedIdentifiers;

@@ -593,14 +593,6 @@ partial class Simulation
         // raises and the table stays in place — matching real SQL Server's
         // probe-confirmed behavior, where the CREATE TABLE statement rolls
         // back atomically only after the per-FK validation completes.
-        // A temporary table's FOREIGN KEY is skipped with a notice rather
-        // than resolved (probed 2026-09-28 against SQL Server 2025).
-        if (isTempTable)
-        {
-            foreach (var _ in pendingForeignKeys)
-                context.Batch.AppendInfoError(@class: 0, state: 0, number: 1756, SimulatedSqlException.TemporaryTableForeignKeySkippedMessage(tableName.Leaf));
-            pendingForeignKeys.Clear();
-        }
         try
         {
             if (pendingForeignKeys.Count > 0)
@@ -5186,12 +5178,20 @@ partial class Simulation
     /// All validation runs across the full pending list before any mutation,
     /// so a partially constructed FK set never leaks into the schema. A
     /// validation failure raises and the caller (CREATE TABLE) rolls the
-    /// table back out of its dict.
+    /// table back out of its dict. A temporary table's keys are skipped with a
+    /// notice each rather than resolved (probed 2026-09-28 against SQL Server
+    /// 2025, and 2026-12-31 for <c>ALTER TABLE</c>).
     /// </remarks>
     private static void ResolveForeignKeys(HeapTable childTable, List<PendingForeignKey> pending, ParserContext context)
     {
         if (pending.Count == 0)
             return;
+        if (childTable.Name.StartsWith('#'))
+        {
+            for (var i = 0; i < pending.Count && !context.Batch.IsSkipping; i++)
+                context.Batch.AppendInfoError(@class: 0, state: 0, number: 1756, SimulatedSqlException.TemporaryTableForeignKeySkippedMessage(childTable.Name));
+            return;
+        }
         var resolved = new List<ForeignKey>(pending.Count);
         foreach (var pf in pending)
         {
@@ -5202,7 +5202,7 @@ partial class Simulation
             {
                 throw SimulatedSqlException.ForeignKeyCrossDatabase(pf.ReferencedTable.ToString());
             }
-            if (pf.ReferencedTable.Leaf.StartsWith('#') && !childTable.Name.StartsWith('#'))
+            if (pf.ReferencedTable.Leaf.StartsWith('#'))
                 throw SimulatedSqlException.ForeignKeyToTemporaryTable(pf.ConstraintName ?? pf.ChildColumnNames[0]);
             if (ReferencedTableToChange(context.Batch, childTable, pf.ReferencedTable) is not { IsTableVariable: false } referencedTable)
             {

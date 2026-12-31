@@ -1988,7 +1988,7 @@ public sealed partial class Simulation
             StatementClock? compileClock = batch.Connection.StatisticsTime ? StatementClock.Start(batch.Connection) : null;
             BatchContext? compileContext = null;
             List<SimulatedSqlException>? inliningFailures = null;
-            if (!this.CompiledBefore(cacheKey, Volatile.Read(ref this.SchemaVersion)))
+            if (!this.CompiledBefore(batch, cacheKey, Volatile.Read(ref this.SchemaVersion)))
             {
                 compileContext = CompileContextFor(batch, command);
                 var compileError = this.CompileBatch(compileContext, cacheKey, out inliningFailures);

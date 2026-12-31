@@ -70,6 +70,20 @@ public sealed class ForeignKeyDefinitionErrorTests
     }
 
     [TestMethod]
+    [DataRow("alter table #t add constraint fk foreign key (a) references p (x)", 1)]
+    [DataRow("alter table #t add b int references p (x) on delete set null, c int references nope (z)", 2)]
+    [DataRow("alter table #t with nocheck add foreign key (a) references nope (z)", 1)]
+    public void TemporaryTable_AlteredSkipsTheConstraintWithANotice(string alter, int notices)
+    {
+        var sim = new Simulation();
+        using var connection = sim.CreateOpenConnection();
+        var messages = new List<int>();
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Cast<SimulatedError>().Select(error => error.Number));
+        AreEqual(2, connection.CreateCommand($"create table p (x int primary key); create table #t (a int); insert #t values (5); {alter}; insert #t (a) values (6); select count(*) from #t").ExecuteScalar());
+        AreEqual(string.Join(',', Enumerable.Repeat(1756, notices)), string.Join(',', messages));
+    }
+
+    [TestMethod]
     public void TemporaryTable_SkipsTheConstraintWithANotice()
     {
         var sim = new Simulation();
