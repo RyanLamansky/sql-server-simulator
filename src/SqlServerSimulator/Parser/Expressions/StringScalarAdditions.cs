@@ -126,7 +126,8 @@ internal sealed class Translate : Expression
         var transStr = StringScalars.CoerceToText(translations, national, runtime.Batch, "translate", argumentIndex: 3).AsString;
         var inputStr = StringScalars.CoerceToText(input, national, runtime.Batch, "translate").AsString;
         var collation = StringScalars.CollationFor(runtime.Batch, input.Type, chars.Type, translations.Type);
-        if (collation.IsSupplementaryCharacterAware)
+        // A UTF-8 binary name counts characters in its own data alone.
+        if (collation.IsSupplementaryCharacterAware && (!national || collation.ReadsWholeCharacters))
             return SqlValue.FromString(resultType, TranslateByCodePoint(inputStr, charsStr, transStr, collation, national));
         if (charsStr.Length != transStr.Length)
             throw SimulatedSqlException.TranslateUnequalChars(national);

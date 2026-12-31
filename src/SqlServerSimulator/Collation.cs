@@ -480,6 +480,13 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     internal virtual bool IsSupplementaryCharacterAware => false;
 
     /// <summary>
+    /// Whether <c>UNICODE</c> answers the whole of a supplementary character
+    /// rather than its first half, and <c>TRANSLATE</c> of national text counts
+    /// it once.
+    /// </summary>
+    internal virtual bool ReadsWholeCharacters => this.IsSupplementaryCharacterAware;
+
+    /// <summary>
     /// The byte encoding the storage layer uses when this collation is
     /// pinned on a <c>varchar</c> / <c>char</c> column: the collation's own
     /// ANSI code page (CP1252 for the Latin1 families, CP1254 for Turkish,
@@ -1048,8 +1055,13 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         internal override int AnsiCodePage => 65001;
 
         // Its data is counted in characters, though the same name's nvarchar
-        // data is in code units (probed 2026-12-31 against SQL Server 2025).
+        // data is in code units, and UNICODE reads half of one (probed
+        // 2026-12-31 against SQL Server 2025).
         internal override bool IsSupplementaryCharacterAware => true;
+
+        internal override bool ReadsWholeCharacters => false;
+
+        internal override SurrogateMatching SurrogateMatching => SurrogateMatching.CodePoint;
 
         public override int Compare(string? x, string? y)
         {

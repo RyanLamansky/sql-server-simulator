@@ -85,6 +85,9 @@ internal sealed class CjkPrimaryOrder
         while (index < s.Length)
         {
             var c = s[index++];
+            // What a supplementary character is written as weighs past the BMP.
+            if (c is >= WeightlessCharacters.FirstNoncharacter and <= '\uFDEF')
+                return char.MaxValue + 1 + c;
             var rank = this.ranks[c];
             if (rank != 0 && !weightless.IsMinimal(c))
                 return rank;

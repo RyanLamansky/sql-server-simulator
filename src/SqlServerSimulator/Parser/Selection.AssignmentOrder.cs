@@ -191,7 +191,7 @@ partial class Selection
             (this.Assignments, this.OfGroups, this.SortsAheadOfFilter) = (assignments, true, true);
             foreach (var conjunct in ConjunctsOf([having]))
             {
-                if (conjunct.TryGetRangeOperands(out var left, out var op, out var right) && left is AggregateExpression { Kind: AggregateKind.Count or AggregateKind.CountBig, Operand: null } count
+                if (conjunct.TryGetRangeOperands(out var left, out var op, out var right) && left is AggregateExpression { Kind: AggregateKind.Count or AggregateKind.CountBig, Distinct: false } count
                     && op is RangeComparison.Greater or RangeComparison.GreaterOrEqual && right is Value { Constant: { IsNull: false, Type.Category: SqlTypeCategory.Integer } least })
                 {
                     (this.counted, this.above) = (count, Math.Max(this.above, least.CoerceTo(SqlType.BigInt).AsInt64 - (op == RangeComparison.Greater ? 0 : 1)));
@@ -209,14 +209,29 @@ partial class Selection
 
         /// <summary>
         /// <see cref="Computes"/> of a grouped query's <paramref name="kept"/>
-        /// of <paramref name="groups"/>, over <paramref name="rows"/> rows. Real
-        /// reckons that a <c>HAVING COUNT(*) > n</c> keeps every group while n is
-        /// at most half a group's rows on average, whatever it does keep (probed
-        /// 2026-12-31 against SQL Server 2025, six tables under fourteen
-        /// conditions).
+        /// of <paramref name="groups"/>, over <paramref name="rows"/> rows. What a
+        /// <c>HAVING COUNT(*) > n</c> keeps real reckons from the average alone,
+        /// as if the groups' sizes were spread about it as counts are, and the
+        /// sort goes first once the groups it takes to be missed would save it
+        /// enough work (probed 2026-12-31 against SQL Server 2025, 58 tables of 1
+        /// to 100 groups under each n; within a row or two of where it turns, not
+        /// always).
         /// </summary>
-        public bool ComputesGroups(int groups, int kept, long rows) =>
-            this.keepsFew || (this.counted is not null && this.above * 2 * groups > rows) || (this.asksMore && kept != groups);
+        public bool ComputesGroups(int groups, int kept, long rows)
+        {
+            if (this.keepsFew || (this.asksMore && kept != groups))
+                return true;
+            // No group is of none.
+            if (this.counted is null || this.above < 1 || groups == 0)
+                return false;
+            var average = (double)rows / groups;
+            var spread = (this.above + 0.25 - average) / Math.Sqrt(average);
+            // The normal distribution's share below it, by a logistic curve.
+            var missed = groups / (1 + Math.Exp(-((0.07056 * spread * spread * spread) + (1.5976 * spread))));
+            return WorkOfSorting(groups) - WorkOfSorting(groups - missed) > 2;
+
+            static double WorkOfSorting(double count) => count <= 1 ? 0 : count * Math.Log(count);
+        }
 
         // `texts` are the columns of variable length the filter reads, and
         // `room` the bytes they may take of a row before sorting ahead of the

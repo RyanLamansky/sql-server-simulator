@@ -32,7 +32,7 @@ internal sealed class UnicodeCodepoint(ParserContext context) : Expression
         var s = SqlType.IsStringCategory(v.Type) ? v.AsString : v.CoerceTo(SqlType.NVarchar).AsString;
         return s.Length == 0
             ? SqlValue.Null(SqlType.Int32)
-            : SqlValue.FromInt32(v.Type.Collation?.IsSupplementaryCharacterAware == true
+            : SqlValue.FromInt32(v.Type.Collation?.ReadsWholeCharacters == true
                 ? SupplementaryCharacters.LeadingCodepoint(s)
                 : s[0]);
     }

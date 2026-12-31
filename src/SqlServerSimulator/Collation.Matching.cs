@@ -173,7 +173,35 @@ internal abstract partial class Collation
         // inside it is (probed 2026-12-30 against SQL Server 2025).
         while (matchLength > 1 && subject[from + found + matchLength - 1] == '\0' && needle[^1] != '\0')
             matchLength--;
+        // Nor is what weighs nothing there, past what the needle ends with: an
+        // emoji under a name that knows none stays where it is, REPLACE(N'a 😀',
+        // N' ', N'_') being N'a_😀'. A character of the planes 3 to 14, whose
+        // first half weighs nothing, goes along under an _SC name (probed
+        // 2026-12-31 against SQL Server 2025).
+        if (this.Weightless is { } weights)
+        {
+            var surplus = TrailingIgnored(weights, subject.AsSpan(from + found, matchLength)) - TrailingIgnored(weights, needle);
+            matchLength = Math.Max(1, matchLength - Math.Max(0, surplus));
+            while (matchLength > 2 && EndsPastPlane2(subject.AsSpan(from + found, matchLength)) && !EndsPastPlane2(needle))
+                matchLength -= 2;
+            for (var next = from + found + matchLength; this.IsSupplementaryCharacterAware && weights.WeighsPairs && next + 1 < subject.Length
+                && subject[next] is >= '\uD880' and < '\uDB80' && char.IsLowSurrogate(subject[next + 1]); next += 2)
+            {
+                matchLength += 2;
+            }
+        }
         return from + found;
+
+        static bool EndsPastPlane2(ReadOnlySpan<char> text) =>
+            text.Length > 1 && text[^2] is >= '\uD880' and < '\uDB80' && char.IsLowSurrogate(text[^1]);
+
+        static int TrailingIgnored(WeightlessCharacters weights, ReadOnlySpan<char> text)
+        {
+            var count = 0;
+            while (count < text.Length && weights.IsIgnoredAt(text, text.Length - 1 - count))
+                count++;
+            return count;
+        }
     }
 
     /// <summary>

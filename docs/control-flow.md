@@ -33,7 +33,7 @@ The text joins on when the variable is read, in the one copy a read costs, so a 
     A text column the filter reads weighs its average length there and two bytes, two more where nothing else carried is text.
     `AssigningSort.Computes` settles it as the statement runs, by the rows sorted against those read, or the table's live ones where a seek or a view read them.
   - A window function in the query, one `OVER ()` aside, or a grouped query sorted by an aggregate, has the same weighing done whatever its filter or `HAVING`, unless the sort is by the window's own order.
-    Where a grouped query assigns only its key, `@list = CONCAT(@list, k, ',')`, the `HAVING` counts as a filter does: real reckons that `COUNT(*) > n` keeps every group while n is at most half a group's rows on average, so a list of duplicates sorted by their number is often its last key alone (`AssigningSort.ComputesGroups`).
+    Where a grouped query assigns only its key, `@list = CONCAT(@list, k, ',')`, the `HAVING` counts as a filter does: real reckons what `COUNT(*) > n` keeps from the average number of rows a group has, and sorts first where it takes enough groups to be dropped, so a list of duplicates sorted by their number is often its last key alone (`AssigningSort.ComputesGroups`).
   - A `DISTINCT` computes them all ahead too, unless its rows are distinct already.
   - An assignment that only copies a variable, `@b = @a`, is made as its row is assigned, whatever the others are.
 

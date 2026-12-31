@@ -720,14 +720,21 @@ public sealed class AssignmentOrderTests
     /// <summary>
     /// A list of a grouped query's keys sorted by an aggregate goes by whether
     /// real expects the <c>HAVING</c> to keep every group: a <c>COUNT(*) > n</c>
-    /// while n is at most half a group's rows on average, anything else as it
-    /// turns out. <paramref name="sizes"/> are the groups' rows.
+    /// by n beside a group's rows on average, anything else as it turns out. <paramref name="sizes"/> are the groups' rows.
     /// </summary>
     [TestMethod]
     [DataRow("3,3,3,3", "having count(*) > 1 order by count(*) desc, max(id)", "all")]
     [DataRow("4,3,2,1", "having count(*) > 1 order by max(id)", "all")]
     [DataRow("2,2,2,2,2,2,2,1", "having count(*) > 1 order by max(id)", "last")]
     [DataRow("3,3,3,3", "having count(*) > 2 order by max(id)", "last")]
+    [DataRow("3,3,3", "having count(*) > 1 order by max(id)", "all")]
+    [DataRow("3,4,3", "having count(*) > 2 order by sum(id) desc", "all")]
+    [DataRow("1,1,1,1", "having count(id) > 0 order by count(*), max(id)", "all")]
+    [DataRow("3,3,3,3,3,3,3,3", "having count(*) > 1 order by max(id)", "last")]
+    [DataRow("900,900,900", "having count(*) > 880 order by max(id)", "all")]
+    [DataRow("900,900,900", "having count(*) > 895 order by max(id)", "last")]
+    [DataRow("900,900,900,900,900,900,900,900,900,900", "having count(*) > 845 order by max(id)", "all")]
+    [DataRow("900,900,900,900,900,900,900,900,900,900", "having count(*) > 860 order by max(id)", "last")]
     [DataRow("3,3,3,3", "having count(*) = 3 order by max(id)", "last")]
     [DataRow("3,3,3,3", "having max(id) > 0 order by max(id)", "all")]
     [DataRow("3,3,3,3", "having max(id) > 9 order by max(id), k", "last")]

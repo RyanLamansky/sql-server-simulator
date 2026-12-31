@@ -690,7 +690,7 @@ internal abstract partial class Collation
                             }
                             this.index = this.owner.PastMarks(this.s, this.index);
                             (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (false, outsider.Anchor, 0, 0, 0);
-                            (this.foreignStart, this.foreignLength) = (start, this.index - start);
+                            (this.foreignStart, this.foreignLength) = ForeignSpan(rune, start, length, this.index);
                             (this.CharStart, this.CharEnd) = (start, this.index);
                             return true;
                         default:
@@ -860,7 +860,7 @@ internal abstract partial class Collation
 
         // Where the characters no alphabet has begin to weigh, past any weight
         // of the table.
-        private const int Supplementary = 0x100000, Ideographs = 0x400000, LaterIdeographs = 0x500000;
+        private const int Supplementary = 0x100000, Ideographs = 0x400000, AboveIdeographs = 0x500000;
 
         private Outsider OutsiderOf(int rune) => this.outsiders.GetOrAdd(rune, static (rune, self) => self.ResolveOutsider(rune), this);
 
@@ -870,16 +870,19 @@ internal abstract partial class Collation
             var text = rune <= char.MaxValue ? ((char)rune).ToString() : char.ConvertFromUtf32(rune);
             var standsAlone = rune <= char.MaxValue && this.Weightless?.IsStandingMark((char)rune) == true;
             // A character past the BMP weighs as itself, whatever it is a form
-            // of ('𝒜' is no 'A'), by its code point: above every alphabet and
-            // the private-use characters, and below Hangul and the ideographs,
-            // whose later planes come last (probed 2026-12-31 against SQL Server
-            // 2025). The unversioned names weigh none.
-            if (rune > char.MaxValue && this.inner.Weightless.WeighsPairs)
-                return new(null, 0, (rune >= 0x20000 ? LaterIdeographs : Supplementary) + rune);
-            if (rune is (>= 0x3400 and <= 0x9FFF) or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) && this.SpellingOf(text) is null)
-                return new(null, 0, Ideographs);
+            // of ('𝒜' is no 'A'), its earlier planes below Hangul and the
+            // ideographs. The unversioned names weigh none.
+            if (WeightlessCharacters.IsSurrogate(rune) && this.inner.Weightless.WeighsPairs)
+            {
+                return WeightlessCharacters.PairWeight(rune) is not { } weight ? new(string.Empty, 0, 0)
+                    : new(null, 0, (weight < WeightlessCharacters.PairsAboveIdeographs ? Supplementary : AboveIdeographs) + weight);
+            }
             if (!standsAlone && this.inner.Equals(text, string.Empty))
                 return new(string.Empty, 0, 0);
+            if (rune is (>= 0x3400 and <= 0x9FFF) or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) && this.SpellingOf(text) is null)
+                return new(null, 0, Ideographs);
+            if (rune is >= 0xE000 and <= 0xF8FF && !this.inner.Weightless.WeighsPairs)
+                return new(null, 0, AboveIdeographs);
             if (this.SpellingOf(text) is { } spelling)
                 return new(spelling, 0, 0);
             // The unversioned table weighs the Arabic shadda as a letter above
@@ -1001,6 +1004,11 @@ internal abstract partial class Collation
             Level.Secondary => this.matchingOptions | CompareOptions.IgnoreCase,
             _ => this.matchingOptions,
         };
+
+        // The text of a foreign element that ends at `end`: what CompareInfo
+        // weighs of it, which is only the marks of one that weighs as a pair does.
+        private static (int Start, int Length) ForeignSpan(int rune, int start, int length, int end) =>
+            WeightlessCharacters.IsSurrogate(rune) ? (start + length, end - start - length) : (start, end - start);
 
         // The code point at s[i], a surrogate pair read whole.
         private static int RuneAt(ReadOnlySpan<char> s, int i, out int length)
@@ -1488,7 +1496,7 @@ internal abstract partial class Collation
                             }
                             this.index = this.owner.PastMarks(this.s, this.index);
                             (this.Primary, this.Secondary, this.Tertiary, this.Case) = (outsider.Anchor, 0, 0, 0);
-                            (this.foreignStart, this.foreignLength) = (start, this.index - start);
+                            (this.foreignStart, this.foreignLength) = ForeignSpan(rune, start, length, this.index);
                             return Element.Foreign;
                         case WeightKind.Diacritic when this.leadMarks:
                             // So does a tone mark with no letter before it.

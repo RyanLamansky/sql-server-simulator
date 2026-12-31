@@ -48,6 +48,9 @@ internal sealed class WeightlessCharacters
     /// <summary>Everything real ignores, NUL aside.</summary>
     private readonly SearchValues<char> weightless;
 
+    /// <summary>What real ignores under an accent-sensitive name as well.</summary>
+    private readonly SearchValues<char> ignored;
+
     /// <summary>Real ignores, <see cref="CompareInfo"/> weighs.</summary>
     private readonly SearchValues<char> dropped;
 
@@ -87,6 +90,7 @@ internal sealed class WeightlessCharacters
         var accentInsensitive = (options & CompareOptions.IgnoreNonSpace) != 0;
         var real = new bool[0x10000];
         Mark(real, version switch { >= 140 => Weightless140, 100 => Weightless100, 90 => Weightless90, _ => Weightless80 });
+        this.ignored = SearchValues.Create(Enumerable.Range(0, real.Length).Where(c => real[c]).Select(static c => (char)c).ToArray());
         if (accentInsensitive)
             Mark(real, version switch { >= 140 => WeightlessAccentInsensitive140, 100 => WeightlessAccentInsensitive100, 90 => WeightlessAccentInsensitive90, _ => WeightlessAccentInsensitive80 });
 
@@ -167,34 +171,61 @@ internal sealed class WeightlessCharacters
         return this.dropped.Contains(c);
     }
 
+    /// <summary>Whether a code point, or a code unit standing alone, is written with surrogates.</summary>
+    internal static bool IsSurrogate(int rune) => rune is > char.MaxValue or (>= 0xD800 and <= 0xDFFF);
+
+    /// <summary>The first <see cref="PairWeight"/> above Hangul and the ideographs of the BMP; the others are below them and above everything else.</summary>
+    internal const int PairsAboveIdeographs = 0x30000;
+
+    /// <summary>
+    /// How the names that weigh pairs order a supplementary character, or half
+    /// of one standing alone, among themselves; null where it weighs nothing.
+    /// Real weighs each half: a high one by its value, save for those of the
+    /// planes 3 to 14, which weigh nothing, so that their characters weigh by
+    /// the low half alone, <c>U+30000</c> as <c>U+40000</c> (probed 2026-12-31
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static int? PairWeight(int rune) => rune switch
+    {
+        >= 0xDC00 and <= 0xDFFF => 0x20000 + (rune - 0xDC00),
+        >= 0xDB80 and < 0xDC00 => 0x50000 + ((rune - 0xDB80) << 11),
+        >= 0xD880 and < 0xDB80 => null,
+        >= 0xD840 and < 0xD880 => 0x30000 + ((rune - 0xD840) << 11),
+        >= 0xD800 and < 0xD840 => (rune - 0xD800) << 11,
+        >= 0xF0000 => 0x50001 + ((rune - 0xF0000) << 1),
+        >= 0x30000 => 0x20000 + (rune & 0x3FF),
+        >= 0x20000 => 0x30001 + ((rune - 0x20000) << 1),
+        _ => 1 + ((rune - 0x10000) << 1),
+    };
+
     /// <summary>
     /// <paramref name="s"/> without the characters real ignores, and with each
-    /// supplementary character as two private-use ones that spell its code
-    /// point: real orders those by it after every alphabet, each equal to
-    /// itself alone, where <see cref="CompareInfo"/> has emoji ahead of the
-    /// digits and calls <c>𝒜</c> an <c>A</c> (probed 2026-12-31 against SQL
-    /// Server 2025). The same instance when it holds neither.
+    /// supplementary character as four that spell its <see cref="PairWeight"/>,
+    /// noncharacters no text of real's holds with a weight: real orders those by
+    /// it after every alphabet, where <see cref="CompareInfo"/> has emoji ahead
+    /// of the digits and calls <c>𝒜</c> an <c>A</c>. The same instance when it
+    /// holds neither.
     /// </summary>
     internal string AsWeighed(string s)
     {
         if (!s.AsSpan().ContainsAny(this.rewritten))
             return s;
-        var buffer = s.Length <= 256 ? stackalloc char[s.Length] : new char[s.Length];
+        var buffer = s.Length <= 64 ? stackalloc char[s.Length * 4] : new char[s.Length * 4];
         var count = 0;
         for (var i = 0; i < s.Length;)
         {
-            if (!this.IsDroppedAt(s, i, out var width))
+            if (this.IsDroppedAt(s, i, out var width))
             {
-                if (width == 2)
-                {
-                    var above = char.ConvertToUtf32(s[i], s[i + 1]) - 0x10000;
-                    (buffer[count], buffer[count + 1]) = ((char)(0xE000 + (above >> 10)), (char)(0xE400 + (above & 0x3FF)));
-                }
-                else
-                {
-                    buffer[count] = s[i];
-                }
+            }
+            else if (!char.IsSurrogate(s[i]) || !this.WeighsPairs)
+            {
+                s.AsSpan(i, width).CopyTo(buffer[count..]);
                 count += width;
+            }
+            else if (PairWeight(width == 2 ? char.ConvertToUtf32(s[i], s[i + 1]) : s[i]) is { } weight)
+            {
+                for (var shift = 15; shift >= 0; shift -= 5)
+                    buffer[count++] = (char)(FirstNoncharacter + ((weight >> shift) & 31));
             }
 
             i += width;
@@ -202,6 +233,16 @@ internal sealed class WeightlessCharacters
 
         return new string(buffer[..count]);
     }
+
+    /// <summary>The first of the thirty-two noncharacters <see cref="AsWeighed"/> writes.</summary>
+    internal const char FirstNoncharacter = '\uFDD0';
+
+    /// <summary>
+    /// Whether the code unit at <paramref name="i"/> weighs nothing under any
+    /// name of the version, an accent an accent-insensitive one folds not being
+    /// such: <c>REPLACE</c> leaves those that follow a match in place.
+    /// </summary>
+    internal bool IsIgnoredAt(ReadOnlySpan<char> s, int i) => this.ignored.Contains(s[i]) && this.IsWeightlessAt(s, i);
 
     /// <summary>
     /// <paramref name="s"/> made ready for a <see cref="CompareInfo"/> search
