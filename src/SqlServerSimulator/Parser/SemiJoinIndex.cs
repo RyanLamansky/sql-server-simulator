@@ -80,6 +80,26 @@ internal sealed class SemiJoinGroup
 
     /// <summary>Whether any inner row under this key projected NULL.</summary>
     internal bool SawNull;
+
+    /// <summary>The values hashed, once a second outer row has asked (<see cref="Asked"/>); null while they are walked.</summary>
+    internal MembershipProbe? Probe;
+
+    /// <summary>Whether an outer row has asked for a value, and whether the values can't be hashed for it.</summary>
+    internal bool Asked, Unhashable;
+}
+
+/// <summary>
+/// A list's distinct non-NULL values, hashed at the type an <c>=</c> between
+/// them and a value of type <see cref="For"/> compares in.
+/// </summary>
+internal sealed class MembershipProbe(HashSet<SqlValue> set, SqlType promoted, SqlType forType)
+{
+    public readonly HashSet<SqlValue> Set = set;
+    public readonly SqlType Promoted = promoted;
+    public readonly SqlType For = forType;
+
+    /// <summary>Whether <paramref name="value"/>, of type <see cref="For"/> and not NULL, equals one of them.</summary>
+    public bool Contains(SqlValue value) => this.Set.Contains(value.Type == this.Promoted ? value : value.CoerceTo(this.Promoted));
 }
 
 /// <summary>

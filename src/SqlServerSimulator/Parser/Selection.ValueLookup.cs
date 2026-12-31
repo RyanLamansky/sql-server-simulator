@@ -12,33 +12,38 @@ partial class Selection
 
     /// <summary>
     /// How to ask whether one value is among those this body lists, <c>SELECT
-    /// col FROM t [WHERE …]</c> of a column that holds no NULL and leads a key or
-    /// index, without listing them; null for any other body.
+    /// col FROM t [WHERE …]</c>, without listing them; null for any other body.
     /// </summary>
     internal ValueLookup? LookupByValue()
     {
         if (this.valueLookup is { } known)
             return known;
-        if (this.plainShape is not { Sources: [{ BackingTable: { } table, LateralPlan: null, HeapPlan: not null, StorageOrdinals: { } ordinals } source], Joins.Length: 0, Expressions.Count: 1 } shape
+        if (this.plainShape is not { Sources: [{ BackingTable: { } table, LateralPlan: null, HeapPlan: { } locks, StorageOrdinals: { } ordinals } source], Joins.Length: 0, Expressions.Count: 1 } shape
             || BodyColumnReference(shape.Expressions, 0) is not { } column
             || FindSourceColumn(shape.Sources, column.ReferencedName) is not (0, var index)
-            || source.Columns[index] is { Nullable: true } or { Computed: not null, IsPersisted: false }
+            || source.Columns[index] is { Computed: not null, IsPersisted: false }
             || ordinals[index] < 0 || !shape.Excluders.TrueForAll(static excluder => excluder.ParallelSafe))
         {
             return null;
         }
-        return this.valueLookup = new ValueLookup(table, ordinals[index], shape.Excluders.Count != 0, NamesIndex(source, out _),
-            BuildNarrowedProjection(shape, [BooleanExpression.Equality(column, new Reference(ValueLookup.Sought))], pushdown: null));
+        var nullable = source.Columns[index].Nullable && !shape.Excluders.Exists(excluder =>
+            excluder.RejectsNull((operand, _) => operand is Reference read && FindSourceColumn(shape.Sources, read.ReferencedName) == (0, index), negate: false));
+        return this.valueLookup = new ValueLookup(
+            table, ordinals[index], shape.Excluders.Count != 0, NamesIndex(source, out _), takesLocks: locks.RowTxScoped || locks.SerializableRangeMode is not null || locks.SkipBlockedRows,
+            BuildNarrowedProjection(shape, [BooleanExpression.Equality(column, new Reference(ValueLookup.Sought))], pushdown: null),
+            nullable ? BuildNarrowedProjection(shape.WithoutFilter(), [new BooleanExpression.IsNullExpression(column, negated: false)], pushdown: null) : null);
     }
 
     /// <summary>
     /// The plan of a body narrowed to the rows of one value (<see cref="LookupByValue"/>),
-    /// which an <c>[NOT] IN (SELECT …)</c> asked of few rows runs for each, as
-    /// real's nested loop seeks each, where listing a large table's values once
-    /// costs more than the statement does: <c>WHERE id = 77 AND id NOT IN
-    /// (SELECT order_id FROM lines)</c>.
+    /// which an <c>[NOT] IN (SELECT …)</c> runs for a row where that costs less
+    /// than listing the body's values: asked of few rows, as real's nested loop
+    /// seeks each (<c>WHERE id = 77 AND id NOT IN (SELECT order_id FROM lines)</c>),
+    /// or listing them anew for nearly every row, as a body does that reads it
+    /// other than by an equality (<c>WHERE v IN (SELECT u.v FROM u WHERE u.id &lt; t.id)</c>),
+    /// which real joins by the value.
     /// </summary>
-    internal sealed class ValueLookup(HeapTable table, int ordinal, bool filters, bool namesIndex, Selection plan)
+    internal sealed class ValueLookup(HeapTable table, int ordinal, bool filters, bool namesIndex, bool takesLocks, Selection plan, Selection? nulls)
     {
         /// <summary>What the plan's <c>WHERE</c> calls the value, a name no column can have.</summary>
         public static readonly MultiPartName Sought = new("\0sought");
@@ -50,30 +55,51 @@ partial class Selection
         private const int RowsPerLookup = 64;
 
         /// <summary>
-        /// Whether <paramref name="value"/> is among the body's, or null where
-        /// they are to be listed: the table is small, the site has asked of
-        /// enough rows, or no index is sorted as the comparison goes.
+        /// Whether <paramref name="value"/> is among those the body lists for
+        /// this row, or null where they are to be listed: listing them for
+        /// <paramref name="site"/> costs less, the comparison isn't one an index
+        /// or a hash makes, or the body may list a NULL, which leaves a value it
+        /// lacks UNKNOWN, and <paramref name="nullsMatter"/>.
         /// </summary>
-        public bool? Contains(RuntimeContext runtime, SqlValue value)
+        public bool? Contains(RuntimeContext runtime, SqlValue value, object site, bool nullsMatter)
         {
-            var rows = table.Heap.RowCount;
             var column = table.StoredColumns[ordinal].Type;
-            if (rows <= FewRows || namesIndex || !LeadsSomeKeyOrIndex(table, ordinal)
-                || !TryPromoteComparableKeyTypes(column, value.Type, out var common) || !SqlType.KeepsKeyOrder(column, common))
+            if (!(UncorrelatedSubqueryCache.HasRun(runtime.Batch, site) is null
+                    ? this.AsksFew(runtime, column, value)
+                    : !takesLocks && UncorrelatedSubqueryCache.ListsAnew(runtime.Batch, site, table.Heap.RowCount) && TryPromoteComparableKeyTypes(column, value.Type, out _)))
             {
                 return null;
             }
+            return plan.HasAnyRow(runtime.Batch, name => name.Equals(Sought) ? value : runtime.ResolveColumn(name)) ? true
+                : nullsMatter && nulls is not null && this.HoldsNull(runtime) ? null : false;
+        }
+
+        // Whether the site has been asked of few rows, of a table of many whose
+        // index is sorted as the comparison goes.
+        private bool AsksFew(RuntimeContext runtime, SqlType column, SqlValue value)
+        {
+            var rows = table.Heap.RowCount;
+            return rows > FewRows && !namesIndex && LeadsSomeKeyOrIndex(table, ordinal)
+                && TryPromoteComparableKeyTypes(column, value.Type, out var common) && SqlType.KeepsKeyOrder(column, common)
+                && ++this.SiteOf(runtime).Asked <= Math.Max(SemiJoinProbe.PerRowEvaluationsBeforeBuild, rows / RowsPerLookup);
+        }
+
+        // Whether the column holds a NULL in any row, which the body's own filter
+        // may yet drop: listing its values tells.
+        private bool HoldsNull(RuntimeContext runtime) =>
+            this.SiteOf(runtime).HoldsNull ??= nulls!.HasAnyRow(runtime.Batch, runtime.ResolveColumn);
+
+        private Site SiteOf(RuntimeContext runtime)
+        {
             var memo = runtime.Batch.CurrentStatement.SubqueryResults ??= new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
             if (!memo.TryGetValue(this, out var site))
                 memo[this] = site = new Site();
-            return ++((Site)site).Asked > Math.Max(SemiJoinProbe.PerRowEvaluationsBeforeBuild, rows / RowsPerLookup)
-                ? null
-                : plan.HasAnyRow(runtime.Batch, name => name.Equals(Sought) ? value : runtime.ResolveColumn(name));
+            return (Site)site;
         }
 
         /// <summary>Whether the body lists more than <paramref name="cap"/> values, as far as an index tells.</summary>
         public bool ListsMoreThan(int cap) =>
-            !filters && table.Heap.RowCount > cap && LeadsSomeKeyOrIndex(table, ordinal)
+            !filters && nulls is null && table.Heap.RowCount > cap && LeadsSomeKeyOrIndex(table, ordinal)
             && HeapSeekCache.For(table.Heap).KeyLockAnchors(
                 table.Heap, table.StoredColumns, table.Heap, [ordinal], [table.StoredColumns[ordinal].Type], lower: null, lowerInclusive: true, upper: null, upperInclusive: true, cap) is null;
 
@@ -83,6 +109,7 @@ partial class Selection
         private sealed class Site
         {
             public int Asked;
+            public bool? HoldsNull;
         }
     }
 }

@@ -795,7 +795,13 @@ internal abstract partial class BooleanExpression : ExpressionNode
             if (context.Token is not Operator { Character: ')' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
-            return new QuantifiedComparisonExpression(left, op, kind, inner, nullsCompare: !context.Connection.AnsiNulls);
+            // `= ANY` is IN and `<> ALL` NOT IN, NULLs and all.
+            return (op, kind) switch
+            {
+                (ComparisonOp.Equal, QuantifiedKind.Any) => new InSubqueryExpression(left, inner, negated: false, nullsCompare: !context.Connection.AnsiNulls),
+                (ComparisonOp.NotEqual, QuantifiedKind.All) => new InSubqueryExpression(left, inner, negated: true, nullsCompare: !context.Connection.AnsiNulls, "not equal to"),
+                _ => new QuantifiedComparisonExpression(left, op, kind, inner, nullsCompare: !context.Connection.AnsiNulls),
+            };
         }
 
         // Regular comparison: RHS is a value expression. Real counts the
@@ -2916,8 +2922,18 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// side is found among the body's NULLs, and one of those leaves nothing
     /// UNKNOWN (probed 2026-12-30 against SQL Server 2025).
     /// </remarks>
-    private sealed class InSubqueryExpression(Expression source, Selection inner, bool negated, bool nullsCompare) : BooleanExpression
+    private sealed class InSubqueryExpression(Expression source, Selection inner, bool negated, bool nullsCompare, string operatorName = "equal to") : BooleanExpression
     {
+        // Set where a filter asks for TRUE alone: what a NULL among the rows
+        // leaves UNKNOWN rather than FALSE is then the same.
+        private bool asksForTrueAlone;
+
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negated)
+        {
+            this.asksForTrueAlone |= !negated;
+            base.SplitForFilter(sink, negated);
+        }
+
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(source) && !inner.ForceSeekLeansOnIn;
 
         // NOT IN over no rows is TRUE whatever is tested.
@@ -2954,11 +2970,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
                     : this.TestGroup(group, src);
             }
 
-            if (inner.SemiJoin is null && inner.LookupByValue() is { } lookup && UncorrelatedSubqueryCache.HasRun(runtime.Batch, this) is null
-                && lookup.Contains(runtime, src) is { } listed)
-            {
+            if (inner.SemiJoin is null && inner.LookupByValue() is { } lookup && lookup.Contains(runtime, src, this, nullsMatter: negated || !this.asksForTrueAlone) is { } listed)
                 return listed != negated;
-            }
 
             var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.SeeksUntilBuilt(runtime, inner));
             if (memo.Result is { } cached)
@@ -3043,7 +3056,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                     sawNull = true;
                     continue;
                 }
-                if (CompareValuesPromoted(src, rowValue, "equal to", static (l, r) => l.Equals(r)) == true)
+                if (CompareValuesPromoted(src, rowValue, operatorName, static (l, r) => l.Equals(r)) == true)
                     return !negated;
             }
             return this.Missed(sawNull);
@@ -3060,7 +3073,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
             {
                 // The scan reaches this through CompareValuesPromoted once per
                 // value; the hashed path owes the same Msg 468 / 4191 gate.
-                RequireResolvableCollation(src.Type, values.ColumnType, "equal to");
+                RequireResolvableCollation(src.Type, values.ColumnType, operatorName);
                 return hashed.Contains(src.Type == values.Promoted ? src : src.CoerceTo(values.Promoted))
                     ? !negated
                     : this.Missed(values.SawNull);
@@ -3068,11 +3081,14 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
             foreach (var value in values.Values)
             {
-                if (CompareValuesPromoted(src, value, "equal to", static (l, r) => l.Equals(r)) == true)
+                if (CompareValuesPromoted(src, value, operatorName, static (l, r) => l.Equals(r)) == true)
                     return !negated;
             }
             return this.Missed(values.SawNull);
         }
+
+        // The most values of a key that are compared one by one.
+        private const int MostWalked = 8;
 
         // The answer for a non-NULL left side no value is equal to.
         private bool? Missed(bool sawNull) => sawNull && !nullsCompare ? null : negated;
@@ -3087,9 +3103,22 @@ internal abstract partial class BooleanExpression : ExpressionNode
         /// </summary>
         private bool? TestGroup(SemiJoinGroup group, SqlValue src)
         {
+            // One long enough, and asked again, is hashed as the values of an
+            // uncorrelated body are.
+            if (group.Values.Count > MostWalked && !group.Unhashable)
+            {
+                if (group.Asked && group.Probe is null)
+                    group.Unhashable = (group.Probe = InnerColumnValues.ProbeOf(group.Values, src.Type)) is null;
+                group.Asked = true;
+                if (group.Probe is { } probe && probe.For == src.Type)
+                {
+                    RequireResolvableCollation(src.Type, group.Values[0].Type, operatorName);
+                    return probe.Contains(src) ? !negated : this.Missed(group.SawNull);
+                }
+            }
             foreach (var value in group.Values)
             {
-                if (CompareValuesPromoted(src, value, "equal to", static (l, r) => l.Equals(r)) == true)
+                if (CompareValuesPromoted(src, value, operatorName, static (l, r) => l.Equals(r)) == true)
                     return !negated;
             }
             return this.Missed(group.SawNull);
@@ -3170,7 +3199,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
         internal override void VisitOperandExpressions(Action<Expression> visitor) => visitor(source);
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
-            RequireComparableToSubquery(source, source.GetSqlType(batch, resolveColumnType), inner, batch, "equal to");
+            RequireComparableToSubquery(source, source.GetSqlType(batch, resolveColumnType), inner, batch, operatorName);
     }
 
     /// <summary>
@@ -3254,6 +3283,15 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 && !source.IsLob
                 && !column.IsLob
                 && !ComparesExactly(source, column);
+
+        /// <summary>The non-NULL <paramref name="values"/> of one type hashed for a <paramref name="source"/> to be looked up in, or null where they are to be walked.</summary>
+        internal static MembershipProbe? ProbeOf(List<SqlValue> values, SqlType source)
+        {
+            if (!QualifiesForHashing(source, values[0].Type))
+                return null;
+            var promoted = SqlType.PromoteToCompare(source, values[0].Type);
+            return BuildProbeSet([.. values], promoted) is { } set ? new MembershipProbe(set, promoted, source) : null;
+        }
 
         /// <summary>
         /// Hashes every value at <paramref name="promoted"/>, or gives up
@@ -3412,14 +3450,14 @@ internal abstract partial class BooleanExpression : ExpressionNode
         /// don't settle. A group's rows each reading the values the keyed memo
         /// replays then cost a lookup rather than the group's size.
         /// </summary>
-        private bool? CombineMembership(SubqueryValues subquery, SubqueryValues.Probe probe, SqlValue lhs, string operatorName)
+        private bool? CombineMembership(SubqueryValues subquery, MembershipProbe probe, SqlValue lhs, string operatorName)
         {
             // The comparisons the walk makes owe this gate, a NULL left operand
             // included.
             RequireResolvableCollation(lhs.Type, subquery.Type!, operatorName);
             if (lhs.IsNull && !nullsCompare)
                 return null;
-            var equalOne = lhs.IsNull ? subquery.HasNull : probe.Set.Contains(lhs.Type == probe.Promoted ? lhs : lhs.CoerceTo(probe.Promoted));
+            var equalOne = lhs.IsNull ? subquery.HasNull : probe.Contains(lhs);
             var unequalOne = probe.Set.Count > (equalOne && !lhs.IsNull ? 1 : 0) || (nullsCompare && !lhs.IsNull && subquery.HasNull);
             var unknown = subquery.HasNull && !nullsCompare;
             return kind == QuantifiedKind.All
@@ -3440,7 +3478,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
             /// <summary>Whether a left operand has read these values, which a second read builds <see cref="probe"/> on.</summary>
             private bool read;
 
-            private Probe? probe;
+            private MembershipProbe? probe;
 
             /// <summary>Whether no probe serves these values: their type pair declined it, or a value wouldn't sit at the promoted type.</summary>
             private bool probeDeclined;
@@ -3489,7 +3527,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
             /// operand type than the one the probe was built for, and wherever
             /// the IN probe set declines.
             /// </summary>
-            public Probe? ProbeFor(SqlType lhsType)
+            public MembershipProbe? ProbeFor(SqlType lhsType)
             {
                 if (this.probe is { } built)
                     return built.For == lhsType ? built : null;
@@ -3498,29 +3536,17 @@ internal abstract partial class BooleanExpression : ExpressionNode
                     this.read = true;
                     return null;
                 }
-                if (this.probeDeclined || this.Type is not { } type || !InnerColumnValues.QualifiesForHashing(lhsType, type))
+                if (this.probeDeclined || this.Type is null)
                     return null;
-                var promoted = SqlType.PromoteToCompare(lhsType, type);
                 var nonNull = new List<SqlValue>(this.Values.Length);
                 foreach (var value in this.Values)
                 {
                     if (!value.IsNull)
                         nonNull.Add(value);
                 }
-                if (InnerColumnValues.BuildProbeSet([.. nonNull], promoted) is not { } set)
-                {
-                    this.probeDeclined = true;
-                    return null;
-                }
-                return this.probe = new Probe(set, promoted, lhsType);
-            }
-
-            /// <summary>The values a <see cref="ProbeFor"/> hashed, the type they sit at and the left operand type that type was promoted with.</summary>
-            public sealed class Probe(HashSet<SqlValue> set, SqlType promoted, SqlType forType)
-            {
-                public readonly HashSet<SqlValue> Set = set;
-                public readonly SqlType Promoted = promoted;
-                public readonly SqlType For = forType;
+                this.probe = nonNull.Count == 0 ? null : InnerColumnValues.ProbeOf(nonNull, lhsType);
+                this.probeDeclined = this.probe is null;
+                return this.probe;
             }
         }
 

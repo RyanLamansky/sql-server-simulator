@@ -468,6 +468,9 @@ partial class Selection
 
         /// <summary>The plan's own (empty, by the shape rule) ORDER BY, kept so the rebuilt row source calls <see cref="ProjectSqlRows"/> with the same argument the original does.</summary>
         public readonly List<OrderBySpec> OrderBy = orderBy;
+
+        /// <summary>The same plan over every row.</summary>
+        public ProjectionPushdown WithoutFilter() => new(this.Schema, this.ColumnNames, this.Sources, this.Joins, this.Expressions, [], this.OrderBy, this.Distinct);
     }
 
     /// <summary>

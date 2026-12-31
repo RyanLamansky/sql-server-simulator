@@ -131,6 +131,20 @@ internal static class UncorrelatedSubqueryCache
             : null;
 
     /// <summary>
+    /// Whether <paramref name="site"/>'s plan runs again for so many of its
+    /// rows, over a table of <paramref name="rows"/>, that one lookup in the
+    /// table for each row costs less: it read the outer row, and what it came
+    /// to is seldom read again.
+    /// </summary>
+    internal static bool ListsAnew(BatchContext batch, object site, int rows) =>
+        batch.CurrentStatement.SubqueryResults is { } memo && memo.TryGetValue(site, out var entry)
+        && (ReferenceEquals(entry, PerRowSite) ? rows > RowsPerLookup
+            : entry is KeyedSite keyed && keyed.Results.Count >= FewResults && (long)keyed.Results.Count * rows > (long)RowsPerLookup * (keyed.Results.Count + keyed.Replays));
+
+    /// <summary>How many results a site comes to before <see cref="ListsAnew"/> judges by them, and how many rows a plan reads in about the time of one lookup.</summary>
+    private const int FewResults = 16, RowsPerLookup = 128;
+
+    /// <summary>
     /// Files the outcome of a probed execution: <paramref name="result"/> for
     /// the rest of the statement when the execution read nothing of the outer
     /// row, under the values it read when the site replays by key and it read

@@ -3974,7 +3974,7 @@ public sealed class IndexSeekTests
 
     /// <summary>
     /// An IN over a large table's column asks its index of each of a few rows,
-    /// and lists the column for many, for one that may hold a NULL, and where no
+    /// and lists the column for many, for one it lacks that holds a NULL, and where no
     /// index is sorted as the two compare.
     /// </summary>
     [TestMethod]
@@ -3984,7 +3984,9 @@ public sealed class IndexSeekTests
     [DataRow("select case when 6 in (select k from u) then 1 else 0 end", 1, "1")]
     [DataRow("select id from t where id = 6 and cast(id as bigint) in (select k from u)", 1, "6")]
     [DataRow("select count(*) from t where id + 0 in (select k from u)", 128, "999")]
-    [DataRow("select id from t where id = 6 and id not in (select n from u)", 0, "")]
+    [DataRow("select id from t where id = 6 and id not in (select n from u)", 1, "")]
+    [DataRow("select id from t where id = 9 and id not in (select n from u)", 2, "")]
+    [DataRow("select id from t where id = 9 and id in (select n from u)", 1, "")]
     [DataRow("select id from t where id = 6 and '6' in (select c from u)", 1, "6")]
     [DataRow("select id from t where id = 6 and 6 in (select c from u)", 0, "6")]
     public void AnInOverALargeTable_AsksEachRow(string query, int asked, string expected)

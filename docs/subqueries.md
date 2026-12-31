@@ -46,7 +46,7 @@ A deterministic plan handed the same values takes the same path through its rows
 Measured 2026-10-25 (Release, the faster of two runs): over 4,000 rows, `WHERE a.x > (SELECT AVG(b.x) FROM t b WHERE b.g = a.g)` across 10 groups took 1.7 s and takes 23 ms, and `WHERE a.id = (SELECT MAX(b.id) FROM t b WHERE b.s = a.s)` across 13 groups 2.6 s and 46 ms.
 A correlation reading a unique column gains nothing: every row is a new key, filed until the site's capacity.
 A quantified comparison's ordering operators answer a replayed result from its bounds — its least and greatest value and whether one is NULL, settled once for each result — rather than comparing the row with each value: `WHERE a.x >= ALL (SELECT b.x FROM t b WHERE b.g = a.g)` over 64,000 rows in 10 groups took 5.2 s and takes 0.6 s, and 1.3 s on real (2026-10-25, Release).
-Its equality operators answer a result read a second time from its distinct non-NULL values, hashed at the type the pair compares in as an `IN` subquery's probe set is — `= ANY` asks whether one equals the row, `<> ANY` whether one doesn't, and `ALL` the negation of the other's question — while a result read once is walked, which is cheaper than hashing it: `WHERE a.x = ANY (SELECT b.x + 200 FROM t b WHERE b.g = a.g)` over 64,000 rows in 10 groups took 2.5 s and takes 0.2 s, and 30–70 ms on real, and the same with `<> ALL` beside it 8.5 s and 0.3 s, where real's plan for the pair takes 20 s (2026-10-26, Release).
+Its two equality forms, `<> ANY` and `= ALL`, answer a result read a second time from its distinct non-NULL values, hashed at the type the pair compares in as an `IN` subquery's probe set is, while a result read once is walked, which is cheaper than hashing it.
 
 ### An unindexed correlation reads its table once
 
@@ -62,7 +62,8 @@ Measured 2026-10-26 (Release) over 20,000 rows in 500 groups: the grouped `FOR X
 
 A correlated `EXISTS` / `NOT EXISTS` / `[NOT] IN (SELECT …)` re-executes its inner plan per outer row.
 Past **128 evaluations within one statement** the site executes a **decorrelated key plan** once instead — the same body with its correlation equalities removed and its projection replaced by the inner columns those equalities named — and every later row probes the result (`Parser/SemiJoinIndex.cs`, `Parser/Selection.SemiJoin.cs`).
-The quantified `ANY` / `SOME` / `ALL` forms keep their per-row comparison.
+An `IN` compares a row with the values under its key, hashed once a second row asks for a key of more than eight.
+`= ANY` is an `IN` and `<> ALL` a `NOT IN` from the parser on; the other quantified forms keep their per-row comparison.
 
 **Eligibility is classified once at parse** and captured in the plan (so it is value-independent and survives the plan cache).
 The WHERE has to split into *correlation equi-conjuncts* — `<bare column of this body> = <enclosing-scope expression>`, the value side taking the same stability rule an index seek's probe does and naming at least one enclosing column — plus a residual reading only this body's own sources.
@@ -116,7 +117,7 @@ The probe set is built only where promotion stays inside one type family (same `
 That matters for error fidelity: `int IN (SELECT <varchar column>)` has to raise its Msg 245 from the comparison, in row order, not while a probe set is being built — so that pair declines the hash and takes the walk.
 A `datetime` beside a `datetime2` or `datetimeoffset` stays in one family yet declines too, since `=` reads the `datetime` at its exact 1/300-second value, which no converted key holds ([`joins.md`](joins.md#equi-join-fast-path)).
 The set is also keyed by the LHS type it was built against; an LHS of any other type (a `sql_variant` row, a runtime-narrowed value) falls back to the walk for that row.
-A correlated `IN` keeps the per-row streaming walk, short-circuiting on the first match, until the semi-join switch above takes over.
+A correlated `IN` keeps the per-row streaming walk, short-circuiting on the first match, until the semi-join switch above or [the lookup by value](#a-few-rows-ask-a-large-in-body-one-by-one) takes over.
 
 ### A small uncorrelated `IN` set drives the read
 
@@ -151,7 +152,11 @@ Django's related-filter `UPDATE … WHERE id IN (SELECT U0.id …)` updating one
 A table of up to 256 rows is listed at once, and so is a body whose comparison no index is sorted by.
 Nor is such a body run for the values to [drive](#a-small-uncorrelated-in-set-drives-the-read) a read from where an index tells they are too many, or another condition seeks few rows.
 Over 100,000 and 200,000 rows `WHERE id = 77 AND id NOT IN (SELECT order_id FROM lines)` took 45 ms and takes 0.03, twenty rows of a customer 75 and 0.3, and `IF 77 IN (SELECT id FROM orders)` 18 and 0.14, real taking 0.35 for each (measured 2026-12-29, Release).
-A column that may hold a NULL is listed, since one there makes a miss UNKNOWN.
+A miss in a column that holds a NULL anywhere has the values listed, since one there leaves it UNKNOWN, save in a filter's plain `IN`, which only asks for TRUE.
+
+**A body that reads the outer row other than by an equality** is asked for the one value too, `WHERE v IN (SELECT u.v FROM u WHERE u.id < t.id)`: it lists its values anew for nearly every row, where real joins by the value and asks the rest of each match.
+The site lists them for sixteen keys first, and goes on replaying them where few keys serve many rows (`UncorrelatedSubqueryCache.ListsAnew`); the lookup then seeks an index, or reads the table once into a [partition](#an-unindexed-correlation-reads-its-table-once) by the value.
+Over 5,000 rows on each side `v = ANY (SELECT u.v FROM u WHERE u.id <> t.id)` took 7.8 s and takes 45 ms, `s IN (…)` of a range and an inequality 7.8 s and 0.47, and `v IN (…)` of a range 0.74 and 0.28, real taking 3 to 6 ms (measured 2026-12-31, Release).
 
 ### Divergences
 

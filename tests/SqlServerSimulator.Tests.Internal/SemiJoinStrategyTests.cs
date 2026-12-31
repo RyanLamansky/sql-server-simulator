@@ -479,6 +479,37 @@ public sealed class SemiJoinStrategyTests
         }
     }
 
+    // An IN whose body reads the outer row other than by an equality comes to
+    // a list per row, which nothing reads again: the body is asked for the one
+    // value instead, as real joins it by the value. The counts are real's.
+    [TestMethod]
+    [DataRow("a in (select u.a from u where u.id < t.id)", 187)]
+    [DataRow("a = any (select u.a from u where u.id < t.id)", 187)]
+    [DataRow("not a in (select u.a from u where u.id < t.id)", 21)]
+    [DataRow("a not in (select u.a from u where u.id < t.id)", 21)]
+    [DataRow("a <> all (select u.a from u where u.id < t.id)", 21)]
+    [DataRow("a not in (select u.a from u where u.id < t.id and u.a is not null)", 28)]
+    [DataRow("b in (select u.b from u where u.g <> t.g and u.id > t.id)", 174)]
+    [DataRow("b not in (select u.b from u where u.g <> t.g and u.id > t.id)", 46)]
+    [DataRow("case when a in (select u.a from u where u.id < t.id) then 1 when not a in (select u.a from u where u.id < t.id) then 2 else 3 end = 3", 12)]
+    [DataRow("s in (select u.s from u where u.id between t.id - 40 and t.id + 40)", 201)]
+    public void ARangeCorrelatedIn_AsksForItsValue(string predicate, int expected)
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using (var setup = connection.CreateCommand())
+        {
+            setup.CommandText =
+                "create table t (id int primary key, a int, b int not null, s varchar(10), g int); create table u (id int primary key, a int, b int not null, s varchar(10), g int); "
+                + "insert t select value, nullif(value * 7 % 41, 5), value * 11 % 37, nullif(concat('k', value * 5 % 23), 'k3'), nullif(value % 6, 4) from generate_series(1, 220); "
+                + "insert u select value, nullif(value * 13 % 43, 7), value * 17 % 41, nullif(concat('k', value * 3 % 29), 'k4'), nullif(value % 7, 3) from generate_series(1, 260)";
+            _ = setup.ExecuteNonQuery();
+        }
+        var (_, perRow, rows) = Run(connection, $"select id from t where {predicate}");
+        AreEqual(expected, rows);
+        IsLessThan(100L, perRow);
+    }
+
     [TestMethod]
     public void UncorrelatedInSubqueryPastTheCap_KeepsTheScan()
     {
