@@ -155,6 +155,29 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
     }
 
     /// <summary>
+    /// Runs the row sequence to its end and gives each variable of
+    /// <paramref name="assigned"/> the last row's value at its place, an
+    /// earlier row's being assigned over; no row assigns nothing. Reports the
+    /// row count.
+    /// </summary>
+    internal int AssignLastRow(Parser.Expressions.AssignmentExpression?[] assigned, Parser.BatchContext batch)
+    {
+        var count = 0;
+        SqlValue[]? last = null;
+        foreach (var row in this.RowValues)
+        {
+            last = row;
+            count++;
+        }
+        for (var i = 0; last is not null && i < assigned.Length; i++)
+        {
+            if (assigned[i] is { } assignment)
+                batch.GetVariableSlot(assignment.VariableName).Assign(last[i]);
+        }
+        return count;
+    }
+
+    /// <summary>
     /// Runs the row sequence to its end without keeping it, reporting the row
     /// count: a variable-assigning <c>SELECT</c>'s rows are its assignments
     /// run, and keeping them would keep every value its variables held on the

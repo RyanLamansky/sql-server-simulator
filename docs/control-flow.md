@@ -17,14 +17,17 @@ The text joins on when the variable is read, in the one copy a read costs, so a 
 **SELECT-assign quirks**:
 - All-or-nothing: `SELECT @v = 1, 2` (mixing assign and projection) → Msg 141.
 - Only a statement's own query assigns, and not across a set operation's branches: everywhere else an assignment is refused as the batch compiles (`AssignmentPlacementTests`), a set operation pair by pair of its branches (`Selection.RefuseAssignmentInSetOperation`).
-- Divergence, plan-dependent and not chased: a `SELECT DISTINCT` that assigns.
-  Real computes every row's values first, reading the variables as the statement found them, then assigns the distinct rows in the order its distinct produces them, ascending under a sort, so `SELECT DISTINCT @v = @v + x` over 5, 3, 5, 1 is three rows ending at 5 there and four ending at 14 here, where each row assigns as it is projected and the distinct then compares the values assigned.
-  Real assigns row by row too once its optimizer proves the rows unique and drops the distinct, and it accepts an `ORDER BY` naming an assigned value, which is Msg 145 here (probed 2026-10-25 against SQL Server 2025).
 - Empty result-set keeps prior value (no rows iterate, slot unchanged); `SET @v = (SELECT no rows)` differs — assigns NULL.
-- Multi-row last-row-wins post-ORDER-BY (per-row evaluation, last write wins).
+- Rows assign one after another in the order the `ORDER BY` puts them, each reading what the row before left, so `SELECT @s = @s + name FROM t ORDER BY name` joins every name — a grouped or windowed query's too.
+- **A computed `ORDER BY` term ends that**: over one source every assignment is then computed ahead of the sort with the variables as the statement found them, so `… ORDER BY LEN(name)`, `ORDER BY -id`, `ORDER BY NEWID()` and `ORDER BY 1`, naming the joined text itself, each leave the last row's name alone.
+  A column, an aggregate, a window function, a subquery or what is the same for every row isn't computed, nor is one of them plus, minus or times a positive number written out, or a widening integer `CAST`, which real sorts by the column.
+  Under a row limit only an assignment a term equals is computed ahead: `SELECT TOP 3 @s = @s + name … ORDER BY -id` joins three.
+  A `DISTINCT` computes them all ahead too, unless its rows are distinct already.
+  `Selection.SettleAssignments` has the rule, `AssignmentOrderTests` the shapes (probed 2026-12-31 against SQL Server 2025, some 170 queries).
+- Divergences there: over a join, or a catalog view, a computed term keeps the row-by-row form, which real's plan for a join of two small tables did and another needn't; a computed column of an inline function or a `CROSS APPLY (SELECT …)` counts as a column, where real computes it; and `SELECT DISTINCT @a = @b, @b = g` reads the row before's `@b` on real, the statement's first here.
 - The list assigning a variable reads it as the rows so far left it; its `WHERE` and `ON`, a subquery or a derived table's column in that list, and an `UPDATE`'s `OUTPUT` read it as the statement began, so `SELECT @max = v FROM t WHERE v > @max` ends with the last row above the first `@max` (`RuntimeContext.RunningVariables`; probed 2026-12-30 against SQL Server 2025, 45 shapes).
   In that list too, a `sql:variable` reads it as the statement began.
-  Real assigns from one row alone under an `ORDER BY` of an expression of the variable and under `DISTINCT`, which assign from every row here; and in the list its `SUM(@v)` and a `LAG`'s default read the running value and a `CHOOSE` of constants the starting one, where each is the other way here, and the left side of an `IN (SELECT …)` or a quantified comparison what the row before left, where it is the running value here.
+  Differences: in the list its `SUM(@v)` and a `LAG`'s default read the running value on real and a `CHOOSE` of constants the starting one, where each is the other way here, and the left side of an `IN (SELECT …)` or a quantified comparison what the row before left, where it is the running value here.
 - The dispatch drains rows for side-effects and yields a `SimulatedNonQuery` rather than a result set (matches SQL Server's no-result-set-envelope behavior for SELECT-assign).
 
 **Re-execution is not re-declaration.**

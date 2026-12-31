@@ -348,10 +348,17 @@ internal sealed partial class Selection
         var key = GroupingKey(sources, peeled);
         for (var i = 0; i < expressions.Count; i++)
         {
-            var projection = expressions[i] is NamedExpression named ? named.Inner : expressions[i];
+            // A variable's assignment is the value it assigns (probed
+            // 2026-12-31 against SQL Server 2025).
+            var projection = expressions[i] switch
+            {
+                AssignmentExpression assignment => assignment.Source,
+                NamedExpression named => named.Inner,
+                var other => other,
+            };
             while (projection is Parenthesized wrapped)
                 projection = wrapped.Wrapped;
-            if (projection is not Reference && key.Equals(GroupingKey(sources, projection)))
+            if ((projection is not Reference || expressions[i] is AssignmentExpression) && key.Equals(GroupingKey(sources, projection)))
                 return i + 1;
         }
 
@@ -2145,6 +2152,14 @@ internal sealed partial class Selection
             RequireSettledOutputCollation(keyType, "ORDER BY", i + 1);
         }
 
+        AssignmentExpression?[]? assignedAtEnd = null;
+        if (isAssignmentOnly && (distinct || orderBy.Count > 0) && parseBatch.BindErrors is null)
+        {
+            var limited = fromClause.OffsetExpression is not null
+                || (topExpression is not null && !(topPercent && Peel(topExpression) is Value { Constant: { IsNull: false } percent } && percent.CoerceTo(SqlType.Float).AsDouble == 100));
+            assignedAtEnd = SettleAssignments(parseBatch, sources, joins, fromClause, expressions, orderBy, aggregates.Count > 0, limited, resolveColumnType, ref distinct);
+        }
+
         // A grouping key is compared the same way a sort key is, and reports
         // the same per-family error — probe-confirmed that real raises it over
         // an empty rowset, so it binds here rather than at execution. Walking
@@ -2478,6 +2493,7 @@ internal sealed partial class Selection
             parseBatch, resolveColumnType);
         if (selection.CursorShape is not null)
             selection.CursorOrderBy = orderBy;
+        selection.AssignedAtEnd = assignedAtEnd;
         self = selection;
         // Only a source's plan is asked for its keys (a derived table, a view's
         // body), so a statement's own query skips deriving them where that
@@ -2490,6 +2506,8 @@ internal sealed partial class Selection
             || parseBatch.BindErrors is not null)
         {
             selection.OutputKeys = DeriveOutputKeys(sources, joins, fromClause, expressions, distinct, aggregates.Count > 0, parseBatch, resolveColumnType);
+            if (!distinct && !selection.HasTopOrOffsetOrFetch)
+                selection.ComputedOutputs = ComputedOutputsOf(parseBatch, sources, expressions, resolveColumnType);
         }
         selection.YieldsOneRow = scalarAggregate && !selection.HasTopOrOffsetOrFetch;
         selection.YieldsOneRowAtMost = selection.YieldsOneRow

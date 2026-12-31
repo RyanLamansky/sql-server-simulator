@@ -15,8 +15,7 @@ public sealed class ModuleInliningTests
 {
     /// <summary>
     /// The <c>inline_type</c> / <c>is_inlineable</c> pair rendered as
-    /// <c>"1|1"</c> — the two always agree here, since the one construct that
-    /// parts them (<c>WITH INLINE = OFF</c>) isn't accepted by the grammar.
+    /// <c>"1|1"</c>, which only <c>WITH INLINE = OFF</c> parts.
     /// </summary>
     private static string InlineFlags(Simulation simulation, string objectName)
         => (string)simulation.ExecuteScalar($"""
@@ -136,12 +135,6 @@ public sealed class ModuleInliningTests
             "dbo.f"));
 
     [TestMethod]
-    public void Recursion_IsNotInlineable()
-        => AreEqual("0|0", InlineFlags(
-            WithFunction("create function dbo.f(@x int) returns int as begin return case when @x <= 0 then 0 else dbo.f(@x - 1) end end"),
-            "dbo.f"));
-
-    [TestMethod]
     public void ExecuteAsOwner_IsNotInlineable()
         => AreEqual("0|0", InlineFlags(
             WithFunction("create function dbo.f() returns int with execute as owner as begin return 1 end"), "dbo.f"));
@@ -156,6 +149,116 @@ public sealed class ModuleInliningTests
         => AreEqual("0|0", InlineFlags(
             WithFunction("create function dbo.f() returns int as begin declare @s int = 0; select @s = @s + id from dbo.t; return @s end"),
             "dbo.f"));
+
+    // ----- Statement forms, each probed 2026-12-31 against SQL Server 2025 -----
+
+    [TestMethod]
+    [DataRow("return case when @x <= 0 then 0 else dbo.f(@x - 1) end")]
+    [DataRow("declare @r int = 1; if @x > 1 set @r = @x * dbo.f(@x - 1); return @r")]
+    [DataRow("select top 1 @a = id from t order by id return @a")]
+    [DataRow("select top (1) @a = id from t order by id return @a")]
+    [DataRow("select top 1 with ties @a = id from t order by id return @a")]
+    [DataRow("select @a = id from t order by id offset 3 rows fetch next 1 rows only return @a")]
+    [DataRow("select @a = row_number() over (order by id) from t return @a")]
+    [DataRow("set @a = (select top 5 max(id) from t order by 1) return @a")]
+    [DataRow("return (select max(id) from (select top 5 id from t order by id) x)")]
+    [DataRow("set @a += 2 return @a")]
+    [DataRow("select @a = 1, @a = @a + 1 return @a")]
+    [DataRow("select @a = sum(id) from t where id <> @a return @a")]
+    [DataRow("select @x = @a + id from t return @x")]
+    [DataRow("set @a = (select max(id) from t) + 1 set @a = @a + 1 return @a")]
+    [DataRow("if @a = (select max(id) from t) set @a = @a + 1 return @a")]
+    [DataRow("select @a = count(*) from t group by id with rollup return @a")]
+    [DataRow("select @a = max(id) from t with (nolock) option (maxdop 1) return @a")]
+    [DataRow("declare @c cursor return 1")]
+    [DataRow("return @@identity + @@trancount + error_number() + ident_current('t')")]
+    [DataRow("return (select count(*) from sys.columns)")]
+    [DataRow("return (select count(*) from sys.dm_exec_sessions)")]
+    [DataRow("return (select count(*) from vplain)")]
+    [DataRow("return (select count(*) from vcte)")]
+    [DataRow("return (select max(vclock) from (select id vclock from t) x)")]
+    [DataRow("return (select count(*) from t vclock)")]
+    [DataRow("return (select count(*) from dbo.mclock())")]
+    [DataRow("return datepart(year, dbo.sclock())")]
+    [DataRow("return (select datepart(year, y) from vscalar)")]
+    public void Inlines(string body) => AreEqual("1|1", InlineFlags(WithSources(body), "dbo.f"));
+
+    [TestMethod]
+    [DataRow("goto done done: return 1")]
+    [DataRow("exec @a = dbo.f 1 return @a")]
+    [DataRow("declare c cursor for select 1 open c fetch c into @a close c deallocate c return @a")]
+    [DataRow("with c as (select 1 x) select @a = x from c return @a")]
+    [DataRow("with c (x) as (select 1) select @a = x from c return @a")]
+    [DataRow("select @a = id from t order by id return @a")]
+    [DataRow("select top 2 @a = id from t order by id return @a")]
+    [DataRow("select top (@x) @a = id from t order by id return @a")]
+    [DataRow("select top 1 percent @a = id from t order by id return @a")]
+    [DataRow("select @a = id from t order by id offset 1 rows return @a")]
+    [DataRow("select @a = id from t order by id offset 0 rows fetch next 2 rows only return @a")]
+    [DataRow("select @a += id from t return @a")]
+    [DataRow("select @a = @a + 1 from (select 1 x) y return @a")]
+    [DataRow("select @a = @a + 1 where 1 = 1 return @a")]
+    [DataRow("select @a = @a + 1, @x = (select max(id) from t) return @a")]
+    [DataRow("set @a = @a + (select 1) return @a")]
+    [DataRow("set @a = (select max(id) from t where id > @a) return @a")]
+    [DataRow("set @a += (select max(id) from t) return @a")]
+    [DataRow("return @@error")]
+    [DataRow("return @@nestlevel")]
+    [DataRow("return rowcount_big()")]
+    [DataRow("return scope_identity()")]
+    [DataRow("return len(string_agg('a', ','))")]
+    [DataRow("return datepart(year, current_date)")]
+    [DataRow("declare @p int, @q phone return 1")]
+    [DataRow("declare @q dbo.phone return 1")]
+    [DataRow("return (select count(*) from sys.tables)")]
+    [DataRow("return (select count(*) from information_schema.columns)")]
+    [DataRow("return (select count(*) from vclock)")]
+    [DataRow("return (select count(*) from t, dbo.vclock)")]
+    [DataRow("return (select count(*) from t where exists (select 1 from vrandom))")]
+    [DataRow("return (select count(*) from vnested)")]
+    [DataRow("return (select count(*) from dbo.iclock())")]
+    [DataRow("return (select count(*) from t cross apply dbo.iclock() c)")]
+    [DataRow("return (select count(*) from dbo.synclock)")]
+    [DataRow("return (select count(*) from vcatalog)")]
+    public void DoesNotInline(string body) => AreEqual("0|0", InlineFlags(WithSources(body), "dbo.f"));
+
+    private static Simulation WithSources(string body)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int)",
+            "create type phone from varchar(20)",
+            "create view vplain as select top 5 id, @@spid s from t order by id",
+            "create view vcte as with c as (select id from t) select id from c",
+            "create view vclock as select getdate() y",
+            "create view vrandom as select id, newid() n from t",
+            "create view vnested as select 1 x from vclock",
+            "create view vcatalog as select name from sys.objects",
+            "create function iclock () returns table as return select y from vclock",
+            "create function mclock () returns @r table (y datetime) as begin insert @r values (getdate()) return end",
+            "create function sclock () returns datetime as begin return getdate() end",
+            "create view vscalar as select dbo.sclock() y",
+            "create synonym synclock for vclock",
+            $"create function f (@x int) returns int as begin {(body.Contains("@a", StringComparison.Ordinal) ? "declare @a int; " : "")}{body} end");
+        return simulation;
+    }
+
+    /// <summary>The answer is settled as the function is created, whatever becomes of what it reads.</summary>
+    [TestMethod]
+    public void AViewAlteredAfterwardsLeavesTheAnswer()
+    {
+        var simulation = WithSources("return (select count(*) from vplain)");
+        _ = simulation.ExecuteNonQuery("alter view vplain as select getdate() y");
+        AreEqual("1|1", InlineFlags(simulation, "dbo.f"));
+        _ = simulation.ExecuteNonQuery("alter function f (@x int) returns int as begin return (select count(*) from vplain) end");
+        AreEqual("0|0", InlineFlags(simulation, "dbo.f"));
+    }
+
+    [TestMethod]
+    [DataRow("@p phone")]
+    [DataRow("@p int, @q dbo.phone = '1'")]
+    public void AnAliasTypedParameter_IsNotInlineable(string parameters) => AreEqual("0|0", InlineFlags(
+        WithFunction($"create type phone from varchar(20); exec('create function dbo.f ({parameters.Replace("'", "''", StringComparison.Ordinal)}) returns int as begin return 1 end')"), "dbo.f"));
 
     // ----- Not compatibility-level gated -----
 

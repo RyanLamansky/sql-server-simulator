@@ -524,7 +524,8 @@ partial class Simulation
         // INLINE = ON over a body that can't inline is refused after the body
         // binds and ahead of the name check (probed 2026-10-01 against SQL
         // Server 2025).
-        if (options.Inline == true && (!ModuleInlining.IsInlineableScalar(bodyText, functionName.Leaf, executeAsClause) || parameters.Exists(static parameter => parameter.TableType is not null)))
+        var isInlineable = ModuleInlining.IsInlineable(schema, parameters, bodyText, executeAsClause);
+        if (options.Inline == true && !isInlineable)
             throw SimulatedSqlException.InlineOptionNotValid();
         RequireExecuteAsUser(context, executeAsClause, ModuleOwnerId(context, schema, functionName.Leaf));
         var replaced = ResolveFunctionAlterTarget<ScalarFunction>(context, schema, functionName, isAlter, createOrAlter);
@@ -556,6 +557,7 @@ partial class Simulation
             ReturnMaxLength = returnMaxLength,
             BodyLineOffset = CountNewlines(commandText, 0, bodyStart),
             InlineOption = options.Inline,
+            IsInlineable = isInlineable,
             IsNativelyCompiled = nativelyCompiled,
         };
         if (replaced is not null)

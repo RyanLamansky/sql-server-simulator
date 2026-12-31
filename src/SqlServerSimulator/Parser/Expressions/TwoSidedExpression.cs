@@ -869,6 +869,27 @@ internal abstract class TwoSidedExpression : Expression
     }
 
     /// <summary>
+    /// The operand this increases with, the other being a number written out —
+    /// <c>x + 1</c>, <c>x - 1</c>, <c>2 * x</c> — so that ordering by either is
+    /// the same; null for any other arithmetic.
+    /// </summary>
+    internal Expression? IncreasesWith()
+    {
+        return this.Operator switch
+        {
+            '+' => Sign(this.right) is not null ? this.left : Sign(this.left) is not null ? this.right : null,
+            '-' => Sign(this.right) is not null ? this.left : null,
+            '*' => Sign(this.right) > 0 ? this.left : Sign(this.left) > 0 ? this.right : null,
+            _ => null,
+        };
+
+        static int? Sign(Expression operand) =>
+            operand is Value { Constant: { IsNull: false } number } && number.Type.Category is SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money or SqlTypeCategory.Approximate
+                ? Math.Sign(number.CoerceTo(SqlType.Float).AsDouble)
+                : null;
+    }
+
+    /// <summary>
     /// True when <paramref name="predicate"/> holds for both operands. Lets a
     /// caller classify the whole expression structurally — e.g. the index-seek
     /// stable-value test, where a deterministic arithmetic node over two

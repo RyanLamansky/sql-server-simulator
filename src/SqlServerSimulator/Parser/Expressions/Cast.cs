@@ -182,6 +182,13 @@ internal sealed class Cast : Expression
 
     internal override bool ParallelSafe => this.source.ParallelSafe;
 
+    /// <summary>The value converted, when it is an integer the target holds every value of, which leaves its order; null otherwise.</summary>
+    internal Expression? WidensInteger(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
+        this.targetType.Category == SqlTypeCategory.Integer
+            && this.source.GetSqlType(batch, resolveColumnType) is { Category: SqlTypeCategory.Integer } from && from.FixedLength <= this.targetType.FixedLength
+            ? this.source
+            : null;
+
     /// <summary>
     /// The mask of the projection column this node computes part of, set by
     /// <see cref="DataMask.OfProjection"/>: a conversion error it raises for a

@@ -307,15 +307,13 @@ internal sealed class StatementContext
     public Storage.HeapTable? KeyEndRead;
 
     /// <summary>
-    /// Latched once an <c>IGNORE_DUP_KEY</c> index or constraint has made this
-    /// statement skip a duplicate row, so the severity-0 Msg 3604 rides the
-    /// info-message stream exactly once however many rows were dropped —
-    /// probe-confirmed against real, which emits one message for three skipped
-    /// rows and none at all when nothing was skipped. Per statement rather than
-    /// per batch because that is the scope real resets it at.
-    /// See <c>docs/constraints.md</c>.
+    /// Set once an <c>IGNORE_DUP_KEY</c> index or constraint has made this
+    /// statement skip a duplicate row: real sends one class-0 Msg 3604 however
+    /// many it skipped, behind the statement's rows and what its triggers sent,
+    /// and none for a statement that then fails (probed 2026-12-31 against SQL
+    /// Server 2025).
     /// </summary>
-    public bool ReportedIgnoredDuplicate;
+    public bool OwesIgnoredDuplicateNotice;
 
     /// <summary>
     /// Latched once a full-text predicate in this statement has reported the
@@ -357,8 +355,8 @@ internal sealed class StatementContext
     /// </summary>
     public bool OwesOverflowNotice, OwesDivideByZeroNotice, OwesInvalidOperationNotice;
 
-    /// <summary>Whether any of the three is owed.</summary>
-    public bool OwesArithmeticNotice => this.OwesOverflowNotice || this.OwesDivideByZeroNotice || this.OwesInvalidOperationNotice;
+    /// <summary>Whether any of the three, or Msg 3604, is owed.</summary>
+    public bool OwesNotice => this.OwesIgnoredDuplicateNotice || this.OwesOverflowNotice || this.OwesDivideByZeroNotice || this.OwesInvalidOperationNotice;
 
     /// <summary>
     /// Set by a statement that writes rows — <c>INSERT</c>, <c>UPDATE</c>,
@@ -751,7 +749,7 @@ internal sealed class StatementContext
         this.LoadedStatistics = null;
         this.CountsRowsSupersededOf = null;
         this.DeclaresOnly = false;
-        this.ReportedIgnoredDuplicate = false;
+        this.OwesIgnoredDuplicateNotice = false;
         this.ReportedNoiseWords = false;
         this.NullEliminated = false;
         this.SendsWhole = false;
@@ -892,6 +890,9 @@ internal sealed class StatementContext
 
     /// <summary>The indexes the statement's last write maintains, settled once for its rows; null before its first write.</summary>
     public Storage.IndexWritePlan? IndexWrites;
+
+    /// <summary>Whether the statement is a <c>SELECT</c> or DML statement, a <c>WITH</c> ahead of it or not, rather than one that defines something or runs others.</summary>
+    public bool ReadsOrWritesRows;
 
     /// <summary>Whether the statement is an <c>INSERT … VALUES</c>, whose rows reach an empty table's pages as real's insert of a row set does rather than its bulk path (<see cref="Storage.InsertGroup"/>).</summary>
     public bool InsertsTuples;

@@ -150,8 +150,12 @@ internal sealed class ScalarFunction(
     /// </summary>
     public Tuple<long, Parser.DataMask?>? ReturnMask;
 
-    /// <summary>Whether the body is one the optimizer inlines (<see cref="ModuleInlining"/>), read on first use.</summary>
-    public bool? BodyInlines;
+    /// <summary>
+    /// Whether the body could be inlined (<see cref="ModuleInlining"/>),
+    /// settled as the function is created or altered; null for one made
+    /// another way until it is first asked of.
+    /// </summary>
+    public bool? IsInlineable;
 
     /// <summary>What the body's text holds, once <see cref="SchemaBinding.MayReadData(ScalarFunction)"/> has read it; null while unread.</summary>
     public FunctionBodyText? BodyHolds;

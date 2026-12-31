@@ -251,9 +251,9 @@ internal sealed partial class BatchContext
     /// </summary>
     internal void QueueConditionNotices()
     {
-        if (this.CurrentStatement.OwesArithmeticNotice)
+        if (this.CurrentStatement.OwesNotice)
         {
-            foreach (var notice in Simulation.ArithmeticNotices(this))
+            foreach (var notice in Simulation.OwedNotices(this))
                 this.Connection.PendingMessages.Enqueue(notice.Message);
         }
         if (!this.CurrentStatement.NullEliminated)

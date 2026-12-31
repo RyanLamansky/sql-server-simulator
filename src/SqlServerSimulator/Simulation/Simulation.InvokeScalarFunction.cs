@@ -130,6 +130,9 @@ partial class Simulation
         }
         finally
         {
+            // Running a body takes back the Msg 8153 an aggregate ahead of the
+            // call owes (probed 2026-12-31 against SQL Server 2025).
+            outerBatch.CurrentStatement.NullEliminated &= !BodyRunsUninlined(function);
             EndCachedModuleCall(innerBatch, planCall);
             TeardownFrameCursors(innerBatch);
             connection.PendingMessages.PutBack(queuedAhead);
@@ -164,5 +167,5 @@ partial class Simulation
     /// it when <see cref="ModuleInlining"/> says the body doesn't inline.
     /// </summary>
     internal static bool BodyRunsUninlined(ScalarFunction function) =>
-        function.Schema.Database.CompatibilityLevel < CompatibilityLevel.Sql150 || !(function.BodyInlines ??= ModuleInlining.Evaluate(function).InlineType);
+        function.Schema.Database.CompatibilityLevel < CompatibilityLevel.Sql150 || !ModuleInlining.Inlines(function);
 }

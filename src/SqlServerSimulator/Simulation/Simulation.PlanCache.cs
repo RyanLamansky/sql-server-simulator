@@ -538,7 +538,7 @@ public sealed partial class Simulation
                     executed = DataMasking.ForClient(selection.Execute(batch), selection.ColumnMasks, batch).WithRowCountLimit(connection.RowCountLimit);
                     if (batch.StreamsResultRows && !selection.IsAssignmentOnly)
                         stream = executed.BeginStreaming(batch.CurrentStatement, batch.Connection);
-                    rowCount = stream is not null ? 0 : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
+                    rowCount = stream is not null ? 0 : selection.AssignedAtEnd is { } assigned ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
                     if (selection.CountsForClauseSourceRows)
                     {
                         if (stream is null)
@@ -673,9 +673,9 @@ public sealed partial class Simulation
                 connection.LastErrorNumber = 0;
                 if (batch.CurrentStatement.NullEliminated && connection.AnsiWarnings)
                     yield return NullEliminatedWarning(batch);
-                if (batch.CurrentStatement.OwesArithmeticNotice)
+                if (batch.CurrentStatement.OwesNotice)
                 {
-                    foreach (var notice in ArithmeticNotices(batch))
+                    foreach (var notice in OwedNotices(batch))
                         yield return notice;
                 }
                 batch.ReleaseStatementSchemaLocks();

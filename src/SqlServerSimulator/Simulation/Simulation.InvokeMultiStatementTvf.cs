@@ -178,6 +178,9 @@ partial class Simulation
         }
         finally
         {
+            // Running a body takes back the Msg 8153 an aggregate ahead of the
+            // call owes (probed 2026-12-31 against SQL Server 2025).
+            outerBatch.CurrentStatement.NullEliminated = false;
             EndCachedModuleCall(innerBatch, planCall);
             TeardownFrameCursors(innerBatch);
             connection.Security.RevertTo(savedImpersonationDepth);

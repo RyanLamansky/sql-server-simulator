@@ -516,4 +516,87 @@ public sealed class AlterTableConstraintTests
     [DataRow("alter table t add b int unique", 1505)]
     public void AddColumn_FilledRowsMeetItsConstraints(string statement, int number)
         => _ = new Simulation().AssertSqlError($"create table t (a int); insert t values (1), (2); {statement}", number);
+
+    /// <summary>Probed 2026-12-31 against SQL Server 2025: the list is worked through in the order it is written.</summary>
+    [TestMethod]
+    [DataRow("drop column d, constraint kc", "a,b,c,x", "kb")]
+    [DataRow("drop constraint kb, column b", "a,c,d,x", "kc")]
+    [DataRow("drop constraint if exists zz, column if exists zy, column d, x", "a,b,c", "kb,kc")]
+    [DataRow("drop column d, column if exists zz, column if exists x", "a,b,c", "kb,kc")]
+    [DataRow("drop column d, constraint kb, column b, constraint if exists zz, constraint kc, column c", "a,x", null)]
+    [DataRow("drop constraint if exists zz, constraint if exists zy", "a,b,c,d,x", "kb,kc")]
+    [DataRow("drop column x, a", "b,c,d", "kb,kc")]
+    public void DropList_MixesColumnsAndConstraints(string drop, string columns, string? checks)
+    {
+        var sim = WithDropListTable();
+        _ = sim.ExecuteNonQuery($"alter table t {drop}");
+        AreEqual(columns, sim.ExecuteScalar("select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('t')"));
+        AreEqual(checks ?? (object)DBNull.Value, sim.ExecuteScalar("select string_agg(name, ',') within group (order by name) from sys.check_constraints"));
+    }
+
+    [TestMethod]
+    [DataRow("drop column b, constraint kb", 5074)]
+    [DataRow("drop column a, x", 5074)]
+    [DataRow("drop column d, constraint kb, column nosuch", 4924)]
+    [DataRow("drop constraint kb, column d, constraint nosuch", 3728)]
+    [DataRow("drop column if exists d, nosuch", 4924)]
+    [DataRow("drop constraint if exists nosuch, nosuch2", 3728)]
+    [DataRow("drop column d, column if exists d", 8168)]
+    [DataRow("drop constraint if exists zz, column if exists zz", 8168)]
+    [DataRow("drop column d, if exists x", 156)]
+    [DataRow("drop constraint kb, kc with (online = on)", 1758)]
+    public void DropList_ThatFailsChangesNothing(string drop, int number)
+    {
+        foreach (var transaction in new[] { false, true })
+        {
+            var sim = WithDropListTable();
+            _ = sim.AssertSqlError(transaction ? $"begin tran; alter table t {drop}; commit" : $"alter table t {drop}", number);
+            AreEqual("a,b,c,d,x", sim.ExecuteScalar("select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('t')"));
+            AreEqual("kb,kc", sim.ExecuteScalar("select string_agg(name, ',') within group (order by name) from sys.check_constraints"));
+            AreEqual("1 2 3 4 2", sim.ExecuteScalar("select concat_ws(' ', a, b, c, d, x) from t"));
+        }
+    }
+
+    private static Simulation WithDropListTable()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int, b int constraint kb check (b > 0), c int constraint kc check (c > 0), d int, x as a + 1); insert t (a, b, c, d) values (1, 2, 3, 4)");
+        return sim;
+    }
+
+    [TestMethod]
+    [DataRow("online = off", 0)]
+    [DataRow("data_compression = none", 0)]
+    [DataRow("online = on", 3745)]
+    [DataRow("online = on, maxdop = 1", 3745)]
+    [DataRow("move to [primary]", 3748)]
+    public void DropNonclusteredKey_TakesFewOptions(string option, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int constraint uq unique)");
+        if (number == 0)
+            _ = sim.ExecuteNonQuery($"alter table t drop constraint uq with ({option})");
+        else
+            _ = sim.AssertSqlError($"alter table t drop constraint uq with ({option})", number);
+        AreEqual(number == 0 ? 0 : 1, sim.ExecuteScalar("select count(*) from sys.key_constraints"));
+    }
+
+    [TestMethod]
+    [DataRow("alter column a bigint with (online = on)", 0)]
+    [DataRow("alter column a varchar(20) collate Latin1_General_BIN2 null with (ONLINE = OFF)", 0)]
+    [DataRow("alter column a add sparse with (online = on)", 0)]
+    [DataRow("alter column a int with (online = on, maxdop = 2)", 102)]
+    [DataRow("alter column a int with (maxdop = 2)", 102)]
+    [DataRow("alter column a int with ()", 102)]
+    [DataRow("alter column a int with online = on", 102)]
+    [DataRow("alter column a int with (online = 1)", 102)]
+    public void AlterColumn_Online(string alter, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int, b int); insert t values (1, 2)");
+        if (number == 0)
+            AreEqual(1, sim.ExecuteScalar($"alter table t {alter} select count(*) from t"));
+        else
+            _ = sim.AssertSqlError($"alter table t {alter}", number);
+    }
 }

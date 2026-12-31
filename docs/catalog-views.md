@@ -335,19 +335,14 @@ Neither column is compatibility-level gated: a scalar function created at level 
 `is_inlineable` answers whether the body *could* be inlined and `inline_type` whether it *would* be; the two part only on `WITH INLINE = OFF` (0 / 1), which also keeps a call from inlining (probed 2026-10-01 against SQL Server 2025).
 `WITH INLINE = ON` over a body that can't inline is Msg 16203 at `CREATE` / `ALTER`, after the body's binder errors and ahead of the name check.
 
-The analysis re-tokenizes the stored body the way [`IsDeterministic`](#isdeterministic) does, and covers the disqualifiers probed against SQL Server 2025 — a body whose only disqualifying construct sits outside that set reports 1 where real reports 0:
+The analysis reads the body's text and what its names resolve to once, as `CREATE` or `ALTER` runs, so altering a view the function reads leaves the answer, as on real.
+What disqualifies a body is in `ModuleInlining`'s XML docs and, construct by construct, in `ModuleInliningTests`; it was probed 2026-12-31 against SQL Server 2025 with some 250 functions.
+Of the system views, 132 of 628 disqualify a function that reads them, with no pattern the names show: `sys.tables` and `sys.objects` do, `sys.columns` and `sys.indexes` don't, though `INFORMATION_SCHEMA.COLUMNS` does.
+A body that calls its own function inlines, where an earlier finding had it that recursion disqualifies: that shape had two `RETURN`s.
+`SELECT TOP (1 + 0) @v = … ORDER BY` inlines on real and reports 0 here.
 
-- a time-dependent intrinsic: `GETDATE` / `GETUTCDATE` / `SYSDATETIME` / `SYSUTCDATETIME` / `SYSDATETIMEOFFSET` / `CURRENT_TIMESTAMP`
-- `@@ROWCOUNT`
-- more than one `RETURN` statement
-- a `WHILE` loop
-- a table variable (`DECLARE @t TABLE`)
-- recursion — the body naming the function itself
-- a non-`CALLER` `WITH EXECUTE AS` clause
-- an XML data-type method (`.value()` / `.nodes()` / `.query()` / `.exist()` / `.modify()`)
-- variable accumulation in a `SELECT` that reads a table — `SELECT @v = @v + col FROM t`
+Within a statement, a call of an inlined function runs once for each set of arguments it is given (`InlinedCallResults`), as the join real's plan makes of it would: `SELECT MAX(dbo.name_of(customer)) FROM orders` over 20,000 orders of 500 customers went from 71 to 5 ms (2026-12-31).
 
-Probed *inlineable* despite looking otherwise, so deliberately not disqualifying: `WITH SCHEMABINDING`, reading a table, `IF` / `ELSE`, `CASE`, multiple `DECLARE`s and `SET`s, a nested `BEGIN` / `END`, `TOP` with `ORDER BY`, a subquery aggregate, `WITH RETURNS NULL ON NULL INPUT`, the session and metadata scalars (`@@SPID`, `USER_ID`, `OBJECT_ID`, `ERROR_NUMBER`), plain `SELECT` assignment with a `FROM` (`SELECT @v = col FROM t`), self-reference without one (`SELECT @v = @v + 1`), and calling another user function — even one that is itself not inlineable, since inlineability isn't transitive.
 - **`sys.system_sql_modules`** shares `sys.sql_modules`'s exact 12-column shape, one row per system module (every system object but an extended procedure) with real's flags — `uses_ansi_nulls` 1, `uses_quoted_identifier` as `OBJECTPROPERTY` reports it, the rest 0 — and `sys.all_sql_modules` is its union with `sys.sql_modules`, as real's is (probed 2026-09-30 against SQL Server 2025).
   SMO reads a system procedure's `Recompile` from it, and its Trigger sub-node query `LEFT JOIN`s it to spot a `WITH ENCRYPTION` module, which a user trigger never finds here.
   **Divergence:** `definition` is NULL where real's carries the module's own T-SQL, which the simulator doesn't reproduce; SMO therefore reads a shipped module as encrypted and won't script it or read its `Text`.

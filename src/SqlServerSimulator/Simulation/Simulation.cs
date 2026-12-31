@@ -2831,9 +2831,9 @@ public sealed partial class Simulation
             if (connection.AnsiWarnings)
                 yield return NullEliminatedWarning(batch);
         }
-        if (batch.CurrentStatement.OwesArithmeticNotice)
+        if (batch.CurrentStatement.OwesNotice)
         {
-            foreach (var notice in ArithmeticNotices(batch))
+            foreach (var notice in OwedNotices(batch))
                 yield return notice;
         }
         // A statement that turns STATISTICS TIME on or off reports no time,
@@ -2885,10 +2885,11 @@ public sealed partial class Simulation
 
     /// <summary>
     /// The Msg 3606, 3607 and 3622 an absorbed arithmetic fault owes the statement
-    /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>), in the order they
-    /// occurred, after its rows. Cleared once sent, as Msg 8153 is.
+    /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>), then the Msg 3604
+    /// of a duplicate it ignored, after its rows. Cleared once sent, as
+    /// Msg 8153 is.
     /// </summary>
-    internal static IEnumerable<SimulatedInfoOutcome> ArithmeticNotices(BatchContext batch)
+    internal static IEnumerable<SimulatedInfoOutcome> OwedNotices(BatchContext batch)
     {
         var statement = batch.CurrentStatement;
         var overflow = statement.OwesOverflowNotice;
@@ -2901,6 +2902,11 @@ public sealed partial class Simulation
             yield return new SimulatedInfoOutcome(SimulatedSqlException.DivisionByZeroOccurredMessage(batch), followsRows: true);
         if (invalid)
             yield return new SimulatedInfoOutcome(SimulatedSqlException.InvalidOperationOccurredMessage(batch), followsRows: true);
+        if (statement.OwesIgnoredDuplicateNotice)
+        {
+            statement.OwesIgnoredDuplicateNotice = false;
+            yield return new SimulatedInfoOutcome(batch.InfoMessage(@class: 0, state: 0, number: 3604, "Duplicate key was ignored."), followsRows: true);
+        }
     }
 
     /// <summary>
@@ -4379,7 +4385,7 @@ public sealed partial class Simulation
             // one that fits is produced whole, as it would be anyway.
             if (StreamsRows(batch, selection))
                 stream = executed.BeginStreaming(batch.CurrentStatement, batch.Connection);
-            rowCount = stream is not null ? 0 : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
+            rowCount = stream is not null ? 0 : selection.AssignedAtEnd is { } assigned ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
             if (selection.CountsForClauseSourceRows)
             {
                 if (stream is null)

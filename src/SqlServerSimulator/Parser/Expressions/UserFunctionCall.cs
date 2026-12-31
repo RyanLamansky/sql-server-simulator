@@ -37,6 +37,13 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
     /// <summary>The function called.</summary>
     internal readonly ScalarFunction Function = function;
 
+    /// <summary>
+    /// Whether the call stands in a statement that reads or writes rows,
+    /// rather than in the definition of a table's, so that what an inlined
+    /// function came to is kept for the statement (<see cref="InlinedCallResults"/>).
+    /// </summary>
+    private bool keepsResults;
+
     /// <summary>Whether real runs the function's body as a call of its own for each row (see <c>Simulation.BodyRunsUninlined</c>).</summary>
     internal bool RunsUninlined => Simulation.BodyRunsUninlined(this.Function);
 
@@ -109,6 +116,10 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
             values[i] = raw.CoerceTo(runtime.Batch.Connection.Simulation.ArgumentType(runtime.Batch, this.Function, this.Function.Parameters[i]));
         }
 
+        var kept = this.keepsResults ? InlinedCallResults.Of(runtime.Batch, this) : null;
+        if (kept is not null && kept.TryGet(values, out var known))
+            return known;
+
         // DEFAULT slots are signaled by a sentinel: marking the argument null
         // in the parsed-args array meant "DEFAULT keyword"; we need to tell
         // InvokeScalarFunction which slots to re-evaluate via the function's
@@ -119,12 +130,16 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
 
         try
         {
-            return runtime.Batch.Connection.Simulation.InvokeScalarFunction(
+            var drawn = runtime.Batch.Connection.VolatileEvaluations;
+            var result = runtime.Batch.Connection.Simulation.InvokeScalarFunction(
                 runtime.Batch,
                 this.Function,
                 values,
                 isDefault,
                 tables);
+            if (kept is not null && runtime.Batch.Connection.VolatileEvaluations == drawn)
+                kept.Keep(values, result);
+            return result;
         }
         catch (SimulatedSqlException error)
         {
@@ -158,6 +173,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         var simulation = context.Batch.Connection.Simulation;
         return new(function, ParseFunctionArguments(function, context))
         {
+            keepsResults = context.SecurableSink is not null || context.Batch.CurrentStatement.ReadsOrWritesRows,
             ReturnMask = simulation.TracksColumnReads ? simulation.ScalarFunctionReturnMask(context.Batch, function) : null,
         };
     }

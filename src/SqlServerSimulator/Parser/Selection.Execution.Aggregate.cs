@@ -331,6 +331,9 @@ internal sealed partial class Selection
         var topNGroups = TopNHeapCap(orderByItems, distinct, top, offsetCount, fetchCount) is { } topNCap
             ? RankingFor<SqlValue[]>(orderByItems, top, offsetCount, fetchCount, arrivalTies: groupsSatisfyOrderBy)
             : null;
+        // An assigning query's groups are assigned from in the order the sort
+        // leaves them, so what is sorted is each one's place here.
+        List<(Expression[] GroupingSet, GroupState State, SqlValue[] AggregateValues, SqlValue[] WindowValues)>? assignedGroups = AssignsInOrder(expressions, orderByItems) ? [] : null;
         var projectionScratch = topNGroups is null ? [] : new SqlValue[expressions.Count];
         var orderKeyScratch = topNGroups is null ? [] : new SqlValue[orderByItems.Count];
         var groupSequence = 0;
@@ -805,10 +808,12 @@ internal sealed partial class Selection
                     // Under the bounded heap all but n of these groups are
                     // dropped, so the projection and key tuple are computed into
                     // reused scratch and only copied out on admission.
-                    var projected = topNGroups is null ? new SqlValue[expressions.Count] : projectionScratch;
+                    var projected = assignedGroups is not null ? [SqlValue.FromInt32(assignedGroups.Count)]
+                        : topNGroups is null ? new SqlValue[expressions.Count] : projectionScratch;
+                    assignedGroups?.Add((groupingSet, state, Array.ConvertAll(state.Aggregators, static aggregator => aggregator.Result()), []));
                     try
                     {
-                        for (var i = 0; i < expressions.Count; i++)
+                        for (var i = 0; assignedGroups is null && i < expressions.Count; i++)
                         {
                             projected[i] = projectionGroupingKeys?[i] is { } matched
                                 ? Array.IndexOf(currentSetKeys, matched) is >= 0 and var position
@@ -937,8 +942,9 @@ internal sealed partial class Selection
                     for (var w = 0; w < windows.Count; w++)
                         windows[w].BindResult(batch, groupWindowResults[w][g]);
 
-                    var projectedGroup = new SqlValue[expressions.Count];
-                    for (var i = 0; i < expressions.Count; i++)
+                    var projectedGroup = assignedGroups is not null ? [SqlValue.FromInt32(assignedGroups.Count)] : new SqlValue[expressions.Count];
+                    assignedGroups?.Add((windowSurvivors[g].GroupingSet, windowSurvivors[g].State, windowSurvivors[g].AggregateValues, Array.ConvertAll(groupWindowResults, results => results[g])));
+                    for (var i = 0; assignedGroups is null && i < expressions.Count; i++)
                         projectedGroup[i] = expressions[i].Run(groupContext);
 
                     currentProjected = projectedGroup;
@@ -978,7 +984,7 @@ internal sealed partial class Selection
         // The bounded heap already holds exactly the rows the sort-then-cap
         // below would have kept, in the same order, so it answers on its own.
         if (topNGroups is not null)
-            return [.. topNGroups.Rank(0, topNGroups.Count).Select(static entry => entry.Payload)];
+            return Assigned([.. topNGroups.Rank(0, topNGroups.Count).Select(static entry => entry.Payload)]);
 
         // DISTINCT dedupes the *grouped* projection, and does so before ORDER
         // BY and any row limiting: `SELECT DISTINCT YEAR(pubdate) … GROUP BY id,
@@ -1016,7 +1022,36 @@ internal sealed partial class Selection
             var ranked = RankingFor<SqlValue[]>(orderByItems, top, offsetCount, fetchCount, arrivalTies: distinct || groupsSatisfyOrderBy);
             ranked.AddAll(output.ConvertAll(static row => (row.Row, row.OrderKeys)));
             var window = ranked.Rank(offsetCount ?? 0, RankWindowEnd(top, offsetCount, fetchCount, ranked.Count));
-            return [.. window.Select(static entry => entry.Payload)];
+            return Assigned([.. window.Select(static entry => entry.Payload)]);
+        }
+
+        // Runs the select list over each group a sorted row stands for.
+        List<SqlValue[]> Assigned(List<SqlValue[]> sorted)
+        {
+            if (assignedGroups is null)
+                return sorted;
+            var savedGrouping = batch.Grouping;
+            try
+            {
+                return sorted.ConvertAll(row =>
+                {
+                    var (groupingSet, state, aggregateValues, windowValues) = assignedGroups[row[0].AsInt32];
+                    currentGroupingSet = groupingSet;
+                    if (projectionGroupingKeys is not null)
+                        currentSetKeys = Array.ConvertAll(groupingSet, grouping => GroupingKey(sources, Peel(grouping)));
+                    batch.Grouping = ScopeOf(groupingSet);
+                    currentState = state;
+                    for (var i = 0; i < aggregates.Count; i++)
+                        aggregates[i].BindResult(batch, aggregateValues[i]);
+                    for (var w = 0; w < windowValues.Length; w++)
+                        windows[w].BindResult(batch, windowValues[w]);
+                    return expressions.ConvertAll(expression => expression.Run(groupRuntime)).ToArray();
+                });
+            }
+            finally
+            {
+                batch.Grouping = savedGrouping;
+            }
         }
 
         IEnumerable<(SqlValue[] OrderKeys, SqlValue[] Row)> limited = output;

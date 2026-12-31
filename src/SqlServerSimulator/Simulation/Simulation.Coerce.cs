@@ -940,19 +940,10 @@ partial class Simulation
         SkipDuplicate,
     }
 
-    /// <summary>
-    /// Records that a duplicate was dropped, queueing the severity-0 Msg 3604
-    /// the first time it happens in this statement. Real emits it once however
-    /// many rows were skipped, and not at all when none were (probe-confirmed).
-    /// </summary>
+    /// <summary>Records that a duplicate was dropped, which the statement ends by telling (<see cref="StatementContext.OwesIgnoredDuplicateNotice"/>).</summary>
     private static RowKeyVerdict ReportIgnoredDuplicate(BatchContext batch)
     {
-        if (!batch.CurrentStatement.ReportedIgnoredDuplicate)
-        {
-            batch.CurrentStatement.ReportedIgnoredDuplicate = true;
-            batch.AppendInfoError(@class: 0, state: 0, number: 3604, message: "Duplicate key was ignored.");
-        }
-
+        batch.CurrentStatement.OwesIgnoredDuplicateNotice = true;
         return RowKeyVerdict.SkipDuplicate;
     }
 

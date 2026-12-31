@@ -976,99 +976,183 @@ partial class Simulation
         return (parentName, null);
     }
 
+    /// <summary>One name of an <c>ALTER TABLE … DROP</c>'s list.</summary>
+    private readonly struct DroppedItem(string name, bool isColumn, bool ifExists, DroppedIndexOptions indexOptions)
+    {
+        public readonly string Name = name;
+
+        public readonly bool IsColumn = isColumn;
+
+        /// <summary>Whether <c>IF EXISTS</c> stands ahead of this very name, the only one it covers.</summary>
+        public readonly bool IfExists = ifExists;
+
+        /// <summary>What the <c>WITH (…)</c> after a constraint's name asks of the index a key drops.</summary>
+        public readonly DroppedIndexOptions IndexOptions = indexOptions;
+    }
+
+    /// <summary>The options of a dropped key's index that a nonclustered one refuses.</summary>
+    [Flags]
+    private enum DroppedIndexOptions : byte
+    {
+        None,
+
+        /// <summary><c>ONLINE = ON</c>.</summary>
+        Online = 1,
+
+        /// <summary><c>MAXDOP</c> or <c>MOVE TO</c>.</summary>
+        ClusteredOnly = 2,
+    }
+
     /// <summary>
-    /// Parses <c>ALTER TABLE [schema.]name DROP [CONSTRAINT [IF EXISTS]] name
-    /// [, name…]</c>. Cursor on <c>DROP</c> on entry. Atomic: all names are
-    /// resolved first and any failure prevents mutation
-    /// (probe-confirmed against SQL Server 2025).
+    /// Parses <c>ALTER TABLE [schema.]name DROP { [CONSTRAINT] [IF EXISTS]
+    /// name | COLUMN [IF EXISTS] name } [, …]</c>, cursor on <c>DROP</c> on
+    /// entry, and works through the list in the order it is written, each item
+    /// meeting what those ahead of it left: <c>DROP CONSTRAINT ck, COLUMN
+    /// a</c> takes the column its constraint held. One that fails undoes the
+    /// statement (probed 2026-10-01 and 2026-12-31 against SQL Server 2025).
     /// </summary>
     /// <remarks>
     /// Name lookup walks all four constraint families on the target table:
     /// <see cref="HeapTable.KeyConstraints"/>, <see cref="HeapTable.CheckConstraints"/>,
     /// <see cref="HeapTable.OutgoingForeignKeys"/>, and each column's
-    /// <see cref="HeapColumn.DefaultConstraint"/>. Probe-confirmed error
-    /// paths: Msg 3728 (not a constraint), Msg 3725 (PK/UQ referenced by an
-    /// incoming FK).
+    /// <see cref="HeapColumn.DefaultConstraint"/>.
     /// </remarks>
     private static bool TryParseAlterTableDropConstraint(ParserContext context, MultiPartName tableName)
     {
-        var afterDrop = context.GetNextRequired();
-        // DROP COLUMN routes through the same dispatch. COLUMN is a reserved
-        // keyword in the simulator's grammar.
-        if (afterDrop is ReservedKeyword { Keyword: Keyword.Column })
-            return ParseDropColumns(context, tableName);
+        context.MoveNextRequired();
         if (AtPeriodClause(context))
             return ParseDropPeriod(context, tableName);
-        if (afterDrop is ReservedKeyword { Keyword: Keyword.Index })
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Index })
             return TryParseAlterTableDropIndexes(context, tableName);
-        // The CONSTRAINT keyword is optional, though IF EXISTS takes it
-        // (probed 2026-10-21 against SQL Server 2025: `DROP ck` drops the
-        // constraint, `DROP IF EXISTS ck` is Msg 156 near IF).
-        var keyword = afterDrop is ReservedKeyword { Keyword: Keyword.Constraint };
-        if (!keyword && afterDrop is not Name)
-            throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var ifExists = false;
-        if (keyword)
-            context.MoveNextRequired();
-        if (keyword && context.Token is ReservedKeyword { Keyword: Keyword.If })
-        {
-            if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Exists })
-                throw SimulatedSqlException.SyntaxErrorNear(context);
-            ifExists = true;
-            context.MoveNextRequired();
-        }
-
-        var names = new List<string>();
-        if (context.Token is not Name firstName)
-            throw SimulatedSqlException.SyntaxErrorNear(context);
-        names.Add(firstName.Value);
-
-        context.MoveNextOptional();
-        // The list may go on to drop columns too: `DROP CONSTRAINT df, COLUMN
-        // b` (probed 2026-10-01 against SQL Server 2025).
-        var columnsFollow = false;
-        while (context.Token is Operator { Character: ',' })
-        {
-            if (context.GetNextRequired() is ReservedKeyword { Keyword: Keyword.Column })
-            {
-                columnsFollow = true;
-                break;
-            }
-            if (context.Token is not Name next)
-                throw SimulatedSqlException.SyntaxErrorNear(context);
-            if (names.Exists(name => context.DeclaredNames.Equals(name, next.Value)))
-                throw SimulatedSqlException.DuplicateNameInStatement(next.Value);
-            names.Add(next.Value);
-            context.MoveNextOptional();
-        }
-
-        // WITH (ONLINE = …, MAXDOP = …) — options for the index a key
-        // constraint drops, discarded, which a nonclustered one refuses
-        // (probed 2026-09-25 against SQL Server 2025).
-        var withOptions = context.Token is ReservedKeyword { Keyword: Keyword.With };
-        _ = ParseOptionalIndexWithClause(context);
-        // Nothing else follows (probed 2026-10-21 against SQL Server 2025:
-        // `DROP CONSTRAINT ck x` is near 'x').
-        if (!columnsFollow && !EndsStatement(context.Token) && !IsLabelDeclaration(context))
-            throw SimulatedSqlException.SyntaxErrorNear(context);
-
+        var items = ParseDroppedItems(context);
         if (context.Batch.IsSkipping)
-            return !columnsFollow || ParseDropColumns(context, tableName);
-
+            return true;
         if (!context.Batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
 
-        // Two-pass: resolve every name first; any unresolved-without-IF-EXISTS
-        // triggers Msg 3728 before mutation. Block PK / UQ referenced by an FK
-        // (Msg 3725).
-        var planned = new List<DropConstraintAction>();
-        foreach (var name in names)
+        var changed = false;
+        var mark = new DdlUndoMark(context.Batch);
+        for (var i = 0; i < items.Length;)
         {
+            var end = i + 1;
+            while (end < items.Length && items[end].IsColumn == items[i].IsColumn)
+                end++;
+            // The first of several changes is undone if a later one fails.
+            if (i == 0 && end < items.Length)
+                RecordTableDdlUndo(context, table);
+            try
+            {
+                changed |= items[i].IsColumn ? DropColumns(context, table, items.AsSpan(i, end - i)) : DropConstraints(context, tableName, table, items.AsSpan(i, end - i));
+            }
+            catch (SimulatedSqlException) when (i > 0)
+            {
+                mark.Undo();
+                throw;
+            }
+            i = end;
+        }
+        if (!changed)
+            LetChangedTableNameGo(context.Batch);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the list, cursor on its first token. A name with no
+    /// <c>COLUMN</c> or <c>CONSTRAINT</c> of its own is what the one before it
+    /// is, the first a constraint, and has no <c>IF EXISTS</c>.
+    /// </summary>
+    private static DroppedItem[] ParseDroppedItems(ParserContext context)
+    {
+        var items = new List<DroppedItem>();
+        var isColumn = false;
+        while (true)
+        {
+            var ifExists = false;
+            if (context.Token is ReservedKeyword { Keyword: Keyword.Column or Keyword.Constraint } kind)
+            {
+                isColumn = kind.Keyword == Keyword.Column;
+                if (context.GetNextRequired() is ReservedKeyword { Keyword: Keyword.If })
+                {
+                    if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Exists })
+                        throw SimulatedSqlException.SyntaxErrorNear(context);
+                    ifExists = true;
+                    context.MoveNextRequired();
+                }
+            }
+            // A graph pseudo-column is no column to name here: Msg 102 at it
+            // (probed 2026-10-05 against SQL Server 2025).
+            if (context.Token is not Name name || (isColumn && name is UnquotedString { Value: ['$', ..] }))
+                throw SimulatedSqlException.SyntaxErrorNear(context);
+            context.MoveNextOptional();
+            items.Add(new(name.Value, isColumn, ifExists, isColumn ? DroppedIndexOptions.None : ReadDroppedIndexOptions(context)));
+            if (context.Token is not Operator { Character: ',' })
+                break;
+            context.MoveNextRequired();
+        }
+        // Nothing follows the list, and a token that does is the syntax error
+        // at it ahead of any name the list misses (probed 2026-10-21 against
+        // SQL Server 2025: `DROP COLUMN missing b` is near 'b').
+        if (!EndsStatement(context.Token) && !IsLabelDeclaration(context))
+            throw SimulatedSqlException.SyntaxErrorNear(context);
+        for (var i = 1; i < items.Count; i++)
+        {
+            if (items.FindIndex(item => context.DeclaredNames.Equals(item.Name, items[i].Name)) < i)
+                throw SimulatedSqlException.DuplicateNameInStatement(items[i].Name);
+        }
+        return items.Count > 1 && items.Exists(static item => item.IndexOptions.HasFlag(DroppedIndexOptions.Online))
+            ? throw SimulatedSqlException.OnlineChangeStandsAlone()
+            : [.. items];
+    }
+
+    /// <summary>
+    /// Reads the <c>WITH (…)</c> of the index a dropped key constraint goes
+    /// with. None changes what the simulator does, but a nonclustered index
+    /// refuses all but <c>ONLINE = OFF</c> and a compression (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    private static DroppedIndexOptions ReadDroppedIndexOptions(ParserContext context)
+    {
+        if (context.Token is not ReservedKeyword { Keyword: Keyword.With })
+            return DroppedIndexOptions.None;
+        var start = context.SaveCheckpoint();
+        _ = ParseOptionalIndexWithClause(context);
+        var end = context.Token?.StartIndex ?? int.MaxValue;
+        var after = context.SaveCheckpoint();
+        context.RestoreCheckpoint(start);
+        var options = DroppedIndexOptions.None;
+        while (context.Token is { } token && token.StartIndex < end)
+        {
+            var online = IsKeyWord(token, "ONLINE");
+            if (IsKeyWord(token, "MAXDOP") || IsKeyWord(token, "MOVE"))
+                options |= DroppedIndexOptions.ClusteredOnly;
+            context.MoveNextOptional();
+            if (online && context.Token is Operator { Character: '=' })
+            {
+                context.MoveNextOptional();
+                if (context.Token is ReservedKeyword { Keyword: Keyword.On })
+                    options |= DroppedIndexOptions.Online;
+            }
+        }
+        context.RestoreCheckpoint(after);
+        return options;
+    }
+
+    /// <summary>
+    /// Drops the constraints <paramref name="items"/> names: every one is
+    /// found first, one that isn't being Msg 3728 and one a foreign key
+    /// references Msg 3725. False when an <c>IF EXISTS</c> left none to drop.
+    /// </summary>
+    private static bool DropConstraints(ParserContext context, MultiPartName tableName, HeapTable table, ReadOnlySpan<DroppedItem> items)
+    {
+        var planned = new List<DropConstraintAction>();
+        foreach (var item in items)
+        {
+            var name = item.Name;
             var action = FindConstraintByName(table, name);
             if (action.Family == DropConstraintFamily.None)
             {
-                if (ifExists)
+                if (item.IfExists)
                     continue;
                 throw context.Batch.TryResolveSchema(tableName, out var schema) && schema.HasConstraintNamed(name)
                     ? SimulatedSqlException.ConstraintNotOfTable(name, table.Name)
@@ -1089,17 +1173,19 @@ partial class Simulation
                 throw SimulatedSqlException.PrimaryKeyDropBlockedByJsonIndex(action.Key.Name);
             if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && !table.VectorIndexes.IsEmpty)
                 throw SimulatedSqlException.PrimaryKeyDropBlockedByVectorIndex(action.Key.Name);
-            if (withOptions && action.Family == DropConstraintFamily.Key && !action.Key!.IsClustered)
-                throw SimulatedSqlException.DropNonClusteredWithClusteredClause(action.Key.Name);
+            if (action.Key is { IsClustered: false } && item.IndexOptions != DroppedIndexOptions.None)
+            {
+                throw item.IndexOptions.HasFlag(DroppedIndexOptions.Online)
+                    ? SimulatedSqlException.FollowedByConstraintNotDropped(SimulatedSqlException.OnlyClusteredIndexDropsOnline())
+                    : SimulatedSqlException.DropNonClusteredWithClusteredClause(action.Key.Name);
+            }
             planned.Add(action);
+            context.AlterTableActions?.DroppedConstraints.Add(name);
         }
 
-        if (planned.Count == 0 && !columnsFollow)
-            LetChangedTableNameGo(context.Batch);
-        foreach (var a in planned)
-            ApplyDropConstraint(context.Batch, table, a);
-        context.AlterTableActions?.DroppedConstraints.AddRange(names);
-        return !columnsFollow || ParseDropColumns(context, tableName);
+        foreach (var action in planned)
+            ApplyDropConstraint(context.Batch, table, action);
+        return planned.Count > 0;
     }
 
     /// <summary>

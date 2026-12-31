@@ -55,6 +55,10 @@ internal sealed class Rand : Expression
         if (frame.StatementScopedValues is { } scoped && scoped.TryGetValue(this, out var frozen))
             return frozen;
 
+        // A module's body draws anew each time it runs, a view it reads
+        // included.
+        if (runtime.Batch.Connection.NestingLevel > 0)
+            runtime.Batch.Connection.VolatileEvaluations++;
         SqlValue result;
         if (this.seed is null)
         {

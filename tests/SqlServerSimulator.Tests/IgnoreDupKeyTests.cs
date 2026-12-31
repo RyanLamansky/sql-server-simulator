@@ -482,4 +482,38 @@ public sealed class IgnoreDupKeyTests
             insert t (k, a, b) values (2, 2, 1), (3, 2, 3), (4, 5, 5), (5, 5, 6);
             select string_agg(k, ',') within group (order by k) from t
             """));
+
+    /// <summary>The notice ends the statement, behind its rows and its trigger's messages, and one that fails sends none (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("insert t output inserted.a values (1), (1), (2)", "row 1,row 2,3604")]
+    [DataRow("insert g values (1), (1), (2)", "0,3604")]
+    [DataRow("insert t output 10 / inserted.a values (7), (7), (0)", "row 1,8134")]
+    [DataRow("begin try insert t select 5 union all select 5 union all select 1 / 0 end try begin catch print 'caught' end catch", "0")]
+    public void TheNoticeEndsItsStatement(string statement, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (a int primary key with (ignore_dup_key = on)); create table g (a int primary key with (ignore_dup_key = on))",
+            "create trigger tr on g after insert as print 'fired'");
+        using var connection = sim.CreateDbConnection();
+        connection.Open();
+        var seen = new List<string>();
+        connection.InfoMessage += (_, e) => seen.AddRange(e.Errors.Cast<SimulatedError>().Where(static error => error.Number != 3621).Select(static error => error.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        using var command = connection.CreateCommand(statement);
+        try
+        {
+            using var reader = command.ExecuteReader();
+            do
+            {
+                while (reader.Read())
+                    seen.Add($"row {reader[0]}");
+            }
+            while (reader.NextResult());
+        }
+        catch (SimulatedSqlException error)
+        {
+            seen.Add(error.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        AreEqual(expected, string.Join(',', seen));
+    }
 }

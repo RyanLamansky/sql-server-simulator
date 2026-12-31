@@ -830,113 +830,50 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Parses <c>ALTER TABLE … DROP COLUMN [IF EXISTS] col1 [, col2, …]</c>.
-    /// Cursor on entry: the <c>COLUMN</c> contextual keyword. Two-pass apply:
-    /// every name is resolved + dependency-checked before any mutation, so
-    /// a single Msg 5074 or Msg 4924 leaves the table unchanged. The
-    /// dependency walker enumerates PK / UQ → outgoing FK → incoming FK →
-    /// CHECK (inline + table-level by name walk) → DEFAULT → index; the
-    /// resulting Msg 5074 lists every blocker on its own line with the
-    /// appropriate <c>"The object 'X'"</c> / <c>"The index 'X'"</c> prefix.
+    /// Drops the columns <paramref name="items"/> names, whose rows are then
+    /// rewritten once; false when an <c>IF EXISTS</c> left none to drop. Each
+    /// is looked up and its dependencies checked in turn, one dropped ahead of
+    /// another no longer depending on it: <c>DROP COLUMN doubled, a</c> takes a
+    /// computed column and what it reads (probed 2026-12-31 against SQL Server
+    /// 2025).
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// After clearing, columns are removed in declaration order; surviving
-    /// constraints / indexes / FKs have their column ordinals remapped in
-    /// place (the storage-ordinal array elements mutate; the constraint
-    /// objects themselves stay), the heap is re-encoded against the new
-    /// schema, and any column-attached <see cref="DefaultConstraint"/>
-    /// disappears with its column (no separate DROP DEFAULT needed).
-    /// </para>
+    /// Surviving constraints, indexes and foreign keys have their column
+    /// ordinals remapped in place, and a column's
+    /// <see cref="DefaultConstraint"/> goes with it.
     /// </remarks>
-    private static bool ParseDropColumns(ParserContext context, MultiPartName tableName)
+    private static bool DropColumns(ParserContext context, HeapTable table, ReadOnlySpan<DroppedItem> items)
     {
-        var ifExists = false;
-        context.MoveNextRequired();
-        if (context.Token is ReservedKeyword { Keyword: Keyword.If })
-        {
-            if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Exists })
-                throw SimulatedSqlException.SyntaxErrorNear(context);
-            ifExists = true;
-            context.MoveNextRequired();
-        }
-
-        // A graph pseudo-column is no column to name here: Msg 102 at it
-        // (probed 2026-10-05 against SQL Server 2025).
-        var names = new List<string>();
-        if (context.Token is not Name firstName || firstName is UnquotedString { Value: ['$', ..] })
-            throw SimulatedSqlException.SyntaxErrorNear(context);
-        names.Add(firstName.Value);
-
-        context.MoveNextOptional();
-        while (context.Token is Operator { Character: ',' })
-        {
-            // Each later name may repeat the COLUMN keyword (probed
-            // 2026-09-26 against SQL Server 2025).
-            if (context.GetNextRequired() is ReservedKeyword { Keyword: Keyword.Column })
-                context.MoveNextRequired();
-            if (context.Token is not Name next)
-                throw SimulatedSqlException.SyntaxErrorNear(context);
-            if (names.Exists(name => context.DeclaredNames.Equals(name, next.Value)))
-                throw SimulatedSqlException.DuplicateNameInStatement(next.Value);
-            names.Add(next.Value);
-            context.MoveNextOptional();
-        }
-
-        // Nothing follows the list, and a token that does is the syntax error
-        // at it ahead of any name the list misses (probed 2026-10-21 against
-        // SQL Server 2025: `DROP COLUMN missing b` is near 'b').
-        if (!EndsStatement(context.Token) && !IsLabelDeclaration(context))
-            throw SimulatedSqlException.SyntaxErrorNear(context);
-
-        if (context.Batch.IsSkipping)
-            return true;
-
-        if (!context.Batch.TryResolveTable(tableName, out var table))
-            throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
         if (table.IsHistoryTable)
             throw SimulatedSqlException.HistoryTableColumnChange("DROP", null, QualifyTableName(table, context.Batch.DatabaseFor(table)));
-        context.AlterTableActions?.DroppedColumns.AddRange(names);
 
         var toDropOrdinals = new List<int>();
-        foreach (var name in names)
+        foreach (var item in items)
         {
-            var ordinal = -1;
-            for (var i = 0; i < table.Columns.Length; i++)
-            {
-                if (table.Names.Equals(table.Columns[i].Name, name))
-                {
-                    ordinal = i;
-                    break;
-                }
-            }
+            context.AlterTableActions?.DroppedColumns.Add(item.Name);
+            var ordinal = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, item.Name));
             if (ordinal < 0)
             {
-                if (ifExists)
+                if (item.IfExists)
                     continue;
-                throw SimulatedSqlException.DropColumnDoesNotExist(name, table.Name);
+                throw SimulatedSqlException.DropColumnDoesNotExist(item.Name, table.Name);
             }
-            if (toDropOrdinals.Contains(ordinal))
-                throw SimulatedSqlException.DropColumnDoesNotExist(name, table.Name);
             if (table.Columns[ordinal].GraphKind != GraphColumnKind.None)
                 throw SimulatedSqlException.InternalGraphColumnCannotBeAltered(state: 5);
+            RejectColumnDropBlockers(context, table, ordinal, toDropOrdinals);
             toDropOrdinals.Add(ordinal);
         }
 
         if (toDropOrdinals.Count == 0)
-        {
-            LetChangedTableNameGo(context.Batch);
-            return true;
-        }
+            return false;
 
         // A system-versioned table's history drops the same columns, and what
         // depends on them there blocks the drop as well — the cleanup index on
         // the period pair, say (probed 2026-10-04 against SQL Server 2025).
         var history = table.SystemVersioning;
         var historyOrdinals = history is null ? null : HistoryOrdinalsFor(table, history, toDropOrdinals);
-        RejectColumnDropBlockers(context, table, toDropOrdinals);
-        if (history is not null)
-            RejectColumnDropBlockers(context, history, historyOrdinals!);
+        for (var i = 0; i < historyOrdinals?.Count; i++)
+            RejectColumnDropBlockers(context, history!, historyOrdinals[i], historyOrdinals.GetRange(0, i));
 
         var dataColumns = table.Columns.Count(column => column.Computed is null);
         foreach (var ordinal in toDropOrdinals)
@@ -945,9 +882,13 @@ partial class Simulation
                 throw SimulatedSqlException.DropColumnLeavesNoDataColumn(table.Columns[ordinal].Name, table.Name);
         }
 
+        foreach (var ordinal in toDropOrdinals)
+            DropAutoStatisticsOn(table, ordinal);
         DropColumnsAt(table, toDropOrdinals);
         if (history is not null)
         {
+            foreach (var ordinal in historyOrdinals!)
+                DropAutoStatisticsOn(history, ordinal);
             RecordTableDdlUndo(context, history);
             DropColumnsAt(history, historyOrdinals!);
         }
@@ -971,22 +912,23 @@ partial class Simulation
         return mapped;
     }
 
-    /// <summary>Raises Msg 5074 per object depending on a column about to be dropped, then Msg 4922.</summary>
-    private static void RejectColumnDropBlockers(ParserContext context, HeapTable table, List<int> toDropOrdinals)
+    /// <summary>
+    /// Raises Msg 5074 per object depending on the column at
+    /// <paramref name="ordinal"/>, about to be dropped, then Msg 4922; a
+    /// computed column among <paramref name="droppedFirst"/> is none.
+    /// </summary>
+    private static void RejectColumnDropBlockers(ParserContext context, HeapTable table, int ordinal, List<int> droppedFirst)
     {
-        foreach (var ordinal in toDropOrdinals)
-        {
-            var col = table.Columns[ordinal];
-            // A full-text-indexed column refuses the drop on its own
-            // (probed 2026-10-05 against SQL Server 2025).
-            if (table.FullTextIndex?.Columns.Exists(column => column.ColumnId == col.ColumnId) == true)
-                throw SimulatedSqlException.FullTextColumnDropped(col.Name);
-            var blockers = CollectColumnBlockers(context.Batch.CurrentDatabase, table, ordinal, col, includeCheckAndDefault: true, includeIndexes: true, includeStatistics: true, includeFilterIndexes: true);
-            if (blockers.Count > 0)
-                throw SimulatedSqlException.ColumnHasDependencies("DROP COLUMN", col.Name, blockers);
-        }
-        foreach (var ordinal in toDropOrdinals)
-            DropAutoStatisticsOn(table, ordinal);
+        var col = table.Columns[ordinal];
+        // A full-text-indexed column refuses the drop on its own
+        // (probed 2026-10-05 against SQL Server 2025).
+        if (table.FullTextIndex?.Columns.Exists(column => column.ColumnId == col.ColumnId) == true)
+            throw SimulatedSqlException.FullTextColumnDropped(col.Name);
+        var blockers = CollectColumnBlockers(context.Batch.CurrentDatabase, table, ordinal, col, includeCheckAndDefault: true, includeIndexes: true, includeStatistics: true, includeFilterIndexes: true);
+        _ = blockers.RemoveAll(blocker => blocker.Kind == SimulatedSqlException.AlterColumnBlockerKind.Column
+            && droppedFirst.Exists(dropped => table.Names.Equals(table.Columns[dropped].Name, blocker.Name)));
+        if (blockers.Count > 0)
+            throw SimulatedSqlException.ColumnHasDependencies("DROP COLUMN", col.Name, blockers);
     }
 
     /// <summary>
@@ -1272,6 +1214,7 @@ partial class Simulation
         // A column can't become an identity column (probed 2026-10-01).
         if (context.Token is ReservedKeyword { Keyword: Keyword.Identity } identityKeyword)
             throw SimulatedSqlException.SyntaxErrorNearKeyword(identityKeyword);
+        SkipOnlineClause(context);
 
         if (context.Batch.IsSkipping)
             return true;
@@ -1913,6 +1856,26 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Passes over an <c>ALTER COLUMN</c>'s <c>WITH (ONLINE = ON | OFF)</c>,
+    /// which changes only how long real holds its lock. It takes no other
+    /// option and no second one (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    private static void SkipOnlineClause(ParserContext context)
+    {
+        if (context.Token is not ReservedKeyword { Keyword: Keyword.With })
+            return;
+        if (context.GetNextRequired() is not Operator { Character: '(' }
+            || !IsKeyWord(context.GetNextRequired(), "ONLINE")
+            || context.GetNextRequired() is not Operator { Character: '=' }
+            || context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.On or Keyword.Off }
+            || context.GetNextRequired() is not Operator { Character: ')' })
+        {
+            throw SimulatedSqlException.SyntaxErrorNear(context);
+        }
+        context.MoveNextOptional();
+    }
+
+    /// <summary>
     /// Parses <c>ALTER TABLE … ALTER COLUMN &lt;col&gt; { ADD | DROP }
     /// { ROWGUIDCOL | SPARSE | PERSISTED | MASKED | HIDDEN | NOT FOR REPLICATION }</c>.
     /// ROWGUIDCOL picks the column <c>$ROWGUID</c> reads, and SPARSE is
@@ -1951,6 +1914,8 @@ partial class Simulation
             maskingFunctionText = ParseMaskedWithClause(context);
         else if (attribute != ColumnAttribute.NotForReplication)
             context.MoveNextOptional();
+        if (attribute == ColumnAttribute.Sparse)
+            SkipOnlineClause(context);
         // PERSISTED takes no NOT NULL here, unlike a column definition's.
         if (attribute == ColumnAttribute.Persisted && context.Token is ReservedKeyword { Keyword: Keyword.Not } persistedTrailer)
             throw SimulatedSqlException.SyntaxErrorNearKeyword(persistedTrailer);

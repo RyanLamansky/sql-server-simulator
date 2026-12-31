@@ -157,6 +157,7 @@ internal sealed partial class Selection
         // post-processing.
         var projectionSources = ProjectionSourceReferences(expressions);
         var projectedBuffer = new List<(SqlValue[] Projected, SqlValue[] Keys)>(buffered.Count);
+        var assignsInOrder = AssignsInOrder(expressions, orderBy);
         if (streams)
             NoteWindowSorts(batch, sources, windows, expressions);
         for (var position = 0; position < buffered.Count; position++)
@@ -166,10 +167,11 @@ internal sealed partial class Selection
                 windows[w].BindResult(batch, perWindowResults[w][i]);
 
             currentTuple = buffered[i];
-            var projected = new SqlValue[expressions.Count];
+            // An assigning query assigns once its rows are sorted.
+            var projected = assignsInOrder ? [SqlValue.FromInt32(i)] : new SqlValue[expressions.Count];
             try
             {
-                for (var j = 0; j < expressions.Count; j++)
+                for (var j = 0; !assignsInOrder && j < expressions.Count; j++)
                     projected[j] = expressions[j].Run(rowRuntime);
             }
             catch (SimulatedSqlException projectionError) when (streams)
@@ -210,11 +212,20 @@ internal sealed partial class Selection
             ranked.AddAll(materialized);
             NoteSortWorktable(batch, sources, orderBy, expressions);
             // A DISTINCT's own sort stands above the numbering.
-            var renumbered = writesRows || sortsDistinct ? [] : NumbersInOutputOrder(windows, orderBy, expressions, outputColumnNames, sources);
+            var renumbered = writesRows || sortsDistinct || assignsInOrder ? [] : NumbersInOutputOrder(windows, orderBy, expressions, outputColumnNames, sources);
             var number = (long)(offsetCount ?? 0);
             foreach (var entry in ranked.Rank(offsetCount ?? 0, RankWindowEnd(top, offsetCount, fetchCount, ranked.Count)))
             {
                 number++;
+                if (assignsInOrder)
+                {
+                    var i = entry.Payload[0].AsInt32;
+                    for (var w = 0; w < windows.Count; w++)
+                        windows[w].BindResult(batch, perWindowResults[w][i]);
+                    currentTuple = buffered[i];
+                    yield return expressions.ConvertAll(expression => expression.Run(rowRuntime)).ToArray();
+                    continue;
+                }
                 foreach (var ordinal in renumbered)
                     entry.Payload[ordinal] = SqlValue.FromInt64(number);
                 yield return entry.Payload;

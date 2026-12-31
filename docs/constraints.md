@@ -166,7 +166,7 @@ It stores on `Index.IgnoreDupKey` / `KeyConstraint.IgnoreDupKey` and surfaces as
 `ParseOptionalIndexWithClause` reads it out of the option list; an option the statement doesn't take is Msg 155.
 
 **What the skip does.** The row isn't written, doesn't reach `OUTPUT`, doesn't reach a trigger's `INSERTED`, and doesn't count: rows-affected and `@@ROWCOUNT` report only the rows that landed, and `@@ERROR` stays 0.
-A severity-**0** Msg 3604 (`Duplicate key was ignored.`) rides the info-message stream **once per statement** however many rows were dropped, and not at all when none were — latched on `StatementContext.ReportedIgnoredDuplicate`, which the dispatch loop clears per statement.
+A severity-**0** Msg 3604 (`Duplicate key was ignored.`) goes out once per statement however many rows were dropped, behind the statement's `OUTPUT` rows and what its triggers sent, and not at all when none were or the statement fails (`StatementContext.OwesIgnoredDuplicateNotice`, probed 2026-12-31 against SQL Server 2025).
 An identity value is still consumed by a row that gets dropped.
 The option is per key, not per table: a row duplicating a lenient index's key is skipped while one duplicating a strict index's key on the same table still raises.
 With two lenient keys, a row that repeats an earlier one of its own statement and holds a NULL a column can't take is skipped here, where real raises Msg 515 (probed 2026-12-30).

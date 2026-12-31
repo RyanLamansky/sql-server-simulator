@@ -11,7 +11,7 @@ ALTER TABLE [schema.]table
     ADD [CONSTRAINT name] <body>
 
 ALTER TABLE [schema.]table
-    DROP CONSTRAINT [IF EXISTS] name [, name ...]
+    DROP { [CONSTRAINT] [IF EXISTS] name | COLUMN [IF EXISTS] name } [, ...]
 
 ALTER TABLE [schema.]table
     [WITH CHECK | WITH NOCHECK]
@@ -122,11 +122,10 @@ ALTER TABLE Orders CHECK CONSTRAINT ALL;
 ## DROP CONSTRAINT
 
 ```sql
-ALTER TABLE t DROP CONSTRAINT name [, name ...] [WITH (index_option [, …])]
-ALTER TABLE t DROP CONSTRAINT IF EXISTS name
+ALTER TABLE t DROP { [CONSTRAINT] [IF EXISTS] name [WITH (index_option [, …])] | COLUMN [IF EXISTS] name } [, …]
 ```
 
-The `WITH` options (`ONLINE`, `MAXDOP`, …) are parsed and discarded; a nonclustered key constraint refuses them with Msg 3748 then Msg 3727, while a clustered one or any other constraint takes them (probed 2026-09-25).
+The `WITH` options are parsed and discarded for a clustered key or any other constraint; a nonclustered key takes `ONLINE = OFF` and a compression, and refuses `ONLINE = ON` with Msg 3745 and `MAXDOP` or `MOVE TO` with Msg 3748, each then with Msg 3727 (probed 2026-12-31 against SQL Server 2025).
 
 Name lookup walks all four families on the target table in order:
 
@@ -146,10 +145,10 @@ Probe-confirmed shapes:
 | PK / UQ referenced by an incoming FK | Msg 3725 (`The constraint 'X' is being referenced by table 'Y', foreign key constraint 'Z'.`) |
 | Trailing comma | Msg 102 (probe-confirmed) |
 
-**Multi-drop is atomic** — all names resolve and validate first; any failure (Msg 3728 / 3725) leaves the table's constraint state unchanged.
-Probe-confirmed.
-
-The list may go on to drop columns — `DROP CONSTRAINT df, COLUMN b` — which runs the constraint drop then the column drop (probed 2026-10-01 against SQL Server 2025).
+**The list mixes constraints and columns**, `DROP CONSTRAINT df, COLUMN b` or `DROP COLUMN a, CONSTRAINT ck, COLUMN IF EXISTS c`, and is worked through in its order: a column goes once its constraint, or the computed column that reads it, has gone ahead of it, and not the other way round.
+An item that fails undoes the ones ahead of it.
+A name without a keyword is what the one before it is, and an `IF EXISTS` covers its own name alone: `DROP COLUMN IF EXISTS a, b` is Msg 4924 where `b` is missing.
+A name written twice is Msg 8168 (probed 2026-12-31 against SQL Server 2025).
 The `CONSTRAINT` keyword is optional — `DROP ck` drops the constraint, `DROP b` naming a column is Msg 3728 — though `IF EXISTS` needs it, `DROP IF EXISTS ck` being Msg 156 near `IF` (probed 2026-10-21 against SQL Server 2025).
 
 ## Multi-element ADD
@@ -343,7 +342,7 @@ A table type's `CREATE TYPE … AS TABLE` accepts one.
 - **`KeyConstraint.IsSystemNamed` is inferred from the name prefix** — `PK__` / `UQ__` → system-named.
   Custom names matching the prefix would report `is_system_named = true` incorrectly.
   Real SQL Server tracks the flag explicitly; the simulator inherits a no-flag pre-bundle storage layout and infers rather than adding a column-mutating change.
-- **A `DROP COLUMN` list going on to drop constraints** — `DROP COLUMN a, CONSTRAINT ck` — is Msg 156 at `CONSTRAINT` here, where real takes the list (probed 2026-10-21 against SQL Server 2025); the other order is built.
+- **A `DROP` list naming a period or an index beside a column** is Msg 156 at `PERIOD` or `INDEX` here, where real refuses the first by what the table holds and the second with Msg 10785 (probed 2026-12-31 against SQL Server 2025).
 - **What a change leaves in real's rows** beyond the column being widened isn't followed: a dropped fixed-width column that wasn't the last, or one made variable, takes its room there until a rebuild, and a later addition can be Msg 1701 for it (probed 2026-12-28).
 - **A sparse NULL costs nothing in real's row** and its type's width here, so a row of many, or of more columns than the 8,060 bytes have room for a null bitmap and offsets of, is Msg 511 where real stores it.
 - **A sparse column set's writes**: `OUTPUT … INTO`, `BULK INSERT` and a bulk load don't write through one (Msg 271 as a computed column); its client metadata reads as real's, `fSparseColumnSet` and updatable ([`tds-endpoint.md`](tds-endpoint.md#type-wire-codec)).
@@ -418,10 +417,10 @@ The constant itself is computed as the statement compiles whatever the table hol
 ### Grammar — DROP COLUMN
 
 ```sql
-ALTER TABLE [schema.]table DROP COLUMN [IF EXISTS] col [, col2, …]
+ALTER TABLE [schema.]table DROP COLUMN [IF EXISTS] col [, [COLUMN [IF EXISTS]] col2, …]
 ```
 
-Two-pass apply: every name is resolved + dependency-checked before any mutation, so a single Msg 5074 or Msg 4924 leaves the table unchanged.
+Each column is looked up and its dependencies checked in turn, and the rows are rewritten once for all of them; the list may hold constraints too ([DROP CONSTRAINT](#drop-constraint)).
 
 ### Dependency rejection — DROP COLUMN
 
@@ -502,6 +501,8 @@ Each value then meets the new column as a write does ([`dml.md`](dml.md#writing-
 A refused value ends the statement with Msg 3621, the Msg 515 naming the table three-part.
 A column made wider keeps the room it had until the table is rebuilt, so `char(4000)` to `char(5000)` is Msg 1701, the smallest row holding both (probed 2026-12-28).
 A change no `CAST` could make — `date → int`, `int → date`, `int → uniqueidentifier` — is **Msg 206** before any row is read (`Cast.IsIllegalExplicitConversion`).
+
+A `WITH (ONLINE = ON | OFF)` after the definition is read and discarded, and takes no other option (probed 2026-12-31 against SQL Server 2025).
 
 ### Blockers (Msg 5074)
 

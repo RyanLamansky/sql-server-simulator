@@ -182,7 +182,7 @@ internal sealed class InlinedScalarCalls(List<SimulatedSqlException>? errors, bo
     private static bool Inlines(BatchContext batch, UserDefinedFunction function) =>
         function is not ScalarFunction scalar
         || (batch.CurrentDatabase is { CompatibilityLevel: >= CompatibilityLevel.Sql150, ScopedConfiguration.TsqlScalarUdfInlining: true }
-            && (scalar.BodyInlines ??= ModuleInlining.Evaluate(scalar).InlineType));
+            && ModuleInlining.Inlines(scalar));
 
     /// <summary>
     /// Records the first object an inlining attempt's body names that doesn't

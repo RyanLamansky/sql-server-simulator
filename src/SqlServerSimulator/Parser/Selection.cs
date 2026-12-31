@@ -122,6 +122,15 @@ internal sealed partial class Selection
     public readonly bool IsAssignmentOnly;
 
     /// <summary>
+    /// The assignments, each at its place in the select list, that take the
+    /// last row's values once every row is in
+    /// (<see cref="SimulatedSqlResultSet.AssignLastRow"/>), those at the other
+    /// places being made as their row is projected; null when all are
+    /// (see <see cref="SettleAssignments"/>).
+    /// </summary>
+    internal AssignmentExpression?[]? AssignedAtEnd;
+
+    /// <summary>
     /// Target table name for a <c>SELECT … INTO target …</c> statement; null
     /// for a regular SELECT. Captured at parse time when an <c>INTO</c>
     /// clause appears between the projection list and FROM. Set-op chains
@@ -215,6 +224,14 @@ internal sealed partial class Selection
     /// <see cref="BuildSqlProjection"/>.
     /// </summary>
     internal CursorShape? CursorShape;
+
+    /// <summary>
+    /// Which columns a nested query over one source computes for each row
+    /// (<see cref="IsComputedTerm"/>), a view's plan taking its body's; null
+    /// when none, and for a query whose rows real builds before its reader's
+    /// (a row limit, a <c>DISTINCT</c>, a join).
+    /// </summary>
+    internal bool[]? ComputedOutputs;
 
     /// <summary>
     /// Whether this plan's own query block reads a <see cref="RowLocator"/>
@@ -2587,7 +2604,7 @@ internal sealed partial class Selection
                             // batch (probed 2026-10-04 against SQL Server 2025).
                             if (!context.Batch.IsSkipping && assignedSequences.Count != assignedSequences.Distinct().Count())
                                 throw SimulatedSqlException.NextValueForTwiceInAssignment();
-                            expressions.Add(new AssignmentExpression(atPrefixed.Value, slot, rhs, valueRead: distinct));
+                            expressions.Add(new AssignmentExpression(atPrefixed.Value, slot, rhs));
                         }
                         // The compound forms, `@v += expr` and its siblings, read
                         // the variable as each row assigns it, so a SELECT over a
@@ -2603,7 +2620,7 @@ internal sealed partial class Selection
                             if (slot is null)
                                 throw UndeclaredAssignmentTarget(context, atPrefixed.Value);
                             expressions.Add(new AssignmentExpression(atPrefixed.Value, slot,
-                                TwoSidedExpression.FromCompoundOp(compound.Character, new VariableReference(atPrefixed, context), rhs, context), valueRead: distinct));
+                                TwoSidedExpression.FromCompoundOp(compound.Character, new VariableReference(atPrefixed, context), rhs, context)));
                         }
                         else
                         {

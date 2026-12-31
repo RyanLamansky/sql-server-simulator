@@ -233,21 +233,21 @@ internal static class UncorrelatedSubqueryCache
             (grown.kept, grown.run) = rows;
             return grown;
         }
-
-        /// <summary>
-        /// Whether a name of <paramref name="type"/> can key a result: the
-        /// numbers, the date and time types, <c>uniqueidentifier</c> and the
-        /// character strings, whose values <see cref="SqlValue.IsIdenticalTo"/>
-        /// tells apart exactly. <c>xml</c> and the spatial types share the
-        /// string category without being compared as strings, and a
-        /// <c>sql_variant</c> compares its inner value by equality.
-        /// </summary>
-        private static bool Keys(SqlType type) =>
-            type.Category is not (SqlTypeCategory.Other or SqlTypeCategory.String) || SqlType.IsCollatedString(type);
     }
 
+    /// <summary>
+    /// Whether a value of <paramref name="type"/> can key a result: the
+    /// numbers, the date and time types, <c>uniqueidentifier</c> and the
+    /// character strings, whose values <see cref="SqlValue.IsIdenticalTo"/>
+    /// tells apart exactly. <c>xml</c> and the spatial types share the
+    /// string category without being compared as strings, and a
+    /// <c>sql_variant</c> compares its inner value by equality.
+    /// </summary>
+    internal static bool Keys(SqlType type) =>
+        type.Category is not (SqlTypeCategory.Other or SqlTypeCategory.String) || SqlType.IsCollatedString(type);
+
     /// <summary>Compares two keys value by value under <see cref="SqlValue.IsIdenticalTo"/>.</summary>
-    private sealed class IdenticalValues : IEqualityComparer<SqlValue[]>
+    internal sealed class IdenticalValues : IEqualityComparer<SqlValue[]>
     {
         public static readonly IdenticalValues Instance = new();
 

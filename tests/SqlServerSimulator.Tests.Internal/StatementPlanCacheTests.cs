@@ -260,7 +260,8 @@ public sealed class StatementPlanCacheTests
     /// </summary>
     [TestMethod]
     [DataRow("create function f (@x int) returns int as begin return (select v from dbo.t where id = @x) end", "select sum(dbo.f(id)) from t", 5L)]
-    [DataRow("create function f (@s varchar(9)) returns varchar(9) as begin return upper(@s) end", "select max(dbo.f('a')) from t", 5L)]
+    [DataRow("create function f (@s varchar(9)) returns varchar(9) as begin return upper(@s) end", "select max(dbo.f(id)) from t", 5L)]
+    [DataRow("create function f (@s varchar(9)) returns varchar(9) as begin return upper(@s) end", "select max(dbo.f('a')) from t", 2L)]
     [DataRow("create procedure p as if exists (select 1 from t) print 'a'; declare @n int = (select count(*) from t); set @n = len('abc')", "exec p", 6L)]
     [DataRow("", "if exists (select 1 from t) print 'a'", 2L)]
     [DataRow("", "declare @n int = 1; set @n = @n + 1; if @n = 2 print 'a'", 0L)]

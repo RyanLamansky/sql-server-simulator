@@ -124,11 +124,15 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 3748, then Msg 3727: <c>DROP CONSTRAINT … WITH
-    /// (…)</c> names a nonclustered key constraint, whose index takes none of
-    /// the clustered drop's options (probed 2026-09-25 against SQL Server 2025).
+    /// (MAXDOP = …)</c> or <c>MOVE TO</c> names a nonclustered key constraint
+    /// (probed 2026-09-25 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException DropNonClusteredWithClusteredClause(string constraintName) =>
         FollowedByConstraintNotDropped(new($"Cannot drop non-clustered index '{constraintName}' using drop clustered index clause.", 3748, 16, 2));
+
+    /// <summary>Mimics SQL Server error 1758: an <c>ALTER TABLE … DROP</c> of several things, one <c>WITH (ONLINE = ON)</c>.</summary>
+    internal static SimulatedSqlException OnlineChangeStandsAlone() =>
+        new("Only a single constraint can be added or dropped online with no other operations in the same statement.", 1758, 16, 1);
 
     /// <summary>
     /// Pairs <paramref name="error"/> with the Msg 5069 real sends after an

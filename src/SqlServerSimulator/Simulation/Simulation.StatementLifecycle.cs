@@ -385,6 +385,7 @@ partial class Simulation
                 ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge } or Operator { Character: '(' } => InliningStatement.Query,
                 _ => InliningStatement.NonQuery,
             };
+            batch.CurrentStatement.ReadsOrWritesRows = inlining == InliningStatement.Query || batch.Parser.Token is ReservedKeyword { Keyword: Keyword.With };
             if (inlining == InliningStatement.Query && !batch.IsSkipping && batch.InlinedCalls is null && batch.StatementsCompiledOnRun is { } compiledOnRun
                 && this.StatementStart.Token is { } first && compiledOnRun.CompilesNow(first.StartIndex))
             {
@@ -880,6 +881,7 @@ partial class Simulation
             // nested in it drew (probed 2026-12-27 against SQL Server 2025).
             if (batch.CurrentStatement.NestedWriteRun is { } nested)
                 nested.Before.Restore(connection);
+            batch.CurrentStatement.OwesIgnoredDuplicateNotice = false;
             // Deferred name resolution: real SQL Server binds object /
             // column names lazily, so an un-taken IF / WHILE branch (or a
             // block skipped after BREAK / CONTINUE / RETURN) that names a
@@ -1355,7 +1357,7 @@ partial class Simulation
                 yield return new SimulatedInfoOutcome(ExecutionTimes(batch, this.Clock, this.CreatedModule), followsRows: true);
             // So does what an absorbed overflow owes, a NULL a NOT NULL column
             // then refused among them (probed 2026-12-29).
-            foreach (var owed in ArithmeticNotices(batch))
+            foreach (var owed in OwedNotices(batch))
                 yield return owed;
             // Msg 3621 goes out ahead of the statement's DONE, as real sends it.
             if (IsStatementTerminationNoticed(batch, continuedError))

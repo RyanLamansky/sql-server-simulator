@@ -21,7 +21,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// — each row's <c>Run</c> overwrites the slot, so the final value is the
 /// last iterated row's RHS.
 /// </remarks>
-internal sealed class AssignmentExpression(string variableName, VariableSlot slot, Expression source, bool valueRead = false) : Expression
+internal sealed class AssignmentExpression(string variableName, VariableSlot slot, Expression source) : Expression
 {
     /// <summary>The variable's name as written, which the executing batch's <see cref="BatchContext.GetVariableSlot"/> finds it by.</summary>
     public readonly string VariableName = variableName;
@@ -40,28 +40,33 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
     internal DataMask? Mask;
 
     /// <summary>
-    /// The value as an append to the variable's text in place, when it is one
-    /// and nothing reads what <see cref="Run"/> returns — which a
-    /// <c>SELECT DISTINCT</c> compares, its assignments built with
-    /// <c>valueRead</c>.
+    /// The value as an append to the variable's text in place, when it is one;
+    /// nothing reads what <see cref="Run"/> then returns.
     /// </summary>
-    private readonly StringAppend? append = valueRead ? null : StringAppend.Of(variableName, slot, source);
+    private readonly StringAppend? append = StringAppend.Of(variableName, slot, source);
+
+    /// <summary>Set for one assigned once every row is in (<see cref="Selection.AssignedAtEnd"/>), which a row only computes.</summary>
+    internal bool OnlyComputes;
 
     public override SqlValue Run(RuntimeContext runtime)
     {
         var slot = runtime.Batch.GetVariableSlot(this.VariableName);
-        runtime.Batch.CurrentStatement.NoteAssigning(slot);
-        runtime = new(runtime.ResolveColumn, runtime.Batch, runningVariables: true);
+        if (!this.OnlyComputes)
+        {
+            runtime.Batch.CurrentStatement.NoteAssigning(slot);
+            runtime = new(runtime.ResolveColumn, runtime.Batch, runningVariables: true);
+        }
         // An append returns a NULL in the value's stead rather than build the
         // string it grew, which no reader of the rows asks for.
-        if (this.append is { } append && append.TryAppend(slot, runtime))
+        if (!this.OnlyComputes && this.append is { } append && append.TryAppend(slot, runtime))
             return SqlValue.Null(this.DeclaredType);
         var value = this.Source.Run(runtime);
         Cast.RejectRoundingUnderRoundAbort(value, this.DeclaredType, runtime.Batch);
         var coerced = SqlValue.NameVariantBase(value, Assigned(value, this.DeclaredType, this.declaredMaxLength, runtime.Batch), this.Source.ResultReportsNumeric);
         if (this.Mask is { } mask)
             coerced = DataMasking.ForAssignment(runtime.Batch, mask, value, coerced, this.DeclaredType);
-        slot.Assign(coerced);
+        if (!this.OnlyComputes)
+            slot.Assign(coerced);
         return coerced;
     }
 
