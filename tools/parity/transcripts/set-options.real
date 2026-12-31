@@ -1,0 +1,68 @@
+## set-options 1 ansi_nulls_off #3bb42f77
+(1,1)
+## set-options 2 ansi_nulls_off_in #9d4d0648
+(1)
+## set-options 3 concat_null_off #1e525442
+(a)
+## set-options 4 arithabort_off #30b5e902
+(NULL,NULL) ; 3606/0/0 L1 ; 3607/0/0 L1
+## set-options 5 ansi_warnings_off_trunc #83d3ee23
+(ab)
+## set-options 6 ansi_warnings_off_agg #495a7241
+(1)
+## set-options 7 arithignore #f1d66d3d
+(NULL)
+## set-options 8 numeric_roundabort #1099c195
+(8115,Arithmetic overflow error converting numeric to data type numeric.)
+## set-options 9 numeric_roundabort_err #ab6bef18
+(8115,Arithmetic overflow error converting numeric to data type numeric.)
+## set-options 10 dateformat #0d45770a
+(2020-02-01 00:00:00,2020-02-01 00:00:00,2020-01-02 00:00:00)
+## set-options 11 dateformat_ydm #e67b3282
+(2020-01-02 00:00:00,1)
+## set-options 12 datefirst #189dac5a
+(7,1)
+## set-options 13 language #85d00c5d
+5703/0/1 L1 ; (January,2020-02-01 00:00:00,British) ; 5703/0/1 L1
+## set-options 14 language_german #73ea1ace
+5703/0/1 L1 ; (Sonntag,März) ; 5703/0/1 L1
+## set-options 15 rowcount #51be8abe
+(1) ; (2)
+## set-options 16 nocount #41bb732d
+(1)
+## set-options 17 textsize #31bf5c68
+(abc,a)
+## set-options 18 xact_abort_options #27eda9d2
+(16384) ; (0)
+## set-options 19 options_default #68e756bb
+(5432)
+## set-options 20 quoted_identifier_off #db2b89a8
+(abc)
+## set-options 21 implicit_tran #07e93cf8
+(0) ; (1)
+## set-options 22 lock_timeout #6c73dc31
+(1234)
+## set-options 23 isolation_dbcc #0af739cb
+(textsize,-1) ; (language,us_english) ; (dateformat,mdy) ; (datefirst,7) ; (lock_timeout,-1) ; (quoted_identifier,SET) ; (ansi_null_dflt_on,SET) ; (ansi_warnings,SET) ; (ansi_padding,SET) ; (ansi_nulls,SET) ; (concat_null_yields_null,SET) ; (isolation level,serializable) ; 2528/0/1 L1
+## set-options 24 fmtonly #b61702cf
+
+## set-options 25 noexec #6465804c
+(after)
+## set-options 26 parseonly #f332d90b
+
+## set-options 27 showplan_text #439f496d
+1067/15/1 L1
+## set-options 28 statistics_io #39afab09
+3615/0/0 L1
+## set-options 29 set_bad #97710f6d
+195/15/5 L1
+## set-options 30 set_two #a4e7ae65
+(1,1)
+## set-options 31 cursor_close_on_commit #bb6c0e41
+(4)
+## set-options 32 ansi_null_dflt #6a3d007a
+(False)
+## set-options 33 context_info #1a1b57e0
+(0x0102000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)
+## set-options 34 query_governor #acfeb07c
+(1)

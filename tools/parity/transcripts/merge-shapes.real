@@ -1,0 +1,369 @@
+## merge-shapes 1 table_upd_ins_0 #69cd27e9
+
+(3) ; (1,10,a) ; (2,200,B) ; (3,300,C) ; (4,400,D)
+## merge-shapes 2 table_upd_ins_1 #316bad90
+
+(UPDATE,2,2,200) ; (UPDATE,3,3,300) ; (INSERT,4,NULL,400) ; (3) ; (1,10,a) ; (2,200,B) ; (3,300,C) ; (4,400,D)
+## merge-shapes 3 table_upd_ins_2 #58c63955
+
+(3) ; (INSERT,1) ; (UPDATE,2) ; (1,10,a) ; (2,200,B) ; (3,300,C) ; (4,400,D)
+## merge-shapes 4 table_del_ins_0 #77a149bd
+
+(3) ; (1,10,a) ; (4,400,NULL)
+## merge-shapes 5 table_del_ins_1 #b47e9ca3
+
+(DELETE,NULL,2,NULL) ; (DELETE,NULL,3,NULL) ; (INSERT,4,NULL,400) ; (3) ; (1,10,a) ; (4,400,NULL)
+## merge-shapes 6 table_del_ins_2 #88f2fb24
+
+(3) ; (DELETE,2) ; (INSERT,1) ; (1,10,a) ; (4,400,NULL)
+## merge-shapes 7 table_bysrc_del_0 #4f324071
+
+(1) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 8 table_bysrc_del_1 #63a4230b
+
+(DELETE,NULL,1,NULL) ; (1) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 9 table_bysrc_del_2 #2236bcab
+
+(1) ; (DELETE,1) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 10 table_bysrc_upd_0 #f649ce99
+
+(2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 11 table_bysrc_upd_1 #a4992698
+
+(UPDATE,1,1,0) ; (UPDATE,3,3,-1) ; (2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 12 table_bysrc_upd_2 #eae6023c
+
+(2) ; (UPDATE,2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 13 table_all3_0 #cb4dd55b
+
+(4) ; (1,10,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 14 table_all3_1 #235ff486
+
+(INSERT,4,NULL,400) ; (UPDATE,1,1,10) ; (DELETE,NULL,2,NULL) ; (UPDATE,3,3,330) ; (4) ; (1,10,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 15 table_all3_2 #ea82ab10
+
+(4) ; (DELETE,1) ; (INSERT,1) ; (UPDATE,2) ; (1,10,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 16 table_ins_only_0 #9f00389c
+
+213/16/1 L1
+## merge-shapes 17 table_ins_only_1 #fba26efa
+
+213/16/1 L1
+## merge-shapes 18 table_ins_only_2 #b2e66dbc
+
+213/16/1 L1
+## merge-shapes 19 table_ins_default_0 #061fa9e1
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 20 table_ins_default_1 #7ac3181d
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 21 table_ins_default_2 #b36170e4
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 22 derived_upd_ins_0 #abbc859a
+
+(2) ; (1,10,a) ; (2,20,b) ; (3,300,C) ; (4,400,D)
+## merge-shapes 23 derived_upd_ins_1 #534f6831
+
+(UPDATE,3,3,300) ; (INSERT,4,NULL,400) ; (2) ; (1,10,a) ; (2,20,b) ; (3,300,C) ; (4,400,D)
+## merge-shapes 24 derived_upd_ins_2 #10d4ab56
+
+(2) ; (INSERT,1) ; (UPDATE,1) ; (1,10,a) ; (2,20,b) ; (3,300,C) ; (4,400,D)
+## merge-shapes 25 derived_del_ins_0 #dd70ab2e
+
+(2) ; (1,10,a) ; (2,20,b) ; (4,400,NULL)
+## merge-shapes 26 derived_del_ins_1 #8aa28b37
+
+(DELETE,NULL,3,NULL) ; (INSERT,4,NULL,400) ; (2) ; (1,10,a) ; (2,20,b) ; (4,400,NULL)
+## merge-shapes 27 derived_del_ins_2 #4d88e75c
+
+(2) ; (DELETE,1) ; (INSERT,1) ; (1,10,a) ; (2,20,b) ; (4,400,NULL)
+## merge-shapes 28 derived_bysrc_del_0 #d6bec499
+
+(2) ; (3,30,NULL)
+## merge-shapes 29 derived_bysrc_del_1 #b56a0564
+
+(DELETE,NULL,1,NULL) ; (DELETE,NULL,2,NULL) ; (2) ; (3,30,NULL)
+## merge-shapes 30 derived_bysrc_del_2 #11d25745
+
+(2) ; (DELETE,2) ; (3,30,NULL)
+## merge-shapes 31 derived_bysrc_upd_0 #58077171
+
+(2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 32 derived_bysrc_upd_1 #83caee47
+
+(UPDATE,1,1,0) ; (UPDATE,3,3,-1) ; (2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 33 derived_bysrc_upd_2 #3dfaab5a
+
+(2) ; (UPDATE,2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 34 derived_all3_0 #e0d331d9
+
+(4) ; (1,10,gone) ; (2,20,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 35 derived_all3_1 #af50c3f5
+
+(INSERT,4,NULL,400) ; (UPDATE,1,1,10) ; (UPDATE,2,2,20) ; (UPDATE,3,3,330) ; (4) ; (1,10,gone) ; (2,20,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 36 derived_all3_2 #a80a1bab
+
+(4) ; (INSERT,1) ; (UPDATE,3) ; (1,10,gone) ; (2,20,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 37 derived_ins_only_0 #318895ef
+
+213/16/1 L1
+## merge-shapes 38 derived_ins_only_1 #d8abbe69
+
+213/16/1 L1
+## merge-shapes 39 derived_ins_only_2 #c575efcb
+
+213/16/1 L1
+## merge-shapes 40 derived_ins_default_0 #96102931
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 41 derived_ins_default_1 #a3ed1596
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 42 derived_ins_default_2 #51c21548
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 43 values_upd_ins_0 #adf1cbd2
+
+4104/16/1 L1
+## merge-shapes 44 values_upd_ins_1 #f72e8688
+
+4104/16/1 L1
+## merge-shapes 45 values_upd_ins_2 #a2d09a24
+
+4104/16/1 L1
+## merge-shapes 46 values_del_ins_0 #766d5c88
+
+4104/16/1 L1
+## merge-shapes 47 values_del_ins_1 #4bae7946
+
+4104/16/1 L1
+## merge-shapes 48 values_del_ins_2 #3f520b67
+
+4104/16/1 L1
+## merge-shapes 49 values_bysrc_del_0 #9381bcf4
+
+4104/16/1 L1
+## merge-shapes 50 values_bysrc_del_1 #03d66631
+
+4104/16/1 L1
+## merge-shapes 51 values_bysrc_del_2 #90235acc
+
+4104/16/1 L1
+## merge-shapes 52 values_bysrc_upd_0 #3d9f4bd8
+
+4104/16/1 L1
+## merge-shapes 53 values_bysrc_upd_1 #e3f27690
+
+4104/16/1 L1
+## merge-shapes 54 values_bysrc_upd_2 #4e39a27c
+
+4104/16/1 L1
+## merge-shapes 55 values_all3_0 #653dba9e
+
+4104/16/1 L1
+## merge-shapes 56 values_all3_1 #bc8109f3
+
+4104/16/1 L1
+## merge-shapes 57 values_all3_2 #878b27d8
+
+4104/16/1 L1
+## merge-shapes 58 values_ins_only_0 #dc6fcdba
+
+4104/16/1 L1
+## merge-shapes 59 values_ins_only_1 #7cbc767d
+
+4104/16/1 L1
+## merge-shapes 60 values_ins_only_2 #6d0dd72a
+
+4104/16/1 L1
+## merge-shapes 61 values_ins_default_0 #ca2e9c94
+
+4104/16/1 L1
+## merge-shapes 62 values_ins_default_1 #6edc9ea3
+
+4104/16/1 L1
+## merge-shapes 63 values_ins_default_2 #f9c1a383
+
+4104/16/1 L1
+## merge-shapes 64 dup_upd_ins_0 #e48274e2
+
+(8672,The MERGE statement attempted to UPDATE or DELETE the same row more than once. This happens when a target row matches more than one source row. A MERGE statement cannot UPDATE/DELETE the same ro … 403 characters, 68f30307
+## merge-shapes 65 dup_upd_ins_1 #9e6cc831
+
+(UPDATE,2,2,200) ; (8672,The MERGE statement attempted to UPDATE or DELETE the same row more than once. This happens when a target row matches more than one source row. A MERGE statement cannot UPDATE … 422 characters, 1ebea882
+## merge-shapes 66 dup_upd_ins_2 #4445f9d0
+
+(8672,The MERGE statement attempted to UPDATE or DELETE the same row more than once. This happens when a target row matches more than one source row. A MERGE statement cannot UPDATE/DELETE the same ro … 403 characters, 68f30307
+## merge-shapes 67 dup_del_ins_0 #0af424a7
+
+(3) ; (1,10,a) ; (4,400,NULL)
+## merge-shapes 68 dup_del_ins_1 #f6405c89
+
+(DELETE,NULL,2,NULL) ; (DELETE,NULL,3,NULL) ; (INSERT,4,NULL,400) ; (3) ; (1,10,a) ; (4,400,NULL)
+## merge-shapes 69 dup_del_ins_2 #7765459f
+
+(3) ; (DELETE,2) ; (INSERT,1) ; (1,10,a) ; (4,400,NULL)
+## merge-shapes 70 dup_bysrc_del_0 #d5dfc9be
+
+(1) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 71 dup_bysrc_del_1 #7bcadb90
+
+(DELETE,NULL,1,NULL) ; (1) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 72 dup_bysrc_del_2 #0f3d2ee3
+
+(1) ; (DELETE,1) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 73 dup_bysrc_upd_0 #b4ee40a6
+
+(2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 74 dup_bysrc_upd_1 #cf4d546b
+
+(UPDATE,1,1,0) ; (UPDATE,3,3,-1) ; (2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 75 dup_bysrc_upd_2 #60aacf11
+
+(2) ; (UPDATE,2) ; (1,0,a) ; (2,20,b) ; (3,-1,NULL)
+## merge-shapes 76 dup_all3_0 #b35b2f42
+
+(4) ; (1,10,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 77 dup_all3_1 #3d426f9b
+
+(INSERT,4,NULL,400) ; (UPDATE,1,1,10) ; (DELETE,NULL,2,NULL) ; (UPDATE,3,3,330) ; (4) ; (1,10,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 78 dup_all3_2 #ca262bb9
+
+(4) ; (DELETE,1) ; (INSERT,1) ; (UPDATE,2) ; (1,10,gone) ; (3,330,NULL) ; (4,400,NULL)
+## merge-shapes 79 dup_ins_only_0 #113fe8ea
+
+213/16/1 L1
+## merge-shapes 80 dup_ins_only_1 #ab3e1a06
+
+213/16/1 L1
+## merge-shapes 81 dup_ins_only_2 #534bb143
+
+213/16/1 L1
+## merge-shapes 82 dup_ins_default_0 #4056a63a
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 83 dup_ins_default_1 #9de7e683
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 84 dup_ins_default_2 #b1d4e7d3
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 85 empty_upd_ins_0 #293390e7
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 86 empty_upd_ins_1 #4abf9486
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 87 empty_upd_ins_2 #bd0bc185
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 88 empty_del_ins_0 #d7df4d30
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 89 empty_del_ins_1 #d8452952
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 90 empty_del_ins_2 #6d269803
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 91 empty_bysrc_del_0 #0d6f904c
+
+(3)
+## merge-shapes 92 empty_bysrc_del_1 #bb82d55a
+
+(DELETE,NULL,1,NULL) ; (DELETE,NULL,2,NULL) ; (DELETE,NULL,3,NULL) ; (3)
+## merge-shapes 93 empty_bysrc_del_2 #2773461e
+
+(3) ; (DELETE,3)
+## merge-shapes 94 empty_bysrc_upd_0 #ed128a12
+
+(1) ; (1,0,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 95 empty_bysrc_upd_1 #64cd1f87
+
+(UPDATE,1,1,0) ; (1) ; (1,0,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 96 empty_bysrc_upd_2 #edeba928
+
+(1) ; (UPDATE,1) ; (1,0,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 97 empty_all3_0 #b10ded4a
+
+(3) ; (1,10,gone) ; (2,20,gone) ; (3,30,gone)
+## merge-shapes 98 empty_all3_1 #19ddbad8
+
+(UPDATE,1,1,10) ; (UPDATE,2,2,20) ; (UPDATE,3,3,30) ; (3) ; (1,10,gone) ; (2,20,gone) ; (3,30,gone)
+## merge-shapes 99 empty_all3_2 #61792195
+
+(3) ; (UPDATE,3) ; (1,10,gone) ; (2,20,gone) ; (3,30,gone)
+## merge-shapes 100 empty_ins_only_0 #13d20612
+
+213/16/1 L1
+## merge-shapes 101 empty_ins_only_1 #46906621
+
+213/16/1 L1
+## merge-shapes 102 empty_ins_only_2 #45e0d33a
+
+213/16/1 L1
+## merge-shapes 103 empty_ins_default_0 #1086011a
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 104 empty_ins_default_1 #63be451b
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 105 empty_ins_default_2 #2b26fb91
+
+(0) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 106 top #c23125dd
+
+(1,10,a) ; (2,0,b) ; (3,30,NULL)
+## merge-shapes 107 hold #267eeb52
+
+(1,10,a) ; (2,1,b) ; (3,1,NULL)
+## merge-shapes 108 no_semicolon #4c3f09a9
+
+(10713,A MERGE statement must be terminated by a semi-colon (;).)
+## merge-shapes 109 two_matched_update #8b59a11f
+
+(10714,An action of type 'WHEN MATCHED' cannot appear more than once in a 'UPDATE' clause of a MERGE statement.)
+## merge-shapes 110 insert_identity #4c7c3e99
+
+(1,200) ; (2,300) ; (3,400)
+## merge-shapes 111 update_key #1b05f92c
+
+(1,10,a) ; (102,20,b) ; (103,30,NULL)
+## merge-shapes 112 rowversion_out #ba5d4494
+
+209/16/1 L1
+## merge-shapes 113 on_constant_false #fd6a2ed0
+
+(1,10,a) ; (2,20,b) ; (3,30,NULL) ; (12,200,NULL) ; (13,300,NULL) ; (14,400,NULL)
+## merge-shapes 114 target_cte #bed1ee42
+
+(1,10,a) ; (2,7,b) ; (3,7,NULL)
+## merge-shapes 115 target_view #a3d08748
+
+(1,10,a) ; (2,8,b) ; (3,8,NULL)
+## merge-shapes 116 check_violation #6e8dbbe6
+
+(547,The MERGE statement conflicted with the CHECK constraint "ck". The conflict occurred in database "zz_parity", table "dbo.t", column 'v'.) ; (1,10,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 117 trigger_counts #b8b4780f
+
+(1,0) ; (2,2) ; (0,1)
+## merge-shapes 118 output_into_table #45232a35
+
+(UPDATE,2) ; (UPDATE,3) ; (INSERT,4)
+## merge-shapes 119 action_in_where #f3734e36
+
+(10729,A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed in a SELECT statement that is not the immediate source of rows for an INSERT statement.)
+## merge-shapes 120 composable_insert #ea58062d
+
+(UPDATE) ; (UPDATE)
+## merge-shapes 121 null_on #b5554af1
+
+(1,10,a) ; (2,20,b) ; (3,30,NULL) ; (99,1,NULL)
+## merge-shapes 122 collation_on #1ec8b3ab
+
+(1,77,a) ; (2,20,b) ; (3,30,NULL)
+## merge-shapes 123 serializable_hint #17abb5b7
+
+(1,10,a) ; (2,20,b) ; (3,30,NULL) ; (4,400,NULL)

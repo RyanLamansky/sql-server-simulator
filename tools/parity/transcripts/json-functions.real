@@ -1,0 +1,146 @@
+## json-functions 1 cast_00 #2ba803cb
+({})
+## json-functions 2 len_00 #c8dec7e2
+(18,1,NULL)
+## json-functions 3 cast_01 #172cd16a
+([])
+## json-functions 4 len_01 #4c89b1a9
+(18,1,NULL)
+## json-functions 5 cast_02 #2f4869e6
+({"a":1})
+## json-functions 6 len_02 #6f29a68b
+(43,1,1)
+## json-functions 7 cast_03 #5bdd3439
+({"a":1})
+## json-functions 8 len_03 #9820eaa4
+(43,1,1)
+## json-functions 9 cast_04 #79a9c48b
+({"b":[1,2.50,true,null,"x"]})
+## json-functions 10 len_04 #902fbdfb
+(79,1,NULL)
+## json-functions 11 cast_05 #94ec0e4d
+([1,[2,[3]]])
+## json-functions 12 len_05 #34063ed1
+(50,1,NULL)
+## json-functions 13 cast_06 #7fcaf3a7
+({"n":1000.0000000000})
+## json-functions 14 len_06 #ed4753cc
+(56,1,NULL)
+## json-functions 15 cast_07 #a6859311
+({"n":0.0})
+## json-functions 16 len_07 #875da012
+(52,1,NULL)
+## json-functions 17 cast_08 #bf8f961e
+({"s":"é\n"})
+## json-functions 18 len_08 #51b1f9dd
+(48,1,NULL)
+## json-functions 19 cast_09 #d35564eb
+({"o":{"p":{"q":1}}})
+## json-functions 20 len_09 #09d42862
+(85,1,NULL)
+## json-functions 21 cast_10 #3956ec2b
+(E13609: JSON text is not properly formatted. Unexpected character '"' is found at position 0.)
+## json-functions 22 len_10 #9973851a
+(13609,JSON text is not properly formatted. Unexpected character '"' is found at position 0.)
+## json-functions 23 cast_11 #235aaf97
+(E13609: JSON text is not properly formatted. Unexpected character '1' is found at position 0.)
+## json-functions 24 len_11 #41a13da2
+(13609,JSON text is not properly formatted. Unexpected character '1' is found at position 0.)
+## json-functions 25 cast_12 #52ff3652
+(E13609: JSON text is not properly formatted. Unexpected character 'n' is found at position 0.)
+## json-functions 26 len_12 #aa67eff7
+(13609,JSON text is not properly formatted. Unexpected character 'n' is found at position 0.)
+## json-functions 27 cast_13 #af990673
+(E13609: JSON text is not properly formatted. Unexpected character 't' is found at position 0.)
+## json-functions 28 len_13 #85155180
+(13609,JSON text is not properly formatted. Unexpected character 't' is found at position 0.)
+## json-functions 29 cast_14 #eb182088
+(E13609: JSON text is not properly formatted. Unexpected character '}' is found at position 5.)
+## json-functions 30 len_14 #3ddc1b3e
+(13609,JSON text is not properly formatted. Unexpected character '}' is found at position 5.)
+## json-functions 31 cast_15 #094d6188
+(E13609: JSON text is not properly formatted. Unexpected character ']' is found at position 3.)
+## json-functions 32 len_15 #d7e1d4ab
+(13609,JSON text is not properly formatted. Unexpected character ']' is found at position 3.)
+## json-functions 33 cast_16 #a2230e2f
+(E13609: JSON text is not properly formatted. Unexpected character '.' is found at position 6.)
+## json-functions 34 len_16 #4ccf957c
+(13609,JSON text is not properly formatted. Unexpected character '.' is found at position 6.)
+## json-functions 35 cast_17 #7d2cf161
+(E13609: JSON text is not properly formatted. Unexpected character '.' is found at position 0.)
+## json-functions 36 len_17 #0ea05371
+(13609,JSON text is not properly formatted. Unexpected character '.' is found at position 0.)
+## json-functions 37 cast_18 #e62121cb
+(E13609: JSON text is not properly formatted. Unexpected character '.' is found at position 1.)
+## json-functions 38 len_18 #43d6457a
+(13609,JSON text is not properly formatted. Unexpected character '.' is found at position 1.)
+## json-functions 39 cast_19 #cac1aa45
+({"big":12345678901234567890123})
+## json-functions 40 len_19 #18a2d67c
+(62,1,NULL)
+## json-functions 41 col_store #d9537895
+(1,{"a":[1,2]},55) ; (2,[1,2],30) ; (3,NULL,NULL)
+## json-functions 42 col_invalid #f3820acd
+(13609,JSON text is not properly formatted. Unexpected character 'b' is found at position 1.)
+## json-functions 43 compare #8facdb7e
+13636/16/1 L1
+## json-functions 44 order_by #3499c2dc
+13609/16/9 L1
+## json-functions 45 group_by #4f11039e
+13609/16/9 L1
+## json-functions 46 distinct #6010452b
+13609/16/9 L1
+## json-functions 47 to_varchar #83c62b9a
+529/16/1 L1
+## json-functions 48 from_varbinary #ffb551d0
+529/16/1 L1
+## json-functions 49 sql_variant #8c3f5e2b
+206/16/2 L1
+## json-functions 50 concat #2bad29ed
+402/16/1 L1
+## json-functions 51 isnull #18dcf3bd
+([])
+## json-functions 52 coalesce #87c62f3c
+([1],nvarchar)
+## json-functions 53 modify #8bf905c3
+({"a":5,"b":"x"})
+## json-functions 54 modify_append #370a9252
+({"a":[1,2]})
+## json-functions 55 modify_strict #a8888eb4
+(13608,Property cannot be found on the specified JSON path.) ; ({"a":1})
+## json-functions 56 json_value_returning #2d930961
+(12,2024-01-02 00:00:00)
+## json-functions 57 json_query #eae2cb52
+([1,{"b":2}],{"b":2})
+## json-functions 58 json_contains #5d38df07
+(1,1,0)
+## json-functions 59 json_path_exists #dd599978
+(1,0)
+## json-functions 60 json_object #7c7e5fb7
+({"a":1,"b":null,"c":"x"},{"a":1},{})
+## json-functions 61 json_array #639927a0
+([1,"x",1.50],[1,null],[])
+## json-functions 62 json_object_nested #f6e75741
+({"a":[1,2],"b":{"c":3}})
+## json-functions 63 json_objectagg #40bc2601
+({"a":1,"b":2})
+## json-functions 64 json_arrayagg #e0eb6535
+([1,2,3],[1,2,3])
+## json-functions 65 json_arrayagg_null #f8f95b02
+([1],[1,null])
+## json-functions 66 json_object_types #e8787436
+({"d":"2024-01-02","dt":"2024-01-02T03:04:05.123","b":true,"g":"6F9619FF-8B86-D011-B42D-00C04FC964FF","bin":"AQI="})
+## json-functions 67 openjson_json #665a23ab
+(1) ; (2)
+## json-functions 68 for_json_json_col #3c20bcfd
+([{"id":1,"j":{"x":1}}])
+## json-functions 69 json_modify_on_json #e2d83cff
+206/16/2 L1
+## json-functions 70 isjson_types #f9f85dc7
+(1,1,1,1,0)
+## json-functions 71 json_col_catalog #9eea062d
+(j,json,-1,244)
+## json-functions 72 json_index #11291ef0
+~
+## json-functions 73 json_param_len #f6ae0cd7
+13609/16/9 L1

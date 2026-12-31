@@ -1,0 +1,126 @@
+## new-scalars 1 e00 #ceeff79b
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 2 e01 #ce0ac50f
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 3 e02 #937e2c88
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 4 e03 #00ae13e7
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 5 e04 #f67db46f
+(a#b#c#)
+## new-scalars 6 e05 #622276f9
+(a1b#c333)
+## new-scalars 7 e06 #557f7e91
+(a[b]c)
+## new-scalars 8 e07 #e44fdc76
+(333)
+## new-scalars 9 e08 #97601501
+(NULL)
+## new-scalars 10 e09 #e1d91c4a
+(4)
+## new-scalars 11 e10 #dbf67fd4
+(6)
+## new-scalars 12 e11 #efd9a47f
+(2)
+## new-scalars 13 e12 #e869f866
+(3)
+## new-scalars 14 e13 #28fcff0b
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 15 e14 #b6c7b4ff
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 16 e15 #9e9f9a2d
+(*é***)
+## new-scalars 17 e16 #d721dbbc
+(E156 s1: Incorrect syntax near the keyword 'regexp_like'.)
+## new-scalars 18 e17 #288fe554
+(bar.com)
+## new-scalars 19 e18 #be89594f
+(-a-b-c-)
+## new-scalars 20 e19 #fbdafdea
+(été)
+## new-scalars 21 e20 #fafa249d
+(😀)
+## new-scalars 22 e21 #d8b6cbd4
+(x\y)
+## new-scalars 23 e22 #62a7ae92
+(E9841 s1: An invalid Unicode escape sequence was specified in the input. Unicode escape sequences should be specified as <UESCAPE character>XXXX or <UESCAPE character>+XXXXXX where X is a <hexit>.)
+## new-scalars 24 e23 #caa7fb0d
+(SGVsbG8=)
+## new-scalars 25 e24 #2523cb15
+(效汬o)
+## new-scalars 26 e25 #f920320b
+(AA)
+## new-scalars 27 e26 #aa8656d2
+(E9803 s20: Invalid data for type "Base64Decode".)
+## new-scalars 28 e27 #0c96e207
+(E9847 s1: The fuzzy string matching function does not support SQL_* collations. Use a Windows collation instead.)
+## new-scalars 29 e28 #238635d2
+(E9847 s1: The fuzzy string matching function does not support SQL_* collations. Use a Windows collation instead.)
+## new-scalars 30 e29 #1cd1b585
+(E9847 s1: The fuzzy string matching function does not support SQL_* collations. Use a Windows collation instead.)
+## new-scalars 31 e30 #a8ed5767
+(E9847 s1: The fuzzy string matching function does not support SQL_* collations. Use a Windows collation instead.)
+## new-scalars 32 e31 #28b476cc
+(bc)
+## new-scalars 33 e32 #d1a17873
+(ab)
+## new-scalars 34 e33 #e445d46c
+(a|c)
+## new-scalars 35 e34 #36ad1ed0
+(a)
+## new-scalars 36 e35 #9537cdbe
+(a)
+## new-scalars 37 e36 #bcc89aa8
+(a)
+## new-scalars 38 e37 #b6b44c40
+(E8116 s1: Argument data type NULL is invalid for argument 1 of string_agg function.)
+## new-scalars 39 e38 #345f3387
+(2026-12-31)
+## new-scalars 40 e39 #3aabcc9f
+(86400000000000)
+## new-scalars 41 e40 #4c57548c
+(2024-01-08)
+## new-scalars 42 e41 #1e8f920f
+(2024-04-01)
+## new-scalars 43 e42 #3648d968
+(2024-04-01)
+## new-scalars 44 e43 #2a84ad72
+(2024-05-06 00:00:00.0000000)
+## new-scalars 45 e44 #5f1682bc
+(E9810 s10: The datepart millisecond is not supported by date function datetrunc for data type date.)
+## new-scalars 46 e45 #7cb1c24a
+(2.5)
+## new-scalars 47 e46 #4e5b0bb3
+(a)
+## new-scalars 48 e47 #207eac15
+(2)
+## new-scalars 49 e48 #5b74e3b5
+(NULL)
+## new-scalars 50 e49 #71d48b37
+(1,1)
+## new-scalars 51 e50 #3b1a8363
+(8.00)
+## new-scalars 52 product_agg #da5a51a0
+(9.000000,9.000000) ; 8153/0/1 L1
+## new-scalars 53 product_int #1d4651c3
+(8115,Arithmetic overflow error converting expression to data type int.)
+## new-scalars 54 regexp_split #1fda815a
+(a,1) ; (b,2) ; (c,3)
+## new-scalars 55 regexp_matches #07e5408a
+(1,1,2,a1,[{"value":"a","start":1,"length":1},{"value":"1","start":2,"length":1}]) ; (2,3,5,b22,[{"value":"b","start":3,"length":1},{"value":"22","start":4,"length":2}]) ; (3,6,9,c333,[{"value":"c","start":6,"length":1},{"value":"333","start":7,"length":3}])
+## new-scalars 56 string_split_ord #43879eb3
+(a,1) ; (b,2) ; (,3) ; (c,4)
+## new-scalars 57 approx_pct #8ced0282
+(50.5,50)
+## new-scalars 58 generate_series_step #bdde6270
+(10) ; (7) ; (4) ; (1)
+## new-scalars 59 generate_series_dec #3c9b7654
+(0.00) ; (0.25) ; (0.50) ; (0.75) ; (1.00)
+## new-scalars 60 json_object_regexp #ead15098
+({"m":"9"})
+## new-scalars 61 regexp_in_check #4ed69be0
+(547,The INSERT statement conflicted with the CHECK constraint "CK__t__s__########". The conflict occurred in database "zz_parity", table "dbo.t", column 's'.)
+## new-scalars 62 regexp_index_where #0897729b
+(1)
+## new-scalars 63 regexp_collation_ci #1d57bc5b
+(0)

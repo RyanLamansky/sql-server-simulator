@@ -1,0 +1,256 @@
+## pivot 1 zzpv_pivot_agg_sum_amt #d6e24c85
+(east,5.00,NULL,NULL,NULL) ; (east,10.50,NULL,NULL,NULL) ; (east,NULL,20.25,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,3.00,NULL) ; (west,7.75,NULL,NULL,NULL) ; (west,NULL,NULL,12.00,NULL)
+## pivot 2 zzpv_pivot_agg_count_amt #b900598f
+(east,1,0,0,0) ; (east,1,0,0,0) ; (east,0,1,0,0) ; (north,0,0,0,0) ; (west,0,0,1,0) ; (west,1,0,0,0) ; (west,0,0,1,0)
+## pivot 3 zzpv_pivot_agg_avg_amt #10ed6618
+(east,5.000000,NULL,NULL,NULL) ; (east,10.500000,NULL,NULL,NULL) ; (east,NULL,20.250000,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,3.000000,NULL) ; (west,7.750000,NULL,NULL,NULL) ; (west,NULL,NULL,12.000000,NULL)
+## pivot 4 zzpv_pivot_agg_min_amt #9fedaad8
+(east,5.00,NULL,NULL,NULL) ; (east,10.50,NULL,NULL,NULL) ; (east,NULL,20.25,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,3.00,NULL) ; (west,7.75,NULL,NULL,NULL) ; (west,NULL,NULL,12.00,NULL)
+## pivot 5 zzpv_pivot_agg_max_amt #054754b0
+(east,5.00,NULL,NULL,NULL) ; (east,10.50,NULL,NULL,NULL) ; (east,NULL,20.25,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,3.00,NULL) ; (west,7.75,NULL,NULL,NULL) ; (west,NULL,NULL,12.00,NULL)
+## pivot 6 zzpv_pivot_agg_sum_units #ef049c3f
+(east,1,NULL,NULL,NULL) ; (east,3,NULL,NULL,NULL) ; (east,NULL,4,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,1,NULL) ; (west,2,NULL,NULL,NULL) ; (west,NULL,NULL,6,NULL)
+## pivot 7 zzpv_pivot_agg_avg_units #1c6f6819
+(east,1,NULL,NULL,NULL) ; (east,3,NULL,NULL,NULL) ; (east,NULL,4,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,1,NULL) ; (west,2,NULL,NULL,NULL) ; (west,NULL,NULL,6,NULL)
+## pivot 8 zzpv_pivot_agg_count_units #953d4e8d
+(east,1,0,0,0) ; (east,1,0,0,0) ; (east,0,1,0,0) ; (north,0,0,0,0) ; (west,0,0,1,0) ; (west,1,0,0,0) ; (west,0,0,1,0)
+## pivot 9 zzpv_pivot_agg_max_note #3b9918f4
+(east,NULL,NULL,NULL,NULL) ; (east,a,NULL,NULL,NULL) ; (east,NULL,b,NULL,NULL) ; (north,NULL,NULL,NULL,f) ; (west,NULL,NULL,e,NULL) ; (west,c,NULL,NULL,NULL) ; (west,NULL,NULL,d,NULL)
+## pivot 10 zzpv_pivot_agg_min_d #00666c4b
+(east,2024-01-15 00:00:00,NULL,NULL,NULL) ; (east,2023-01-15 00:00:00,NULL,NULL,NULL) ; (east,NULL,2023-04-15 00:00:00,NULL,NULL) ; (north,NULL,NULL,NULL,2024-10-01 00:00:00) ; (west,NULL,NULL,2024-08-01 00:00:00,NULL) ; (west,2023-02-01 00:00:00,NULL,NULL,NULL) ; (west,NULL,NULL,2024-07-01 00:00:00,NULL)
+## pivot 11 zzpv_pivot_agg_stdev_amt #978fcfb1
+(east,NULL,NULL,NULL,NULL) ; (east,NULL,NULL,NULL,NULL) ; (east,NULL,NULL,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,NULL,NULL)
+## pivot 12 zzpv_pivot_agg_var_units #6fe3c30d
+(east,NULL,NULL,NULL,NULL) ; (east,NULL,NULL,NULL,NULL) ; (east,NULL,NULL,NULL,NULL) ; (north,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,NULL,NULL) ; (west,NULL,NULL,NULL,NULL)
+## pivot 13 zzpv_pivot_agg_count_big_amt #447e9062
+(east,1,0,0,0) ; (east,1,0,0,0) ; (east,0,1,0,0) ; (north,0,0,0,0) ; (west,0,0,1,0) ; (west,1,0,0,0) ; (west,0,0,1,0)
+## pivot 14 zzpv_pivot_agg_checksum_agg_units #ea6f0811
+406/16/1 L6
+## pivot 15 zzpv_pivot_agg_string_agg_note_ #1b9d08c8
+102/15/1 L6
+## pivot 16 zzpv_pivot_agg_count_distinct_amt #a3d886df
+156/15/1 L6
+## pivot 17 zzpv_pivot_agg_sum_distinct_units #e3d02aea
+156/15/1 L6
+## pivot 18 zzpv_pivot_agg_approx_count_distinct_units #623f36ee
+(east,1,0,0,0) ; (east,1,0,0,0) ; (east,0,1,0,0) ; (north,0,0,0,0) ; (west,0,0,1,0) ; (west,1,0,0,0) ; (west,0,0,1,0) ; 8153/0/1 L6
+## pivot 19 zzpv_pivot_agg_grouping_amt #a9e98ffd
+195/15/1 L6
+## pivot 20 zzpv_pivot_agg_count_- #2b0efc55
+102/15/1 L6
+## pivot 21 zzpv_pivot_types #dc523122
+(region,varchar,10,0,0,True) ; (1,decimal,17,38,2,True) ; (2,decimal,17,38,2,True) ; (3,decimal,17,38,2,True) ; (4,decimal,17,38,2,True)
+## pivot 22 zzpv_pivot_types_count #5951a5a8
+(region,varchar,True) ; (1,int,True) ; (2,int,True)
+## pivot 23 zzpv_pivot_extra_group #e362d7cd
+(east,2023,10.50,20.25,NULL) ; (east,2024,5.00,NULL,NULL) ; (north,2024,NULL,NULL,NULL) ; (west,2023,7.75,NULL,NULL) ; (west,2024,NULL,NULL,15.00)
+## pivot 24 zzpv_pivot_implicit_group #e27227ad
+(east,2023,3,a,2023-01-15 00:00:00,10.50,NULL) ; (east,2023,4,b,2023-04-15 00:00:00,NULL,20.25) ; (east,2024,1,NULL,2024-01-15 00:00:00,5.00,NULL) ; (north,2024,NULL,f,2024-10-01 00:00:00,NULL,NULL) ; (west,2023,2,c,2023-02-01 00:00:00,7.75,NULL) ; (west,2024,1,e,2024-08-01 00:00:00,NULL,NULL) ; (west,2024,6,d,2024-07-01 00:00:00,NULL,NULL)
+## pivot 25 zzpv_pivot_missing_value #63f4bef8
+(east,NULL) ; (north,NULL) ; (west,NULL)
+## pivot 26 zzpv_pivot_dup_in #9a1b801c
+8156/16/1 L6
+## pivot 27 zzpv_pivot_in_collides #9cabd70d
+265/16/1 L6 ; 8156/16/1 L6
+## pivot 28 zzpv_pivot_varchar_key #a5ad9cc2
+(1,15.50,7.75,NULL,NULL) ; (2,20.25,NULL,NULL,NULL) ; (3,NULL,15.00,NULL,NULL) ; (4,NULL,NULL,NULL,NULL)
+## pivot 29 zzpv_pivot_varchar_key_ci #2a1822a2
+(1,15.50,7.75) ; (2,20.25,NULL) ; (3,NULL,15.00) ; (4,NULL,NULL)
+## pivot 30 zzpv_pivot_date_key #890c7121
+(east,10.50,5.00) ; (north,NULL,NULL) ; (west,NULL,NULL)
+## pivot 31 zzpv_pivot_bad_conv #6f791144
+8114/16/1 L6 ; 473/16/1 L6
+## pivot 32 zzpv_pivot_null_key #4a9f4a7f
+8114/16/1 L6 ; 473/16/1 L6
+## pivot 33 zzpv_pivot_where_after #7d1fee0d
+(east,15.50)
+## pivot 34 zzpv_pivot_join_after #505f6771
+(east,15.50,3) ; (north,NULL,1) ; (west,7.75,3)
+## pivot 35 zzpv_pivot_cte #118de05e
+(east,10.50,NULL) ; (north,NULL,NULL) ; (west,7.75,12.00)
+## pivot 36 zzpv_pivot_chain #dffd019a
+(east,NULL,NULL,5.00) ; (east,20.25,10.50,NULL) ; (north,NULL,NULL,NULL) ; (west,NULL,7.75,NULL)
+## pivot 37 zzpv_pivot_no_alias #a83b4f58
+102/15/1 L6
+## pivot 38 zzpv_pivot_expr_agg #de1153bd
+102/15/1 L6
+## pivot 39 zzpv_pivot_two_aggs #78f3ba67
+102/15/1 L6
+## pivot 40 zzpv_pivot_unknown_col #08950cd7
+207/16/1 L6
+## pivot 41 zzpv_pivot_unknown_for #6674a21f
+207/16/1 L6
+## pivot 42 zzpv_pivot_qualified_ref #a07f3fd5
+(east,15.50) ; (north,NULL) ; (west,7.75)
+## pivot 43 zzpv_pivot_src_ref_after #a1c0b248
+4104/16/1 L6
+## pivot 44 zzpv_pivot_in_view #9d24a5b1
+
+
+(east,15.50,20.25) ; (north,NULL,NULL) ; (west,7.75,NULL) ; (region,varchar,0,0) ; (1,decimal,38,2) ; (2,decimal,38,2)
+## pivot 45 zzpv_pivot_numeric_names #7d030442
+(north,NULL,NULL) ; (west,2,NULL) ; (east,4,4)
+## pivot 46 zzpv_pivot_apply #9433d098
+(east,15.50) ; (north,NULL) ; (west,7.75)
+## pivot 47 zzpv_pivot_float_sum #90ce0cf3
+8115/16/2 L2
+## pivot 48 zzpv_pivot_overflow #6c748cb6
+8115/16/2 L2
+## pivot 49 zzpv_pivot_bit_key #def1530d
+(1,6,5)
+## pivot 50 zzpv_pivot_guid_val #75efbcaf
+(1,6f9619ff-8b86-d011-b42d-00c04fc964ff)
+## pivot 51 zzpv_pivot_xml_val #14a28858
+8117/16/1 L2
+## pivot 52 zzpv_pivot_text_key #fb923901
+488/16/1 L2
+## pivot 53 zzpv_pivot_empty #780700b9
+
+## pivot 54 zzpv_pivot_top #02b80c1e
+(west,7.75) ; (north,NULL)
+## pivot 55 zzpv_pivot_into_temp #31363b93
+(3)
+## pivot 56 zzpv_pivot_group_by_after #2e990b9d
+(3,23.25) ; 8153/0/1 L6
+## pivot 57 zzpv_pivot_subquery_in #b6b22ebf
+156/15/1 L6
+## pivot 58 zzpv_unpivot_basic #e9a985e3
+(1,a,10) ; (1,c,30) ; (3,a,1) ; (3,b,2) ; (3,c,3)
+## pivot 59 zzpv_unpivot_types #4b6d7f33
+(id,int,4,True) ; (col,nvarchar,256,True) ; (val,int,4,True)
+## pivot 60 zzpv_unpivot_type_conflict #88d02c52
+8167/16/1 L3
+## pivot 61 zzpv_unpivot_len_conflict #dab598ee
+8167/16/1 L3
+## pivot 62 zzpv_unpivot_unicode_conflict #959582d2
+8167/16/1 L3
+## pivot 63 zzpv_unpivot_cast_fix #d111db41
+(1,v1,x) ; (1,v2,yy) ; (2,v2,z) ; (3,v1,m) ; (3,v2,n)
+## pivot 64 zzpv_unpivot_name_collision #a5391a58
+265/16/1 L3 ; 8156/16/1 L3
+## pivot 65 zzpv_unpivot_col_collision #29a46795
+265/16/1 L3 ; 8156/16/1 L3
+## pivot 66 zzpv_unpivot_dup #0c1e23fd
+277/16/1 L3
+## pivot 67 zzpv_unpivot_unknown #0a446328
+207/16/1 L3
+## pivot 68 zzpv_unpivot_star #b64e2d15
+(1,10,a) ; (3,1,a) ; (3,2,b)
+## pivot 69 zzpv_unpivot_col_type #085fdc27
+(a,nvarchar,256) ; (a,nvarchar,256) ; (b,nvarchar,256)
+## pivot 70 zzpv_unpivot_bracketed #11d302ef
+(1,1,6) ; (1,x y,5)
+## pivot 71 zzpv_unpivot_then_pivot #8f47a0fc
+(1,10,NULL,30) ; (3,1,2,3)
+## pivot 72 zzpv_unpivot_where #22af2fd7
+(1,a,10) ; (1,c,30) ; (3,c,3)
+## pivot 73 zzpv_unpivot_cte_view #c0a2ed5c
+
+
+(1,a,10) ; (1,c,30) ; (3,a,1) ; (3,b,2) ; (3,c,3)
+## pivot 74 zzpv_unpivot_xml_col #068724e8
+(1,<a />,a) ; (1,<b />,b)
+## pivot 75 zzpv_unpivot_computed #78f421f3
+(1,4,a) ; (1,8,b)
+## pivot 76 zzpv_rcte_count #ae52a34c
+(1) ; (2) ; (3) ; (4) ; (5) ; (6) ; (7) ; (8) ; (9) ; (10)
+## pivot 77 zzpv_rcte_maxrec #539fac73
+(1) ; (2) ; (3) ; (4) ; (5) ; (6) ; 530/16/1 L1
+## pivot 78 zzpv_rcte_maxrec_zero #8428e1d7
+(150)
+## pivot 79 zzpv_rcte_default_100 #ae709bbf
+(101)
+## pivot 80 zzpv_rcte_default_101 #0e920e3a
+530/16/1 L1
+## pivot 81 zzpv_rcte_type_mismatch #7645f788
+240/16/1 L1
+## pivot 82 zzpv_rcte_len_mismatch #74c4f988
+240/16/1 L1
+## pivot 83 zzpv_rcte_len_fixed #b493c90b
+(a) ; (ab) ; (abb)
+## pivot 84 zzpv_rcte_group #7e97a0d6
+467/16/1 L1
+## pivot 85 zzpv_rcte_distinct #832ac8f0
+460/16/1 L1
+## pivot 86 zzpv_rcte_top #79e5e808
+461/16/1 L1
+## pivot 87 zzpv_rcte_twice #73f50fb5
+253/16/1 L1
+## pivot 88 zzpv_rcte_union #c13ac782
+252/16/1 L1
+## pivot 89 zzpv_rcte_left_join #6c66191b
+462/16/1 L2
+## pivot 90 zzpv_rcte_subquery #a4bd1536
+253/16/1 L1
+## pivot 91 zzpv_rcte_hierarchy #270fafaf
+(1,0,boss) ; (2,1,boss/a) ; (4,2,boss/a/c) ; (5,3,boss/a/c/d) ; (3,1,boss/b)
+## pivot 92 zzpv_rcte_multi_anchor #f7c9b429
+(1) ; (2) ; (3) ; (100) ; (101) ; (102)
+## pivot 93 zzpv_rcte_multi_recursive #7da64b55
+(1) ; (2) ; (3) ; (20)
+## pivot 94 zzpv_rcte_used_twice #724fc10e
+(1,1) ; (1,2) ; (1,3) ; (2,1) ; (2,2) ; (2,3) ; (3,1) ; (3,2) ; (3,3)
+## pivot 95 zzpv_rcte_order_by_inner #06d086c0
+1033/15/1 L1
+## pivot 96 zzpv_rcte_outer_ref_agg #7326b999
+(15,5,5)
+## pivot 97 zzpv_rcte_window_rec #a657b762
+240/16/1 L1
+## pivot 98 zzpv_rcte_nonrec_view #3c36de22
+
+(1) ; (2) ; (3) ; (4)
+## pivot 99 zzpv_rcte_maxrec_view #2e223bb1
+
+(200)
+## pivot 100 zzpv_rcte_insert #af21effc
+(5,15)
+## pivot 101 zzpv_rcte_null_anchor #d3ba0dca
+(NULL,1) ; (NULL,2) ; (NULL,3)
+## pivot 102 zzpv_rcte_infinite_caught #8bff9e0a
+(530,16,1,The statement terminated. The maximum recursion 100 has been exhausted before statement completion.)
+## pivot 103 zzpv_rcte_dates #ae7cb061
+(2024-01-29 00:00:00) ; (2024-01-30 00:00:00) ; (2024-01-31 00:00:00) ; (2024-02-01 00:00:00) ; (2024-02-02 00:00:00)
+## pivot 104 zzpv_rcte_string_concat_types #aa74b98f
+(1,x,nvarchar) ; (2,xy,nvarchar) ; (3,xyy,nvarchar) ; (4,xyyy,nvarchar)
+## pivot 105 zzpv_rcte_cols_list #66abafdf
+(1) ; (2) ; (3)
+## pivot 106 zzpv_rcte_cols_count #27696dce
+8159/16/1 L1
+## pivot 107 zzpv_rcte_anchor_ref #840b802f
+246/16/1 L1
+## pivot 108 zzpv_rcte_except #f34936c4
+252/16/1 L1
+## pivot 109 zzpv_gs_basic #828a4aa2
+(NULL,NULL,50,0,1) ; (x,NULL,30,0,1) ; (y,NULL,70,0,1) ; (NULL,NULL,40,1,0) ; (NULL,p,90,1,0) ; (NULL,q,20,1,0) ; (NULL,NULL,150,1,1)
+## pivot 110 zzpv_gs_rollup #9f2cb62a
+(NULL,p,50,0) ; (x,p,10,0) ; (x,q,20,0) ; (y,NULL,40,0) ; (y,p,30,0) ; (NULL,NULL,50,1) ; (x,NULL,30,1) ; (y,NULL,70,1) ; (NULL,NULL,150,3)
+## pivot 111 zzpv_gs_cube #51fcd6ea
+(NULL,p,3,50,0) ; (x,p,1,10,0) ; (x,q,1,20,0) ; (y,NULL,2,40,0) ; (y,p,2,30,0) ; (NULL,p,NULL,50,1) ; (x,p,NULL,10,1) ; (x,q,NULL,20,1) ; (y,NULL,NULL,40,1) ; (y,p,NULL,30,1) ; (NULL,NULL,3,50,2) ; (x … 544 characters, f211b551
+## pivot 112 zzpv_gs_nested_rollup #b9055c1d
+(NULL,p,NULL,50,1) ; (x,p,NULL,10,1) ; (x,q,NULL,20,1) ; (y,NULL,NULL,40,1) ; (y,p,NULL,30,1) ; (NULL,NULL,NULL,50,3) ; (x,NULL,NULL,30,3) ; (y,NULL,NULL,70,3) ; (NULL,NULL,1,30,6) ; (NULL,NULL,2,70,6) ; (NULL,NULL,3,50,6) ; (NULL,NULL,NULL,150,7)
+## pivot 113 zzpv_gs_having_grouping #1b798bc7
+(NULL,150)
+## pivot 114 zzpv_gs_mixed #b102f776
+(NULL,NULL,NULL,1) ; (NULL,p,NULL,1) ; (NULL,p,3,1) ; (x,NULL,NULL,2) ; (x,p,NULL,1) ; (x,p,1,1) ; (x,q,NULL,1) ; (x,q,1,1) ; (y,NULL,NULL,1) ; (y,NULL,NULL,2) ; (y,NULL,2,1) ; (y,p,NULL,1) ; (y,p,2,1)
+## pivot 115 zzpv_gs_dup_sets #d3d3ab41
+(NULL,5) ; (NULL,1) ; (NULL,1) ; (x,2) ; (x,2) ; (y,2) ; (y,2)
+## pivot 116 zzpv_gs_grouping_bad #8d068739
+8161/16/1 L3
+## pivot 117 zzpv_gs_grouping_id_type #915316fb
+(int,tinyint)
+## pivot 118 zzpv_gs_with_rollup_legacy #d65b97cc
+(NULL,50) ; (x,30) ; (y,70) ; (NULL,150)
+## pivot 119 zzpv_gs_with_cube_legacy #f88346c5
+(NULL,p,50) ; (x,p,10) ; (x,q,20) ; (y,NULL,40) ; (y,p,30) ; (NULL,NULL,50) ; (x,NULL,30) ; (y,NULL,70) ; (NULL,NULL,40) ; (NULL,p,90) ; (NULL,q,20) ; (NULL,NULL,150)
+## pivot 120 zzpv_gs_distinct_agg #75da99a5
+(NULL,1) ; (x,2) ; (y,1) ; (NULL,2) ; 8153/0/1 L3
+## pivot 121 zzpv_gs_expression #4e70374e
+(0,70) ; (1,80) ; (NULL,150)
+## pivot 122 zzpv_gs_window #20730465
+(NULL,150,1) ; (y,70,2) ; (NULL,50,3) ; (x,30,4)
+## pivot 123 zzpv_gs_empty_table #81aa75e7
+
+## pivot 124 zzpv_gs_empty_set_only #f8cddff9
+(150,5)
+## pivot 125 zzpv_gs_too_many #aa60c80a
+10703/16/1 L3

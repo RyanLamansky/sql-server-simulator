@@ -1,0 +1,123 @@
+## column-types 1 t00 #64ddda16
+
+(c,bit,bit,1,1,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,bit,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (1,NULL,1,1) ; (zz_parity,dbo,t,c,-7,bit,1,1,NULL,NULL,1,NULL,NULL,-7,NULL,NULL,1,YES,50) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 2 t01 #afba5df7
+
+(c,tinyint,tinyint,1,3,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,tinyint,NULL,NULL,3,10,0,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (3,0,1,3) ; (zz_parity,dbo,t,c,-6,tinyint,3,1,0,10,1,NULL,NULL,-6,NULL,NULL,1,YES,38) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 3 t02 #33e03114
+
+(c,smallint,smallint,2,5,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,smallint,NULL,NULL,5,10,0,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (5,0,2,5) ; (zz_parity,dbo,t,c,5,smallint,5,2,0,10,1,NULL,NULL,5,NULL,NULL,1,YES,38) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 4 t03 #b77802c7
+
+(c,int,int,4,10,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,int,NULL,NULL,10,10,0,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (10,0,4,10) ; (zz_parity,dbo,t,c,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,1,YES,38) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 5 t04 #b9787f41
+
+(c,bigint,bigint,8,19,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,bigint,NULL,NULL,19,10,0,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (19,0,8,19) ; (zz_parity,dbo,t,c,-5,bigint,19,8,0,10,1,NULL,NULL,-5,NULL,NULL,1,YES,108) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 6 t05 #ccf0900c
+
+(c,decimal,decimal,5,7,3,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,decimal,NULL,NULL,7,10,3,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (7,3,5,38) ; (zz_parity,dbo,t,c,3,decimal,7,9,3,10,1,NULL,NULL,3,NULL,NULL,1,YES,106) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 7 t06 #ae1a2a74
+
+(c,numeric,numeric,17,38,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,numeric,NULL,NULL,38,10,0,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (38,0,17,38) ; (zz_parity,dbo,t,c,2,numeric,38,40,0,10,1,NULL,NULL,2,NULL,NULL,1,YES,108) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 8 t07 #290262c5
+
+(c,money,money,8,19,4,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,money,NULL,NULL,19,10,4,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (19,4,8,19) ; (zz_parity,dbo,t,c,3,money,19,21,4,10,1,NULL,NULL,3,NULL,NULL,1,YES,110) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 9 t08 #a98894f6
+
+(c,smallmoney,smallmoney,4,10,4,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,smallmoney,NULL,NULL,10,10,4,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (10,4,4,10) ; (zz_parity,dbo,t,c,3,smallmoney,10,12,4,10,1,NULL,NULL,3,NULL,NULL,1,YES,110) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 10 t09 #9d73e37e
+
+(c,real,real,4,24,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,real,NULL,NULL,24,2,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (24,NULL,4,24) ; (zz_parity,dbo,t,c,7,real,7,4,NULL,10,1,NULL,NULL,7,NULL,NULL,1,YES,109) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 11 t10 #4a772414
+
+(c,real,real,4,24,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,real,NULL,NULL,24,2,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (24,NULL,4,24) ; (zz_parity,dbo,t,c,7,real,7,4,NULL,10,1,NULL,NULL,7,NULL,NULL,1,YES,109) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 12 t11 #73770f25
+
+(c,float,float,8,53,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,float,NULL,NULL,53,2,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (53,NULL,8,53) ; (zz_parity,dbo,t,c,6,float,15,8,NULL,10,1,NULL,NULL,6,NULL,NULL,1,YES,109) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 13 t12 #dae29f16
+
+(c,float,float,8,53,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,float,NULL,NULL,53,2,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (53,NULL,8,53) ; (zz_parity,dbo,t,c,6,float,15,8,NULL,10,1,NULL,NULL,6,NULL,NULL,1,YES,109) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 14 t13 #1f2f2236
+
+(c,date,date,3,10,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,date,NULL,NULL,NULL,NULL,NULL,0,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (10,0,3,10) ; (zz_parity,dbo,t,c,-9,date,10,20,NULL,NULL,1,NULL,NULL,-9,NULL,NULL,1,YES,0) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 15 t14 #10f6a124
+
+(c,time,time,4,12,3,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,time,NULL,NULL,NULL,NULL,NULL,3,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (12,3,4,16) ; (zz_parity,dbo,t,c,-9,time,12,24,NULL,NULL,1,NULL,NULL,-9,NULL,NULL,1,YES,0) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 16 t15 #c9ed71b3
+
+(c,time,time,5,16,7,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,time,NULL,NULL,NULL,NULL,NULL,7,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (16,7,5,16) ; (zz_parity,dbo,t,c,-9,time,16,32,NULL,NULL,1,NULL,NULL,-9,NULL,NULL,1,YES,0) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 17 t16 #6f1f4b17
+
+(c,datetime,datetime,8,23,3,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,datetime,NULL,NULL,NULL,NULL,NULL,3,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (23,3,8,23) ; (zz_parity,dbo,t,c,11,datetime,23,16,3,NULL,1,NULL,NULL,9,3,NULL,1,YES,111) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 18 t17 #ad60b3f6
+
+(c,datetime2,datetime2,6,21,1,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,datetime2,NULL,NULL,NULL,NULL,NULL,1,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (21,1,6,27) ; (zz_parity,dbo,t,c,-9,datetime2,21,42,NULL,NULL,1,NULL,NULL,-9,NULL,NULL,1,YES,0) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 19 t18 #461a1c30
+
+(c,datetimeoffset,datetimeoffset,10,32,5,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,datetimeoffset,NULL,NULL,NULL,NULL,NULL,5,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (32,5,10,34) ; (zz_parity,dbo,t,c,-9,datetimeoffset,32,64,NULL,NULL,1,NULL,NULL,-9,NULL,NULL,1,YES,0) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 20 t19 #70a31a3a
+
+(c,smalldatetime,smalldatetime,4,16,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,smalldatetime,NULL,NULL,NULL,NULL,NULL,0,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (16,0,4,16) ; (zz_parity,dbo,t,c,11,smalldatetime,16,16,0,NULL,1,NULL,NULL,9,3,NULL,1,YES,111) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 21 t20 #6703dfcd
+
+(c,char,char,10,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,char,10,10,NULL,NULL,NULL,NULL,iso_1,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (10,NULL,10,8000) ; (zz_parity,dbo,t,c,1,char,10,10,NULL,NULL,1,NULL,NULL,1,NULL,10,1,YES,39) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 22 t21 #2e02428b
+
+(c,varchar,varchar,-1,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,varchar,-1,-1,NULL,NULL,NULL,NULL,iso_1,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10,10,0,N … 409 characters, 1b5bbb9c
+## column-types 23 t22 #bcb477bb
+
+(c,varchar,varchar,30,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,varchar,30,30,NULL,NULL,NULL,NULL,iso_1,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (30,NULL,30,8000) ; (zz_parity,dbo,t,c,12,varchar,30,30,NULL,NULL,1,NULL,NULL,12,NULL,30,1,YES,39) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 24 t23 #c6101fd8
+
+(c,nchar,nchar,8,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,nchar,4,8,NULL,NULL,NULL,NULL,UNICODE,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (4,NULL,8,4000) ; (zz_parity,dbo,t,c,-8,nchar,4,8,NULL,NULL,1,NULL,NULL,-8,NULL,8,1,YES,39) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 25 t24 #8510429a
+
+(c,nvarchar,nvarchar,8000,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,nvarchar,4000,8000,NULL,NULL,NULL,NULL,UNICODE,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NUL … 410 characters, 24a78a82
+## column-types 26 t25 #80ee56e2
+
+(c,nvarchar,nvarchar,-1,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,nvarchar,-1,-1,NULL,NULL,NULL,NULL,UNICODE,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10,1 … 417 characters, abde0807
+## column-types 27 t26 #cf56244b
+
+(c,binary,binary,5,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,binary,5,5,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (5,NULL,5,8000) ; (zz_parity,dbo,t,c,-2,binary,5,5,NULL,NULL,1,NULL,NULL,-2,NULL,5,1,YES,37) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 28 t27 #14f188e1
+
+(c,varbinary,varbinary,-1,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,varbinary,-1,-1,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (-1,NULL,-1,8000) ; (zz_parity,dbo,t,c,-4,image,2147483647,2147483647,NULL,NULL,1,NULL,NULL,-4,NULL,2147483647,1,YES,37) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 29 t28 #6f49e5ac
+
+(c,text,text,16,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,text,2147483647,2147483647,NULL,NULL,NULL,NULL,iso_1,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10 … 430 characters, 55a20952
+## column-types 30 t29 #36c8faec
+
+(c,ntext,ntext,16,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,ntext,1073741823,2147483646,NULL,NULL,NULL,NULL,UNICODE,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NU … 438 characters, 915bb1fd
+## column-types 31 t30 #3b99a7d8
+
+(c,image,image,16,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,image,2147483647,2147483647,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (2147483647,NULL,16,2147483647) ; (zz_parity,dbo,t,c,-4,image,2147483647,2147483647,NULL,NULL,1,NULL,NULL,-4,NULL,2147483647,1,YES,34) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 32 t31 #043cb901
+
+(c,uniqueidentifier,uniqueidentifier,16,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,uniqueidentifier,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (16,NULL,16,16) ; (zz_parity,dbo,t,c,-11,uniqueidentifier,36,16,NULL,NULL,1,NULL,NULL,-11,NULL,NULL,1,YES,37) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 33 t32 #a2669352
+
+(c,xml,xml,-1,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,xml,-1,-1,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (-1,NULL,-1,-1) ; (zz_parity,dbo,t,c,-10,xml,1073741823,2147483646,NULL,NULL,1,NULL,NULL,-10,NULL,2147483646,1,YES,0) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 34 t33 #3e7bdb79
+
+(c,sql_variant,sql_variant,8016,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,sql_variant,0,0,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (0,NULL,8016,0) ; (zz_parity,dbo,t,c,-150,sql_variant,0,8000,NULL,10,1,NULL,NULL,-150,NULL,8000,1,YES,39) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 35 t34 #0623f273
+
+(c,timestamp,timestamp,8,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,timestamp,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (8,NULL,8,8) ; (zz_parity,dbo,t,c,-2,timestamp,8,8,NULL,NULL,1,NULL,NULL,-2,NULL,8,1,YES,37) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 36 t35 #d4d09ab3
+
+(c,NULL,hierarchyid,892,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,hierarchyid,892,892,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (892,NULL,892,NULL) ; (zz_parity,dbo,t,c,-4,hierarchyid,892,892,NULL,NULL,1,NULL,NULL,-4,NULL,892,1,YES,23) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 37 t36 #71067c78
+
+(c,NULL,geography,-1,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,geography,-1,-1,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (-1,NULL,-1,NULL) ; (zz_parity,dbo,t,c,-4,geography,2147483647,2147483647,NULL,NULL,1,NULL,NULL,-4,NULL,2147483647,1,YES,23) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 38 t37 #357642bb
+
+(c,NULL,geometry,-1,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,geometry,-1,-1,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (-1,NULL,-1,NULL) ; (zz_parity,dbo,t,c,-4,geometry,2147483647,2147483647,NULL,NULL,1,NULL,NULL,-4,NULL,2147483647,1,YES,23) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 39 t38 #e1ac6b40
+
+(c,nvarchar,sysname,256,0,0,SQL_Latin1_General_CP1_CI_AS,True) ; (k,int,int,4,10,0,NULL,False) ; (c,nvarchar,128,256,NULL,NULL,NULL,NULL,UNICODE,SQL_Latin1_General_CP1_CI_AS,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (128,NULL,256,4000) ; (zz_parity,dbo,t,c,-9,sysname,128,256,NULL,NULL,1,NULL,NULL,-9,NULL,256,1,YES,39) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 40 t39 #a059c81a
+
+(c,json,json,-1,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,json,-1,-1,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (-1,NULL,-1,-1) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)
+## column-types 41 t40 #b3cf8cff
+
+(c,varbinary,vector,20,0,0,NULL,True) ; (k,int,int,4,10,0,NULL,False) ; (c,vector,20,20,NULL,NULL,NULL,NULL,NULL,NULL,YES) ; (k,int,NULL,NULL,10,10,0,NULL,NULL,NULL,NO) ; (20,NULL,20,8000) ; (zz_parity,dbo,t,k,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,2,NO,56)

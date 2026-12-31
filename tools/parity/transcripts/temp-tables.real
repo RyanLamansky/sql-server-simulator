@@ -1,0 +1,65 @@
+## temp-tables 1 temp_basic #e4dc5361
+(1,x) ; (2,x)
+## temp-tables 2 temp_scope_proc #d0ede831
+
+(5) ; (NULL)
+## temp-tables 3 temp_outer_visible #02cd32a0
+
+(7)
+## temp-tables 4 temp_dup #4acbcad3
+2714/16/1 L1
+## temp-tables 5 temp_drop_recreate #d0998d22
+2714/16/1 L1
+## temp-tables 6 temp_object_id #8d506a72
+(1,NULL)
+## temp-tables 7 temp_alter #867761cc
+(1,3)
+## temp-tables 8 temp_index #9c20991e
+(ix)
+## temp-tables 9 temp_fk #6b8a05ec
+1756/0/0 L1 ; (1)
+## temp-tables 10 temp_select_into #b4146e9d
+(1,x) ; (a,int) ; (b,varchar)
+## temp-tables 11 temp_collation #391e1de3
+(SQL_Latin1_General_CP1_CI_AS)
+## temp-tables 12 temp_truncate #98e8e6a6
+(1,3)
+## temp-tables 13 global_temp #f9c4d197
+(1)
+## temp-tables 14 tv_basic #026242a5
+(1,2,3,9) ; (3,4,7,9)
+## temp-tables 15 tv_dup_pk #8ac76a46
+2627/14/1 L1 ; 3621/0/0 L1 ; (1)
+## temp-tables 16 tv_rollback #365a3b22
+(1)
+## temp-tables 17 tv_in_tran_temp #210d4973
+(0)
+## temp-tables 18 tv_scope #0aca9f7c
+
+1087/15/2 L1
+## temp-tables 19 tv_update_join #e217a8fd
+(1,0) ; (2,5)
+## temp-tables 20 tv_update_unaliased #c7a78dd4
+137/16/1 L1
+## temp-tables 21 tv_alter #8f0f3433
+102/15/1 L1 ; 102/15/1 L1
+## temp-tables 22 tv_index #76998a60
+(1)
+## temp-tables 23 tv_output #5ed5156e
+(1,10) ; (2,20)
+## temp-tables 24 tv_select_into #44e062c9
+102/15/1 L1
+## temp-tables 25 tv_exec_insert #021060ef
+(2)
+## temp-tables 26 tv_nested_proc #9aaf3a10
+
+(1)
+## temp-tables 27 tv_name_len #a3a3b6c1
+
+## temp-tables 28 tempdb_qualified #add08baa
+2701/0/99 L1 ; 2701/0/99 L1 ; 2701/0/99 L1 ; 2701/0/99 L1 ; (1)
+## temp-tables 29 temp_in_func #97e613da
+2772/16/1 L1 f
+## temp-tables 30 tv_in_func #2edcfcb2
+
+(1)

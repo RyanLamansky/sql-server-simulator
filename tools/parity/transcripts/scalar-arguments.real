@@ -1,0 +1,218 @@
+## scalar-arguments 1 f000 #6376a1bd
+536/16/6 L1
+## scalar-arguments 2 f001 #a5d3b9c2
+(,varchar)
+## scalar-arguments 3 f002 #eb98a028
+(a,varchar)
+## scalar-arguments 4 f003 #c4b1d28f
+(a,varchar)
+## scalar-arguments 5 f004 #96e61bd6
+536/16/8 L1
+## scalar-arguments 6 f005 #56db0b87
+(NULL,NULL)
+## scalar-arguments 7 f006 #a39e6d77
+(NULL,NULL)
+## scalar-arguments 8 f007 #8941cb80
+(abcdex,varchar)
+## scalar-arguments 9 f008 #6840b893
+(NULL,NULL)
+## scalar-arguments 10 f009 #58bf9269
+(NULL,NULL)
+## scalar-arguments 11 f010 #d1237c11
+(,varchar)
+## scalar-arguments 12 f011 #adf542c9
+(abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababa … 4011 characters, 15d8977a
+## scalar-arguments 13 f012 #d2d3d108
+(NULL,NULL)
+## scalar-arguments 14 f013 #33ec26f1
+(                                                                                                                                                                                                        … 8010 characters, 26986441
+## scalar-arguments 15 f014 #a5a74684
+(0,int)
+## scalar-arguments 16 f015 #1a61efd0
+(2,int)
+## scalar-arguments 17 f016 #a893c160
+(4,int)
+## scalar-arguments 18 f017 #b6840894
+(3,int)
+## scalar-arguments 19 f018 #ef929b0a
+(abc,varchar)
+## scalar-arguments 20 f019 #1083c892
+(ba,varchar)
+## scalar-arguments 21 f020 #1e426394
+(NULL,NULL)
+## scalar-arguments 22 f021 #36a09785
+(b��a,nvarchar)
+## scalar-arguments 23 f022 #b2be4ad0
+(2,int)
+## scalar-arguments 24 f023 #61304f0d
+(4,int)
+## scalar-arguments 25 f024 #91566267
+(2,int)
+## scalar-arguments 26 f025 #79c39f0e
+(4,int)
+## scalar-arguments 27 f026 #3c1bacc0
+(a  ,varchar)
+## scalar-arguments 28 f027 #5aee90a2
+(a,varchar)
+## scalar-arguments 29 f028 #0c37e9c5
+(,varchar)
+## scalar-arguments 30 f029 #606e8c67
+(ß,nvarchar)
+## scalar-arguments 31 f030 #42b35820
+(i,nvarchar)
+## scalar-arguments 32 f031 #9b333eb9
+(NULL,NULL)
+## scalar-arguments 33 f032 #526597bc
+(NULL,NULL)
+## scalar-arguments 34 f033 #82ad1523
+(NULL,NULL)
+## scalar-arguments 35 f034 #e50b82ca
+(NULL,NULL)
+## scalar-arguments 36 f035 #b47adb84
+(55357,int)
+## scalar-arguments 37 f036 #fd6105e5
+(,varchar)
+## scalar-arguments 38 f037 #99c70b58
+(a,b,varchar)
+## scalar-arguments 39 f038 #ded5f438
+8116/16/1 L1
+## scalar-arguments 40 f039 #cc8c038b
+(1,234.50,nvarchar)
+## scalar-arguments 41 f040 #f29bdc8f
+(xx,nvarchar)
+## scalar-arguments 42 f041 #5ef68133
+(1234.6,varchar)
+## scalar-arguments 43 f042 #4bdc4f17
+(**********,varchar)
+## scalar-arguments 44 f043 #fe02d9df
+(        -1,varchar)
+## scalar-arguments 45 f044 #c8faedd5
+(3.0,numeric)
+## scalar-arguments 46 f045 #cf996e27
+(-3.0,numeric)
+## scalar-arguments 47 f046 #329a547e
+(1.30,numeric)
+## scalar-arguments 48 f047 #726e36ea
+(130,int)
+## scalar-arguments 49 f048 #4cf8817e
+(0,int)
+## scalar-arguments 50 f049 #7cf083a3
+(1.0,numeric)
+## scalar-arguments 51 f050 #ace270bd
+(8115,Arithmetic overflow error converting expression to data type numeric.)
+## scalar-arguments 52 f051 #81a33a70
+(0,numeric)
+## scalar-arguments 53 f052 #a05f7b8e
+(-1,numeric)
+## scalar-arguments 54 f053 #c2067942
+(8115,Arithmetic overflow error converting expression to data type int.)
+## scalar-arguments 55 f054 #8796b6ed
+(128,int)
+## scalar-arguments 56 f055 #09a91894
+(0.0,numeric)
+## scalar-arguments 57 f056 #65dfb089
+(0,int)
+## scalar-arguments 58 f057 #a20699c2
+(0.5,numeric)
+## scalar-arguments 59 f058 #b07a74ac
+(3623,An invalid floating point operation occurred.)
+## scalar-arguments 60 f059 #7843a153
+(3623,An invalid floating point operation occurred.)
+## scalar-arguments 61 f060 #6edf0a1f
+(3623,An invalid floating point operation occurred.)
+## scalar-arguments 62 f061 #76d75cb3
+(3623,An invalid floating point operation occurred.)
+## scalar-arguments 63 f062 #556440d6
+(3,float)
+## scalar-arguments 64 f063 #0e799ed5
+(8115,Arithmetic overflow error converting expression to data type float.)
+## scalar-arguments 65 f064 #cc123988
+(8115,Arithmetic overflow error converting expression to data type float.)
+## scalar-arguments 66 f065 #dae7eb64
+(6.283185307179586,float)
+## scalar-arguments 67 f066 #c56297d8
+(0.7135919932129235,float)
+## scalar-arguments 68 f067 #da26b489
+(3623,An invalid floating point operation occurred.)
+## scalar-arguments 69 f068 #56f37a55
+(1,int)
+## scalar-arguments 70 f069 #1ecff0cb
+(1,int)
+## scalar-arguments 71 f070 #ae363c2f
+(1,int)
+## scalar-arguments 72 f071 #e24bea4e
+(1,int)
+## scalar-arguments 73 f072 #a4a002b6
+(1,int)
+## scalar-arguments 74 f073 #4e2a48b5
+(NULL,NULL)
+## scalar-arguments 75 f074 #255c88b8
+(2020-02-29 00:00:00,datetime)
+## scalar-arguments 76 f075 #27bb2a9b
+(2021-02-28 00:00:00,datetime)
+## scalar-arguments 77 f076 #7d7632ad
+(1,int)
+## scalar-arguments 78 f077 #109a7882
+(1,int)
+## scalar-arguments 79 f078 #eac23f7a
+(535,The datediff function resulted in an overflow. The number of dateparts separating two date/time instances is too large. Try to use datediff with a less precise datepart.)
+## scalar-arguments 80 f079 #c0bee9ff
+(3786825600000,bigint)
+## scalar-arguments 81 f080 #df69d661
+(2020-03-31 00:00:00,date)
+## scalar-arguments 82 f081 #993180ad
+(289,Cannot construct data type date, some of the arguments have values which are not valid.)
+## scalar-arguments 83 f082 #d9361bd9
+(Wednesday,nvarchar)
+## scalar-arguments 84 f083 #6a51696e
+(53,int)
+## scalar-arguments 85 f084 #78110c9d
+(366,int)
+## scalar-arguments 86 f085 #349c26bf
+(2020-04-01 00:00:00,datetime2)
+## scalar-arguments 87 f086 #b228e60e
+(0,int)
+## scalar-arguments 88 f087 #ae3e68ea
+(0,int)
+## scalar-arguments 89 f088 #c5eda4df
+(241,Conversion failed when converting date and/or time from character string.)
+## scalar-arguments 90 f089 #79da8d6f
+(2020-01-02 03:04:05.677,varchar)
+## scalar-arguments 91 f090 #18040b61
+(3.333333333333333e-001,varchar)
+## scalar-arguments 92 f091 #01990cc9
+(2,int)
+## scalar-arguments 93 f092 #373ba799
+(-2,int)
+## scalar-arguments 94 f093 #8aee1af9
+(2,int)
+## scalar-arguments 95 f094 #115ee036
+(245,Conversion failed when converting the varchar value '2.5' to data type int.)
+## scalar-arguments 96 f095 #db0c42ab
+(232,Arithmetic overflow error for type int, value = 10000000000.000000.)
+## scalar-arguments 97 f096 #12e566b7
+4145/15/1 L1
+## scalar-arguments 98 f097 #c345eea4
+(NULL,NULL)
+## scalar-arguments 99 f098 #91d39cb4
+(b,varchar)
+## scalar-arguments 100 f099 #00f37b10
+(NULL,NULL)
+## scalar-arguments 101 f100 #97da1783
+4127/16/1 L1
+## scalar-arguments 102 f101 #dd40635e
+(1.5,numeric)
+## scalar-arguments 103 f102 #99b43636
+(1,int)
+## scalar-arguments 104 f103 #7ef86cb2
+8116/16/4 L1
+## scalar-arguments 105 f104 #86b738ad
+(97,int)
+## scalar-arguments 106 f105 #edd6a1fc
+(0x900150983CD24FB0D6963F7D28E17F72,varbinary)
+## scalar-arguments 107 f106 #d0cc9af2
+156/15/1 L1
+## scalar-arguments 108 f107 #b668724e
+(38,tinyint)
+## scalar-arguments 109 f108 #e26d8943
+102/15/1 L1

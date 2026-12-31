@@ -1,0 +1,189 @@
+## definitions 1 add_null #4ef155c5
+
+~
+## definitions 2 add_notnull #dd2dfc13
+
+~
+## definitions 3 add_notnull_default #732b59fe
+
+~
+## definitions 4 add_default_values #c807489f
+
+~
+## definitions 5 add_identity #52678ba1
+
+~
+## definitions 6 add_computed #b84aed2e
+
+~
+## definitions 7 add_computed_persisted #2414b36a
+
+~
+## definitions 8 add_two #d7674547
+
+~
+## definitions 9 add_dup #3803ef27
+
+2705/16/4 L1
+## definitions 10 add_rowversion #06446c7a
+
+~
+## definitions 11 add_check #f1e8ef36
+
+~
+## definitions 12 add_check_nocheck #057d44a1
+
+~
+## definitions 13 add_check_fail #b7b9d82c
+
+~
+## definitions 14 add_unique #11bb3007
+
+~
+## definitions 15 add_unique_fail #c809797d
+
+~
+## definitions 16 add_default_constraint #308c7c3d
+
+~
+## definitions 17 add_default_twice #162812f3
+
+1781/16/1 L1 ; 1750/16/0 L1
+## definitions 18 add_pk_again #6175ed3f
+
+1779/16/0 L1 ; 1750/16/0 L1
+## definitions 19 alter_widen #eee9948d
+
+~
+## definitions 20 alter_narrow_fail #bdc04218
+
+~
+## definitions 21 alter_narrow_ok #b1d6c629
+
+~
+## definitions 22 alter_type_int_to_str #367b82a9
+
+~
+## definitions 23 alter_type_str_to_int_fail #9e7ccf6c
+
+~
+## definitions 24 alter_decimal_narrow #3fa6fe31
+
+~
+## definitions 25 alter_notnull_fail #4056f974
+
+~
+## definitions 26 alter_notnull_ok #6a7022a4
+
+~
+## definitions 27 alter_pk_column #69f0991f
+
+~
+## definitions 28 alter_to_null_default #86bb4926
+
+~
+## definitions 29 alter_collate #348d3985
+
+~
+## definitions 30 drop_column #b0f13f8c
+
+~
+## definitions 31 drop_column_pk #b94e9853
+
+~
+## definitions 32 drop_column_missing #a4d5cb70
+
+~
+## definitions 33 drop_if_exists #713fe127
+
+~
+## definitions 34 drop_column_with_default #c80d4d0d
+
+~
+## definitions 35 drop_column_with_check #28661326
+
+~
+## definitions 36 drop_constraint_missing #9e72bf32
+
+~
+## definitions 37 drop_constraint_if_exists #e3cb4942
+
+~
+## definitions 38 nocheck_all #3be86eaf
+
+~
+## definitions 39 rename_sp #a7f55b57
+
+~
+## definitions 40 add_sparse #78937503
+
+~
+## definitions 41 switch_compression #82b56751
+
+~
+## definitions 42 two_pk #2d025087
+
+8110/16/0 L1
+## definitions 43 pk_nullable #8db6dfe3
+
+8111/16/1 L1 ; 1750/16/0 L1
+## definitions 44 identity_two #3d424d4a
+
+2744/16/2 L1
+## definitions 45 identity_varchar #fa6ab8db
+
+2749/16/2 L1
+## definitions 46 identity_decimal_scale #87dc7d82
+
+2749/16/2 L1
+## definitions 47 computed_ref_computed #0c6ab09f
+
+1759/16/0 L1
+## definitions 48 computed_persisted_nondet #5cb845c0
+
+(4936,Computed column 'b' in table 'x' cannot be persisted because the column is non-deterministic.)
+## definitions 49 default_column_ref #7bce60b2
+
+128/15/1 L1
+## definitions 50 check_other_table #312b72b5
+
+1046/15/1 L1
+## definitions 51 fk_missing #59a28d34
+
+(1750,Could not create constraint or index. See previous errors.)
+## definitions 52 fk_no_key #a8c9770e
+
+(1750,Could not create constraint or index. See previous errors.)
+## definitions 53 fk_type_mismatch #4c00b956
+
+(1750,Could not create constraint or index. See previous errors.)
+## definitions 54 varchar_too_big #1ae77688
+
+131/15/2 L1
+## definitions 55 row_too_big #ffaa734a
+
+(1701,Creating or altering table 'x' failed because the minimum row size would be 10007, including 7 bytes of internal overhead. This exceeds the maximum allowable table row size of 8060 bytes.)
+## definitions 56 row_too_big_var #3e19ef26
+
+(ok)
+## definitions 57 dup_column #11b49ab5
+
+2705/16/3 L1
+## definitions 58 zero_length #b63afe21
+
+1001/15/1 L1
+## definitions 59 decimal_bad #474a6698
+
+183/15/1 L1
+## definitions 60 many_columns #d343b5fe
+
+1702/16/1 L1
+## definitions 61 constraint_name_dup #e091ab03
+
+(1750,Could not create constraint or index. See previous errors.)
+## definitions 62 unique_nulls #0154edb9
+
+~
+## definitions 63 temporal_missing #a643f1a9
+
+13509/16/1 L1

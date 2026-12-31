@@ -1,0 +1,1197 @@
+## spatial 1 k000 #964ad8dc
+(POINT (-122.34 47.65))
+## spatial 2 k001 #ffa41970
+(POINT (-122.34 47.65))
+## spatial 3 k002 #b2cce7f2
+6522/16/1 L1
+## spatial 4 k003 #0a760060
+(POINT (180 -90))
+## spatial 5 k004 #a84f0137
+(POINT (181 0))
+## spatial 6 k005 #7ce66832
+(POINT (-540 0))
+## spatial 7 k006 #d74109f3
+6522/16/1 L1
+## spatial 8 k007 #65a6838e
+(4269)
+## spatial 9 k008 #d9986363
+6522/16/1 L1
+## spatial 10 k009 #e22fd13f
+6569/16/1 L1
+## spatial 11 k010 #9a456b1c
+6569/16/1 L1
+## spatial 12 k011 #566961e2
+(POINT (2 1))
+## spatial 13 k012 #c4458ce1
+174/15/1 L1
+## spatial 14 k013 #e33a0383
+(POINT (1 2))
+## spatial 15 k014 #940403ce
+6522/16/1 L1
+## spatial 16 k015 #661be523
+(POINT (1E+308 -1E+308))
+## spatial 17 k016 #366defb3
+(4326)
+## spatial 18 k017 #1997983b
+(1)
+## spatial 19 k018 #bfbba2fc
+(2)
+## spatial 20 k019 #dbdbedd4
+(47.65)
+## spatial 21 k020 #5332f2b3
+(-122.34)
+## spatial 22 k021 #85f65346
+(47.65)
+## spatial 23 k022 #c979a6bd
+(-122.34)
+## spatial 24 k023 #09d7c6fc
+6522/16/1 L1
+## spatial 25 k024 #adea6efb
+6522/16/1 L1
+## spatial 26 k025 #a0bf22fb
+6522/16/1 L1
+## spatial 27 k026 #32542645
+6522/16/1 L1
+## spatial 28 k027 #be6f0425
+6522/16/1 L1
+## spatial 29 k028 #b7cac1a7
+(4326)
+## spatial 30 k029 #7f20ee66
+6569/16/1 L1
+## spatial 31 k030 #597c1e32
+(NULL)
+## spatial 32 k031 #aeeba321
+174/15/1 L1
+## spatial 33 k032 #57d52f0f
+(4326)
+## spatial 34 k033 #8acd3de8
+(0)
+## spatial 35 k034 #ce7a9b01
+(NULL)
+## spatial 36 k035 #412b9479
+(POINT (1 2))
+## spatial 37 k036 #cc533518
+(POINT (1 2 3 4))
+## spatial 38 k037 #0bba55f3
+(POINT (1 2 NULL 4))
+## spatial 39 k038 #48486073
+(3)
+## spatial 40 k039 #bf94fe62
+(4)
+## spatial 41 k040 #ad6ba2ce
+(NULL)
+## spatial 42 k041 #7656538f
+(POINT (1 2))
+## spatial 43 k042 #bb164562
+(POINT (1 2))
+## spatial 44 k043 #42b62cf4
+6522/16/1 L1
+## spatial 45 k044 #872787ee
+6522/16/1 L1
+## spatial 46 k045 #17202ada
+6522/16/1 L1
+## spatial 47 k046 #83aaab40
+(POINT EMPTY)
+## spatial 48 k047 #cc3b7e9b
+6522/16/1 L1
+## spatial 49 k048 #03804df9
+6522/16/1 L1
+## spatial 50 k049 #af5de33e
+6522/16/1 L1
+## spatial 51 k050 #068788c6
+6522/16/1 L1
+## spatial 52 k051 #5708adb2
+6522/16/1 L1
+## spatial 53 k052 #81d89307
+(LINESTRING (0 0, 1 1))
+## spatial 54 k053 #75dca9b4
+(LINESTRING (0 0, 0 0))
+## spatial 55 k054 #2c6299cb
+(False)
+## spatial 56 k055 #1fca158c
+(POLYGON ((0 0, 1 0, 1 1, 0 0)))
+## spatial 57 k056 #f9ad4316
+6522/16/1 L1
+## spatial 58 k057 #3148d658
+6522/16/1 L1
+## spatial 59 k058 #6cf9a1c0
+6522/16/1 L1
+## spatial 60 k059 #f7fd7ae3
+(False)
+## spatial 61 k060 #d5e4aee1
+6522/16/1 L1
+## spatial 62 k061 #2c5c03c2
+(MULTIPOINT ((1 2), (3 4)))
+## spatial 63 k062 #7ed921cd
+(MULTIPOINT ((1 2), (3 4)))
+## spatial 64 k063 #53750be6
+(MULTILINESTRING ((0 0, 1 1), (2 2, 3 3)))
+## spatial 65 k064 #450cd6ad
+(MULTIPOLYGON (((0 0, 1 0, 1 1, 0 0)), ((2 2, 3 2, 3 3, 2 2))))
+## spatial 66 k065 #0c8db049
+(GEOMETRYCOLLECTION (POINT (1 1), LINESTRING (0 0, 1 1)))
+## spatial 67 k066 #f94cee8b
+(GEOMETRYCOLLECTION EMPTY)
+## spatial 68 k067 #df1a0677
+(CIRCULARSTRING (0 0, 1 1, 2 0))
+## spatial 69 k068 #04bc9aa9
+6522/16/1 L1
+## spatial 70 k069 #06d1e0b7
+(FULLGLOBE)
+## spatial 71 k070 #a868ac7d
+(510065621710996.44)
+## spatial 72 k071 #a2e82eb0
+(POLYGON ((0 0, 0 10, 10 10, 10 0, 0 0)))
+## spatial 73 k072 #ee269219
+(1227857363514.956)
+## spatial 74 k073 #ee1e83df
+(508837764347481.5)
+## spatial 75 k074 #c6cc6b92
+(1227857363514.956)
+## spatial 76 k075 #3539c37f
+(7.079997798825963)
+## spatial 77 k076 #34d58811
+(180)
+## spatial 78 k077 #14ed6eaf
+6522/16/1 L1
+## spatial 79 k078 #885e1013
+(LINESTRING (0 0, 0 0))
+## spatial 80 k079 #2bc262ca
+6522/16/1 L1
+## spatial 81 k080 #4dfdc9fb
+(POINT (181 0))
+## spatial 82 k081 #b9452ea0
+(POINT (-181 0))
+## spatial 83 k082 #d0fc5ea0
+(POINT (360 0))
+## spatial 84 k083 #05a0935b
+6522/16/1 L1
+## spatial 85 k084 #0145a30c
+(0x0101000000000000000000F03F0000000000000040)
+## spatial 86 k085 #94213424
+(0x0101000000000000000000F03F0000000000000040)
+## spatial 87 k086 #1a1bb185
+(POINT (2 3))
+## spatial 88 k087 #2ddcd68d
+6522/16/1 L1
+## spatial 89 k088 #063b97d4
+(POINT (2 3))
+## spatial 90 k089 #ea228733
+(POINT (1 2))
+## spatial 91 k090 #f8dad9bd
+6522/16/1 L1
+## spatial 92 k091 #f28f053b
+(LINESTRING (1 2, 3 4))
+## spatial 93 k092 #46783341
+(POLYGON ((0 0, 1 0, 1 1, 0 0)))
+## spatial 94 k093 #5451601f
+(MULTIPOINT ((1 2)))
+## spatial 95 k094 #56354130
+(GEOMETRYCOLLECTION (POINT (1 2)))
+## spatial 96 k095 #53862900
+(POINT (1 2))
+## spatial 97 k096 #ceb9c63e
+(4326)
+## spatial 98 k097 #d37512ad
+(POINT (1 2))
+## spatial 99 k098 #a59993be
+(POINT (1 2))
+## spatial 100 k099 #09bcffc8
+(POINT (2 1))
+## spatial 101 k100 #b29356ca
+(0x00000000010C000000000000F03F0000000000000040)
+## spatial 102 k101 #e0919f43
+(0xE6100000010C000000000000F03F0000000000000040)
+## spatial 103 k102 #16645e62
+(POINT (2 1))
+## spatial 104 k103 #c636522a
+(POINT (1 2))
+## spatial 105 k104 #9e313e7d
+6522/16/1 L1
+## spatial 106 k105 #ca35ebb7
+529/16/1 L1
+## spatial 107 k106 #e8fcfb0b
+529/16/1 L1
+## spatial 108 k107 #c5847dbe
+529/16/1 L1
+## spatial 109 k108 #50eb6cea
+529/16/1 L1
+## spatial 110 k109 #8e4ad7e6
+(POINT (1 2))
+## spatial 111 k110 #b564aed8
+(NULL)
+## spatial 112 k111 #25344e22
+(POINT (1 2))
+## spatial 113 k112 #5dabd67a
+(0x00000000010C000000000000F03F0000000000000040)
+## spatial 114 k113 #d5346cd9
+(0xE6100000010C000000000000F03F0000000000000040)
+## spatial 115 k114 #a70473e3
+(POINT (1 2.5))
+## spatial 116 k115 #302ef03d
+(POINT (1000 -0.0025))
+## spatial 117 k116 #246b201c
+(POINT (0.1 0.2))
+## spatial 118 k117 #40082527
+(POINT (123456789012345 1))
+## spatial 119 k118 #316af6dc
+(POINT (0 0))
+## spatial 120 k119 #074072f0
+(POINT (1.2345678901234567 2))
+## spatial 121 k120 #a2552471
+(POINT (-122.3320708 47.6062095))
+## spatial 122 k121 #17879c0e
+(POINT (0.666666 0.333333))
+## spatial 123 k122 #ef51078d
+(NULL)
+## spatial 124 k123 #adcecee6
+6506/16/10 L1
+## spatial 125 k124 #9a7a350b
+174/15/1 L1
+## spatial 126 k125 #c5505c76
+174/15/1 L1
+## spatial 127 k126 #92c06356
+174/15/1 L1
+## spatial 128 k127 #0324ec2c
+174/15/1 L1
+## spatial 129 g_bbox #b21f01c9
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,100,100,NULL,NULL,NULL,NULL,8)
+## spatial 130 g_bbox_named #ef5676b0
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,100,100,NULL,NULL,NULL,NULL,8)
+## spatial 131 g_bbox_bare #b7927e32
+
+102/15/1 L1
+
+## spatial 132 g_nobbox #34481dfa
+
+12007/16/1 L1
+
+## spatial 133 g_grid_nobbox #f1799097
+
+12007/16/1 L1
+
+## spatial 134 g_grid #b2eaeb8b
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_GRID,False,False) ; (s,GEOMETRY_GRID,0,0,10,10,LOW,MEDIUM,HIGH,HIGH,64)
+## spatial 135 g_grid_named #58dd4dfa
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_GRID,False,False) ; (s,GEOMETRY_GRID,0,0,10,10,LOW,MEDIUM,HIGH,MEDIUM,16)
+## spatial 136 g_auto_grids #157af57d
+
+12005/16/1 L1
+
+## spatial 137 g_cells_0 #dd9bab1a
+
+12012/16/1 L1
+
+## spatial 138 g_cells_8192 #8cfd7000
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,10,10,NULL,NULL,NULL,NULL,8192)
+## spatial 139 g_cells_8193 #41a3aed0
+
+12011/16/2 L1
+
+## spatial 140 g_bbox_inverted #66992adf
+
+12013/16/1 L1
+
+## spatial 141 g_bbox_flat #5e02cf93
+
+12013/16/1 L1
+
+## spatial 142 g_bbox_3 #160d9138
+
+12014/16/1 L1
+
+## spatial 143 g_bbox_neg #3f45fe6b
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,-180,-90,180,90,NULL,NULL,NULL,NULL,8)
+## spatial 144 g_bbox_dec #9f74857c
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0.5,0.25,10.75,10,NULL,NULL,NULL,NULL,8)
+## spatial 145 h_basic #815f67d8
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 146 h_grid #dd84413a
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_GRID,False,False) ; (s,GEOGRAPHY_GRID,NULL,NULL,NULL,NULL,MEDIUM,MEDIUM,MEDIUM,MEDIUM,16)
+## spatial 147 h_bbox #e99e5531
+
+12005/16/1 L1
+
+## spatial 148 h_geom_scheme #713b11cb
+
+12003/16/1 L1
+
+## spatial 149 g_geog_scheme #84647e85
+
+12003/16/1 L1
+
+## spatial 150 h_auto #1afd1497
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 151 h_auto_grids #de823243
+
+12005/16/1 L1
+
+## spatial 152 bad_scheme #3a65aaa0
+
+12003/16/1 L1
+
+## spatial 153 non_spatial #9648e9cf
+
+12002/16/1 L1
+
+## spatial 154 missing_col #dbcbf1cd
+
+1911/16/103 L1
+
+## spatial 155 two_cols #d6696263
+
+102/15/1 L1
+
+## spatial 156 missing_table #9a7dea7f
+
+1088/16/202 L1
+
+## spatial 157 dup_name #f5963562
+
+1913/16/211 L1
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 158 dup_name_rel #39cc846c
+
+1913/16/211 L1
+
+## spatial 159 two_on_col #885b49fa
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (si2,384001,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 160 both_cols #1094634f
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (si2,384001,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,1,1,NULL,NULL,NULL,NULL,8) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 161 grids_bad #e0c1b5ce
+
+12014/16/1 L1
+
+## spatial 162 grids_five #db8b5c58
+
+12014/16/1 L1
+
+## spatial 163 grids_num #1a8b94db
+
+12005/16/29 L1
+
+## spatial 164 opt_fillfactor #8d47f6d8
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 165 opt_online #9e26a696
+
+153/15/3 L1
+
+## spatial 166 opt_sort #45e3e896
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 167 opt_compress #e0be8543
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 168 opt_bad #489be6b6
+
+155/15/1 L1
+
+## spatial 169 opt_ignore_dup #44518807
+
+153/15/2 L1
+
+## spatial 170 opt_maxdop #726708dd
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 171 on_primary #d59e6198
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 172 drop #b4aeabc2
+
+
+
+## spatial 173 drop_dot #c11f2f4a
+
+3749/16/2 L1
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 174 drop_missing #12a4603f
+
+3701/11/7 L1
+
+## spatial 175 drop_pk #dd7d92eb
+
+3734/16/1 L1 ; 3727/16/0 L1
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 176 drop_col #d80c5984
+
+5074/16/1 L1 ; 4922/16/9 L1
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 177 alter_col #cdbde5ad
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 178 disable #90d92db8
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,True,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 179 rebuild #044dd27d
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 180 reorg #ed053740
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 181 alter_all #8a2aa284
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 182 drop_existing #5d943596
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_GRID,False,False) ; (s,GEOGRAPHY_GRID,NULL,NULL,NULL,NULL,MEDIUM,MEDIUM,MEDIUM,MEDIUM,16)
+## spatial 183 heap #a07692b2
+
+12008/16/1 L1
+
+## spatial 184 nc_pk #28eb88c1
+
+12008/16/1 L1
+
+## spatial 185 ci_not_pk #98134de1
+
+12008/16/1 L1
+
+## spatial 186 composite_pk #ce21ebff
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (hp,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 187 wide_pk #ca615bd9
+
+12016/16/1 L1
+
+## spatial 188 pk_string #0b7594e1
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (hp,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 189 temp #7c896857
+
+
+
+## spatial 190 view #b5452805
+
+6334/16/1 L1
+
+## spatial 191 computed #b330ef53
+
+6342/16/202 L1
+
+## spatial 192 computed_p #0c9c9400
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 193 with_data #f8640bfd
+
+
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (si2,384001,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,5,5,NULL,NULL,NULL,NULL,8) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 194 with_invalid #59874fda
+
+
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,5,5,NULL,NULL,NULL,NULL,8)
+## spatial 195 insert_after #74dd1031
+
+(1)
+(si,384000,SPATIAL,GEOMETRY,GEOMETRY_AUTO_GRID,False,False) ; (s,GEOMETRY_AUTO_GRID,0,0,5,5,NULL,NULL,NULL,NULL,8)
+## spatial 196 filter #9c224b14
+
+156/15/1 L1
+
+## spatial 197 unique #f4533dfe
+
+102/15/1 L1
+
+## spatial 198 clustered #d6618d2a
+
+102/15/1 L1
+
+## spatial 199 asc #5639914c
+
+156/15/1 L1
+
+## spatial 200 include #e50a4d91
+
+102/15/1 L1
+
+## spatial 201 hint_use #6e6a4de2
+
+308/16/1 L1
+
+## spatial 202 hint_use_bad #fcf64668
+
+308/16/1 L1
+
+## spatial 203 sys_indexes #e7c0b030
+
+(pk_s,1,CLUSTERED,True) ; (si,4,SPATIAL,False)
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 204 sys_index_cols #76a1e400
+
+(pk_s,id,1) ; (si,h,0)
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 205 helpindex #50a04a9d
+
+(pk_s,clustered, unique, primary key located on PRIMARY,id)
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 206 indexprop #d2cb08b9
+
+(0,0,NULL)
+(si,384000,SPATIAL,GEOGRAPHY,GEOGRAPHY_AUTO_GRID,False,False) ; (s,GEOGRAPHY_AUTO_GRID,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,12)
+## spatial 207 schema_s #9b67b743
+
+156/15/1 L1
+
+## spatial 208 tran_rb #06589670
+
+
+
+## spatial 209 name_long #e91af500
+
+103/15/4 L1
+
+## spatial 210 syntax_noparen #0c3cb85e
+
+102/15/1 L1
+
+## spatial 211 syntax_using_after #914ecac5
+
+102/15/1 L1
+
+## spatial 212 cells_neg #e8294781
+
+12012/16/1 L1
+
+## spatial 213 cells_str #daec48f8
+
+12005/16/40 L1
+
+## spatial 214 bbox_twice #1f1be96a
+
+12006/16/1 L1
+
+## spatial 215 m000 #80c24573
+(3875613.625155445)
+## spatial 216 m001 #c1b2bc7b
+(5585235.414950535)
+## spatial 217 m002 #cedd8829
+(0)
+## spatial 218 m003 #47bd8834
+(NULL)
+## spatial 219 m004 #1112b981
+(NULL)
+## spatial 220 m005 #66cb0c80
+206/16/2 L1
+## spatial 221 m006 #c294c3a6
+(3913684.02491327)
+## spatial 222 m007 #3773832e
+(5)
+## spatial 223 m008 #6f69edf9
+(NULL)
+## spatial 224 m009 #d3aaaf8e
+(0)
+## spatial 225 m010 #f607c154
+(5)
+## spatial 226 m011 #fcb2cfe1
+(1)
+## spatial 227 m012 #b29a321c
+(2.4)
+## spatial 228 m013 #c118bd62
+(0)
+## spatial 229 m014 #a782de4e
+(1195.3533933465737)
+## spatial 230 m015 #40d9ab2a
+(20003931.458240643)
+## spatial 231 m016 #83d1dadd
+(20003931.458240643)
+## spatial 232 m017 #7f08fe4c
+(111319.49073588519)
+## spatial 233 m018 #9dbd4922
+(110574.38849340599)
+## spatial 234 m019 #c54c8690
+(0.017453292519943295)
+## spatial 235 m020 #14aed431
+(111319.49073588519)
+## spatial 236 m021 #2e988e54
+(111320.70199438545)
+## spatial 237 m022 #7286a258
+(111319.49073588519)
+## spatial 238 m023 #9196959f
+(100)
+## spatial 239 m024 #0862998a
+(96)
+## spatial 240 m025 #c11b4fb6
+(0)
+## spatial 241 m026 #79e054db
+(10)
+## spatial 242 m027 #14cf1027
+(40)
+## spatial 243 m028 #776010e5
+(48)
+## spatial 244 m029 #2c516261
+(0)
+## spatial 245 m030 #0ceb444a
+(25071064.855049133)
+## spatial 246 m031 #994316b0
+(20138.048117278297)
+## spatial 247 m032 #01c696c4
+(7158.429400050458)
+## spatial 248 m033 #5e3c1ff5
+(0)
+## spatial 249 m034 #b4d2663a
+(0)
+## spatial 250 m035 #8255dfa6
+(0)
+## spatial 251 m036 #74cca7ae
+(12308776255.868843)
+## spatial 252 m037 #63af13e4
+174/15/1 L1
+## spatial 253 m038 #5427e185
+(12308776255.868843)
+## spatial 254 m039 #99dd1d01
+(0.0003046096848555005)
+## spatial 255 m040 #fc4ab81d
+(True)
+## spatial 256 m041 #65131d47
+(False)
+## spatial 257 m042 #c183c27f
+(False)
+## spatial 258 m043 #ac139c01
+(False)
+## spatial 259 m044 #2f36b78f
+(True)
+## spatial 260 m045 #5531cdfc
+(True)
+## spatial 261 m046 #c6666b43
+(True)
+## spatial 262 m047 #f876e97b
+(True)
+## spatial 263 m048 #d750224f
+(True)
+## spatial 264 m049 #624511b4
+(False)
+## spatial 265 m050 #89dc859c
+(False)
+## spatial 266 m051 #0095d6c7
+(True)
+## spatial 267 m052 #600dd10c
+(True)
+## spatial 268 m053 #3e182cfb
+(NULL)
+## spatial 269 m054 #0a642e42
+(NULL)
+## spatial 270 m055 #7ce2aa90
+(False)
+## spatial 271 m056 #451f184a
+6522/16/1 L1
+## spatial 272 m057 #6894c846
+(True)
+## spatial 273 m058 #be03b9d1
+(True)
+## spatial 274 m059 #e183bf7a
+(True)
+## spatial 275 m060 #2b87c0ed
+(True)
+## spatial 276 m061 #d4b3faac
+(True)
+## spatial 277 m062 #f8fe02e8
+(False)
+## spatial 278 m063 #10249384
+(True)
+## spatial 279 m064 #1beb094a
+(False)
+## spatial 280 m065 #24c8fa45
+6506/16/10 L1
+## spatial 281 m066 #9e2e50b9
+(3.140331156954713)
+## spatial 282 m067 #ef0e8d33
+(129)
+## spatial 283 m068 #288692ea
+(POINT (0 0))
+## spatial 284 m069 #c6eb37f4
+(GEOMETRYCOLLECTION EMPTY)
+## spatial 285 m070 #8a947ae5
+6569/16/1 L1
+## spatial 286 m071 #4368638f
+(9)
+## spatial 287 m072 #4f6dd868
+(3140330.9768714905)
+## spatial 288 m073 #54379ca9
+(129)
+## spatial 289 m074 #c12888ae
+(POINT (-122.3321 47.6062))
+## spatial 290 m075 #adf43505
+(GEOMETRYCOLLECTION EMPTY)
+## spatial 291 m076 #057d905c
+(True)
+## spatial 292 m077 #8730da91
+(False)
+## spatial 293 m078 #6a3c4c6e
+(True)
+## spatial 294 m079 #05df37cd
+(143.14033115695327)
+## spatial 295 m080 #b0b6596b
+(22.733494833585553)
+## spatial 296 m081 #0eff5faa
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 297 m082 #718f43a8
+(POLYGON ((0 0, 6 0, 6 4, 0 4, 0 0)))
+## spatial 298 m083 #817408aa
+(POINT (5.0000000000000178 5.0000000000000178))
+## spatial 299 m084 #dc4586e3
+(POINT (6.6666666666666785 6.6666666666666785))
+## spatial 300 m085 #a8369f34
+(LINESTRING (0 0, 10 0, 10 10, 0 10, 0 0))
+## spatial 301 m086 #8312222b
+(LINESTRING (0 0, 10 0, 10 10, 0 10, 0 0))
+## spatial 302 m087 #468387f8
+(LINESTRING (2 2, 4 2, 4 4, 2 4, 2 2))
+## spatial 303 m088 #03b5a187
+(1)
+## spatial 304 m089 #4c7144e8
+(5)
+## spatial 305 m090 #44165c70
+(Polygon)
+## spatial 306 m091 #9af4a174
+(Point)
+## spatial 307 m092 #b27dac7e
+(2)
+## spatial 308 m093 #3163c828
+(1)
+## spatial 309 m094 #35a676ea
+(0)
+## spatial 310 m095 #3b626540
+(POINT (0 0))
+## spatial 311 m096 #a38bb897
+(POINT (6 0))
+## spatial 312 m097 #c2ad57e9
+(POINT (3 4))
+## spatial 313 m098 #fb50e4b0
+6522/16/1 L1
+## spatial 314 m099 #f5366898
+(NULL)
+## spatial 315 m100 #472ed310
+(False)
+## spatial 316 m101 #35eb6d07
+(True)
+## spatial 317 m102 #5b088b45
+(True)
+## spatial 318 m103 #d72d54fc
+(False)
+## spatial 319 m104 #1973d604
+(True)
+## spatial 320 m105 #d5bd176d
+(True)
+## spatial 321 m106 #4f5b5887
+(174.9999999999999)
+## spatial 322 m107 #6be5dd8b
+(POLYGON ((5 5, 10.000000000000018 5.0000000000000355, 10 10, 5.0000000000000355 10.000000000000018, 5 5)))
+## spatial 323 m108 #5a242326
+(75.00000000000026)
+## spatial 324 m109 #9b128bd1
+(149.99999999999997)
+## spatial 325 m110 #4b6470c8
+(POLYGON ((10 0, 10 10, 0 10, 0 0, 10 0)))
+## spatial 326 m111 #61fa82cb
+(NULL)
+## spatial 327 m112 #2ab64035
+(NULL)
+## spatial 328 m113 #26c7b325
+(Polygon)
+## spatial 329 m114 #9de66af8
+(LineString)
+## spatial 330 m115 #44882659
+(Polygon)
+## spatial 331 m116 #8d9539ca
+(Point)
+## spatial 332 m117 #41b00211
+(NULL)
+## spatial 333 m118 #26a2df35
+(1)
+## spatial 334 m119 #933f1d62
+(LineString)
+## spatial 335 m120 #624d4fec
+(0)
+## spatial 336 m121 #d7e3ebc6
+(4326)
+## spatial 337 m122 #09a561b0
+(True)
+## spatial 338 m123 #11d5135b
+(True)
+## spatial 339 m124 #55e80433
+(False)
+## spatial 340 m125 #a720d3f2
+6522/16/1 L1
+## spatial 341 m126 #8e3b25c9
+(True)
+## spatial 342 m127 #0c0e9c5b
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 343 m128 #cb736bc7
+(LINESTRING (0 0, 6 0))
+## spatial 344 m129 #6cc84b1a
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 345 m130 #07e2cfe7
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 346 m131 #379f9ba1
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 347 m132 #40f7a238
+(NULL)
+## spatial 348 m133 #cf9205de
+6592/16/3 L1
+## spatial 349 m134 #34b76ada
+6592/16/3 L1
+## spatial 350 m135 #25e22613
+6506/16/10 L1
+## spatial 351 m136 #004fddfd
+6592/16/3 L1
+## spatial 352 m137 #d014567e
+6506/16/10 L1
+## spatial 353 m138 #ddc365ef
+(False)
+## spatial 354 m139 #6e37f2f6
+(False)
+## spatial 355 m140 #4511ed77
+(False)
+## spatial 356 m141 #969d98b9
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 357 m142 #10afa198
+(1)
+## spatial 358 m143 #9479184a
+(POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))
+## spatial 359 m144 #21b3df53
+(MULTIPOLYGON (((2 7.1054273576010019E-15, 2 2, 1.0000000000000036 1.0000000000000036, 2 7.1054273576010019E-15)), ((7.1054273576010019E-15 7.1054273576010019E-15, 1.0000000000000036 1.0000000000000036, 7.1054273576010019E-15 2, 7.1054273576010019E-15 7.1054273576010019E-15))))
+## spatial 360 m145 #b2dfd2f9
+(1.9999999999999858)
+## spatial 361 m146 #d6428114
+(LINESTRING (1 1, 3.5527136788005009E-15 3.5527136788005009E-15))
+## spatial 362 m147 #273882b5
+(POINT (0 0))
+## spatial 363 m149 #94a6a258
+6522/16/1 L1
+## spatial 364 m150 #b737101d
+6522/16/1 L1
+## spatial 365 m151 #ea2fa12d
+6522/16/1 L1
+## spatial 366 m152 #3094f7cc
+(24404: Not valid because polygon ring (1) intersects itself or some other ring.)
+## spatial 367 m153 #66090758
+(24400: Valid)
+## spatial 368 m154 #cacbcfad
+(False)
+## spatial 369 m155 #f553a9a4
+(613900110648.8049)
+## spatial 370 m156 #e94f253f
+6522/16/1 L1
+## spatial 371 m157 #02e20ebe
+(False)
+## spatial 372 m158 #a85661f4
+(313799.1359301022)
+## spatial 373 m159 #7bb3a0a4
+(False)
+## spatial 374 m160 #6aee9864
+(0xE6100000020005000000000000000000000000000000000000000000000000002440000000000000244000000000000000000000000000002440000000000000244000000000000000000000000000000000000000000000000001000000010000000001000000FFFFFFFF0000000003)
+## spatial 375 m161 #ae81d48c
+(0xE61000000200040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000010000000001000000FFFFFFFF0000000003)
+## spatial 376 m162 #ad5ee26e
+206/16/2 L1
+## spatial 377 m163 #b50cbce0
+206/16/2 L1
+## spatial 378 m164 #0864bc58
+(NULL)
+## spatial 379 m165 #39efb092
+(NULL)
+## spatial 380 m166 #3eaa3f2e
+(NULL)
+## spatial 381 m167 #c266ad52
+(NULL)
+## spatial 382 m168 #3268352f
+(3875.6136251554453)
+## spatial 383 m169 #9949f64d
+(3875614)
+## spatial 384 m170 #87faab10
+(3875613)
+## spatial 385 m171 #35e697b3
+(3875613.625155445)
+## spatial 386 m172 #5a869dfe
+(LINESTRING (10 5, 15 5))
+## spatial 387 t00 #77fdddcc
+
+(1,Seattle) ; (4,Portland)
+## spatial 388 t01 #8b3c7794
+
+(1) ; (4)
+## spatial 389 t02 #aec04c7e
+
+(1,0) ; (2,3876) ; (3,7723) ; (4,234) ; (5,NULL)
+## spatial 390 t03 #da2f1b67
+
+(1) ; (2) ; (4)
+## spatial 391 t04 #46b42277
+
+(1) ; (2) ; (4)
+## spatial 392 t05 #bd7a418a
+
+(1,47.6062,-122.3321) ; (2,40.7128,-74.006) ; (3,51.5074,-0.1278) ; (4,45.5152,-122.6784) ; (5,NULL,NULL)
+## spatial 393 t06 #d23a11e8
+
+(1,POINT (-122.3321 47.6062),POINT (1 1)) ; (2,POINT (-74.006 40.7128),POINT (5 5)) ; (3,POINT (-0.1278 51.5074),POINT (20 20)) ; (4,POINT (-122.6784 45.5152),POINT (9 9)) ; (5,NULL,NULL)
+## spatial 394 t07 #8915c538
+
+(1,0xE6100000010CE86A2BF697CD47401AC05B2041955EC0)
+## spatial 395 t08 #a35c0832
+
+(2,New York,0xE6100000010C5E4BC8073D5B4440AAF1D24D628052C0,0x00000000010C00000000000014400000000000001440)
+## spatial 396 t09 #aba58430
+
+(POINT (0 0))
+## spatial 397 t10 #ec633f70
+
+(3857)
+## spatial 398 t11 #75c89e08
+
+(POINT (1 2))
+## spatial 399 t12 #18965bf1
+
+6522/16/1 L1 ; 3621/0/0 L1
+## spatial 400 t13 #010cf085
+
+(LineString)
+## spatial 401 t14 #210fd9f7
+
+206/16/2 L1
+## spatial 402 t15 #1ffefd5d
+
+(False)
+## spatial 403 t16 #960fb849
+
+(4)
+## spatial 404 t17 #6f222928
+
+(CurvePolygon)
+## spatial 405 t18 #8c6e0e47
+
+(4)
+## spatial 406 t19 #35f31a88
+
+(MULTIPOINT ((20 20), (9 9), (5 5), (1 1)))
+## spatial 407 t20 #c8fe2efc
+
+(POLYGON ((1 1, 20 1, 20 20, 1 20, 1 1)))
+## spatial 408 t21 #bb3c717d
+
+(LINESTRING (20 20, 1 1))
+## spatial 409 t22 #ac539914
+
+(GEOMETRYCOLLECTION (POINT (1 1), POINT (5 5)))
+## spatial 410 t23 #58c4688d
+
+(NULL)
+## spatial 411 t24 #9dabbaa1
+
+(1,4)
+## spatial 412 t25 #dde7f237
+
+249/16/1 L1
+## spatial 413 t26 #74155c07
+
+249/16/1 L1
+## spatial 414 t27 #95abba65
+
+403/16/1 L1
+## spatial 415 t28 #583fbfd4
+
+(1)
+## spatial 416 t29 #6c869275
+
+
+## spatial 417 t30 #cb236d7e
+
+(1) ; (2) ; (3) ; (4) ; (5)
+## spatial 418 t31 #95379fe7
+
+(1,True) ; (2,False)
+## spatial 419 t32 #3a3a4302
+
+(London)
+## spatial 420 t33 #7d7b15b6
+
+(2,5,5) ; (3,20,20) ; (4,9,9)
+## spatial 421 t34 #2636c80e
+
+1978/16/1 L1
+## spatial 422 t35 #367c65a4
+
+1919/16/1 L1 ; 1750/16/0 L1
+## spatial 423 t36 #86d7a816
+
+(1)
+## spatial 424 t37 #196ae721
+
+547/16/0 L1 ; 3621/0/0 L1
+## spatial 425 t38 #a97ebfb1
+
+207/16/1 L1
+## spatial 426 t39 #52b644aa
+
+
+## spatial 427 t40 #7faafd22
+
+207/16/1 L1
+## spatial 428 t41 #bd9c4901
+
+207/16/1 L1
+## spatial 429 t42 #03f58da8
+
+(POINT (-122.3321 47.6062))
+## spatial 430 t43 #0f9c6323
+
+1038/15/5 L1
+## spatial 431 t44 #c85e3176
+
+(loc,geography)
+## spatial 432 t45 #2938e95c
+
+(4) ; 8153/0/1 L1
+## spatial 433 t46 #9d96e33c
+
+(1) ; (4)
+## spatial 434 t47 #def65d7e
+
+(2) ; (3)
+## spatial 435 t48 #81b198e0
+
+(1)
+## spatial 436 t49 #9b9d5480
+
+(1) ; (2) ; (4)
+## spatial 437 t50 #3a44036d
+
+(4)
+## spatial 438 t51 #a043be00
+
+(POINT (1 1))
+## spatial 439 t52 #9fb6dcc4
+
+13605/16/1 L1
+## spatial 440 t53 #4da437cf
+
+(False,1,loc,True,240,geography,-1,0,0,NULL,130,zz_parity,sys,geography,Microsoft.SqlServer.Types.SqlGeography, Microsoft.SqlServer.Types, Version=11.0.0.0, Culture=neutral, PublicKeyToken=89845dcd808 … 1081 characters, eafd5558
+## spatial 441 t54 #061cfdbd
+
+(id,int,NULL) ; (name,nvarchar,50) ; (loc,geography,-1) ; (shape,geometry,-1)
+## spatial 442 t55 #6b5eced2
+
+(zz_parity,dbo,places,id,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,places,name,-9,nvarchar,50,100,NULL,NULL,1,NULL,NULL,-9,NULL,100,2,YES,39) ; (zz_parity,dbo,places,loc,-4,geography,2147483647,2147483647,NULL,NULL,1,NULL,NULL,-4,NULL,2147483647,3,YES,23) ; (zz_parity,dbo,places,shape,-4,geometry,2147483647,2147483647,NULL,NULL,1,NULL,NULL,-4,NULL,2147483647,4,YES,23)
+## spatial 443 v00 #38adccf3
+(POINT (1 2),0)
+## spatial 444 v01 #7cb81203
+(2,1,4326)
+## spatial 445 v02 #efff1bc4
+(4269)
+## spatial 446 v03 #ffd6a702
+6522/16/1 L1 ; (4326)
+## spatial 447 v04 #8f377252
+6522/16/1 L1 ; (4326)
+## spatial 448 v05 #4728cc94
+(4326)
+## spatial 449 v06 #669fc160
+6522/16/1 L1
+## spatial 450 v07 #4f4753b3
+6595/16/1 L1
+## spatial 451 v08 #42a64dc5
+5302/16/1 L1
+## spatial 452 v09 #3c5758c2
+(3.1403311569547365)
+## spatial 453 v10 #4f121cc3
+6522/16/1 L1
+## spatial 454 v11 #f03289f6
+6522/16/1 L1
+## spatial 455 v12 #7add8200
+206/16/2 L1
+## spatial 456 v13 #96ff26b8
+206/16/2 L1
+## spatial 457 v14 #e5a70d58
+(POINT (1 2))
+## spatial 458 v15 #8518d5a2
+
+## spatial 459 v16 #6d5d45e9
+(1)
+## spatial 460 v17 #100a638b
+(True)
+## spatial 461 v18 #2e0537a2
+(POINT (1 2)x)
+## spatial 462 v19 #fd30f60a
+(22,11)
+## spatial 463 v20 #b20a6b2b
+(22)
+## spatial 464 v21 #71cb4f28
+(38)
+## spatial 465 v22 #063d1fa5
+(30,3)
+## spatial 466 v23 #3001d1f6
+(0x00000000010C000000000000F03F0000000000000040) ; (0x00000000010C000000000000F03F0000000000000040)
+## spatial 467 v24 #81bf155b
+421/16/1 L1
+## spatial 468 v25 #c0c08b09
+249/16/1 L1
+## spatial 469 v26 #eff569c0
+249/16/1 L1
+## spatial 470 v27 #bc24741f
+6210/16/1 L1 ; 8117/16/1 L1
+## spatial 471 v28 #224e0a0d
+102/15/1 L1
+## spatial 472 v29 #7c1da5be
+(y)
+## spatial 473 v30 #e5de4d8a
+(POINT (1 2))
+## spatial 474 v31 #fe1596df
+(POINT (2 1))
+## spatial 475 v32 #2b37fa68
+(POINT (1 2))
+## spatial 476 v33 #d10c6ce0
+(POINT (1 2))
+## spatial 477 v34 #641b3c50
+206/16/2 L1
+## spatial 478 v35 #eb77dc63
+529/16/1 L1
+## spatial 479 v36 #66220a3f
+13605/16/1 L1
+## spatial 480 v37 #fd7763dc
+([{"g":"POINT (1 2)"}])
+## spatial 481 v38 #6f78cb64
+6865/16/1 L1
+## spatial 482 v39 #28d19566
+(POINT (1 2))
+## spatial 483 v40 #17d1ca6c
+(1)
+## spatial 484 v41 #05965277
+
+(int,int,4) ; (NULL,geometry,-1) ; (NULL,geography,-1)

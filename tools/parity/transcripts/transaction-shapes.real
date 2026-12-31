@@ -1,0 +1,438 @@
+## transaction-shapes 1 pk_plain_bare #79296d19
+
+2627/14/1 L1 ; 3621/0/0 L1 ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 2 pk_plain_try #13123c82
+
+(2627,14,1) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 3 pk_plain_nested #fc38fc84
+
+2627/14/1 L1 ; 3621/0/0 L1 ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 4 pk_plain_save #50d91f54
+
+2627/14/1 L1 ; 3621/0/0 L1 ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 5 pk_plain_notran #e301f1a7
+
+2627/14/1 L1 ; 3621/0/0 L1 ; (0,1,3,80)
+## transaction-shapes 6 pk_xact_bare #c7215a79
+
+2627/14/1 L1
+## transaction-shapes 7 pk_xact_try #0a370f9d
+
+(2627,14,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 8 pk_xact_nested #d78f7a9a
+
+2627/14/1 L1
+## transaction-shapes 9 pk_xact_save #879bbe93
+
+2627/14/1 L1
+## transaction-shapes 10 pk_xact_notran #7895c708
+
+2627/14/1 L1
+## transaction-shapes 11 check_plain_bare #b86f8227
+
+547/16/0 L1 ; 3621/0/0 L1 ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 12 check_plain_try #8988e54a
+
+(547,16,0) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 13 check_plain_nested #948f7cfa
+
+547/16/0 L1 ; 3621/0/0 L1 ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 14 check_plain_save #c32b017e
+
+547/16/0 L1 ; 3621/0/0 L1 ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 15 check_plain_notran #05890ce9
+
+547/16/0 L1 ; 3621/0/0 L1 ; (0,1,3,80)
+## transaction-shapes 16 check_xact_bare #1234549a
+
+547/16/0 L1
+## transaction-shapes 17 check_xact_try #c76d1d21
+
+(547,16,0) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 18 check_xact_nested #583ef02b
+
+547/16/0 L1
+## transaction-shapes 19 check_xact_save #cdde44b8
+
+547/16/0 L1
+## transaction-shapes 20 check_xact_notran #72d1ea80
+
+547/16/0 L1
+## transaction-shapes 21 fk_plain_bare #2a1011ff
+
+547/16/0 L1 ; 3621/0/0 L1 ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 22 fk_plain_try #2f45c811
+
+(547,16,0) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 23 fk_plain_nested #9a4670ea
+
+547/16/0 L1 ; 3621/0/0 L1 ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 24 fk_plain_save #e4f0e1ec
+
+547/16/0 L1 ; 3621/0/0 L1 ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 25 fk_plain_notran #59d8151d
+
+547/16/0 L1 ; 3621/0/0 L1 ; (0,1,3,80)
+## transaction-shapes 26 fk_xact_bare #05cba9be
+
+547/16/0 L1
+## transaction-shapes 27 fk_xact_try #92aa7366
+
+(547,16,0) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 28 fk_xact_nested #89946387
+
+547/16/0 L1
+## transaction-shapes 29 fk_xact_save #bfae4497
+
+547/16/0 L1
+## transaction-shapes 30 fk_xact_notran #f109be22
+
+547/16/0 L1
+## transaction-shapes 31 div_plain_bare #2ff92c14
+
+8134/16/1 L1 ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 32 div_plain_try #34d97786
+
+(8134,16,1) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 33 div_plain_nested #1fcbacf4
+
+8134/16/1 L1 ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 34 div_plain_save #3676f71e
+
+8134/16/1 L1 ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 35 div_plain_notran #17d2e460
+
+8134/16/1 L1 ; (0,1,3,80)
+## transaction-shapes 36 div_xact_bare #ceb42723
+
+8134/16/1 L1
+## transaction-shapes 37 div_xact_try #01230197
+
+(8134,16,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 38 div_xact_nested #8df91817
+
+8134/16/1 L1
+## transaction-shapes 39 div_xact_save #618e2987
+
+8134/16/1 L1
+## transaction-shapes 40 div_xact_notran #3766e766
+
+8134/16/1 L1
+## transaction-shapes 41 conv_plain_bare #b3509c1c
+
+245/16/1 L1
+## transaction-shapes 42 conv_plain_try #b42a9037
+
+(245,16,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 43 conv_plain_nested #8fef9d8b
+
+245/16/1 L1
+## transaction-shapes 44 conv_plain_save #8f4a255a
+
+245/16/1 L1
+## transaction-shapes 45 conv_plain_notran #6c32dbb5
+
+245/16/1 L1
+## transaction-shapes 46 conv_xact_bare #42f68add
+
+245/16/1 L1
+## transaction-shapes 47 conv_xact_try #e6561480
+
+(245,16,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 48 conv_xact_nested #20610716
+
+245/16/1 L1
+## transaction-shapes 49 conv_xact_save #0d54e2f8
+
+245/16/1 L1
+## transaction-shapes 50 conv_xact_notran #27ffcf79
+
+245/16/1 L1
+## transaction-shapes 51 trunc_plain_bare #55fa6477
+
+(1,1,4,82) ; (0,1,2,30)
+## transaction-shapes 52 trunc_plain_try #bd582ba1
+
+(0,1,4,82)
+## transaction-shapes 53 trunc_plain_nested #ae9fea36
+
+(2,1,4,82) ; (0,1,2,30)
+## transaction-shapes 54 trunc_plain_save #65be6ff8
+
+(1,1,5,142) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 55 trunc_plain_notran #ba793084
+
+(0,1,4,82)
+## transaction-shapes 56 trunc_xact_bare #63a8e35b
+
+(1,1,4,82) ; (0,1,2,30)
+## transaction-shapes 57 trunc_xact_try #4ab60c88
+
+(0,1,4,82)
+## transaction-shapes 58 trunc_xact_nested #3169ff95
+
+(2,1,4,82) ; (0,1,2,30)
+## transaction-shapes 59 trunc_xact_save #75c1c877
+
+(1,1,5,142) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 60 trunc_xact_notran #ca4b73b1
+
+(0,1,4,82)
+## transaction-shapes 61 raise16_plain_bare #2f428034
+
+50000/16/1 L1 r ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 62 raise16_plain_try #bf4cacc9
+
+(50000,16,1) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 63 raise16_plain_nested #13b69172
+
+50000/16/1 L1 r ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 64 raise16_plain_save #4589ab08
+
+50000/16/1 L1 r ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 65 raise16_plain_notran #9e1a79bf
+
+50000/16/1 L1 r ; (0,1,3,80)
+## transaction-shapes 66 raise16_xact_bare #62824191
+
+50000/16/1 L1 r ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 67 raise16_xact_try #6891a9bb
+
+(50000,16,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 68 raise16_xact_nested #dc26b44f
+
+50000/16/1 L1 r ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 69 raise16_xact_save #d7d5af06
+
+50000/16/1 L1 r ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 70 raise16_xact_notran #7c0c5371
+
+50000/16/1 L1 r ; (0,1,3,80)
+## transaction-shapes 71 throw_plain_bare #6bcefa5b
+
+50001/16/1 L1
+## transaction-shapes 72 throw_plain_try #a4bc8f5c
+
+(50001,16,1) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 73 throw_plain_nested #ed295f32
+
+50001/16/1 L1
+## transaction-shapes 74 throw_plain_save #5ed1db2e
+
+50001/16/1 L1
+## transaction-shapes 75 throw_plain_notran #03e70b4c
+
+50001/16/1 L1
+## transaction-shapes 76 throw_xact_bare #085d1789
+
+50001/16/1 L1
+## transaction-shapes 77 throw_xact_try #c67b1783
+
+(50001,16,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 78 throw_xact_nested #7582ec6f
+
+50001/16/1 L1
+## transaction-shapes 79 throw_xact_save #46ca308d
+
+50001/16/1 L1
+## transaction-shapes 80 throw_xact_notran #ab1a7306
+
+50001/16/1 L1
+## transaction-shapes 81 missing_plain_bare #7a478f11
+
+208/16/1 L1 ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 82 missing_plain_try #57166b41
+
+(208,16,1) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 83 missing_plain_nested #81241d54
+
+208/16/1 L1 ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 84 missing_plain_save #69efacb9
+
+208/16/1 L1 ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 85 missing_plain_notran #bb69ec6b
+
+208/16/1 L1 ; (0,1,3,80)
+## transaction-shapes 86 missing_xact_bare #b7ec3c1f
+
+208/16/1 L1
+## transaction-shapes 87 missing_xact_try #a000162c
+
+(208,16,1) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 88 missing_xact_nested #5aeaf807
+
+208/16/1 L1
+## transaction-shapes 89 missing_xact_save #f310cb68
+
+208/16/1 L1
+## transaction-shapes 90 missing_xact_notran #9feb24e3
+
+208/16/1 L1
+## transaction-shapes 91 deadlockprio_plain_bare #c0087bd0
+
+(1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 92 deadlockprio_plain_try #772b6410
+
+(0,1,3,80)
+## transaction-shapes 93 deadlockprio_plain_nested #705384ea
+
+(2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 94 deadlockprio_plain_save #28e74be5
+
+(1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 95 deadlockprio_plain_notran #79bc05af
+
+(0,1,3,80)
+## transaction-shapes 96 deadlockprio_xact_bare #6658bce4
+
+(1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 97 deadlockprio_xact_try #330d8ed1
+
+(0,1,3,80)
+## transaction-shapes 98 deadlockprio_xact_nested #807d659f
+
+(2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 99 deadlockprio_xact_save #10e9990e
+
+(1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 100 deadlockprio_xact_notran #6279a6b5
+
+(0,1,3,80)
+## transaction-shapes 101 arith_ovf_plain_bare #ecaf5d98
+
+8115/16/2 L1 ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 102 arith_ovf_plain_try #ec49af74
+
+(8115,16,2) ; (1,1,3,80) ; (0,1,2,30)
+## transaction-shapes 103 arith_ovf_plain_nested #f03afcea
+
+8115/16/2 L1 ; (2,1,3,80) ; (0,1,2,30)
+## transaction-shapes 104 arith_ovf_plain_save #c84eaff2
+
+8115/16/2 L1 ; (1,1,4,140) ; (1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 105 arith_ovf_plain_notran #4554071b
+
+8115/16/2 L1 ; (0,1,3,80)
+## transaction-shapes 106 arith_ovf_xact_bare #a109d198
+
+8115/16/2 L1
+## transaction-shapes 107 arith_ovf_xact_try #f60f358a
+
+(8115,16,2) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 108 arith_ovf_xact_nested #3af49407
+
+8115/16/2 L1
+## transaction-shapes 109 arith_ovf_xact_save #31b4b8bf
+
+8115/16/2 L1
+## transaction-shapes 110 arith_ovf_xact_notran #4d8e9993
+
+8115/16/2 L1
+## transaction-shapes 111 dup_in_tran_table_plain_bare #6bc04ee2
+
+2714/16/6 L1
+## transaction-shapes 112 dup_in_tran_table_plain_try #46459a5f
+
+(2714,16,6) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 113 dup_in_tran_table_plain_nested #d182ff72
+
+2714/16/6 L1
+## transaction-shapes 114 dup_in_tran_table_plain_save #9143a8aa
+
+2714/16/6 L1
+## transaction-shapes 115 dup_in_tran_table_plain_notran #e7d05066
+
+2714/16/6 L1
+## transaction-shapes 116 dup_in_tran_table_xact_bare #45ec9b16
+
+2714/16/6 L1
+## transaction-shapes 117 dup_in_tran_table_xact_try #9e95b7c5
+
+(2714,16,6) ; (1,-1,3,80) ; (0,1,2,30)
+## transaction-shapes 118 dup_in_tran_table_xact_nested #5de683a7
+
+2714/16/6 L1
+## transaction-shapes 119 dup_in_tran_table_xact_save #cd785a75
+
+2714/16/6 L1
+## transaction-shapes 120 dup_in_tran_table_xact_notran #48ccc92a
+
+2714/16/6 L1
+## transaction-shapes 121 commit_without_begin #5c277675
+
+(3902,The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.) ; (0,1,2,30)
+## transaction-shapes 122 rollback_without_begin #87da5ae2
+
+(3903,The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.) ; (0,1,2,30)
+## transaction-shapes 123 rollback_unknown_save #338e5734
+
+(6401,Cannot roll back nosuch. No transaction or savepoint of that name was found.) ; (1,1,2,30)
+## transaction-shapes 124 save_outside #8d31b129
+
+(628,Cannot issue SAVE TRANSACTION when there is no active transaction.) ; (0,1,2,30)
+## transaction-shapes 125 nested_commit_counts #3b219ba2
+
+(2) ; (1) ; (0,1,2,30)
+## transaction-shapes 126 rollback_named_outer #9010e383
+
+(0,1,2,30)
+## transaction-shapes 127 rollback_named_inner #4d34139e
+
+(6401,Cannot roll back inner1. No transaction or savepoint of that name was found.) ; (2,1,3,80)
+## transaction-shapes 128 save_twice_same #1f755b51
+
+(1,1,3,80) ; (0,1,3,80)
+## transaction-shapes 129 implicit_on #4d5ee9ae
+
+(1,1,3,80) ; (1,1,3,80) ; (1) ; (1,1,3,80)
+## transaction-shapes 130 implicit_select #380f2bb1
+
+(1,10) ; (2,20) ; (1,1,2,30)
+## transaction-shapes 131 implicit_declare #a5d29199
+
+(1,1,2,30)
+## transaction-shapes 132 implicit_begin_nests #020a5d82
+
+(2,1,3,80) ; (1,1,3,80)
+## transaction-shapes 133 ddl_rolls_back #9269a7e4
+
+(NULL)
+## transaction-shapes 134 truncate_rolls_back #b0c0f315
+
+(0,1,2,30)
+## transaction-shapes 135 identity_survives #77ed1e30
+
+(2)
+## transaction-shapes 136 tablevar_survives #c5ffcb60
+
+(1)
+## transaction-shapes 137 temp_rolls_back #4d541224
+
+(0)
+## transaction-shapes 138 proc_trancount_mismatch #955e582f
+
+(266,Transaction count after EXECUTE indicates a mismatching number of BEGIN and COMMIT statements. Previous count = 0, current count = 1.) ; (1,-1,2,30)
+## transaction-shapes 139 proc_rollback_inside #b7bf63c1
+
+(266,Transaction count after EXECUTE indicates a mismatching number of BEGIN and COMMIT statements. Previous count = 1, current count = 0.) ; (0,1,2,30)
+## transaction-shapes 140 trigger_rollback #497f7a90
+
+(3609,The transaction ended in the trigger. The batch has been aborted.) ; (0,1,2,30)
+## transaction-shapes 141 xact_abort_select_error_continue #3e130375
+
+(0)
+## transaction-shapes 142 doomed_insert #ac2d7c87
+
+(3930,The current transaction cannot be committed and cannot support operations that write to the log file. Roll back the transaction.) ; (1,-1,2,30)
+## transaction-shapes 143 doomed_commit #3f7149aa
+
+(-1) ; (3930,The current transaction cannot be committed and cannot support operations that write to the log file. Roll back the transaction.) ; (1,-1,2,30) ; 3998/16/1 L1
+## transaction-shapes 144 savepoint_in_try_doomed #2f0ac695
+
+(3931,The current transaction cannot be committed and cannot be rolled back to a savepoint. Roll back the entire transaction.) ; (1,-1,2,30)
+## transaction-shapes 145 trancount_in_catch_raise #db306aa6
+
+(1,1,2,30)
+## transaction-shapes 146 error_in_commit_trigger #8ecfc416
+
+50000/16/1 L1 tr2 big ; (1,1,2,220) ; (0,1,2,220)

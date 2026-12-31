@@ -1,0 +1,111 @@
+## window-grouping 1 q00 #b67ca11f
+
+(NULL,9,9.00,9.00) ; (a,1,1.50,1.50) ; (a,2,NULL,1.50) ; (a,3,3.00,4.50) ; (b,1,10.00,30.00) ; (b,1,20.00,30.00) ; 8153/0/1 L1
+## window-grouping 2 q01 #b4300b02
+
+(NULL,9,9.00,9.00) ; (a,1,1.50,1.50) ; (a,2,NULL,1.50) ; (a,3,3.00,4.50) ; (b,1,10.00,10.00) ; (b,1,20.00,30.00) ; 8153/0/1 L1
+## window-grouping 3 q02 #67c2d349
+
+4194/16/1 L1
+## window-grouping 4 q03 #61642b3c
+
+(NULL,9,1) ; (a,1,2) ; (a,2,3) ; (a,3,2) ; (b,1,2) ; (b,1,2)
+## window-grouping 5 q04 #f639b12d
+
+(NULL,9,-1.00,NULL) ; (a,1,-1.00,3.00) ; (a,2,1.50,10.00) ; (a,3,NULL,20.00) ; (b,1,-1.00,NULL) ; (b,1,10.00,NULL)
+## window-grouping 6 q05 #0fad7fc1
+
+(NULL,9,9.00,9.00) ; (a,1,1.50,1.50) ; (a,2,1.50,NULL) ; (a,3,1.50,3.00) ; (b,1,10.00,20.00) ; (b,1,10.00,20.00)
+## window-grouping 7 q06 #f0bec3a1
+
+(NULL,9,9.00) ; (a,1,1.50) ; (a,2,1.50) ; (a,3,1.50) ; (b,1,10.00) ; (b,1,10.00)
+## window-grouping 8 q07 #66834b92
+
+(a,1,1,1,1,1) ; (b,1,2,1,1,1) ; (b,1,3,1,1,2) ; (a,2,4,4,2,2) ; (a,3,5,5,3,3) ; (NULL,9,6,6,4,4)
+## window-grouping 9 q08 #38842960
+
+(NULL,9,0,1) ; (a,1,0,0.3333333333333333) ; (a,2,0.5,0.6666666666666666) ; (a,3,1,1) ; (b,1,0,1) ; (b,1,0,1)
+## window-grouping 10 q09 #9cd1468a
+
+(NULL,9,9.00) ; (a,2.25,1.50) ; (a,2.25,1.50) ; (a,2.25,1.50) ; (b,15,10.00) ; (b,15,10.00)
+## window-grouping 11 q10 #3c5bf934
+
+(NULL,9,9.00,9.00) ; (a,1,1.50,1.50) ; (a,2,NULL,1.50) ; (a,3,3.00,4.50) ; (b,1,10.00,30.00) ; (b,1,20.00,30.00) ; 8153/0/1 L1
+## window-grouping 12 q11 #aebcb250
+
+(a,1,1) ; (a,2,2) ; (a,3,3) ; (b,1,4) ; (b,1,5) ; (NULL,9,6)
+## window-grouping 13 q12 #f9190cb8
+
+4108/15/1 L1
+## window-grouping 14 q13 #5c4e0e4a
+
+8120/16/1 L1
+## window-grouping 15 q14 #e4b98f52
+
+(NULL,17) ; (a,17) ; (b,17)
+## window-grouping 16 q15 #2d8a1507
+
+10759/15/1 L1
+## window-grouping 17 q16 #29130ed6
+
+4193/16/5 L1
+## window-grouping 18 q17 #2c311135
+
+4194/16/1 L1
+## window-grouping 19 q18 #335a55b2
+
+4116/15/1 L1
+## window-grouping 20 q19 #1967f9cc
+
+(8730,Offset parameter for Lag and Lead functions cannot be a negative value.)
+## window-grouping 21 q20 #f656ee3e
+
+(NULL,NULL,9.00,0,1,1) ; (NULL,NULL,43.50,1,1,3) ; (NULL,9,9.00,0,0,0) ; (a,NULL,4.50,0,1,1) ; (a,1,1.50,0,0,0) ; (a,2,NULL,0,0,0) ; (a,3,3.00,0,0,0) ; (b,NULL,30.00,0,1,1) ; (b,1,30.00,0,0,0) ; 8153/0/1 L1
+## window-grouping 22 q21 #7689a818
+
+(NULL,NULL,6) ; (NULL,NULL,1) ; (NULL,1,3) ; (NULL,2,1) ; (NULL,3,1) ; (NULL,9,1) ; (NULL,9,1) ; (a,NULL,3) ; (a,1,1) ; (a,2,1) ; (a,3,1) ; (b,NULL,2) ; (b,1,2)
+## window-grouping 23 q22 #7750b5e2
+
+(NULL,NULL,6) ; (NULL,NULL,1) ; (NULL,1,3) ; (NULL,2,1) ; (NULL,3,1) ; (NULL,9,1) ; (a,NULL,3) ; (b,NULL,2)
+## window-grouping 24 q23 #38147e94
+
+(NULL,NULL,6) ; (NULL,NULL,1) ; (NULL,1,3) ; (NULL,2,1) ; (NULL,3,1) ; (NULL,9,1) ; (a,NULL,3) ; (b,NULL,2)
+## window-grouping 25 q24 #d54bd86f
+
+(NULL,1) ; (a,3) ; (b,2)
+## window-grouping 26 q25 #caf34562
+
+(NULL,1) ; (NULL,6) ; (a,3) ; (b,2)
+## window-grouping 27 q26 #dc7a7bab
+
+(NULL,NULL,6) ; (NULL,NULL,1) ; (NULL,1,3) ; (NULL,2,1) ; (NULL,3,1) ; (NULL,9,1) ; (NULL,9,1) ; (a,NULL,3) ; (a,1,1) ; (a,2,1) ; (a,3,1) ; (b,NULL,2) ; (b,1,2)
+## window-grouping 28 q27 #15d8e7ab
+
+8161/16/1 L1
+## window-grouping 29 q28 #6ea3aecf
+
+(NULL,1) ; (a,3) ; (b,2)
+## window-grouping 30 q29 #ffd3d2b8
+
+(NULL,NULL,43.50) ; (NULL,NULL,9.00) ; (NULL,1,31.50) ; (NULL,2,NULL) ; (NULL,3,3.00) ; (NULL,9,9.00) ; (NULL,9,9.00) ; (a,NULL,4.50) ; (a,1,1.50) ; (a,2,NULL) ; (a,3,3.00) ; (b,NULL,30.00) ; (b,1,30.00) ; 8153/0/1 L1
+## window-grouping 31 q30 #86410d57
+
+(9,NULL) ; (3,2,1,a) ; (1,1,b)
+## window-grouping 32 q31 #4f757926
+
+(9) ; 8153/0/1 L1
+## window-grouping 33 q32 #c5d358b8
+
+(NULL,1,1) ; (a,3,1) ; (a,3,1) ; (a,3,1) ; (b,1,2)
+## window-grouping 34 q33 #3a383f77
+
+(a,1) ; (b,1) ; (b,1)
+## window-grouping 35 q34 #52bb522e
+
+(a,1) ; (b,1)
+## window-grouping 36 q35 #3271173e
+
+10742/15/1 L1
+## window-grouping 37 q36 #3a1de529
+
+10744/15/1 L1

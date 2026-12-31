@@ -1,0 +1,10836 @@
+## programmable 1 dbl_create_table #78e926e3
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 2 dbl_create_table_schema #3e38ff2a
+
+
+
+
+(1,CREATE_SCHEMA,s,s,SCHEMA,NULL,NULL,create schema s;,1,2) ; (2,CREATE_TABLE,s,x,TABLE,NULL,NULL,create table s.x (a int primary key),1,2)
+## programmable 3 dbl_alter_table_add #435878ef
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,ALTER_TABLE,dbo,x,TABLE,NULL,NULL,alter table dbo.x add b int,1,2)
+## programmable 4 dbl_alter_table_constraint #a5f9a94a
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int not null),1,2) ; (2,ALTER_TABLE,dbo,x,TABLE,NULL,NULL,alter table dbo.x add constraint pk primary key (a),1,2)
+## programmable 5 dbl_drop_table #7bdf856d
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,DROP_TABLE,dbo,x,TABLE,NULL,NULL,drop table dbo.x,1,2)
+## programmable 6 dbl_drop_table_two #dea65c8d
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_TABLE,dbo,y,TABLE,NULL,NULL,create table dbo.y (a int),1,2) ; (3,DROP_TABLE,dbo,x,TABLE,NULL,NULL,drop table dbo.x, dbo.y,1,2) ; (4,DROP_TABLE,dbo,y,TABLE,NULL,NULL,drop table dbo.x, dbo.y,1,2)
+## programmable 7 dbl_drop_if_exists_missing #2ed9938f
+
+
+
+
+## programmable 8 dbl_create_view #0bd70b7b
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_VIEW,dbo,vx,VIEW,NULL,NULL,create view dbo.vx as select a from dbo.x;,1,2)
+## programmable 9 dbl_alter_view #e9cb5667
+
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_VIEW,dbo,vx,VIEW,NULL,NULL,create view dbo.vx as select a from dbo.x;,1,2) ; (3,ALTER_VIEW,dbo,vx,VIEW,NULL,NULL,alter view dbo.vx as select a, a b from dbo.x;,1,2)
+## programmable 10 dbl_create_proc #6623ae0f
+
+
+
+(1,CREATE_PROCEDURE,dbo,px,PROCEDURE,NULL,NULL,create procedure dbo.px as select 1;,1,2)
+## programmable 11 dbl_create_or_alter_proc #2b54ddd5
+
+
+
+
+(1,CREATE_PROCEDURE,dbo,px,PROCEDURE,NULL,NULL,create or alter procedure dbo.px as select 1;,1,2) ; (2,ALTER_PROCEDURE,dbo,px,PROCEDURE,NULL,NULL,create or alter procedure dbo.px as select 2;,1,2)
+## programmable 12 dbl_create_function #4f9e95c8
+
+
+
+(1,CREATE_FUNCTION,dbo,fx,FUNCTION,NULL,NULL,create function dbo.fx() returns int as begin return 1 end;,1,2)
+## programmable 13 dbl_create_index #e6a1ed9b
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_INDEX,dbo,ix,INDEX,x,TABLE,create index ix on dbo.x (a),1,2)
+## programmable 14 dbl_drop_index #db7b8332
+
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_INDEX,dbo,ix,INDEX,x,TABLE,create index ix on dbo.x (a),1,2) ; (3,DROP_INDEX,dbo,ix,INDEX,x,TABLE,drop index ix on dbo.x,1,2)
+## programmable 15 dbl_alter_index #1e2b5a68
+
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_INDEX,dbo,ix,INDEX,x,TABLE,create index ix on dbo.x (a),1,2) ; (3,ALTER_INDEX,dbo,ix,INDEX,x,TABLE,alter index ix on dbo.x rebuild,1,2)
+## programmable 16 dbl_create_trigger_dml #18b0de77
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_TRIGGER,dbo,trx,TRIGGER,x,TABLE,create trigger dbo.trx on dbo.x after insert as select 1;,1,2)
+## programmable 17 dbl_create_ddl_trigger_self #4e5913ec
+
+
+
+
+(1,CREATE_TRIGGER,,trd2,TRIGGER,,Database,create trigger trd2 on database for create_table as set nocount on; insert dbo.evlog (et, cmd, tn, tc) values ('trd2', '', 0, 0);,1,2) ; (2,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (3,trd2,NULL,NULL,NULL,NULL,NULL,,0,0)
+## programmable 18 dbl_create_schema #ede541a8
+
+
+
+(1,CREATE_SCHEMA,s2,s2,SCHEMA,NULL,NULL,create schema s2;,1,2)
+## programmable 19 dbl_create_schema_auth #2fc02a10
+
+
+
+(1,CREATE_SCHEMA,s3,s3,SCHEMA,NULL,NULL,create schema s3 authorization dbo;,1,2)
+## programmable 20 dbl_create_type #45c43601
+
+
+
+
+(1,CREATE_TYPE,dbo,ty,TYPE,NULL,NULL,create type dbo.ty from int not null;,1,2) ; (2,DROP_TYPE,dbo,ty,TYPE,NULL,NULL,drop type dbo.ty;,1,2)
+## programmable 21 dbl_create_sequence #1c59d41c
+
+
+
+
+
+(1,CREATE_SEQUENCE,dbo,sq,SEQUENCE,NULL,NULL,create sequence dbo.sq;,1,2) ; (2,ALTER_SEQUENCE,dbo,sq,SEQUENCE,NULL,NULL,alter sequence dbo.sq restart;,1,2) ; (3,DROP_SEQUENCE,dbo,sq,SEQUENCE,NULL,NULL,drop sequence dbo.sq,1,2)
+## programmable 22 dbl_create_synonym #df8e06b3
+
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_SYNONYM,dbo,sx,SYNONYM,x,NULL,create synonym dbo.sx for dbo.x;,1,2) ; (3,DROP_SYNONYM,dbo,sx,SYNONYM,x,NULL,drop synonym dbo.sx,1,2)
+## programmable 23 dbl_rename #24cdd6a6
+
+
+
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,RENAME,dbo,x,TABLE,,,exec sp_rename 'dbo.x', 'y',1,2) ; (3,RENAME,dbo,a,COLUMN,y,TABLE,exec sp_rename 'dbo.y.a', 'b', 'COLUMN',1,2)
+## programmable 24 dbl_select_into #cd2bb067
+
+
+
+(1,CREATE_TABLE,dbo,si,TABLE,NULL,NULL,select 1 a into dbo.si,1,2)
+## programmable 25 dbl_select_into_temp #97ead769
+
+
+
+
+## programmable 26 dbl_truncate #d763b3ab
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 27 dbl_create_statistics #316a754c
+
+
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,CREATE_STATISTICS,dbo,st,STATISTICS,x,TABLE,create statistics st on dbo.x (a),1,2) ; (3,UPDATE_STATISTICS,dbo,NULL,STATISTICS,x,TABLE,update statistics dbo.x,1,2) ; (4,DROP_STATISTICS,dbo,st,STATISTICS,x,TABLE,drop statistics dbo.x.st;,1,2)
+## programmable 28 dbl_transfer #4cdd70c2
+
+
+
+
+
+(1,CREATE_SCHEMA,s4,s4,SCHEMA,NULL,NULL,create schema s4;,1,2) ; (2,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (3,ALTER_SCHEMA,s4,x,TABLE,NULL,NULL,alter schema s4 transfer dbo.x,1,2)
+## programmable 29 dbl_failed_ddl #7b45c457
+
+
+
+2714/16/6 L1
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 30 dbl_ddl_in_tran_rollback #397cc643
+
+
+
+(0)
+
+## programmable 31 dbl_ddl_in_proc #6764b2d9
+
+
+
+
+(1,CREATE_PROCEDURE,dbo,mk,PROCEDURE,NULL,NULL,create procedure dbo.mk as create table dbo.x (a int);,1,2) ; (2,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 32 dbl_ddl_dynamic #50d284bb
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 33 dbl_create_table_comment #bd84474e
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 34 dbl_alter_database #af4d62e0
+
+
+
+
+## programmable 35 dbl_update_stats #cf7676cc
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,UPDATE_STATISTICS,dbo,NULL,STATISTICS,x,TABLE,update statistics dbo.x,1,2)
+## programmable 36 dbl_dbcc #84498545
+
+
+7998/0/3 L1 ; 2528/0/1 L1
+
+## programmable 37 tbl_create_table #ebd4d723
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 38 tbl_alter_table_add #1c76a08d
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,ALTER_TABLE,dbo,x,TABLE,NULL,NULL,alter table dbo.x add b int,1,2)
+## programmable 39 tbl_drop_table #0254f03a
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,DROP_TABLE,dbo,x,TABLE,NULL,NULL,drop table dbo.x,1,2)
+## programmable 40 tbl_create_view #331a23d0
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 41 tbl_create_proc #72dff116
+
+
+
+
+## programmable 42 tbl_create_index #8d6cde39
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 43 tbl_rename #4ddc6369
+
+
+
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 44 tbl_select_into #cf815bfc
+
+
+
+(1,CREATE_TABLE,dbo,si,TABLE,NULL,NULL,select 1 a into dbo.si,1,2)
+## programmable 45 ct_create_table #9d23ed32
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 46 ct_alter_table_add #92d3debe
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 47 ct_drop_table #9516a446
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2) ; (2,DROP_TABLE,dbo,x,TABLE,NULL,NULL,drop table dbo.x,1,2)
+## programmable 48 ct_create_view #f97432e1
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 49 ct_create_proc #ae5ed517
+
+
+
+
+## programmable 50 ct_create_index #083a2939
+
+
+
+
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 51 ct_rename #887b74de
+
+
+
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+(1,CREATE_TABLE,dbo,x,TABLE,NULL,NULL,create table dbo.x (a int),1,2)
+## programmable 52 ct_select_into #fb2ae7e6
+
+
+
+(1,CREATE_TABLE,dbo,si,TABLE,NULL,NULL,select 1 a into dbo.si,1,2)
+## programmable 53 view_create_table #da314736
+
+
+
+
+## programmable 54 view_alter_table_add #a4d9c20b
+
+
+
+
+
+## programmable 55 view_drop_table #ef5ae87a
+
+
+
+
+
+## programmable 56 view_create_view #873c41af
+
+
+
+
+(1,CREATE_VIEW,dbo,vx,VIEW,NULL,NULL,create view dbo.vx as select a from dbo.x;,1,2)
+## programmable 57 view_create_proc #be799a16
+
+
+
+(1,CREATE_PROCEDURE,dbo,px,PROCEDURE,NULL,NULL,create procedure dbo.px as select 1;,1,2)
+## programmable 58 view_create_index #3806febf
+
+
+
+
+
+## programmable 59 view_rename #8e4d66a7
+
+
+
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+
+## programmable 60 view_select_into #33839331
+
+
+
+
+## programmable 61 rollback #4a62c57c
+
+3609/16/2 L1
+(0,0)
+## programmable 62 rollback_raise #7d8fd467
+
+
+50000/16/1 L1 trr no drops ; 3609/16/2 L1
+(1)
+## programmable 63 error_uncaught #bcb0fb55
+
+8134/16/1 L1 trr ; 3621/0/0 L1 trr
+(0,0)
+## programmable 64 error_try #34a1f49a
+
+(8134,trr,0,0)
+(0)
+## programmable 65 trancount #ddec16a6
+
+(1,1,1,1)
+## programmable 66 body_select #360416d5
+
+(body)
+## programmable 67 eventdata_full_shape #5f4c4e67
+
+(<TSQLCommand><SetOptions ANSI_NULLS="ON" ANSI_NULL_DEFAULT="ON" ANSI_PADDING="ON" QUOTED_IDENTIFIER="ON" ENCRYPTED="FALSE" /><CommandText>create table dbo.x (a int)</CommandText></TSQLCommand>,dbo,zz_parity,11)
+## programmable 68 eventdata_outside #05e012e0
+(NULL)
+## programmable 69 eventdata_in_dml_trigger #d65c1806
+
+
+(NULL)
+## programmable 70 disable_ddl #398358de
+
+
+
+
+(fired)
+## programmable 71 drop_ddl_missing #f9c147f0
+3701/11/5 L1
+## programmable 72 drop_ddl_wrong_scope #98a5838a
+
+3701/11/5 L1
+## programmable 73 ddl_schema_qualified #b9bf90c3
+1094/15/1 L1 trr
+## programmable 74 ddl_bad_event #dc5a2146
+1084/15/1 L1 trr
+## programmable 75 ddl_dml_event #ad957fcd
+1098/15/1 L1 trr
+## programmable 76 ddl_server_event #8c5fce9e
+1098/15/1 L1 trr
+## programmable 77 ddl_catalog #5adbaed9
+
+(trr,0,DATABASE,0,TR,SQL_TRIGGER,False,False)
+(21,CREATE_TABLE,NULL,NULL) ; (41,CREATE_VIEW,10019,DDL_VIEW_EVENTS) ; (42,ALTER_VIEW,10019,DDL_VIEW_EVENTS) ; (43,DROP_VIEW,10019,DDL_VIEW_EVENTS)
+(0)
+(NULL)
+## programmable 78 ddl_two_order #8ff5606b
+
+
+
+
+
+(b) ; (a)
+~
+## programmable 79 ddl_nested #3afd6312
+
+
+
+
+(a1) ; (b2)
+## programmable 80 ddl_self_recursion #10653ff0
+
+102/15/1 L1 tra ; 156/15/1 L1 tra
+
+
+## programmable 81 ddl_alter_fires_old #0cb7c2eb
+
+
+
+
+(new) ; (newer)
+## programmable 82 ddl_create_or_alter #904a7f5c
+
+
+(v2)
+## programmable 83 ddl_update_fn #47e514e4
+1097/15/1 L1 tra
+## programmable 84 ddl_inserted #b77dc954
+
+## programmable 85 det_const_plain #43ccf685
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 86 det_const_sb #108410b7
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 87 det_arith_plain #e91d5094
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 88 det_arith_sb #7ffb1838
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 89 det_float_plain #ced8e85f
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,float,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 90 det_float_sb #578c3911
+
+
+
+
+(1,0,1,1,0,0,1,0,0)
+(f,float,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 91 det_real_plain #0513097d
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,real,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 92 det_real_sb #d984acff
+
+
+
+
+(1,0,1,1,0,0,1,0,0)
+(f,real,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 93 det_decimal_plain #377e1156
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,decimal,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 94 det_decimal_sb #3bbf186f
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,decimal,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 95 det_getdate_plain #438b81c0
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,datetime,NO,READS,NO,YES,SQL,NO,NO)
+(False,False,False,False,False)
+## programmable 96 det_getdate_sb #cde5843b
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,datetime,NO,READS,NO,YES,SQL,NO,NO)
+(False,False,False,True,False)
+## programmable 97 det_sysdatetime_plain #3cb8982f
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,datetime2,NO,READS,NO,YES,SQL,NO,NO)
+(False,False,False,False,False)
+## programmable 98 det_sysdatetime_sb #7ea2af26
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,datetime2,NO,READS,NO,YES,SQL,NO,NO)
+(False,False,False,True,False)
+## programmable 99 det_table_read_plain #3f6d2059
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 100 det_table_read_sb #bc45017c
+
+
+
+
+(1,1,1,1,0,1,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 101 det_calls_det_plain #ba3b04e5
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 102 det_calls_det_sb #ffa369c2
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 103 det_calls_float_plain #3e83bc8c
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,float,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 104 det_calls_float_sb #35fc0f51
+
+
+
+
+(1,0,1,1,0,0,1,0,0)
+(f,float,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 105 det_convert_style_plain #56222cb7
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,datetime,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 106 det_convert_style_sb #39911aef
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,datetime,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 107 det_convert_nostyle_plain #666a9bd3
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,datetime,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 108 det_convert_nostyle_sb #599a0f2a
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,datetime,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 109 det_datename_plain #2017c986
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 110 det_datename_sb #d90d7959
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 111 det_user_name_plain #a780045a
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 112 det_user_name_sb #4025eaff
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 113 det_isnumeric_plain #3e40a9d3
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 114 det_isnumeric_sb #9000d66a
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 115 det_checksum_plain #efe85ced
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 116 det_checksum_sb #0cce673b
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 117 det_variant_plain #74f08234
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,sql_variant,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 118 det_variant_sb #ae046eb9
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,sql_variant,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 119 det_while_loop_plain #1049b399
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(False,False,False,False,False)
+## programmable 120 det_while_loop_sb #b6077d3b
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(False,False,False,True,False)
+## programmable 121 det_rand_seeded_plain #376b9a8e
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,float,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 122 det_rand_seeded_sb #1192f6c2
+
+
+
+
+(1,0,1,1,0,0,1,0,0)
+(f,float,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 123 det_case_cast_plain #47d0b75a
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,varchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 124 det_case_cast_sb #5c51e4ef
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,varchar,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 125 det_datepart_week_plain #ff908cb6
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 126 det_datepart_week_sb #6b0c2bc9
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 127 det_datepart_day_plain #4499c6b7
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 128 det_datepart_day_sb #821d7c13
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 129 det_string_fns_plain #f8d6af64
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,varchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 130 det_string_fns_sb #8edacf0f
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,varchar,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 131 det_format_plain #7393ea7d
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 132 det_format_sb #851ea2b7
+
+
+
+
+(0,1,1,1,0,0,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 133 det_patindex_plain #168687d6
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,int,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 134 det_patindex_sb #443bd37b
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,int,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 135 det_json_value_plain #2e57ed12
+
+
+
+
+(0,0,0,0,1,1,1,0,0)
+(f,nvarchar,NO,READS,NO,YES,SQL,NO,NO)
+(True,True,False,False,False)
+## programmable 136 det_json_value_sb #9a933b15
+
+
+
+
+(1,1,1,1,0,0,1,0,0)
+(f,nvarchar,YES,READS,NO,YES,SQL,NO,NO)
+(True,True,False,True,False)
+## programmable 137 nullinput_one #712f75e1
+
+
+(NULL,1,NULL)
+(True)
+(0)
+## programmable 138 nullinput_two #1e7c9de3
+
+
+(NULL,NULL,3)
+(True)
+(0)
+## programmable 139 nullinput_default_null #190e252f
+
+
+(NULL,NULL)
+(True)
+(0)
+## programmable 140 nullinput_called #3ffd1bc1
+
+
+(-1,5)
+(False)
+(0)
+## programmable 141 nullinput_body_side_effect #38a7104f
+
+
+(NULL)
+(True)
+(0)
+## programmable 142 nullinput_varchar #65f6cfa3
+
+
+(NULL,x)
+(True)
+(0)
+## programmable 143 nullinput_column #3ae9b9ea
+
+
+(7,2) ; 8153/0/1 L1
+(True)
+(0)
+## programmable 144 nullinput_both_options #ead58789
+
+1052/15/1 L1 f
+4121/16/1 L1
+
+(NULL)
+## programmable 145 nullinput_schemabinding #7ec4dad6
+
+
+(NULL)
+(True)
+(1)
+## programmable 146 nullinput_typed_return #36bd1ec6
+
+
+(NULL,NULL)
+(True)
+(0)
+## programmable 147 nullinput_on_proc #267bbd8a
+156/15/1 L1 p
+## programmable 148 nullinput_on_view #09e78acc
+
+156/15/1 L1 v
+## programmable 149 nullinput_on_tvf #3346559f
+487/16/1 L1 tf
+208/16/1 L1
+## programmable 150 nullinput_on_mstvf #da3fc681
+487/16/1 L1 tf
+208/16/1 L1
+## programmable 151 rec_fact_5 #5c8a2a0e
+
+(120) ; (next)
+(120)
+## programmable 152 rec_fact_31 #9f9845cd
+
+8115/16/2 L1 ; (next)
+(8115,NULL,16,0)
+## programmable 153 rec_fact_32 #38aef477
+
+8115/16/2 L1 ; (next)
+(8115,NULL,16,0)
+## programmable 154 rec_fact_33 #aaf64673
+
+8115/16/2 L1 ; (next)
+(8115,NULL,16,0)
+## programmable 155 rec_fact_40 #4c07d2b1
+
+217/16/1 L1
+(217,NULL,16,0)
+## programmable 156 rec_depth_5 #c1a80b40
+
+(6) ; (next)
+(6)
+## programmable 157 rec_depth_31 #af4239a0
+
+(32) ; (next)
+(32)
+## programmable 158 rec_depth_32 #00834d2d
+
+217/16/1 L1
+(217,NULL,16,0)
+## programmable 159 rec_depth_33 #aff993e1
+
+217/16/1 L1
+(217,NULL,16,0)
+## programmable 160 rec_depth_40 #4ea720a3
+
+217/16/1 L1
+(217,NULL,16,0)
+## programmable 161 rec_mutual #2b9a72ca
+
+
+(11)
+217/16/1 L1
+## programmable 162 rec_in_proc #4ac14c37
+
+
+(7)
+217/16/1 L1 dbo.p
+(32)
+## programmable 163 rec_in_tran #932957f1
+
+
+217/16/1 L1
+(0)
+## programmable 164 side_insert_table #a8cd74e2
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 165 side_update_table #82c0f99b
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 166 side_delete_table #94036a43
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 167 side_merge_table #ce5fcd28
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 168 side_truncate #47b6e0be
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 169 side_insert_tablevar #2ef111b3
+
+
+
+
+(1)
+(3)
+## programmable 170 side_insert_temp #b51a0e24
+
+
+
+2772/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 171 side_create_table #dc85334a
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 172 side_create_temp #683abe6e
+
+
+
+2772/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 173 side_drop_table #e6c9095d
+
+
+
+443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 174 side_newid #632757a4
+
+
+
+443/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 175 side_newid_in_select #39131bd6
+
+
+
+443/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 176 side_rand #a8ad09b9
+
+
+
+443/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 177 side_rand_seed #973ef3a6
+
+
+
+443/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 178 side_getdate #10933d51
+
+
+
+
+(1)
+(3)
+## programmable 179 side_crypt_gen_random #570d59fe
+
+
+
+443/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 180 side_newsequentialid #b608c5dc
+
+
+
+443/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 181 side_print #cfcd5fb4
+
+
+
+443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 182 side_raiserror #c4136d0a
+
+
+
+443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 183 side_raiserror10 #47cb551b
+
+
+
+443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 184 side_throw #940d9016
+
+
+
+443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 185 side_exec_proc #0b85427b
+
+
+
+
+557/16/2 L1
+(3)
+## programmable 186 side_exec_dyn #fe96a4ad
+
+
+
+443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 187 side_sp_executesql #fbaf891b
+
+
+
+
+557/16/2 L1
+(3)
+## programmable 188 side_try_catch #2b109a9d
+
+
+
+443/16/14 L3 f ; 443/16/14 L3 f ; 443/16/14 L3 f ; 443/16/14 L3 f
+4121/16/1 L1
+(3)
+## programmable 189 side_begin_tran #0b865fc9
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 190 side_commit #9358dfb5
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 191 side_save #7d70cedb
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 192 side_set_nocount #84c06213
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 193 side_set_ansi #3fe2ca04
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 194 side_set_dateformat #b2216a49
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 195 side_set_identity_insert #845f9af3
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 196 side_set_rowcount #4a9c5952
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 197 side_set_isolation #a3ff6b29
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 198 side_set_textsize #2b086734
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 199 side_select_client #42f7f950
+
+
+
+444/16/3 L3 f
+4121/16/1 L1
+(3)
+## programmable 200 side_select_from #c7eed49e
+
+
+
+444/16/2 L3 f
+4121/16/1 L1
+(3)
+## programmable 201 side_select_into #1e9ab65c
+
+
+
+2772/16/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 202 side_cursor #0df21944
+
+
+
+
+(1)
+(3)
+## programmable 203 side_cursor_fetch_client #d5a8d9b2
+
+
+
+444/16/2 L3 f
+4121/16/1 L1
+(3)
+## programmable 204 side_dbcc #4275f28f
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 205 side_output_tv #41a87ff8
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 206 side_output_into_tv #9e89274a
+
+
+
+
+(1)
+(3)
+## programmable 207 side_goto #ed5f0a96
+
+
+
+
+(1)
+(3)
+## programmable 208 side_readtext #d74c7540
+
+
+
+
+(1)
+(3)
+## programmable 209 side_set_context_info #2c4ca9b3
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 210 side_sp_set_session_context #45890426
+
+
+
+
+(1)
+(3)
+## programmable 211 side_session_context_read #82c32aa4
+
+
+
+
+(1)
+(3)
+## programmable 212 side_sequence #8e0fddea
+
+
+
+11719/15/1 L3 f
+4121/16/1 L1
+(3)
+## programmable 213 side_updatetext #abc4a09a
+
+
+
+
+(1)
+(3)
+## programmable 214 side_set_xact_abort #6afdc6ab
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 215 side_deallocate_unknown #d71b2201
+
+
+
+
+16916/16/1 L1
+(3)
+## programmable 216 side_declare_cursor_var #a0aeec7f
+
+
+
+
+(1)
+(3)
+## programmable 217 side_set_statistics #40f42f4e
+
+
+
+443/16/15 L3 f
+4121/16/1 L1
+(3)
+## programmable 218 call_unqualified #16fe7ff0
+
+
+
+
+195/15/10 L1
+## programmable 219 call_three_part #c00227c2
+
+
+
+
+4121/16/1 L1
+## programmable 220 call_too_many #cd88d505
+
+
+
+
+8144/16/2 L1
+## programmable 221 call_too_few #9f8a9ff1
+
+
+
+
+313/16/2 L1
+## programmable 222 call_default_kw #349a0e2a
+
+
+
+
+(NULL)
+## programmable 223 call_default_kw_both #23d6a7cc
+
+
+
+
+(NULL)
+## programmable 224 call_default_one #8df42826
+
+
+
+
+(6)
+## programmable 225 call_default_omit #a019b8ba
+
+
+
+
+313/16/2 L1
+## programmable 226 call_named_args #c0e5e276
+
+
+
+
+137/15/2 L1
+## programmable 227 call_exec_scalar #531d8b06
+
+
+
+
+(10)
+## programmable 228 call_exec_scalar_named #ecbfaf76
+
+
+
+
+(12)
+## programmable 229 call_exec_scalar_default #87ee266e
+
+
+
+
+(6)
+## programmable 230 call_exec_scalar_noresult #829df93d
+
+
+
+
+
+## programmable 231 call_in_where #209990a9
+
+
+
+
+(2) ; (3)
+## programmable 232 call_in_order_by #089baeee
+
+
+
+
+(3) ; (2) ; (1)
+## programmable 233 call_in_group_by #63f5402e
+
+
+
+
+(0,3)
+## programmable 234 call_in_check #4a6f6c4a
+
+
+
+
+
+547/16/0 L2 ; 3621/0/0 L2
+## programmable 235 call_in_default #518914d1
+
+
+
+
+
+(6,1)
+## programmable 236 call_in_computed #20178b96
+
+
+
+
+
+(2,4)
+## programmable 237 call_in_computed_persisted #119e7452
+
+
+
+
+4936/16/1 L1
+## programmable 238 call_in_computed_persisted_sb #23a8e12e
+
+
+
+
+
+(2,6)
+## programmable 239 call_in_index_computed #65619bc9
+
+
+
+
+
+(ix)
+## programmable 240 call_in_index_computed_unbound #8b9bf647
+
+
+
+
+
+2729/16/1 L1
+## programmable 241 call_null_arg #1dbcbd43
+
+
+
+
+(NULL)
+## programmable 242 call_string_arg #0e173b63
+
+
+
+
+(14)
+## programmable 243 call_bad_string_arg #7675f058
+
+
+
+
+245/16/1 L1
+## programmable 244 call_decimal_arg #8541db7e
+
+
+
+
+(4)
+## programmable 245 call_variant_ret #21b47ecb
+
+
+
+
+(2.5,int)
+## programmable 246 call_in_values #29121836
+
+
+
+
+(2) ; (4)
+## programmable 247 call_agg_of_udf #d8af0fc9
+
+
+
+
+(12)
+## programmable 248 call_udf_in_agg_arg_group #f58dad0b
+
+
+
+
+(NULL) ; (20) ; (60) ; 8153/0/1 L1
+## programmable 249 call_drop_used_by_check #b827434b
+
+
+
+
+
+3729/16/1 L1
+## programmable 250 call_alter_used_by_computed #49920a02
+
+
+
+
+
+3729/16/3 L1 f
+(2,4)
+## programmable 251 call_drop_used_by_computed #e9c40d65
+
+
+
+
+
+3729/16/1 L1
+## programmable 252 call_drop_used_by_default #9bc6e7b6
+
+
+
+
+
+3729/16/1 L1
+## programmable 253 call_drop_sb_referenced #06affb39
+
+
+
+
+
+3729/16/1 L1
+## programmable 254 call_output_param #32c284e2
+
+
+
+
+181/15/1 L1 o ; 178/15/1 L1 o
+## programmable 255 call_param_default_expr #dc7bdec2
+
+
+
+
+102/15/1 L1 o ; 178/15/1 L1 o
+## programmable 256 call_returns_table_type #3f7fc782
+
+
+
+
+
+206/16/2 L1 o
+## programmable 257 call_returns_text #1314d9b3
+
+
+
+
+2733/16/1 L1 o
+## programmable 258 call_returns_cursor #4f53baa3
+
+
+
+
+156/15/1 L1 o ; 178/15/1 L1 o
+## programmable 259 call_returns_table_var_scalar #5bc8ca21
+
+
+
+
+178/15/1 L1 o ; 102/15/31 L1 o
+## programmable 260 call_returns_xml #c1d368cb
+
+
+
+
+
+(<a />)
+## programmable 261 call_returns_max #2f10d819
+
+
+
+
+
+(9000)
+## programmable 262 call_returns_char_nolen #88d62cef
+
+
+
+
+
+(a,1)
+## programmable 263 call_param_char_nolen #b9ecded3
+
+
+
+
+
+(a)
+## programmable 264 call_param_truncation #c28deb22
+
+
+
+
+
+(ab)
+## programmable 265 call_return_truncation #4eff48b4
+
+
+
+
+
+(ab)
+## programmable 266 call_return_overflow #3e2824e8
+
+
+
+
+
+220/16/2 L1
+## programmable 267 call_return_conversion_fail #306f1496
+
+
+
+
+
+245/16/1 L1
+## programmable 268 call_return_decimal_round #5b080177
+
+
+
+
+
+(1.3)
+## programmable 269 err_divzero #44bf4e67
+
+
+8134/16/1 L1 ; (next)
+(1,0) ; (2,NULL) ; (3,0)
+(8134,NULL,1,16,1)
+8134/16/1 L1 ; (NULL,8134)
+8134/16/1 L1 ; (1,1)
+## programmable 270 err_convert #207416d4
+
+
+245/16/1 L1
+245/16/1 L1
+(245,NULL,1,16,1)
+245/16/1 L1
+245/16/1 L1
+## programmable 271 err_overflow #eda1ab97
+
+
+(0) ; (next)
+8115/16/2 L1
+(0)
+(0,0)
+(0) ; (1,1)
+## programmable 272 err_null_into_notnull #c4cf3955
+
+
+515/16/2 L1 ; 3621/0/0 L1 ; (next)
+515/16/2 L1 ; 3621/0/0 L1
+(515,NULL,1,16,2)
+515/16/2 L1 ; 3621/0/0 L1 ; (NULL,515)
+515/16/2 L1 ; 3621/0/0 L1 ; (1,1)
+## programmable 273 err_pk_tablevar #72f5461d
+
+
+2627/14/1 L1 ; 3621/0/0 L1 ; (next)
+2627/14/1 L1 ; 3621/0/0 L1
+(2627,NULL,1,14,1)
+2627/14/1 L1 ; 3621/0/0 L1 ; (NULL,2627)
+2627/14/1 L1 ; 3621/0/0 L1 ; (1,1)
+## programmable 274 err_missing_table #f5e33c59
+
+
+~
+208/16/1 L13 f ; 208/16/1 L1
+~
+208/16/1 L1 ; (NULL,208)
+~
+## programmable 275 err_subquery_multi #a7851041
+
+
+512/16/1 L1 ; (next)
+512/16/1 L1
+(512,NULL,1,16,1)
+512/16/1 L1 ; (NULL,512)
+512/16/1 L1 ; (1,1)
+## programmable 276 err_arith_in_while #9661dac7
+
+
+!-2/11/0 L0
+!-2/11/0 L0
+!-2/11/0 L0
+~
+!-2/11/0 L0
+## programmable 277 err_string_trunc_var #77ba5341
+
+
+(2) ; (next)
+(1,2) ; (2,2) ; (3,2)
+(2)
+(2,0)
+(2) ; (1,1)
+## programmable 278 err_date_conv #7e9f26bb
+
+
+241/16/1 L1
+241/16/1 L1
+(241,NULL,1,16,1)
+241/16/1 L1
+241/16/1 L1
+## programmable 279 rowcount_preserved #adab57ca
+
+
+(1) ; (2) ; (3) ; (1)
+(1) ; (1,1)
+## programmable 280 error_in_udf_preserved #fa305c1f
+
+
+8134/16/1 L1 ; (1,8134)
+## programmable 281 it_basic #078062c4
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1,10,a) ; (2,1,20,b)
+## programmable 282 it_no_args #ea7ed16e
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+~
+## programmable 283 it_default_kw #e3f20f47
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,10) ; (2,20)
+## programmable 284 it_default_partial #eb9c414a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(3,NULL)
+## programmable 285 it_default_omit #4b6e427a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+313/16/3 L12
+## programmable 286 it_default_none #357fc7c8
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+~
+## programmable 287 it_named #68773618
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+137/15/2 L1
+## programmable 288 it_null #c4bd6b7a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+
+## programmable 289 it_variable #1f0caa57
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(3,2,NULL,c)
+## programmable 290 it_subquery_arg #754227e6
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1,10,a) ; (2,1,20,b)
+## programmable 291 it_expr_arg #483544c7
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(3,2,NULL,c)
+## programmable 292 it_column_arg #a39c409e
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+207/16/1 L1
+## programmable 293 it_alias_cols #026e08b2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,10) ; (2,20)
+## programmable 294 it_col_rename #1aba82af
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+317/16/1 L1
+## programmable 295 it_scalar_pos #740261a0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4121/16/1 L1
+## programmable 296 it_unqualified #ed7a8a08
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1,10,a) ; (2,1,20,b)
+## programmable 297 it_agg #a87bd219
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,2,30)
+## programmable 298 it_join #13bf2862
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,2,10)
+## programmable 299 it_update #5fa48a56
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,11) ; (2,21) ; (3,NULL) ; (4,40)
+## programmable 300 it_update_where #b32d0b7d
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (1,10) ; (2,0) ; (3,NULL) ; (4,40)
+## programmable 301 it_update_outside_filter #e56f3599
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(0)
+## programmable 302 it_update_move_out #4f0b8062
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,9) ; (2,1) ; (3,2) ; (4,3)
+## programmable 303 it_insert #c673755b
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1) ; (2,1) ; (3,2) ; (4,3) ; (9,1)
+## programmable 304 it_insert_other_g #ce08cc2a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1) ; (2,1) ; (3,2) ; (4,3) ; (9,7)
+## programmable 305 it_delete #e1fa3068
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(2) ; (3) ; (4)
+## programmable 306 it_delete_all #ad03600c
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (2) ; (4)
+## programmable 307 it_delete_from_alias #00921406
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (3) ; (4)
+## programmable 308 it_update_agg #da24426e
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4406/16/1 L1
+## programmable 309 it_update_join #ae8bb903
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+
+## programmable 310 it_update_derived #aff3c9e2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4406/16/1 L1
+## programmable 311 it_update_derived_other #93322af9
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4406/16/1 L1
+## programmable 312 it_delete_join #8308f57f
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4405/16/1 L1
+## programmable 313 it_merge #00321035
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,5) ; (2,20) ; (3,NULL) ; (4,40)
+## programmable 314 it_output #0364125a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,10) ; (2,20)
+## programmable 315 it_schemabound_drop #dfae63b2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+3729/16/1 L1
+## programmable 316 it_schemabound_alter #6f68a8f9
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+5074/16/1 L1 ; 4922/16/9 L1
+## programmable 317 it_catalog #38c072a0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(it,IF,SQL_INLINE_TABLE_VALUED_FUNCTION) ; (ita,IF,SQL_INLINE_TABLE_VALUED_FUNCTION) ; (itc,IF,SQL_INLINE_TABLE_VALUED_FUNCTION) ; (itd,IF,SQL_INLINE_TABLE_VALUED_FUNCTION) ; (iterr,IF,SQL_INLINE_TABL … 864 characters, 2df4e2ef
+## programmable 318 it_params_catalog #f4bcc0e8
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(it,@g,1,int,False,False,True) ; (itd,@g,1,int,False,False,True) ; (itd,@min,2,int,False,False,True) ; (mt,@g,1,int,False,False,True) ; (mt,@lim,2,int,False,False,True)
+## programmable 319 it_routines #543011ca
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(it,FUNCTION,TABLE,NO,READS) ; (ita,FUNCTION,TABLE,NO,READS) ; (itc,FUNCTION,TABLE,YES,READS) ; (itd,FUNCTION,TABLE,NO,READS) ; (iterr,FUNCTION,TABLE,NO,READS) ; (itj,FUNCTION,TABLE,NO,READS) ; (itx,F … 920 characters, bf66db72
+## programmable 320 it_props #5204f520
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(it,1,1,0,0,IF) ; (ita,1,1,0,0,IF) ; (itc,1,1,1,1,IF) ; (itd,1,1,0,0,IF) ; (iterr,1,1,0,0,IF) ; (itj,1,1,0,0,IF) ; (itx,1,1,0,0,IF) ; (mt,0,1,0,0,TF) ; (mtck,0,1,0,0,TF) ; (mterr,0,1,0,0,TF) ; (mtnn,0,1,0,0,TF) ; (mtpk,0,1,0,0,TF) ; (mtuq,0,1,0,0,TF)
+## programmable 321 mt_basic #7fdc45a8
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,10,10,1,a) ; (2,20,20,2,b)
+## programmable 322 mt_omit #2f694bd4
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+~
+## programmable 323 mt_all_default #c1fa4bdf
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (2)
+## programmable 324 mt_null #97485b4f
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(4,40)
+## programmable 325 mt_lim #679d2354
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1)
+## programmable 326 mt_update #d1512cf3
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+270/16/1 L1
+## programmable 327 mt_delete #5c1f361b
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+270/16/1 L1
+## programmable 328 mt_insert #92c4eada
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+270/16/1 L1
+## programmable 329 mt_scalar_pos #6491b85a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4121/16/1 L1
+## programmable 330 mt_star_cols #737e957f
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(3,-1,30,1,c)
+## programmable 331 mt_join #dc543a2b
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1) ; (2,2)
+## programmable 332 mt_where_pushdown #182c9ec7
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(2)
+## programmable 333 mt_count #b43b4b4a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(2)
+## programmable 334 mt_exists #c09fd212
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (2) ; (3) ; (4)
+## programmable 335 mt_in #83efc668
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (2)
+## programmable 336 mt_columns_catalog #e850e957
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(id,False,False,False,1) ; (v,False,False,False,2) ; (k,True,False,True,3) ; (n,False,True,False,4) ; (s,True,False,False,5)
+## programmable 337 mt_constraints_catalog #c24ddea2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+207/16/1 L1
+## programmable 338 mt_select_into #500815f3
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(id,False,False,False) ; (v,False,False,False) ; (k,True,False,False) ; (n,False,True,False) ; (s,True,False,False)
+## programmable 339 it_select_into #b45fd18c
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(id,False,False) ; (g,False,False) ; (v,True,False) ; (s,True,False)
+## programmable 340 apply_it #0f0f9cb8
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1) ; (1,2) ; (2,1) ; (2,2) ; (3,3) ; (4,4)
+## programmable 341 apply_it_outer #dd58efd9
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,3) ; (2,3) ; (3,4) ; (4,NULL)
+## programmable 342 apply_mt #99ac291f
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1,1) ; (2,1,1) ; (2,2,2) ; (3,3,1) ; (4,4,1)
+## programmable 343 apply_mt_outer #bcbc3590
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,NULL) ; (2,NULL) ; (3,NULL) ; (4,NULL)
+## programmable 344 apply_agg #3230111d
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,2) ; (2,2) ; (3,1) ; (4,1)
+## programmable 345 apply_scalar_fn #89a8e743
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,11) ; (2,21) ; (3,1) ; (4,41)
+## programmable 346 apply_scalar_fn_direct #55d82bff
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+208/16/224 L1
+## programmable 347 apply_builtin_tvf #c08a49e2
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,a) ; (2,b) ; (3,c)
+## programmable 348 apply_nested #0ebc0c92
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1,1) ; (1,2,1) ; (1,2,2) ; (2,1,1) ; (2,2,1) ; (2,2,2) ; (3,3,3) ; (4,4,4)
+## programmable 349 apply_correlated_default #9a89fa01
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,1) ; (1,2) ; (2,1) ; (2,2) ; (3,3) ; (4,4)
+## programmable 350 apply_join_on #88071b12
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+4104/16/1 L1
+## programmable 351 apply_mt_error #71a033e5
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,-5) ; (2,-10) ; 8134/16/1 L1 ; 3621/0/0 L1
+## programmable 352 apply_mt_error_try #4e7ac7bd
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1,-5) ; (2,-10) ; (8134,NULL,1)
+## programmable 353 mt_pk_violation #ee3981e6
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+2627/14/1 L1 ; 3621/0/0 L1
+## programmable 354 mt_check_violation #9357f285
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+547/16/0 L1 ; 3621/0/0 L1
+## programmable 355 mt_notnull_violation #4dbe09de
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+515/16/2 L1 ; 3621/0/0 L1
+## programmable 356 mt_unique_violation #0f6149c9
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+2627/14/1 L1 ; 3621/0/0 L1
+## programmable 357 mt_identity_insert #9120cd70
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+208/16/1 L1
+## programmable 358 mt_return_value #3f0d8100
+
+178/15/1 L1 mrv
+(1)
+## programmable 359 it_recursive_body #270b0abf
+
+~
+(1)
+## programmable 360 it_nondet #3039659d
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+443/16/1 L1 itn
+## programmable 361 it_error_in_body #b1ef6f27
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+8134/16/1 L1
+## programmable 362 it_error_in_body_try #0f61d84f
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(8134,NULL)
+## programmable 363 it_sp_help #53f6c0b9
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+~
+## programmable 364 mt_sp_help #ac9c8146
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+~
+## programmable 365 it_definition #423045af
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(create function dbo.itd(@g int = 1, @min int = 0) returns table as return (select id, v from dbo.t where g = @g and isnull(v, 0) >= @min);)
+## programmable 366 it_tvf_in_check #64f2a213
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+1046/15/1 L1
+## programmable 367 mt_insert_exec #5ff66f7a
+
+
+443/16/14 L1 mie
+(1)
+## programmable 368 mt_rowcount_after #64947c4e
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+102/15/1 L1 mtii
+
+(1) ; (2) ; (2)
+## programmable 369 mdecl_named_constraint #09709fc2
+
+
+156/15/1 L1 m
+208/16/1 L1
+
+## programmable 370 mdecl_fk #3f5c2d5f
+
+
+156/15/1 L1 m
+208/16/1 L1
+
+## programmable 371 mdecl_index_inline #c6d9bddc
+
+
+
+
+(a,True,False,False,int)
+## programmable 372 mdecl_index_col #5324d116
+
+
+
+
+(a,True,False,False,int)
+## programmable 373 mdecl_rowversion #1a038dd8
+
+
+443/16/16 L1 m
+208/16/1 L1
+
+## programmable 374 mdecl_collate #fae93e57
+
+
+
+(A)
+(a,True,False,False,varchar)
+## programmable 375 mdecl_default_fn #e4d1e472
+
+
+
+~
+(a,True,False,False,int) ; (d,True,False,False,datetime)
+## programmable 376 mdecl_default_newid #c0922b5f
+
+
+443/16/1 L1 m
+208/16/1 L1
+
+## programmable 377 mdecl_computed_persisted #16053530
+
+
+4936/16/1 L1 m
+208/16/1 L1
+
+## programmable 378 mdecl_identity_seed #8ea0954c
+
+
+
+(100,1) ; (90,2)
+(a,False,True,False,int) ; (b,True,False,False,int)
+## programmable 379 mdecl_check_table #71b011c5
+
+
+
+(1,2)
+(a,True,False,False,int) ; (b,True,False,False,int)
+## programmable 380 mdecl_pk_clustered_desc #05ee81b4
+
+
+
+(3) ; (2) ; (1)
+(a,False,False,False,int)
+## programmable 381 mdecl_no_return #a99ae436
+
+
+455/16/2 L1 m
+208/16/1 L1
+
+## programmable 382 mdecl_return_select #9c04b9ca
+
+
+444/16/3 L1 m ; 455/16/2 L1 m
+208/16/1 L1
+
+## programmable 383 mdecl_two_returns #204585e1
+
+
+
+(1)
+(a,True,False,False,int)
+## programmable 384 mdecl_modify_param #a528eee2
+
+
+
+(2)
+(a,True,False,False,int)
+## programmable 385 mdecl_other_tablevar #ce3a0b48
+
+
+
+(5)
+(a,True,False,False,int)
+## programmable 386 mdecl_select_into_r #603b89c3
+
+
+102/15/1 L1 m
+208/16/1 L1
+
+## programmable 387 mdecl_update_r_from_join #57cff250
+
+
+
+(1,10) ; (2,20)
+(a,True,False,False,int) ; (b,True,False,False,int)
+## programmable 388 mdecl_delete_r #44c204b9
+
+
+
+(2)
+(a,True,False,False,int)
+## programmable 389 mdecl_output_r #54034ed5
+
+
+443/16/15 L1 m
+208/16/1 L1
+
+## programmable 390 mdecl_merge_r #f9ae9606
+
+
+
+(1)
+(a,True,False,False,int)
+## programmable 391 mdecl_sparse #eee3a186
+
+
+102/15/1 L1 m
+208/16/1 L1
+
+## programmable 392 mdecl_nullability_default #fea04db6
+
+
+
+(NULL,1,NULL)
+(a,True,False,False,int) ; (b,False,False,False,int) ; (c,True,False,False,int)
+## programmable 393 mdecl_max_types #f4db1ec7
+
+
+
+(xxxxxxxxxx,<a />,0x01)
+(a,True,False,False,varchar) ; (b,True,False,False,xml) ; (c,True,False,False,varbinary)
+## programmable 394 mdecl_timestamp_col #ef88ac99
+
+
+443/16/16 L1 m
+208/16/1 L1
+
+## programmable 395 mdecl_alias_type #b121e7a1
+
+
+
+(1)
+(a,True,False,False,myint)
+## programmable 396 mdecl_table_type #2c050e2c
+
+
+102/15/1 L1 m
+208/16/1 L1
+
+## programmable 397 mdecl_same_name_param #b6e68fc0
+
+
+134/15/1 L1 m
+208/16/1 L1
+
+## programmable 398 idecl_order_by #6a478f81
+
+
+
+1033/15/1 L1 i
+208/16/1 L1
+## programmable 399 idecl_top_order #fa2b11fe
+
+
+
+
+(4) ; (3)
+## programmable 400 idecl_multi #f76a0c8a
+
+
+
+156/15/1 L1 i
+208/16/1 L1
+## programmable 401 idecl_variable #644310e3
+
+
+
+137/15/2 L1 i
+208/16/1 L1
+## programmable 402 idecl_no_name #23ad7a40
+
+
+
+4514/16/1 L1 i
+208/16/1 L1
+## programmable 403 idecl_dup_name #c742b61a
+
+
+
+4506/16/1 L1 i
+208/16/1 L1
+## programmable 404 idecl_into #d81ce43c
+
+
+
+156/15/1 L1 i
+208/16/1 L1
+## programmable 405 idecl_cte #17a7df7d
+
+
+
+
+(1) ; (2) ; (3) ; (4)
+## programmable 406 idecl_union #e47364a8
+
+
+
+
+(1) ; (2) ; (3) ; (4)
+## programmable 407 idecl_option #ed6a0096
+
+
+
+156/15/1 L1 i
+208/16/1 L1
+## programmable 408 idecl_for_xml #4d151316
+
+
+
+
+(<row><id>1</id></row><row><id>2</id></row><row><id>3</id></row><row><id>4</id></row>)
+## programmable 409 idecl_table_var #a0595413
+
+
+
+1087/15/2 L1 i
+208/16/1 L1
+## programmable 410 idecl_newid #0ac827a8
+
+
+
+443/16/1 L1 i
+208/16/1 L1
+## programmable 411 idecl_getdate #6ef4ca83
+
+
+
+
+~
+## programmable 412 idecl_rand #cc9ecade
+
+
+
+443/16/1 L1 i
+208/16/1 L1
+## programmable 413 idecl_exec #3aead6d4
+
+
+
+156/15/1 L1 i
+208/16/1 L1
+## programmable 414 idecl_values #cdcb165f
+
+
+
+
+(1) ; (2)
+## programmable 415 idecl_nested_tvf #90241366
+
+
+
+
+(1) ; (2)
+## programmable 416 idecl_self #e175f2b2
+
+
+
+208/16/1 L12 i
+208/16/1 L1
+## programmable 417 idecl_param_in_top #125aa76c
+
+
+
+
+(1) ; (2)
+## programmable 418 apply_scalar_in_apply_where #94c8d0d8
+
+
+
+
+
+
+
+
+
+
+(2) ; (4)
+## programmable 419 apply_tvf_outer_ref_in_arg_twice #853e0c2e
+
+
+
+
+
+
+
+
+
+
+(1,1) ; (1,2) ; (2,1) ; (2,2) ; (3,3) ; (4,4)
+## programmable 420 apply_tvf_join_to_apply #bffbf279
+
+
+
+
+
+
+
+
+
+
+(1) ; (2)
+## programmable 421 apply_tvf_left_join_correlated #0d1388c7
+
+
+
+
+
+
+
+
+
+
+4104/16/1 L1
+## programmable 422 apply_apply_top_per_row #fe956386
+
+
+
+
+
+
+
+
+
+
+(1,2) ; (2,3) ; (3,4)
+## programmable 423 apply_apply_mt_top #50f099f1
+
+
+
+
+
+
+
+
+
+
+(1,2) ; (2,3) ; (3,4)
+## programmable 424 apply_apply_div_rows #a9f66083
+
+
+
+
+
+
+
+
+
+
+(1,-10) ; 8134/16/1 L1
+## programmable 425 apply_apply_mt_null_arg #7792627c
+
+
+
+
+
+
+
+
+
+
+(1,NULL) ; (2,NULL) ; (3,NULL) ; (4,NULL)
+## programmable 426 apply_apply_values #b388fefc
+
+
+
+
+
+
+
+
+
+
+(1,1) ; (1,10) ; (2,1) ; (2,20) ; (3,NULL) ; (3,2) ; (4,3) ; (4,40)
+## programmable 427 apply_apply_openjson #3787b675
+
+
+
+
+
+
+
+
+
+
+(1,0) ; (2,0) ; (4,0)
+## programmable 428 apply_apply_tvf_star #87fbe913
+
+
+
+
+
+
+
+
+
+
+(1,1,10,a,1,1,10,a) ; (1,1,10,a,2,1,20,b)
+## programmable 429 apply_apply_ambiguous #1e780b1f
+
+
+
+
+
+
+
+
+
+
+209/16/1 L1
+## programmable 430 apply_apply_scalar_udf_col #10ddd917
+
+
+
+
+
+
+
+
+
+
+(1,11) ; (2,21) ; (3,1) ; (4,41)
+## programmable 431 apply_apply_view #bc535420
+
+
+
+
+
+
+
+
+
+
+(1,1) ; (1,2) ; (2,1) ; (2,2) ; (3,3) ; (4,4)
+## programmable 432 apply_apply_view_direct #d67770da
+
+
+
+
+
+
+
+
+
+
+(1,1) ; (2,2) ; (3,3) ; (4,4)
+## programmable 433 apply_apply_mt_twice_same #0a8def5d
+
+
+
+
+
+
+
+
+
+
+(4)
+## programmable 434 apply_apply_mt_correlated_twice #7afcc251
+
+
+
+
+
+
+
+
+
+
+(1,2) ; (2,2) ; (3,1) ; (4,1)
+## programmable 435 cr_ok_proj #73845991
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 436 cr_ok_group #54453ea5
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 437 cr_ok_join #e15cc953
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 438 cr_ok_filter #09df3c9c
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 439 cr_ok_expr #8d870254
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 440 cr_ok_isnull_sum #df884dae
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 441 cr_no_count_big #7e04ae7a
+
+
+
+
+
+
+
+
+
+
+
+
+10138/16/1 L1
+
+(0,0,1,1)
+## programmable 442 cr_count_star #9ae42cf1
+
+
+
+
+
+
+
+
+
+
+
+
+10136/16/1 L1
+
+(0,0,1,1)
+## programmable 443 cr_count_col #8b06adca
+
+
+
+
+
+
+
+
+
+
+
+
+10136/16/1 L1
+
+(0,0,1,1)
+## programmable 444 cr_avg #82c8870e
+
+
+
+
+
+
+
+
+
+
+
+
+10125/16/1 L1
+
+(0,0,1,1)
+## programmable 445 cr_min #541fc2fa
+
+
+
+
+
+
+
+
+
+
+
+
+10125/16/1 L1
+
+(0,0,1,1)
+## programmable 446 cr_max #36e43fc0
+
+
+
+
+
+
+
+
+
+
+
+
+10125/16/1 L1
+
+(0,0,1,1)
+## programmable 447 cr_stdev #ef7c77a4
+
+
+
+
+
+
+
+
+
+
+
+
+10125/16/1 L1
+
+(0,0,1,1)
+## programmable 448 cr_sum_nullable #dc6bf285
+
+
+
+
+
+
+
+
+
+
+
+
+8662/16/0 L1
+
+(0,0,1,1)
+## programmable 449 cr_sum_float #dc13fa91
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 450 cr_group_float_key #042a8717
+
+
+
+
+
+
+
+
+
+
+
+
+1962/16/1 L1
+
+(0,0,1,0)
+## programmable 451 cr_float_key_proj #ac81a650
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 452 cr_float_key_ok #508f134c
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 453 cr_distinct #d4340060
+
+
+
+
+
+
+
+
+
+
+
+
+10100/16/1 L1
+
+(0,0,1,1)
+## programmable 454 cr_top #aeca7e6e
+
+
+
+
+
+
+
+
+
+
+
+
+10101/16/1 L1
+
+(0,0,1,1)
+## programmable 455 cr_left_join #2e2ec3bc
+
+
+
+
+
+
+
+
+
+
+
+
+10113/16/1 L1
+
+(0,0,1,1)
+## programmable 456 cr_cross_join #06f29fba
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 457 cr_self_join #f3b93ffe
+
+
+
+
+
+
+
+
+
+
+
+
+1947/16/1 L1
+
+(0,0,1,1)
+## programmable 458 cr_union #f736a30b
+
+
+
+
+
+
+
+
+
+
+
+
+10116/16/1 L1
+
+(0,0,1,1)
+## programmable 459 cr_subquery #b94ee91d
+
+
+
+
+
+
+
+
+
+
+
+
+10127/16/1 L1
+
+(0,0,1,1)
+## programmable 460 cr_exists #01c52056
+
+
+
+
+
+
+
+
+
+
+
+
+10127/16/1 L1
+
+(0,0,1,1)
+## programmable 461 cr_getdate #6083bb29
+
+
+
+
+
+
+
+
+
+
+
+
+1949/16/1 L1
+
+(0,0,0,1)
+## programmable 462 cr_datediff_det #648d6ebd
+
+
+
+
+
+
+
+
+
+
+
+
+10139/16/1 L1
+
+(0,0,0,1)
+## programmable 463 cr_convert_date_nondet #627bf3ed
+
+
+
+
+
+
+
+
+
+
+
+
+1963/16/1 L1
+
+(0,0,0,1)
+## programmable 464 cr_convert_date_style #26094866
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 465 cr_datename #09e09655
+
+
+
+
+
+
+
+
+
+
+
+
+1949/16/1 L1
+
+(0,0,0,1)
+## programmable 466 cr_newid #45298eef
+
+
+
+
+
+
+
+
+
+
+
+
+1949/16/1 L1
+
+(0,0,0,1)
+## programmable 467 cr_rand #b4290988
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 468 cr_cte #bba6fa2d
+
+
+
+
+
+
+
+
+
+
+
+
+10137/16/1 L1
+
+(0,0,1,1)
+## programmable 469 cr_derived #67932d08
+
+
+
+
+
+
+
+
+
+
+
+
+10109/16/1 L1
+
+(0,0,1,1)
+## programmable 470 cr_having #07938dc4
+
+
+
+
+
+
+
+
+
+
+
+
+10121/16/1 L1
+
+(0,0,1,1)
+## programmable 471 cr_window #8d9923ed
+
+
+
+
+
+
+
+
+
+
+
+
+10143/16/1 L1
+
+(0,0,1,1)
+## programmable 472 cr_apply #35b52607
+
+
+
+
+
+
+
+
+
+
+
+
+10142/16/1 L1
+
+(0,0,1,1)
+## programmable 473 cr_pivot #c16d3035
+
+
+
+
+
+
+
+
+
+
+
+
+10114/16/1 L1
+
+(0,0,1,1)
+## programmable 474 cr_group_no_agg #216bdf4d
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 475 cr_grouping_sets #018cfee8
+
+
+
+
+
+
+
+
+
+
+
+
+10119/16/1 L1
+
+(0,0,1,1)
+## programmable 476 cr_rollup #7bda4c1b
+
+
+
+
+
+
+
+
+
+
+
+
+10119/16/1 L1
+
+(0,0,1,1)
+## programmable 477 cr_agg_expr #89e42f68
+
+
+
+
+
+
+
+
+
+
+
+
+8668/16/0 L1
+
+(0,0,1,1)
+## programmable 478 cr_agg_of_expr #5e32c912
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 479 cr_group_expr #e9d8ba68
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 480 cr_group_key_not_projected #9dc553e1
+
+
+
+
+
+
+
+
+
+
+
+
+8660/16/0 L1
+
+(0,0,1,1)
+## programmable 481 cr_scalar_agg #5f8bc2b9
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 482 cr_text_col #f536248d
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 483 cr_udf_det #63f4f8bd
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 484 cr_udf_nondet #fada5108
+
+
+
+
+
+
+
+
+
+
+
+
+1956/16/1 L1
+
+(0,0,0,1)
+## programmable 485 cr_udf_unbound #6352a81b
+
+
+
+
+
+
+
+
+
+
+
+4513/16/2 L1 iv
+1088/16/12 L1
+
+(NULL,NULL,NULL,NULL)
+## programmable 486 cr_udf_imprecise_key #e30548e6
+
+
+
+
+
+
+
+
+
+
+
+
+1901/16/1 L1
+
+(0,1,1,1)
+## programmable 487 cr_string_key #852edad2
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 488 cr_money_sum #0f3bc6de
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 489 cr_nested_view #14738901
+
+
+
+
+
+
+
+
+
+
+
+
+1937/16/1 L1
+
+(0,0,1,1)
+## programmable 490 cr_view_on_iv #8481755a
+
+
+
+
+
+
+
+
+
+
+
+
+1937/16/1 L1
+
+(0,0,1,1)
+## programmable 491 cr_tablesample #23c5ed4f
+
+
+
+
+
+
+
+
+
+
+
+478/16/0 L1 iv
+1088/16/12 L1
+
+(NULL,NULL,NULL,NULL)
+## programmable 492 cr_nolock #1f8f9c90
+
+
+
+
+
+
+
+
+
+
+
+
+10140/16/1 L1
+
+(0,0,1,1)
+## programmable 493 cr_contains_isnull_key #5bdcb946
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 494 cr_computed_col #e437e0c0
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 495 cr_computed_col_imprecise #8c47105b
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 496 cr_nonunique_key #17dd48f7
+
+
+
+
+
+
+
+
+
+
+
+
+1505/16/1 L1 ; 3621/0/0 L1
+
+(0,1,1,1)
+## programmable 497 cr_outer_apply #f75a720b
+
+
+
+
+
+
+
+
+
+
+
+
+10142/16/1 L1
+
+(0,0,1,1)
+## programmable 498 cr_except #6d38b86f
+
+
+
+
+
+
+
+
+
+
+
+
+10116/16/1 L1
+
+(0,0,1,1)
+## programmable 499 cr_case #6fbf9fad
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 500 cr_like_param #bb1fbcf4
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 501 cr_between #5562e012
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 502 cr_in_list #1c551b65
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 503 cr_nullif #b4d8a7da
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 504 cr_checksum #6d0bc96f
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 505 cr_binary_checksum #5024759a
+
+
+
+
+
+
+
+
+
+
+
+
+10117/16/1 L1
+
+(0,0,1,1)
+## programmable 506 cr_hashbytes #a15d0f81
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 507 cr_cast_float #f41e7702
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 508 cr_rowversion_col #7e96cf4b
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 509 cr_xml_col #6895a76b
+
+
+
+
+
+
+
+
+
+
+
+
+
+(cx,CLUSTERED,True)
+(1,1,1,1)
+## programmable 510 set_view_ansi_nulls #d4a0beae
+
+
+
+
+1935/16/1 L1
+## programmable 511 set_index_ansi_nulls #88a997bb
+
+
+1934/16/1 L2
+## programmable 512 set_dml_ansi_nulls #18f476b5
+
+
+
+1934/16/1 L2
+(3)
+## programmable 513 set_select_ansi_nulls #a23047ad
+
+
+
+1934/16/1 L2
+## programmable 514 set_view_quoted_identifier #c0409c62
+
+
+
+
+1935/16/1 L1
+## programmable 515 set_index_quoted_identifier #63b8119e
+
+
+1934/16/1 L2
+## programmable 516 set_dml_quoted_identifier #fe689a2c
+
+
+
+1934/16/1 L2
+(3)
+## programmable 517 set_select_quoted_identifier #24c1ebcb
+
+
+
+1934/16/1 L2
+## programmable 518 set_view_ansi_padding #f099cc59
+
+
+
+
+
+## programmable 519 set_index_ansi_padding #5d4862cc
+
+
+1934/16/1 L2
+## programmable 520 set_dml_ansi_padding #ea5fcc05
+
+
+
+1934/16/1 L2
+(3)
+## programmable 521 set_select_ansi_padding #96b59ca8
+
+
+
+1934/16/1 L2
+## programmable 522 set_view_ansi_warnings #22b6cb1d
+
+
+
+
+
+## programmable 523 set_index_ansi_warnings #ecbf83fc
+
+
+1934/16/1 L2
+## programmable 524 set_dml_ansi_warnings #0cdb2dcb
+
+
+
+1934/16/1 L2
+(3)
+## programmable 525 set_select_ansi_warnings #2f43d5c2
+
+
+
+1934/16/1 L2
+## programmable 526 set_view_arithabort #e5af3521
+
+
+
+
+
+## programmable 527 set_index_arithabort #77255dc6
+
+
+
+## programmable 528 set_dml_arithabort #a3e144c7
+
+
+
+(next)
+(4)
+## programmable 529 set_select_arithabort #6d25f9c2
+
+
+
+(1,10) ; (2,20) ; (3,30)
+## programmable 530 set_view_concat_null_yields_null #fba77dbf
+
+
+
+
+
+## programmable 531 set_index_concat_null_yields_null #6e74ae17
+
+
+1934/16/1 L2
+## programmable 532 set_dml_concat_null_yields_null #e138d72c
+
+
+
+1934/16/1 L2
+(3)
+## programmable 533 set_select_concat_null_yields_null #f9c7cebe
+
+
+
+1934/16/1 L2
+## programmable 534 set_view_numeric_roundabort #8b6c9579
+
+
+
+
+
+## programmable 535 set_index_numeric_roundabort #0ca43fde
+
+
+1934/16/1 L2
+## programmable 536 set_dml_numeric_roundabort #04acf16c
+
+
+
+1934/16/1 L2
+(3)
+## programmable 537 set_select_numeric_roundabort #fc50352d
+
+
+
+1934/16/1 L2
+## programmable 538 set_table_ansi_nulls_off #60c9aa78
+
+
+
+
+1935/16/1 L1
+## programmable 539 set_table_ansi_padding_off #0b0365cc
+
+
+
+
+
+## programmable 540 set_fn_ansi_nulls_off #b578b114
+
+
+
+
+
+1935/16/1 L1
+## programmable 541 ix_nonunique_clustered #8cf3375a
+
+
+1941/16/1 L1
+## programmable 542 ix_unique_nc_first #93a46d58
+
+
+1940/16/1 L1
+## programmable 543 ix_nc_first #a3ee93dd
+
+
+1940/16/1 L1
+## programmable 544 ix_nc_after #e3d6c173
+
+
+
+
+
+(cx,1,CLUSTERED,True) ; (nx,2,NONCLUSTERED,False) ; (ux,3,NONCLUSTERED,True)
+## programmable 545 ix_two_clustered #ec193ab2
+
+
+
+1902/16/3 L1
+## programmable 546 ix_pk_on_view #c6d109da
+
+
+4909/16/1 L1
+## programmable 547 ix_filtered #e9146c7c
+
+
+102/15/1 L1
+## programmable 548 ix_nc_filtered #7eedf1f7
+
+
+
+10610/16/1 L1
+## programmable 549 ix_include #383df4eb
+
+
+10601/16/1 L1
+## programmable 550 ix_nc_include #43a84422
+
+
+
+
+## programmable 551 ix_columnstore #ec0b31bd
+
+
+
+
+## programmable 552 ix_key_missing #9263c372
+
+
+1911/16/1 L1
+## programmable 553 ix_dup_data #c37bfea0
+
+
+1505/16/1 L1 ; 3621/0/0 L1
+## programmable 554 ix_drop_cx_drops_nc #041f95fa
+
+
+
+
+
+
+## programmable 555 ix_drop_nc #552c0d2b
+
+
+
+
+
+(cx)
+## programmable 556 ix_alter_view_drops #d3602e76
+
+
+
+
+(0)
+## programmable 557 ix_rebuild #970f70e0
+
+
+
+
+
+## programmable 558 ix_disable #05821ece
+
+
+
+
+(1) ; (2) ; (3)
+~
+
+(1) ; (2) ; (3)
+## programmable 559 ix_drop_existing #722b245e
+
+
+
+
+(cx)
+## programmable 560 ix_stats #4c469a79
+
+
+
+
+(cx,False,False) ; (st,False,True)
+## programmable 561 ix_stats_no_index #4ac13121
+
+
+1940/16/1 L1
+## programmable 562 ix_desc_key #3f08c905
+
+
+
+(3) ; (2) ; (1)
+## programmable 563 ix_partition_stats #dc86e89e
+
+
+
+(1,3)
+(1,3)
+## programmable 564 ix_ignore_dup_key #ef633609
+
+
+1990/16/1 L1
+## programmable 565 ix_fillfactor #9fabd3b7
+
+
+
+(80)
+## programmable 566 dml_uv_ins_dup #35dced10
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 567 dml_grp_ins_dup #13abb4b7
+
+
+
+
+(1,3,40) ; (2,1,30)
+(1,3,40) ; (2,1,30)
+## programmable 568 dml_join_ins_dup #3553420b
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 569 dml_uv_ins_ok #44d2c4af
+
+
+
+
+
+(1,10) ; (2,20) ; (3,30) ; (9,99)
+## programmable 570 dml_grp_ins_ok #b9de70ca
+
+
+
+
+(1,3,129) ; (2,1,30)
+(1,3,129) ; (2,1,30)
+## programmable 571 dml_join_ins_ok #f6646c21
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 572 dml_uv_ins_multi_dup_inside #bcfeb766
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 573 dml_grp_ins_multi_dup_inside #ab0a30b4
+
+
+
+
+(1,4,184) ; (2,1,30)
+(1,4,184) ; (2,1,30)
+## programmable 574 dml_join_ins_multi_dup_inside #00488d4a
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 575 dml_uv_upd_dup #b94e0188
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 576 dml_grp_upd_dup #248949d8
+
+
+
+
+(1,2,20) ; (2,1,30)
+(1,2,20) ; (2,1,30)
+## programmable 577 dml_join_upd_dup #38bfabb5
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 578 dml_uv_upd_swap #2c471646
+
+
+
+
+
+(1,20) ; (2,10) ; (3,30)
+## programmable 579 dml_grp_upd_swap #f75f24e6
+
+
+
+
+(1,2,30) ; (2,1,30)
+(1,2,30) ; (2,1,30)
+## programmable 580 dml_join_upd_swap #62e46f58
+
+
+
+
+(1,20,100) ; (2,10,200) ; (3,30,300)
+## programmable 581 dml_uv_upd_all_same #97845957
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 582 dml_grp_upd_all_same #82a10618
+
+
+
+
+(1,2,10) ; (2,1,5)
+(1,2,10) ; (2,1,5)
+## programmable 583 dml_join_upd_all_same #08e86824
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 584 dml_uv_del #a0911b0e
+
+
+
+
+
+(2,20) ; (3,30)
+## programmable 585 dml_grp_del #5b6ebc8a
+
+
+
+
+(1,1,20) ; (2,1,30)
+(1,1,20) ; (2,1,30)
+## programmable 586 dml_join_del #1ab2ae66
+
+
+
+
+(2,20,200) ; (3,30,300)
+## programmable 587 dml_uv_merge_dup #333293d2
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 588 dml_grp_merge_dup #751c865f
+
+
+
+
+(1,3,40) ; (2,1,30)
+(1,3,40) ; (2,1,30)
+## programmable 589 dml_join_merge_dup #da06dadc
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 590 dml_uv_merge_upd_dup #43b9ebd3
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 591 dml_grp_merge_upd_dup #18d2086d
+
+
+
+
+(1,2,20) ; (2,1,30)
+(1,2,20) ; (2,1,30)
+## programmable 592 dml_join_merge_upd_dup #dba3c085
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 593 dml_uv_trunc #d8f73336
+
+
+
+
+3729/16/2 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 594 dml_grp_trunc #52bee693
+
+
+
+3729/16/2 L1
+(1,2,30) ; (2,1,30)
+(1,2,30) ; (2,1,30)
+## programmable 595 dml_join_trunc #f98117d4
+
+
+
+3729/16/2 L1
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 596 dml_uv_ins_in_tran_try #89ace5a3
+
+
+
+
+(2601,Cannot insert duplicate key row in object 'dbo.iv' with unique index 'uv'. The duplicate key value is (10).,1)
+(1,10) ; (2,20) ; (3,30)
+## programmable 597 dml_grp_ins_in_tran_try #894bbf14
+
+
+
+
+(1,2,30) ; (2,1,30)
+(1,2,30) ; (2,1,30)
+## programmable 598 dml_join_ins_in_tran_try #5a46767c
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 599 dml_uv_bulk_ins_select #688a01f1
+
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10) ; (2,20) ; (3,30)
+## programmable 600 dml_grp_bulk_ins_select #b9bf63e5
+
+
+
+
+(1,4,60) ; (2,2,60)
+(1,4,60) ; (2,2,60)
+## programmable 601 dml_join_bulk_ins_select #b3bec279
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 602 dml_uv_upd_nonkey #13e87d12
+
+
+
+
+
+(1,10) ; (2,20) ; (3,30)
+## programmable 603 dml_grp_upd_nonkey #0d5b308a
+
+
+
+
+(1,2,30) ; (2,1,30)
+(1,2,30) ; (2,1,30)
+## programmable 604 dml_join_upd_nonkey #aa6842d6
+
+
+
+
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 605 dml_uv_ignore_dup #9aab6582
+
+
+
+1990/16/1 L1
+
+(1,10) ; (2,20) ; (3,30) ; (9,10)
+## programmable 606 dml_join_other_side #d89db626
+
+
+
+2601/14/1 L1 ; 3621/0/0 L1
+
+2601/14/1 L1 ; 3621/0/0 L1
+(1,10,100) ; (2,20,200) ; (3,30,300)
+## programmable 607 noexpand_plain_view #67c5112b
+
+
+8171/16/2 L12
+## programmable 608 noexpand_bound_noindex #e3b33b9b
+
+
+~
+## programmable 609 noexpand_table #fb6bcf08
+
+~
+## programmable 610 noexpand_index_hint #4c6c43ba
+
+
+
+(1) ; (2) ; (3)
+308/16/1 L1
+4430/0/1 L1 ; (1) ; (2) ; (3)
+## programmable 611 noexpand_no_with #2adba6ea
+
+
+
+(1) ; (2) ; (3)
+## programmable 612 expand_views_option #356fdc85
+
+
+
+(1) ; (2) ; (3)
+(1) ; (2) ; (3)
+## programmable 613 noexpand_join #09b6b937
+
+
+
+(1,100) ; (2,200) ; (3,300)
+## programmable 614 noexpand_update #e78b2dcd
+
+
+
+8171/16/1 L1
+## programmable 615 noexpand_disabled #0fc1effa
+
+
+
+
+~
+## programmable 616 iv_dml_through #74ef6bbf
+
+
+
+
+515/16/2 L1 ; 3621/0/0 L1
+
+(1,11) ; (3,30)
+## programmable 617 iv_drop_base #b22f7eb3
+
+
+
+3729/16/1 L1
+## programmable 618 iv_truncate_base #8c3ac131
+
+
+
+3729/16/2 L1
+## programmable 619 iv_alter_base_add #299e1cc4
+
+
+
+
+(3)
+## programmable 620 iv_alter_base_index #d25ed8bd
+
+
+
+
+
+## programmable 621 iv_switch #96211717
+
+
+
+
+
+## programmable 622 iv_count #bfac43d9
+
+
+
+
+(1,2)
+(1,2)
+## programmable 623 iv_catalog_sp_help #38383272
+
+
+
+(cx,clustered, unique located on PRIMARY,id)
+## programmable 624 iv_sp_spaceused #d6317df7
+
+
+
+(NULL,1,0,V )
+## programmable 625 iv_temp_base #9101ef72
+
+
+4508/16/1 L1 pv
+## programmable 626 iv_crossdb #f83e436a
+
+4512/16/3 L1 pv
+## programmable 627 iv_create_index_in_tran #48f568fc
+
+
+
+(0)
+## programmable 628 ins_cols_all #5876119a
+
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 629 ins_cols_upd #963973bf
+
+
+
+
+## programmable 630 ins_default_values_all #ea1f44c3
+
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 631 ins_default_values_upd #f59cffc6
+
+
+
+
+## programmable 632 ins_all_all #57ade333
+
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 633 ins_all_upd #2c29b961
+
+
+
+
+## programmable 634 ins_select_all #ee59bfcc
+
+
+
+(0xFF07,1,1,1,1,1,2,0)
+## programmable 635 ins_select_upd #9bc32e7f
+
+
+
+
+## programmable 636 ins_identity_all #f630a2b0
+
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 637 ins_identity_upd #bfeacab8
+
+
+
+
+## programmable 638 upd_a_all #9d377edc
+
+
+
+(0x0200,0,1,0,0,0,2,2)
+## programmable 639 upd_a_upd #00b83bf8
+
+
+
+(0x0200,0,1,0,0,0,2,2)
+## programmable 640 upd_self_all #2c753609
+
+
+
+(0x0200,0,1,0,0,0,2,2)
+## programmable 641 upd_self_upd #bf395746
+
+
+
+(0x0200,0,1,0,0,0,2,2)
+## programmable 642 upd_ab_all #cd206fd9
+
+
+
+(0x0600,0,1,1,0,0,2,2)
+## programmable 643 upd_ab_upd #d3cd7eb5
+
+
+
+(0x0600,0,1,1,0,0,2,2)
+## programmable 644 upd_j_all #d0e5ad85
+
+
+
+(0x0004,0,0,0,0,1,1,1)
+## programmable 645 upd_j_upd #7fa3dd82
+
+
+
+(0x0004,0,0,0,0,1,1,1)
+## programmable 646 upd_none_all #ccf7c944
+
+
+
+(0x1000,0,0,0,1,0,0,0)
+## programmable 647 upd_none_upd #1443218b
+
+
+
+(0x1000,0,0,0,1,0,0,0)
+## programmable 648 upd_from_all #9b17f571
+
+
+
+(0x2000,0,0,0,0,0,2,2)
+## programmable 649 upd_from_upd #6f8eefa4
+
+
+
+(0x2000,0,0,0,0,0,2,2)
+## programmable 650 upd_var_all #b7dba832
+
+
+
+(0x0400,0,0,1,0,0,2,2)
+## programmable 651 upd_var_upd #dc69c934
+
+
+
+(0x0400,0,0,1,0,0,2,2)
+## programmable 652 upd_varonly_all #b40bd790
+
+
+
+(0x0000,0,0,0,0,0,0,0)
+## programmable 653 upd_varonly_upd #a226000b
+
+
+
+(0x0000,0,0,0,0,0,0,0)
+## programmable 654 upd_compound_all #6b2d094c
+
+
+
+(0x0201,0,1,0,0,0,2,2)
+## programmable 655 upd_compound_upd #392ae22f
+
+
+
+(0x0201,0,1,0,0,0,2,2)
+## programmable 656 upd_top_all #806aa764
+
+
+
+(0x8000,0,0,0,0,0,1,1)
+## programmable 657 upd_top_upd #582e6c7b
+
+
+
+(0x8000,0,0,0,0,0,1,1)
+## programmable 658 del_all #0167a645
+
+
+
+(0x,0,0,0,0,0,0,1)
+## programmable 659 del_upd #11abe15b
+
+
+
+
+## programmable 660 del_all_all #1010a4f0
+
+
+
+(0x,0,0,0,0,0,0,2)
+## programmable 661 del_all_upd #0cb42a8e
+
+
+
+
+## programmable 662 merge_upd_all #4c5cfabe
+
+
+
+(0x0400,0,0,1,0,0,1,1)
+## programmable 663 merge_upd_upd #3cb07be0
+
+
+
+(0x0400,0,0,1,0,0,1,1)
+## programmable 664 merge_ins_all #1477bf78
+
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 665 merge_ins_upd #cf039c93
+
+
+
+
+## programmable 666 merge_both_all #4fb5de06
+
+
+
+10714/15/1 L1
+## programmable 667 merge_both_upd #50fa4a9f
+
+
+
+10714/15/1 L1
+## programmable 668 merge_del_all #93f4644b
+
+
+
+(0x,0,0,0,0,0,0,1)
+## programmable 669 merge_del_upd #0380188c
+
+
+
+
+## programmable 670 merge_upd_del_all #a30b2364
+
+
+
+(0x0200,0,1,0,0,0,1,1) ; (0x,0,0,0,0,0,0,1)
+## programmable 671 merge_upd_del_upd #71da35a6
+
+
+
+(0x0200,0,1,0,0,0,1,1)
+## programmable 672 ins_view_all #f65d6198
+
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 673 ins_view_upd #a00358c0
+
+
+
+
+## programmable 674 upd_view_all #20fc526d
+
+
+
+(0x0400,0,0,1,0,0,2,2)
+## programmable 675 upd_view_upd #5b865194
+
+
+
+(0x0400,0,0,1,0,0,2,2)
+## programmable 676 ins_cols_insteadof #404dd8ef
+
+
+(0xFF07,1,1,1,1,1,1,0)
+## programmable 677 upd_a_insteadof #f2e1c86a
+
+
+(0x0200,0,1,0,0,0,2,2)
+## programmable 678 upd_ab_insteadof #deb990d6
+
+
+(0x0600,0,1,1,0,0,2,2)
+## programmable 679 del_insteadof #ffbdac76
+
+
+(0x,0,0,0,0,0,0,1)
+## programmable 680 merge_both_insteadof #bce5b873
+
+
+10714/15/1 L1
+## programmable 681 wide_c9 #d5086845
+
+
+(0x000100,3,1,1)
+## programmable 682 wide_c16 #3385120b
+
+
+(0x008000,3,0,0)
+## programmable 683 wide_c17 #fe2fb0cd
+
+
+(0x000001,3,0,0)
+## programmable 684 wide_c20 #53a157d5
+
+
+(0x000008,3,0,0)
+## programmable 685 wide_c1_c8 #d90ebca3
+
+
+(0x810000,3,0,0)
+## programmable 686 wide_c8_c9_c10 #d699db94
+
+
+(0x800300,3,1,1)
+## programmable 687 wide_dropped #27aeda11
+
+
+
+(0x000004,3) ; (0xFFFF0F,3)
+## programmable 688 wide_added #0a611e04
+
+
+
+(0x000020,3) ; (0xFFFF3F,3)
+## programmable 689 update_computed #af8b29f1
+
+2114/16/1 L1 tr
+## programmable 690 update_computed_persisted #dc06d284
+
+2114/16/1 L1 tr
+## programmable 691 update_computed_cu #8d54c1cd
+
+
+
+## programmable 692 update_outside #a47fc298
+
+140/15/1 L1
+## programmable 693 cu_outside #a177e608
+(NULL,NULL)
+## programmable 694 update_in_proc #1ab74786
+
+140/15/1 L1 p
+## programmable 695 update_badcol #5d737081
+
+207/16/1 L1 tr
+## programmable 696 update_qualified #a32689d5
+
+102/15/1 L1 tr
+## programmable 697 update_in_select #3f359e5e
+
+156/15/1 L1 tr
+## programmable 698 update_in_case #1da73b7c
+
+
+(1)
+## programmable 699 update_in_where #3726628a
+
+
+(2)
+## programmable 700 update_in_dyn #88dde674
+
+
+(NULL)
+## programmable 701 cu_in_proc_called #fd4c8311
+
+
+
+(NULL)
+## programmable 702 cu_in_udf #0e01efe9
+
+
+
+(0x01)
+## programmable 703 disable_one #cabd8344
+
+
+
+
+(ta,True,1) ; (tb,False,0)
+
+(1,tb) ; (2,tb) ; (3,tb)
+## programmable 704 disable_bare #2a557089
+
+
+
+
+(ta,True,1) ; (tb,False,0)
+
+(1,tb) ; (2,tb) ; (3,tb)
+## programmable 705 disable_all #47cc3088
+
+
+
+
+(ta,True,1) ; (tb,True,1)
+
+
+## programmable 706 disable_list #ddaa736f
+
+
+
+
+(ta,True,1) ; (tb,True,1)
+
+
+## programmable 707 disable_enable #2eef42ca
+
+
+
+
+(ta,True,1) ; (tb,False,0)
+
+(1,tb) ; (2,tb) ; (3,tb)
+## programmable 708 alter_table_disable #b6a2c7e9
+
+
+
+
+(ta,True,1) ; (tb,False,0)
+
+(1,tb) ; (2,tb) ; (3,tb)
+## programmable 709 alter_table_disable_all #86aac9c5
+
+
+
+
+(ta,True,1) ; (tb,True,1)
+
+
+## programmable 710 alter_table_enable_list #1267e074
+
+
+
+
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 711 disable_missing #c3617349
+
+
+
+1088/16/119 L1
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 712 disable_wrong_table #a2cd347a
+
+
+
+1088/16/119 L1
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 713 alter_table_missing #d72212f9
+
+
+
+4920/16/0 L1
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 714 disable_twice #6cac2ba9
+
+
+
+
+(ta,True,1) ; (tb,False,0)
+
+(1,tb) ; (2,tb) ; (3,tb)
+## programmable 715 disable_in_tran_rollback #223399e2
+
+
+
+
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 716 disable_on_database_dml #b03789a8
+
+
+
+1094/15/1 L1
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 717 disable_noon #4b0427cc
+
+
+
+102/15/1 L1
+(ta,False,0) ; (tb,False,0)
+
+(1,ta) ; (2,tb) ; (3,ta) ; (4,tb) ; (5,ta) ; (6,tb)
+## programmable 718 alter_trigger_disabled #e367aa27
+
+
+
+
+
+(ta,True,1) ; (tb,False,0)
+
+(1,tb) ; (2,tb) ; (3,tb)
+## programmable 719 ins_out_after_insert #4039a885
+
+
+334/16/1 L1
+(1,1)
+## programmable 720 ins_out_after_update #be10e80f
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 721 ins_out_after_delete #2d22a7f5
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 722 ins_out_insteadof_insert #ef8ba444
+
+
+334/16/1 L1
+(1,1)
+## programmable 723 ins_out_disabled #ddb9954c
+
+
+
+(5)
+## programmable 724 ins_out_into_after_insert #70d01bb5
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 725 ins_out_into_after_update #c11bd82b
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 726 ins_out_into_after_delete #fa4b12dd
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 727 ins_out_into_insteadof_insert #aa47ab90
+
+
+(5)
+(1,1)
+## programmable 728 ins_out_into_disabled #74517acb
+
+
+
+(5)
+## programmable 729 upd_out_after_insert #8bc85744
+
+
+(1,2)
+(1,2)
+## programmable 730 upd_out_after_update #f6485031
+
+
+334/16/1 L1
+(1,1)
+## programmable 731 upd_out_after_delete #348b8686
+
+
+(1,2)
+(1,2)
+## programmable 732 upd_out_insteadof_insert #9dd10625
+
+
+334/16/1 L1
+(1,1)
+## programmable 733 upd_out_disabled #3a31d86e
+
+
+
+(1,2)
+## programmable 734 del_out_after_insert #88e64db4
+
+
+(1)
+
+## programmable 735 del_out_after_update #00d63dc0
+
+
+(1)
+
+## programmable 736 del_out_after_delete #ea86df89
+
+
+334/16/1 L1
+(1,1)
+## programmable 737 del_out_insteadof_insert #4872d93a
+
+
+334/16/1 L1
+(1,1)
+## programmable 738 del_out_disabled #ad9783ec
+
+
+
+(1)
+## programmable 739 merge_out_after_insert #1c368a84
+
+
+(UPDATE)
+(1,0)
+## programmable 740 merge_out_after_update #2594c307
+
+
+334/16/1 L1
+(1,1)
+## programmable 741 merge_out_after_delete #3a22cd04
+
+
+(UPDATE)
+(1,0)
+## programmable 742 merge_out_insteadof_insert #a2185384
+
+
+334/16/1 L1
+(1,1)
+## programmable 743 merge_out_disabled #882771f0
+
+
+
+(UPDATE)
+## programmable 744 upd_out_alias_after_insert #98c572ea
+
+
+(2)
+(1,2)
+## programmable 745 upd_out_alias_after_update #2d039b4e
+
+
+334/16/1 L1
+(1,1)
+## programmable 746 upd_out_alias_after_delete #41fed010
+
+
+(2)
+(1,2)
+## programmable 747 upd_out_alias_insteadof_insert #f64a9945
+
+
+334/16/1 L1
+(1,1)
+## programmable 748 upd_out_alias_disabled #292effb8
+
+
+
+(2)
+## programmable 749 ins_out_bare_after_insert #bf1057fc
+
+
+334/16/1 L1
+(1,1)
+## programmable 750 ins_out_bare_after_update #07a7d9d9
+
+
+(6)
+(1,1) ; (6,6)
+## programmable 751 ins_out_bare_after_delete #71c002c0
+
+
+(6)
+(1,1) ; (6,6)
+## programmable 752 ins_out_bare_insteadof_insert #4cde3908
+
+
+334/16/1 L1
+(1,1)
+## programmable 753 ins_out_bare_disabled #f568a0cb
+
+
+
+(6)
+## programmable 754 ins_out_if_after_insert #1df2b0eb
+
+
+334/16/1 L1
+(1,1)
+## programmable 755 ins_out_if_after_update #7860c913
+
+
+(ok)
+(1,1)
+## programmable 756 ins_out_if_after_delete #1028c35c
+
+
+(ok)
+(1,1)
+## programmable 757 ins_out_if_insteadof_insert #d3e8a871
+
+
+334/16/1 L1
+(1,1)
+## programmable 758 ins_out_if_disabled #4889c5ce
+
+
+
+(ok)
+## programmable 759 ins_out_into_table_after_insert #cd32192a
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 760 ins_out_into_table_after_update #880b0602
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 761 ins_out_into_table_after_delete #12140175
+
+
+(5)
+(1,1) ; (5,5)
+## programmable 762 ins_out_into_table_insteadof_insert #c0a2ccfa
+
+
+(5)
+(1,1)
+## programmable 763 ins_out_into_table_disabled #2e065e61
+
+
+
+(5)
+## programmable 764 ins_out_into_trig_table_after_insert #b4bc0bc4
+
+
+331/16/1 L1
+(1,1)
+## programmable 765 ins_out_into_trig_table_after_update #b33af99a
+
+
+331/16/1 L1
+(1,1)
+## programmable 766 ins_out_into_trig_table_after_delete #73cdfa89
+
+
+331/16/1 L1
+(1,1)
+## programmable 767 ins_out_into_trig_table_insteadof_insert #62a14fac
+
+
+331/16/1 L1
+(1,1)
+## programmable 768 ins_out_into_trig_table_disabled #b919fcc8
+
+
+
+2627/14/1 L1 ; 3621/0/0 L1
+## programmable 769 dup_name #12aaf0b1
+
+
+2714/16/2 L1 ta
+## programmable 770 dup_name_other_kind #490dad60
+
+
+2714/16/2 L1 ta
+## programmable 771 two_insteadof #2b39497a
+
+
+2111/16/1 L1 tb
+## programmable 772 after_on_view #b8294cb6
+
+
+8197/16/6 L1 tv
+## programmable 773 on_missing #cfed79b7
+
+8197/16/4 L1 tx
+## programmable 774 on_temp #84e1e21b
+
+
+167/15/1 L1 tx
+## programmable 775 on_system #86f1c6ba
+
+8197/16/4 L1 tx
+## programmable 776 schema_mismatch #d7651dde
+
+
+2103/15/1 L1 tx
+
+## programmable 777 schema_omit #93dcad32
+
+
+
+
+(s,tx)
+## programmable 778 db_qualified #a03d4223
+
+~
+## programmable 779 no_action #cfdfe4b5
+
+156/15/1 L1 tx
+## programmable 780 dup_action #ff01b8f7
+
+1034/15/1 L1 tx
+
+## programmable 781 with_encryption #985c22cc
+
+
+(NULL,1)
+## programmable 782 not_for_replication #3705b7c1
+
+
+(True)
+(1)
+## programmable 783 with_append #4988a7c6
+
+195/15/1 L1 tx
+## programmable 784 for_synonym #14d26a6b
+
+
+(for)
+(False)
+## programmable 785 drop_table_drops #32efa29d
+
+
+
+(0)
+## programmable 786 drop_trigger_list #565caa54
+
+
+
+
+(0)
+## programmable 787 drop_trigger_ifexists #877eb6da
+
+
+3701/11/5 L1
+## programmable 788 drop_trigger_on_table #ecec4b9c
+
+
+102/15/1 L1
+## programmable 789 alter_wrong_parent #095b6533
+
+
+
+2110/15/1 L1 ta
+## programmable 790 alter_missing #c46c6af0
+
+208/16/6 L1 nosuch
+## programmable 791 create_or_alter #7c381037
+
+
+
+(v2)
+(UPDATE)
+## programmable 792 body_select_star_inserted_no_rows #0fa9fb67
+
+
+
+## programmable 793 body_write_inserted #0a27bfae
+
+286/16/1 L1 tx
+## programmable 794 body_inserted_outside #3b344638
+
+208/16/1 L1
+## programmable 795 body_deleted_in_proc #27d256d4
+
+
+208/16/1 L1 dbo.p
+## programmable 796 body_inserted_from_dyn #57d813a9
+
+
+208/16/1 L1
+## programmable 797 body_inserted_in_udf #875d55f7
+
+
+## programmable 798 body_inserted_text_col #2ccc2e8a
+
+
+311/16/1 L1 tx
+## programmable 799 body_inserted_text_insteadof #565783b9
+
+
+
+(3)
+## programmable 800 body_inserted_alias_join #722f4aec
+
+
+(1,1,10)
+## programmable 801 body_inserted_qualified #e1f40d98
+
+
+(9)
+## programmable 802 body_dbo_inserted #70518bde
+
+
+208/16/1 L1 tx
+## programmable 803 trigger_on_table_named_inserted #6dc5b5c4
+
+
+
+
+(42) ; (9)
+## programmable 804 first_statement_rule #e61ca830
+
+111/15/6 L2
+## programmable 805 trailing_go_statement #f12abb41
+
+
+(a) ; (b)
+## programmable 806 sp_helptrigger #d03b12b5
+
+
+
+(ta,dbo,1,1,1,1,0,dbo) ; (tb,dbo,0,1,0,0,1,dbo)
+(ta,dbo,1,1,1,1,0,dbo) ; (tb,dbo,0,1,0,0,1,dbo)
+## programmable 807 sp_helptext #02a36054
+
+
+(create trigger dbo.ta on dbo.t after insert, update, delete as\nset nocount on; insert dbo.aud (msg) values ('ta');)
+## programmable 808 catalog #a28972f0
+
+
+
+(ta,1,OBJECT_OR_COLUMN,TR,SQL_TRIGGER,False,False,False,False,t) ; (tb,1,OBJECT_OR_COLUMN,TR,SQL_TRIGGER,False,False,False,True,t)
+(ta,1,INSERT,False,False,NULL,NULL,True) ; (ta,2,UPDATE,False,False,NULL,NULL,True) ; (ta,3,DELETE,False,False,NULL,NULL,True) ; (tb,3,DELETE,False,False,NULL,NULL,True)
+(ta,TR,SQL_TRIGGER,t,False) ; (tb,TR,SQL_TRIGGER,t,False)
+(ta,True,True,False,False,False,False,NULL) ; (tb,True,True,False,False,False,False,NULL)
+(ta,1,1,1,1,1,0,0,1,0) ; (tb,1,0,0,1,0,1,0,1,0)
+(1,1,1,1,1,1,1,0,1,1,1,NULL)
+257/16/3 L1
+(ta) ; (tb)
+## programmable 809 sp_rename_trigger #06abdd4d
+
+
+15477/0/1 L801 sp_rename
+(tz)
+(create trigger dbo.ta on dbo.t after insert, update, delete as\nset nocount on; insert dbo.aud (msg) values ('ta');)
+## programmable 810 sp_rename_parent #ef4bd143
+
+
+15477/0/1 L801 sp_rename
+
+(1,ta)
+## programmable 811 rename_column_used #a6ed5885
+
+
+15477/0/1 L801 sp_rename
+207/16/1 L1 tx
+## programmable 812 drop_column_used #7cfe5c54
+
+
+
+207/16/1 L1 tx
+## programmable 813 truncate_no_fire #1068c1e6
+
+
+
+
+## programmable 814 bulk_no_fire #7f63c51e
+
+
+
+(1,ta)
+## programmable 815 select_into_no_fire #064888d1
+
+
+
+
+## programmable 816 insert_exec_fires #8abe8e22
+
+
+
+(1,ta)
+## programmable 817 update_pk_fires #82b02de1
+
+
+(1,101)
+## programmable 818 cursor_update_fires #f9157680
+
+
+(1,1)
+(1,ta) ; (2,ta)
+## programmable 819 rollback_auto #7edb9fd5
+
+
+
+3609/16/1 L1
+(0) ; (1,1)
+## programmable 820 rollback_tran #76d07aac
+
+
+
+3609/16/1 L3
+(0) ; (1,1)
+## programmable 821 rollback_try #da8613c4
+
+
+
+(3609,16,1,NULL,2,The transaction ended in the trigger. The batch has been aborted.,0,0)
+(0) ; (1,1)
+## programmable 822 rollback_tran_auto #18e6f674
+
+
+
+3609/16/1 L1
+(0) ; (1,1)
+## programmable 823 rollback_tran_tran #08336195
+
+
+
+3609/16/1 L3
+(0) ; (1,1)
+## programmable 824 rollback_tran_try #83938d41
+
+
+
+(3609,16,1,NULL,2,The transaction ended in the trigger. The batch has been aborted.,0,0)
+(0) ; (1,1)
+## programmable 825 rollback_then_write_auto #f98b396d
+
+
+
+3609/16/1 L1
+(0) ; (1,1) ; (after rb)
+## programmable 826 rollback_then_write_tran #c9df798e
+
+
+
+3609/16/1 L3
+(0) ; (1,1) ; (after rb)
+## programmable 827 rollback_then_write_try #e764f410
+
+
+
+(3609,16,1,NULL,2,The transaction ended in the trigger. The batch has been aborted.,0,0)
+(0) ; (1,1) ; (after rb)
+## programmable 828 rollback_then_select_auto #15c91f45
+
+
+
+(0,0) ; 3609/16/1 L1
+(0) ; (1,1)
+## programmable 829 rollback_then_select_tran #c0941d93
+
+
+
+(0,0) ; 3609/16/1 L3
+(0) ; (1,1)
+## programmable 830 rollback_then_select_try #4ab38ddb
+
+
+
+(0,0) ; (3609,16,1,NULL,2,The transaction ended in the trigger. The batch has been aborted.,0,0)
+(0) ; (1,1)
+## programmable 831 rollback_then_raise_auto #92a30f23
+
+
+
+50000/16/1 L3 tr after rb ; 3609/16/1 L1
+(0) ; (1,1)
+## programmable 832 rollback_then_raise_tran #324bf278
+
+
+
+50000/16/1 L3 tr after rb ; 3609/16/1 L3
+(0) ; (1,1)
+## programmable 833 rollback_then_raise_try #0a065f86
+
+
+
+(50000,16,1,tr,3,after rb,0,0)
+(0) ; (1,1)
+## programmable 834 commit_auto #45473fa5
+
+
+
+3609/16/1 L1
+(0) ; (1,1) ; (2,2)
+## programmable 835 commit_tran #f9190b96
+
+
+
+3609/16/1 L3
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 836 commit_try #4c3352d1
+
+
+
+(3609,16,1,NULL,2,The transaction ended in the trigger. The batch has been aborted.,0,0)
+(0) ; (1,1) ; (2,2)
+## programmable 837 commit_then_write_auto #35c9b4b0
+
+
+
+3609/16/1 L1
+(0) ; (1,1) ; (2,2) ; (after commit)
+## programmable 838 commit_then_write_tran #ae4db89b
+
+
+
+3609/16/1 L3
+(0) ; (1,1) ; (2,2) ; (after commit) ; (pre)
+## programmable 839 commit_then_write_try #4c3e680b
+
+
+
+(3609,16,1,NULL,2,The transaction ended in the trigger. The batch has been aborted.,0,0)
+(0) ; (1,1) ; (2,2) ; (after commit)
+## programmable 840 begin_tran_leave_auto #d29f2d7a
+
+
+
+(next,1)
+(1) ; (1,1) ; (2,2)
+## programmable 841 begin_tran_leave_tran #409b761d
+
+
+
+(next,2,1)
+(1) ; (1,1) ; (2,2) ; (pre)
+## programmable 842 begin_tran_leave_try #c2aca0db
+
+
+
+(next,1)
+(1) ; (1,1) ; (2,2)
+## programmable 843 rollback_begin_auto #72d7ca7f
+
+
+
+(next,0)
+(0) ; (1,1)
+## programmable 844 rollback_begin_tran #96adb01c
+
+
+
+(next,1,1)
+(0) ; (1,1)
+## programmable 845 rollback_begin_try #09e44178
+
+
+
+(next,0)
+(0) ; (1,1)
+## programmable 846 save_rollback_sp_auto #eb595c88
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 847 save_rollback_sp_tran #a3221d27
+
+
+
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 848 save_rollback_sp_try #765883fa
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 849 raise16_auto #d249e243
+
+
+
+50000/16/1 L3 tr boom ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 850 raise16_tran #51a3a8d6
+
+
+
+50000/16/1 L3 tr boom ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 851 raise16_try #bdcb868b
+
+
+
+(50000,16,1,tr,3,boom,0,0)
+(0) ; (1,1)
+## programmable 852 raise10_auto #274f4fd6
+
+
+
+50000/0/1 L3 tr info ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 853 raise10_tran #6380a69e
+
+
+
+50000/0/1 L3 tr info ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 854 raise10_try #f2e92e06
+
+
+
+50000/0/1 L3 tr info ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 855 raise16_then_write_auto #80893ab6
+
+
+
+50000/16/1 L3 tr boom ; (next,0)
+(0) ; (1,1) ; (2,2) ; (after raise)
+## programmable 856 raise16_then_write_tran #3e7b5219
+
+
+
+50000/16/1 L3 tr boom ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (after raise) ; (pre)
+## programmable 857 raise16_then_write_try #234843f3
+
+
+
+(50000,16,1,tr,3,boom,0,0)
+(0) ; (1,1)
+## programmable 858 throw_auto #4fd2b675
+
+
+
+50001/16/1 L3 tr
+(0) ; (1,1)
+## programmable 859 throw_tran #bf70c2fb
+
+
+
+50001/16/1 L3 tr
+(0) ; (1,1)
+## programmable 860 throw_try #552efa52
+
+
+
+(50001,16,1,tr,3,thrown,0,0)
+(0) ; (1,1)
+## programmable 861 divzero_auto #8279b21e
+
+
+
+8134/16/1 L3 tr ; 3621/0/0 L3 tr
+(0) ; (1,1)
+## programmable 862 divzero_tran #119a1dfb
+
+
+
+8134/16/1 L3 tr ; 3621/0/0 L3 tr
+(0) ; (1,1)
+## programmable 863 divzero_try #5c4e02d7
+
+
+
+(8134,16,1,tr,3,Divide by zero error encountered.,0,0)
+(0) ; (1,1)
+## programmable 864 divzero_set_auto #8ae0a2a4
+
+
+
+8134/16/1 L3 tr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 865 divzero_set_tran #d5223048
+
+
+
+8134/16/1 L3 tr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 866 divzero_set_try #79caaccd
+
+
+
+(8134,16,1,tr,3,Divide by zero error encountered.,0,0)
+(0) ; (1,1)
+## programmable 867 pk_violation_auto #8fbf298b
+
+
+
+2627/14/1 L3 tr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 868 pk_violation_tran #75763561
+
+
+
+2627/14/1 L3 tr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 869 pk_violation_try #f83befb7
+
+
+
+~
+(0) ; (1,1)
+## programmable 870 conv_error_auto #371dc932
+
+
+
+245/16/1 L3 tr
+(0) ; (1,1)
+## programmable 871 conv_error_tran #f78d1aa5
+
+
+
+245/16/1 L3 tr
+(0) ; (1,1)
+## programmable 872 conv_error_try #ab2a2114
+
+
+
+(245,16,1,tr,3,Conversion failed when converting the varchar value 'abc' to data type int.,0,0)
+(0) ; (1,1)
+## programmable 873 try_catch_swallow_auto #6185f42b
+
+
+
+3930/16/1 L3 tr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 874 try_catch_swallow_tran #ee9161d2
+
+
+
+3930/16/1 L3 tr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 875 try_catch_swallow_try #1a35daf1
+
+
+
+(3930,16,1,tr,3,The current transaction cannot be committed and cannot support operations that write to the log file. Roll back the transaction.,0,0)
+(0) ; (1,1)
+## programmable 876 try_catch_raise10_auto #3860c195
+
+
+
+50000/0/1 L3 tr low ; (next,0)
+(0) ; (1,1) ; (2,2) ; (done)
+## programmable 877 try_catch_raise10_tran #3a02a935
+
+
+
+50000/0/1 L3 tr low ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (done) ; (pre)
+## programmable 878 try_catch_raise10_try #e69f5d0e
+
+
+
+50000/0/1 L3 tr low ; (next,0)
+(0) ; (1,1) ; (2,2) ; (done)
+## programmable 879 xact_abort_off_swallow_auto #f836b140
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2) ; (caught off)
+## programmable 880 xact_abort_off_swallow_tran #849cccf9
+
+
+
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (caught off) ; (pre)
+## programmable 881 xact_abort_off_swallow_try #bc7bfadb
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2) ; (caught off)
+## programmable 882 xact_abort_off_error_auto #1284515b
+
+
+
+2627/14/1 L3 tr ; 3621/0/0 L3 tr ; (next,0)
+(0) ; (1,1) ; (2,2) ; (after pk)
+## programmable 883 xact_abort_off_error_tran #5a4ac969
+
+
+
+2627/14/1 L3 tr ; 3621/0/0 L3 tr ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (after pk) ; (pre)
+## programmable 884 xact_abort_off_error_try #79d321c9
+
+
+
+~
+(0) ; (1,1)
+## programmable 885 options_inside_auto #ebb1b6ef
+
+
+
+(16384,1,1,0) ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 886 options_inside_tran #973b07ba
+
+
+
+(16384,1,1,0) ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 887 options_inside_try #e8404c94
+
+
+
+(16384,1,1,0) ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 888 rowcount_inside_auto #32fa7abb
+
+
+
+(0) ; (1) ; (next,0)
+(0) ; (1,1) ; (2,2) ; (x)
+## programmable 889 rowcount_inside_tran #f1cd5e58
+
+
+
+(0) ; (1) ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre) ; (x)
+## programmable 890 rowcount_inside_try #ceb8c38a
+
+
+
+(0) ; (1) ; (next,0)
+(0) ; (1,1) ; (2,2) ; (x)
+## programmable 891 return_auto #e5aef6ec
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2) ; (before return)
+## programmable 892 return_tran #c22578d0
+
+
+
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (before return) ; (pre)
+## programmable 893 return_try #4b17aa1e
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2) ; (before return)
+## programmable 894 return_value_auto #1076da46
+
+
+178/15/1 L3 tr
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 895 return_value_tran #39e2d02d
+
+
+178/15/1 L3 tr
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 896 return_value_try #ca7c7e13
+
+
+178/15/1 L3 tr
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 897 missing_table_auto #276bb32e
+
+
+
+208/16/1 L3 tr
+(0) ; (1,1)
+## programmable 898 missing_table_tran #626e5ee0
+
+
+
+208/16/1 L3 tr
+(0) ; (1,1)
+## programmable 899 missing_table_try #262cfc13
+
+
+
+(208,16,1,tr,3,Invalid object name 'dbo.nosuch'.,0,0)
+(0) ; (1,1)
+## programmable 900 select_into_auto #cf9c0d3a
+
+
+
+(1) ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 901 select_into_tran #c0f06106
+
+
+
+(1) ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 902 select_into_try #ee22911d
+
+
+
+(1) ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 903 waitfor_auto #31d4b923
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 904 waitfor_tran #da199c33
+
+
+
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 905 waitfor_try #68216e33
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 906 set_nocount_off_auto #fcb82783
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2) ; (a) ; (b)
+## programmable 907 set_nocount_off_tran #326351c1
+
+
+
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (a) ; (b) ; (pre)
+## programmable 908 set_nocount_off_try #6d7307de
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2) ; (a) ; (b)
+## programmable 909 print_auto #db0e88a6
+
+
+
+0/0/1 L3 tr from trigger ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 910 print_tran #31c5de72
+
+
+
+0/0/1 L3 tr from trigger ; (next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 911 print_try #24bc5abb
+
+
+
+0/0/1 L3 tr from trigger ; (next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 912 exec_proc_error_auto #70015341
+
+
+
+2627/14/1 L1 dbo.perr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 913 exec_proc_error_tran #e4858d94
+
+
+
+2627/14/1 L1 dbo.perr ; 3621/0/0 L1
+(0) ; (1,1)
+## programmable 914 exec_proc_error_try #12808c8a
+
+
+
+~
+(0) ; (1,1)
+## programmable 915 kill_self_none_auto #bc94fe41
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 916 kill_self_none_tran #bff7724a
+
+
+
+(next,1,1)
+(0) ; (1,1) ; (2,2) ; (pre)
+## programmable 917 kill_self_none_try #b3014cc3
+
+
+
+(next,0)
+(0) ; (1,1) ; (2,2)
+## programmable 918 rowcount_insert_56 #7cb5a377
+
+
+
+(2)
+## programmable 919 rowcount_io_insert_56 #1431e2ad
+
+
+
+(2)
+## programmable 920 rowcount_insert_24 #73eb2d8a
+
+
+
+(0) ; (2)
+## programmable 921 rowcount_io_insert_24 #d021331b
+
+
+
+(0) ; (2)
+## programmable 922 rowcount_insert_25 #fc283ac5
+
+
+
+(2)
+## programmable 923 rowcount_io_insert_25 #964d33a9
+
+
+
+(2)
+## programmable 924 rowcount_insert_30 #bffea451
+
+
+
+(2)
+## programmable 925 rowcount_io_insert_30 #a6624ce5
+
+
+
+(2)
+## programmable 926 rowcount_update_56 #99ef7095
+
+
+
+(1)
+## programmable 927 rowcount_io_update_56 #4abc0d14
+
+
+
+(1)
+## programmable 928 rowcount_update_24 #7e2fb370
+
+
+
+(0) ; (1)
+## programmable 929 rowcount_io_update_24 #6650ebff
+
+
+
+(0) ; (1)
+## programmable 930 rowcount_update_25 #184d93b3
+
+
+
+(1)
+## programmable 931 rowcount_io_update_25 #55894bd0
+
+
+
+(1)
+## programmable 932 rowcount_update_30 #78426c37
+
+
+
+(1)
+## programmable 933 rowcount_io_update_30 #386c4a05
+
+
+
+(1)
+## programmable 934 rowcount_delete_56 #7525d041
+
+
+
+(1)
+## programmable 935 rowcount_io_delete_56 #d0226104
+
+
+
+(1)
+## programmable 936 rowcount_delete_24 #7fe9932e
+
+
+
+(0) ; (1)
+## programmable 937 rowcount_io_delete_24 #e537d0a6
+
+
+
+(0) ; (1)
+## programmable 938 rowcount_delete_25 #6dd82a8f
+
+
+
+(1)
+## programmable 939 rowcount_io_delete_25 #50fd3802
+
+
+
+(1)
+## programmable 940 rowcount_delete_30 #c6dce081
+
+
+
+(1)
+## programmable 941 rowcount_io_delete_30 #a5ed0094
+
+
+
+(1)
+## programmable 942 rowcount_merge_56 #9467f58f
+
+
+
+(2)
+## programmable 943 rowcount_io_merge_56 #c21aeac7
+
+
+
+(2)
+## programmable 944 rowcount_merge_24 #fc9d704c
+
+
+
+(0) ; (0) ; (2)
+## programmable 945 rowcount_io_merge_24 #71f2f3ee
+
+
+
+(0) ; (0) ; (2)
+## programmable 946 rowcount_merge_25 #c5a0748a
+
+
+
+(2)
+## programmable 947 rowcount_io_merge_25 #93746857
+
+
+
+(2)
+## programmable 948 rowcount_merge_30 #b0d067a1
+
+
+
+(2)
+## programmable 949 rowcount_io_merge_30 #6ccaf47c
+
+
+
+(2)
+## programmable 950 body_counts_nocount_off #33445dcf
+
+
+
+## programmable 951 body_counts_session_nocount #3ec6cccd
+
+
+
+## programmable 952 scope_identity_trigger #cf80457f
+
+
+(1,100,1,100)
+## programmable 953 scope_identity_insteadof #b3b95541
+
+
+(NULL,1)
+(1,2)
+## programmable 954 error_line_proc #3e13e96e
+
+
+(5,tr,8134)
+## programmable 955 error_uncaught_msgs #5d73a9e1
+
+
+8134/16/1 L3 tr ; 3621/0/0 L3 tr
+(1)
+## programmable 956 error_uncaught_update #551036ae
+
+
+50000/16/1 L3 tr upd blocked ; 3609/16/1 L1
+(1)
+## programmable 957 instead_rollback #22080ca9
+
+
+3609/16/1 L1
+(1,0)
+## programmable 958 nested_rollback_inner #b9fbb185
+
+
+
+3609/16/1 L2 tr1
+(2,tr2 after rb)
+(0,0)
+## programmable 959 nested_error_inner #9b9941bf
+
+
+
+3930/16/1 L2 tr1 ; 3621/0/0 L1
+
+## programmable 960 plain_ins1_after #a02246b0
+
+
+(ins,4,40,w) ; (0,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z) ; (4,40,w)
+## programmable 961 plain_ins1_insteadof #088efe24
+
+
+(ins,4,40,w) ; (0,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 962 plain_insN_after #4ebf79bd
+
+
+(ins,4,40,w) ; (ins,5,NULL,v) ; (ins,6,60,NULL) ; (0,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z) ; (4,40,w) ; (5,NULL,v) ; (6,60,NULL)
+## programmable 963 plain_insN_insteadof #83366d98
+
+
+(ins,4,40,w) ; (ins,5,NULL,v) ; (ins,6,60,NULL) ; (0,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 964 plain_inssel_after #ff1f3556
+
+
+(ins,11,10,x) ; (ins,12,20,y) ; (0,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z) ; (11,10,x) ; (12,20,y)
+## programmable 965 plain_inssel_insteadof #5de6b70d
+
+
+(ins,11,10,x) ; (ins,12,20,y) ; (0,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 966 plain_ins0_after #fc4ca7a3
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 967 plain_ins0_insteadof #f0fd8071
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 968 plain_upd1_after #ff0f02f4
+
+
+(ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (1)
+(1,11,x) ; (2,20,y) ; (3,30,z)
+## programmable 969 plain_upd1_insteadof #59160537
+
+
+(ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 970 plain_updN_after #81405152
+
+
+(ins,2,21,y!) ; (ins,3,31,z!) ; (del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x) ; (2,21,y!) ; (3,31,z!)
+## programmable 971 plain_updN_insteadof #4179afe9
+
+
+(ins,2,21,y!) ; (ins,3,31,z!) ; (del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 972 plain_upd0_after #a9361442
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 973 plain_upd0_insteadof #4b4d6b0f
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 974 plain_updall_after #7d754c31
+
+
+(ins,1,10,all) ; (ins,2,20,all) ; (ins,3,30,all) ; (del,1,10,x) ; (del,2,20,y) ; (del,3,30,z) ; (3,1) ; (3)
+(1,10,all) ; (2,20,all) ; (3,30,all)
+## programmable 975 plain_updall_insteadof #12efb6e2
+
+
+(ins,1,10,all) ; (ins,2,20,all) ; (ins,3,30,all) ; (del,1,10,x) ; (del,2,20,y) ; (del,3,30,z) ; (3,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 976 plain_del1_after #c479c25e
+
+
+(del,2,20,y) ; (1,1) ; (1)
+(1,10,x) ; (3,30,z)
+## programmable 977 plain_del1_insteadof #6b9027ab
+
+
+(del,2,20,y) ; (1,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 978 plain_delN_after #85f5c396
+
+
+(del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x)
+## programmable 979 plain_delN_insteadof #f6856dc4
+
+
+(del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 980 plain_del0_after #eb3f8b0f
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 981 plain_del0_insteadof #be13849f
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 982 plain_merge_after #84e0f997
+
+
+(ins,4,44,m) ; (0,1) ; (ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (del,3,30,z) ; (1,1) ; (3)
+(1,11,x) ; (2,20,y) ; (4,44,m)
+## programmable 983 plain_merge_insteadof #aeab72b7
+
+
+(ins,4,44,m) ; (0,1) ; (ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (del,3,30,z) ; (1,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 984 ident_ins1_after #43bc39b1
+
+
+(ins,25,40,w) ; (0,1) ; (1)
+(10,10,x) ; (15,20,y) ; (20,30,z) ; (25,40,w)
+## programmable 985 ident_ins1_insteadof #9d1319ed
+
+
+(ins,0,40,w) ; (0,1) ; (1)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 986 ident_insN_after #fbb07cff
+
+
+(ins,25,40,w) ; (ins,30,NULL,v) ; (ins,35,60,dflt) ; (0,1) ; (3)
+(10,10,x) ; (15,20,y) ; (20,30,z) ; (25,40,w) ; (30,NULL,v) ; (35,60,dflt)
+## programmable 987 ident_insN_insteadof #a2f81183
+
+
+(ins,0,40,w) ; (ins,0,NULL,v) ; (ins,0,60,dflt) ; (0,1) ; (3)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 988 ident_inssel_after #f84e19f7
+
+
+(ins,25,11,x) ; (ins,30,21,y) ; (0,1) ; (2)
+(10,10,x) ; (15,20,y) ; (20,30,z) ; (25,11,x) ; (30,21,y)
+## programmable 989 ident_inssel_insteadof #5e4ccc86
+
+
+(ins,0,11,x) ; (ins,0,21,y) ; (0,1) ; (2)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 990 ident_ins0_after #8ebb895f
+
+
+(0,1) ; (0)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 991 ident_ins0_insteadof #a0b108a2
+
+
+(0,1) ; (0)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 992 ident_upd1_after #525f6d97
+
+
+(ins,10,11,x) ; (del,10,10,x) ; (1,1) ; (1)
+(10,11,x) ; (15,20,y) ; (20,30,z)
+## programmable 993 ident_upd1_insteadof #012226e8
+
+
+(ins,10,11,x) ; (del,10,10,x) ; (1,1) ; (1)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 994 ident_updN_after #1c7c2e02
+
+
+(ins,15,21,y!) ; (ins,20,31,z!) ; (del,15,20,y) ; (del,20,30,z) ; (2,1) ; (2)
+(10,10,x) ; (15,21,y!) ; (20,31,z!)
+## programmable 995 ident_updN_insteadof #947517ae
+
+
+(ins,15,21,y!) ; (ins,20,31,z!) ; (del,15,20,y) ; (del,20,30,z) ; (2,1) ; (2)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 996 ident_upd0_after #e8eec331
+
+
+(0,1) ; (0)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 997 ident_upd0_insteadof #f783122e
+
+
+(0,1) ; (0)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 998 ident_updall_after #25ad1b06
+
+
+(ins,10,10,all) ; (ins,15,20,all) ; (ins,20,30,all) ; (del,10,10,x) ; (del,15,20,y) ; (del,20,30,z) ; (3,1) ; (3)
+(10,10,all) ; (15,20,all) ; (20,30,all)
+## programmable 999 ident_updall_insteadof #d677b577
+
+
+(ins,10,10,all) ; (ins,15,20,all) ; (ins,20,30,all) ; (del,10,10,x) ; (del,15,20,y) ; (del,20,30,z) ; (3,1) ; (3)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 1000 ident_del1_after #d5d2f67b
+
+
+(del,15,20,y) ; (1,1) ; (1)
+(10,10,x) ; (20,30,z)
+## programmable 1001 ident_del1_insteadof #55ff85bf
+
+
+(del,15,20,y) ; (1,1) ; (1)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 1002 ident_delN_after #bddb1f5b
+
+
+(del,15,20,y) ; (del,20,30,z) ; (2,1) ; (2)
+(10,10,x)
+## programmable 1003 ident_delN_insteadof #f94856fc
+
+
+(del,15,20,y) ; (del,20,30,z) ; (2,1) ; (2)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 1004 ident_del0_after #b337cee9
+
+
+(0,1) ; (0)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 1005 ident_del0_insteadof #9119e339
+
+
+(0,1) ; (0)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 1006 ident_merge_after #10e458df
+
+
+(ins,25,44,m) ; (0,1) ; (ins,10,11,x) ; (del,10,10,x) ; (1,1) ; (del,20,30,z) ; (1,1) ; (3)
+(10,11,x) ; (15,20,y) ; (25,44,m)
+## programmable 1007 ident_merge_insteadof #86f59f72
+
+
+(ins,0,44,m) ; (0,1) ; (ins,10,11,x) ; (del,10,10,x) ; (1,1) ; (del,20,30,z) ; (1,1) ; (3)
+(10,10,x) ; (15,20,y) ; (20,30,z)
+## programmable 1008 comp_ins1_after #efa1cf17
+
+
+(ins,4,40,w,80,W) ; (0,1) ; (1)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z) ; (4,40,w,80,W)
+## programmable 1009 comp_ins1_insteadof #104a066a
+
+
+(ins,4,40,w,80,W) ; (0,1) ; (1)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1010 comp_insN_after #8aa873f0
+
+
+(ins,4,40,w,80,W) ; (ins,5,NULL,v,NULL,V) ; (ins,6,60,NULL,120,NULL) ; (0,1) ; (3)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z) ; (4,40,w,80,W) ; (5,NULL,v,NULL,V) ; (6,60,NULL,120,NULL)
+## programmable 1011 comp_insN_insteadof #fd5f4bf1
+
+
+(ins,4,40,w,80,W) ; (ins,5,NULL,v,NULL,V) ; (ins,6,60,NULL,120,NULL) ; (0,1) ; (3)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1012 comp_inssel_after #aa2a5d01
+
+
+(ins,11,10,x,20,X) ; (ins,12,20,y,40,Y) ; (0,1) ; (2)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z) ; (11,10,x,20,X) ; (12,20,y,40,Y)
+## programmable 1013 comp_inssel_insteadof #a346da9c
+
+
+(ins,11,10,x,20,X) ; (ins,12,20,y,40,Y) ; (0,1) ; (2)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1014 comp_ins0_after #50a477cc
+
+
+(0,1) ; (0)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1015 comp_ins0_insteadof #faa14ff0
+
+
+(0,1) ; (0)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1016 comp_upd1_after #261fb6aa
+
+
+(ins,1,11,x,22,X) ; (del,1,10,x,20,X) ; (1,1) ; (1)
+(1,11,x,22,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1017 comp_upd1_insteadof #abda6bf0
+
+
+(ins,1,11,x,22,X) ; (del,1,10,x,20,X) ; (1,1) ; (1)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1018 comp_updN_after #29e0fd23
+
+
+(ins,2,21,y!,42,Y!) ; (ins,3,31,z!,62,Z!) ; (del,2,20,y,40,Y) ; (del,3,30,z,60,Z) ; (2,1) ; (2)
+(1,10,x,20,X) ; (2,21,y!,42,Y!) ; (3,31,z!,62,Z!)
+## programmable 1019 comp_updN_insteadof #54e92bb6
+
+
+(ins,2,21,y!,42,Y!) ; (ins,3,31,z!,62,Z!) ; (del,2,20,y,40,Y) ; (del,3,30,z,60,Z) ; (2,1) ; (2)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1020 comp_upd0_after #4f034a9a
+
+
+(0,1) ; (0)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1021 comp_upd0_insteadof #ce90b452
+
+
+(0,1) ; (0)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1022 comp_updall_after #aa56dec6
+
+
+(ins,1,10,all,20,ALL) ; (ins,2,20,all,40,ALL) ; (ins,3,30,all,60,ALL) ; (del,1,10,x,20,X) ; (del,2,20,y,40,Y) ; (del,3,30,z,60,Z) ; (3,1) ; (3)
+(1,10,all,20,ALL) ; (2,20,all,40,ALL) ; (3,30,all,60,ALL)
+## programmable 1023 comp_updall_insteadof #93255551
+
+
+(ins,1,10,all,20,ALL) ; (ins,2,20,all,40,ALL) ; (ins,3,30,all,60,ALL) ; (del,1,10,x,20,X) ; (del,2,20,y,40,Y) ; (del,3,30,z,60,Z) ; (3,1) ; (3)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1024 comp_del1_after #d256f858
+
+
+(del,2,20,y,40,Y) ; (1,1) ; (1)
+(1,10,x,20,X) ; (3,30,z,60,Z)
+## programmable 1025 comp_del1_insteadof #54b930d7
+
+
+(del,2,20,y,40,Y) ; (1,1) ; (1)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1026 comp_delN_after #f661f67d
+
+
+(del,2,20,y,40,Y) ; (del,3,30,z,60,Z) ; (2,1) ; (2)
+(1,10,x,20,X)
+## programmable 1027 comp_delN_insteadof #9e5c33a0
+
+
+(del,2,20,y,40,Y) ; (del,3,30,z,60,Z) ; (2,1) ; (2)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1028 comp_del0_after #a90f39fe
+
+
+(0,1) ; (0)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1029 comp_del0_insteadof #7d407911
+
+
+(0,1) ; (0)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1030 comp_merge_after #43e43497
+
+
+(ins,4,44,m,88,M) ; (0,1) ; (ins,1,11,x,22,X) ; (del,1,10,x,20,X) ; (1,1) ; (del,3,30,z,60,Z) ; (1,1) ; (3)
+(1,11,x,22,X) ; (2,20,y,40,Y) ; (4,44,m,88,M)
+## programmable 1031 comp_merge_insteadof #01f8048c
+
+
+(ins,4,44,m,88,M) ; (0,1) ; (ins,1,11,x,22,X) ; (del,1,10,x,20,X) ; (1,1) ; (del,3,30,z,60,Z) ; (1,1) ; (3)
+(1,10,x,20,X) ; (2,20,y,40,Y) ; (3,30,z,60,Z)
+## programmable 1032 rv_ins1_after #0affad1f
+
+
+(ins,4,40,w,set) ; (0,1) ; (1)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set) ; (4,40,w,set)
+## programmable 1033 rv_ins1_insteadof #2eec4c54
+
+
+(ins,4,40,w,null) ; (0,1) ; (1)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1034 rv_insN_after #fcafbc40
+
+
+(ins,4,40,w,set) ; (ins,5,NULL,v,set) ; (0,1) ; (2)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set) ; (4,40,w,set) ; (5,NULL,v,set)
+## programmable 1035 rv_insN_insteadof #302de391
+
+
+(ins,4,40,w,null) ; (ins,5,NULL,v,null) ; (0,1) ; (2)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1036 rv_inssel_after #90ce1cde
+
+
+(ins,11,10,x,set) ; (ins,12,20,y,set) ; (0,1) ; (2)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set) ; (11,10,x,set) ; (12,20,y,set)
+## programmable 1037 rv_inssel_insteadof #ff36d8fb
+
+
+(ins,11,10,x,null) ; (ins,12,20,y,null) ; (0,1) ; (2)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1038 rv_ins0_after #cc8c4ec8
+
+
+(0,1) ; (0)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1039 rv_ins0_insteadof #fc6f0a98
+
+
+(0,1) ; (0)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1040 rv_upd1_after #d6680903
+
+
+(ins,1,11,x,set) ; (del,1,10,x,set) ; (1,1) ; (1)
+(1,11,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1041 rv_upd1_insteadof #bf5d650d
+
+
+(ins,1,11,x,set) ; (del,1,10,x,set) ; (1,1) ; (1)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1042 rv_updN_after #e740a8fa
+
+
+(ins,2,21,y!,set) ; (ins,3,31,z!,set) ; (del,2,20,y,set) ; (del,3,30,z,set) ; (2,1) ; (2)
+(1,10,x,set) ; (2,21,y!,set) ; (3,31,z!,set)
+## programmable 1043 rv_updN_insteadof #17d35813
+
+
+(ins,2,21,y!,set) ; (ins,3,31,z!,set) ; (del,2,20,y,set) ; (del,3,30,z,set) ; (2,1) ; (2)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1044 rv_upd0_after #1d9f2a4e
+
+
+(0,1) ; (0)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1045 rv_upd0_insteadof #34b1aabb
+
+
+(0,1) ; (0)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1046 rv_updall_after #07d67735
+
+
+(ins,1,10,all,set) ; (ins,2,20,all,set) ; (ins,3,30,all,set) ; (del,1,10,x,set) ; (del,2,20,y,set) ; (del,3,30,z,set) ; (3,1) ; (3)
+(1,10,all,set) ; (2,20,all,set) ; (3,30,all,set)
+## programmable 1047 rv_updall_insteadof #d98605e9
+
+
+(ins,1,10,all,set) ; (ins,2,20,all,set) ; (ins,3,30,all,set) ; (del,1,10,x,set) ; (del,2,20,y,set) ; (del,3,30,z,set) ; (3,1) ; (3)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1048 rv_del1_after #616de447
+
+
+(del,2,20,y,set) ; (1,1) ; (1)
+(1,10,x,set) ; (3,30,z,set)
+## programmable 1049 rv_del1_insteadof #68e13156
+
+
+(del,2,20,y,set) ; (1,1) ; (1)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1050 rv_delN_after #fc356dab
+
+
+(del,2,20,y,set) ; (del,3,30,z,set) ; (2,1) ; (2)
+(1,10,x,set)
+## programmable 1051 rv_delN_insteadof #876b35a9
+
+
+(del,2,20,y,set) ; (del,3,30,z,set) ; (2,1) ; (2)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1052 rv_del0_after #becb83de
+
+
+(0,1) ; (0)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1053 rv_del0_insteadof #7f2fa9d1
+
+
+(0,1) ; (0)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1054 rv_merge_after #ff8b4ad1
+
+
+(ins,4,44,m,set) ; (0,1) ; (ins,1,11,x,set) ; (del,1,10,x,set) ; (1,1) ; (del,3,30,z,set) ; (1,1) ; (3)
+(1,11,x,set) ; (2,20,y,set) ; (4,44,m,set)
+## programmable 1055 rv_merge_insteadof #3a6d77eb
+
+
+(ins,4,44,m,null) ; (0,1) ; (ins,1,11,x,set) ; (del,1,10,x,set) ; (1,1) ; (del,3,30,z,set) ; (1,1) ; (3)
+(1,10,x,set) ; (2,20,y,set) ; (3,30,z,set)
+## programmable 1056 heap_ins1_after #bc8a08ae
+
+
+(ins,4,40,w) ; (0,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z) ; (4,40,w)
+## programmable 1057 heap_ins1_insteadof #d4493fca
+
+
+(ins,4,40,w) ; (0,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1058 heap_insN_after #0e0ba62f
+
+
+(ins,4,40,w) ; (ins,5,NULL,v) ; (ins,6,60,NULL) ; (0,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z) ; (4,40,w) ; (5,NULL,v) ; (6,60,NULL)
+## programmable 1059 heap_insN_insteadof #f9fab7e3
+
+
+(ins,4,40,w) ; (ins,5,NULL,v) ; (ins,6,60,NULL) ; (0,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1060 heap_inssel_after #9acb596b
+
+
+(ins,11,10,x) ; (ins,12,20,y) ; (0,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z) ; (11,10,x) ; (12,20,y)
+## programmable 1061 heap_inssel_insteadof #faf62c1b
+
+
+(ins,11,10,x) ; (ins,12,20,y) ; (0,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1062 heap_ins0_after #beb7d21a
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1063 heap_ins0_insteadof #b4d3ff22
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1064 heap_upd1_after #ac42bb42
+
+
+(ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (1)
+(1,11,x) ; (2,20,y) ; (3,30,z)
+## programmable 1065 heap_upd1_insteadof #23d053c5
+
+
+(ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1066 heap_updN_after #d6d6b957
+
+
+(ins,2,21,y!) ; (ins,3,31,z!) ; (del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x) ; (2,21,y!) ; (3,31,z!)
+## programmable 1067 heap_updN_insteadof #da36a5c3
+
+
+(ins,2,21,y!) ; (ins,3,31,z!) ; (del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1068 heap_upd0_after #0ffc2144
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1069 heap_upd0_insteadof #c1903e5e
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1070 heap_updall_after #4ee2099e
+
+
+(ins,1,10,all) ; (ins,2,20,all) ; (ins,3,30,all) ; (del,1,10,x) ; (del,2,20,y) ; (del,3,30,z) ; (3,1) ; (3)
+(1,10,all) ; (2,20,all) ; (3,30,all)
+## programmable 1071 heap_updall_insteadof #a663476e
+
+
+(ins,1,10,all) ; (ins,2,20,all) ; (ins,3,30,all) ; (del,1,10,x) ; (del,2,20,y) ; (del,3,30,z) ; (3,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1072 heap_del1_after #e63837d2
+
+
+(del,2,20,y) ; (1,1) ; (1)
+(1,10,x) ; (3,30,z)
+## programmable 1073 heap_del1_insteadof #bb52c5c0
+
+
+(del,2,20,y) ; (1,1) ; (1)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1074 heap_delN_after #38e3496b
+
+
+(del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x)
+## programmable 1075 heap_delN_insteadof #7392d677
+
+
+(del,2,20,y) ; (del,3,30,z) ; (2,1) ; (2)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1076 heap_del0_after #6c1fec8a
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1077 heap_del0_insteadof #4d826887
+
+
+(0,1) ; (0)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1078 heap_merge_after #18c280ed
+
+
+(ins,4,44,m) ; (0,1) ; (ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (del,3,30,z) ; (1,1) ; (3)
+(1,11,x) ; (2,20,y) ; (4,44,m)
+## programmable 1079 heap_merge_insteadof #a35a06d2
+
+
+(ins,4,44,m) ; (0,1) ; (ins,1,11,x) ; (del,1,10,x) ; (1,1) ; (del,3,30,z) ; (1,1) ; (3)
+(1,10,x) ; (2,20,y) ; (3,30,z)
+## programmable 1080 chain3 #bcb83052
+
+
+
+
+
+(1,tr1 nl=1 tn=1 tnobj=1 tc=2 n=2) ; (2,tr2 nl=2 tn=2 tnobj=1 tc=2 n=2) ; (3,tr3 nl=3 tn=3 tnobj=1 tc=2 n=2)
+(2,2)
+## programmable 1081 chain_via_proc #6bb6a132
+
+
+
+
+
+(1,tr1 nl=1 tn=1 tnobj=1 tc=2 n=1) ; (2,p nl=2 tn=1) ; (3,tr2 nl=3 tn=2 tnobj=1 tc=2 n=1)
+## programmable 1082 chain_via_dyn #1ec3aa6b
+
+
+
+
+
+(1,tr1 nl=1 tn=1 tnobj=1 tc=2 n=1) ; (2,tr2 nl=3 tn=2 tnobj=1 tc=2 n=1) ; (3,tr3 nl=4 tn=2 tnobj=1 tc=2 n=1)
+## programmable 1083 nestlevel_outside #3c3abaec
+(0,0)
+(1)
+(2)
+
+(1,0)
+(2,0)
+## programmable 1084 nestlevel_udf #cfc4434b
+
+(1,0)
+
+
+(2,1)
+## programmable 1085 nestlevel_tvf #a92cb0d6
+
+(1)
+
+(0)
+## programmable 1086 nest_proc_trigger_mix #5cbcc316
+
+
+217/16/1 L1 dbo.p
+(32,32)
+## programmable 1087 trigger_nestlevel_args #86bf56c7
+
+
+
+
+225/16/10 L2 tru ; 3621/0/0 L2 tru
+## programmable 1088 trigger_nestlevel_bad #dc697faf
+225/16/10 L1
+(NULL,NULL)
+225/16/10 L1
+245/16/1 L1
+## programmable 1089 none #b918c279
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1090 c_first #0cb39eef
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,1,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,True,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+~
+## programmable 1091 a_last #f53991d2
+
+
+
+
+
+
+(ta,0,1,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,True) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,tb) ; (2,tc) ; (3,ta) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1092 c_first_a_last #fcda98ec
+
+
+
+
+
+
+
+(ta,0,1,0,0) ; (tb,0,0,0,0) ; (tc,1,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,True) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,True,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,tc) ; (2,tb) ; (3,ta) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1093 b_first_update #355bc07f
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,1,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,True,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,tb) ; (5,ta) ; (6,tc)
+## programmable 1094 first_then_none #bad90721
+
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1095 first_twice_same #4cd125ec
+
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,1,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,True,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,tc) ; (2,ta) ; (3,tb) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1096 first_conflict #7d275731
+
+
+
+
+
+
+15130/16/1 L163 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,1,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,True,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,tc) ; (2,ta) ; (3,tb) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1097 first_and_last_same #4232a580
+
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,1,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,True) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1098 named_args #3c428ceb
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,1,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,True) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tc) ; (3,tb) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1099 bad_order #1ff261cd
+
+
+
+
+
+15600/15/1 L56 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1100 bad_stmt #fa2fe8f8
+
+
+
+
+
+15600/15/1 L113 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1101 bad_name #0de60bdd
+
+
+
+
+
+15165/16/1 L142 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1102 wrong_action #a5202af5
+
+
+
+
+
+15125/16/1 L151 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1103 alter_resets #f90a8dcc
+
+
+
+
+
+
+
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc2) ; (4,ta) ; (5,tb) ; (6,tc2)
+## programmable 1104 null_args #12cd7e7e
+
+
+
+
+
+15165/16/1 L142 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1105 namespace_db #980f5a69
+
+
+
+
+
+1094/15/1 L78 sp_settriggerorder
+(ta,0,0,0,0) ; (tb,0,0,0,0) ; (tc,0,0,0,0) ; (td,0,0,0,0)
+(ta,INSERT,False,False) ; (ta,UPDATE,False,False) ; (ta,DELETE,False,False) ; (tb,INSERT,False,False) ; (tb,UPDATE,False,False) ; (tb,DELETE,False,False) ; (tc,INSERT,False,False) ; (tc,UPDATE,False,False) ; (tc,DELETE,False,False) ; (td,DELETE,False,False)
+
+(1,ta) ; (2,tb) ; (3,tc) ; (4,ta) ; (5,tb) ; (6,tc)
+## programmable 1106 insteadof_order #ead8bfb3
+
+
+15133/16/1 L153 sp_settriggerorder
+## programmable 1107 order_view_trigger #6bb2e4ff
+
+
+
+15133/16/1 L153 sp_settriggerorder
+## programmable 1108 c0_after_insert #ffb70a17
+515/16/2 L2 ; 3621/0/0 L2
+
+515/16/2 L1 ; 3621/0/0 L1
+208/16/1 L2
+## programmable 1109 c0_after_update #c19ca68a
+515/16/2 L2 ; 3621/0/0 L2
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,False,False,False) ; (0)
+## programmable 1110 c0_after_delete #888c53fb
+515/16/2 L2 ; 3621/0/0 L2
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,False,False,False) ; (0)
+## programmable 1111 c0_insteadof_insert #65c08193
+515/16/2 L2 ; 3621/0/0 L2
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1112 c0_insteadof_update #3f0a85bb
+515/16/2 L2 ; 3621/0/0 L2
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1113 c0_insteadof_delete #c5e850a1
+515/16/2 L2 ; 3621/0/0 L2
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1114 c1_after_insert #785d31b8
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1115 c1_after_update #b0f2f595
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1116 c1_after_delete #8d72bf82
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1117 c1_insteadof_insert #404db109
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1118 c1_insteadof_update #49af5bb5
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1119 c1_insteadof_delete #003c1cb6
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1120 c2_after_insert #67d4d571
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,bigint,8,19,0,False,True,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,bigint,8,19,0,False,True,False) ; (1)
+## programmable 1121 c2_after_update #7b3ff5a8
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,bigint,8,19,0,False,True,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,bigint,8,19,0,False,True,False) ; (1)
+## programmable 1122 c2_after_delete #c724075e
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,bigint,8,19,0,False,True,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,bigint,8,19,0,False,True,False) ; (0)
+## programmable 1123 c2_insteadof_insert #8f6c1435
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,bigint,8,19,0,False,True,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,bigint,8,19,0,False,True,False) ; (1)
+## programmable 1124 c2_insteadof_update #03628b93
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,bigint,8,19,0,False,True,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,bigint,8,19,0,False,True,False) ; (1)
+## programmable 1125 c2_insteadof_delete #f98959e5
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,bigint,8,19,0,False,True,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,bigint,8,19,0,False,True,False) ; (0)
+## programmable 1126 c3_after_insert #c0eba60b
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,decimal,5,9,3,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,decimal,5,9,3,True,False,False) ; (1)
+## programmable 1127 c3_after_update #7f0b8d15
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,decimal,5,9,3,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,decimal,5,9,3,True,False,False) ; (1)
+## programmable 1128 c3_after_delete #7aae5e6a
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,decimal,5,9,3,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,decimal,5,9,3,True,False,False) ; (0)
+## programmable 1129 c3_insteadof_insert #e3e870f6
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,decimal,5,9,3,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,decimal,5,9,3,True,False,False) ; (1)
+## programmable 1130 c3_insteadof_update #c0fd02f2
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,decimal,5,9,3,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,decimal,5,9,3,True,False,False) ; (1)
+## programmable 1131 c3_insteadof_delete #a9782716
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,decimal,5,9,3,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,decimal,5,9,3,True,False,False) ; (0)
+## programmable 1132 c4_after_insert #8d8f558e
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,numeric,17,38,10,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,numeric,17,38,10,False,False,False) ; (1)
+## programmable 1133 c4_after_update #fbf00e29
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,numeric,17,38,10,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,numeric,17,38,10,False,False,False) ; (1)
+## programmable 1134 c4_after_delete #1918fa5e
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,numeric,17,38,10,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,numeric,17,38,10,False,False,False) ; (0)
+## programmable 1135 c4_insteadof_insert #6b2e1ec3
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,numeric,17,38,10,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,numeric,17,38,10,True,False,False) ; (1)
+## programmable 1136 c4_insteadof_update #7d95025f
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,numeric,17,38,10,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,numeric,17,38,10,True,False,False) ; (1)
+## programmable 1137 c4_insteadof_delete #6d9fb1a4
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,numeric,17,38,10,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,numeric,17,38,10,True,False,False) ; (0)
+## programmable 1138 c5_after_insert #c709ab43
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,varchar,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,varchar,-1,0,0,True,False,False) ; (1)
+## programmable 1139 c5_after_update #de3d7500
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,varchar,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,varchar,-1,0,0,True,False,False) ; (1)
+## programmable 1140 c5_after_delete #c7882a0a
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,varchar,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,varchar,-1,0,0,True,False,False) ; (0)
+## programmable 1141 c5_insteadof_insert #9a054e84
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,varchar,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,varchar,-1,0,0,True,False,False) ; (1)
+## programmable 1142 c5_insteadof_update #662e1de7
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,varchar,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,varchar,-1,0,0,True,False,False) ; (1)
+## programmable 1143 c5_insteadof_delete #6bdd9ab6
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,varchar,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,varchar,-1,0,0,True,False,False) ; (0)
+## programmable 1144 c6_after_insert #ed00150b
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,nvarchar,40,0,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,nvarchar,40,0,0,False,False,False) ; (1)
+## programmable 1145 c6_after_update #7d9582b7
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,nvarchar,40,0,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,nvarchar,40,0,0,False,False,False) ; (1)
+## programmable 1146 c6_after_delete #598cf402
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,nvarchar,40,0,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,nvarchar,40,0,0,False,False,False) ; (0)
+## programmable 1147 c6_insteadof_insert #9737f454
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,nvarchar,40,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,nvarchar,40,0,0,True,False,False) ; (1)
+## programmable 1148 c6_insteadof_update #c8a3d970
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,nvarchar,40,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,nvarchar,40,0,0,True,False,False) ; (1)
+## programmable 1149 c6_insteadof_delete #3164be26
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,nvarchar,40,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,nvarchar,40,0,0,True,False,False) ; (0)
+## programmable 1150 c7_after_insert #bc6fffba
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,char,5,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,char,5,0,0,True,False,False) ; (1)
+## programmable 1151 c7_after_update #58801119
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,char,5,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,char,5,0,0,True,False,False) ; (1)
+## programmable 1152 c7_after_delete #5b7310c1
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,char,5,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,char,5,0,0,True,False,False) ; (0)
+## programmable 1153 c7_insteadof_insert #310bfd6c
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,char,5,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,char,5,0,0,True,False,False) ; (1)
+## programmable 1154 c7_insteadof_update #a18bbf0e
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,char,5,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,char,5,0,0,True,False,False) ; (1)
+## programmable 1155 c7_insteadof_delete #db820b08
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,char,5,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,char,5,0,0,True,False,False) ; (0)
+## programmable 1156 c8_after_insert #ef9fb905
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,varbinary,16,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,varbinary,16,0,0,True,False,False) ; (1)
+## programmable 1157 c8_after_update #e766246e
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,varbinary,16,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,varbinary,16,0,0,True,False,False) ; (1)
+## programmable 1158 c8_after_delete #ddb67141
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,varbinary,16,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,varbinary,16,0,0,True,False,False) ; (0)
+## programmable 1159 c8_insteadof_insert #775fffd9
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,varbinary,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,varbinary,16,0,0,True,False,False) ; (1)
+## programmable 1160 c8_insteadof_update #0ee1fe9c
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,varbinary,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,varbinary,16,0,0,True,False,False) ; (1)
+## programmable 1161 c8_insteadof_delete #fe3c6c8b
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,varbinary,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,varbinary,16,0,0,True,False,False) ; (0)
+## programmable 1162 c9_after_insert #96bd7638
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,datetime2,7,23,3,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,datetime2,7,23,3,True,False,False) ; (1)
+## programmable 1163 c9_after_update #168d00cd
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,datetime2,7,23,3,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,datetime2,7,23,3,True,False,False) ; (1)
+## programmable 1164 c9_after_delete #fe106e74
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,datetime2,7,23,3,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,datetime2,7,23,3,True,False,False) ; (0)
+## programmable 1165 c9_insteadof_insert #e2c5127a
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,datetime2,7,23,3,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,datetime2,7,23,3,True,False,False) ; (1)
+## programmable 1166 c9_insteadof_update #e11f2041
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,datetime2,7,23,3,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,datetime2,7,23,3,True,False,False) ; (1)
+## programmable 1167 c9_insteadof_delete #6733634e
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,datetime2,7,23,3,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,datetime2,7,23,3,True,False,False) ; (0)
+## programmable 1168 c10_after_insert #3bc801c1
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,xml,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,xml,-1,0,0,True,False,False) ; (1)
+## programmable 1169 c10_after_update #f15299c3
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,xml,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,xml,-1,0,0,True,False,False) ; (1)
+## programmable 1170 c10_after_delete #47c50497
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,xml,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,xml,-1,0,0,True,False,False) ; (0)
+## programmable 1171 c10_insteadof_insert #5db85500
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,xml,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,xml,-1,0,0,True,False,False) ; (1)
+## programmable 1172 c10_insteadof_update #6e1f1607
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,xml,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,xml,-1,0,0,True,False,False) ; (1)
+## programmable 1173 c10_insteadof_delete #14b95ab4
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,xml,-1,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,xml,-1,0,0,True,False,False) ; (0)
+## programmable 1174 c11_after_insert #4d1cfafd
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,sql_variant,8016,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,sql_variant,8016,0,0,True,False,False) ; (1)
+## programmable 1175 c11_after_update #bc90ee8f
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,sql_variant,8016,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,sql_variant,8016,0,0,True,False,False) ; (1)
+## programmable 1176 c11_after_delete #07a761f9
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,sql_variant,8016,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,sql_variant,8016,0,0,True,False,False) ; (0)
+## programmable 1177 c11_insteadof_insert #4eb75f5c
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,sql_variant,8016,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,sql_variant,8016,0,0,True,False,False) ; (1)
+## programmable 1178 c11_insteadof_update #6cf5912c
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,sql_variant,8016,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,sql_variant,8016,0,0,True,False,False) ; (1)
+## programmable 1179 c11_insteadof_delete #abf97d86
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,sql_variant,8016,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,sql_variant,8016,0,0,True,False,False) ; (0)
+## programmable 1180 c12_after_insert #79c18744
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,uniqueidentifier,16,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,uniqueidentifier,16,0,0,True,False,False) ; (1)
+## programmable 1181 c12_after_update #afd82a58
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,uniqueidentifier,16,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,uniqueidentifier,16,0,0,True,False,False) ; (1)
+## programmable 1182 c12_after_delete #160b0aec
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,uniqueidentifier,16,0,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,uniqueidentifier,16,0,0,True,False,False) ; (0)
+## programmable 1183 c12_insteadof_insert #e80bba05
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,uniqueidentifier,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,uniqueidentifier,16,0,0,True,False,False) ; (1)
+## programmable 1184 c12_insteadof_update #035b50d8
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,uniqueidentifier,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,uniqueidentifier,16,0,0,True,False,False) ; (1)
+## programmable 1185 c12_insteadof_delete #34c01002
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,uniqueidentifier,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,uniqueidentifier,16,0,0,True,False,False) ; (0)
+## programmable 1186 c13_after_insert #10f94fd7
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,money,8,19,4,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,money,8,19,4,True,False,False) ; (1)
+## programmable 1187 c13_after_update #83d8f6e0
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,money,8,19,4,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,money,8,19,4,True,False,False) ; (1)
+## programmable 1188 c13_after_delete #8dbd593f
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,money,8,19,4,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,money,8,19,4,True,False,False) ; (0)
+## programmable 1189 c13_insteadof_insert #65fa2dbb
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,money,8,19,4,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,money,8,19,4,True,False,False) ; (1)
+## programmable 1190 c13_insteadof_update #eb7aa883
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,money,8,19,4,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,money,8,19,4,True,False,False) ; (1)
+## programmable 1191 c13_insteadof_delete #8cfa9fd6
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,money,8,19,4,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,money,8,19,4,True,False,False) ; (0)
+## programmable 1192 c14_after_insert #69e346af
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,bit,1,1,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,bit,1,1,0,False,False,False) ; (1)
+## programmable 1193 c14_after_update #a2307fb4
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,bit,1,1,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,bit,1,1,0,False,False,False) ; (1)
+## programmable 1194 c14_after_delete #ab644c0c
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,bit,1,1,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,bit,1,1,0,False,False,False) ; (0)
+## programmable 1195 c14_insteadof_insert #4c4580d8
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,bit,1,1,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,bit,1,1,0,True,False,False) ; (1)
+## programmable 1196 c14_insteadof_update #22551102
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,bit,1,1,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,bit,1,1,0,True,False,False) ; (1)
+## programmable 1197 c14_insteadof_delete #10b86220
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,bit,1,1,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,bit,1,1,0,True,False,False) ; (0)
+## programmable 1198 c15_after_insert #3fe2cc24
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1199 c15_after_update #c4e9df47
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1200 c15_after_delete #f9039b98
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1201 c15_insteadof_insert #a30ba5c2
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1202 c15_insteadof_update #1a1bd415
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1203 c15_insteadof_delete #522c4d8a
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1204 c16_after_insert #4631590b
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1205 c16_after_update #7b8938af
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1206 c16_after_delete #7e2eedf1
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1207 c16_insteadof_insert #8cbc7936
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1208 c16_insteadof_update #c9aedb8b
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (1)
+## programmable 1209 c16_insteadof_delete #7ec50c99
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,int,4,10,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,int,4,10,0,True,False,False) ; (0)
+## programmable 1210 c17_after_insert #72c8499c
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,float,8,53,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,float,8,53,0,True,False,False) ; (1)
+## programmable 1211 c17_after_update #bb07443d
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,float,8,53,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,float,8,53,0,True,False,False) ; (1)
+## programmable 1212 c17_after_delete #4400b211
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,float,8,53,0,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,float,8,53,0,True,False,False) ; (0)
+## programmable 1213 c17_insteadof_insert #9953a866
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,float,8,53,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,float,8,53,0,True,False,False) ; (1)
+## programmable 1214 c17_insteadof_update #5feb75bf
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,float,8,53,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,float,8,53,0,True,False,False) ; (1)
+## programmable 1215 c17_insteadof_delete #9fe62d8e
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,float,8,53,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,float,8,53,0,True,False,False) ; (0)
+## programmable 1216 c18_after_insert #ec4610b5
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,time,3,11,2,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,time,3,11,2,True,False,False) ; (1)
+## programmable 1217 c18_after_update #5f2bb163
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,time,3,11,2,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,time,3,11,2,True,False,False) ; (1)
+## programmable 1218 c18_after_delete #1d2dcc85
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,time,3,11,2,True,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,time,3,11,2,True,False,False) ; (0)
+## programmable 1219 c18_insteadof_insert #6c1147fa
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,time,3,11,2,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,time,3,11,2,True,False,False) ; (1)
+## programmable 1220 c18_insteadof_update #7bd7cb9a
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,time,3,11,2,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,time,3,11,2,True,False,False) ; (1)
+## programmable 1221 c18_insteadof_delete #05c31bb4
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,time,3,11,2,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,time,3,11,2,True,False,False) ; (0)
+## programmable 1222 c19_after_insert #e3b29a81
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,timestamp,8,0,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,timestamp,8,0,0,False,False,False) ; (1)
+## programmable 1223 c19_after_update #a2fbe4bc
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,timestamp,8,0,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,timestamp,8,0,0,False,False,False) ; (1)
+## programmable 1224 c19_after_delete #9a810577
+
+
+
+(capd,id,int,4,10,0,False,False,False) ; (capd,a,timestamp,8,0,0,False,False,False) ; (capi,id,int,4,10,0,False,False,False) ; (capi,a,timestamp,8,0,0,False,False,False) ; (0)
+## programmable 1225 c19_insteadof_insert #2544ebbb
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,timestamp,8,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,timestamp,8,0,0,True,False,False) ; (1)
+## programmable 1226 c19_insteadof_update #c7336032
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,timestamp,8,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,timestamp,8,0,0,True,False,False) ; (1)
+## programmable 1227 c19_insteadof_delete #9453579a
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,timestamp,8,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,timestamp,8,0,0,True,False,False) ; (0)
+## programmable 1228 c20_after_insert #4116ed29
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1229 c20_after_update #a319c4ff
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1230 c20_after_delete #02e0c3c0
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1231 c20_insteadof_insert #c3c39855
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,text,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,text,16,0,0,True,False,False) ; (1)
+## programmable 1232 c20_insteadof_update #38c080cf
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,text,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,text,16,0,0,True,False,False) ; (1)
+## programmable 1233 c20_insteadof_delete #5ddf4514
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,text,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,text,16,0,0,True,False,False) ; (0)
+## programmable 1234 c21_after_insert #d6fecc47
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1235 c21_after_update #a32778f5
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1236 c21_after_delete #e1e40803
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1237 c21_insteadof_insert #c87726fe
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,ntext,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,ntext,16,0,0,True,False,False) ; (1)
+## programmable 1238 c21_insteadof_update #5283db16
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,ntext,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,ntext,16,0,0,True,False,False) ; (1)
+## programmable 1239 c21_insteadof_delete #073089f8
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,ntext,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,ntext,16,0,0,True,False,False) ; (0)
+## programmable 1240 c22_after_insert #7b003989
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1241 c22_after_update #c7846068
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1242 c22_after_delete #232f3b28
+
+311/16/1 L3 tr ; 311/16/1 L4 tr
+
+208/16/1 L2
+## programmable 1243 c22_insteadof_insert #6ac140e7
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,image,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,image,16,0,0,True,False,False) ; (1)
+## programmable 1244 c22_insteadof_update #cf172f88
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,image,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,image,16,0,0,True,False,False) ; (1)
+## programmable 1245 c22_insteadof_delete #2527e7b3
+
+
+
+(capd,id,int,4,10,0,True,False,False) ; (capd,a,image,16,0,0,True,False,False) ; (capi,id,int,4,10,0,True,False,False) ; (capi,a,image,16,0,0,True,False,False) ; (0)
+## programmable 1246 ins1 #91f8f960
+
+
+
+
+
+(NULL,3,cy,1.00,NULL) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,3,cy,1.00,2.00) ; (1,ann) ; (2,bob) ; (3,cy)
+## programmable 1247 ins_all_cols #d67eece7
+
+
+
+
+
+(99,3,cy,1.00,0.00) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,3,cy,1.00,2.00) ; (1,ann) ; (2,bob) ; (3,cy)
+## programmable 1248 ins_multi #d8315b73
+
+
+
+
+
+(NULL,1,ann,3.00,NULL) ; (NULL,3,cy,1.00,NULL) ; (NULL,3,cy,2.00,NULL) ; (3)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,3,cy,1.00,2.00) ; (5,3,cy,2.00,4.00) ; (6,1,ann,3.00,6.00) ; (1,ann) ; (2,bob) ; (3,cy)
+## programmable 1249 ins_select #99b498df
+
+
+
+
+
+(NULL,11,ann,10.50,NULL) ; (NULL,11,ann,20.00,NULL) ; (NULL,12,bob,7.25,NULL) ; (3)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,11,ann,10.50,21.00) ; (5,11,ann,20.00,40.00) ; (6,12,bob,7.25,14.50) ; (1,ann) ; (2,bob) ; (11,ann) ; (12,bob)
+## programmable 1250 ins_dflt #e60df0bc
+
+
+
+
+
+(NULL,NULL,NULL,NULL,NULL) ; 515/16/2 L4 tv ; 3621/0/0 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1251 ins_partial #61b572f5
+
+
+
+
+
+(NULL,NULL,NULL,5.00,NULL) ; 515/16/2 L4 tv ; 3621/0/0 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1252 ins_derived_col #eabee829
+
+
+
+
+
+(NULL,4,d,1.00,999.00) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,4,d,1.00,2.00) ; (1,ann) ; (2,bob) ; (4,d)
+## programmable 1253 upd_cname #55dc6e90
+
+
+
+
+
+(d,1,1,ann,10.50,21.00) ; (d,2,1,ann,20.00,40.00) ; (i,1,1,ANN,10.50,21.00) ; (i,2,1,ANN,20.00,40.00) ; (1,0,0,0x04) ; (2)
+(1,1,ANN,10.50,21.00) ; (2,1,ANN,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ANN) ; (2,bob)
+## programmable 1254 upd_amt #b8b38988
+
+
+
+
+
+(d,3,2,bob,7.25,14.50) ; (i,3,2,bob,8.25,14.50) ; (0,1,0,0x08) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,8.25,16.50) ; (1,ann) ; (2,bob)
+## programmable 1255 upd_dbl #2ba32cc9
+
+
+
+
+
+(d,1,1,ann,10.50,21.00) ; (d,2,1,ann,20.00,40.00) ; (d,3,2,bob,7.25,14.50) ; (i,1,1,ann,10.50,0.00) ; (i,2,1,ann,20.00,0.00) ; (i,3,2,bob,7.25,0.00) ; (0,0,1,0x10) ; (3)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1256 upd_none #c43bf73b
+
+
+
+
+
+(0,1,0,0x08) ; (0)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1257 upd_where_derived #762a431b
+
+
+
+
+
+(d,2,1,ann,20.00,40.00) ; (i,2,1,ann,1.00,40.00) ; (0,1,0,0x08) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,1.00,2.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1258 upd_from #47860043
+
+
+
+
+
+414/16/1 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1259 upd_from_alone #3927fecc
+
+
+
+
+
+(d,3,2,bob,7.25,14.50) ; (i,3,2,bob,1.00,14.50) ; (0,1,0,0x08) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,1.00,2.00) ; (1,ann) ; (2,bob)
+## programmable 1260 del1 #517f4e3d
+
+
+
+
+
+(1,1,ann,10.50,21.00) ; (1)
+(2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1261 del_all #5f4c0067
+
+
+
+
+
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (3)
+(1,ann) ; (2,bob)
+## programmable 1262 del_join #e8c87023
+
+
+
+
+
+415/16/1 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1263 merge_ins #c9fd65d2
+
+
+
+
+
+(NULL,5,e,9.00,NULL) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,5,e,9.00,18.00) ; (1,ann) ; (2,bob) ; (5,e)
+## programmable 1264 out_into #627c19e2
+
+
+
+
+
+(NULL,3,cy,1.00,NULL) ; (3,cy) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (4,3,cy,1.00,2.00) ; (1,ann) ; (2,bob) ; (3,cy)
+## programmable 1265 rowcount #5ec9c3ff
+
+
+
+
+
+(d,1,1,ann,10.50,21.00) ; (d,2,1,ann,20.00,40.00) ; (i,1,1,ann,10.50,21.00) ; (i,2,1,ann,20.00,40.00) ; (0,1,0,0x08) ; (2) ; (1)
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1266 notrigger_ins1 #e950e3fc
+
+
+4405/16/1 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1267 notrigger_upd_cname #1842ea58
+
+
+
+(1,1,ANN,10.50,21.00) ; (2,1,ANN,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ANN) ; (2,bob)
+## programmable 1268 notrigger_del1 #99411de5
+
+
+4405/16/1 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1269 notrigger_merge_ins #c4720f3c
+
+
+4405/16/1 L1
+(1,1,ann,10.50,21.00) ; (2,1,ann,20.00,40.00) ; (3,2,bob,7.25,14.50) ; (1,ann) ; (2,bob)
+## programmable 1270 single_0 #93982f62
+
+
+2112/16/1 L1 tv
+515/16/2 L1 ; 3621/0/0 L1
+
+
+(1,9,a)
+## programmable 1271 single_1 #fc8f6f27
+
+
+
+(I,NULL,5,NULL)
+(D,1,1,ax) ; (I,1,9,ax)
+(D,2,2,bx)
+(1,1,a) ; (2,2,b)
+## programmable 1272 single_2 #1ad02638
+
+
+
+(I,5)
+(D,1) ; (I,9)
+(D,2)
+(1,1,a) ; (2,2,b)
+## programmable 1273 single_3 #716daa0c
+
+
+
+(I,5,NULL)
+(D,1,1) ; (I,9,1)
+(D,2,1)
+(1,1,a) ; (2,2,b)
+## programmable 1274 single_4 #cead1fb8
+
+
+
+(I,NULL,5)
+(D,1,1) ; (D,1,1) ; (I,1,9) ; (I,1,9)
+(D,2,2) ; (D,2,2)
+(1,1,a) ; (2,2,b)
+## programmable 1275 view_check_option_with_trigger #4fd999ad
+
+
+2112/16/1 L1 tv
+550/16/1 L1 ; 3621/0/0 L1
+(1,1,a) ; (2,2,b)
+## programmable 1276 view_over_triggered_view #16b0d1e9
+
+
+
+
+(fired,7,7)
+(1,1,a) ; (2,2,b)
+## programmable 1277 view_over_view_over_triggered #3acf378f
+
+
+
+
+
+(fired,7,7)
+(1,1,a) ; (2,2,b)
+## programmable 1278 table_insteadof_identity #b1faa349
+
+
+(0,1,42)
+(0,NULL,42)
+(99,1,42)
+(0)
+## programmable 1279 table_insteadof_then_after #2146438b
+
+
+
+
+(1,io) ; (2,after tn=2)
+## programmable 1280 table_insteadof_update_pk #2ba92695
+
+
+(11,1,1) ; (11,2,1) ; (12,1,2) ; (12,2,2)
+## programmable 1281 table_insteadof_cascade_conflict #ff26e7ce
+
+2113/16/1 L1 tio
+## programmable 1282 table_insteadof_cascade_conflict_rev #134c882b
+
+
+1787/16/0 L1 ; 1750/16/1 L1
+## programmable 1283 insteadof_view_schemabinding #6de4289d
+
+
+
+(tv)
+## programmable 1284 view_check_option_insteadof_needed #b75142e7
+
+
+
+
+## programmable 1285 lvl1_chk_ins_in #79cc3f5e
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1286 lvl1_chk_ins_out_low #0725020c
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1287 lvl1_chk_ins_out_high #cd092b44
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (12,50,x)
+## programmable 1288 lvl1_chk_ins_null #7b257a25
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1289 lvl1_chk_upd_out #62cfe513
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1290 lvl1_chk_upd_in #8e6c62eb
+
+
+(2)
+(1,5,a) ; (2,16,b) ; (3,26,c)
+## programmable 1291 lvl1_chk_upd_other #b97b5879
+
+
+(2)
+(1,5,a) ; (2,15,q) ; (3,25,q)
+## programmable 1292 lvl1_chk_del #d20dff00
+
+
+(2)
+(1,5,a)
+## programmable 1293 lvl1_chk_merge #c00c9680
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1294 lvl1_chk_ins_select_mixed #4dd82872
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1295 lvl2_chk_over_plain_ins_in #221a23c8
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1296 lvl2_chk_over_plain_ins_out_low #13c2904d
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1297 lvl2_chk_over_plain_ins_out_high #7a57527c
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1298 lvl2_chk_over_plain_ins_null #3dc77fb7
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1299 lvl2_chk_over_plain_upd_out #89e13e85
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1300 lvl2_chk_over_plain_upd_in #d94eb4b8
+
+
+
+(1)
+(1,5,a) ; (2,16,b) ; (3,25,c)
+## programmable 1301 lvl2_chk_over_plain_upd_other #57300b7f
+
+
+
+(1)
+(1,5,a) ; (2,15,q) ; (3,25,c)
+## programmable 1302 lvl2_chk_over_plain_del #e1711f29
+
+
+
+(1)
+(1,5,a) ; (3,25,c)
+## programmable 1303 lvl2_chk_over_plain_merge #2a8d71ac
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1304 lvl2_chk_over_plain_ins_select_mixed #ed3941db
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1305 lvl2_plain_over_chk_ins_in #75220f32
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1306 lvl2_plain_over_chk_ins_out_low #245904f0
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1307 lvl2_plain_over_chk_ins_out_high #12204f84
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (12,50,x)
+## programmable 1308 lvl2_plain_over_chk_ins_null #2ced494a
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1309 lvl2_plain_over_chk_upd_out #90a5930a
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1310 lvl2_plain_over_chk_upd_in #535ad36f
+
+
+
+(1)
+(1,5,a) ; (2,16,b) ; (3,25,c)
+## programmable 1311 lvl2_plain_over_chk_upd_other #17620a1b
+
+
+
+(1)
+(1,5,a) ; (2,15,q) ; (3,25,c)
+## programmable 1312 lvl2_plain_over_chk_del #555ef62a
+
+
+
+(1)
+(1,5,a) ; (3,25,c)
+## programmable 1313 lvl2_plain_over_chk_merge #752b6e57
+
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1314 lvl2_plain_over_chk_ins_select_mixed #9fb4ed75
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1315 lvl2_both_chk_ins_in #ecea71b6
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1316 lvl2_both_chk_ins_out_low #51436d5e
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1317 lvl2_both_chk_ins_out_high #01ec2544
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1318 lvl2_both_chk_ins_null #3b7fad8e
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1319 lvl2_both_chk_upd_out #d8f1764a
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1320 lvl2_both_chk_upd_in #194ae6d5
+
+
+
+(1)
+(1,5,a) ; (2,16,b) ; (3,25,c)
+## programmable 1321 lvl2_both_chk_upd_other #85bdc065
+
+
+
+(1)
+(1,5,a) ; (2,15,q) ; (3,25,c)
+## programmable 1322 lvl2_both_chk_del #25e3dd33
+
+
+
+(1)
+(1,5,a) ; (3,25,c)
+## programmable 1323 lvl2_both_chk_merge #1c9c5f55
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1324 lvl2_both_chk_ins_select_mixed #5ade81a2
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1325 lvl3_mid_chk_ins_in #69c1ac2e
+
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1326 lvl3_mid_chk_ins_out_low #b5d0f2a1
+
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1327 lvl3_mid_chk_ins_out_high #21c5833d
+
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (12,50,x)
+## programmable 1328 lvl3_mid_chk_ins_null #bd07a877
+
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1329 lvl3_mid_chk_upd_out #c2f9cffe
+
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1330 lvl3_mid_chk_upd_in #e4aa6448
+
+
+
+
+(2)
+(1,5,a) ; (2,16,b) ; (3,26,c)
+## programmable 1331 lvl3_mid_chk_upd_other #e973e376
+
+
+
+
+(2)
+(1,5,a) ; (2,15,q) ; (3,25,q)
+## programmable 1332 lvl3_mid_chk_del #f3f4e386
+
+
+
+
+(2)
+(1,5,a)
+## programmable 1333 lvl3_mid_chk_merge #51a12488
+
+
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1334 lvl3_mid_chk_ins_select_mixed #2d90907d
+
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1335 chk_no_where_ins_in #51568fe0
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1336 chk_no_where_ins_out_low #0f24d3ba
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (11,1,x)
+## programmable 1337 chk_no_where_ins_out_high #581f844c
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (12,50,x)
+## programmable 1338 chk_no_where_ins_null #9c42f65d
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (13,NULL,NULL)
+## programmable 1339 chk_no_where_upd_out #7e210fb8
+
+
+(3)
+(1,1,a) ; (2,1,b) ; (3,1,c)
+## programmable 1340 chk_no_where_upd_in #e7f5668e
+
+
+(3)
+(1,6,a) ; (2,16,b) ; (3,26,c)
+## programmable 1341 chk_no_where_upd_other #d62229d8
+
+
+(3)
+(1,5,q) ; (2,15,q) ; (3,25,q)
+## programmable 1342 chk_no_where_del #c51144ae
+
+
+(3)
+
+## programmable 1343 chk_no_where_merge #16b38143
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1344 chk_no_where_ins_select_mixed #e761630d
+
+
+(3)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (101,5,a) ; (102,15,b) ; (103,25,c)
+## programmable 1345 chk_renamed_ins_in #3cc58857
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1346 chk_renamed_ins_out_low #95b8d705
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1347 chk_renamed_ins_out_high #1a1c5cf6
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (12,50,x)
+## programmable 1348 chk_renamed_ins_null #573a0c64
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1349 chk_renamed_upd_out #ffd71dc2
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1350 chk_renamed_upd_in #41b58ae8
+
+
+(2)
+(1,5,a) ; (2,16,b) ; (3,26,c)
+## programmable 1351 chk_renamed_upd_other #52abc99c
+
+
+(2)
+(1,5,a) ; (2,15,q) ; (3,25,q)
+## programmable 1352 chk_renamed_del #811dfa90
+
+
+(2)
+(1,5,a)
+## programmable 1353 chk_renamed_merge #5225361b
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1354 chk_renamed_ins_select_mixed #99c4ebff
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1355 chk_expr_where_ins_in #ff54a05a
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1356 chk_expr_where_ins_out_low #d44c5cc6
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1357 chk_expr_where_ins_out_high #6f129975
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1358 chk_expr_where_ins_null #a3d310be
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1359 chk_expr_where_upd_out #2255133a
+
+
+(3)
+(1,1,a) ; (2,1,b) ; (3,1,c)
+## programmable 1360 chk_expr_where_upd_in #f504e2a5
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1361 chk_expr_where_upd_other #df029577
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1362 chk_expr_where_del #8a7024b3
+
+
+(3)
+
+## programmable 1363 chk_expr_where_merge #886136d1
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1364 chk_expr_where_ins_select_mixed #4adab2f5
+
+
+(3)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (101,5,a) ; (102,15,b) ; (103,25,c)
+## programmable 1365 chk_null_ins_in #d6e656c4
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1366 chk_null_ins_out_low #0065f016
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (11,1,x)
+## programmable 1367 chk_null_ins_out_high #6ecaef31
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (12,50,x)
+## programmable 1368 chk_null_ins_null #fe1d1e19
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1369 chk_null_upd_out #2e3e055e
+
+
+(3)
+(1,1,a) ; (2,1,b) ; (3,1,c)
+## programmable 1370 chk_null_upd_in #947234b2
+
+
+(3)
+(1,6,a) ; (2,16,b) ; (3,26,c)
+## programmable 1371 chk_null_upd_other #18b41afc
+
+
+(3)
+(1,5,q) ; (2,15,q) ; (3,25,q)
+## programmable 1372 chk_null_del #a4b3c84a
+
+
+(3)
+
+## programmable 1373 chk_null_merge #f441c8ff
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1374 chk_null_ins_select_mixed #1f97919f
+
+
+(3)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (101,5,a) ; (102,15,b) ; (103,25,c)
+## programmable 1375 chk_subquery_ins_in #d47d8d9c
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1376 chk_subquery_ins_out_low #1b1a6b2b
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1377 chk_subquery_ins_out_high #73362a68
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1378 chk_subquery_ins_null #4ea1ed72
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1379 chk_subquery_upd_out #2341f431
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1380 chk_subquery_upd_in #b310ca77
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1381 chk_subquery_upd_other #2cd80c6c
+
+
+
+(2)
+(1,5,q) ; (2,15,q) ; (3,25,c)
+## programmable 1382 chk_subquery_del #8b078494
+
+
+
+(2)
+(3,25,c)
+## programmable 1383 chk_subquery_merge #04843f08
+
+
+
+(1)
+(1,5,a) ; (2,99,b) ; (3,25,c)
+## programmable 1384 chk_subquery_ins_select_mixed #559c8b14
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1385 chk_top_ins_in #7e2b56fb
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1386 chk_top_ins_out_low #b1abb6a6
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1387 chk_top_ins_out_high #30dc3f97
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1388 chk_top_ins_null #75db029d
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1389 chk_top_upd_out #a05b7faf
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1390 chk_top_upd_in #80801bb3
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1391 chk_top_upd_other #12cca8bd
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1392 chk_top_del #def1a674
+
+
+(2)
+(3,25,c)
+## programmable 1393 chk_top_merge #b645f5f5
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1394 chk_top_ins_select_mixed #a738ee78
+
+
+4427/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1395 chk_join_ins_in #07fae35f
+
+
+
+(1)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (10,15,x)
+## programmable 1396 chk_join_ins_out_low #c5491033
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1397 chk_join_ins_out_high #c745ae1e
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1398 chk_join_ins_null #15be2183
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1399 chk_join_upd_out #142be903
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1400 chk_join_upd_in #367e56c1
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1401 chk_join_upd_other #de0458a2
+
+
+
+(3)
+(1,5,q) ; (2,15,q) ; (3,25,q)
+## programmable 1402 chk_join_del #12911423
+
+
+
+4405/16/1 L1
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1403 chk_join_merge #1fc61bbf
+
+
+
+550/16/1 L1 ; 3621/0/0 L1 ; (0)
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1404 chk_join_ins_select_mixed #e874587d
+
+
+
+(3)
+(1,5,a) ; (2,15,b) ; (3,25,c) ; (101,5,a) ; (102,15,b) ; (103,25,c)
+## programmable 1405 chk_catalog #bf10c054
+
+
+
+(v1,True,False,False,False) ; (v2,False,False,False,False)
+(v1,CASCADE,NO) ; (v2,NONE,NO)
+## programmable 1406 sb_onepart #04590700
+
+4512/16/3 L1 v
+
+## programmable 1407 sb_threepart #f59b31d2
+
+208/16/1 L12 v
+
+## programmable 1408 sb_fourpart #ffcd5a0c
+
+7202/11/2 L1 v
+
+## programmable 1409 sb_star #26748943
+
+1054/15/6 L1 v
+
+## programmable 1410 sb_qualified_star #f9fbe76e
+
+1054/15/7 L1 v
+
+## programmable 1411 sb_count_star #ea3d55d9
+
+
+(v,1,1,1,0,NULL)
+## programmable 1412 sb_getdate #ee8c0d2a
+
+
+(v,1,0,1,0,NULL)
+## programmable 1413 sb_newid #70e58c40
+
+
+(v,1,0,1,0,NULL)
+## programmable 1414 sb_rand #b5c2c085
+
+
+(v,1,0,1,0,NULL)
+## programmable 1415 sb_udf_plain #c9e53814
+
+
+4513/16/2 L1 v
+
+## programmable 1416 sb_udf_bound #890728d5
+
+
+
+(v,1,1,1,1,NULL)
+## programmable 1417 sb_udf_onepart_call #1cb76427
+
+
+195/15/10 L1 v
+
+## programmable 1418 sb_view_plain #fbf18299
+
+
+4513/16/2 L1 v
+(vp,0,0,0,0,NULL)
+## programmable 1419 sb_view_bound #7ce4988e
+
+
+
+(v,1,1,1,0,NULL) ; (vp,1,1,1,1,NULL)
+## programmable 1420 sb_derived #82cd2770
+
+
+(v,1,1,1,0,NULL)
+## programmable 1421 sb_cte #21ed7056
+
+
+(v,1,1,1,0,NULL)
+## programmable 1422 sb_string_split #dca31be4
+
+
+(v,1,1,1,1,NULL)
+## programmable 1423 sb_openjson #eacddeeb
+
+
+(v,1,1,1,0,NULL)
+## programmable 1424 sb_temp_table #2063c0d4
+
+4508/16/1 L1 v
+
+## programmable 1425 sb_sys_view #814f180e
+
+2720/16/1 L1 v
+
+## programmable 1426 sb_self #74deea9c
+
+~
+
+## programmable 1427 sb_synonym #7bb838a4
+
+
+2788/16/1 L1 v
+
+## programmable 1428 sb_tvf_bound #12c00618
+
+
+
+(v,1,1,1,0,NULL)
+## programmable 1429 sb_tvf_plain #80f53a9b
+
+
+4513/16/2 L1 v
+
+## programmable 1430 sb_exists_subq #172859af
+
+1054/15/6 L1 v
+
+## programmable 1431 sb_missing #d72e38b9
+
+~
+
+## programmable 1432 sb_missing_col #1e52341e
+
+207/16/1 L1 v
+
+## programmable 1433 sb_schemabinding_encryption #7fb16f9a
+
+
+(v,1,1,1,1,NULL)
+## programmable 1434 sb_schemabinding_twice #5cef5871
+
+1039/15/1 L1 v
+
+## programmable 1435 sb_view_metadata #6f590510
+
+
+(v,0,0,0,0,NULL)
+## programmable 1436 sb_unknown_option #b67e605e
+
+195/15/1 L1 v
+
+## programmable 1437 sb_recompile_option #fe6a2090
+
+487/16/1 L1 v
+
+## programmable 1438 sb_xml_method #ecefc873
+
+
+
+(v,1,1,1,0,NULL)
+## programmable 1439 sbddl_drop_col #08a48148
+
+
+5074/16/1 L1 ; 4922/16/9 L1
+(v)
+## programmable 1440 plainddl_drop_col #60a54698
+
+
+
+207/16/1 L1 v ; 4413/16/1 L12
+## programmable 1441 sbddl_drop_unused_col #835b79d0
+
+
+
+(v)
+## programmable 1442 plainddl_drop_unused_col #9682910f
+
+
+
+(1,5,a)
+## programmable 1443 sbddl_alter_col #35418d11
+
+
+5074/16/1 L1 ; 4922/16/9 L1
+(v)
+## programmable 1444 plainddl_alter_col #3bc1a07a
+
+
+
+(1,5,a)
+## programmable 1445 sbddl_alter_col_unused #daa6051b
+
+
+
+(v)
+## programmable 1446 plainddl_alter_col_unused #f81e493a
+
+
+
+(1,5,a)
+## programmable 1447 sbddl_add_col #b00bcee9
+
+
+
+(v)
+## programmable 1448 plainddl_add_col #27aa21a6
+
+
+
+(1,5,a)
+## programmable 1449 sbddl_drop_table #5b6e03ee
+
+
+3729/16/1 L1
+(v)
+## programmable 1450 plainddl_drop_table #5ec49e2d
+
+
+
+~
+## programmable 1451 sbddl_rename_table #cd49a6c3
+
+
+15336/16/1 L794 sp_rename
+(v)
+## programmable 1452 plainddl_rename_table #70dc06be
+
+
+15477/0/1 L801 sp_rename
+~
+## programmable 1453 sbddl_rename_col #5c4527f0
+
+
+15336/16/1 L774 sp_rename
+(v)
+## programmable 1454 plainddl_rename_col #79b13087
+
+
+15477/0/1 L801 sp_rename
+~
+## programmable 1455 sbddl_rename_unused_col #cff71b15
+
+
+15477/0/1 L801 sp_rename
+(v)
+## programmable 1456 plainddl_rename_unused_col #c8eb5721
+
+
+15477/0/1 L801 sp_rename
+(1,5,a)
+## programmable 1457 sbddl_truncate #1e945d1b
+
+
+
+(v)
+## programmable 1458 plainddl_truncate #b43eb42b
+
+
+
+
+## programmable 1459 sbddl_transfer #548881d3
+
+
+
+15348/16/1 L1
+(v)
+## programmable 1460 plainddl_transfer #1a3bf830
+
+
+
+
+~
+## programmable 1461 sbddl_create_index #cdc55972
+
+
+
+(v)
+## programmable 1462 plainddl_create_index #e044ec49
+
+
+
+(1,5,a)
+## programmable 1463 sbddl_alter_view_unbound #0b0c83b5
+
+
+
+
+(v)
+## programmable 1464 plainddl_alter_view_unbound #883767b9
+
+
+
+
+207/16/1 L1 v ; 4413/16/1 L12
+## programmable 1465 sbddl_drop_view_then_table #00d277ac
+
+
+
+
+
+## programmable 1466 plainddl_drop_view_then_table #afaa5e2d
+
+
+
+
+208/16/1 L1
+## programmable 1467 sbddl_add_constraint #a15da1a9
+
+
+
+(v)
+## programmable 1468 plainddl_add_constraint #6ecb0475
+
+
+
+(1,5,a)
+## programmable 1469 sbddl_drop_pk #7868dbe6
+
+
+
+(v)
+## programmable 1470 plainddl_drop_pk #c66c5397
+
+
+
+(1,5,a)
+## programmable 1471 sbddl_alter_col_null #9728c9b9
+
+
+5074/16/1 L1 ; 4922/16/9 L1
+(v)
+## programmable 1472 plainddl_alter_col_null #b7bcc2c5
+
+
+
+(1,5,a)
+## programmable 1473 sbddl_alter_col_collate #19c25cfe
+
+
+5074/16/1 L1 ; 4922/16/9 L1
+(v)
+## programmable 1474 plainddl_alter_col_collate #6ab4363d
+
+
+
+(1,5,a)
+## programmable 1475 sbddl_alter_col_widen #1e7e8d3e
+
+
+5074/16/1 L1 ; 4922/16/9 L1
+(v)
+## programmable 1476 plainddl_alter_col_widen #84e2445e
+
+
+
+(1,5,a)
+## programmable 1477 star_add_col #9dc48a73
+
+
+
+(1,5,a,1.5) ; (2,15,b,2.5) ; (3,25,c,3.5)
+## programmable 1478 star_add_col_refresh #511b2f4d
+
+
+
+
+(1,5,a,1.5,NULL) ; (2,15,b,2.5,NULL) ; (3,25,c,3.5,NULL)
+## programmable 1479 star_drop_col #fabba302
+
+
+
+4502/16/1 L1
+## programmable 1480 star_drop_col_refresh #76d278f0
+
+
+
+
+(1,5,a) ; (2,15,b) ; (3,25,c)
+## programmable 1481 star_drop_mid_col #d6c787ab
+
+
+
+4502/16/1 L1
+## programmable 1482 star_drop_mid_col_refresh #6464f4b2
+
+
+
+
+(1,a,1.5) ; (2,b,2.5) ; (3,c,3.5)
+## programmable 1483 star_retype #e7d5a81a
+
+
+
+(1,5,a,1.5) ; (2,15,b,2.5) ; (3,25,c,3.5)
+(id,int,4) ; (v,int,4) ; (s,varchar,10) ; (f,float,8)
+## programmable 1484 star_retype_refresh #3de65644
+
+
+
+
+(id,int,4) ; (v,varchar,20) ; (s,varchar,10) ; (f,float,8)
+## programmable 1485 star_rename_col #c97212a7
+
+
+15477/0/1 L801 sp_rename
+(1,5,a,1.5) ; (2,15,b,2.5) ; (3,25,c,3.5)
+## programmable 1486 star_rename_col_refresh #791df0c3
+
+
+15477/0/1 L801 sp_rename
+
+(1,5,a,1.5) ; (2,15,b,2.5) ; (3,25,c,3.5)
+## programmable 1487 star_drop_table #91d0565b
+
+
+
+208/16/1 L12 v ; 4413/16/1 L12
+## programmable 1488 star_drop_recreate #372adfe0
+
+
+
+
+
+4502/16/1 L1
+## programmable 1489 star_drop_table_refresh #3be8b5ad
+
+
+
+208/16/1 L85 sys.sp_refreshsqlmodule_internal
+## programmable 1490 star_refresh_missing #93aaa30d
+
+
+15165/16/1 L62 sys.sp_refreshsqlmodule_internal
+## programmable 1491 star_refresh_table #112dcccc
+
+
+15165/16/1 L62 sys.sp_refreshsqlmodule_internal
+## programmable 1492 star_refresh_sqlmodule #578c6228
+
+
+
+
+(1,5,a,1.5,NULL) ; (2,15,b,2.5,NULL) ; (3,25,c,3.5,NULL)
+## programmable 1493 star_refresh_bound #46a3c109
+
+
+
+2023/0/1 L47 sys.sp_refreshsqlmodule_internal
+## programmable 1494 star_add_col_column_count #2f4bd4da
+
+
+
+(4)
+## programmable 1495 star_view_on_view #9b0da08f
+
+
+
+
+
+(1,5,a,1.5) ; (2,15,b,2.5) ; (3,25,c,3.5)
+
+(1,5,a,1.5,NULL) ; (2,15,b,2.5,NULL) ; (3,25,c,3.5,NULL)
+## programmable 1496 star_alias_star_join #3ed1fa0c
+
+
+
+4506/16/1 L1 vj
+## programmable 1497 star_drop_col_where #a04f1567
+
+
+
+
+~
+## programmable 1498 star_nested_broken #2475d67a
+
+
+
+
+
+208/16/1 L12 v ; 4413/16/1 L12
+## programmable 1499 star_broken_in_proc #e5d7ef20
+
+
+
+
+~
+## programmable 1500 star_broken_try #1a447f81
+
+
+
+~
+## programmable 1501 view_metadata_catalog #1956a39e
+
+
+
+(v,True) ; (w,False)
+(v,NULL) ; (w,NULL)
+## programmable 1502 view_metadata_check #fbbd4ecb
+
+
+(True,True)
+## programmable 1503 alter_view_keeps_triggers #8376dc87
+
+
+
+
+(tv)
+(io)
+## programmable 1504 alter_view_dependents #45b57994
+
+
+
+
+~
+## programmable 1505 vcat_plain_0 #5812e207
+
+
+(id,int,4,10,0,False,NULL) ; (v,int,4,10,0,True,NULL) ; (s,varchar,10,0,0,True,SQL_Latin1_General_CP1_CI_AS)
+## programmable 1506 vcat_plain_1 #b5caf760
+
+
+(v,id,1,NO,int,NULL,10) ; (v,v,2,YES,int,NULL,10) ; (v,s,3,YES,varchar,10,NULL)
+## programmable 1507 vcat_plain_2 #7c994632
+
+
+(v,t,id) ; (v,t,s) ; (v,t,v)
+## programmable 1508 vcat_plain_3 #a12fd25e
+
+
+(v,t)
+## programmable 1509 vcat_plain_4 #d75e14a8
+
+
+(t,NULL,True,False,False) ; (t,id,True,False,False) ; (t,s,True,False,False) ; (t,v,True,False,False)
+## programmable 1510 vcat_plain_5 #01409c45
+
+
+(v,True,True,False)
+## programmable 1511 vcat_plain_6 #9f88eafe
+
+
+~
+## programmable 1512 vcat_plain_7 #f2f99a51
+
+
+(zz_parity,dbo,v,id,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,v,v,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,2,YES,38) ; (zz_parity,dbo,v,s,12,varchar,10,10,NULL,NULL,1,NULL,NULL,12,NULL,10,3,YES,39)
+## programmable 1513 vcat_plain_8 #2828cbb9
+
+
+15459/0/1 L39 sp_depends ; (dbo.t,user table,no,yes,id) ; (dbo.t,user table,no,yes,v) ; (dbo.t,user table,no,yes,s)
+## programmable 1514 vcat_expr_0 #36d75a03
+
+
+(id,int,4,10,0,False,NULL) ; (v1,int,4,10,0,True,NULL) ; (sx,varchar,11,0,0,True,SQL_Latin1_General_CP1_CI_AS) ; (dv,decimal,5,5,1,True,NULL) ; (ns,varchar,10,0,0,False,SQL_Latin1_General_CP1_CI_AS) ; (cv,int,4,10,0,True,NULL) ; (cs,varchar,1,0,0,True,SQL_Latin1_General_CP1_CI_AS)
+## programmable 1515 vcat_expr_1 #e85dffea
+
+
+(v,id,1,NO,int,NULL,10) ; (v,v1,2,YES,int,NULL,10) ; (v,sx,3,YES,varchar,11,NULL) ; (v,dv,4,YES,decimal,NULL,5) ; (v,ns,5,NO,varchar,10,NULL) ; (v,cv,6,YES,int,NULL,10) ; (v,cs,7,YES,varchar,1,NULL)
+## programmable 1516 vcat_expr_2 #7d7b2779
+
+
+(v,t,id) ; (v,t,s) ; (v,t,v)
+## programmable 1517 vcat_expr_3 #7c908aca
+
+
+(v,t)
+## programmable 1518 vcat_expr_4 #5c648215
+
+
+(t,NULL,True,False,False) ; (t,id,True,False,False) ; (t,s,True,False,False) ; (t,v,True,False,False)
+## programmable 1519 vcat_expr_5 #9d6bef0d
+
+
+(v,True,True,False)
+## programmable 1520 vcat_expr_6 #d7684a7a
+
+
+~
+## programmable 1521 vcat_expr_7 #d0bd5d7f
+
+
+(zz_parity,dbo,v,id,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,v,v1,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,2,YES,38) ; (zz_parity,dbo,v,sx,12,varchar,11,11,NULL,NULL,1,NULL,NUL … 530 characters, b0ac6fe1
+## programmable 1522 vcat_expr_8 #bee2c7ab
+
+
+15459/0/1 L39 sp_depends ; (dbo.t,user table,no,yes,id) ; (dbo.t,user table,no,yes,v) ; (dbo.t,user table,no,yes,s)
+## programmable 1523 vcat_agg_0 #5c391eb1
+
+
+(s,varchar,10,0,0,True,SQL_Latin1_General_CP1_CI_AS) ; (n,int,4,10,0,True,NULL) ; (sv,int,4,10,0,True,NULL) ; (af,float,8,53,0,True,NULL) ; (ms,varchar,10,0,0,True,SQL_Latin1_General_CP1_CI_AS)
+## programmable 1524 vcat_agg_1 #a61b1cc5
+
+
+(v,s,1,YES,varchar,10,NULL) ; (v,n,2,YES,int,NULL,10) ; (v,sv,3,YES,int,NULL,10) ; (v,af,4,YES,float,NULL,53) ; (v,ms,5,YES,varchar,10,NULL)
+## programmable 1525 vcat_agg_2 #ad67df8e
+
+
+(v,t,f) ; (v,t,s) ; (v,t,v)
+## programmable 1526 vcat_agg_3 #c3f39eb1
+
+
+(v,t)
+## programmable 1527 vcat_agg_4 #26f14a5e
+
+
+(t,NULL,True,False,False) ; (t,f,True,False,False) ; (t,s,True,False,False) ; (t,v,True,False,False)
+## programmable 1528 vcat_agg_5 #02d3abe3
+
+
+(v,True,True,False)
+## programmable 1529 vcat_agg_6 #15bbbfc7
+
+
+~
+## programmable 1530 vcat_agg_7 #6d5066a7
+
+
+(zz_parity,dbo,v,s,12,varchar,10,10,NULL,NULL,1,NULL,NULL,12,NULL,10,1,YES,39) ; (zz_parity,dbo,v,n,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,2,YES,38) ; (zz_parity,dbo,v,sv,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,3,YES,38) ; (zz_parity,dbo,v,af,6,float,15,8,NULL,10,1,NULL,NULL,6,NULL,NULL,4,YES,109) ; (zz_parity,dbo,v,ms,12,varchar,10,10,NULL,NULL,1,NULL,NULL,12,NULL,10,5,YES,39)
+## programmable 1531 vcat_agg_8 #2fbb6502
+
+
+15459/0/1 L39 sp_depends ; (dbo.t,user table,no,yes,v) ; (dbo.t,user table,no,yes,s) ; (dbo.t,user table,no,yes,f)
+## programmable 1532 vcat_join_0 #89299686
+
+
+(id,int,4,10,0,False,NULL) ; (v,int,4,10,0,True,NULL)
+## programmable 1533 vcat_join_1 #bbb3e38d
+
+
+(v,id,1,NO,int,NULL,10) ; (v,v,2,YES,int,NULL,10)
+## programmable 1534 vcat_join_2 #73c6b495
+
+
+(v,t,id) ; (v,t,v)
+## programmable 1535 vcat_join_3 #a995d260
+
+
+(v,t)
+## programmable 1536 vcat_join_4 #37725793
+
+
+(t,NULL,True,False,False) ; (t,id,True,False,False) ; (t,v,True,False,False)
+## programmable 1537 vcat_join_5 #11ec7e6f
+
+
+(v,True,True,False)
+## programmable 1538 vcat_join_6 #31bd150d
+
+
+~
+## programmable 1539 vcat_join_7 #169438e1
+
+
+(zz_parity,dbo,v,id,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,v,v,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,2,YES,38)
+## programmable 1540 vcat_join_8 #ee70170b
+
+
+15459/0/1 L39 sp_depends ; (dbo.t,user table,no,yes,id) ; (dbo.t,user table,no,yes,v)
+## programmable 1541 vcat_union_0 #2e401af3
+
+
+(id,int,4,10,0,True,NULL) ; (v,int,4,10,0,True,NULL)
+## programmable 1542 vcat_union_1 #a78b4bd6
+
+
+(v,id,1,YES,int,NULL,10) ; (v,v,2,YES,int,NULL,10)
+## programmable 1543 vcat_union_2 #4e503d76
+
+
+(v,t,id) ; (v,t,v)
+## programmable 1544 vcat_union_3 #a62c8d6f
+
+
+(v,t)
+## programmable 1545 vcat_union_4 #db33184d
+
+
+(t,NULL,True,False,False) ; (t,id,True,False,False) ; (t,v,True,False,False)
+## programmable 1546 vcat_union_5 #fa135f23
+
+
+(v,True,True,False)
+## programmable 1547 vcat_union_6 #7da82518
+
+
+~
+## programmable 1548 vcat_union_7 #2cc6a6ab
+
+
+(zz_parity,dbo,v,id,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,1,YES,38) ; (zz_parity,dbo,v,v,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,2,YES,38)
+## programmable 1549 vcat_union_8 #cd315bba
+
+
+15459/0/1 L39 sp_depends ; (dbo.t,user table,no,yes,id) ; (dbo.t,user table,no,yes,v)
+## programmable 1550 vcat_literal_0 #261cd5de
+
+
+(one,int,4,10,0,False,NULL) ; (x,varchar,1,0,0,False,SQL_Latin1_General_CP1_CI_AS) ; (n,int,4,10,0,True,NULL) ; (ni,int,4,10,0,True,NULL) ; (d,numeric,5,2,1,False,NULL) ; (nu,nvarchar,2,0,0,False,SQL_Latin1_General_CP1_CI_AS) ; (gd,datetime,8,23,3,False,NULL)
+## programmable 1551 vcat_literal_1 #19763967
+
+
+(v,one,1,NO,int,NULL,10) ; (v,x,2,NO,varchar,1,NULL) ; (v,n,3,YES,int,NULL,10) ; (v,ni,4,YES,int,NULL,10) ; (v,d,5,NO,numeric,NULL,2) ; (v,nu,6,NO,nvarchar,1,NULL) ; (v,gd,7,NO,datetime,NULL,NULL)
+## programmable 1552 vcat_literal_2 #f0769a88
+
+
+
+## programmable 1553 vcat_literal_3 #c5ef9bcf
+
+
+
+## programmable 1554 vcat_literal_4 #932f0083
+
+
+
+## programmable 1555 vcat_literal_5 #e4142a8d
+
+
+(v,True,True,False)
+## programmable 1556 vcat_literal_6 #bc30de05
+
+
+~
+## programmable 1557 vcat_literal_7 #cb2d3314
+
+
+(zz_parity,dbo,v,one,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,v,x,12,varchar,1,1,NULL,NULL,0,NULL,NULL,12,NULL,1,2,NO,39) ; (zz_parity,dbo,v,n,4,int,10,4,0,10,1,NULL,NULL,4,NU … 518 characters, 1857d5d8
+## programmable 1558 vcat_literal_8 #7c869391
+
+
+15461/0/1 L83 sp_depends
+## programmable 1559 vcat_window_0 #708d4af9
+
+
+(id,int,4,10,0,False,NULL) ; (rn,bigint,8,19,0,True,NULL) ; (tot,int,4,10,0,True,NULL)
+## programmable 1560 vcat_window_1 #2f8c4cd6
+
+
+(v,id,1,NO,int,NULL,10) ; (v,rn,2,YES,bigint,NULL,19) ; (v,tot,3,YES,int,NULL,10)
+## programmable 1561 vcat_window_2 #d06b715c
+
+
+(v,t,id) ; (v,t,v)
+## programmable 1562 vcat_window_3 #ea63037e
+
+
+(v,t)
+## programmable 1563 vcat_window_4 #584ad354
+
+
+(t,NULL,True,False,False) ; (t,id,True,False,False) ; (t,v,True,False,False)
+## programmable 1564 vcat_window_5 #83685908
+
+
+(v,True,True,False)
+## programmable 1565 vcat_window_6 #0e4c4418
+
+
+~
+## programmable 1566 vcat_window_7 #7aff8f5a
+
+
+(zz_parity,dbo,v,id,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,v,rn,-5,bigint,19,8,0,10,1,NULL,NULL,-5,NULL,NULL,2,YES,108) ; (zz_parity,dbo,v,tot,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,3,YES,38)
+## programmable 1567 vcat_window_8 #85482912
+
+
+15459/0/1 L39 sp_depends ; (dbo.t,user table,no,yes,id) ; (dbo.t,user table,no,yes,v)
+## programmable 1568 setcapture_anoff_qion #ed60c6ac
+
+
+
+
+(False,True)
+(0,1,0,1)
+(3)
+## programmable 1569 setcapture_anon_qioff #98262cdf
+
+
+
+
+(True,False)
+(1,0,1,0)
+(0)
+## programmable 1570 setcapture_anoff_qioff #44eddd57
+
+
+
+
+(False,False)
+(0,0,0,0)
+(3)
+## programmable 1571 err_order_by #13835373
+
+1033/15/1 L1 v
+(0)
+## programmable 1572 err_order_by_top #74f0127c
+
+
+(1)
+## programmable 1573 err_order_by_offset #d62b7021
+
+
+(1)
+## programmable 1574 err_into #b486697b
+
+156/15/1 L1 v
+(0)
+## programmable 1575 err_variable #e0580743
+
+137/15/2 L1 v
+(0)
+## programmable 1576 err_temp #546ca83f
+
+4508/16/1 L1 v
+(0)
+## programmable 1577 err_tablevar #cc70123a
+
+1087/15/2 L1 v
+(0)
+## programmable 1578 err_no_name #04eb34ad
+
+4511/16/1 L1 v
+(0)
+## programmable 1579 err_dup_name #0c5fd8d8
+
+4506/16/1 L1 v
+(0)
+## programmable 1580 err_too_few_names #eb78ffe0
+
+~
+(0)
+## programmable 1581 err_too_many_names #ee9220fd
+
+~
+(0)
+## programmable 1582 err_dup_rename #7a6cfc2c
+
+~
+(0)
+## programmable 1583 err_option_clause #476fbb5a
+
+156/15/1 L1 v
+(0)
+## programmable 1584 err_for_xml #400d7277
+
+4511/16/1 L1 v
+(0)
+## programmable 1585 err_for_json #074ade8c
+
+4511/16/1 L1 v
+(0)
+## programmable 1586 err_compute #6d67b4a5
+
+156/15/1 L1 v
+(0)
+## programmable 1587 err_multi_stmt #4817116b
+
+156/15/1 L1 v
+(0)
+## programmable 1588 err_begin_end #6b03da7f
+
+156/15/1 L1 v
+(0)
+## programmable 1589 err_max_cols #5633addc
+
+4505/16/1 L1 v
+(0)
+## programmable 1590 err_into_temp #f65a95b1
+
+156/15/1 L1 v
+(0)
+## programmable 1591 err_default_param #44217613
+
+102/15/1 L1 v
+(0)
+## programmable 1592 err_union_order #3380db6b
+
+1033/15/1 L1 v
+(0)
+## programmable 1593 err_cte_order #cbd99870
+
+1033/15/1 L1 v
+(0)
+## programmable 1594 err_rownumber #ba690741
+
+
+(1)
+## programmable 1595 err_newid_view #b5c3f8a8
+
+
+(1)
+## programmable 1596 err_rand_view #c1f65bfe
+
+
+(1)
+## programmable 1597 err_temp_view_name #33be77f0
+
+4103/15/1 L1
+(0)
+## programmable 1598 err_dbo_sys #12da6bd3
+
+2760/16/1 L1 v
+(0)
+## programmable 1599 err_four_part_name #2137de71
+
+117/15/1 L1
+(0)

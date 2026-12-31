@@ -1,0 +1,600 @@
+## argument-types 1 x_order #180621f5
+
+305/16/1 L1
+## argument-types 2 x_group #45f48df3
+
+305/16/1 L1
+## argument-types 3 x_distinct #0cf7585b
+
+421/16/1 L1
+## argument-types 4 x_union #649b0542
+
+5335/16/1 L1
+## argument-types 5 x_eq #bacad06b
+
+305/16/1 L1
+## argument-types 6 x_lt #32d99605
+
+305/16/1 L1
+## argument-types 7 x_in #6e87abd0
+
+305/16/1 L1
+## argument-types 8 x_between #02cd58b8
+
+305/16/1 L1
+## argument-types 9 x_join #29f5cf9e
+
+305/16/1 L1
+## argument-types 10 x_case #5e91c729
+
+305/16/1 L1
+## argument-types 11 x_partition #a78fef4b
+
+305/16/1 L1
+## argument-types 12 x_overorder #6e5acb42
+
+305/16/1 L1
+## argument-types 13 x_isnull_cmp #5e374e59
+
+(first)
+## argument-types 14 x_like #53e974c2
+
+8116/16/1 L1
+## argument-types 15 g_order #5d0d3c85
+
+249/16/1 L1
+## argument-types 16 g_group #8fae1a11
+
+249/16/1 L1
+## argument-types 17 g_distinct #15c56efc
+
+421/16/1 L1
+## argument-types 18 g_union #9bddb44d
+
+5335/16/1 L1
+## argument-types 19 g_eq #ffc49dd7
+
+403/16/1 L1
+## argument-types 20 g_lt #0a1f37d3
+
+403/16/1 L1
+## argument-types 21 g_in #a77f7d4e
+
+403/16/1 L1
+## argument-types 22 g_between #ec697f46
+
+403/16/1 L1
+## argument-types 23 g_join #468ed532
+
+403/16/1 L1
+## argument-types 24 g_case #5547d66d
+
+403/16/1 L1
+## argument-types 25 g_partition #15837b2f
+
+249/16/1 L1
+## argument-types 26 g_overorder #4a3faeba
+
+249/16/1 L1
+## argument-types 27 g_isnull_cmp #ebcb7c07
+
+(first)
+## argument-types 28 g_like #6f2f5bdc
+
+8116/16/1 L1
+## argument-types 29 tx_order #ef6c210a
+
+306/16/2 L1
+## argument-types 30 tx_group #17b4165e
+
+306/16/2 L1
+## argument-types 31 tx_distinct #b28527bb
+
+421/16/1 L1
+## argument-types 32 tx_union #2ea66c2f
+
+5335/16/1 L1
+## argument-types 33 tx_eq #1cf8db6a
+
+402/16/1 L1
+## argument-types 34 tx_lt #9f530c85
+
+402/16/1 L1
+## argument-types 35 tx_in #b2f8c223
+
+402/16/1 L1
+## argument-types 36 tx_between #ce378553
+
+402/16/1 L1
+## argument-types 37 tx_join #6b15fb6b
+
+402/16/1 L1
+## argument-types 38 tx_case #d8e280a2
+
+402/16/1 L1
+## argument-types 39 tx_partition #95c88682
+
+306/16/2 L1
+## argument-types 40 tx_overorder #4512ec55
+
+306/16/2 L1
+## argument-types 41 tx_isnull_cmp #dda01218
+
+(first)
+## argument-types 42 tx_like #8ff2326b
+
+(first)
+## argument-types 43 nt_order #17227c4e
+
+306/16/2 L1
+## argument-types 44 nt_group #5ee71738
+
+306/16/2 L1
+## argument-types 45 nt_distinct #9f500b3a
+
+421/16/1 L1
+## argument-types 46 nt_union #2ef15f26
+
+5335/16/1 L1
+## argument-types 47 nt_eq #502ebf07
+
+402/16/1 L1
+## argument-types 48 nt_lt #cbde20d4
+
+402/16/1 L1
+## argument-types 49 nt_in #d7998d9d
+
+402/16/1 L1
+## argument-types 50 nt_between #1e48be7a
+
+402/16/1 L1
+## argument-types 51 nt_join #e12faa97
+
+402/16/1 L1
+## argument-types 52 nt_case #27c78d99
+
+402/16/1 L1
+## argument-types 53 nt_partition #2cf49e61
+
+306/16/2 L1
+## argument-types 54 nt_overorder #5c748b3e
+
+306/16/2 L1
+## argument-types 55 nt_isnull_cmp #2fc72d26
+
+(first)
+## argument-types 56 nt_like #dbf6ded5
+
+(first)
+## argument-types 57 im_order #d70b2a9d
+
+306/16/2 L1
+## argument-types 58 im_group #10a1ced0
+
+306/16/2 L1
+## argument-types 59 im_distinct #d719eb4c
+
+421/16/1 L1
+## argument-types 60 im_union #e5e59ef0
+
+5335/16/1 L1
+## argument-types 61 im_eq #92b75c96
+
+402/16/1 L1
+## argument-types 62 im_lt #e9548a10
+
+402/16/1 L1
+## argument-types 63 im_in #6bd142cd
+
+402/16/1 L1
+## argument-types 64 im_between #ad2a61e5
+
+402/16/1 L1
+## argument-types 65 im_join #0d617bdf
+
+402/16/1 L1
+## argument-types 66 im_case #e22b7d54
+
+402/16/1 L1
+## argument-types 67 im_partition #14565daf
+
+306/16/2 L1
+## argument-types 68 im_overorder #3a85a1e6
+
+306/16/2 L1
+## argument-types 69 im_isnull_cmp #3c43fa81
+
+(first)
+## argument-types 70 im_like #36d2c0ef
+
+8116/16/1 L1
+## argument-types 71 j_order #a75dc80d
+
+13636/16/2 L1
+## argument-types 72 j_group #1ad4b873
+
+13636/16/2 L1
+## argument-types 73 j_distinct #335cfead
+
+421/16/1 L1
+## argument-types 74 j_union #ab8619b1
+
+5335/16/1 L1
+## argument-types 75 j_eq #373d5de5
+
+13636/16/1 L1
+## argument-types 76 j_lt #a2adf229
+
+13636/16/1 L1
+## argument-types 77 j_in #64a243da
+
+13636/16/1 L1
+## argument-types 78 j_between #6752d751
+
+13636/16/1 L1
+## argument-types 79 j_join #c84ad943
+
+13636/16/1 L1
+## argument-types 80 j_case #ca37cd78
+
+13636/16/1 L1
+## argument-types 81 j_partition #07c5d577
+
+13636/16/2 L1
+## argument-types 82 j_overorder #4bf5d43b
+
+13636/16/2 L1
+## argument-types 83 j_isnull_cmp #fd3cf2f2
+
+(first)
+## argument-types 84 j_like #87d05dcc
+
+8116/16/1 L1
+## argument-types 85 v_order #1b7647e2
+
+42213/16/1 L1
+## argument-types 86 v_group #b9805d8f
+
+42213/16/1 L1
+## argument-types 87 v_distinct #e620fab7
+
+421/16/1 L1
+## argument-types 88 v_union #1e25a061
+
+5335/16/1 L1
+## argument-types 89 v_eq #7d1ec83a
+
+8117/16/1 L1
+## argument-types 90 v_lt #f671ef35
+
+8117/16/1 L1
+## argument-types 91 v_in #a14d205a
+
+8117/16/1 L1
+## argument-types 92 v_between #de922a83
+
+8117/16/1 L1
+## argument-types 93 v_join #934cc575
+
+8117/16/1 L1
+## argument-types 94 v_case #a0f4569b
+
+8117/16/1 L1
+## argument-types 95 v_partition #1ad08b27
+
+42213/16/1 L1
+## argument-types 96 v_overorder #c276ad47
+
+42213/16/1 L1
+## argument-types 97 v_isnull_cmp #b68a219b
+
+(first)
+## argument-types 98 v_like #f8a2b166
+
+8116/16/6 L1
+## argument-types 99 a000 #09170eec
+
+(first)
+## argument-types 100 a001 #ff4cc9c3
+
+206/16/2 L1
+## argument-types 101 a002 #64deaec0
+
+206/16/2 L1
+## argument-types 102 a003 #cfb2cea7
+
+206/16/2 L1
+## argument-types 103 a004 #a0b50b67
+
+(first)
+## argument-types 104 a005 #157701d2
+
+206/16/2 L1
+## argument-types 105 a006 #214d544d
+
+8116/16/1 L1
+## argument-types 106 a007 #320597ac
+
+206/16/2 L1
+## argument-types 107 a008 #f5bbfaf4
+
+206/16/2 L1
+## argument-types 108 a009 #cad196f7
+
+(first)
+## argument-types 109 a010 #e4b5684c
+
+206/16/2 L1
+## argument-types 110 a011 #3bcc6f19
+
+206/16/2 L1
+## argument-types 111 a012 #43748644
+
+(first)
+## argument-types 112 a013 #d30d3ed9
+
+8116/16/1 L1
+## argument-types 113 a014 #9ac72699
+
+(first)
+## argument-types 114 a015 #b80fb7fb
+
+(first)
+## argument-types 115 a016 #7bd9f046
+
+(first)
+## argument-types 116 a017 #602e048e
+
+206/16/2 L1
+## argument-types 117 a018 #6b4d93e0
+
+8116/16/1 L1
+## argument-types 118 a019 #3bae6cb8
+
+8116/16/1 L1
+## argument-types 119 a020 #e2d6abd3
+
+(first)
+## argument-types 120 a021 #51754057
+
+8116/16/1 L1
+## argument-types 121 a022 #e9fd1638
+
+(first)
+## argument-types 122 a023 #dc5a73e5
+
+(first)
+## argument-types 123 a024 #3ac2af16
+
+(first)
+## argument-types 124 a025 #b86c12d7
+
+206/16/2 L1
+## argument-types 125 a026 #270cac07
+
+(first)
+## argument-types 126 a027 #00e219b3
+
+8116/16/1 L1
+## argument-types 127 a028 #712d9599
+
+(first)
+## argument-types 128 a029 #4a0eb720
+
+206/16/2 L1
+## argument-types 129 a030 #dc46817d
+
+(first)
+## argument-types 130 a031 #2b124b03
+
+(first)
+## argument-types 131 a032 #afb889f7
+
+(first)
+## argument-types 132 a033 #2dd016d9
+
+(first)
+## argument-types 133 a034 #16c27467
+
+189/15/1 L1
+## argument-types 134 a035 #9c56db4e
+
+(first) ; (NULL)
+## argument-types 135 a036 #771af824
+
+8116/16/1 L1
+## argument-types 136 a037 #8167edaa
+
+(first)
+## argument-types 137 a038 #711808f8
+
+8116/16/1 L1
+## argument-types 138 a039 #330e2e0e
+
+8116/16/1 L1
+## argument-types 139 a040 #2010e4d6
+
+8116/16/1 L1
+## argument-types 140 a041 #b81f4d84
+
+(first)
+## argument-types 141 a042 #68398825
+
+206/16/2 L1
+## argument-types 142 a043 #2259c407
+
+(first)
+## argument-types 143 a044 #6cebae09
+
+(first)
+## argument-types 144 a045 #83bc55ea
+
+8116/16/1 L1
+## argument-types 145 a046 #edc19cae
+
+(first)
+## argument-types 146 a047 #727574ec
+
+(first)
+## argument-types 147 a048 #2a210b5c
+
+(first)
+## argument-types 148 a049 #79a83fcc
+
+(first)
+## argument-types 149 a050 #51eb1e56
+
+(first)
+## argument-types 150 a051 #3bf314d1
+
+(first)
+## argument-types 151 a052 #e78ae3c8
+
+8116/16/1 L1
+## argument-types 152 a053 #a3233f08
+
+8116/16/1 L1
+## argument-types 153 a054 #a7221d01
+
+(first)
+## argument-types 154 a055 #5c4553ca
+
+8116/16/1 L1
+## argument-types 155 a056 #4cf90949
+
+(first)
+## argument-types 156 a057 #99122871
+
+206/16/2 L1
+## argument-types 157 a058 #d25f18a2
+
+(first)
+## argument-types 158 a059 #1d4d2b6a
+
+(first)
+## argument-types 159 a060 #f75a978d
+
+(first)
+## argument-types 160 a061 #fcc7c58b
+
+(first)
+## argument-types 161 a062 #b89bbe8b
+
+8116/16/1 L1
+## argument-types 162 a063 #ef3d8543
+
+(first)
+## argument-types 163 a064 #d04b8ec5
+
+206/16/2 L1
+## argument-types 164 a065 #48c4a911
+
+8117/16/1 L1
+## argument-types 165 a066 #db05e0d5
+
+8117/16/1 L1
+## argument-types 166 a067 #61a09618
+
+8117/16/1 L1
+## argument-types 167 a068 #2f171ca0
+
+8117/16/1 L1
+## argument-types 168 a069 #88c61730
+
+8117/16/1 L1
+## argument-types 169 a070 #b5c59e60
+
+8117/16/1 L1
+## argument-types 170 a071 #9bfa39e1
+
+6210/16/1 L1 ; 8117/16/1 L1
+## argument-types 171 a072 #6989176f
+
+(first) ; (0)
+## argument-types 172 a073 #554c11f0
+
+8117/16/1 L1
+## argument-types 173 a074 #7e6c3187
+
+8117/16/1 L1
+## argument-types 174 a075 #a7350071
+
+4145/15/1 L1
+## argument-types 175 a076 #17b01bdf
+
+(first)
+## argument-types 176 a077 #0e706673
+
+206/16/2 L1
+## argument-types 177 a078 #3a06d4c1
+
+206/16/2 L1
+## argument-types 178 a079 #6e4120de
+
+206/16/2 L1
+## argument-types 179 a080 #4591d448
+
+529/16/1 L1
+## argument-types 180 a081 #89f5b4b4
+
+529/16/1 L1
+## argument-types 181 a082 #1b5953a4
+
+529/16/1 L1
+## argument-types 182 a083 #873afd9a
+
+8116/16/1 L1
+## argument-types 183 a084 #94d3db70
+
+8116/16/1 L1
+## argument-types 184 a085 #1d9e7075
+
+8116/16/1 L1
+## argument-types 185 a086 #766a6455
+
+8116/16/1 L1
+## argument-types 186 a087 #a6bbfd78
+
+8116/16/1 L1
+## argument-types 187 a089 #580e0c7a
+
+8116/16/4 L1
+## argument-types 188 a090 #b7776ec6
+
+8184/16/1 L1
+## argument-types 189 a091 #691e85e7
+
+206/16/2 L1
+## argument-types 190 a092 #b3e844cb
+
+(first)
+## argument-types 191 a093 #582a8997
+
+8117/16/1 L1
+## argument-types 192 a094 #a48ba4dc
+
+206/16/2 L1
+## argument-types 193 a095 #d9cdeadf
+
+8117/16/1 L1
+## argument-types 194 a096 #96d1e022
+
+8117/16/1 L1
+## argument-types 195 a097 #5f918515
+
+402/16/1 L1
+## argument-types 196 a098 #66e9ab41
+
+(first)
+## argument-types 197 a099 #04ac3a1f
+
+402/16/1 L1
+## argument-types 198 a100 #c70619e8
+
+206/16/2 L1
+## argument-types 199 a101 #3e3aac04
+
+206/16/2 L1
+## argument-types 200 a102 #a7907ac0
+
+206/16/2 L1

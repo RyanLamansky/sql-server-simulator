@@ -1,0 +1,188 @@
+## window-frames 1 zzwf_sum_rows #0fde4f17
+(1,10) ; (2,10) ; (3,30) ; (4,5) ; (5,10) ; (6,5) ; (7,7) ; 8153/0/1 L4
+## window-frames 2 zzwf_sum_rows_following #2e1ace9d
+(1,40) ; (2,30) ; (3,30) ; (4,10) ; (5,5) ; (6,NULL) ; (7,7) ; 8153/0/1 L4
+## window-frames 3 zzwf_sum_range_default #2967f40d
+(1,10) ; (2,NULL) ; (3,40) ; (4,10) ; (5,10) ; (6,NULL) ; (7,7) ; 8153/0/1 L4
+## window-frames 4 zzwf_sum_range_ties #93cb17ff
+(1,7.000) ; (2,9.250) ; (3,9.250) ; (4,13.375) ; (5,5.500) ; (6,13.375) ; (7,21.125) ; 8153/0/1 L4
+## window-frames 5 zzwf_avg_decimal #e2da527e
+(1,1.875000) ; (2,1.875000) ; (3,1.875000) ; (4,4.812500) ; (5,4.812500) ; (6,4.812500) ; (7,7.750000) ; 8153/0/1 L4
+## window-frames 6 zzwf_avg_int #cc5f36f6
+(1,20) ; (2,20) ; (3,20) ; (4,5) ; (5,5) ; (6,5) ; (7,7) ; 8153/0/1 L4
+## window-frames 7 zzwf_count_star_frame #f2b1a518
+(1,0) ; (2,1) ; (3,2) ; (4,3) ; (5,4) ; (6,5) ; (7,6)
+## window-frames 8 zzwf_min_max_frame #0fa80843
+(1,x,z) ; (2,x,z) ; (3,w,z) ; (4,v,z) ; (5,u,z) ; (6,u,y) ; (7,u,w) ; 8153/0/1 L4
+## window-frames 9 zzwf_stdev_frame #9d7b808e
+(1,NULL) ; (2,NULL) ; (3,1.4142135623730951) ; (4,1.0606601717798212) ; (5,1.0606601717798212) ; (6,1.4142135623730951) ; (7,2.8284271247461903) ; 8153/0/1 L4
+## window-frames 10 zzwf_var_partition #62b8e9ef
+(1,0.28125,0.140625) ; (2,0.28125,0.140625) ; (3,0.28125,0.140625) ; (4,0.9453125,0.47265625) ; (5,0.9453125,0.47265625) ; (6,0.9453125,0.47265625) ; (7,NULL,0) ; 8153/0/1 L4
+## window-frames 11 zzwf_count_distinct_over #39841e16
+10759/15/1 L4
+## window-frames 12 zzwf_range_offset #d6a1b9ea
+4194/16/1 L4
+## window-frames 13 zzwf_rows_without_order #5b009031
+102/15/1 L4
+## window-frames 14 zzwf_frame_reversed #5a09c643
+4193/16/5 L4
+## window-frames 15 zzwf_frame_following_start #8a31b1f8
+(1,35) ; (2,40) ; (3,10) ; (4,12) ; (5,7) ; (6,7) ; (7,NULL) ; 8153/0/1 L4
+## window-frames 16 zzwf_frame_unbounded_both #712d1572
+(1,57) ; (2,57) ; (3,57) ; (4,57) ; (5,57) ; (6,57) ; (7,57) ; 8153/0/1 L4
+## window-frames 17 zzwf_frame_neg_offset #e819c344
+102/15/1 L4
+## window-frames 18 zzwf_frame_var_offset #c1cdced3
+102/15/1 L4
+## window-frames 19 zzwf_string_agg_over #1e9a5964
+4113/15/4 L4
+## window-frames 20 zzwf_rank_family #b7bef99e
+(1,6,6,4) ; (2,1,1,1) ; (3,7,7,5) ; (4,3,3,2) ; (5,4,3,2) ; (6,2,1,1) ; (7,5,5,3)
+## window-frames 21 zzwf_ntile #a8d60240
+(1,1,1) ; (2,1,2) ; (3,1,3) ; (4,2,4) ; (5,2,5) ; (6,3,6) ; (7,3,7)
+## window-frames 22 zzwf_ntile_zero #5bb2765a
+4116/15/1 L4
+## window-frames 23 zzwf_ntile_null #74b3119e
+4116/15/1 L4
+## window-frames 24 zzwf_ntile_var #e1cbe0a1
+(1,1) ; (2,1) ; (3,2) ; (4,1) ; (5,1) ; (6,2) ; (7,1)
+## window-frames 25 zzwf_ntile_expr #d425dfed
+4195/15/1 L4
+## window-frames 26 zzwf_rank_no_order #bb4c436a
+4112/15/1 L4
+## window-frames 27 zzwf_row_number_order_const #02af762a
+(1,1) ; (2,2) ; (3,3) ; (4,4) ; (5,5) ; (6,6) ; (7,7)
+## window-frames 28 zzwf_row_number_frame #49a34429
+10752/15/3 L4
+## window-frames 29 zzwf_percent_rank #8c5c0915
+(1,0.5,0.6666666666666666) ; (2,0,0.3333333333333333) ; (3,1,1) ; (4,0.5,1) ; (5,0.5,1) ; (6,0,0.3333333333333333) ; (7,0,1)
+## window-frames 30 zzwf_percentile_cont #1aa67f17
+(a,1.875,1.500) ; (b,4.8125,4.125) ; (c,7.75,7.750)
+## window-frames 31 zzwf_percentile_cont_desc #9562e979
+(a,25) ; (b,5) ; (c,7)
+## window-frames 32 zzwf_percentile_out_of_range #33635c86
+8727/16/1 L4
+## window-frames 33 zzwf_percentile_order_by_over #1c6a559a
+10758/15/1 L4
+## window-frames 34 zzwf_percentile_type #ffe5f31c
+(float,decimal)
+## window-frames 35 zzwf_lag_lead #f44bedb9
+(1,NULL,30) ; (2,10,5) ; (3,NULL,5) ; (4,30,NULL) ; (5,5,7) ; (6,5,NULL) ; (7,NULL,NULL)
+## window-frames 36 zzwf_lag_default #b06badd2
+(1,-1) ; (2,10) ; (3,NULL) ; (4,-1) ; (5,5) ; (6,5) ; (7,-1)
+## window-frames 37 zzwf_lag_default_type #76a4dace
+(1,1) ; (2,10) ; (3,NULL) ; (4,30) ; (5,5) ; (6,5) ; (7,NULL)
+## window-frames 38 zzwf_lag_default_string #057220a7
+(1,none) ; (2,x) ; (3,NULL) ; (4,z) ; (5,y) ; (6,w) ; (7,v)
+## window-frames 39 zzwf_lag_default_bad #1c6be9ee
+245/16/1 L4
+## window-frames 40 zzwf_lag_negative #fdbb7264
+8730/16/1 L4
+## window-frames 41 zzwf_lag_zero #93df6f4a
+(1,10) ; (2,NULL) ; (3,30) ; (4,5) ; (5,5) ; (6,NULL) ; (7,7)
+## window-frames 42 zzwf_lag_null_offset #2f738b28
+(1,NULL) ; (2,NULL) ; (3,NULL) ; (4,NULL) ; (5,NULL) ; (6,NULL) ; (7,NULL)
+## window-frames 43 zzwf_lag_var_offset #3549f6e3
+(1,NULL) ; (2,NULL) ; (3,10) ; (4,NULL) ; (5,30) ; (6,5) ; (7,5)
+## window-frames 44 zzwf_lag_column_offset #6f68b49e
+(1,NULL) ; (2,NULL) ; (3,NULL) ; (4,NULL) ; (5,NULL) ; (6,NULL) ; (7,NULL)
+## window-frames 45 zzwf_lag_no_order #be227427
+4112/15/1 L4
+## window-frames 46 zzwf_lag_frame #54f6de84
+10752/15/1 L4
+## window-frames 47 zzwf_lag_ignore_nulls #e2633579
+(1,NULL,30) ; (2,10,30) ; (3,10,5) ; (4,30,5) ; (5,5,7) ; (6,5,7) ; (7,5,NULL)
+## window-frames 48 zzwf_lag_respect_nulls #2be47192
+(1,NULL) ; (2,10) ; (3,NULL) ; (4,30) ; (5,5) ; (6,5) ; (7,NULL)
+## window-frames 49 zzwf_first_last_value #7efd727d
+(1,10,10) ; (2,10,NULL) ; (3,10,30) ; (4,5,5) ; (5,5,5) ; (6,5,NULL) ; (7,7,7)
+## window-frames 50 zzwf_last_value_full_frame #bbb9fece
+(1,30) ; (2,30) ; (3,30) ; (4,NULL) ; (5,NULL) ; (6,NULL) ; (7,7)
+## window-frames 51 zzwf_first_value_ignore_nulls #5eccc410
+(1,10,10) ; (2,30,10) ; (3,30,30) ; (4,5,5) ; (5,5,5) ; (6,7,5) ; (7,7,7)
+## window-frames 52 zzwf_first_value_no_order #3882c93b
+4112/15/1 L4
+## window-frames 53 zzwf_first_value_string #5936619c
+(1,z) ; (2,z) ; (3,z) ; (4,z) ; (5,z) ; (6,z) ; (7,z)
+## window-frames 54 zzwf_nth_value #6952cb81
+195/15/10 L4
+## window-frames 55 zzwf_window_clause #f68363de
+(1,10,10) ; (2,10,10) ; (3,40,20) ; (4,5,5) ; (5,10,5) ; (6,10,5) ; (7,7,7) ; 8153/0/1 L4
+## window-frames 56 zzwf_window_clause_extend #e6135201
+(1,10) ; (2,10) ; (3,30) ; (4,5) ; (5,10) ; (6,5) ; (7,7) ; 8153/0/1 L4
+## window-frames 57 zzwf_window_clause_chain #c85d441f
+(1,10) ; (2,10) ; (3,40) ; (4,5) ; (5,10) ; (6,10) ; (7,7) ; 8153/0/1 L4
+## window-frames 58 zzwf_window_clause_undefined #8c3cd196
+5362/15/3 L4
+## window-frames 59 zzwf_window_clause_dup #dd71b7c0
+16211/15/1 L4
+## window-frames 60 zzwf_window_clause_override_order #acb0299f
+4123/15/2 L4
+## window-frames 61 zzwf_window_clause_cycle #3b970f3a
+5365/15/1 L4
+## window-frames 62 zzwf_window_clause_partition_extend #5dd58467
+(1,10) ; (2,10) ; (3,40) ; (4,5) ; (5,10) ; (6,10) ; (7,7) ; 8153/0/1 L4
+## window-frames 63 zzwf_in_where #e86d529e
+4108/15/1 L4
+## window-frames 64 zzwf_in_group_by #5a0a105b
+4108/15/1 L4
+## window-frames 65 zzwf_nested #8d20984f
+4109/15/1 L4
+## window-frames 66 zzwf_in_order_by #3229d22c
+(3) ; (1) ; (7) ; (4) ; (5) ; (6) ; (2)
+## window-frames 67 zzwf_over_aggregate #47560589
+(a,57,1) ; (b,57,2) ; (c,57,3) ; 8153/0/1 L4
+## window-frames 68 zzwf_over_group_column_missing #c2e4bfea
+8120/16/1 L4
+## window-frames 69 zzwf_distinct_with_window #8560cd04
+(a,3) ; (b,3) ; (c,1)
+## window-frames 70 zzwf_top_with_ties_window #e075e9e2
+(1,1) ; (2,1) ; (3,1)
+## window-frames 71 zzwf_window_in_cte_filter #2d1fc2bd
+(3) ; (4) ; (7)
+## window-frames 72 zzwf_window_over_union #715baf4b
+(NULL,47) ; (7,47) ; (10,47) ; (30,47) ; 8153/0/1 L4
+## window-frames 73 zzwf_window_partition_expr #086d3002
+(1,2) ; (2,2) ; (3,2) ; (4,3) ; (5,3) ; (6,2) ; (7,3)
+## window-frames 74 zzwf_window_partition_const #40206201
+(1,7) ; (2,7) ; (3,7) ; (4,7) ; (5,7) ; (6,7) ; (7,7)
+## window-frames 75 zzwf_window_order_const #ec1e4e7a
+5308/16/1 L4
+## window-frames 76 zzwf_window_order_subquery #c53bc56b
+(1,57) ; (2,57) ; (3,57) ; (4,57) ; (5,57) ; (6,57) ; (7,57) ; 8153/0/1 L4
+## window-frames 77 zzwf_window_on_text #3588088f
+306/16/2 L4
+## window-frames 78 zzwf_window_partition_xml #e808c05b
+305/16/1 L4
+## window-frames 79 zzwf_window_decimal_precision #3b29684a
+(38,3,6) ; 8153/0/1 L4
+## window-frames 80 zzwf_window_int_overflow #acfb543b
+(1,2147483647) ; 8115/16/2 L4
+## window-frames 81 zzwf_window_count_big #a96ed69b
+(bigint)
+## window-frames 82 zzwf_window_checksum_agg #5afbb096
+(1,20) ; (2,20) ; (3,20) ; (4,0) ; (5,0) ; (6,0) ; (7,7) ; 8153/0/1 L4
+## window-frames 83 zzwf_window_grouping #5392f3c0
+4113/15/2 L4
+## window-frames 84 zzwf_window_approx #10bb60f8
+4113/15/5 L4
+## window-frames 85 zzwf_window_json_arrayagg #2db0d5b7
+(1,[10,30]) ; (2,[10,30]) ; (3,[10,30]) ; (4,[5,5]) ; (5,[5,5]) ; (6,[5,5]) ; (7,[7])
+## window-frames 86 zzwf_window_merge_frames #026c20af
+(1,10) ; (2,10) ; (3,40) ; (4,35) ; (5,40) ; (6,10) ; (7,12) ; 8153/0/1 L4
+## window-frames 87 zzwf_window_rows_current #690b307e
+(1,10) ; (2,NULL) ; (3,30) ; (4,5) ; (5,5) ; (6,NULL) ; (7,7) ; 8153/0/1 L4
+## window-frames 88 zzwf_window_range_unbounded_following #af1a5526
+(1,40) ; (2,57) ; (3,30) ; (4,57) ; (5,57) ; (6,57) ; (7,47) ; 8153/0/1 L4
+## window-frames 89 zzwf_window_multi_order #595c828e
+(1,27) ; (2,27) ; (3,57) ; (4,12) ; (5,17) ; (6,17) ; (7,7) ; 8153/0/1 L4
+## window-frames 90 zzwf_window_collate_partition #daadc479
+(1,1) ; (2,1) ; (3,1) ; (4,1) ; (5,1) ; (6,1) ; (7,1)
+## window-frames 91 zzwf_window_null_partition #ed58c336
+(1,1) ; (2,2) ; (3,1) ; (4,2) ; (5,2) ; (6,2) ; (7,1)
+## window-frames 92 zzwf_window_update #7a10b752
+4108/15/1 L4
+## window-frames 93 zzwf_window_update_via_cte #d8c5c6df
+(1,2) ; (2,1)
+## window-frames 94 zzwf_window_delete_via_cte #8cf56ec2
+(1) ; (3)

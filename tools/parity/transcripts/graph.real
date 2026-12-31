@@ -1,0 +1,814 @@
+## graph 1 node_basic #f2467f67
+
+(Person,True,False) ; (Person,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (Person,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (Person,3,id,int,4,False,False,NULL,NULL,False) ; (Person,4,name,nvarchar,100,True,False,NULL,NULL,False)
+## graph 2 edge_basic #cb133a26
+
+(Knows,False,True) ; (Knows,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (Knows,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (Knows,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID, … 576 characters, 05c84931
+## graph 3 edge_nocols #30c90214
+
+(Knows,False,True) ; (Knows,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (Knows,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (Knows,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID, … 525 characters, 5fc902d3
+## graph 4 node_nocols #9aab28d5
+102/15/1 L1
+
+## graph 5 node_empty_cols #91bf5c5c
+102/15/1 L1
+
+## graph 6 node_temp #070f2d40
+13914/16/1 L1
+
+## graph 7 edge_temp #736f0af1
+13914/16/1 L1
+
+## graph 8 node_tvar #af21e001
+156/15/1 L1
+
+## graph 9 node_lower #ed15bf6b
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 10 node_bad_kw #d40893ec
+102/15/1 L1
+
+## graph 11 node_with_opt #37a00324
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 12 node_on_fg #4ccb539d
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 13 node_col_named #9ec5f44e
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,$node_id,int,4,True,False,NULL,NULL,False)
+## graph 14 node_col_graphid #9bda9f37
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,graph_id,int,4,True,False,NULL,NULL,False)
+## graph 15 node_col_nodeid #58968a7d
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,node_id,int,4,True,False,NULL,NULL,False)
+## graph 16 edge_col_from #e513346f
+
+(E,False,True) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID,False) ; (E,4,fr … 538 characters, b1f48cdd
+## graph 17 node_identity #5ad2e859
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,False,False,NULL,NULL,False) ; (P,4,n,int,4,True,False,NULL,NULL,False)
+## graph 18 node_computed #3687b8bd
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,a,int,4,True,False,NULL,NULL,False) ; (P,4,b,int,4,True,False,NULL,NULL,True)
+## graph 19 node_temporal #f42aba45
+13912/16/1 L1
+
+## graph 20 node_partition #17dc3884
+7712/0/1 L1
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 21 node_memory #07dde31e
+13910/16/1 L1
+
+## graph 22 node_select_into #aa092f7e
+
+(P,True,False) ; (Q,False,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False) ; (Q,1,$node_,nvarchar,2000,False,False,NULL,NULL,False) ; (Q,2,id,int,4,True,False,NULL,NULL,False)
+## graph 23 node_alter_add #ad9bc646
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False) ; (P,4,name,nvarchar,20,True,False,NULL,NULL,False)
+## graph 24 node_alter_drop_pseudo #5c906d4d
+102/15/1 L1
+
+## graph 25 node_alter_col_pseudo #2c1fd21b
+102/15/1 L1
+
+## graph 26 node_alter_drop #b1d9fa27
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 27 node_rename #e77a0881
+15477/0/1 L801 sp_rename
+(P2,True,False) ; (P2,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P2,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P2,3,id,int,4,True,False,NULL,NULL,False)
+## graph 28 node_drop #cc46b498
+
+
+## graph 29 node_to_edge #9413075d
+156/15/1 L1
+
+## graph 30 node_unique_idx #d8090668
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 31 edge_idx_from_to #f880699f
+
+(E,False,True) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID,False) ; (E,4,fr … 489 characters, aa2b6da3
+## graph 32 node_pk_nodeid #7bd3ad27
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 33 node_clustered_pk #e45068b6
+
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,False,False,NULL,NULL,False)
+## graph 34 node_view #983c69a6
+~
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 35 node_schema #29fdf814
+156/15/1 L1
+
+## graph 36 edge_schema #d68d1e10
+156/15/1 L1
+
+## graph 37 node_long_name #dc47cb73
+
+(PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP,True,False) ; (PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP … 653 characters, 0210e297
+## graph 38 node_bracket_name #e24dad3d
+({"type":"node","schema":"dbo","table":"my node","id":0})
+(my node,True,False) ; (my node,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (my node,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (my node,3,id,int,4,True,False,NULL,NULL,False)
+## graph 39 node_quote_name #0fe88f6f
+({"type":"node","schema":"dbo","table":"a\"b","id":0})
+(a"b,True,False) ; (a"b,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (a"b,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (a"b,3,id,int,4,True,False,NULL,NULL,False)
+## graph 40 edge_conn #24944556
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 41 edge_conn_unnamed #1f94e201
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 42 edge_conn_multi #5edc8ed7
+
+(C,True,False) ; (E,False,True) ; (P,True,False) ; (C,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (C,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (C,3,id,int,4,True,False,NULL, … 849 characters, 21f635a1
+## graph 43 edge_conn_missing #be6c1531
+13931/16/1 L1 ; 1750/16/1 L1
+
+## graph 44 edge_conn_not_node #f55d6763
+13933/16/1 L1 ; 1750/16/1 L1
+(X,False,False) ; (X,1,id,int,4,True,False,NULL,NULL,False)
+## graph 45 edge_conn_edge #198d3eec
+13933/16/1 L1 ; 1750/16/1 L1
+(F,False,True) ; (F,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (F,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (F,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID,False) ; (F,4,fr … 489 characters, a9ae798d
+## graph 46 edge_conn_on_node #26e2ebfa
+13930/16/1 L1 ; 1750/16/0 L1
+
+## graph 47 edge_conn_on_table #526cae7f
+13930/16/1 L1 ; 1750/16/0 L1
+
+## graph 48 edge_conn_dup #e78a30a5
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 49 edge_conn_alter #b76817cc
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 50 edge_conn_drop #4512e60d
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 51 edge_conn_drop_node #c836c760
+13934/16/1 L1
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 52 edge_conn_trunc_node #2e39a55c
+13944/16/1 L1
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 53 edge_conn_set_null #e7705b06
+156/15/1 L1
+
+## graph 54 edge_conn_no_action #d994b504
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 55 edge_conn_on_update #5a80219d
+156/15/1 L1
+
+## graph 56 edge_conn_temp #9810e485
+13931/16/1 L1 ; 1750/16/1 L1
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 57 edge_conn_xdb #719d6d44
+13931/16/1 L1 ; 1750/16/1 L1
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 58 edge_conn_two #25b32869
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 59 edge_conn_with_existing #17d2e149
+547/16/0 L1
+(C,True,False) ; (E,False,True) ; (P,True,False) ; (C,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (C,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (C,3,id,int,4,True,False,NULL, … 849 characters, 21f635a1
+## graph 60 edge_conn_nocheck #953f5c57
+
+(C,True,False) ; (E,False,True) ; (P,True,False) ; (C,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (C,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (C,3,id,int,4,True,False,NULL, … 849 characters, 21f635a1
+## graph 61 ec_catalog #6e3d912f
+207/16/1 L1
+
+## graph 62 ec_catalog_auto #d2834d1b
+(EC__,True)
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 63 ec_objects #bb67a401
+(E,U ,USER_TABLE) ; (ec,EC,EDGE_CONSTRAINT) ; (P,U ,USER_TABLE)
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 64 ec_info_schema #ec0847d9
+
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 65 ec_objprop #0d45e298
+(1,EC,NULL)
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 66 ec_helpconstraint #fc8d2c68
+(dbo.E) ; 0/0/1 L287 sp_helpconstraint   ; (EDGE CONSTRAINT,ec,No Action,(n/a),Enabled,(n/a),CONNECTION (zz_parity.dbo.P TO zz_parity.dbo.P)) ; 0/0/1 L342 sp_helpconstraint   ; 15470/0/1 L353 sp_helpconstraint
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 67 objprop_graph #6b58380f
+(NULL,NULL,NULL)
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 68 indexes #4245de9c
+(E,NULL,0,HEAP,False,False) ; (E,GRAPH_UNIQUE_INDEX,2,NONCLUSTERED,True,False) ; (P,PK,1,CLUSTERED,True,True) ; (P,GRAPH_UNIQUE_INDEX,2,NONCLUSTERED,True,False)
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 670 characters, 2899686a
+## graph 69 index_cols #ccde4a76
+~
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 70 sp_help_node #ee1855b2
+~
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 71 info_cols #21e44cf4
+~
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 72 colprop #6b125019
+(0,NULL,1) ; (1,NULL,2) ; (0,NULL,3)
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False)
+## graph 73 describe #db299951
+~
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 669 characters, 15be0571
+## graph 74 star_node #3ed1d766
+({"type":"node","schema":"dbo","table":"P","id":0},1,2)
+(P,True,False) ; (P,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (P,2,$node_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (P,3,id,int,4,True,False,NULL,NULL,False) ; (P,4,n,int,4,True,False,NULL,NULL,False)
+## graph 75 star_edge #fb84b72b
+({"type":"edge","schema":"dbo","table":"E","id":0},{"type":"node","schema":"dbo","table":"P","id":0},{"type":"node","schema":"dbo","table":"P","id":0},5)
+(E,False,True) ; (P,True,False) ; (E,1,graph_,bigint,8,False,True,1,GRAPH_ID,False) ; (E,2,$edge_,nvarchar,2000,False,False,2,GRAPH_ID_COMPUTED,False) ; (E,3,from_,int,4,False,True,4,GRAPH_FROM_OBJ_ID … 712 characters, 9ba0595f
+## graph 76 d00 #161317b7
+
+({"type":"node","schema":"dbo","table":"Person","id":0})
+## graph 77 d01 #f9fbb84c
+
+({"type":"node","schema":"dbo","table":"Person","id":0},{"type":"node","schema":"dbo","table":"Person","id":0},{"type":"node","schema":"dbo","table":"Person","id":0})
+## graph 78 d02 #f1d1525b
+
+({"type":"node","schema":"dbo","table":"Person","id":1})
+## graph 79 d03 #f9161ea6
+
+({"type":"edge","schema":"dbo","table":"LivesIn","id":0},{"type":"node","schema":"dbo","table":"Person","id":0},{"type":"node","schema":"dbo","table":"City","id":0}) ; ({"type":"edge","schema":"dbo"," … 669 characters, d91075c6
+## graph 80 d04 #e099326c
+
+207/16/1 L1
+## graph 81 d05 #20a5b884
+
+207/16/1 L1
+## graph 82 d06 #1886b65e
+
+207/16/1 L1
+## graph 83 d07 #0025c274
+
+207/16/1 L1
+## graph 84 d08 #b2ef58e6
+
+(0,Person,dbo,node) ; (1,Person,dbo,node) ; (2,Person,dbo,node) ; (3,Person,dbo,node) ; (4,Person,dbo,node)
+## graph 85 d09 #565941b8
+
+(1,54,108)
+## graph 86 d10 #a532b87e
+
+(0,1) ; (1,1) ; (2,1) ; (3,1) ; (4,1)
+## graph 87 d11 #a1478221
+
+(0,1) ; (1,1) ; (2,1) ; (3,1) ; (4,1) ; (5,1)
+## graph 88 d12 #7e92c1c2
+
+({"type":"node","schema":"dbo","table":"Person","id":7})
+## graph 89 d13 #55ec98a8
+
+(NULL)
+## graph 90 d14 #b4c9be34
+
+(NULL)
+## graph 91 d15 #7e54693d
+
+(NULL,NULL)
+## graph 92 d16 #df8abfa6
+
+({"type":"node","schema":"dbo","table":"Person","id":-1})
+## graph 93 d17 #bfb0c29c
+
+({"type":"edge","schema":"dbo","table":"Knows","id":3})
+## graph 94 d18 #0088cd66
+
+(NULL)
+## graph 95 d19 #8ebbca48
+
+(42)
+## graph 96 d20 #6e0e441b
+
+(NULL)
+## graph 97 d21 #2bd9ac26
+
+(NULL,NULL,NULL)
+## graph 98 d22 #a5b653ac
+
+(NULL)
+## graph 99 d23 #f4f41f71
+
+(3,NULL)
+## graph 100 d24 #b73d6f97
+
+8116/16/1 L1
+## graph 101 d25 #ca7aacd2
+
+8116/16/1 L1
+## graph 102 d26 #b5317e57
+
+174/15/1 L1
+## graph 103 d27 #2356be06
+
+(5)
+## graph 104 d28 #0db7e57b
+
+(100)
+## graph 105 d29 #6fb2bd0c
+
+13921/16/1 L1 ; 3621/0/0 L1
+## graph 106 d30 #24c60d72
+
+2601/14/1 L1 ; 3621/0/0 L1
+## graph 107 d31 #4ea44f25
+
+13921/16/1 L1 ; 3621/0/0 L1
+## graph 108 d32 #e993324b
+
+13921/16/1 L1 ; 3621/0/0 L1
+## graph 109 d33 #cec7862a
+
+(7)
+## graph 110 d34 #d93c217e
+
+515/16/2 L1 ; 3621/0/0 L1
+## graph 111 d35 #e32ed587
+
+515/16/2 L1 ; 3621/0/0 L1
+## graph 112 d36 #c5f712ce
+
+(7)
+## graph 113 d37 #e008d146
+
+515/16/2 L1 ; 3621/0/0 L1
+## graph 114 d38 #a0ed87c3
+
+515/16/2 L1 ; 3621/0/0 L1
+## graph 115 d39 #ec439d3a
+
+(Bob)
+## graph 116 d40 #d4f5be36
+
+(50)
+## graph 117 d41 #86d92117
+
+271/16/1 L1
+## graph 118 d42 #ceab920a
+
+271/16/1 L1
+## graph 119 d43 #4b7d7dca
+
+271/16/1 L1
+## graph 120 d44 #ecc65a19
+
+(Al)
+## graph 121 d45 #5e39d1d8
+
+(6)
+## graph 122 d46 #79e1355b
+
+(4)
+## graph 123 d47 #b09929f4
+
+(4)
+## graph 124 d48 #d934a0b2
+
+(6)
+## graph 125 d49 #75b07ba7
+
+(6)
+## graph 126 d50 #947ed9e9
+
+({"type":"node","schema":"dbo","table":"Person","id":5})
+## graph 127 d51 #05f98733
+
+({"type":"node","schema":"dbo","table":"Person","id":0})
+## graph 128 d52 #06e0c913
+
+(10,9)
+## graph 129 d53 #a6e214f3
+
+~
+## graph 130 d54 #3355454b
+
+(5)
+## graph 131 d55 #6eae2bc8
+
+(Alice)
+## graph 132 d56 #9b01e53e
+
+
+## graph 133 d57 #fb774c28
+
+(Bob)
+## graph 134 d58 #cd52e7ac
+
+(Eve) ; (Dave) ; (Carol) ; (Bob) ; (Alice)
+## graph 135 d59 #69bb1a2a
+
+(0,1) ; (1,1) ; (2,1) ; (3,1) ; (4,1)
+## graph 136 d60 #d1bfb530
+
+15477/0/1 L801 sp_rename ; (People) ; (People)
+## graph 137 d61 #c7daa024
+
+(4,0) ; 8153/0/1 L1
+## graph 138 d62 #0ff29063
+
+({"type":"node","schema":"dbo","table":"Person","id":4},{"type":"edge","schema":"dbo","table":"Knows","id":0})
+## graph 139 d63 #1cf37a52
+
+({"type":"node","schema":"dbo",)
+## graph 140 d64 #586311ec
+
+(2)
+## graph 141 d68 #bde52cdc
+
+(bigint,int)
+## graph 142 d69 #c3ac42b3
+
+(False,1,g,True,127,bigint,8,19,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,True,False,NULL,NULL,NULL,38,8,NULL,NULL) ; (False,2,n,T … 642 characters, 04feb3b1
+## graph 143 d70 #75d56d05
+
+({"type":"edge","schema":"dbo",)
+## graph 144 ins_ok #56e56c46
+
+
+(1)
+## graph 145 ins_bad #e6f1abc7
+
+
+547/16/0 L1 ; 3621/0/0 L1
+## graph 146 ins_bad_x #6f25d542
+
+
+547/16/0 L1 ; 3621/0/0 L1
+## graph 147 ins_two #fc90361f
+
+
+547/16/0 L1 ; 3621/0/0 L1
+## graph 148 ins_dangling #447ff96f
+
+
+547/16/0 L1 ; 3621/0/0 L1
+## graph 149 upd_bad #5efb9cf8
+
+
+271/16/1 L1
+## graph 150 del_node #e6687220
+
+
+547/16/0 L1 ; 3621/0/0 L1
+## graph 151 del_node_unref #e9cde745
+
+
+(1)
+## graph 152 del_node_cascade #cdeece89
+
+
+(0)
+## graph 153 del_node_noec #11494728
+
+
+(1,1)
+## graph 154 nocheck #52579bcf
+
+
+(True,True)
+## graph 155 recheck #1ec44db8
+
+
+547/16/0 L1
+## graph 156 check_only #2ed1ad27
+
+
+(False,True)
+## graph 157 nocheck_all #d8ede14b
+
+
+(True)
+## graph 158 drop_ec_then_drop_node #ecb88ebf
+
+
+(0)
+## graph 159 drop_edge_then_node #59382033
+
+
+(0)
+## graph 160 add_clause_existing #9f34586b
+
+
+547/16/0 L1
+## graph 161 add_clause_nocheck #6d7f18ac
+
+
+(True)
+## graph 162 cascade_trigger #666e6f9a
+
+
+(0)
+## graph 163 cascade_chain #57cfde8e
+
+
+(0)
+## graph 164 merge_ins_bad #97290e80
+
+
+547/16/0 L1 ; 3621/0/0 L1
+## graph 165 rename_node #c409f92f
+
+
+15477/0/1 L801 sp_rename ; (C2)
+## graph 166 ec_name_dup #1bde9e13
+
+
+2714/16/5 L1 ; 1750/16/1 L1
+## graph 167 ec_same_as_obj #252f1f09
+
+2714/16/5 L1 ; 1750/16/1 L1
+(1)
+## graph 168 ec_drop_missing #cf69070b
+
+
+3728/16/1 L1 ; 3727/16/0 L1
+## graph 169 ec_tran #17a6830c
+
+
+547/16/0 L1 ; 3621/0/0 L1 ; (0)
+## graph 170 ec_xact_abort #63b5663d
+
+
+547/16/0 L1
+## graph 171 ec_try #d9c6a3ce
+
+
+(547,16,0,The INSERT statement conflicted with the EDGE constraint "ec". The conflict occurred in database "zz_parity", table "dbo.E".)
+## graph 172 m00 #bc55acc4
+
+(Alice,Bob) ; (Alice,Carol) ; (Bob,Carol) ; (Carol,Dave) ; (Dave,Alice) ; (Eve,Eve)
+## graph 173 m01 #bf97083b
+
+(Alice,Bob) ; (Alice,Carol) ; (Bob,Carol) ; (Carol,Dave) ; (Dave,Alice) ; (Eve,Eve)
+## graph 174 m02 #d527b3b6
+
+(Alice,2001,Bob) ; (Alice,2004,Carol)
+## graph 175 m03 #ec78151d
+
+(Alice,Carol) ; (Alice,Dave) ; (Bob,Dave) ; (Carol,Alice) ; (Dave,Bob) ; (Dave,Carol) ; (Eve,Eve)
+## graph 176 m04 #461675f2
+
+(Alice,Carol) ; (Alice,Dave) ; (Bob,Dave) ; (Carol,Alice) ; (Dave,Bob) ; (Dave,Carol) ; (Eve,Eve)
+## graph 177 m05 #c2b79e03
+
+(Eve,Eve)
+## graph 178 m06 #eeaa32da
+
+(Alice,Bob) ; (Alice,Carol) ; (Bob,Carol) ; (Carol,Dave) ; (Dave,Alice) ; (Eve,Eve)
+## graph 179 m07 #33827318
+
+(Eve,Eve)
+## graph 180 m08 #17ec4034
+
+(Alice,Paris) ; (Bob,Paris) ; (Carol,Rome) ; (Dave,Rome)
+## graph 181 m09 #76a2bf63
+
+(Alice,Bob,Paris) ; (Carol,Dave,Rome)
+## graph 182 m10 #c7dbd661
+
+(Eve,Eve)
+## graph 183 m11 #b1778bf9
+
+(6)
+## graph 184 m12 #69bc0716
+
+(Alice)
+## graph 185 m13 #43922e4d
+
+
+## graph 186 m14 #96a7ad0f
+
+(Alice,2) ; (Bob,1) ; (Carol,1) ; (Dave,1) ; (Eve,1)
+## graph 187 m15 #bcaba28c
+
+13905/16/1 L1
+## graph 188 m16 #200e3c09
+
+13905/16/1 L1
+## graph 189 m17 #6e1ce88e
+
+13920/16/1 L1
+## graph 190 m18 #27569949
+
+13920/16/1 L1
+## graph 191 m19 #86cd1009
+
+13920/16/1 L1
+## graph 192 m20 #a966613a
+
+(Eve)
+## graph 193 m21 #c329b3ba
+
+13902/16/1 L1
+## graph 194 m22 #6e38bf68
+
+13902/16/1 L1 ; 13901/16/1 L1 ; 13901/16/1 L1
+## graph 195 m23 #b3bb1b7c
+
+13900/16/1 L1
+## graph 196 m24 #347e5c15
+
+102/15/1 L1
+## graph 197 m25 #876a3a8b
+
+102/15/1 L1
+## graph 198 m26 #746be4fa
+
+13903/16/1 L1
+## graph 199 m27 #73ea61b5
+
+102/15/1 L1
+## graph 200 m28 #9604b5cd
+
+156/15/1 L1
+## graph 201 m29 #cbc79d1c
+
+(Alice,Rome) ; (Eve,Paris)
+## graph 202 m30 #795b04ac
+
+
+## graph 203 m31 #74a32c5e
+
+({"type":"edge","schema":"dbo","table":"Knows","id":0},{"type":"node","schema":"dbo","table":"Person","id":0},{"type":"node","schema":"dbo","table":"Person","id":1},2001,{"type":"node","schema":"dbo","table":"Person","id":0},1,Alice,30,{"type":"node","schema":"dbo","table":"Person","id":1},2,Bob,25)
+## graph 204 m32 #04c0b33d
+
+({"type":"node","schema":"dbo","table":"Person","id":0},{"type":"edge","schema":"dbo","table":"Knows","id":0},{"type":"node","schema":"dbo","table":"Person","id":0},{"type":"node","schema":"dbo","table":"Person","id":1})
+## graph 205 m33 #3f1fb9ba
+
+(Alice,Bob) ; (Alice,Carol) ; (Bob,Carol) ; (Carol,Dave) ; (Dave,Alice) ; (Eve,Eve)
+## graph 206 m34 #0e8b2908
+
+(Alice) ; (Alice) ; (Bob) ; (Carol) ; (Dave) ; (Eve)
+## graph 207 m35 #9bb93799
+
+
+(Alice,Bob) ; (Alice,Carol) ; (Bob,Carol) ; (Carol,Dave) ; (Dave,Alice) ; (Eve,Eve)
+## graph 208 m36 #66436116
+
+(Alice) ; (Bob)
+## graph 209 m37 #5f14aeaa
+
+(Alice) ; (Bob) ; (Carol) ; (Dave) ; (Eve)
+## graph 210 m38 #ca3bf942
+
+(Alice) ; (Bob) ; (Carol) ; (Dave) ; (Eve) ; (Paris) ; (Rome)
+## graph 211 m39 #521687b0
+
+
+## graph 212 m40 #29ec898b
+
+(Alice) ; (Bob)
+## graph 213 m41 #8d0c49d6
+
+
+## graph 214 m42 #8a6bc20f
+
+(Alice,Bob) ; (Alice,Carol) ; (Bob,Carol) ; (Carol,Dave) ; (Dave,Alice) ; (Eve,Eve)
+## graph 215 m43 #4fb7ffbb
+
+(Alice) ; (Alice) ; (Bob) ; (Carol) ; (Dave) ; (Eve)
+## graph 216 m44 #d86879f9
+
+13903/16/1 L1
+## graph 217 m45 #93d52b1d
+
+(Alice) ; (Bob) ; (Carol) ; (Dave) ; (Eve)
+## graph 218 m46 #97358378
+
+(Alice) ; (Alice) ; (Bob) ; (Carol) ; (Dave) ; (Eve)
+## graph 219 m47 #fe9b7959
+
+(1)
+## graph 220 m48 #9d3a2ead
+
+(Alice) ; (Dave)
+## graph 221 m49 #69c820d5
+
+(1999) ; (1999) ; (2002) ; (2003) ; (2005) ; (2006)
+## graph 222 m50 #96506cad
+
+(4)
+## graph 223 m51 #a7385f30
+
+(4)
+## graph 224 m52 #4ac59fad
+
+13940/16/1 L1 ; 13940/16/1 L1
+## graph 225 m53 #8e704102
+
+([{"name":"Alice"},{"name":"Bob"},{"name":"Carol"},{"name":"Alice"},{"name":"Dave"},{"name":"Eve"}])
+## graph 226 m54 #36835ec3
+
+13920/16/1 L1
+## graph 227 m55 #8de4f76d
+
+(Alice)
+## graph 228 m56 #8db63c06
+
+(Alice)
+## graph 229 m57 #c1764538
+
+
+(Bob) ; (Carol)
+## graph 230 m58 #d281e059
+
+
+(Bob) ; (Carol)
+## graph 231 s00 #b556ea08
+
+(Alice,Bob,1) ; (Alice,Carol,1) ; (Alice,Carol->Dave,2) ; (Alice,Carol->Dave->Alice,3)
+## graph 232 s01 #6f6ac047
+
+(Alice,Alice) ; (Alice,Bob) ; (Alice,Carol) ; (Alice,Dave)
+## graph 233 s02 #aa044757
+
+(Alice,Bob,1) ; (Alice,Carol,1) ; (Alice,Dave,2)
+## graph 234 s03 #1bf8c5d5
+
+13943/15/1 L1
+## graph 235 s04 #5e4e9ab6
+
+(Alice,Alice) ; (Alice,Bob) ; (Alice,Carol) ; (Alice,Dave)
+## graph 236 s05 #391af8af
+
+(Alice,2001,2001,25,25) ; (Alice,2004,2004,35,35) ; (Alice,4007,2003,35,40) ; (Alice,6012,2004,30,40)
+## graph 237 s06 #02e22b1e
+
+(Bob,2002) ; (Bob,2002,2003) ; (Bob,2002,2003,2005) ; (Bob,2002,2003,2005,2001)
+## graph 238 s07 #b6ee6d5b
+
+(17)
+## graph 239 s08 #ec81a342
+
+(Eve,Eve)
+## graph 240 s09 #9df6a457
+
+(Alice,Dave)
+## graph 241 s10 #cbeb208e
+
+(Alice,Alice,Paris) ; (Alice,Bob,Paris) ; (Alice,Carol,Rome) ; (Alice,Dave,Rome)
+## graph 242 s11 #1b7f4135
+
+13961/16/1 L1
+## graph 243 s12 #d533962f
+
+13961/16/1 L1
+## graph 244 s13 #2ccf22f0
+
+13948/16/1 L1 ; 13948/16/1 L1
+## graph 245 s14 #50697b7c
+
+13942/15/2 L1
+## graph 246 s15 #2040c3b4
+
+13942/15/2 L1
+## graph 247 s16 #b8850341
+
+102/15/1 L1
+## graph 248 s17 #f8ac33c9
+
+102/15/1 L1
+## graph 249 s18 #1f2cd51f
+
+8120/16/1 L1 ; 8120/16/1 L1 ; 8120/16/1 L1 ; 8120/16/1 L1 ; 8120/16/1 L1 ; 8120/16/1 L1
+## graph 250 s19 #b47ae9a7
+
+13961/16/1 L1
+## graph 251 s20 #4a86cff0
+
+(Alice,Dave) ; (Alice,Carol) ; (Alice,Bob) ; (Alice,Alice)
+## graph 252 s21 #439d2de3
+
+(Alice,Alice) ; (Alice,Bob)
+## graph 253 s22 #7673c538
+
+(Dave,{"type":"node","schema":"dbo","table":"Person","id":0}) ; (Dave,{"type":"node","schema":"dbo","table":"Person","id":1}) ; (Dave,{"type":"node","schema":"dbo","table":"Person","id":2}) ; (Dave,{"type":"node","schema":"dbo","table":"Person","id":3})
+## graph 254 s23 #e38f2932
+
+(Carol,Dave) ; (Carol,Dave->Alice) ; (Carol,Dave->Alice->Bob) ; (Carol,Dave->Alice->Carol)
+## graph 255 s24 #bf4e7113
+
+(1,4) ; (2,4) ; (3,4) ; (4,4) ; (5,1)
+## graph 256 s25 #ab6edb3c
+
+(Alice,Paris) ; (Bob,Paris) ; (Carol,Rome) ; (Dave,Rome)
+## graph 257 s26 #2d171d7f
+
+13961/16/1 L1
+## graph 258 s27 #3fddd4a4
+
+(Alice,1) ; (Alice,1) ; (Alice,2) ; (Alice,3)
+## graph 259 s28 #32cd37ea
+
+
+## graph 260 s29 #bd8c8b74
+
+13961/16/1 L1
+## graph 261 s30 #bda54d93
+
+13961/16/1 L1 ; 13961/16/1 L1

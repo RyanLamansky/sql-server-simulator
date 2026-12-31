@@ -1,0 +1,81 @@
+## control-flow 1 nested_try #d324c7d2
+
+(inner,8134) ; (outer,8134,1)
+## control-flow 2 throw_rethrow #d8ab4fc5
+
+(50001,x,1)
+## control-flow 3 raiserror_levels #a9424a0d
+
+50000/0/1 L1 ten ; 50000/11/1 L1 eleven ; (50000) ; 50000/16/2 L1 sixteen ; (50000)
+## control-flow 4 raiserror_fmt #b9bb4da1
+
+2787/16/1 L1
+## control-flow 5 raiserror_msgid #50e446e4
+
+2732/16/1 L1
+## control-flow 6 error_after #70de2c73
+
+8134/16/1 L1 ; (8134,0)
+## control-flow 7 error_rowcount #96022652
+
+2627/14/1 L1 ; 3621/0/0 L1 ; (2627,0) ; (1)
+## control-flow 8 xact_abort #07fbe079
+
+547/16/0 L1
+## control-flow 9 xact_abort_try #d4f52f8f
+
+(-1,1) ; (0)
+## control-flow 10 tran_in_catch #830cf295
+
+(1,1)
+## control-flow 11 while_break #31bf1723
+
+(1) ; (2) ; (4) ; (5)
+## control-flow 12 while_error #dbf3bbf9
+
+(-1) ; (caught,2) ; (1)
+## control-flow 13 goto #92ac1bfd
+
+156/15/1 L1 ; 156/15/1 L1
+## control-flow 14 goto_missing #bdd12fe7
+
+133/15/1 L1
+## control-flow 15 return_batch #9d28b21f
+
+(1)
+## control-flow 16 return_value_batch #649b2e09
+
+178/15/1 L1
+## control-flow 17 waitfor #0cfb02dd
+
+(ok)
+## control-flow 18 if_else_nested #aaf6f2d5
+
+(mid)
+## control-flow 19 case_error_lazy #20f47033
+
+(1)
+## control-flow 20 error_proc_line #e6d4d20e
+
+(1) ; (2) ; (3,NULL)
+## control-flow 21 formatmessage #b4954639
+
+(a x b 5)
+## control-flow 22 throw_no_semicolon #65b4ee3a
+
+102/15/1 L1
+## control-flow 23 throw_state_range #e6870394
+
+50001/16/0 L1
+## control-flow 24 throw_number_low #5ad04e65
+
+35100/16/10 L1
+## control-flow 25 print_types #7ea4df33
+
+0/0/1 L1 1 ; 0/0/1 L1 1.5 ; 0/0/1 L1   ; 0/0/1 L1 0x616263 ; 0/0/1 L1 ü
+## control-flow 26 set_error_in_catch #ce735126
+
+(8134) ; (0)
+## control-flow 27 error_message_null #55c7afec
+
+(NULL,NULL)

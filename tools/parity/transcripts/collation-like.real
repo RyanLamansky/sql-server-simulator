@@ -1,0 +1,104 @@
+## collation-like 1 c00 #8c7565d5
+(1)
+## collation-like 2 c01 #2604cfc8
+(1)
+## collation-like 3 c02 #c930f091
+(1)
+## collation-like 4 c03 #4f4f89ed
+(1)
+## collation-like 5 c04 #da7b903c
+(0)
+## collation-like 6 c05 #126df601
+(1)
+## collation-like 7 c06 #dab210e6
+(0)
+## collation-like 8 c07 #0d045a59
+(1)
+## collation-like 9 c08 #e793fe63
+(1)
+## collation-like 10 c09 #960a5280
+(0)
+## collation-like 11 c10 #0ce4f51e
+(1)
+## collation-like 12 c11 #815fd32f
+(1)
+## collation-like 13 c12 #6e2bbf78
+(1)
+## collation-like 14 c13 #11b09d31
+(1)
+## collation-like 15 c14 #ab1cc5ca
+(1)
+## collation-like 16 c15 #4389a7b4
+(1)
+## collation-like 17 c16 #9983e74f
+(1)
+## collation-like 18 c17 #39c615e3
+(0)
+## collation-like 19 c18 #1c536394
+(1)
+## collation-like 20 c19 #e9c6a54c
+(1)
+## collation-like 21 c20 #ba6876f7
+(0)
+## collation-like 22 c21 #7d17d656
+(1)
+## collation-like 23 c22 #2fdac425
+(1)
+## collation-like 24 c23 #de3f7f97
+(1)
+## collation-like 25 c24 #fe317f8b
+(0)
+## collation-like 26 c25 #a2525852
+(0)
+## collation-like 27 c26 #51266751
+(0)
+## collation-like 28 c27 #bb4e2490
+(1)
+## collation-like 29 c28 #b30482b8
+(0)
+## collation-like 30 c29 #80f6195d
+(506,The invalid escape character "xy" was specified in a LIKE predicate.)
+## collation-like 31 c30 #7a598f9c
+468/16/9 L1
+## collation-like 32 c31 #2f85ee1f
+(1)
+## collation-like 33 c32 #edc0a318
+(4)
+## collation-like 34 c33 #3f505469
+(R163)
+## collation-like 35 c34 #d5adfb23
+(0000)
+## collation-like 36 c35 #80ce9afb
+(I)
+## collation-like 37 c36 #6b618ddc
+(0)
+## collation-like 38 c37 #a874afac
+(0)
+## collation-like 39 c38 #43982678
+(2)
+## collation-like 40 c39 #72bf6298
+(xAx)
+## collation-like 41 c40 #8ed3b7f2
+(xxx)
+## collation-like 42 c41 #63bec064
+(0)
+## collation-like 43 c42 #6cab5042
+(1252)
+## collation-like 44 c43 #b039018c
+(1041)
+## collation-like 45 c44 #8a6ae9a3
+(NULL)
+## collation-like 46 c45 #c61d8c04
+(A)
+## collation-like 47 c46 #121468f7
+(€)
+## collation-like 48 c47 #1f8d0494
+(€)
+## collation-like 49 c48 #a81f544d
+(2)
+## collation-like 50 c49 #03044775
+(A,a,B,b)
+## collation-like 51 c50 #3f5152f5
+(b)
+## collation-like 52 c51 #075ef5bb
+(2)

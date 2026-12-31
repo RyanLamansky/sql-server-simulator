@@ -1,0 +1,63 @@
+## programmable 154 rec_fact_33 #aaf64673
+
+differs
+differs
+## programmable 256 call_returns_table_type #3f7fc782
+
+
+
+
+
+differs
+## programmable 259 call_returns_table_var_scalar #5bc8ca21
+
+
+
+
+differs
+## programmable 274 err_missing_table #f5e33c59
+
+
+
+differs
+
+
+
+## programmable 380 mdecl_pk_clustered_desc #05ee81b4
+
+
+
+differs
+
+## programmable 551 ix_columnstore #ec0b31bd
+
+
+
+differs
+## programmable 560 ix_stats #4c469a79
+
+
+
+differs
+differs
+## programmable 562 ix_desc_key #3f08c905
+
+
+
+differs
+## programmable 563 ix_partition_stats #dc86e89e
+
+
+
+differs
+differs
+## programmable 607 noexpand_plain_view #67c5112b
+
+
+differs
+## programmable 1087 trigger_nestlevel_args #86bf56c7
+
+
+
+
+differs

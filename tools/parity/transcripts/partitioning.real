@@ -1,0 +1,3116 @@
+## partitioning 1 int_left_00 #090b1773
+
+(1)
+## partitioning 2 int_left_01 #683eb9fe
+
+(1)
+## partitioning 3 int_left_02 #e0575b65
+
+(1)
+## partitioning 4 int_left_03 #7d898d53
+
+(1)
+## partitioning 5 int_left_04 #f378096a
+
+(2)
+## partitioning 6 int_left_05 #78df3db6
+
+(2)
+## partitioning 7 int_left_06 #793e7b83
+
+(2)
+## partitioning 8 int_left_07 #8fa6b92c
+
+(3)
+## partitioning 9 int_left_08 #b1c7c4ce
+
+(3)
+## partitioning 10 int_left_09 #9af2fc5f
+
+(4)
+## partitioning 11 int_left_10 #6e88b53d
+
+(4)
+## partitioning 12 int_left_11 #c8ecd79a
+
+(2)
+## partitioning 13 int_left_12 #9ad24394
+
+(2)
+## partitioning 14 int_left_13 #aea55654
+
+(1)
+## partitioning 15 int_left_14 #9d9936c9
+
+(3)
+## partitioning 16 int_left_15 #c8fc4ce8
+
+(3)
+## partitioning 17 int_left_16 #c683de81
+
+245/16/1 L1
+## partitioning 18 int_left_17 #ce844079
+
+8115/16/2 L1
+## partitioning 19 int_left_18 #6ab73a15
+
+(2)
+## partitioning 20 int_left_19 #cbb504f4
+
+(2)
+## partitioning 21 int_left_20 #4623c278
+
+(2)
+## partitioning 22 int_left_21 #f81c1592
+
+(2)
+## partitioning 23 int_left_22 #fd9a6c73
+
+(2)
+## partitioning 24 int_left_23 #c08c5fac
+
+(1)
+## partitioning 25 int_left_24 #a037b08d
+
+(1)
+## partitioning 26 int_left_25 #af4168c4
+
+206/16/2 L1
+## partitioning 27 int_left_26 #0e1af43d
+
+(1)
+## partitioning 28 int_left_27 #e74465c5
+
+(1)
+## partitioning 29 int_right_00 #24825c7d
+
+(1)
+## partitioning 30 int_right_01 #bb5432fb
+
+(1)
+## partitioning 31 int_right_02 #a515ad8a
+
+(1)
+## partitioning 32 int_right_03 #0f7c6812
+
+(2)
+## partitioning 33 int_right_04 #99cbfed5
+
+(2)
+## partitioning 34 int_right_05 #316b9288
+
+(2)
+## partitioning 35 int_right_06 #fa882ab1
+
+(3)
+## partitioning 36 int_right_07 #c2795553
+
+(3)
+## partitioning 37 int_right_08 #d7888b43
+
+(4)
+## partitioning 38 int_right_09 #af47bc27
+
+(4)
+## partitioning 39 int_right_10 #a2797aa6
+
+(4)
+## partitioning 40 int_right_11 #f48ef1fc
+
+(2)
+## partitioning 41 int_right_12 #e2c98a50
+
+(2)
+## partitioning 42 int_right_13 #f825eaab
+
+(1)
+## partitioning 43 int_right_14 #19067fd2
+
+(4)
+## partitioning 44 int_right_15 #0d223d81
+
+(4)
+## partitioning 45 int_right_16 #5c034c5b
+
+245/16/1 L1
+## partitioning 46 int_right_17 #0a12371e
+
+8115/16/2 L1
+## partitioning 47 int_right_18 #5474bdde
+
+(3)
+## partitioning 48 int_right_19 #ae9af79a
+
+(3)
+## partitioning 49 int_right_20 #8e8ad8db
+
+(3)
+## partitioning 50 int_right_21 #fdcc44a0
+
+(3)
+## partitioning 51 int_right_22 #1d08b4a9
+
+(3)
+## partitioning 52 int_right_23 #aea5153a
+
+(2)
+## partitioning 53 int_right_24 #06edfffa
+
+(1)
+## partitioning 54 int_right_25 #22e07e64
+
+206/16/2 L1
+## partitioning 55 int_right_26 #13fd7016
+
+(1)
+## partitioning 56 int_right_27 #f40a86ef
+
+(2)
+## partitioning 57 date_left_00 #8c6871f9
+
+(1)
+## partitioning 58 date_left_01 #7f63cd80
+
+(1)
+## partitioning 59 date_left_02 #93285eb4
+
+(1)
+## partitioning 60 date_left_03 #12061a0e
+
+(2)
+## partitioning 61 date_left_04 #b4ee8c04
+
+(3)
+## partitioning 62 date_left_05 #fb111a44
+
+(3)
+## partitioning 63 date_left_06 #5847a71b
+
+(4)
+## partitioning 64 date_left_07 #dc3e70fe
+
+(1)
+## partitioning 65 date_left_08 #f82be889
+
+241/16/1 L1
+## partitioning 66 date_left_09 #f2dc2783
+
+206/16/2 L1
+## partitioning 67 date_left_10 #eece7dea
+
+(1)
+## partitioning 68 date_right_00 #a32d2c27
+
+(2)
+## partitioning 69 date_right_01 #5b3f1780
+
+(1)
+## partitioning 70 date_right_02 #3371455e
+
+(2)
+## partitioning 71 date_right_03 #fd59710b
+
+(2)
+## partitioning 72 date_right_04 #3268b332
+
+(3)
+## partitioning 73 date_right_05 #4199522f
+
+(4)
+## partitioning 74 date_right_06 #b461ada7
+
+(4)
+## partitioning 75 date_right_07 #1b578564
+
+(1)
+## partitioning 76 date_right_08 #61584874
+
+241/16/1 L1
+## partitioning 77 date_right_09 #1958f72d
+
+206/16/2 L1
+## partitioning 78 date_right_10 #f1349dcd
+
+(2)
+## partitioning 79 str_dflt_00 #b55fd218
+
+(1)
+## partitioning 80 str_dflt_01 #889d4f1e
+
+(1)
+## partitioning 81 str_dflt_02 #e928b4b8
+
+(1)
+## partitioning 82 str_dflt_03 #a13dd5b3
+
+(2)
+## partitioning 83 str_dflt_04 #201ef027
+
+(2)
+## partitioning 84 str_dflt_05 #110d0628
+
+(3)
+## partitioning 85 str_dflt_06 #e553c413
+
+(1)
+## partitioning 86 str_dflt_07 #53a1c638
+
+(1)
+## partitioning 87 str_dflt_08 #cf2b2796
+
+(4)
+## partitioning 88 str_dflt_09 #0bdc1be4
+
+(2)
+## partitioning 89 str_dflt_10 #2e0a9199
+
+(3)
+## partitioning 90 str_dflt_11 #a235b6ac
+
+(3)
+## partitioning 91 str_Latin1_General_BIN_00 #92e7f045
+7709/0/1 L1
+(2)
+## partitioning 92 str_Latin1_General_BIN_01 #ee782e23
+7709/0/1 L1
+(1)
+## partitioning 93 str_Latin1_General_BIN_02 #f7679afe
+7709/0/1 L1
+(2)
+## partitioning 94 str_Latin1_General_BIN_03 #b5e27ae8
+7709/0/1 L1
+(3)
+## partitioning 95 str_Latin1_General_BIN_04 #023208f0
+7709/0/1 L1
+(1)
+## partitioning 96 str_Latin1_General_BIN_05 #a3c8d1d7
+7709/0/1 L1
+(3)
+## partitioning 97 str_Latin1_General_BIN_06 #894eea8f
+7709/0/1 L1
+(1)
+## partitioning 98 str_Latin1_General_BIN_07 #7690a906
+7709/0/1 L1
+(1)
+## partitioning 99 str_Latin1_General_BIN_08 #fa6d2b7b
+7709/0/1 L1
+(4)
+## partitioning 100 str_Latin1_General_BIN_09 #d7a0e145
+7709/0/1 L1
+(4)
+## partitioning 101 str_Latin1_General_BIN_10 #dcae3475
+7709/0/1 L1
+(3)
+## partitioning 102 str_Latin1_General_BIN_11 #1d57d0eb
+7709/0/1 L1
+(2)
+## partitioning 103 var_00 #ce905def
+7709/0/1 L1
+(2)
+## partitioning 104 var_01 #37ebfd73
+7709/0/1 L1
+(1)
+## partitioning 105 var_02 #614aa72e
+7709/0/1 L1
+(3)
+## partitioning 106 var_03 #60b81ccf
+7709/0/1 L1
+(4)
+## partitioning 107 var_04 #7b28f8cb
+7709/0/1 L1
+(1)
+## partitioning 108 var_05 #e8ec1e5a
+7709/0/1 L1
+(2)
+## partitioning 109 var_06 #2fab9a73
+7709/0/1 L1
+(1)
+## partitioning 110 var_07 #5e357560
+7709/0/1 L1
+(4)
+## partitioning 111 var_08 #2fe5918f
+7709/0/1 L1
+(1)
+## partitioning 112 nullbound_left_0 #3a9a0a65
+
+(1)
+## partitioning 113 nullbound_left_1 #270d987c
+
+(3)
+## partitioning 114 nullbound_left_2 #23ab53ed
+
+(2)
+## partitioning 115 nullbound_left_3 #c0bbb073
+
+(2)
+## partitioning 116 nullbound_right_0 #967d4ee5
+
+(2)
+## partitioning 117 nullbound_right_1 #1ad88552
+
+(3)
+## partitioning 118 nullbound_right_2 #2ff3fe88
+
+(3)
+## partitioning 119 nullbound_right_3 #3d06e98d
+
+(2)
+## partitioning 120 misc_args2 #4fa8018d
+
+8144/16/80 L1
+## partitioning 121 misc_args0 #944fc072
+
+102/15/1 L1
+## partitioning 122 misc_nofunc #ce9706b5
+
+208/16/213 L1
+## partitioning 123 misc_dbqual #9d345369
+
+102/15/1 L1
+## partitioning 124 misc_dbqual_bad #38bbd60e
+
+208/16/212 L1
+## partitioning 125 misc_schemaqual #725ed6dd
+
+208/16/212 L1
+## partitioning 126 misc_bracket #8a329b94
+
+4121/16/1 L1
+## partitioning 127 misc_upper #fa726499
+
+(2)
+## partitioning 128 misc_noparen #fce569c9
+
+102/15/1 L1
+## partitioning 129 misc_nodot #5bc10037
+
+102/15/1 L1
+## partitioning 130 misc_type #254e1624
+
+(int)
+## partitioning 131 misc_where #b8b032a8
+
+(15)
+## partitioning 132 misc_group #5ce3fa84
+
+(1,1) ; (2,1) ; (3,1) ; (4,2)
+## partitioning 133 misc_var #46e47d74
+
+(3)
+## partitioning 134 misc_subq #9f19aaa5
+
+(3)
+## partitioning 135 misc_insel #eaa3aaef
+
+(1) ; (1)
+## partitioning 136 misc_computed #3833cc6c
+
+(5,1) ; (25,3)
+## partitioning 137 misc_computed_persisted #7374ac71
+
+(5,1) ; (25,3)
+## partitioning 138 misc_check #fb383f5d
+
+547/16/0 L1 ; 3621/0/0 L1 ; (5)
+## partitioning 139 misc_default #d673d024
+
+(2)
+## partitioning 140 misc_view_sb #d7034922
+
+(1) ; 3729/16/3 L1
+## partitioning 141 misc_func_sb #114726e3
+
+(3) ; 3729/16/3 L1
+## partitioning 142 misc_view_nosb #c6b031b3
+
+208/16/213 L1 v ; 4413/16/1 L1
+## partitioning 143 misc_order #c9312cb3
+
+(35) ; (25) ; (15) ; (5)
+## partitioning 144 misc_cached #b35f12e3
+
+(2)
+
+(1)
+## partitioning 145 misc_after_drop #0f4d199e
+
+
+208/16/213 L1
+## partitioning 146 misc_int_overflow_expr #3fa1077b
+
+8115/16/2 L1
+## partitioning 147 misc_string_overflow #763fb13c
+
+248/16/1 L1
+## partitioning 148 misc_xml_arg #2a14f497
+
+206/16/2 L1
+## partitioning 149 misc_guid_arg #bdeb2a22
+
+206/16/2 L1
+## partitioning 150 misc_in_join_on #d85f6601
+
+(5) ; (15)
+## partitioning 151 misc_aggregate_arg #3dca83aa
+
+(2)
+## partitioning 152 misc_window #bfe3c365
+
+(5,1,1) ; (6,1,2) ; (15,2,1)
+## partitioning 153 misc_set_var #5edb8c3d
+
+(4)
+## partitioning 154 misc_tempdb_func #c5edf652
+
+208/16/213 L1
+## partitioning 155 misc_master_func #26fdf91c
+
+208/16/213 L1
+## partitioning 156 g00 #52d8a4d9
+
+~
+## partitioning 157 g01 #847863df
+102/15/1 L1
+
+## partitioning 158 g02 #dacd5f45
+102/15/1 L1
+
+## partitioning 159 g03 #5be95433
+102/15/1 L1
+
+## partitioning 160 g04 #3f01bd06
+
+~
+## partitioning 161 g05 #2d51e21a
+
+~
+## partitioning 162 g06 #d11f914b
+7702/16/1 L1
+
+## partitioning 163 g07 #3c2572a4
+7703/16/1 L1
+
+## partitioning 164 g08 #beab702e
+102/15/1 L1
+
+## partitioning 165 g09 #c73c25c3
+102/15/1 L1
+
+## partitioning 166 g10 #8a2a06dd
+156/15/1 L1
+
+## partitioning 167 g11 #e504c36e
+137/15/2 L1
+
+## partitioning 168 g12 #3708fc1c
+
+~
+## partitioning 169 g13 #0488286a
+1046/15/1 L1
+
+## partitioning 170 g14 #721c2543
+7709/0/1 L1
+~
+## partitioning 171 g15 #b7d531fd
+7705/16/1 L1
+
+## partitioning 172 g16 #4cbca839
+
+~
+## partitioning 173 g17 #a7471094
+
+~
+## partitioning 174 g18 #5d20ccf4
+
+~
+## partitioning 175 g19 #d636a5f3
+
+~
+## partitioning 176 g20 #81995f1d
+
+~
+## partitioning 177 g21 #eb1ad901
+
+~
+## partitioning 178 g22 #38f31dec
+319/15/1 L1
+
+## partitioning 179 g23 #46cda491
+
+~
+## partitioning 180 g24 #fd71d238
+156/15/1 L1
+
+## partitioning 181 g25 #110147ca
+102/15/1 L1
+
+## partitioning 182 g26 #5433469e
+
+~
+## partitioning 183 g27 #aac7c973
+102/15/1 L1
+
+## partitioning 184 g28 #63a06c1f
+156/15/1 L1
+
+## partitioning 185 g29 #0e7b1195
+156/15/1 L1
+
+## partitioning 186 g30 #30ceda98
+448/16/3 L1
+
+## partitioning 187 g31 #0036759c
+
+~
+## partitioning 188 g32 #b2d735c4
+102/15/1 L1
+
+## partitioning 189 g33 #81b514bf
+
+~
+## partitioning 190 g34 #9b9a808a
+
+~
+## partitioning 191 g35 #1d1af75c
+
+~
+## partitioning 192 g36 #fdff08d7
+
+~
+## partitioning 193 g37 #692210d0
+
+~
+## partitioning 194 g38 #e98ad40a
+
+~
+## partitioning 195 g39 #20a39593
+
+~
+## partitioning 196 g40 #fcb84aa4
+
+~
+## partitioning 197 g41 #a2d83c17
+
+~
+## partitioning 198 g42 #24884128
+
+~
+## partitioning 199 g43 #44496ec1
+
+~
+## partitioning 200 g44 #6f6260df
+
+~
+## partitioning 201 g45 #c11339c2
+7708/16/1 L1
+
+## partitioning 202 g46 #16ee2fa2
+7708/16/1 L1
+
+## partitioning 203 g47 #2551c065
+7708/16/1 L1
+
+## partitioning 204 g48 #5823e11f
+15151/16/1 L1
+
+## partitioning 205 g49 #7326431c
+2714/16/58 L1
+~
+## partitioning 206 g50 #428e57dc
+
+~
+## partitioning 207 g51 #792b293a
+15151/16/1 L1
+
+## partitioning 208 g52 #a02684c4
+156/15/1 L1
+
+## partitioning 209 g53 #22a646fd
+102/15/1 L1
+
+## partitioning 210 g54 #2cbb9964
+102/15/1 L1
+
+## partitioning 211 g55 #7d9cf35c
+2714/16/58 L1
+~
+## partitioning 212 g56 #a43f4033
+
+~
+## partitioning 213 g57 #6ef01698
+7712/0/1 L1
+~
+## partitioning 214 limit_14999 #d1575ced
+
+(15000)
+## partitioning 215 limit_15000 #d778fe31
+7719/16/1 L1
+
+## partitioning 216 ids_spent #76903007
+
+2714/16/58 L1
+7704/16/2 L1
+7705/16/2 L1
+7708/16/1 L1
+
+
+
+~
+## partitioning 217 ddl_trigger #8d03e796
+
+(CREATE_PARTITION_FUNCTION,pf,PARTITION FUNCTION,NULL,create partition function pf (int) as range left for values (1);)
+7712/0/1 L1 ; (CREATE_PARTITION_SCHEME,ps,PARTITION SCHEME,NULL,create partition scheme ps as partition pf all to ([primary]);)
+(ALTER_PARTITION_SCHEME,ps,PARTITION SCHEME,NULL,alter partition scheme ps next used [primary];)
+(ALTER_PARTITION_FUNCTION,pf,PARTITION FUNCTION,NULL,alter partition function pf () split range (5))
+(ALTER_PARTITION_FUNCTION,pf,PARTITION FUNCTION,NULL,alter partition function pf () merge range (1))
+(DROP_PARTITION_SCHEME,ps,PARTITION SCHEME,NULL,drop partition scheme ps;)
+(DROP_PARTITION_FUNCTION,pf,PARTITION FUNCTION,NULL,drop partition function pf)
+
+## partitioning 218 tran_rollback #74afc8c7
+7712/0/1 L1
+
+## partitioning 219 tran_split_rollback #307e0914
+7712/0/1 L1
+(1)
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int) ; (ps,1,PRIMARY,FG) ; (ps,2,PRIMARY,FG) ; (ps,3,PRIMARY,FG) ; (ps,4,PRIMARY,FG) ; (ps,5,PRIMARY,FG)
+## partitioning 220 tran_error #b2e41cb8
+7708/16/1 L1
+(0,NULL)
+## partitioning 221 try_catch #f4f8cef1
+(7708,1,1,Duplicate range boundary values are not allowed in partition function boundary values list. Partition boundary values at ordinal 1 and 2 are equal.) ; (after)
+## partitioning 222 try_catch_xact #24acf262
+(7705,16) ; (after)
+## partitioning 223 unsorted_warn_then_ok #b650d1d0
+7709/0/1 L1 ; (next)
+(pf,1,1,1,int) ; (pf,2,1,2,int) ; (pf,3,1,3,int)
+## partitioning 224 unsorted_and_dup #af305c64
+7708/16/1 L1
+
+## partitioning 225 dup_three #8e34aa32
+7708/16/1 L1
+
+## partitioning 226 dup_converted #daf2ef3e
+7708/16/1 L1
+
+## partitioning 227 dup_after_round #359194aa
+7708/16/1 L1
+
+## partitioning 228 objectproperty #02577c38
+
+(NULL,NULL)
+## partitioning 229 in_proc #91ed8b12
+
+
+~
+2714/16/58 L1 dbo.p
+## partitioning 230 in_dynamic #1419f8b5
+
+~
+## partitioning 231 t00_0 #f6cb77ec
+
+~
+## partitioning 232 t00_1 #5ec9ceae
+7705/16/2 L1
+
+## partitioning 233 t00_2 #59a70315
+7705/16/2 L1
+
+## partitioning 234 t00_3 #d22e4a62
+7709/0/1 L1
+~
+## partitioning 235 t01_0 #4c5737ae
+
+~
+## partitioning 236 t01_1 #bcd7fa5a
+7705/16/2 L1
+
+## partitioning 237 t01_2 #795a17d4
+7709/0/1 L1
+~
+## partitioning 238 t02_0 #66878716
+
+~
+## partitioning 239 t02_1 #c57ee5b1
+7705/16/2 L1
+
+## partitioning 240 t02_2 #b1e8a4d6
+7709/0/1 L1
+~
+## partitioning 241 t02_3 #9428d040
+
+~
+## partitioning 242 t02_4 #8a2ab2ee
+7705/16/2 L1
+
+## partitioning 243 t02_5 #91850b5c
+7709/0/1 L1
+~
+## partitioning 244 t02_6 #302dc81d
+7708/16/1 L1
+
+## partitioning 245 t02_7 #7e5544e3
+
+~
+## partitioning 246 t02_8 #15723870
+
+~
+## partitioning 247 t02_9 #91a06bd1
+7708/16/1 L1
+
+## partitioning 248 t02_10 #f393e81c
+
+~
+## partitioning 249 t02_11 #5c5fae0b
+
+~
+## partitioning 250 t02_12 #85a2d82b
+7705/16/2 L1
+
+## partitioning 251 t02_13 #161c6455
+
+~
+## partitioning 252 t02_14 #e43db541
+
+~
+## partitioning 253 t02_15 #ed96f2a2
+
+~
+## partitioning 254 t02_16 #8b44f6f6
+7709/0/1 L1
+~
+## partitioning 255 t02_17 #21ccc1c6
+7708/16/1 L1
+
+## partitioning 256 t03_0 #780150d9
+
+~
+## partitioning 257 t03_1 #bae669b3
+7705/16/2 L1
+
+## partitioning 258 t03_2 #3ac73caa
+
+~
+## partitioning 259 t04_0 #6d3d43a5
+
+~
+## partitioning 260 t04_1 #39078091
+7708/16/1 L1
+
+## partitioning 261 t04_2 #08c01382
+
+~
+## partitioning 262 t04_3 #f2a369d2
+
+~
+## partitioning 263 t04_4 #2af01a56
+
+~
+## partitioning 264 t04_5 #963f5bd1
+7709/0/1 L1
+~
+## partitioning 265 t05_0 #5fba24de
+
+~
+## partitioning 266 t05_1 #63fe87ff
+7705/16/2 L1
+
+## partitioning 267 t05_2 #2db40b97
+7709/0/1 L1
+~
+## partitioning 268 t05_3 #465c05ae
+7705/16/2 L1
+
+## partitioning 269 t05_4 #65754ca7
+7708/16/1 L1
+
+## partitioning 270 t06_0 #6be909e0
+
+~
+## partitioning 271 t06_1 #0a064942
+
+~
+## partitioning 272 t06_2 #8a6f781a
+
+~
+## partitioning 273 t06_3 #c2348acb
+7705/16/2 L1
+
+## partitioning 274 t07_0 #63ca0f61
+7709/0/1 L1
+~
+## partitioning 275 t07_1 #5b338ea5
+7708/16/1 L1
+
+## partitioning 276 t07_2 #4a95cf45
+7705/16/2 L1
+
+## partitioning 277 t07_3 #e96e411b
+7705/16/2 L1
+
+## partitioning 278 t08_0 #3be28c11
+
+~
+## partitioning 279 t08_1 #962cf158
+7705/16/2 L1
+
+## partitioning 280 t08_2 #4c346d88
+
+~
+## partitioning 281 t09_0 #7c66a0b9
+
+~
+## partitioning 282 t09_1 #3a540132
+7705/16/2 L1
+
+## partitioning 283 t09_2 #8df95f5c
+
+~
+## partitioning 284 t10_0 #5bffdba8
+
+~
+## partitioning 285 t10_1 #b9cb9371
+7705/16/2 L1
+
+## partitioning 286 t10_2 #6a0cc06a
+
+~
+## partitioning 287 t11_0 #235621d5
+7709/0/1 L1
+~
+## partitioning 288 t11_1 #0736de03
+7705/16/2 L1
+
+## partitioning 289 t11_2 #006f43b2
+
+~
+## partitioning 290 t11_3 #43418407
+7705/16/1 L1
+
+## partitioning 291 t12_0 #96de7b7f
+
+~
+## partitioning 292 t12_1 #9abb345c
+7705/16/2 L1
+
+## partitioning 293 t12_2 #bc8c9403
+
+~
+## partitioning 294 t12_3 #3d91f232
+7709/0/1 L1
+~
+## partitioning 295 t13_0 #c06c2d2e
+
+~
+## partitioning 296 t13_1 #54d27457
+7708/16/1 L1
+
+## partitioning 297 t14_0 #d6be728d
+
+~
+## partitioning 298 t15_0 #4a1e77d8
+
+~
+## partitioning 299 t15_1 #e6a27672
+7708/16/1 L1
+
+## partitioning 300 t15_2 #8ff1d1fa
+7705/16/2 L1
+
+## partitioning 301 t16_0 #8826af45
+
+~
+## partitioning 302 t16_1 #a6245280
+
+~
+## partitioning 303 t16_2 #7ba33065
+7705/16/2 L1
+
+## partitioning 304 t17_0 #16718ee5
+7708/16/1 L1
+
+## partitioning 305 t17_1 #728d126a
+
+~
+## partitioning 306 t18_0 #b7172a0b
+
+~
+## partitioning 307 t18_1 #954a6b6b
+7720/16/1 L1
+
+## partitioning 308 t18_2 #97d567d7
+
+~
+## partitioning 309 t18_3 #b56aad40
+7708/16/1 L1
+
+## partitioning 310 t19_0 #be2b757c
+7708/16/1 L1
+
+## partitioning 311 t19_1 #8135167a
+
+~
+## partitioning 312 t19_2 #7ce864c3
+7709/0/1 L1
+~
+## partitioning 313 t19_3 #6e35b967
+7720/16/1 L1
+
+## partitioning 314 t19_4 #9e6a327d
+7708/16/1 L1
+
+## partitioning 315 t19_5 #e649b154
+7709/0/1 L1
+~
+## partitioning 316 t19_6 #bb0e8493
+7709/0/1 L1
+~
+## partitioning 317 t20_0 #3246b8bb
+7709/0/1 L1
+~
+## partitioning 318 t20_1 #1665c770
+7709/0/1 L1
+~
+## partitioning 319 t21_0 #17c48bf5
+
+~
+## partitioning 320 t21_1 #b00467f3
+7720/16/1 L1
+
+## partitioning 321 t21_2 #972d46bb
+7708/16/1 L1
+
+## partitioning 322 t22_0 #8f6f8f24
+7709/0/1 L1
+~
+## partitioning 323 t22_1 #f153bd74
+7720/16/1 L1
+
+## partitioning 324 t23_0 #d0d9eded
+
+~
+## partitioning 325 t23_1 #2ddf9a7c
+7720/16/1 L1
+
+## partitioning 326 t23_2 #2eeefadd
+7708/16/1 L1
+
+## partitioning 327 t24_0 #fb1a1f00
+7708/16/1 L1
+
+## partitioning 328 t24_1 #56c56e7b
+7720/16/1 L1
+
+## partitioning 329 t24_2 #721330e6
+7708/16/1 L1
+
+## partitioning 330 t25_0 #f168ea3f
+7709/0/1 L1
+~
+## partitioning 331 t25_1 #2255c3d9
+7705/16/2 L1
+
+## partitioning 332 t25_2 #0d17ec6a
+
+~
+## partitioning 333 t26_0 #cf967a54
+7709/0/1 L1
+~
+## partitioning 334 t26_1 #f4dd0882
+7708/16/1 L1
+
+## partitioning 335 t26_2 #d11a4100
+7708/16/1 L1
+
+## partitioning 336 t26_3 #f88def3a
+7708/16/1 L1
+
+## partitioning 337 t27_0 #a5dff228
+7704/16/3 L1
+
+## partitioning 338 t28_0 #875835ea
+7704/16/1 L1
+
+## partitioning 339 t29_0 #87f29611
+7704/16/1 L1
+
+## partitioning 340 t30_0 #2a5ed0da
+7704/16/1 L1
+
+## partitioning 341 t31_0 #202f5c20
+7704/16/1 L1
+
+## partitioning 342 t32_0 #8ae305ee
+7704/16/1 L1
+
+## partitioning 343 t33_0 #b2610d07
+7704/16/1 L1
+
+## partitioning 344 t34_0 #84dbcd2f
+7704/16/1 L1
+
+## partitioning 345 t35_0 #65348a57
+7704/16/1 L1
+
+## partitioning 346 t36_0 #659b3b6b
+7704/16/1 L1
+
+## partitioning 347 t37_0 #eb7cb157
+7704/16/1 L1
+
+## partitioning 348 t38_0 #2c5476e0
+7704/16/3 L1
+
+## partitioning 349 t39_0 #8a579622
+7704/16/3 L1
+
+## partitioning 350 t40_0 #4bb6474a
+7704/16/3 L1
+
+## partitioning 351 t41_0 #adecb983
+7704/16/2 L1
+
+## partitioning 352 t42_0 #53c636e9
+7704/16/1 L1
+
+## partitioning 353 t43_0 #e9fb5b0e
+7704/16/3 L2
+
+## partitioning 354 t44_0 #06b4d4ef
+7704/16/3 L2
+
+## partitioning 355 t45_0 #7098a0f2
+
+~
+## partitioning 356 t46_0 #fbacb973
+
+~
+## partitioning 357 t47_0 #f754d133
+7720/16/1 L1
+
+## partitioning 358 t48_0 #010382f6
+
+~
+## partitioning 359 t49_0 #77bca41a
+
+~
+## partitioning 360 t50_0 #3ce27c3a
+
+~
+## partitioning 361 q00 #adc1ea25
+7712/0/1 L2
+(3,15) ; (4,20)
+## partitioning 362 q01 #5e7218ca
+7712/0/1 L2
+(3,15) ; (4,20)
+## partitioning 363 q02 #5e0c9e64
+7712/0/1 L2
+(1,5) ; (2,10) ; (7,35) ; (8,NULL)
+## partitioning 364 q03 #8851ff18
+7712/0/1 L2
+(8,NULL)
+## partitioning 365 q04 #a6c49570
+7712/0/1 L2
+(7,35) ; (8,NULL)
+## partitioning 366 q05 #5163939d
+7712/0/1 L2
+(4,20)
+## partitioning 367 q06 #ffa23d20
+7712/0/1 L2
+(4,20)
+## partitioning 368 q07 #3f54574f
+7712/0/1 L2
+(4,20)
+## partitioning 369 q08 #701bba24
+7712/0/1 L2
+(2,10) ; (4,20) ; (6,30)
+## partitioning 370 q09 #94c0010f
+7712/0/1 L2
+
+## partitioning 371 q10 #d56f55a1
+7712/0/1 L2
+(3,1) ; (2,2) ; (2,3) ; (1,4)
+## partitioning 372 q11 #18509341
+7712/0/1 L2
+(7,35) ; (6,30)
+## partitioning 373 q12 #3c2ed676
+7712/0/1 L2
+(1,five) ; (3,fifteen) ; (5,twentyfive)
+## partitioning 374 q13 #e58b67e0
+7712/0/1 L2
+(1,five) ; (2,NULL) ; (3,fifteen) ; (4,NULL)
+## partitioning 375 q14 #d5e2b94c
+7712/0/1 L2
+(35,20)
+## partitioning 376 q15 #e81d0648
+7712/0/1 L2
+(3)
+## partitioning 377 q16 #b144017c
+7712/0/1 L2
+(6,30) ; (7,35) ; (8,NULL)
+## partitioning 378 q17 #1b731253
+7712/0/1 L2
+(3,15)
+## partitioning 379 q18 #3caa59aa
+7712/0/1 L2
+
+## partitioning 380 q19 #a8bc793d
+7712/0/1 L2
+(3) ; (4)
+## partitioning 381 q20 #171e4587
+7712/0/1 L2
+(3) ; (4) ; (5) ; (6) ; (7)
+## partitioning 382 q21 #0e1d81c0
+7712/0/1 L2
+(5,3) ; (10,3) ; (15,2) ; (20,2) ; (25,2) ; (30,2) ; (35,1) ; (NULL,3)
+## partitioning 383 q22 #9280af12
+7712/0/1 L2
+(1) ; (2) ; (3) ; (4)
+## partitioning 384 q23 #22616ff5
+7712/0/1 L2
+(3,NULL) ; (3,5) ; (2,15) ; (2,25)
+## partitioning 385 q24 #b6ff6e9b
+7712/0/1 L2
+(1,a) ; (2,b) ; (3,X) ; (4,X) ; (5,e) ; (6,f) ; (7,g) ; (8,h)
+## partitioning 386 q25 #2fdca67c
+7712/0/1 L2
+(1) ; (2) ; (3) ; (4) ; (5) ; (6) ; (8)
+## partitioning 387 q26 #c7fc2ac1
+7712/0/1 L2
+(1,31,4)
+## partitioning 388 q27 #35e8cca7
+7712/0/1 L2
+(1,five) ; (2,b) ; (3,fifteen) ; (4,d) ; (5,twentyfive) ; (6,f) ; (7,g) ; (8,h)
+## partitioning 389 q28 #a3a06b1c
+7712/0/1 L2
+(3,15,c) ; (5,25,e)
+## partitioning 390 q29 #f63af1f0
+7712/0/1 L2
+(1) ; (2) ; (3) ; (4) ; (5) ; (6) ; (7) ; (8)
+## partitioning 391 q30 #ead4c762
+7712/0/1 L2
+(1,a,b,h) ; (2,c,d) ; (3,e,f) ; (4,g)
+## partitioning 392 q31 #00bf3f67
+7712/0/1 L2
+(1,5) ; (2,10) ; (7,35)
+## partitioning 393 q32 #6064c496
+7712/0/1 L2
+(2) ; (3)
+## partitioning 394 q33 #e36a0316
+7712/0/1 L2
+(20)
+## partitioning 395 q34 #180f1a9d
+7712/0/1 L2
+
+## partitioning 396 q35 #4c6c0e78
+7712/0/1 L2
+245/16/1 L1
+## partitioning 397 q36 #dd3ebed7
+7712/0/1 L2
+(3)
+## partitioning 398 q37 #7b5b6da3
+7712/0/1 L2
+(3)
+## partitioning 399 q38 #fd8e6dc5
+7712/0/1 L2
+(6) ; (7)
+## partitioning 400 q39 #bd54b488
+7712/0/1 L2
+(7,35) ; (5,25) ; (6,30) ; (3,15) ; (4,20) ; (1,5) ; (2,10) ; (8,NULL)
+## partitioning 401 d00 #d5e0371f
+7712/0/1 L2
+(2,2020-01-01 00:00:00) ; (3,2020-07-04 00:00:00)
+## partitioning 402 d01 #827cb723
+7712/0/1 L2
+(4)
+## partitioning 403 d02 #2b0627d5
+7712/0/1 L2
+(2)
+## partitioning 404 d03 #ea599ef4
+7712/0/1 L2
+241/16/1 L1
+## partitioning 405 d04 #e14e4c4f
+7712/0/1 L2
+(4) ; (5)
+## partitioning 406 d05 #963a1a2b
+7712/0/1 L2
+(1,1) ; (2,5) ; (3,4) ; (4,11)
+## partitioning 407 d06 #dc3c15d8
+7712/0/1 L2
+(2) ; (3)
+## partitioning 408 d07 #1f8e23bc
+7712/0/1 L2
+
+## partitioning 409 d08 #d09de0cd
+7712/0/1 L2
+(2)
+## partitioning 410 d09 #d6ef6c51
+7712/0/1 L2
+(2)
+## partitioning 411 r00 #3694b62c
+7712/0/1 L2
+
+~
+## partitioning 412 r01 #04c6b8af
+7712/0/1 L2
+7730/16/1 L1
+~
+## partitioning 413 r02 #6676bc2d
+7712/0/1 L2
+7722/16/1 L1
+~
+## partitioning 414 r03 #44222f3c
+7712/0/1 L2
+
+~
+## partitioning 415 r04 #1e2caad6
+7712/0/1 L2
+
+~
+## partitioning 416 r05 #cd31422d
+7712/0/1 L2
+
+~
+## partitioning 417 r06 #6c3e97e0
+7712/0/1 L2
+
+~
+## partitioning 418 r07 #35c22a40
+7712/0/1 L2
+10737/15/1 L1
+~
+## partitioning 419 r08 #30e26d2b
+7712/0/1 L2
+10737/15/1 L1
+~
+## partitioning 420 r09 #3c525e56
+7712/0/1 L2
+
+~
+## partitioning 421 r10 #98ebba83
+7712/0/1 L2
+155/15/1 L1
+~
+## partitioning 422 r11 #12e6f2ff
+7712/0/1 L2
+
+~
+## partitioning 423 r12 #7e746063
+7712/0/1 L2
+155/15/1 L1
+~
+## partitioning 424 r13 #06d9026b
+7712/0/1 L2
+
+~
+## partitioning 425 r14 #acf1e56c
+7712/0/1 L2
+
+~
+## partitioning 426 r15 #d4c20d19
+7712/0/1 L2
+4957/16/3 L1
+~
+## partitioning 427 r16 #bfde83e8
+7712/0/1 L2
+
+~
+## partitioning 428 r17 #f1c2dae4
+7712/0/1 L2
+
+~
+## partitioning 429 r18 #e100f73e
+7712/0/1 L2
+
+~
+## partitioning 430 r19 #e456bcbf
+7712/0/1 L2
+
+~
+## partitioning 431 r20 #ce1a0868
+7712/0/1 L2
+2586/16/1 L1
+~
+## partitioning 432 r21 #195c7c1a
+7712/0/1 L2
+
+~
+## partitioning 433 r22 #b75e3423
+7712/0/1 L2
+
+~
+## partitioning 434 r23 #65988b13
+7712/0/1 L2
+7729/16/1 L1
+~
+## partitioning 435 r24 #303940c7
+7712/0/1 L2
+7729/16/1 L1
+~
+## partitioning 436 r25 #aca7e541
+7712/0/1 L2
+7729/16/1 L1
+~
+## partitioning 437 r26 #9249e181
+7712/0/1 L2
+7733/16/2 L1
+~
+## partitioning 438 r27 #ad37d04a
+7712/0/1 L2
+7733/16/2 L1
+~
+## partitioning 439 r28 #49cab7a6
+7712/0/1 L2
+7733/16/2 L1
+~
+## partitioning 440 r29 #3b8c8592
+7712/0/1 L2
+2727/11/1 L1
+~
+## partitioning 441 r30 #437c3ffb
+7712/0/1 L2
+1973/16/1 L1
+~
+## partitioning 442 r31 #0b461a18
+7712/0/1 L2
+
+~
+## partitioning 443 r32 #a16faa43
+7712/0/1 L2
+7730/16/1 L1
+~
+## partitioning 444 r33 #fa264991
+7712/0/1 L2
+
+~
+## partitioning 445 r34 #2665cb5b
+7712/0/1 L2
+
+~
+## partitioning 446 r35 #dbedce7f
+7712/0/1 L2
+
+~
+## partitioning 447 r36 #7493aacb
+7712/0/1 L2
+10737/15/1 L1
+~
+## partitioning 448 r37 #176e2ff3
+7712/0/1 L2
+10737/15/1 L1
+~
+## partitioning 449 r38 #5a8da439
+7712/0/1 L2
+10737/15/1 L1
+~
+## partitioning 450 r39 #fbce0395
+7712/0/1 L2
+
+~
+## partitioning 451 r40 #014b6d7d
+7712/0/1 L2
+
+~
+## partitioning 452 r41 #c708d5fe
+7712/0/1 L2
+
+~
+## partitioning 453 r42 #525a505d
+7712/0/1 L2
+9108/16/3 L1
+~
+## partitioning 454 u00 #89f31db1
+
+7729/16/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 455 u01 #705a2c5e
+
+7729/16/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 456 u02 #cb696e8d
+
+
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 457 u03 #7dfd7724
+
+7735/16/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 458 u04 #a022611c
+
+7735/16/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 459 u05 #df3aae1a
+
+7729/16/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 460 u06 #a400a5f0
+
+10737/15/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 461 u07 #2fefdd3e
+
+10737/15/1 L1
+(NULL,0,1,0,NONE) ; (ix,2,1,0,NONE)
+## partitioning 462 heap00 #242989a3
+7712/0/1 L2
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 463 heap01 #fcf408f8
+7712/0/1 L2
+7730/16/1 L1
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 464 heap02 #533e2e5f
+7712/0/1 L2
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 465 heap03 #be16af24
+7712/0/1 L2
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,ROW) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 466 to_exact #3554adf7
+
+
+~
+## partitioning 467 to_short #01318cff
+
+7707/16/1 L1
+
+## partitioning 468 to_extra1 #ea9f0a20
+
+7712/0/1 L1
+~
+## partitioning 469 to_extra2 #b761d015
+
+7712/0/1 L1 ; 7713/0/1 L1
+~
+## partitioning 470 to_extra3 #93ada13b
+
+7712/0/1 L1 ; 7713/0/1 L1
+~
+## partitioning 471 all_to #58dcd49d
+
+7712/0/1 L1
+~
+## partitioning 472 all_to_two #07d44dbd
+
+7723/16/1 L1
+
+## partitioning 473 to_unknown_fg #9975fe3e
+
+208/16/58 L1
+
+## partitioning 474 all_unknown_fg #216bade3
+
+208/16/58 L1
+
+## partitioning 475 string_fg #40746b56
+
+7712/0/1 L1
+~
+## partitioning 476 bare_primary #84f99913
+
+156/15/1 L1
+
+## partitioning 477 default_fg #a21dbda6
+
+7712/0/1 L1
+~
+## partitioning 478 default_fg_bare #8dd15ba9
+
+156/15/1 L1
+
+## partitioning 479 nofunc #4d8d2a1f
+208/16/58 L1
+
+## partitioning 480 dup_scheme #db74529d
+7712/0/1 L1
+2714/16/58 L1
+~
+## partitioning 481 primary_name_clash #a760f45f
+
+2714/16/58 L1
+
+## partitioning 482 pf_name_ok #e67ae58b
+
+7712/0/1 L1
+~
+## partitioning 483 table_name_ok #6ce8a55d
+
+7712/0/1 L1
+~
+## partitioning 484 dotted #2c9b3926
+
+102/15/1 L1
+
+## partitioning 485 no_as #1ede9a64
+
+102/15/1 L1
+
+## partitioning 486 no_to #d1208c48
+
+102/15/1 L1
+
+## partitioning 487 empty_list #bf4686a9
+
+102/15/1 L1
+
+## partitioning 488 one_part_func #c3872d6e
+
+
+~
+## partitioning 489 one_part_func_two #75f0ca56
+
+7712/0/1 L1
+~
+## partitioning 490 nextused_unknown #ae7df63b
+7712/0/1 L1
+208/16/61 L1
+~
+## partitioning 491 nextused_string #9075613f
+7712/0/1 L1
+
+~
+## partitioning 492 nextused_noscheme #ce62f3fd
+
+15151/16/1 L1
+
+## partitioning 493 nextused_bare_primary #277a0c91
+7712/0/1 L1
+156/15/1 L1
+~
+## partitioning 494 alter_bad #d47492bd
+7712/0/1 L1
+156/15/1 L1
+~
+## partitioning 495 drop_scheme #c389fce6
+7712/0/1 L1
+
+
+## partitioning 496 drop_scheme_missing #def3ed56
+15151/16/1 L1
+
+## partitioning 497 drop_scheme_ifexists #72a350a1
+156/15/1 L1
+
+## partitioning 498 drop_func_used #4864d343
+7712/0/1 L1
+7706/16/1 L1
+~
+## partitioning 499 drop_scheme_used #83b3b36f
+7712/0/1 L1
+7717/16/1 L1
+~
+## partitioning 500 drop_scheme_used_index #0139f272
+7712/0/1 L1
+7717/16/1 L1
+~
+## partitioning 501 drop_scheme_after_table #9474bb8f
+7712/0/1 L1
+
+
+## partitioning 502 drop_scheme_tran #bef0caf3
+7712/0/1 L1
+
+~
+## partitioning 503 sch_in_sys_objects #f036d75a
+7712/0/1 L1
+(0)
+~
+## partitioning 504 schemes_two_funcs #4959936a
+7712/0/1 L2 ; 7712/0/1 L3
+~
+~
+## partitioning 505 default_scheme_ddl #7b86b23b
+
+7712/0/1 L1
+(False)
+~
+## partitioning 506 split_ok #99c9a6ec
+7712/0/1 L1
+
+~
+## partitioning 507 split_noscheme #dafd7d2b
+
+
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,25,int) ; (pf,4,1,30,int)
+## partitioning 508 split_nonextused #74082c55
+7712/0/1 L1
+
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,25,int) ; (pf,4,1,30,int) ; (ps,1,PRIMARY,FG) ; (ps,2,PRIMARY,FG) ; (ps,3,PRIMARY,FG) ; (ps,4,PRIMARY,FG) ; (ps,5,PRIMARY,FG)
+## partitioning 509 split_allto_nextused #74cafc15
+7712/0/1 L1
+
+7710/16/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,25,int) ; (pf,4,1,30,int) ; (ps,1,PRIMARY,FG) ; (ps,2,PRIMARY,FG) ; (ps,3,PRIMARY,FG) ; (ps,4,PRIMARY,FG) ; (ps,5,PRIMARY,FG)
+## partitioning 510 split_existing #f6210e0a
+
+7721/16/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 511 split_existing_conv #d89b5147
+
+7721/16/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 512 split_null #5f9dfb96
+
+
+(pf,1,1,NULL,NULL) ; (pf,2,1,10,int) ; (pf,3,1,20,int) ; (pf,4,1,30,int)
+## partitioning 513 split_null_twice #c48daa33
+
+
+7721/16/1 L1
+(pf,1,1,NULL,NULL) ; (pf,2,1,10,int) ; (pf,3,1,20,int) ; (pf,4,1,30,int)
+## partitioning 514 split_bad #f23c1802
+
+7705/16/2 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 515 split_overflow #0c7f8051
+
+7705/16/2 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 516 split_two #74a6933e
+
+102/15/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 517 split_empty #d09b128a
+
+102/15/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 518 split_var #4a51ff7b
+
+
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,25,int) ; (pf,4,1,30,int)
+## partitioning 519 split_expr #10f75a5f
+
+
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,25,int) ; (pf,4,1,30,int)
+## partitioning 520 split_first #eda591bc
+
+
+(pf,1,1,1,int) ; (pf,2,1,10,int) ; (pf,3,1,20,int) ; (pf,4,1,30,int)
+## partitioning 521 split_last #9cff8b19
+
+
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int) ; (pf,4,1,100,int)
+## partitioning 522 split_decimal #2525f494
+
+
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,25,int) ; (pf,4,1,30,int)
+## partitioning 523 split_decimal_dup #f864a8d6
+
+7721/16/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 524 split_nofunc #b29e9b23
+15151/16/1 L1
+## partitioning 525 split_noparen #ba1a82c8
+
+102/15/1 L1
+## partitioning 526 split_withparam #bc5d2e45
+
+102/15/1 L1
+## partitioning 527 merge_ok #6d937a71
+
+
+~
+## partitioning 528 merge_missing #0268922f
+
+7715/16/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 529 merge_missing_conv #e2c0133a
+
+
+(pf,1,1,10,int) ; (pf,2,1,30,int)
+## partitioning 530 merge_bad #b8576ada
+
+7705/16/2 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 531 merge_all #d5555e25
+
+
+~
+## partitioning 532 merge_past_all #4a602545
+
+
+7716/16/2 L1
+~
+## partitioning 533 merge_empty_func #6ee27ab3
+
+7716/16/2 L1
+
+## partitioning 534 merge_null #03e4acca
+
+
+(pf,1,1,5,int)
+## partitioning 535 merge_null_missing #8b7820cf
+
+7715/16/1 L1
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 536 split_with_rows #cdf53481
+7712/0/1 L1
+
+(NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,1,NONE) ; (NULL,0,4,1,NONE) ; (NULL,0,5,1,NONE) ; (1,3,5,10) ; (2,2,15,20) ; (3,1,25,25) ; (4,1,30,30) ; (5,1,35,35) ; 8153/0/1 L1
+## partitioning 537 merge_with_rows #95818d10
+7712/0/1 L1
+
+(NULL,0,1,3,NONE) ; (NULL,0,2,4,NONE) ; (NULL,0,3,1,NONE) ; (1,3,5,10) ; (2,4,15,30) ; (3,1,35,35) ; 8153/0/1 L1
+## partitioning 538 merge_with_rows_cl #e543b1ec
+7712/0/1 L1
+
+~
+## partitioning 539 split_with_rows_index #de235be0
+7712/0/1 L1
+
+(NULL,0,1,3,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,2,NONE) ; (NULL,0,5,1,NONE) ; (ix,2,1,3,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,2,NONE) ; (ix,2,4,2,NONE) ; (ix,2,5,1,NONE)
+## partitioning 540 modify_date #5df40bbd
+
+(1)
+
+(1)
+## partitioning 541 split_date #39cd031f
+
+
+(pf,1,1,2020-01-01 00:00:00,date) ; (pf,2,1,2021-01-01 00:00:00,date) ; (pf,3,1,2022-01-01 00:00:00,date)
+## partitioning 542 split_string_ci #54ac0287
+
+7721/16/1 L1
+(pf,1,1,a,varchar) ; (pf,2,1,m,varchar)
+## partitioning 543 split_string_long #2afc2ece
+
+7720/16/1 L1
+(pf,1,1,a,varchar) ; (pf,2,1,m,varchar)
+## partitioning 544 split_variant #4cd5b841
+7709/0/1 L1
+
+7721/16/1 L1
+(pf,1,1,a,varchar) ; (pf,2,1,1,int) ; (pf,3,1,2.5,numeric)
+## partitioning 545 split_14999 #d447f101
+
+7719/16/1 L1
+(15000)
+## partitioning 546 unsorted_split #00da628a
+
+
+(pf,1,1,5,int) ; (pf,2,1,10,int) ; (pf,3,1,20,int) ; (pf,4,1,25,int) ; (pf,5,1,30,int)
+## partitioning 547 split_merge_trancount #4f97f44d
+
+(1)
+(pf,1,1,10,int) ; (pf,2,1,20,int) ; (pf,3,1,30,int)
+## partitioning 548 alter_bad_verb #bab56038
+
+156/15/1 L1 ; 343/15/1 L1
+## partitioning 549 alter_nextused_nofg #adcedc31
+7712/0/1 L1
+
+7710/0/1 L1
+(ps,1,PRIMARY,FG) ; (ps,2,PRIMARY,FG) ; (ps,3,PRIMARY,FG) ; (ps,4,PRIMARY,FG)
+## partitioning 550 out_ok #0ae31892
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 551 out_to_part_number #24b2b332
+7712/0/1 L2
+4903/0/2 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 552 out_nopartnum #3de08b98
+7712/0/1 L2
+4911/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 553 out_part0 #3726044c
+7712/0/1 L2
+7722/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 554 out_part5 #1dcef1ce
+7712/0/1 L2
+4950/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 555 out_part_expr #fd714483
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,4,35,d) ; (dbo.s,3,25,c) ; (s,1,1) ; (t,1,1) ; (t,2,1) ; (t,3,0) ; (t,4,1)
+## partitioning 556 out_part_var #5ee23dc9
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,4,35,d) ; (dbo.s,3,25,c) ; (s,1,1) ; (t,1,1) ; (t,2,1) ; (t,3,0) ; (t,4,1)
+## partitioning 557 out_part_str #b825309a
+7712/0/1 L2
+4957/16/3 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 558 out_part_null #489bed46
+7712/0/1 L2
+4957/16/3 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 559 out_nonempty #e855892d
+7712/0/1 L2
+4905/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,9,99,z) ; (s,1,1) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 560 out_empty_part #d73af8b4
+7712/0/1 L2
+
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 561 out_unknown_target #a53442a9
+7712/0/1 L2
+1088/16/29 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 562 out_self #50c40c15
+7712/0/1 L2
+4955/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 563 out_self_part #1231aab5
+7712/0/1 L2
+4955/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 564 out_unqualified #8709c545
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 565 out_extra_col #626009e8
+7712/0/1 L2
+4943/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 566 out_missing_col #e8f50bf1
+7712/0/1 L2
+4943/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 567 out_col_name #d4c171b8
+7712/0/1 L2
+4942/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 568 out_col_order #036c0964
+7712/0/1 L2
+4942/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 569 out_col_type #fd1d2787
+7712/0/1 L2
+4944/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 570 out_col_len #83184b31
+7712/0/1 L2
+4944/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 571 out_col_null #7d659ea4
+7712/0/1 L2
+4985/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 572 out_col_notnull #6f45c199
+7712/0/1 L2
+4985/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 573 out_col_coll #11222553
+7712/0/1 L2
+4945/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 574 out_identity_diff #3da395de
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 575 out_default_diff #188c083e
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 576 out_computed_diff #e13e60be
+7712/0/1 L2
+4966/16/1 L1
+(after) ; (dbo.t,1,5,a,2) ; (dbo.t,2,15,b,3) ; (dbo.t,3,25,c,4) ; (dbo.t,4,35,d,5) ; (s,1,0) ; (t,1,4)
+## partitioning 577 out_computed_same #43c50696
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a,2) ; (dbo.t,3,25,c,4) ; (dbo.t,4,35,d,5) ; (dbo.s,2,15,b,3) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 578 out_computed_persisted_diff #cad009ab
+7712/0/1 L2
+4946/16/1 L1
+(after) ; (dbo.t,1,5,a,2) ; (dbo.t,2,15,b,3) ; (dbo.t,3,25,c,4) ; (dbo.t,4,35,d,5) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 579 out_sparse_diff #a6098262
+7712/0/1 L2
+11412/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 580 out_rowguid_diff #71abb97f
+7712/0/1 L2
+4958/16/1 L1
+(after) ; (dbo.t,1,15,NULL) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 581 out_check_on_target_ok #f9fd4d7c
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 582 out_check_on_target_bad #ae08c61c
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 583 out_check_on_target_other_col #48212b8c
+7712/0/1 L2
+4971/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 584 out_check_on_target_other_col_same #4974aaaa
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 585 out_check_on_target_disabled #57ecb158
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 586 out_fk_on_target #b250df8a
+7712/0/1 L2
+4968/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 587 out_fk_on_both #706193e1
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 588 out_fk_on_source_only #318a915e
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 589 out_referenced #f70fec74
+7712/0/1 L2
+4967/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 590 out_cl_source_only #8093153f
+7712/0/1 L2
+4913/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 591 out_cl_target_only #961ee5cb
+7712/0/1 L2
+4913/16/2 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 592 out_cl_both #885d45c8
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 593 out_cl_diff_key #cf81606a
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 594 out_cl_desc #be45b6fe
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 595 out_cl_pk_vs_index #b6de2e23
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 596 out_nc_source_only #e85ce85c
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 597 out_nc_target_only #ece53c89
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 598 out_nc_both #a8efc2b6
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 599 out_nc_include_diff #f8de8f12
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 600 out_nc_unique_diff #ff58b371
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 601 out_nc_filtered #179fd6e3
+7712/0/1 L2
+4947/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 602 out_nc_nonaligned #5b7ff3eb
+7712/0/1 L2
+7733/16/4 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 603 out_nc_disabled_target #6cbe4b1b
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 604 out_trigger #06f35a28
+7712/0/1 L2
+
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 605 out_rowcount #97f610ee
+7712/0/1 L2
+(0)
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 606 out_tran_rollback #065d9617
+7712/0/1 L2
+(1)
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 607 out_wait_low #ba2233f2
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 608 out_wait_bad #7b6845d4
+7712/0/1 L2
+102/15/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 609 out_with_other #ccf4558c
+7712/0/1 L2
+102/15/170 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 610 out_truncate_target #d43fff7f
+7712/0/1 L2
+102/15/170 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,9,99,z) ; (s,1,1) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 611 out_identity #5d89d602
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.s,2,15,b) ; (dbo.s,100,16,x) ; (s,1,2) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,0)
+## partitioning 612 out_other_schema #3926e230
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (x.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 613 out_temp_target #4e0153f5
+7712/0/1 L2
+608/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 614 out_view_target #8ba4c066
+7712/0/1 L2
+
+4949/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 615 out_lob #80acb876
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 616 out_lob_textimage #4bdf1ed9
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 617 in_nocheck #56f7705d
+7712/0/1 L2
+4982/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 618 in_check_ok #dd59b84d
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 619 in_check_ok_between #e837c0c3
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 620 in_check_ok_ge #32b21880
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 621 in_check_too_wide #f83a0fa4
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 622 in_check_wrong_part #5f763eea
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 623 in_check_part1 #54ded8ed
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (s,1,0) ; (t,1,1) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 624 in_check_part4 #c9724436
+7712/0/1 L2
+
+(after) ; (dbo.t,1,35,a) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,1)
+## partitioning 625 in_check_part4_nullable #34aab6f5
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,35,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 626 in_check_part4_nullable_notnull #3c1911a0
+7712/0/1 L2
+
+(after) ; (dbo.t,1,35,a) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,1)
+## partitioning 627 in_check_part1_nullable #8dabaf63
+7712/0/1 L2
+
+(after) ; (dbo.t,1,NULL,a) ; (s,1,0) ; (t,1,1) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 628 in_check_nocheck #dbae00c2
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 629 in_check_untrusted #cad7b230
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 630 in_check_retrusted #4bdc5228
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 631 in_check_two_cols #531e44e5
+7712/0/1 L2
+4982/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 632 in_check_split #a47eade1
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 633 in_check_in #d6b6a69e
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 634 in_check_in_bad #90d2f3d9
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 635 in_check_or #0f81c556
+7712/0/1 L2
+
+(after) ; (dbo.t,1,11,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 636 in_check_reversed #1cf30031
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 637 in_check_not #3e7af2ee
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 638 in_check_ne #d5f7a87d
+7712/0/1 L2
+
+(after) ; (dbo.t,1,16,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 639 in_check_eq #e1f08e61
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 640 in_check_func #d8535696
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 641 in_check_decimal #7ae8cca3
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 642 in_check_string_const #faa6a34b
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 643 in_target_nonempty #97cb4b4b
+7712/0/1 L2
+4904/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,9,16,a) ; (s,1,1) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 644 in_target_other_nonempty #11f57d07
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,9,16,a) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 645 in_no_partnum #6a8b9c42
+7712/0/1 L2
+4911/16/2 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 646 in_partnum_source_unpart #2223cfb9
+7712/0/1 L2
+4903/0/1 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 647 in_partnum_source_unpart_2 #a8e01d51
+7712/0/1 L2
+4903/0/1 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 648 in_empty_source_nocheck #f72b3986
+7712/0/1 L2
+4982/16/1 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 649 in_check_on_target_tbl #d051ac35
+7712/0/1 L2
+4971/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 650 in_check_on_target_tbl_same #b7b1dab1
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 651 in_check_on_target_partcol #3b65867a
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 652 in_check_on_target_partcol_bad #3ef0d3b4
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 653 in_right #6b34ff70
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 654 in_right_bad #c6943cb5
+7712/0/1 L2
+4972/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 655 in_date #a43b91ce
+7712/0/1 L2
+
+(after) ; (dbo.t,1,2020-06-01 00:00:00) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0)
+## partitioning 656 in_date_le #c948e1fc
+7712/0/1 L2
+
+(after) ; (dbo.t,1,2020-06-01 00:00:00) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0)
+## partitioning 657 in_datetime #8d22d315
+7712/0/1 L2
+
+(after) ; (dbo.t,1,2020-06-01 00:00:00) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0)
+## partitioning 658 in_string #df9fca97
+7712/0/1 L2
+
+(after) ; (dbo.t,1,c) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0)
+## partitioning 659 in_bigint #ce1abce0
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0)
+## partitioning 660 in_from_table_no_check_unpart_target #a0c30a12
+7712/0/1 L2
+
+(after) ; (dbo.u,1,15,a) ; (s,1,0) ; (u,1,1)
+## partitioning 661 unpart_to_unpart_nonempty #b81ce0a9
+
+4905/16/1 L1
+(after) ; (dbo.s,1,15,a) ; (dbo.u,2,2,b) ; (s,1,1) ; (u,1,1)
+## partitioning 662 unpart_to_unpart_partnum #1da087e7
+
+4903/0/1 L1 ; 4903/0/2 L1
+(after) ; (dbo.u,1,15,a) ; (s,1,0) ; (u,1,1)
+## partitioning 663 unpart_to_unpart_bad_partnum #523aa1be
+
+4903/0/1 L1 ; 4903/0/2 L1
+(after) ; (s,1,0) ; (u,1,0)
+## partitioning 664 p2p_same_func #34e39bc4
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,2,15,b) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,0) ; (t2,4,0)
+## partitioning 665 p2p_diff_part #73754299
+7712/0/1 L2
+4973/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 666 p2p_no_target_part #8bf90b10
+7712/0/1 L2
+4911/16/2 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 667 p2p_no_source_part #444b1658
+7712/0/1 L2
+4911/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 668 p2p_no_parts #55678087
+7712/0/1 L2
+4911/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 669 p2p_target_nonempty #5cee32a3
+7712/0/1 L2
+4904/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,9,16,z) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,0) ; (t2,4,0)
+## partitioning 670 p2p_target_other_nonempty #4a965ba2
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,2,15,b) ; (dbo.t2,9,26,z) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,1) ; (t2,4,0)
+## partitioning 671 p2p_other_func_same_bounds #7edc1244
+7712/0/1 L2 ; 7712/0/1 L6
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,2,15,b) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,0) ; (t2,4,0)
+## partitioning 672 p2p_other_func_diff_bounds #896fe494
+7712/0/1 L2 ; 7712/0/1 L6
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,2,15,b) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,0) ; (t2,4,0)
+## partitioning 673 p2p_other_func_wider #767d81ac
+7712/0/1 L2 ; 7712/0/1 L6
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,2,15,b) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,0)
+## partitioning 674 p2p_other_func_right #e98c8dc0
+7712/0/1 L2 ; 7712/0/1 L6
+4973/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 675 p2p_other_partcol #d2de10aa
+7712/0/1 L2
+4953/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 676 p2p_part_out_of_range #73afd3ce
+7712/0/1 L2
+4950/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 677 p2p_rollback #1358701b
+7712/0/1 L2
+(1)
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 678 p2p_nonaligned_src #f560449e
+7712/0/1 L2
+7733/16/4 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 679 p2p_nonaligned_tgt #1b54c973
+7712/0/1 L2
+7733/16/4 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 680 p2p_nonaligned_both #5f4f255d
+7712/0/1 L2
+7733/16/4 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,0) ; (t2,3,0) ; (t2,4,0)
+## partitioning 681 out_nonaligned_to_unpart #7ad8a030
+7712/0/1 L2
+7733/16/4 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 682 p2p_aligned_other_scheme #2acce42e
+7712/0/1 L2 ; 7712/0/1 L5
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.t2,2,15,b) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1) ; (t2,1,0) ; (t2,2,1) ; (t2,3,0) ; (t2,4,0)
+## partitioning 683 p2p_self #cd784c01
+7712/0/1 L2
+4955/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 684 temporal_src #a0ef8cf8
+7712/0/1 L2
+13546/16/1 L1
+(after) ; (s,1,0) ; (t,1,0)
+## partitioning 685 period_target #8cf1fa1b
+7712/0/1 L2
+13577/16/1 L1
+(after) ; (s,1,0) ; (t,1,0)
+## partitioning 686 indexed_view_on_source #e5434073
+7712/0/1 L2
+
+
+11401/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 687 indexed_view_on_target #c3a9e8cf
+7712/0/1 L2
+
+
+11402/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 688 noschema_view_ref #41e65623
+7712/0/1 L2
+
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 689 syntax_no_to #ec5dcfa2
+7712/0/1 L2
+102/15/1 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 690 syntax_to_partition_noval #d173afe5
+7712/0/1 L2
+102/15/1 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 691 syntax_trailing #9df96bad
+7712/0/1 L2
+102/15/1 L1
+(after) ; (s,1,0) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 692 in_try #e3fc65c3
+7712/0/1 L2
+(4982,1) ; (after)
+(after) ; (dbo.s,1,15,a) ; (s,1,1) ; (t,1,0) ; (t,2,0) ; (t,3,0) ; (t,4,0)
+## partitioning 693 multi_switch #e1f80d09
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (dbo.s2,3,25,c) ; (s,1,1) ; (s2,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,0) ; (t,4,1)
+## partitioning 694 switch_back #20cb131a
+7712/0/1 L2
+
+4982/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 695 switch_back_with_check #ed3e0200
+7712/0/1 L2
+
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 696 switch_heap_to_partcl #b3e797f0
+7712/0/1 L2
+
+(after) ; (dbo.t,1,15,a) ; (s,1,0) ; (t,1,0) ; (t,2,1) ; (t,3,0) ; (t,4,0)
+## partitioning 697 columnstore_switch #474764ec
+7712/0/1 L2
+
+(after) ; (dbo.t,1,5,a) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (dbo.s,2,15,b) ; (s,1,1) ; (t,1,1) ; (t,2,0) ; (t,3,1) ; (t,4,1)
+## partitioning 698 compression_diff #7b182bf8
+7712/0/1 L2
+11406/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 699 compression_diff_cl #b7b29b04
+7712/0/1 L2
+11406/16/1 L1
+(after) ; (dbo.t,1,5,a) ; (dbo.t,2,15,b) ; (dbo.t,3,25,c) ; (dbo.t,4,35,d) ; (s,1,0) ; (t,1,1) ; (t,2,1) ; (t,3,1) ; (t,4,1)
+## partitioning 700 heap #eae6e937
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 701 heap_notnull #10322894
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 702 cl_pk_a #418ba8b4
+7712/0/1 L2
+
+~
+## partitioning 703 cl_pk_id #ba2fce95
+7712/0/1 L2
+1908/16/1 L1 ; 1750/16/1 L1
+
+## partitioning 704 cl_pk_id_a #e64c6ab8
+7712/0/1 L2
+
+~
+## partitioning 705 cl_pk_a_id #13362c03
+7712/0/1 L2
+
+(pk,1,CLUSTERED,True,True,False,ps,PS) ; (1,1,id,2,0,False) ; (1,2,a,1,1,False) ; (pk,1,1,0,NONE) ; (pk,1,2,0,NONE) ; (pk,1,3,0,NONE) ; (pk,1,4,0,NONE) ; (t,0)
+## partitioning 706 nc_pk_id #cd51b5c6
+7712/0/1 L2
+1908/16/1 L1 ; 1750/16/1 L1
+
+## partitioning 707 nc_pk_id_primary #084f42a9
+7712/0/1 L2
+
+~
+## partitioning 708 nc_pk_id_a #e0d42942
+7712/0/1 L2
+
+~
+## partitioning 709 uq_b #d197239f
+7712/0/1 L2
+1908/16/1 L1 ; 1750/16/1 L1
+
+## partitioning 710 uq_b_primary #bba72010
+7712/0/1 L2
+
+~
+## partitioning 711 uq_b_a #22408b04
+7712/0/1 L2
+
+~
+## partitioning 712 uq_cl_b #f5099c50
+7712/0/1 L2
+1908/16/1 L1 ; 1750/16/1 L1
+
+## partitioning 713 pk_on_ps #1055c690
+7712/0/1 L2
+
+~
+## partitioning 714 pk_on_ps_id #451bb965
+7712/0/1 L2
+
+~
+## partitioning 715 pk_on_ps_b #ca7788bd
+7712/0/1 L2
+7726/16/1 L1 ; 1750/16/1 L1
+
+## partitioning 716 noscheme_col #085f5109
+7712/0/1 L2
+2726/16/1 L1
+
+## partitioning 717 unknown_col #9b6295ef
+7712/0/1 L2
+1911/16/1 L1
+
+## partitioning 718 two_cols #562662e8
+7712/0/1 L2
+2726/16/1 L1
+
+## partitioning 719 dup_cols #dcee03b5
+7712/0/1 L2
+2703/16/2 L1
+
+## partitioning 720 unknown_scheme #8a0c83d7
+7712/0/1 L2
+1921/16/1 L1
+
+## partitioning 721 func_as_scheme #4ddd6ed7
+7712/0/1 L2
+1921/16/1 L1
+
+## partitioning 722 type_bigint #47ab024e
+7712/0/1 L2
+7726/16/1 L1
+
+## partitioning 723 type_smallint #288011c5
+7712/0/1 L2
+7726/16/1 L1
+
+## partitioning 724 type_varchar #90c55661
+7712/0/1 L2
+7726/16/1 L1
+
+## partitioning 725 type_alias #c898a871
+7712/0/1 L2
+
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 726 computed_persisted #9d766eca
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 727 computed_persisted_notnull #35d9206f
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 728 computed_nonpersisted #e3122725
+7712/0/1 L2
+7724/16/1 L1
+
+## partitioning 729 computed_wrongtype #9ef2758c
+7712/0/1 L2
+7726/16/1 L1
+
+## partitioning 730 computed_cast #47e86221
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 731 computed_nondeterministic #4fb238bb
+7712/0/1 L2
+4936/16/1 L1
+
+## partitioning 732 textimage #f611add9
+7712/0/1 L2
+1707/16/1 L1
+
+## partitioning 733 lob #18817a9c
+7712/0/1 L2
+
+~
+## partitioning 734 sparse #b25a6651
+7712/0/1 L2
+1978/16/2 L1
+
+## partitioning 735 identity #6be104d0
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 736 rowversion #34bcd475
+7712/0/1 L2
+7726/16/1 L1
+
+## partitioning 737 temp #e01d8c7f
+7712/0/1 L2
+1921/16/1 L1
+
+## partitioning 738 tablevar #ee24857e
+7712/0/1 L2
+(1)
+## partitioning 739 cl_index_later #eb994dde
+7712/0/1 L2
+
+(cx,1,CLUSTERED,False,False,False,ps,PS) ; (1,1,a,1,1,False) ; (cx,1,1,0,NONE) ; (cx,1,2,0,NONE) ; (cx,1,3,0,NONE) ; (cx,1,4,0,NONE) ; (t,0)
+## partitioning 740 cl_index_later_id #9d01263d
+7712/0/1 L2
+
+(cx,1,CLUSTERED,False,False,False,ps,PS) ; (1,1,id,1,0,False) ; (1,2,a,0,1,False) ; (cx,1,1,0,NONE) ; (cx,1,2,0,NONE) ; (cx,1,3,0,NONE) ; (cx,1,4,0,NONE) ; (t,0)
+## partitioning 741 ucl_index_later_id #cc1c5411
+7712/0/1 L2
+1908/16/1 L2
+(NULL,0,HEAP,False,False,False,PRIMARY,FG) ; (NULL,0,1,0,NONE) ; (t,0)
+## partitioning 742 ucl_index_later_ida #5da7e5a0
+7712/0/1 L2
+
+(cx,1,CLUSTERED,True,False,False,ps,PS) ; (1,1,id,1,0,False) ; (1,2,a,2,1,False) ; (cx,1,1,0,NONE) ; (cx,1,2,0,NONE) ; (cx,1,3,0,NONE) ; (cx,1,4,0,NONE) ; (t,0)
+## partitioning 743 nc_index_aligned #5bd787c0
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (2,2,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (t,0)
+## partitioning 744 nc_index_aligned_incl #38217924
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (2,2,id,0,0,True) ; (2,3,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (t,0)
+## partitioning 745 nc_index_nonaligned #92a96637
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,False,False,False,PRIMARY,FG) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (t,0)
+## partitioning 746 nc_index_other_col #2969879c
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (2,2,id,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (t,0)
+## partitioning 747 nc_unique_index #f40a1a38
+7712/0/1 L2
+1908/16/1 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 748 nc_unique_index_primary #55bd57e7
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,True,False,False,PRIMARY,FG) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (t,0)
+## partitioning 749 nc_unique_index_inc_a #4595a71d
+7712/0/1 L2
+1908/16/1 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 750 nc_filtered #ccae5331
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (2,2,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (t,0)
+## partitioning 751 nc_index_on_unpart #a49c55bd
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,PRIMARY,FG) ; (ix,2,NONCLUSTERED,False,False,False,ps,PS) ; (2,1,b,1,0,False) ; (2,2,a,0,1,False) ; (NULL,0,1,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (t,0)
+## partitioning 752 nc_unique_on_unpart #f334d5bc
+7712/0/1 L2
+1908/16/1 L2
+(NULL,0,HEAP,False,False,False,PRIMARY,FG) ; (NULL,0,1,0,NONE) ; (t,0)
+## partitioning 753 cl_on_primary_moves #270e012c
+7712/0/1 L2
+
+(cx,1,CLUSTERED,False,False,False,PRIMARY,FG) ; (1,1,a,1,0,False) ; (cx,1,1,0,NONE) ; (t,0)
+## partitioning 754 cl_dropped #3b42d99c
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 755 cl_drop_existing #dcea7ad2
+7712/0/1 L2
+
+(cx,1,CLUSTERED,False,False,False,ps,PS) ; (1,1,a,1,1,False) ; (cx,1,1,0,NONE) ; (cx,1,2,0,NONE) ; (cx,1,3,0,NONE) ; (cx,1,4,0,NONE) ; (t,0)
+## partitioning 756 pk_add_later #497a37eb
+7712/0/1 L2
+1908/16/1 L2 ; 1750/16/1 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 757 pk_add_later_ok #0f9e0847
+7712/0/1 L2
+
+(pk,1,CLUSTERED,True,True,False,ps,PS) ; (1,1,id,1,0,False) ; (1,2,a,2,1,False) ; (pk,1,1,0,NONE) ; (pk,1,2,0,NONE) ; (pk,1,3,0,NONE) ; (pk,1,4,0,NONE) ; (t,0)
+## partitioning 758 pk_add_later_nc_primary #63bae28e
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (pk,2,NONCLUSTERED,True,True,False,PRIMARY,FG) ; (0,1,a,0,1,False) ; (2,1,id,1,0,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (pk,2,1,0,NONE) ; (t,0)
+## partitioning 759 uq_add_later #6b2f69eb
+7712/0/1 L2
+1908/16/1 L2 ; 1750/16/1 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 760 drop_partcol #46be5314
+7712/0/1 L2
+5074/16/1 L2 ; 4922/16/9 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 761 alter_partcol #6e784105
+7712/0/1 L2
+5074/16/1 L2 ; 4922/16/9 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 762 alter_partcol_type #431bf4e0
+7712/0/1 L2
+5074/16/1 L2 ; 4922/16/9 L2
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 763 alter_other_col #5d945db5
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 764 add_col #fb8dc28a
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 765 rename_partcol #ac64d2dc
+7712/0/1 L2
+15477/0/1 L801 sp_rename
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,aa,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 766 columnstore #9c420057
+7712/0/1 L2
+
+(cci,1,CLUSTERED COLUMNSTORE,False,False,False,ps,PS) ; (1,1,id,0,0,True) ; (1,2,a,0,1,True) ; (1,3,b,0,0,True) ; (cci,1,1,0,COLUMNSTORE) ; (cci,1,2,0,COLUMNSTORE) ; (cci,1,3,0,COLUMNSTORE) ; (cci,1,4,0,COLUMNSTORE) ; (t,0)
+## partitioning 767 columnstore_nc #08f487b8
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ncci,2,NONCLUSTERED COLUMNSTORE,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (2,1,b,0,0,True) ; (2,2,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ncci,2,1,0,COLUMNSTORE) ; (ncci,2,2,0,COLUMNSTORE) ; (ncci,2,3,0,COLUMNSTORE) ; (ncci,2,4,0,COLUMNSTORE) ; (t,0)
+## partitioning 768 select_into #05b8fdf8
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,PRIMARY,FG) ; (NULL,0,1,2,NONE) ; (t,0)
+## partitioning 769 two_tables_one_scheme #fe0686f8
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 770 index_view #b7b8a6c2
+7712/0/1 L2
+
+
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 771 fk_to_part #34971051
+7712/0/1 L2
+
+~
+## partitioning 772 create_stats #e4bff2b0
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 773 incremental_stats #39e0b5e3
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 774 incremental_stats_unpart #a42156ca
+7712/0/1 L2
+9108/16/1 L2
+(NULL,0,HEAP,False,False,False,PRIMARY,FG) ; (NULL,0,1,0,NONE) ; (t,0)
+## partitioning 775 index_incremental #d44be8cf
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (ix,2,NONCLUSTERED,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (2,1,b,1,0,False) ; (2,2,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (t,0)
+## partitioning 776 lock_escalation_auto #30664c19
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 777 data_compression_parts #9239d0ee
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,PAGE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,PAGE) ; (NULL,0,4,0,NONE) ; (t,0)
+## partitioning 778 data_compression_range #984171d7
+7712/0/1 L2
+
+(NULL,0,HEAP,False,False,False,ps,PS) ; (0,1,a,0,1,False) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,ROW) ; (NULL,0,3,0,ROW) ; (NULL,0,4,0,ROW) ; (t,0)
+## partitioning 779 data_compression_bad #5febbe06
+7712/0/1 L2
+7722/16/2 L1
+
+## partitioning 780 data_compression_unpart #7509d277
+7712/0/1 L2
+7729/16/3 L1
+
+## partitioning 781 xml_index #222f0160
+7712/0/1 L2
+
+~
+## partitioning 782 ft_none #57bfd838
+7712/0/1 L2
+~
+## partitioning 783 rows_heap_insert #99f69f18
+7712/0/1 L2
+(NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE) ; (0,1,3) ; (0,2,2) ; (0,3,2) ; (0,4,1) ; (1,3,5,10) ; (2,2,15,20) ; (3,2,25,30) ; (4,1,35,35) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 784 rows_heap_insert_delete #0617b83c
+7712/0/1 L2
+(NULL,0,1,2,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,1,NONE) ; (NULL,0,4,1,NONE) ; (0,1,2) ; (0,2,2) ; (0,3,1) ; (0,4,1) ; (1,2,5,5) ; (2,2,15,20) ; (3,1,25,25) ; (4,1,35,35) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 785 rows_heap_insert_update_move #9524dcb5
+7712/0/1 L2
+(NULL,0,1,1,NONE) ; (NULL,0,2,3,NONE) ; (NULL,0,3,3,NONE) ; (NULL,0,4,1,NONE) ; (0,1,1) ; (0,2,3) ; (0,3,3) ; (0,4,1) ; (1,1,NULL,NULL) ; (2,3,15,20) ; (3,3,25,30) ; (4,1,35,35) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 786 rows_heap_insert_update_null #751aea3f
+7712/0/1 L2
+(NULL,0,1,4,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,0,NONE) ; (0,1,4) ; (0,2,2) ; (0,3,2) ; (0,4,0) ; (1,4,5,10) ; (2,2,15,20) ; (3,2,25,30) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 787 rows_heap_truncate #4aea0cc7
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (0,1,0) ; (0,2,0) ; (0,3,0) ; (0,4,0) ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 788 rows_heap_empty #5adfb7a9
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (0,1,0) ; (0,2,0) ; (0,3,0) ; (0,4,0) ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 789 rows_clpk_insert #4490fc27
+7712/0/1 L2
+~
+## partitioning 790 rows_clpk_insert_delete #c9305dc6
+7712/0/1 L2
+~
+## partitioning 791 rows_clpk_insert_update_move #19e103e8
+7712/0/1 L2
+~
+## partitioning 792 rows_clpk_truncate #50b266fc
+7712/0/1 L2
+~
+## partitioning 793 rows_clpk_empty #f1c3d166
+7712/0/1 L2
+~
+## partitioning 794 rows_clix_insert #0ecee5f1
+7712/0/1 L2
+(cx,1,1,3,NONE) ; (cx,1,2,2,NONE) ; (cx,1,3,2,NONE) ; (cx,1,4,1,NONE) ; (1,1,3) ; (1,2,2) ; (1,3,2) ; (1,4,1) ; (1,3,5,10) ; (2,2,15,20) ; (3,2,25,30) ; (4,1,35,35) ; 8153/0/1 L3 ; (1,1,IN_ROW_DATA,PRIMARY) ; (1,2,IN_ROW_DATA,PRIMARY) ; (1,3,IN_ROW_DATA,PRIMARY) ; (1,4,IN_ROW_DATA,PRIMARY)
+## partitioning 795 rows_clix_insert_delete #cd88703e
+7712/0/1 L2
+(cx,1,1,2,NONE) ; (cx,1,2,2,NONE) ; (cx,1,3,1,NONE) ; (cx,1,4,1,NONE) ; (1,1,2) ; (1,2,2) ; (1,3,1) ; (1,4,1) ; (1,2,5,5) ; (2,2,15,20) ; (3,1,25,25) ; (4,1,35,35) ; 8153/0/1 L3 ; (1,1,IN_ROW_DATA,PRIMARY) ; (1,2,IN_ROW_DATA,PRIMARY) ; (1,3,IN_ROW_DATA,PRIMARY) ; (1,4,IN_ROW_DATA,PRIMARY)
+## partitioning 796 rows_clix_insert_update_move #1cf024ae
+7712/0/1 L2
+(cx,1,1,1,NONE) ; (cx,1,2,3,NONE) ; (cx,1,3,3,NONE) ; (cx,1,4,1,NONE) ; (1,1,1) ; (1,2,3) ; (1,3,3) ; (1,4,1) ; (1,1,NULL,NULL) ; (2,3,15,20) ; (3,3,25,30) ; (4,1,35,35) ; 8153/0/1 L3 ; (1,1,IN_ROW_DATA,PRIMARY) ; (1,2,IN_ROW_DATA,PRIMARY) ; (1,3,IN_ROW_DATA,PRIMARY) ; (1,4,IN_ROW_DATA,PRIMARY)
+## partitioning 797 rows_clix_insert_update_null #7e42e29e
+7712/0/1 L2
+(cx,1,1,4,NONE) ; (cx,1,2,2,NONE) ; (cx,1,3,2,NONE) ; (cx,1,4,0,NONE) ; (1,1,4) ; (1,2,2) ; (1,3,2) ; (1,4,0) ; (1,4,5,10) ; (2,2,15,20) ; (3,2,25,30) ; 8153/0/1 L3 ; (1,1,IN_ROW_DATA,PRIMARY) ; (1,2,IN_ROW_DATA,PRIMARY) ; (1,3,IN_ROW_DATA,PRIMARY) ; (1,4,IN_ROW_DATA,PRIMARY)
+## partitioning 798 rows_clix_truncate #8a946922
+7712/0/1 L2
+(cx,1,1,0,NONE) ; (cx,1,2,0,NONE) ; (cx,1,3,0,NONE) ; (cx,1,4,0,NONE) ; (1,1,0) ; (1,2,0) ; (1,3,0) ; (1,4,0) ; (1,1,IN_ROW_DATA,PRIMARY) ; (1,2,IN_ROW_DATA,PRIMARY) ; (1,3,IN_ROW_DATA,PRIMARY) ; (1,4,IN_ROW_DATA,PRIMARY)
+## partitioning 799 rows_clix_empty #1c87a975
+7712/0/1 L2
+(cx,1,1,0,NONE) ; (cx,1,2,0,NONE) ; (cx,1,3,0,NONE) ; (cx,1,4,0,NONE) ; (1,1,0) ; (1,2,0) ; (1,3,0) ; (1,4,0) ; (1,1,IN_ROW_DATA,PRIMARY) ; (1,2,IN_ROW_DATA,PRIMARY) ; (1,3,IN_ROW_DATA,PRIMARY) ; (1,4,IN_ROW_DATA,PRIMARY)
+## partitioning 800 rows_ncix_insert #f9f4f325
+7712/0/1 L2
+(NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE) ; (ix,2,1,3,NONE) ; (ix,2,2,2,NONE) ; (ix,2,3,2,NONE) ; (ix,2,4,1,NONE) ; (ix2,3,1,8,NONE) ; (0,1,3) ; (0,2,2) ; (0,3,2) ; … 579 characters, bf4a5b13
+## partitioning 801 rows_ncix_insert_delete #1b559118
+7712/0/1 L2
+(NULL,0,1,2,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,1,NONE) ; (NULL,0,4,1,NONE) ; (ix,2,1,2,NONE) ; (ix,2,2,2,NONE) ; (ix,2,3,1,NONE) ; (ix,2,4,1,NONE) ; (ix2,3,1,6,NONE) ; (0,1,2) ; (0,2,2) ; (0,3,1) ; … 578 characters, 95e03e36
+## partitioning 802 rows_ncix_insert_update_move #7f281c01
+7712/0/1 L2
+(NULL,0,1,1,NONE) ; (NULL,0,2,3,NONE) ; (NULL,0,3,3,NONE) ; (NULL,0,4,1,NONE) ; (ix,2,1,1,NONE) ; (ix,2,2,3,NONE) ; (ix,2,3,3,NONE) ; (ix,2,4,1,NONE) ; (ix2,3,1,8,NONE) ; (0,1,1) ; (0,2,3) ; (0,3,3) ; … 584 characters, 9905c202
+## partitioning 803 rows_ncix_insert_update_null #e207b65c
+7712/0/1 L2
+(NULL,0,1,4,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,4,NONE) ; (ix,2,2,2,NONE) ; (ix,2,3,2,NONE) ; (ix,2,4,0,NONE) ; (ix2,3,1,8,NONE) ; (0,1,4) ; (0,2,2) ; (0,3,2) ; … 565 characters, efdd06e2
+## partitioning 804 rows_ncix_truncate #8e80c368
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (ix2,3,1,0,NONE) ; (0,1,0) ; (0,2,0) ; (0,3,0) ; … 510 characters, 8b399348
+## partitioning 805 rows_ncix_empty #e7f0910d
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (ix,2,1,0,NONE) ; (ix,2,2,0,NONE) ; (ix,2,3,0,NONE) ; (ix,2,4,0,NONE) ; (ix2,3,1,0,NONE) ; (0,1,0) ; (0,2,0) ; (0,3,0) ; … 510 characters, 8b399348
+## partitioning 806 rows_right_insert #aaf6610a
+7712/0/1 L2
+(NULL,0,1,2,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,2,NONE) ; (0,1,2) ; (0,2,2) ; (0,3,2) ; (0,4,2) ; (1,2,5,5) ; (2,2,10,15) ; (3,2,20,25) ; (4,2,30,35) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 807 rows_right_insert_delete #144142c1
+7712/0/1 L2
+(NULL,0,1,2,NONE) ; (NULL,0,2,1,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE) ; (0,1,2) ; (0,2,1) ; (0,3,2) ; (0,4,1) ; (1,2,5,5) ; (2,1,15,15) ; (3,2,20,25) ; (4,1,35,35) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 808 rows_right_insert_update_move #79695cf2
+7712/0/1 L2
+(NULL,0,1,1,NONE) ; (NULL,0,2,1,NONE) ; (NULL,0,3,4,NONE) ; (NULL,0,4,2,NONE) ; (0,1,1) ; (0,2,1) ; (0,3,4) ; (0,4,2) ; (1,1,NULL,NULL) ; (2,1,15,15) ; (3,4,20,25) ; (4,2,30,35) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 809 rows_right_insert_update_null #5d0c0c62
+7712/0/1 L2
+(NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE) ; (0,1,3) ; (0,2,2) ; (0,3,2) ; (0,4,1) ; (1,3,5,5) ; (2,2,10,15) ; (3,2,20,25) ; (4,1,30,30) ; 8153/0/1 L3 ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 810 rows_right_truncate #4825bc75
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (0,1,0) ; (0,2,0) ; (0,3,0) ; (0,4,0) ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 811 rows_right_empty #11c1518a
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE) ; (0,1,0) ; (0,2,0) ; (0,3,0) ; (0,4,0) ; (0,1,IN_ROW_DATA,PRIMARY) ; (0,2,IN_ROW_DATA,PRIMARY) ; (0,3,IN_ROW_DATA,PRIMARY) ; (0,4,IN_ROW_DATA,PRIMARY)
+## partitioning 812 rows_date #274102ef
+7712/0/1 L2
+(NULL,0,1,2,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,1,NONE) ; (1,2,2019-06-01 00:00:00,2019-06-01 00:00:00) ; (2,2,2020-01-01 00:00:00,2020-12-31 00:00:00) ; (3,1,2021-01-01 00:00:00,2021-01-01 00:00:00) ; 8153/0/1 L1
+## partitioning 813 rows_string_ci #12b355e0
+7712/0/1 L2
+(NULL,0,1,4,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,1,NONE) ; (1,4,,B) ; (2,2,c,M) ; (3,1,z,z)
+## partitioning 814 rows_string_collmismatch #6adcbc5f
+7712/0/1 L2
+7727/16/1 L1
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE)
+## partitioning 815 rows_string_len_mismatch #ea73de4b
+7712/0/1 L2
+7726/16/1 L1
+7726/16/1 L1
+7726/16/1 L1
+## partitioning 816 rows_decimal_mismatch #931d7d7b
+7712/0/1 L2
+7726/16/1 L1
+7726/16/1 L1
+7726/16/1 L1
+
+## partitioning 817 rows_datetime2_mismatch #cc41729f
+7712/0/1 L2
+7726/16/1 L1
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE)
+## partitioning 818 rows_variant #5cd450ed
+7709/0/1 L1 ; 7712/0/1 L2 ; 206/16/2 L4 ; 206/16/2 L4 ; 206/16/2 L4
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE)
+## partitioning 819 rows_float #94a2eebc
+7712/0/1 L2
+(NULL,0,1,1,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE)
+## partitioning 820 rows_guid #9f547046
+7712/0/1 L2
+(NULL,0,1,3,NONE) ; (NULL,0,2,1,NONE)
+## partitioning 821 rows_bit #1110c230
+7712/0/1 L2
+(NULL,0,1,2,NONE) ; (NULL,0,2,2,NONE)
+## partitioning 822 insert_select_partition #3feffecc
+7712/0/1 L2
+(1,5,1) ; (2,10,1) ; (3,15,2) ; (4,20,2) ; (5,25,3) ; (6,30,3) ; (7,35,4) ; (8,NULL,1)
+## partitioning 823 fill_8000 #ad8fac12
+7712/0/1 L2
+(NULL,0,1,550,NONE) ; (NULL,0,2,500,NONE) ; (NULL,0,3,500,NONE) ; (NULL,0,4,450,NONE) ; (0,1,550) ; (0,2,500) ; (0,3,500) ; (0,4,450)
+## partitioning 824 nullable_null_rows_right #523cfb35
+7712/0/1 L1
+(NULL,0,1,2,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,2,NONE)
+## partitioning 825 rightnull #16292bd3
+7712/0/1 L2
+(NULL,0,1,0,NONE) ; (NULL,0,2,3,NONE) ; (NULL,0,3,1,NONE)
+## partitioning 826 drop_table_then_scheme #07a2bda8
+7712/0/1 L2
+(0)
+## partitioning 827 sp_helpindex #dbeccf18
+7712/0/1 L2
+~
+## partitioning 828 indexproperty #4ec4f504
+7712/0/1 L2
+(NULL,1)
+## partitioning 829 stats_columns #2b65970d
+7712/0/1 L2
+(1,1,id) ; (1,2,a) ; (2,1,b) ; (2,3,a)
+## partitioning 830 sp_help_locations #c45f0c7f
+7712/0/1 L2
+~
+## partitioning 831 p00 #1f832605
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 832 p01 #c0a753ba
+7712/0/1 L2
+
+(5,25) ; (6,30) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 833 p02 #ad7c11e8
+7712/0/1 L2
+
+(7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 834 p03 #3ad6d776
+7712/0/1 L2
+7728/16/1 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 835 p04 #d1c31c0a
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 836 p05 #e168f4d9
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 837 p06 #722eaafa
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 838 p07 #78f20252
+7712/0/1 L2
+7711/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 839 p08 #599a969e
+7712/0/1 L2
+7711/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 840 p09 #c9e5649f
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 841 p10 #db2fe2a9
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 842 p11 #3e3c7627
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 843 p12 #53b2ce05
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 844 p13 #0b7afe7d
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 845 p14 #94f22f3d
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 846 p15 #aafc6bfd
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 847 p16 #d03b3ef7
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 848 p17 #b7dfb385
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 849 p18 #eb769a62
+7712/0/1 L2
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 850 p19 #98d1bf0d
+7712/0/1 L2
+
+(NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 851 p20 #7ca08753
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 852 p21 #6f2ba390
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 853 p22 #0b31083d
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 854 p23 #62f2179d
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (5,25) ; (6,30) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,0,NONE)
+## partitioning 855 p24 #0716416d
+7712/0/1 L2
+
+(3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 856 p25 #ce673d59
+7712/0/1 L2
+102/15/1 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 857 p26 #57a77e7a
+7712/0/1 L2
+102/15/1 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 858 p27 #465e3bba
+7712/0/1 L2
+102/15/1 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 859 p28 #bcf269e3
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 860 p29 #ab257b68
+7712/0/1 L2
+
+(7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 861 p30 #d6e1ea3d
+7712/0/1 L2
+7722/16/2 L1
+(1,5) ; (2,10) ; (3,15) ; (4,20) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,2,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 862 p31 #884621cb
+7712/0/1 L2
+
+(7,35) ; (NULL,0,1,0,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,0,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 863 p32 #f558689f
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 864 p33 #97ea3e36
+7712/0/1 L2
+
+(1,5) ; (2,10) ; (5,25) ; (6,30) ; (7,35) ; (8,NULL) ; (NULL,0,1,3,NONE) ; (NULL,0,2,0,NONE) ; (NULL,0,3,2,NONE) ; (NULL,0,4,1,NONE)
+## partitioning 865 x_unpart #5ab16c5f
+7712/0/1 L2
+7729/16/3 L1
+## partitioning 866 x_unpart_bad #57c234f1
+7712/0/1 L2
+7729/16/3 L1
+## partitioning 867 x_unpart_reversed #37ff9fe1
+7712/0/1 L2
+7729/16/3 L1
+## partitioning 868 x_nonaligned #4ad12a7e
+7712/0/1 L2
+3756/16/1 L1
+## partitioning 869 x_nonaligned_other_scheme #560d4e11
+7712/0/1 L2 ; 7712/0/1 L6
+4716/16/1 L1
+## partitioning 870 x_aligned_same_fn_other_scheme #a83761bd
+7712/0/1 L2 ; 7712/0/1 L5
+
+## partitioning 871 x_aligned_index #cca2a3d1
+7712/0/1 L2
+
+## partitioning 872 x_identity #32eec11e
+7712/0/1 L2
+
+(9,9)
+## partitioning 873 x_identity_full #6d96bcc9
+7712/0/1 L2
+
+(1,1)
+## partitioning 874 x_tran_rollback #dbb825e4
+7712/0/1 L2
+(3) ; (8)
+## partitioning 875 x_rowcount #2f3a3ecf
+7712/0/1 L2
+(0)
+## partitioning 876 x_fk_ref #1a471849
+7712/0/1 L2
+4712/16/1 L1
+## partitioning 877 x_trigger #d1b04905
+7712/0/1 L2
+
+
+(5)
+## partitioning 878 x_indexed_view #d5117dfc
+7712/0/1 L2
+
+
+3729/16/2 L1
+## partitioning 879 x_temporal #a7c08bdf
+7712/0/1 L2
+4701/16/1 L1
+## partitioning 880 x_clustered #eaebe26e
+7712/0/1 L2
+
+~
+## partitioning 881 x_columnstore #a0b195f7
+7712/0/1 L2
+
+(1,5)
+## partitioning 882 x_option_bad #742ed98e
+7712/0/1 L2
+102/15/1 L1
+## partitioning 883 x_option_other #e2da4eb9
+7712/0/1 L2
+102/15/1 L1
+## partitioning 884 x_two_options #dc10d0bf
+7712/0/1 L2
+102/15/1 L1
+## partitioning 885 x_permissions_view #bc543bac
+7712/0/1 L2
+
+4708/16/2 L1
+## partitioning 886 x_in_proc #369bc3d5
+7712/0/1 L2
+
+7722/16/2 L1 dbo.p
+## partitioning 887 x_try #5392b3c8
+7712/0/1 L2
+(7722,Invalid partition number 9 specified for table 'dbo.t', partition number can range from 1 to 4.) ; (after)
+## partitioning 888 x_xact_state #29504538
+7712/0/1 L2
+(7722,-1) ; (1)

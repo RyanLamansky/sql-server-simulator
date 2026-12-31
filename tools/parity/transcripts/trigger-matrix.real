@@ -1,0 +1,352 @@
+## trigger-matrix 1 after_all_ins #25eea034
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (I,4,NULL,40)
+## trigger-matrix 2 after_all_ins_multi #b68bba7b
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e) ; (I,5,NULL,50) ; (I,4,NULL,40)
+## trigger-matrix 3 after_all_upd #8c0e5fd2
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c) ; (U,2,20,21) ; (U,1,10,11)
+## trigger-matrix 4 after_all_upd_neg #b9b02fd5
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c) ; (U,1,10,-1)
+## trigger-matrix 5 after_all_upd_none #af138027
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 6 after_all_upd_s #821c4cf6
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z) ; (U,3,30,30) ; (U,2,20,20) ; (U,1,10,10)
+## trigger-matrix 7 after_all_del #1008fba6
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (D,3,30,NULL)
+## trigger-matrix 8 after_all_merge #3987f6f9
+
+
+(2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m) ; (I,9,NULL,9) ; (U,1,10,5)
+## trigger-matrix 9 rollback_ins #b8a6bf96
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 10 rollback_ins_multi #a1ef22c9
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 11 rollback_upd #430b5286
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 12 rollback_upd_neg #8745ed9d
+
+
+(50000,neg,tr,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 13 rollback_upd_none #6827d6d2
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 14 rollback_upd_s #8c793ddf
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 15 rollback_del #d277f654
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 16 rollback_merge #6b2b323d
+
+
+(2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)
+## trigger-matrix 17 rowcount_ins #e027f691
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 18 rowcount_ins_multi #9bf42adf
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 19 rowcount_upd #b12d9815
+
+
+(2,2) ; (2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 20 rowcount_upd_neg #ae2de3b0
+
+
+(1,1) ; (1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 21 rowcount_upd_none #68056ca7
+
+
+(0,0) ; (0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 22 rowcount_upd_s #4530f728
+
+
+(3,3) ; (3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 23 rowcount_del #7d0d7817
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 24 rowcount_merge #3d5f945c
+
+
+(2,1) ; (2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)
+## trigger-matrix 25 update_fn_ins #c6b8d757
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 26 update_fn_ins_multi #3c791d03
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 27 update_fn_upd #7aecebc0
+
+
+(v,-,0x02) ; (2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 28 update_fn_upd_neg #2bfa63b5
+
+
+(v,-,0x02) ; (1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 29 update_fn_upd_none #ae802d60
+
+
+(v,-,0x02) ; (0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 30 update_fn_upd_s #315697c7
+
+
+(-,s,0x04) ; (3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 31 update_fn_del #bad1b548
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 32 update_fn_merge #7a51ed6b
+
+
+(v,-,0x02) ; (2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)
+## trigger-matrix 33 instead_insert_ins #4c28f438
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,4000,d)
+## trigger-matrix 34 instead_insert_ins_multi #c72ffe53
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,4000,d) ; (5,5000,e)
+## trigger-matrix 35 instead_insert_upd #efc86333
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 36 instead_insert_upd_neg #f0b8f09e
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 37 instead_insert_upd_none #d4c03af9
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 38 instead_insert_upd_s #e4c92efc
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 39 instead_insert_del #0256b735
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 40 instead_insert_merge #5e2412cb
+
+
+5316/16/1 L1
+## trigger-matrix 41 instead_delete_ins #062db155
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 42 instead_delete_ins_multi #8e3f8079
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 43 instead_delete_upd #9227f5c3
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 44 instead_delete_upd_neg #cf64207a
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 45 instead_delete_upd_none #127fae3d
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 46 instead_delete_upd_s #869a6b87
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 47 instead_delete_del #142b394f
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,gone)
+## trigger-matrix 48 instead_delete_merge #07c71a00
+
+
+(2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)
+## trigger-matrix 49 nested_ins #4bb0c842
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 50 nested_ins_multi #6c093527
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 51 nested_upd #bc8c205a
+
+
+(1) ; (2,0) ; (1,12,a) ; (2,22,b) ; (3,30,c)
+## trigger-matrix 52 nested_upd_neg #296d5d39
+
+
+(1) ; (1,0) ; (1,0,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 53 nested_upd_none #d7a18f6f
+
+
+(1) ; (0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 54 nested_upd_s #e70cff75
+
+
+(1) ; (3,0) ; (1,11,z) ; (2,21,z) ; (3,31,z)
+## trigger-matrix 55 nested_del #8ee829d8
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 56 nested_merge #682e4f03
+
+
+(1) ; (2,0) ; (1,6,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)
+## trigger-matrix 57 error_ins #8f23651f
+
+
+(8134,Divide by zero error encountered.,tr,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 58 error_ins_multi #b9c109f5
+
+
+(8134,Divide by zero error encountered.,tr,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 59 error_upd #0bc9b04f
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 60 error_upd_neg #13933cff
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 61 error_upd_none #a9a86820
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 62 error_upd_s #fc188bcf
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 63 error_del #8ecc28cd
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 64 error_merge #2562339d
+
+
+(8134,Divide by zero error encountered.,tr,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 65 throw_ins #3c818f41
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 66 throw_ins_multi #448ceb94
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 67 throw_upd #657224fa
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 68 throw_upd_neg #6b098646
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 69 throw_upd_none #6adb10b4
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 70 throw_upd_s #bfda10fd
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 71 throw_del #dc11afe2
+
+
+(50001,no deletes,tr,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 72 throw_merge #87ecac65
+
+
+(2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)
+## trigger-matrix 73 set_nocount_ins #6877db7c
+
+
+(1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (x,NULL,NULL,NULL)
+## trigger-matrix 74 set_nocount_ins_multi #18e45748
+
+
+(2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e) ; (x,NULL,NULL,NULL)
+## trigger-matrix 75 set_nocount_upd #204bcdd3
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 76 set_nocount_upd_neg #6d08b67f
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 77 set_nocount_upd_none #e36da144
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 78 set_nocount_upd_s #a5c41e5a
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 79 set_nocount_del #471113c6
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 80 set_nocount_merge #763b8691
+
+
+(2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m) ; (x,NULL,NULL,NULL)
+## trigger-matrix 81 select_into_tr_ins #ee962a4d
+
+
+(1) ; (1,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d)
+## trigger-matrix 82 select_into_tr_ins_multi #0c71a2e9
+
+
+(2) ; (2,0) ; (1,10,a) ; (2,20,b) ; (3,30,c) ; (4,40,d) ; (5,50,e)
+## trigger-matrix 83 select_into_tr_upd #8f8176c6
+
+
+(2,0) ; (1,11,a) ; (2,21,b) ; (3,30,c)
+## trigger-matrix 84 select_into_tr_upd_neg #0a1621fd
+
+
+(1,0) ; (1,-1,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 85 select_into_tr_upd_none #b1bda476
+
+
+(0,0) ; (1,10,a) ; (2,20,b) ; (3,30,c)
+## trigger-matrix 86 select_into_tr_upd_s #01b17dc2
+
+
+(3,0) ; (1,10,z) ; (2,20,z) ; (3,30,z)
+## trigger-matrix 87 select_into_tr_del #3e90df30
+
+
+(1,0) ; (1,10,a) ; (2,20,b)
+## trigger-matrix 88 select_into_tr_merge #e87c2a73
+
+
+(1) ; (2,0) ; (1,5,a) ; (2,20,b) ; (3,30,c) ; (9,9,m)

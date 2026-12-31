@@ -1,0 +1,76 @@
+## sequences 1 default #5fa7d096
+
+(-9223372036854775808,-9223372036854775808) ; (s,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,True,NULL,-9223372036854775808,False)
+## sequences 2 tinyint_cycle #158c9a34
+
+(254) ; (255) ; (0) ; (s,tinyint,254,1,0,255,True,True,NULL,0,False)
+## sequences 3 exhaust #971e4006
+11729/0/1 L1
+(255) ; 11728/16/1 L1
+## sequences 4 negative #ac27d15e
+
+(-1) ; (-6) ; (-11) ; (-16) ; (0) ; (-5) ; (s,bigint,-1,-5,-20,0,True,True,NULL,-5,False)
+## sequences 5 decimal #ea5eee19
+11729/0/1 L1
+(99998) ; (99999) ; 11728/16/1 L1
+## sequences 6 decimal_scale #e9c5ceb1
+11702/16/2 L1
+## sequences 7 bad_type #f531b4fa
+11702/16/2 L1
+## sequences 8 start_out #7ad40c26
+11708/16/1 L1
+## sequences 9 min_gt_max #9c7923d7
+11705/16/1 L1
+## sequences 10 inc_zero #7dc7952a
+11700/16/1 L1
+## sequences 11 start_below_min #59556b28
+11703/16/1 L1
+## sequences 12 restart #6f264f3c
+
+(10) ; (3) ; (s,bigint,3,1,-9223372036854775808,9223372036854775807,False,True,NULL,3,False)
+## sequences 13 restart_default #5aecf2b1
+
+(10) ; (10) ; (s,bigint,10,1,-9223372036854775808,9223372036854775807,False,True,NULL,10,False)
+## sequences 14 alter_inc #97ca7c0a
+
+(-9223372036854775808) ; (-9223372036854775798) ; (s,bigint,-9223372036854775808,10,-9223372036854775808,9223372036854775807,False,True,NULL,-9223372036854775798,False)
+## sequences 15 in_default #8bb96b56
+
+(100,1) ; (101,2)
+## sequences 16 in_where #eab3e429
+
+11720/15/1 L1
+## sequences 17 in_case #fe55a95a
+
+11741/15/1 L1
+## sequences 18 in_union #ce47e50a
+
+11721/15/1 L1
+## sequences 19 in_distinct #9df22dbf
+
+11721/15/1 L1
+## sequences 20 in_top #cfac4e7b
+
+11739/15/1 L1
+## sequences 21 over_order #b716a293
+
+(1,-9223372036854775806) ; (2,-9223372036854775807) ; (3,-9223372036854775808)
+## sequences 22 get_range #f99be7bc
+
+(5,9,0) ; (11)
+## sequences 23 rollback #38be2515
+
+(-9223372036854775808) ; (-9223372036854775807)
+## sequences 24 drop_in_use #790d5466
+
+
+3729/16/1 L1
+## sequences 25 cache #0d1386eb
+
+(-9223372036854775808) ; (s,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,True,5,-9223372036854775808,False)
+## sequences 26 no_cache_val #b8275124
+
+(-9223372036854775808) ; (s,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,False,NULL,-9223372036854775808,False)
+## sequences 27 bigint_max #df021c5a
+11729/0/1 L1
+(9223372036854775806) ; (9223372036854775807) ; 11728/16/1 L1

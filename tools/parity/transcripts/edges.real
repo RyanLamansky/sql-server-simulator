@@ -1,0 +1,1825 @@
+## edges 1 stuff-concat #fd41ca27
+(a,b,c)
+## edges 2 stuff-concat-entities #c44a2f03
+(a&amp;b,&lt;c&gt;)
+## edges 3 stuff-concat-type #350f711c
+(a&b,<c>)
+## edges 4 openjson-with #7be285f6
+(1,a,["x"]) ; (2,b,NULL)
+## edges 5 openjson-path #cd21a0a7
+(0,10,2) ; (1,20,2)
+## edges 6 for-json-nested #e425b5cf
+([{"id":1,"sub":[{"x":2}]}])
+## edges 7 for-json-root-nulls #d9fc24b7
+({"r":[{"a":1,"b":null}]})
+## edges 8 for-xml-raw-root #c21ba72c
+(<items><item><a>1</a><b>x</b></item></items>)
+## edges 9 for-xml-path-attr #26840315
+(<row id="1"><name>x</name></row>)
+## edges 10 merge-upsert-output #3847f572
+(1,10) ; (2,20)
+## edges 11 merge-delete-by-source #a5186167
+(1)
+## edges 12 merge-condition #867ec893
+(1) ; (6)
+## edges 13 cte-recursive-hier #15b89c85
+(1,0) ; (2,1) ; (3,2)
+## edges 14 cte-multi #de508a25
+(1,2)
+## edges 15 paging #cc299897
+(2) ; (3)
+## edges 16 paging-rownum #182045ad
+(3) ; (5)
+## edges 17 running-total #fb75e649
+(1,1) ; (2,5) ; (2,5) ; (3,8)
+## edges 18 lag-partition #e3bd9155
+(a,1,NULL) ; (a,2,1) ; (b,3,NULL)
+## edges 19 string-split-apply #ea3df04d
+(1,a) ; (1,b) ; (2,c)
+## edges 20 try-convert #e561e51f
+(NULL,NULL,123.46,2024-12-31 00:00:00)
+## edges 21 try-cast-overflow #3ed6f888
+(NULL,NULL)
+## edges 22 iif-nested #5ecec239
+(b)
+## edges 23 case-simple-null #76c479fd
+(ne)
+## edges 24 exec-proc-results #2e560594
+
+(1) ; (2)
+## edges 25 exec-proc-rowcount #7f22849c
+
+(1)
+## edges 26 trigger-after-insert #b8abb910
+
+
+(2)
+## edges 27 trigger-instead-of #e4d6e347
+
+
+
+(10)
+## edges 28 trigger-rollback #9b30ee68
+
+
+50000/16/1 L1 tr neg ; 3609/16/1 L1
+## edges 29 output-deleted-into #3c8b2d1a
+(1)
+## edges 30 identity-output #f64a696b
+(1) ; (2)
+## edges 31 sequence-default #cb9ff693
+(100) ; (101)
+## edges 32 computed-index #a055b91f
+(5)
+## edges 33 unique-filtered #f32baae7
+2601/14/1 L1 ; 3621/0/0 L1
+## edges 34 check-udf #cdd1763c
+
+547/16/0 L1 ; 3621/0/0 L1
+## edges 35 fk-self #42db7e59
+547/16/0 L1 ; 3621/0/0 L1
+## edges 36 fk-set-null #65bbbf09
+(NULL)
+## edges 37 dt-conversion-style #e532c6c9
+156/15/1 L1
+## edges 38 dt-at-edges #391424e4
+(1753-01-01 00:00:00,9999-12-31 23:59:59.997,0001-01-01 00:00:00)
+## edges 39 dt-before-1753 #fec1596b
+242/16/3 L1
+## edges 40 numeric-str-sci #58387ce9
+8114/16/5 L1
+## edges 41 numeric-str-sci-float #42339ebb
+(100,15)
+## edges 42 newsequentialid-select #453e0a05
+302/16/0 L1
+## edges 43 rand-seed #fa99cf04
+(0.7135919932129235,0.7135919932129235)
+## edges 44 checksum-agg #19e56b28
+(0)
+## edges 45 approx-count #bf365546
+(2)
+## edges 46 greatest-least #778f1dd3
+(5,a,2)
+## edges 47 generate-series #34fdf53c
+(1) ; (3) ; (5)
+## edges 48 trim-both #39626278
+(a,a,a)
+## edges 49 datetrunc-iso #a9df1aa5
+(2024-05-13 00:00:00)
+## edges 50 string-agg-order-distinct #cfd298fa
+(a,b)
+## edges 51 json-object-agg #9f1bbd0d
+({"a":1,"b":2})
+## edges 52 json-array-agg #51cd4d87
+([2,1])
+## edges 53 regexp-like #ed55792c
+(1,a#b#,22)
+## edges 54 edit-distance #0ba510f3
+9847/16/1 L1
+## edges 55 product-agg #a3c3a71a
+(6)
+## edges 56 is-distinct #1fba4a48
+(0,1,0)
+## edges 57 approx-percentile #2cbda185
+(2.5,2)
+## edges 58 bit-funcs #fbe454fa
+(8,4,8,True,4)
+## edges 59 bit-shift-ops #d1409d21
+(8,4)
+## edges 60 base64 #a65e36bb
+(SGVsbG8=,0x48656C6C6F)
+## edges 61 unistr #46affdf4
+(été)
+## edges 62 substring-no-len #d56d4e5c
+(cdef)
+## edges 63 current-date #c843c3ca
+(1)
+## edges 64 json-contains #7c885e40
+8116/16/1 L1
+## edges 65 vector-basic #aa951551
+(Microsoft.Data.SqlTypes.SqlVector`1[System.Single],5.960464477539063E-08)
+## edges 66 vector-norm #40c7253e
+(5)
+## edges 67 date-bucket-origin #8969caf2
+(2024-05-15 00:00:00)
+## edges 68 datetrunc-types #52afa6a9
+(2024-05-17 13:00:00,13:45:00)
+## edges 69 json-object-nested #57545735
+({"a":{"b":1},"c":[1,2]})
+## edges 70 json-modify-array #8a2b98e9
+({"a":[5,2]})
+## edges 71 json-value-types #e4a072c7
+(true,1.50,x"y)
+## edges 72 openjson-default-types #df45bd1f
+(0,2) ; (1,1) ; (2,3) ; (3,0) ; (4,5) ; (5,4)
+## edges 73 string-split-ordinal-null #e2d8c0e5
+(,2)
+## edges 74 trim-leading #c44d681e
+(123,123)
+## edges 75 edit-distance-sim #c179830e
+9847/16/1 L1
+## edges 76 regexp-count #85cfcf3d
+(3,4)
+## edges 77 regexp-split #457066e1
+(a) ; (b) ; (c)
+## edges 78 regexp-matches #30ecafd2
+(1) ; (22)
+## edges 79 ai-functions #db01f334
+
+## edges 80 ef-contains-openjson #ff2f199b
+(1) ; (3)
+## edges 81 ef-merge-output #4c69cd66
+(0) ; (1)
+## edges 82 ef-insert-output #77e3550d
+~
+## edges 83 ef-update-rowcount #3932e9fa
+(1)
+## edges 84 ef-concurrency #3e2bc26e
+(1)
+## edges 85 ef-paging-split #289be13c
+(2)
+## edges 86 ef-exists #271d90eb
+(True)
+## edges 87 ef-count-big #574a4f6d
+(1)
+## edges 88 ef-string-contains #5d30790b
+(abc)
+## edges 89 ef-string-contains-escape #8c2f49ee
+
+## edges 90 ef-datepart #6495ebb7
+(2024,2024-05-18 00:00:00)
+## edges 91 ef-cast-decimal #84dae0dc
+(1.50,1.55)
+## edges 92 ef-left-join-null #06ea5946
+(1,x) ; (2,NULL)
+## edges 93 ef-group-by-anon #45a9a5d2
+(a,2,3,2) ; (b,1,3,3)
+## edges 94 ef-split-query #069d24b7
+(1) ; (2) ; (1)
+## edges 95 ef-json-value-col #fd52c4d6
+(x) ; (NULL)
+## edges 96 ef-json-query-col #eb6d2d66
+({"x":1})
+## edges 97 ef-openjson-json-col #b1108567
+(a,1) ; (b,[1,2])
+## edges 98 ef-temporal-query #d056b316
+(1)
+## edges 99 ef-hierarchyid #519caad4
+(/1/1/)
+## edges 100 ef-spatial #85f65346
+(47.65)
+## edges 101 ef-seq #04db095a
+(1,1)
+## edges 102 ef-row-number-paging #89ca881e
+(2,2) ; (3,3)
+## edges 103 ef-case-null #a774b70b
+() ; (a)
+## edges 104 ef-coalesce-types #ed8f7f2f
+(1.5)
+## edges 105 ef-sp-executesql #55b69d34
+(42)
+## edges 106 ef-sp-executesql-nvarchar-max #888be7a7
+(3)
+## edges 107 ef-savepoint #390c6b4b
+(0)
+## edges 108 ef-applock #758e6677
+(0)
+## edges 109 ef-migrations-history #b7f44aaa
+156/15/1 L1
+## edges 110 ef-ensure-created-check #14e50b57
+(1)
+## edges 111 cat-columns-types #65e3fd35
+(a,int,4,10,0,False,True,False,False) ; (b,nvarchar,40,0,0,False,False,False,False) ; (c,decimal,5,9,3,True,False,False,False) ; (d,datetime2,7,24,4,True,False,False,False) ; (e,varbinary,-1,0,0,True,False,False,False) ; (f,int,4,10,0,True,False,True,False) ; (g,uniqueidentifier,16,0,0,True,False,False,True)
+## edges 112 cat-identity-cols #04c81a42
+(5,2,5)
+## edges 113 cat-default-constraints #ff077b9e
+257/16/3 L1
+## edges 114 cat-check-constraints #31b0719d
+(ck_a,([a]>(0)),False)
+## edges 115 cat-fk #422e9479
+(fk_c,CASCADE,NO_ACTION)
+## edges 116 cat-fk-cols #bcc2ffa3
+(1,x,a) ; (2,y,b)
+## edges 117 cat-index-cols #a7070d56
+(1,b,True,False) ; (2,a,False,False) ; (0,c,False,True)
+## edges 118 cat-key-constraints #4be7fa8e
+(pk_t,PK,False) ; (uq_b,UQ,False)
+## edges 119 cat-schemas #d6662752
+156/15/1 L1
+## edges 120 cat-sql-modules #3b83940c
+
+(create view v as select 1 a;,True,True,False)
+## edges 121 cat-parameters #e3668ac8
+
+(@a,1,int,4,False,False) ; (@b,2,nvarchar,20,True,False)
+## edges 122 cat-info-schema-routines #f2a6750a
+
+(f,FUNCTION,int)
+## edges 123 cat-info-schema-table-constraints #91cd1b78
+(CHECK) ; (PRIMARY KEY) ; (UNIQUE)
+## edges 124 cat-info-schema-views #74d1d4a7
+
+(v,NONE,NO)
+## edges 125 cat-objectproperty #ae6fd24f
+
+(1,0,U ,0)
+## edges 126 cat-columnproperty #6f97a254
+
+(1,1,10,1)
+## edges 127 cat-typeproperty #a5d56bd5
+(38,4000,0)
+## edges 128 cat-databasepropertyex #142c9ca8
+156/15/1 L1
+## edges 129 cat-sys-tables-temporal #7e3efc57
+(t,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (th,HISTORY_TABLE)
+## edges 130 cat-sp-columns #8a0d6485
+(zz_parity,dbo,t,a,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,t,b,12,varchar,10,10,NULL,NULL,1,NULL,NULL,12,NULL,10,2,YES,39)
+## edges 131 cat-sp-help-short #27e37b78
+~
+## edges 132 cat-sys-sequences #0595f62d
+(10,5,0,1000,True,10)
+## edges 133 cat-sysobjects-legacy #ab175cc7
+(U ,U )
+## edges 134 cat-syscolumns-legacy #f944d72e
+(a,56,4) ; (b,167,5)
+## edges 135 bracket-escape #4386476a
+(1,2,3)
+## edges 136 string-as-alias #44a0d116
+(a)
+## edges 137 numeric-literal-1e #d7397e23
+(1)
+## edges 138 numeric-literal-1eplus #6fa59e0f
+(1)
+## edges 139 numeric-literal-dot-e #537d8fca
+4104/16/1 L1
+## edges 140 numeric-literal-1dot-e2 #d2498e87
+(100,1,0.5,0.0)
+## edges 141 money-bare #84066d6f
+(0.0000)
+## edges 142 money-literals #69846496
+(1.5000,-5.0000,-5.0000,0.5000,3.0000,4.0000)
+## edges 143 binary-literals #14d00aa8
+(0x,0x01,0x0ABC,0x0A)
+## edges 144 binary-bad #0a93b63b
+(0x)
+## edges 145 number-then-alias #86084ecf
+(1,1,1.5,0xFF)
+## edges 146 from-glued #40b9cbe3
+(1)
+## edges 147 no-spaces #5ff36eaa
+(1)
+## edges 148 many-semicolons #dd510275
+(1) ; (2)
+## edges 149 nested-comments #3b6d560b
+(1)
+## edges 150 unterminated-comment #7926f24f
+113/15/1 L1
+## edges 151 unterminated-string #a2159171
+105/15/1 L1 ; 102/15/1 L1
+## edges 152 unterminated-bracket #cf8b891e
+105/15/1 L1 ; 102/15/1 L1
+## edges 153 line-comment-no-newline #3a69c15b
+(1)
+## edges 154 nprefix-lower #e528703b
+207/16/1 L1
+## edges 155 quoted-ident-on-double #70182549
+207/16/1 L1
+## edges 156 quoted-ident-off #be02f953
+(a"b,it's)
+## edges 157 reserved-as-bracket #57eef8f4
+(1,2)
+## edges 158 reserved-as-alias #45b12698
+156/15/1 L1
+## edges 159 keyword-as-alias-nonreserved #bf03447f
+(1,2,3,4,5)
+## edges 160 unary-chains #e683d053
+(-2,2,1,1,-1,2,a)
+## edges 161 unary-on-string #03459958
+403/16/1 L1
+## edges 162 modulo-signs #b5f1e32e
+(2,-2,1.5,-1.5,0.0)
+## edges 163 int-division #84b0b013
+(3,3.500000,-3,-3,-1)
+## edges 164 int-overflow-add #77c9aa68
+8115/16/2 L1
+## edges 165 int-min-literal #48f5172d
+(-2147483648,-9223372036854775808)
+## edges 166 int-min-times-neg1 #f93cd28b
+(2147483648)
+## edges 167 bigint-overflow #eaa222e5
+(9223372036854775808)
+## edges 168 bigint-literal-too-big #52af8b74
+client OverflowException
+## edges 169 decimal-literal-39-digits #a6305df2
+1007/15/1 L1
+## edges 170 equals-in-select #21856214
+102/15/1 L1
+## edges 171 not-predicates #9e70a21a
+(1)
+## edges 172 null-eq-null #cfbb5ba7
+
+## edges 173 ansi-nulls-off #05bb40af
+(1) ; (2)
+## edges 174 trailing-space-eq #5cea5560
+(1,0,1,1)
+## edges 175 leading-space-eq #aecf4192
+(0)
+## edges 176 in-empty #e0afd176
+102/15/1 L1
+## edges 177 in-null #f589c645
+102/15/1 L1
+## edges 178 not-in-null #00cf8d07
+
+## edges 179 exists-no-eval #799d6f13
+(1)
+## edges 180 between-reversed #2620a6d7
+(3)
+## edges 181 like-escape #7e114493
+(1,1,1,1)
+## edges 182 like-escape-bad #240863ec
+506/16/1 L1
+## edges 183 like-trailing-escape #4160e412
+
+## edges 184 like-ranges #9195a0b7
+(1,0,1,1,1)
+## edges 185 like-null #1627eaae
+(0,0)
+## edges 186 like-int #ca917a09
+(1)
+## edges 187 select-all-kw #641672ee
+(1,2)
+## edges 188 distinct-then-top #0a3ef216
+(1)
+## edges 189 top-then-distinct #6caab6ed
+156/15/1 L1
+## edges 190 top-variants #f1aaf57a
+1060/15/1 L1
+## edges 191 top-negative #4930c252
+102/15/1 L1
+## edges 192 top-string #c831ed2b
+102/15/1 L1
+## edges 193 top-percent-over100 #342dbd36
+1031/15/1 L1
+## edges 194 top-with-ties-no-order #5eac40d6
+1062/15/1 L1
+## edges 195 order-by-ordinal #d6d7c370
+(1,2)
+## edges 196 order-by-ordinal-out-of-range #141c08e5
+108/16/1 L1
+## edges 197 order-by-constant-string #ba6925cf
+408/16/1 L1
+## edges 198 order-by-subquery #99feeff3
+(1)
+## edges 199 order-by-null #f5609ac1
+408/16/1 L1
+## edges 200 order-by-ordinal-zero #a3c22b8e
+108/16/1 L1
+## edges 201 order-by-negative-ordinal #6cbed621
+108/16/1 L1
+## edges 202 order-by-expr-ordinal #8a93a0ee
+408/16/1 L1
+## edges 203 dup-col-names-ok #a819e723
+(1,2)
+## edges 204 dup-col-derived #684d2481
+8156/16/1 L1
+## edges 205 no-col-name-derived #7c62a6f4
+8155/16/2 L1
+## edges 206 derived-no-alias #b361a97c
+102/15/1 L1
+## edges 207 offset-fetch #80256f9f
+(2)
+## edges 208 offset-negative #da53497b
+10742/15/1 L1
+## edges 209 fetch-zero #b63723a2
+10744/15/1 L1
+## edges 210 offset-no-order #6d9b3d8f
+102/15/1 L1
+## edges 211 offset-with-top #08dd6b5a
+10741/15/2 L1
+## edges 212 str-plus-int #58ab7630
+245/16/1 L1
+## edges 213 numstr-plus-int #5b6a33f2
+(2,2,11)
+## edges 214 decstr-plus-int #d3e30c04
+245/16/1 L1
+## edges 215 int-plus-decstr-dec #74b8272f
+(2.5)
+## edges 216 empty-str-to-int #788f7847
+(1,0,0,False)
+## edges 217 empty-str-to-float #a5f4382a
+(0)
+## edges 218 empty-str-to-decimal #23965b48
+8114/16/5 L1
+## edges 219 empty-str-to-money #a1f47f76
+(0.0000)
+## edges 220 empty-str-to-date #9f86dfb3
+(1900-01-01 00:00:00,1900-01-01 00:00:00)
+## edges 221 empty-str-to-date2 #49634188
+(1900-01-01 00:00:00)
+## edges 222 padded-int-str #8253e174
+245/16/1 L1
+## edges 223 int-str-trailing-dot #0b98fb90
+245/16/1 L1
+## edges 224 int-str-exponent #16436d13
+245/16/1 L1
+## edges 225 float-str-exponent #1465fb46
+(100,0.01,5,100)
+## edges 226 money-strs #6396f811
+235/16/0 L1
+## edges 227 money-str-euro #9b1ef3bc
+(5.0000)
+## edges 228 decimal-str-comma #8e5da541
+8114/16/5 L1
+## edges 229 hexstr-to-varbinary #b1d681da
+(0x30783146,0x1F,0x1F)
+## edges 230 hexstr-bad-style1 #629719f5
+8114/16/5 L1
+## edges 231 binary-to-varchar-styles #19be8120
+(A,0x41,41)
+## edges 232 bit-casts #48306e37
+(True,True,True,True,False,True)
+## edges 233 bit-bad-string #d79c36aa
+245/16/1 L1
+## edges 234 bit-string-number #2d513fa1
+245/16/1 L1
+## edges 235 dec-to-int-trunc #340dda74
+(2,-2,2,-2)
+## edges 236 dec-rescale-round #dc0050f4
+(3,-3,1.3,1.4)
+## edges 237 dec-overflow #fad31939
+8115/16/8 L1
+## edges 238 round-family #54add523
+8115/16/2 L1
+## edges 239 round-int #c10c921b
+8115/16/2 L1
+## edges 240 round-float #2f5ca3f4
+(3,0.13,1E+300)
+## edges 241 floor-ceiling #153fa389
+(-1,0,-1,0,5,2.0000)
+## edges 242 sign-abs #115aea4b
+(0.0,-1,0,-1.0000,0.0,1.0000)
+## edges 243 abs-int-min #fd3133c0
+8115/16/2 L1
+## edges 244 abs-int-min-var #2a97682b
+8115/16/2 L1
+## edges 245 power #2560632f
+3623/16/1 L1
+## edges 246 power-float #7a88ac07
+8134/16/1 L1
+## edges 247 sqrt-neg #84759f41
+3623/16/1 L1
+## edges 248 log-zero #8fcea454
+3623/16/1 L1
+## edges 249 log-base #fe1c2a06
+(3,3,1,1)
+## edges 250 exp-overflow #6a195fc2
+8115/16/2 L1
+## edges 251 square #f5f5c440
+8115/16/2 L1
+## edges 252 float-overflow #abd445ad
+8115/16/2 L1
+## edges 253 rand-seeded #a5883145
+(0.7135919932129235,0.7135919932129235,0.9435973904241444)
+## edges 254 trig #b4f7ffdc
+195/15/10 L1
+## edges 255 money-division #04bd81b5
+(0.3333,0.9999,100.0000,0.0001,0.0002)
+## edges 256 money-convert-styles #cfd6e838
+(1234567.50,1,234,567.50,1234567.5000)
+## edges 257 decimal-division-scales #3eaa82eb
+(0.333333,3.333333,0.333333,0.333333,0.3)
+## edges 258 float-sum #77215cb6
+(0.30000000000000004,0.1)
+## edges 259 decimal-38-37 #be3ad476
+client OverflowException
+## edges 260 decimal-prec-errors #c3de58f7
+2717/16/1 L1
+## edges 261 decimal-scale-gt-prec #04aa1d92
+192/15/1 L1
+## edges 262 decimal-zero-prec #8b9c9a31
+1001/15/1 L1
+## edges 263 numeric-type-name #2a7aad33
+(1.00,1,1)
+## edges 264 float-to-varchar #5f9956f1
+(1e+016,123457,0.1,1e-005,-0)
+## edges 265 float-convert-styles #3df960b8
+(0.333333,3.3333333e-001,3.333333333333333e-001,3.3333333333333331e-001)
+## edges 266 str-func #83fbacd4
+(123.46,**********,        -2,**,  0.1000000000000000,NULL)
+## edges 267 real-display #270b9d96
+(0.1,0.333333,16777216)
+## edges 268 float-precisions #f334cb38
+(1,1,1)
+## edges 269 float-bad-precision #9fb115c1
+(1)
+## edges 270 binary-concat #a3c0622b
+(0x0102,0x01,0x00,256,0xFFFFFFFF)
+## edges 271 string-to-binary #b78d9c23
+(0x6162630000,0x610062006300,0x6162)
+## edges 272 binary-eq-string #2e2ce25f
+(1)
+## edges 273 binary-to-bigint-short #fe883af7
+(1,217304205466536202)
+## edges 274 int-to-binary-sizes #40b555db
+(0x0001,0x00000001,0x01,0x020100010F000000)
+## edges 275 guid-casts #cbb5f66f
+(6f9619ff-8b86-d011-b42d-00c04fc964ff,6f9619ff-8b86-d011-b42d-00c04fc964ff)
+## edges 276 guid-trailing-garbage #eecebc7e
+(6f9619ff-8b86-d011-b42d-00c04fc964ff)
+## edges 277 guid-empty #86d38d9f
+8169/16/2 L1
+## edges 278 guid-to-binary #0507b6cb
+(0xFF19966F868B11D0B42D00C04FC964FF)
+## edges 279 guid-compare-order #2c9bc112
+(01000000-0000-0000-0000-000000000000) ; (00000000-0000-0000-0000-000000000001) ; (00000000-0000-0000-0000-010000000000)
+## edges 280 tinyint-neg #799c4537
+220/16/2 L1
+## edges 281 tinyint-union-neg #6d3da020
+(1) ; (-1)
+## edges 282 smallint-overflow-str #4b4997b9
+244/16/2 L1
+## edges 283 int-overflow-str #fe5df4e0
+248/16/1 L1
+## edges 284 bigint-overflow-str #a0855f38
+8115/16/2 L1
+## edges 285 sql-variant #67edbc56
+(int,3,2,2,12)
+## edges 286 sql-variant-plus #bbdf79cc
+257/16/3 L1
+## edges 287 sql-variant-cross-family-compare #79e48c02
+(0,1,1)
+## edges 288 iif-and-choose #2f7925d3
+245/16/1 L1
+## edges 289 iif-non-bool #ea36eb18
+4145/15/1 L1
+## edges 290 coalesce-errors-0 #4f39b6a2
+102/15/1 L1
+## edges 291 coalesce-errors-1 #ef9c42c3
+102/15/1 L1
+## edges 292 coalesce-all-null #62f1085f
+4127/16/1 L1
+## edges 293 coalesce-typing #77a4cb0e
+245/16/1 L1
+## edges 294 coalesce-typing-fail #90c4e6f9
+245/16/1 L1
+## edges 295 nullif #1b28f1be
+4151/16/1 L1
+## edges 296 nullif-null-literal #ecff579c
+4151/16/1 L1
+## edges 297 isnull-truncation #1e34415e
+(ab,abc,abcdef,NULL)
+## edges 298 isnull-typing #c91478bf
+220/16/2 L1
+## edges 299 case-types #0c725952
+245/16/1 L1
+## edges 300 case-types-ok #1522fcf0
+(1,x)
+## edges 301 case-all-null #f0b3fb84
+8133/16/1 L1
+## edges 302 case-short-circuit #4723b75b
+(1,2)
+## edges 303 case-aggregate-not-short-circuit #b161fe73
+(1)
+## edges 304 where-short-circuit #7ffb5e1e
+(2)
+## edges 305 left-negative #124e746d
+536/16/6 L1
+## edges 306 substring-edges #97a73ac0
+8116/16/1 L1
+## edges 307 substring-negative-len #3c621c21
+536/16/8 L1
+## edges 308 replicate-space-negative #b50720fc
+(NULL,NULL,,NULL)
+## edges 309 replicate-8000-cap #09830dc1
+(8000,9000,4000)
+## edges 310 stuff-edges #4b2b1451
+(NULL,NULL,NULL,x,axbc,ac)
+## edges 311 charindex-edges #55dd7af3
+(0,2,0,NULL,2)
+## edges 312 patindex-edges #833fff38
+(0,0,1,0,2)
+## edges 313 len-datalength #799cf283
+(2,0,NULL,6,0,10,1)
+## edges 314 trims #492a8165
+([a  ],[  a],a,[	 a])
+## edges 315 trim-leading-trailing #011d0add
+(axx,xxa,a)
+## edges 316 ltrim-two-arg #e81e9c2b
+(a,a)
+## edges 317 concat-arity #080f7895
+189/15/1 L1
+## edges 318 concat-nulls #d1ebef34
+(,a12.5A,,ab,a,b)
+## edges 319 plus-null-concat #5c7f3260
+(NULL,NULL)
+## edges 320 concat-null-yields-null-off #57b78e3b
+(a)
+## edges 321 quotename #8f54c964
+([a]]b],'a',"a",(a),NULL,NULL)
+## edges 322 quotename-long #53fce0c5
+(NULL)
+## edges 323 soundex-difference #1c89dbce
+(R163,R163,0000,0000,4,T522,P236,A226)
+## edges 324 char-ascii-edges #21e9efe0
+(NULL,NULL,A,NULL,NULL,NULL,NULL,NULL)
+## edges 325 char-zero-in-string #8fc0680d
+(3,3)
+## edges 326 upper-lower-special #168eaa3f
+(ß,i,Ǆ,σ,Ÿ)
+## edges 327 translate #a867e286
+9828/16/1 L1
+## edges 328 replace-edges #a9ecff00
+(abc,ba,AxC,ABC,NULL,a__)
+## edges 329 reverse-edges #a75e53d8
+(NULL,,b��a)
+## edges 330 format #64a0c7a6
+(1,234.50,$1,234.50,7B,50.00%,001,2024/01/02,bogus-{1})
+## edges 331 format-bad-culture #58a70291
+(1.00)
+## edges 332 string-split #56cd2271
+() ; (a) ; (b) ; (a,1) ; (b,2)
+## edges 333 string-split-multichar #f06af795
+214/16/11 L1
+## edges 334 string-agg #9fe21954
+(b,a) ; (NULL)
+## edges 335 string-agg-int #7109e578
+(1-2)
+## edges 336 collate-eq #01a8c3c6
+(0,1,1)
+## edges 337 collate-conflict #187b3709
+468/16/9 L1
+## edges 338 collate-conflict-eq #c11af7e5
+468/16/9 L1
+## edges 339 collate-bad-name #ea52b102
+448/16/1 L1
+## edges 340 surrogates #eb5b702a
+(2,1,�,4,55357)
+## edges 341 varchar-high-chars #835e93f2
+(€,A,128,??)
+## edges 342 date-invalid-day #f89b6b6a
+241/16/1 L1
+## edges 343 date-leap #3f0738be
+241/16/1 L1
+## edges 344 datetime-month13 #2193a1cc
+241/16/1 L1
+## edges 345 dateadd-month-end #f87dd269
+(2024-02-29 00:00:00,2025-02-28 00:00:00,2024-02-29 00:00:00,2024-02-29 00:00:00)
+## edges 346 dateadd-overflow #e3cbbee5
+517/16/1 L1
+## edges 347 dateadd-string-type #28349f4f
+(2024-01-02 00:00:00,datetime)
+## edges 348 dateadd-decimal-number #c5a6bd63
+(2024-01-02 00:00:00,2023-12-31 00:00:00)
+## edges 349 datediff-boundaries #fb149d98
+(1,1,1,1,1)
+## edges 350 datediff-overflow #cd2822be
+535/16/0 L1
+## edges 351 datediff-big #bb82be16
+535/16/0 L1
+## edges 352 eomonth #ee43658d
+(2024-02-29 00:00:00,2024-03-31 00:00:00,2023-12-31 00:00:00,9999-12-31 00:00:00)
+## edges 353 eomonth-overflow #fa623fdf
+517/16/1 L1
+## edges 354 datefromparts-bad #23a736a3
+289/16/1 L1
+## edges 355 datefromparts-null #503cfd8a
+(NULL,2024-01-01 00:00:01,01:02:03.4000000)
+## edges 356 datetimefromparts-bad-ms #268db694
+289/16/3 L1
+## edges 357 datename #c5339ccf
+241/16/1 L1
+## edges 358 datepart-weeks #4756dfc6
+(53,2,53,1,1)
+## edges 359 datepart-bad #1552e381
+9810/16/2 L1
+## edges 360 datepart-ns-datetime #345ebd0b
+(123333333,123456)
+## edges 361 int-to-datetime #a75df6fd
+(1900-01-01 00:00:00,1899-12-31 00:00:00,1900-01-02 12:00:00,1753-01-01 00:00:00)
+## edges 362 int-to-datetime-overflow #3f810975
+8115/16/2 L1
+## edges 363 int-to-datetime-underflow #a56c7f49
+8115/16/2 L1
+## edges 364 datetime-to-float #720bd2be
+(0.5,-1,1,0.49999)
+## edges 365 datetime-convert-styles #cc6682b8
+(Jan  2 2024  3:04AM,01/02/24,Jan  2 2024  3:04AM,01/02/2024,Jan  2 2024  3:04:05:677AM,02 Jan 2024 03:04:05:677,2024-01-02 03:04:05.677,2024-01-02T03:04:05.677,2024-01-02T03:04:05.677,21 ????? ??????? 1445  3:04:05:677AM,21/06/1445  3:04:05:677AM)
+## edges 366 datetime-convert-bad-style #2b6a2185
+281/16/1 L1
+## edges 367 date-convert-style-dmy #474b267a
+(2003-02-01 00:00:00,2003-01-02 00:00:00,2003-02-01 00:00:00,2003-02-01 00:00:00)
+## edges 368 dateformat-dmy #404fe603
+(2003-02-01 00:00:00,2003-01-02 00:00:00,2003-02-01 00:00:00,2003-01-02 00:00:00)
+## edges 369 dateformat-ydm #cf94a59c
+(2003-01-02 00:00:00,2003-02-01 00:00:00)
+## edges 370 datetime-hour25 #ac23bd30
+242/16/3 L1
+## edges 371 time-only-to-date #62dbddca
+(1900-01-01 00:00:00,1900-01-01 12:00:00,00:00:00)
+## edges 372 datetime2-rollover #64968d4f
+(9999-12-31 23:59:59)
+## edges 373 time-rollover #af89125e
+(23:59:59,23:59:59.9999990,1900-01-02 00:00:00)
+## edges 374 datetime-rounding #eefd8f0d
+(2024-01-01 00:00:00,2024-01-01 00:00:00.003,2024-01-01 00:00:00.007,2024-01-01 00:00:00.01)
+## edges 375 smalldatetime-rounding #de9acbcc
+242/16/3 L1
+## edges 376 date-plus-int #cdb17b58
+206/16/2 L1
+## edges 377 datetime-plus-int #b36b27aa
+(2024-01-02 00:00:00,2023-12-30 12:00:00,1900-01-10 00:00:00)
+## edges 378 todatetimeoffset-bad #dc40582b
+9812/16/2 L1
+## edges 379 offsets #687e7712
+241/16/1 L1
+## edges 380 datetrunc-bucket #c1d918bb
+(2024-04-01 00:00:00,2024-05-05 00:00:00,2024-04-22 00:00:00,2024-05-04 00:00:00)
+## edges 381 isdate #2fd62326
+(0,0,1,1,1,0,1,1)
+## edges 382 at-time-zone #d72f38fa
+(2024-07-01 12:00:00 -07:00,2024-03-10 03:30:00 -07:00)
+## edges 383 at-time-zone-bad #046c0bcb
+9820/16/1 L1
+## edges 384 year-only-string #b93824b5
+242/16/3 L1
+## edges 385 datetime-two-digit-year #87c5054d
+(2049-01-01 00:00:00,1950-01-01 00:00:00,2000-01-01 00:00:00)
+## edges 386 month-names #14e0358a
+(2024-01-05 00:00:00,2024-01-05 00:00:00,2024-01-05 00:00:00,2024-01-01 00:00:00)
+## edges 387 datetime-am-pm #d1ce3745
+(2024-01-01 00:00:00,2024-01-01 12:00:00,2024-01-01 13:00:00)
+## edges 388 sum-null-warning #90a7607b
+(NULL) ; 8153/0/1 L1
+## edges 389 count-null-warning #4c085431
+(3,2,1) ; 8153/0/1 L1
+## edges 390 ansi-warnings-off-agg #69115e73
+(1)
+## edges 391 avg-int-trunc #0eb535de
+(1,1.500000,1.5)
+## edges 392 avg-overflow #c7d63b64
+8115/16/2 L1
+## edges 393 sum-int-overflow #1b24e337
+8115/16/2 L1
+## edges 394 min-max-strings #6d49b729
+(a,,b,a )
+## edges 395 count-distinct-multi #0d368530
+102/15/1 L1
+## edges 396 count-all #aabfcc80
+(1) ; 8153/0/1 L1
+## edges 397 stdev-single #a50e3bf3
+(NULL,0,NULL,0)
+## edges 398 agg-empty #a958de56
+(NULL,0,NULL,NULL,NULL)
+## edges 399 group-by-empty #e27bdcdf
+
+## edges 400 group-by-empty-all #b3835270
+
+## edges 401 having-no-group #9744052e
+(1)
+## edges 402 group-by-ordinal #0e5757c3
+164/15/1 L1
+## edges 403 group-by-dup #60ac518f
+(1)
+## edges 404 group-by-expr #8b125788
+(2) ; (2)
+## edges 405 group-by-expr-mismatch #f5e1974f
+8120/16/1 L1
+## edges 406 group-by-constant #e5cdd086
+164/15/1 L1
+## edges 407 rollup-cube #c7b091ec
+(1,1,10,0,0) ; (1,2,20,0,0) ; (2,1,30,0,0) ; (1,NULL,30,0,1) ; (2,NULL,30,0,1) ; (NULL,NULL,60,1,3)
+## edges 408 cube #9c33364a
+(NULL,NULL,2) ; (NULL,1,1) ; (NULL,2,1) ; (1,NULL,1) ; (1,1,1) ; (2,NULL,1) ; (2,2,1)
+## edges 409 grouping-sets-empty #fe7ffd97
+(NULL,2) ; (1,2)
+## edges 410 with-rollup-legacy #98c2cb2e
+(NULL,2) ; (1,1) ; (2,1)
+## edges 411 distinct-order-by-not-selected #2aaeabea
+145/15/1 L1
+## edges 412 order-by-alias-expr #592cbcf0
+207/16/1 L1
+## edges 413 order-by-alias-in-case #758e4c5e
+207/16/1 L1
+## edges 414 where-alias #983103ce
+207/16/1 L1
+## edges 415 row-number-no-order #5327c252
+4112/15/1 L1
+## edges 416 row-number-select-null #955a89bf
+(1,1)
+## edges 417 running-sum #c23dc698
+(1,1,1,4) ; (2,3,5,4) ; (2,5,5,4) ; (3,8,8,4)
+## edges 418 lag-lead #fb85ae2e
+(1,NULL,3,1) ; (2,1,-1,2) ; (3,2,-1,3)
+## edges 419 lag-negative #30c27b7a
+8730/16/1 L1
+## edges 420 lag-default-type #d7c50f51
+245/16/1 L1
+## edges 421 ntile-zero #16fbe84c
+4116/15/1 L1
+## edges 422 ntile-uneven #0249ee51
+(1,1) ; (2,1) ; (3,2) ; (4,2) ; (5,3)
+## edges 423 first-last-value-default-frame #37b3eb5f
+(1,1,1) ; (2,1,2) ; (3,1,3)
+## edges 424 ignore-nulls #d4c858a2
+(1,10) ; (2,10) ; (3,30)
+## edges 425 percentile #ef0b6f96
+(2.5,2)
+## edges 426 range-offset #b4ddfff2
+4194/16/1 L1
+## edges 427 window-in-where #9da273b3
+4108/15/1 L1
+## edges 428 window-in-group-by #7f2740c5
+(3) ; (3)
+## edges 429 window-of-aggregate #b6efdfed
+(1,5) ; (2,5)
+## edges 430 cume-dist #d23259a8
+(1,0.25,0) ; (2,0.75,0.3333333333333333) ; (2,0.75,0.3333333333333333) ; (3,1,1)
+## edges 431 union-type-fail #38e12d0a
+245/16/1 L1
+## edges 432 union-type-fail2 #087b5592
+245/16/1 L1
+## edges 433 union-nulls #99ce38eb
+(NULL) ; (NULL)
+## edges 434 set-op-precedence #032e6f50
+
+## edges 435 union-order-by-second-name #33edf7cf
+207/16/1 L1 ; 104/16/1 L1
+## edges 436 union-parens #91169094
+(1) ; (2)
+## edges 437 union-order-by-in-branch #e278ef50
+156/15/1 L1
+## edges 438 union-decimal-typing #50fd9da5
+(1.00) ; (1.25) ; (3.00)
+## edges 439 union-varchar-lengths #8b95e95e
+(a  ,3) ; (bbbbb,5)
+## edges 440 union-top #8f04ffcb
+(1) ; (2)
+## edges 441 union-into #3dc9d0f3
+(1) ; (2)
+## edges 442 except-dup #42b5e679
+(1)
+## edges 443 cte-basic #25912069
+(1)
+## edges 444 cte-col-count-mismatch #c706205b
+8158/16/1 L1
+## edges 445 cte-dup-name #73f98693
+422/16/4 L1
+## edges 446 cte-unused #1c557270
+422/16/4 L1
+## edges 447 cte-maxrecursion #511dd85d
+530/16/1 L1
+## edges 448 cte-maxrecursion-default #e8091d78
+530/16/1 L1
+## edges 449 cte-recursive-type-mismatch #7e508938
+240/16/1 L1
+## edges 450 cte-recursive-union #27423754
+252/16/1 L1
+## edges 451 cte-semicolon #e7f80554
+319/15/1 L1
+## edges 452 cte-referenced-twice #63318fe8
+(1,1)
+## edges 453 values-mismatch #f30a87e4
+10709/16/1 L1
+## edges 454 values-type-conv #3121ad37
+245/16/1 L1
+## edges 455 values-null-type #bb8af5e5
+(NULL,NULL)
+## edges 456 values-col-count-alias #d5b1ce65
+8158/16/1 L1
+## edges 457 values-standalone #5866d11b
+156/15/1 L1
+## edges 458 join-dup-cols #b824eb41
+(1,1)
+## edges 459 join-ambiguous #0ae25c3f
+209/16/1 L1
+## edges 460 join-ambiguous-order-by #a3e00859
+(1)
+## edges 461 full-join #09da50f2
+(NULL,2) ; (1,NULL)
+## edges 462 natural-join #85fa66ac
+102/15/1 L1 ; 102/15/1 L1
+## edges 463 join-using #a39ab9e1
+102/15/1 L1
+## edges 464 join-no-on #3764a832
+102/15/1 L1
+## edges 465 cross-join-on #9c78c4cb
+156/15/1 L1
+## edges 466 apply-outer-ref #c11e17b4
+(1,10) ; (2,20)
+## edges 467 outer-apply-empty #78b23f8b
+(1,NULL)
+## edges 468 join-precedence #ecab95b4
+(1,1,1)
+## edges 469 old-outer-join #ec3f985e
+102/15/1 L1
+## edges 470 scalar-subquery-multi-col #d9539dc5
+116/16/1 L1
+## edges 471 scalar-subquery-multi-row #3c1c9735
+512/16/1 L1
+## edges 472 any-all #ad486afe
+(1) ; (2) ; (3)
+## edges 473 exists-having #30ba32ce
+
+## edges 474 in-subquery-multi-col #f9939f37
+116/16/1 L1
+## edges 475 subquery-order-by #4b83811e
+1033/15/1 L1
+## edges 476 subquery-order-by-top #0f7e0b56
+(1)
+## edges 477 subquery-in-group-by #c48e3223
+144/15/1 L1
+## edges 478 aggregate-of-subquery #115d3cf9
+130/15/1 L1
+## edges 479 aggregate-nested #6429fd55
+130/15/1 L1
+## edges 480 pivot #aec1bf33
+(4,2,NULL)
+## edges 481 unpivot-nulls #3e8390bf
+8167/16/1 L1
+## edges 482 tablesample #4f341146
+156/15/1 L1
+## edges 483 declare-dup #3d84c0b3
+134/15/1 L1
+## edges 484 varchar-default-length #f5eb1b9f
+(a,1)
+## edges 485 cast-varchar-default-length #437a59a9
+(abcdefghijklmnopqrstuvwxyz0123,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)
+## edges 486 declare-truncate #67084338
+(abc)
+## edges 487 nvarchar-max-from-replicate #f986a931
+(8000)
+## edges 488 undeclared-var #76f76091
+137/15/2 L1
+## edges 489 set-var-multirow #a8ecb6da
+512/16/1 L1
+## edges 490 select-var-multirow #d601c5bf
+(3)
+## edges 491 select-var-norow #db6b0b55
+(5) ; (NULL)
+## edges 492 var-accumulate #8208119d
+(6)
+## edges 493 compound-assign-null #54a2101e
+(NULL)
+## edges 494 compound-assign-trunc #52b0c141
+(abcde)
+## edges 495 compound-ops #fc59c122
+(3) ; (2) ; (10) ; (8)
+## edges 496 select-assign-and-return #f35f18c2
+141/15/1 L1
+## edges 497 var-in-top #4e13f763
+(1) ; (2)
+## edges 498 var-in-top-null #506d64fa
+1014/15/1 L1
+## edges 499 table-var-alias #86933b1d
+137/16/1 L1
+## edges 500 table-var-no-alias-qualified #745458d4
+(1)
+## edges 501 rowcount-after #85bbbb79
+(1) ; (2) ; (2) ; (0) ; (1)
+## edges 502 rowcount-after-if #25d95997
+(1) ; (1)
+## edges 503 if-else #82de7c19
+(1) ; (4)
+## edges 504 if-empty-block #83dea0f9
+102/15/1 L1
+## edges 505 while-zero #a8dff033
+(done)
+## edges 506 while-break-continue #745dbeec
+0/0/1 L1 1 ; 0/0/1 L1 3 ; (4)
+## edges 507 goto #9e20cf52
+(2)
+## edges 508 goto-missing #6c8e2162
+133/15/1 L1
+## edges 509 goto-dup-label #4c1593be
+132/15/1 L1
+## edges 510 return-mid #def435fd
+(1)
+## edges 511 return-value-in-batch #54f4215b
+178/15/1 L1
+## edges 512 print-null #99e42f97
+0/0/1 L1   ; 0/0/1 L1   ; 0/0/1 L1 1 ; 0/0/1 L1 1.50 ; 0/0/1 L1  
+## edges 513 print-convert-error #3877f5c9
+245/16/1 L1
+## edges 514 print-date #fe7c015a
+0/0/1 L1 2024-01-02 ; 0/0/1 L1 Jan  2 2024  3:04AM
+## edges 515 raiserror-format #3559bff8
+2787/16/1 L1
+## edges 516 raiserror-width-precision #f2f39d40
+50000/0/1 L1 [   ab][ab   ][ab][   ab][00042]
+## edges 517 raiserror-msgid #4e5d5a55
+2732/16/1 L1
+## edges 518 raiserror-msgid-unknown #70474b99
+18054/16/1 L1
+## edges 519 raiserror-sev0 #8bdf6e5b
+50000/0/1 L1 info ; 50000/0/1 L1 info10
+## edges 520 raiserror-sev19 #2baa2979
+2754/16/1 L1
+## edges 521 raiserror-state-0 #f5966db6
+50000/16/0 L1 x ; 50000/16/1 L1 y ; 50000/16/44 L1 z
+## edges 522 raiserror-too-few-args #fa11a319
+50000/16/1 L1 5 (null)
+## edges 523 raiserror-wrong-type #2168ad9a
+2786/16/1 L1
+## edges 524 raiserror-percent-escape #408429f2
+2787/16/1 L1
+## edges 525 raiserror-seterror #468522fb
+50000/0/1 L1 x ; (50000)
+## edges 526 throw-basic #21a99a20
+50000/16/1 L1 boom
+## edges 527 throw-bad-number #f585ce6f
+35100/16/10 L1
+## edges 528 throw-state-bad #e1a771d6
+50000/16/0 L1 x
+## edges 529 throw-outside-catch #8dc7370b
+10704/15/1 L1
+## edges 530 throw-no-semicolon-before #327243bf
+102/15/1 L1
+## edges 531 try-catch-basic #eb4b2b93
+(8134,16,1,1,Divide by zero error encountered.,NULL)
+## edges 532 try-catch-rethrow #fcf4d50c
+8134/16/1 L1
+## edges 533 try-nested #8c604ced
+(inner,8134) ; (outer,50000,re)
+## edges 534 try-catch-compile-error #79096790
+208/16/1 L1
+## edges 535 try-catch-sev10 #f437c33d
+50000/0/1 L1 low ; (after)
+## edges 536 error-funcs-outside #556d7e94
+(NULL,NULL,0)
+## edges 537 at-error-after #150a37af
+8134/16/1 L1 ; (8134) ; (0)
+## edges 538 waitfor #eea01ff2
+(1)
+## edges 539 commit-without-begin #364647c8
+3902/16/1 L1
+## edges 540 rollback-without-begin #1a2a6843
+3903/16/1 L1
+## edges 541 savepoint #1f4c3e0e
+(1) ; (1) ; (0)
+## edges 542 nested-rollback #fd0a3868
+(0)
+## edges 543 rollback-unknown-savepoint #75002101
+6401/16/1 L1 ; (1)
+## edges 544 xact-abort #eeb6d268
+8134/16/1 L1
+## edges 545 xact-state-in-catch #973f6822
+(-1,1)
+## edges 546 commit-nested-count #454ac92e
+(1) ; (0)
+## edges 547 tran-names #58a0f67c
+6401/16/1 L1
+## edges 548 tran-name-too-long #25cc92ef
+103/15/2 L1
+## edges 549 set-options #c165dc31
+(7,us_english,38,-1,-1,0,5432)
+## edges 550 sessionproperty #77b3bd23
+(1,1,0,0,NULL)
+## edges 551 set-datefirst #a641771e
+(1,7) ; 2742/16/1 L1
+## edges 552 set-language #1be81e0a
+5703/0/1 L1 ; (British,January,2024-02-01 00:00:00) ; 5703/0/1 L1
+## edges 553 set-language-bad #d38f4401
+2740/16/1 L1
+## edges 554 set-unknown #90a6472f
+195/15/5 L1
+## edges 555 set-rowcount #5d7af8ae
+(1)
+## edges 556 arithabort-off #f3afd813
+(NULL,NULL) ; 3606/0/0 L1 ; 3607/0/0 L1
+## edges 557 numeric-roundabort #298085da
+8115/16/7 L1
+## edges 558 textsize #10ee9d9c
+(ab,abcdef)
+## edges 559 dup-column #b1fb7199
+2705/16/3 L1
+## edges 560 empty-table #4371360e
+102/15/1 L1
+## edges 561 identity-zero-increment #f626acb9
+2753/16/2 L1
+## edges 562 identity-negative #60b3f68f
+(-2,NULL) ; (0,NULL)
+## edges 563 identity-on-varchar #e844711a
+2749/16/2 L1
+## edges 564 identity-decimal #40cdfc22
+(1,1)
+## edges 565 identity-decimal-scale #3178aecf
+2749/16/2 L1
+## edges 566 two-identities #32a45cc5
+2744/16/2 L1
+## edges 567 double-default #dd9bc823
+8148/16/0 L1
+## edges 568 varchar-zero #8c4aeab5
+1001/15/1 L1
+## edges 569 dotted-table-name #5acf5c3f
+(1)
+## edges 570 add-not-null-empty #2f8d8034
+
+## edges 571 add-not-null-nonempty #86818f10
+4901/16/1 L1
+## edges 572 add-not-null-default #72c556d4
+(1,7)
+## edges 573 add-null-default #dc8c6665
+(1,NULL,8)
+## edges 574 alter-column-truncate #0ec95917
+2628/16/1 L1 ; 3621/0/0 L1
+## edges 575 alter-column-int-to-tinyint #7076793a
+220/16/2 L1 ; 3621/0/0 L1
+## edges 576 temp-dup #d6987ecb
+2714/16/1 L1
+## edges 577 select-into-temp #ceaeea93
+(1)
+## edges 578 select-into-empty #f45ea048
+
+## edges 579 select-into-no-name #61678d92
+1038/15/5 L1
+## edges 580 select-into-identity #f428d0bc
+(1,x) ; (2,y)
+## edges 581 select-into-identity-carry #d49fcb2a
+(1,1) ; (2,2)
+## edges 582 check-null-passes #dbaff5ed
+(1)
+## edges 583 check-violation-msg #f3b2aca3
+547/16/0 L1 ; 3621/0/0 L1
+## edges 584 unique-nulls #896437dd
+2627/14/1 L1 ; 3621/0/0 L1
+## edges 585 computed-div-zero-select #674541fd
+(1) ; 8134/16/1 L1
+## edges 586 computed-persisted-div-zero #7c4e6424
+8134/16/1 L1 ; 3621/0/0 L1
+## edges 587 computed-insert #1e7890fe
+213/16/1 L1
+## edges 588 drop-if-exists #c9cd09ad
+(ok)
+## edges 589 drop-missing #e14f9ca4
+3701/11/5 L1
+## edges 590 drop-multi #5a6f87e1
+3701/11/5 L1
+## edges 591 view-no-colname #f127389c
+4511/16/1 L1 v
+## edges 592 view-order-by #120d592a
+1033/15/1 L1 v
+## edges 593 view-top-order-by #528361ca
+
+(2) ; (1)
+## edges 594 view-not-first-in-batch #236fb2c2
+111/15/9 L1
+## edges 595 view-select-star-schema-change #2b800121
+
+
+
+(1)
+## edges 596 function-call-no-schema #f6534e12
+
+195/15/10 L1
+## edges 597 function-missing #67b689e2
+4121/16/1 L1
+## edges 598 function-side-effect #7aba4a1d
+
+443/16/15 L1 f
+## edges 599 function-newid #c456a609
+443/16/1 L1 f
+## edges 600 function-getdate-ok #4e0f148e
+
+(1)
+## edges 601 proc-params #1d9fbd96
+
+(1) ; (2) ; (3) ; (1)
+## edges 602 proc-unknown-param #7f49aa49
+
+8145/16/1 L0 p
+## edges 603 proc-too-many-args #b0b546af
+
+8144/16/2 L0 p
+## edges 604 proc-missing-arg #9e366e68
+
+201/16/4 L0 p
+## edges 605 proc-positional-after-named #49a2873d
+
+119/15/1 L1
+## edges 606 proc-output-not-marked #7b1bac61
+
+(1) ; (5)
+## edges 607 proc-return-value #37df476e
+
+(7)
+## edges 608 proc-return-null #96dbe1ad
+
+282/0/1 L1 p ; (0)
+## edges 609 proc-numbered #220fb952
+
+
+(2) ; (1)
+## edges 610 exec-string #2bc06b40
+(1) ; (2) ; (3)
+## edges 611 exec-string-var-scope #9f5bd271
+137/15/2 L1
+## edges 612 sp-executesql #5ffce774
+(5) ; (6)
+## edges 613 sp-executesql-dup #61932f11
+8144/16/2 L0
+## edges 614 sp-executesql-varchar-stmt #2bbe3071
+214/16/2 L1 sp_executesql
+## edges 615 identity-funcs #ff921bde
+(1,2,2,2,1,1) ; (2,2,2,2,1,1)
+## edges 616 identity-insert #0f685b7c
+(10,1) ; (11,2)
+## edges 617 identity-insert-no-col-list #2460fb4b
+8101/16/1 L1
+## edges 618 identity-gap-on-failure #aca10dd6
+547/16/0 L1 ; 3621/0/0 L1 ; (1,1) ; (3,2)
+## edges 619 checkident-reseed #2a18e50f
+7989/0/3 L1 ; 2528/0/1 L1 ; (1,1) ; (101,2)
+## edges 620 checkident-noreseed #f1678b6b
+7998/0/3 L1 ; 2528/0/1 L1
+## edges 621 insert-select-empty #028ffc07
+(0)
+## edges 622 update-same-col-twice #2282b879
+264/16/1 L1
+## edges 623 update-var-and-col #db93caf4
+(1) ; (3) ; (3)
+## edges 624 update-swap #8c7f91b3
+(2,1)
+## edges 625 delete-top #e7d7d420
+(1)
+## edges 626 delete-top-order-by #52260867
+156/15/1 L1
+## edges 627 insert-default-row #3d4fd339
+(1,NULL) ; (5,1)
+## edges 628 insert-string-into-int #285d2bdf
+245/16/1 L1
+## edges 629 string-truncation-2628 #0b122c08
+2628/16/1 L1 ; 3621/0/0 L1
+## edges 630 string-truncation-ansi-warnings-off #5bdf02cb
+(abc)
+## edges 631 decimal-into-int #1e5b8699
+(-1) ; (1)
+## edges 632 decimal-string-into-int #2f95c46a
+245/16/1 L1
+## edges 633 insert-col-count-mismatch #788ff5a5
+213/16/1 L1
+## edges 634 insert-too-many #ab09dc92
+213/16/1 L1
+## edges 635 insert-values-1001 #9c314ba5
+10738/15/1 L1
+## edges 636 output-inserted #63bae13e
+207/16/1 L1
+## edges 637 output-deleted-in-insert #48b89ae2
+4104/16/1 L1
+## edges 638 output-into-table-var #a1fa86f4
+(1) ; (2)
+## edges 639 merge-basic #4d11ee48
+(UPDATE,1,10) ; (INSERT,2,NULL)
+## edges 640 merge-no-semicolon #ca50aa9a
+10713/15/1 L1
+## edges 641 merge-dup-source #2ad5e2fe
+8672/16/1 L1
+## edges 642 truncate-identity-reset #e08c69f4
+(1,2)
+## edges 643 truncate-fk #aeec1925
+4712/16/1 L1
+## edges 644 fk-violation #35d84108
+547/16/0 L1 ; 3621/0/0 L1
+## edges 645 fk-null-ok #834cea7b
+(1)
+## edges 646 fk-cascade #dce7dd11
+(0)
+## edges 647 sequence-same-row #751de487
+(1,1) ; (2)
+## edges 648 sequence-cycle #af1236e2
+(254) ; (255) ; (0)
+## edges 649 sequence-exhausted #41a22ad1
+11729/0/1 L1 ; (255) ; 11728/16/1 L1
+## edges 650 rowversion #1423beb1
+(1) ; 273/16/1 L1
+## edges 651 table-hint-nolock-dml #e62a6201
+1065/15/1 L15
+## edges 652 json #19e38ba2
+(1,NULL,NULL,[1],0,1,0,NULL)
+## edges 653 json-bad #46f73f66
+13609/16/1 L1
+## edges 654 json-strict #34020f19
+13608/16/1 L1
+## edges 655 json-long-value #45f9da0b
+(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx … 4002 characters, ab177ce0
+## edges 656 openjson-types #a183b2f7
+(0,1,2) ; (1,a,1) ; (2,NULL,0) ; (3,true,3) ; (4,{},5) ; (5,[],4) ; (6,1.5,2)
+## edges 657 openjson-with #ad0ec37b
+(1,x,NULL,{"a":1,"b":"x"}) ; (2,NULL,NULL,{"a":"2"})
+## edges 658 json-modify #1f870376
+({"a":"x"},{},{"a":null},{"a":[1,2]})
+## edges 659 for-json #e1327e09
+([{"a":1,"c":{"d":"x"}}]) ; ({"a":1,"b":null})
+## edges 660 for-json-auto #40cddaed
+([{"a":1},{"a":2}])
+## edges 661 json-object-array #baa9de73
+({"a":1,"b":null},{"a":1},[1,"x"],[1,null])
+## edges 662 for-xml #a185c276
+6800/16/1 L1
+## edges 663 xml-parse-bad #3f1e4588
+9400/16/1 L1
+## edges 664 xml-value #fe94385f
+(1,t,True,2)
+## edges 665 xml-value-non-singleton #2240b9c4
+2389/16/1 L1
+## edges 666 xml-compare #aaa7f99e
+305/16/1 L1
+## edges 667 metadata-funcs #a60d5685
+(-385,int,56,256,10,1252,SQL_Latin1_General_CP1_CI_AS,SQL_Latin1_General_CP1_CI_AS)
+## edges 668 identity-users #905e707d
+(dbo,sa,sa,dbo,dbo,dbo,1,1)
+## edges 669 generate-series #7c14f89d
+(1) ; (4) ; (7) ; (10) ; (5) ; (4) ; (3) ; (2) ; (1) ; (1.5) ; (2.0) ; (2.5) ; (3.0)
+## edges 670 generate-series-zero-step #6f29c607
+4199/16/1 L1
+## edges 671 greatest-least #fc41340d
+(2.5,a,NULL)
+## edges 672 greatest-mixed #e9758f71
+245/16/1 L1
+## edges 673 is-distinct-from #ac98fa23
+(0,0)
+## edges 674 approx-count #b4875fb3
+(2)
+## edges 675 checksum #98a5b4d5
+8116/16/4 L1
+## edges 676 hashbytes #a2889920
+(0x900150983CD24FB0D6963F7D28E17F72,0x13E228567E8249FCE53337F25D7970DE3BD68AB2653424C7B8F9FD05E33CAEDF,NULL)
+## edges 677 compress #e363d62d
+(0x616263,abc)
+## edges 678 bit-ops #bdeb39a0
+402/16/1 L1
+## edges 679 bit-ops-binary-binary #0f53fccc
+402/16/1 L1
+## edges 680 shift #1e68a4e3
+(8,4,16,8,True,8)
+## edges 681 str-concat-null #5daef98c
+(NULL,a1,a,b,NULL)
+## edges 682 str-substring-neg #96490095
+(ab,a,)
+## edges 683 str-replicate-neg #a0b909a8
+(NULL,,NULL)
+## edges 684 str-charindex-start #c21e2c6a
+(4,2,0)
+## edges 685 str-stuff-edge #f5cd8575
+(NULL,NULL,NULL)
+## edges 686 str-format-num #74831a29
+(1,234.57,50.00%,-003)
+## edges 687 str-trim-chars #c7e47c17
+(a,a,a|)
+## edges 688 str-string-split-ord #43879eb3
+(a,1) ; (b,2) ; (,3) ; (c,4)
+## edges 689 str-translate #740252de
+(2*(3+4)/(7-2))
+## edges 690 date-add-overflow #b5bd4b46
+517/16/1 L1
+## edges 691 date-diff-big #6b8c05c4
+535/16/0 L1
+## edges 692 date-diff-big2 #7c70e68f
+(6311433600000)
+## edges 693 date-eomonth #81957dae
+(2024-02-29 00:00:00,2024-03-31 00:00:00,2023-12-31 00:00:00)
+## edges 694 date-parts #92fe8f6e
+(1,53,Monday,2)
+## edges 695 date-trunc #fba76242
+(2024-05-01 00:00:00,2024-05-12 00:00:00)
+## edges 696 date-bucket #d0f1cb44
+(2024-05-06 00:00:00)
+## edges 697 conv-int-str #9f0f5e18
+(12,1000,NULL)
+## edges 698 conv-money-str #dc372f74
+(1234.5600,1234.0000)
+## edges 699 conv-bit #ab55f2d2
+245/16/1 L1
+## edges 700 conv-bit2 #5fdaad85
+(True,True,False)
+## edges 701 conv-date-style #38264479
+(2024-05-17 13:45:12.123,17/05/24,13:45:00)
+## edges 702 conv-hex #eb701af4
+(0x1A2B,1A2B,A)
+## edges 703 conv-decimal-round #d3ee3179
+(2,-2,2.57,3.0,-3.0)
+## edges 704 conv-float-str #40d24f8a
+(0.1,  123.46,**********)
+## edges 705 math-edge #98d6b66e
+3623/16/1 L1
+## edges 706 math-mod-neg #503ca860
+(-1,1,-1.5)
+## edges 707 math-ceiling #180ee449
+(-1,-2,0.0,100.000,123.400)
+## edges 708 agg-string-agg-order #2832f111
+(c,b,a)
+## edges 709 agg-count-distinct-null #a5c224a6
+(2,3,4) ; 8153/0/1 L1
+## edges 710 agg-avg-int #09a86007
+(1,1.500000,1)
+## edges 711 agg-stdev #936584a5
+(1.2909944487358056,1.6666666666666667,1.118033988749895)
+## edges 712 win-lag-default #bc777309
+(1,-1,3) ; (2,1,NULL) ; (3,2,NULL)
+## edges 713 win-first-last #f5454859
+(1,1,1) ; (2,1,2) ; (3,1,3)
+## edges 714 win-rank #36c1e6ec
+(1,1,1,1,0) ; (1,1,1,1,0) ; (2,3,2,2,0.6666666666666666) ; (5,4,3,2,1)
+## edges 715 win-sum-rows #754608cb
+(1,1) ; (2,3) ; (3,5)
+## edges 716 win-percentile #f09ed7f9
+(2.5,2)
+## edges 717 case-types #bf10021f
+(1)
+## edges 718 case-types2 #818cd71b
+245/16/1 L1
+## edges 719 coalesce-types #669170a6
+(1,abc,ab)
+## edges 720 nullif #3c12e24e
+4151/16/1 L1
+## edges 721 choose #b3cebb97
+(b,NULL,NULL)
+## edges 722 iif-types #828d482e
+(1.0,a)
+## edges 723 in-subq-null #f4dbb5c3
+
+## edges 724 exists-empty #2551fee4
+(n)
+## edges 725 between-rev #c7bb5da4
+
+## edges 726 like-escape #813f4d5d
+102/15/1 L1
+## edges 727 like-escape2 #3a64105e
+(1,1,1)
+## edges 728 top-percent #7bb9bdd9
+(1) ; (2)
+## edges 729 top-ties #171ad193
+(1) ; (1)
+## edges 730 offset-no-order #e3efb03d
+102/15/1 L1
+## edges 731 distinct-order-not-selected #03746a95
+145/15/1 L1
+## edges 732 groupby-having-alias #1a2dbf58
+207/16/1 L1
+## edges 733 order-by-alias-expr #cc476d49
+207/16/1 L1
+## edges 734 json-value-lax #e0c397c2
+13623/16/2 L1
+## edges 735 json-query #9dcbdb2e
+([1,2],NULL)
+## edges 736 json-modify #5ab3e4a3
+({"a":1,"b":"x"},{"a":1,"c":[2]},{"a":[1,2]})
+## edges 737 openjson-types #26114281
+(a,1,2) ; (b,x,1) ; (c,NULL,0) ; (d,[1],4) ; (e,{},5) ; (f,true,3)
+## edges 738 isjson #9a55e219
+(1,0,NULL,1)
+## edges 739 output-inserted #d18d8bbb
+(1,5) ; (2,6)
+## edges 740 update-output #b15f5f6c
+(2,20)
+## edges 741 delete-top #32f52fd4
+(1)
+## edges 742 identity-insert #e2f87a2e
+(10) ; (11)
+## edges 743 scope-identity #da4cc33e
+(5,5,5)
+## edges 744 rowcount-after-if #3c0af2da
+(2)
+## edges 745 var-assign-multi #cfd68bc4
+(6)
+## edges 746 string-var-truncate #e2a03910
+(abc,3)
+## edges 747 nvarchar-len #769f85ff
+(2,8,0,0)
+## edges 748 cte-recursive #681d74a2
+(15)
+## edges 749 cte-recursive-limit #3d138b5b
+530/16/1 L1
+## edges 750 temp-table-scope #5b6b0353
+(1)
+## edges 751 table-var #cf3928bf
+(1) ; (2)
+## edges 752 table-var-dup #95e8b41b
+2627/14/1 L1 ; 3621/0/0 L1
+## edges 753 merge-dup-target #93ffb788
+8672/16/1 L1
+## edges 754 pivot-basic #eb7545dc
+(4,2)
+## edges 755 cross-apply #9bb1148e
+(1,10) ; (2,20)
+## edges 756 outer-apply-empty #037578dc
+(1,NULL)
+## edges 757 full-join #2bb8965f
+(NULL,3) ; (1,NULL) ; (2,2)
+## edges 758 except-dups #7ec73e8d
+(1)
+## edges 759 intersect-null #1e3efded
+(NULL)
+## edges 760 sysdatetime-types #fa140d24
+(datetime2,datetime,datetimeoffset)
+## edges 761 newid-type #a0ff7425
+(uniqueidentifier,36)
+## edges 762 checksum #4f1eb1cf
+(34400,1,26435)
+## edges 763 hashbytes #b0e45a5e
+(0xBA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD,0xCE1473CF80C6B3FDA8E3DFC006ADC315)
+## edges 764 object-id-types #d43f7bd8
+(t,1,int,4)
+## edges 765 sys-columns #4fe47b87
+(a,False,False,4) ; (b,True,False,10) ; (c,True,True,4)
+## edges 766 info-schema #590b22fe
+(a,decimal,5,2,NULL)
+## edges 767 ddl-add-notnull-default #be20d37c
+(5)
+## edges 768 ddl-alter-col-shrink #e8c2f0f6
+2628/16/1 L1 ; 3621/0/0 L1
+## edges 769 ddl-alter-col-type #5e0d1650
+245/16/1 L1 ; 3621/0/0 L1
+## edges 770 ddl-drop-col-constraint #01e55645
+5074/16/1 L1 ; 4922/16/9 L1
+## edges 771 ddl-rename #30767e70
+15477/0/1 L801 sp_rename
+## edges 772 ddl-rename-table #ff4bfa0b
+15477/0/1 L801 sp_rename
+## edges 773 ddl-create-exists #509b2099
+2714/16/6 L1
+## edges 774 ddl-drop-if-exists #d83df0b8
+(1)
+## edges 775 ddl-computed-persisted #526c9ff0
+(6)
+## edges 776 ddl-computed-insert #6d9c5e21
+213/16/1 L1
+## edges 777 ddl-identity-reseed #59b1a6b9
+7989/0/3 L1 ; 2528/0/1 L1 ; (1) ; (101)
+## edges 778 con-fk-violation #5b925d5a
+547/16/0 L1 ; 3621/0/0 L1
+## edges 779 con-default-fn #d8c2f577
+(1)
+## edges 780 con-pk-dup-msg #41d3b019
+2627/14/1 L1 ; 3621/0/0 L1
+## edges 781 tx-rollback-count #9304dfcc
+(2) ; (0)
+## edges 782 tx-save #33758f7c
+(1)
+## edges 783 tx-xact-abort #c340b5a1
+2627/14/1 L1
+## edges 784 tx-xact-state #ff5c6d50
+(1,1)
+## edges 785 err-raiserror-fmt #1c02cc5a
+50000/16/1 L1 value 42 and abc
+## edges 786 err-raiserror-low #2d0ec95b
+50000/0/1 L1 info msg ; (1)
+## edges 787 err-throw-state #de7363b2
+50001/16/3 L1
+## edges 788 err-error-message #52112718
+(245,16,1,Conversion failed when converting the varchar value 'x' to data type int.)
+## edges 789 err-formatmessage #7c0ae302
+(hello world 5)
+## edges 790 proc-output #81609e5c
+
+(10)
+## edges 791 proc-default-param #b9e4ce07
+
+(10) ; (3) ; (10)
+## edges 792 func-scalar #1c597cc9
+
+(2,NULL)
+## edges 793 func-tvf #390cfe68
+
+(1) ; (2)
+## edges 794 func-no-schema #197655f2
+
+195/15/10 L1
+## edges 795 view-order #4d9cf5f9
+
+(2) ; (1)
+## edges 796 view-schemabinding-drop #b89a6ca0
+
+
+3729/16/1 L1
+## edges 797 cursor-basic #3fd59b95
+(1,0)
+## edges 798 cursor-fetch-past #1f956fcf
+(1,1) ; (-1)
+## edges 799 while-break #d5fccbd3
+(3)
+## edges 800 goto #735118e3
+(3)
+## edges 801 waitfor #dbeb2fab
+(1)
+## edges 802 exec-string #f720cde9
+(2)
+## edges 803 sp-executesql-out #4cb26eeb
+(42)
+## edges 804 catalog-objects #75ae3ab7
+(PRIMARY_KEY_CONSTRAINT) ; (USER_TABLE)
+## edges 805 catalog-indexes #08a44bcb
+~
+## edges 806 catalog-types #bd7e05e1
+(datetime2,8,27,7) ; (decimal,17,38,38) ; (int,4,10,0) ; (nvarchar,8000,0,0)
+## edges 807 db-name #8ece32e9
+156/15/1 L1
+## edges 808 serverproperty #8af55c8c
+156/15/1 L1
+## edges 809 collation-compare #b3c5c89a
+(1,0)
+## edges 810 collation-conflict #46f1a0c1
+468/16/9 L1
+## edges 811 trailing-space-eq #1a8263c7
+(1,1,4)
+## edges 812 like-trailing #62650ac2
+(0,1)
+## edges 813 unicode-varchar #22d8b528
+(??,é)
+## edges 814 xml-query #b1147905
+(2,<a>2</a>)
+## edges 815 xml-nodes #f32fe019
+(1) ; (2)
+## edges 816 geography-dist #3a6d5d5e
+(1341.83)
+## edges 817 hierarchyid #a5161a44
+(2,/1/)
+## edges 818 sequence #5916017a
+(5,5)
+## edges 819 synonym #eb856eba
+(1)
+## edges 820 temporal #04040ad9
+(1)
+## edges 821 output-into #771cb4d4
+(2)
+## edges 822 merge-output-action #34201a18
+(INSERT)
+## edges 823 string-agg-null #7cdbfd5e
+(a,b)
+## edges 824 string-agg-empty #c00c69d1
+(NULL)
+## edges 825 group-rollup #a23e5761
+(1,30) ; (2,5) ; (NULL,35)
+## edges 826 group-grouping-sets #bcf7bfca
+(NULL,1,1) ; (NULL,2,1) ; (NULL,NULL,2) ; (1,NULL,2)
+## edges 827 having-no-group #86f8789a
+(1)
+## edges 828 subquery-multi-row #64a6a4e6
+512/16/1 L1
+## edges 829 scalar-subq-in-set #6472faf8
+(NULL)
+## edges 830 values-mixed #2dfcea56
+(1.0,a) ; (2.5,NULL)
+## edges 831 dto-convert #48ca52b5
+(2024-05-17 13:45:00 +02:00,2024-05-17 06:45:00 -05:00,2024-05-17 13:45:00 +01:00)
+## edges 832 dto-at-time-zone #60110ca3
+(2024-05-17 13:45:00 -07:00)
+## edges 833 dt-smalldatetime-round #a9777b96
+(2024-05-17 13:45:00,2024-05-17 13:46:00)
+## edges 834 dt-datetime-ms #f48b4a7f
+(2024-05-17 13:45:00,2024-05-17 13:45:00.003,2024-05-17 13:45:00.007)
+## edges 835 dt-time-prec #ca6cae03
+(13:45:00.1230000,13:45:01)
+## edges 836 dt-add-month-end #a2c9a43d
+(2024-02-29 00:00:00,2024-02-29 00:00:00,2025-02-28 00:00:00)
+## edges 837 dt-diff-boundary #5be4119e
+(1,1,1)
+## edges 838 dt-isdate #a5fc9367
+(0,1,0,0)
+## edges 839 dt-format #fc192711
+(2024/05/17,Friday, May 17, 2024)
+## edges 840 money-arith #3f46e112
+(3.3333,1.50000,1.2346)
+## edges 841 decimal-div #99cc9c9c
+(3.333333,0.333333,0.3333333333)
+## edges 842 decimal-mult-prec #012b4571
+(1219326222.2374638)
+## edges 843 float-render #0cede216
+(10000000000000000,123456789.123,0.1,1E-07)
+## edges 844 int-div #b0cbd55f
+(3,-3,1,3.5)
+## edges 845 implicit-str-int-cmp #2122292c
+102/15/1 L1
+## edges 846 implicit-str-int-cmp2 #5dadb66b
+(1,NULL)
+## edges 847 unicode-compare #17c95fa4
+(1,1)
+## edges 848 str-nvarchar-max-len #035a2e5d
+(10000,8000)
+## edges 849 str-upper-lower #24021ccb
+(STRAßE,i,É)
+## edges 850 str-patindex #c9a10576
+(4,0,1)
+## edges 851 str-soundex #7fa193be
+(R163,R163,4)
+## edges 852 str-quotename #4c428ebb
+([a]]b],'abc',NULL)
+## edges 853 str-reverse-unicode #81376fc5
+(��cba)
+## edges 854 str-char-ascii #106315b6
+(65,A,8364,€,NULL)
+## edges 855 str-string-escape #73868bb4
+(a\"b\\c\/)
+## edges 856 case-short-circuit #4a0a6cc8
+(1)
+## edges 857 case-agg-short #93bbd665
+(1)
+## edges 858 coalesce-subquery #a9460501
+(2)
+## edges 859 apply-top #4c919e63
+(1,10) ; (2,20)
+## edges 860 exists-correlated #29c6eff0
+(2) ; (3)
+## edges 861 not-in-correlated #790403e6
+
+## edges 862 any-all #6a7c92e0
+(1,1)
+## edges 863 window-running #c9882152
+(1,1,2) ; (2,3,3) ; (3,6,2) ; (4,10,3)
+## edges 864 window-range #8258a1a7
+(1,2) ; (1,2) ; (2,4)
+## edges 865 window-count-distinct #afac396e
+10759/15/1 L1
+## edges 866 window-row-number-no-order #e0c605c6
+4112/15/1 L1
+## edges 867 agg-nested #5a4583c9
+130/15/1 L1
+## edges 868 agg-in-where #96946b38
+147/15/1 L1
+## edges 869 group-by-expr #0ac61b29
+(0,1) ; (1,2)
+## edges 870 order-by-ordinal-bad #bfb22a9b
+108/16/1 L1
+## edges 871 order-by-const #5d43b333
+408/16/1 L1
+## edges 872 order-by-offset-neg #319aa386
+10742/15/1 L1
+## edges 873 top-order-ties-no-order #57ad1b76
+1062/15/1 L1
+## edges 874 distinct-top #33be773b
+(1) ; (2)
+## edges 875 union-all-order-expr #fce36d59
+207/16/1 L1 ; 104/16/1 L1
+## edges 876 select-into-identity #57318f0b
+(1,a) ; (2,b)
+## edges 877 insert-exec #52d16a50
+(2)
+## edges 878 insert-default-values #875a10c9
+(5,1)
+## edges 879 update-join #5cb2ce47
+(9)
+## edges 880 delete-join #ebfb0db7
+(2)
+## edges 881 update-multi-match #857023d4
+(5)
+## edges 882 var-select-no-rows #c5c9bc20
+(5)
+## edges 883 var-table-scope #b0c2ca3d
+(2)
+## edges 884 nested-tran-commit #2d8093e8
+(1)
+## edges 885 print-number #b90027dd
+0/0/1 L1 2 ; 0/0/1 L1   ; 0/0/1 L1 π
+## edges 886 nocount #9273048f
+(1)
+## edges 887 rowcount-set #a3ec263e
+(1)
+## edges 888 datefirst #40323238
+(7,1)
+## edges 889 language #7982f0db
+5703/0/1 L1 ; (2024-05-17 00:00:00,British) ; 5703/0/1 L1
+## edges 890 dateformat #372eb841
+(2024-05-17 00:00:00)
+## edges 891 ansi-nulls-off #185d93da
+(1)
+## edges 892 quoted-identifier-off #22a93172
+(abc)

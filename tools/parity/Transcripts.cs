@@ -346,5 +346,7 @@ internal static partial class Transcripts
         select @sql += concat(';drop partition function ', quotename(name)) from sys.partition_functions;
         select @sql += concat(';drop schema ', quotename(name)) from sys.schemas where schema_id between 5 and 16383;
         exec (@sql);
+        -- Else a case replays the plan of an earlier one written the same over other tables.
+        alter database scoped configuration clear procedure_cache;
         """;
 }

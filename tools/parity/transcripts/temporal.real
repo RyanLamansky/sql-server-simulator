@@ -1,0 +1,2613 @@
+## temporal 1 db_current #c87d86d9
+(1)
+## temporal 2 tbl_enable_no_db #de9af34c
+1718/16/1 L2
+## temporal 3 context_untracked #3028eca5
+(1)
+## temporal 4 scalar_current_off #44ae0b61
+(NULL)
+## temporal 5 q_all #e562f28e
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,alice,0) ; (1,alice,0) ; (1,al,1) ; (2,bob,1) ; (3,carol,1)
+## temporal 6 q_asof #c92c49b0
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,11.00,al) ; (2,20.00,bob) ; (3,30.00,carol)
+## temporal 7 q_asof_past #30a142de
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+## temporal 8 q_between #9a5409b1
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,10.00,alice) ; (1,11.00,al) ; (1,11.00,alice) ; (2,20.00,bob) ; (3,30.00,carol)
+## temporal 9 q_fromto #35ee82b6
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,10.00,alice) ; (1,11.00,al) ; (1,11.00,alice) ; (2,20.00,bob) ; (3,30.00,carol)
+## temporal 10 q_contained #5983e388
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,10.00,alice) ; (1,11.00,alice)
+## temporal 11 q_contained_max #b82b4c13
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,10.00,alice) ; (1,11.00,al) ; (1,11.00,alice) ; (2,20.00,bob) ; (3,30.00,carol)
+## temporal 12 q_asof_include #e88cab0d
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,11.00,al,1,5.00,1) ; (1,11.00,al,2,6.00,1) ; (2,20.00,bob,NULL,NULL,NULL) ; (3,30.00,carol,NULL,NULL,NULL)
+## temporal 13 q_asof_join #8798bc3b
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(al,5.00) ; (al,6.00)
+## temporal 14 q_all_where_period #e8dabca5
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(alice) ; (alice)
+## temporal 15 q_all_count #d6e4a758
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,3) ; (2,1) ; (3,1)
+## temporal 16 q_asof_subq #313134a7
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,2)
+## temporal 17 q_between_take #ce63cd28
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,11.00,alice) ; (1,11.00,al)
+## temporal 18 q_all_max #9cc3e425
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(11.00)
+## temporal 19 q_orders_all_deleted #2d48bffc
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(3,7.00)
+## temporal 20 q_tracked_select #7e69533f
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,11.00,al,1)
+## temporal 21 q_asof_param #d3add9c5
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1,al) ; (2,bob) ; (3,carol)
+## temporal 22 create_catalog #3f8731ec
+
+
+
+
+(Customers,SYSTEM_VERSIONED_TEMPORAL_TABLE,dbo) ; (CustomersHistory,HISTORY_TABLE,dbo) ; (Orders,SYSTEM_VERSIONED_TEMPORAL_TABLE,dbo) ; (OrdersHist,HISTORY_TABLE,hist) ; (Customers,Id,False,NOT_APPLIC … 590 characters, c4208893
+## temporal 23 cascade_delete_temporal #d26c4ccd
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(2) ; (1)
+## temporal 24 update_output_ef #4f6dbdad
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1)
+## temporal 25 insert_output_ef #b4007e6b
+
+
+
+
+(1,1)
+## temporal 26 insert_output_ef_direct #c21388cf
+
+
+
+
+(1,9999-12-31 23:59:59.9999999)
+## temporal 27 merge_output_direct #55e08370
+
+
+
+
+(1,9999-12-31 23:59:59.9999999,0) ; (2,9999-12-31 23:59:59.9999999,1)
+## temporal 28 delete_ef #4eabbf91
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+(1) ; (1)
+## temporal 29 mig_to_temporal #8142f851
+
+
+
+
+
+
+
+
+
+
+
+
+
+(Customers,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (CustomersHistory,HISTORY_TABLE) ; (Orders,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (OrdersHist,HISTORY_TABLE) ; (1,a,1.00) ; (2,b,2.00) ; (1,1,1) ; (2,1,1) ; (Id,False,NOT_APPLICABLE) ; (CustomerId,False,NOT_APPLICABLE) ; (Amount,False,NOT_APPLICABLE) ; (ValidFrom,True,AS_ROW_START) ; (ValidTo,True,AS_ROW_END) ; (2)
+## temporal 30 mig_to_temporal_then_dml #527adbcf
+
+
+
+
+
+
+
+
+
+
+
+
+
+(1,1) ; (3) ; (2)
+## temporal 31 mig_to_plain #160f738e
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+
+
+
+
+
+
+
+
+
+(Customers,NON_TEMPORAL_TABLE) ; (Orders,NON_TEMPORAL_TABLE) ; (Id) ; (Name) ; (Credit) ; (2)
+## temporal 32 mig_drop #f21d37a1
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+
+
+
+
+
+(0)
+## temporal 33 mig_addcol #a89e0395
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+(Id) ; (Name) ; (Credit) ; (PeriodEnd) ; (PeriodStart) ; (Score) ; (1,NULL) ; (1,NULL) ; (1,NULL) ; (2,NULL) ; (3,NULL)
+## temporal 34 mig_addcol_notnull #8b0ff9b0
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+(1,0) ; (1,0)
+## temporal 35 mig_dropcol #0e30bf33
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+(Id) ; (Name) ; (PeriodEnd) ; (PeriodStart)
+## temporal 36 mig_altercol #d7abfe15
+
+
+
+
+(1,1,0) ; (2,1,1) ; (3,1,2)
+
+(Id,4) ; (Name,120) ; (Credit,9) ; (PeriodEnd,8) ; (PeriodStart,8)
+## temporal 37 mig_rename_table #6d099f56
+
+
+
+
+15477/0/1 L801 sp_rename
+(Clients,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (CustomersHistory,HISTORY_TABLE) ; (Orders,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (OrdersHist,HISTORY_TABLE)
+## temporal 38 mig_rename_history #ef916cde
+
+
+
+
+15477/0/1 L801 sp_rename
+(CustHist,HISTORY_TABLE,NULL) ; (Customers,SYSTEM_VERSIONED_TEMPORAL_TABLE,CustHist) ; (Orders,SYSTEM_VERSIONED_TEMPORAL_TABLE,OrdersHist) ; (OrdersHist,HISTORY_TABLE,NULL)
+## temporal 39 mig_retention #d02dbc62
+
+
+
+
+(6,MONTH)
+## temporal 40 type_default_tinyint #ef0e4c92
+(s,tinyint,0,1,0,255,False,True,NULL,0,NULL,False,3,0) ; (0) ; (1) ; (s,tinyint,0,1,0,255,False,True,NULL,1,1,False,3,0)
+## temporal 41 type_maxstart_tinyint #abd73ae9
+(254) ; (255) ; 11728/16/1 L4
+## temporal 42 type_minstart_desc_tinyint #c8a5677f
+11708/16/1 L1
+## temporal 43 type_cycle_tinyint #b82fe6a1
+(255) ; (0) ; (s,tinyint,255,1,0,255,True,False,NULL,0,0,False,3,0)
+## temporal 44 type_cycle_desc_tinyint #be1cae84
+11708/16/1 L1
+## temporal 45 type_overmax_tinyint #217a4a8b
+11708/16/1 L1
+## temporal 46 type_overmaxval_tinyint #ca363026
+11708/16/1 L1
+## temporal 47 type_undermin_tinyint #37c56805
+11708/16/1 L1
+## temporal 48 type_incr_huge_tinyint #9e96953d
+11729/0/1 L1 ; (0) ; (255) ; 11728/16/1 L4
+## temporal 49 type_incr_over_tinyint #b0407459
+11708/16/1 L1
+## temporal 50 type_incr_neg_huge_tinyint #9537020d
+11700/16/1 L1
+## temporal 51 type_range_cache_tinyint #440ab3e1
+11729/0/1 L1 ; (245)
+## temporal 52 type_range_cache5_tinyint #4dcef0c4
+(245) ; (246)
+## temporal 53 type_getrange_tinyint #4a390339
+(250,252,0,1,0,255,tinyint) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 54 type_result_type_tinyint #fdcb6517
+(tinyint,3) ; (False,1,NULL,False,48,tinyint,1,3,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,48,1,NULL,NULL)
+## temporal 55 type_default_smallint #01e71cbc
+(s,smallint,-32768,1,-32768,32767,False,True,NULL,-32768,NULL,False,5,0) ; (-32768) ; (-32767) ; (s,smallint,-32768,1,-32768,32767,False,True,NULL,-32767,-32767,False,5,0)
+## temporal 56 type_maxstart_smallint #d835dffd
+(32766) ; (32767) ; 11728/16/1 L4
+## temporal 57 type_minstart_desc_smallint #a4074e41
+(-32767) ; (-32768) ; 11728/16/1 L4
+## temporal 58 type_cycle_smallint #168abecf
+(32767) ; (-32768) ; (s,smallint,32767,1,-32768,32767,True,False,NULL,-32768,-32768,False,5,0)
+## temporal 59 type_cycle_desc_smallint #5c9d8945
+(-32768) ; (32767)
+## temporal 60 type_overmax_smallint #bbaf11e8
+11708/16/1 L1
+## temporal 61 type_overmaxval_smallint #310bf9d5
+11708/16/1 L1
+## temporal 62 type_undermin_smallint #86ec60a0
+11708/16/1 L1
+## temporal 63 type_incr_huge_smallint #78e6b3af
+11729/0/1 L1 ; (-32768) ; (-1) ; (32766)
+## temporal 64 type_incr_over_smallint #9f1ef982
+11708/16/1 L1
+## temporal 65 type_incr_neg_huge_smallint #a847851d
+(32767) ; (-1)
+## temporal 66 type_range_cache_smallint #31cc7ab2
+11729/0/1 L1 ; (32757)
+## temporal 67 type_range_cache5_smallint #378f59fe
+(32757) ; (32758)
+## temporal 68 type_getrange_smallint #d086b28a
+(32762,32764,0,1,-32768,32767,smallint) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 69 type_result_type_smallint #f180108e
+(smallint,5) ; (False,1,NULL,False,52,smallint,2,5,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,52,2,NULL,NULL)
+## temporal 70 type_default_int #554ee02c
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483647,-2147483647,False,10,0)
+## temporal 71 type_maxstart_int #cdb5f68e
+(2147483646) ; (2147483647) ; 11728/16/1 L4
+## temporal 72 type_minstart_desc_int #627b1c45
+(-2147483647) ; (-2147483648) ; 11728/16/1 L4
+## temporal 73 type_cycle_int #0f95ef65
+(2147483647) ; (-2147483648) ; (s,int,2147483647,1,-2147483648,2147483647,True,False,NULL,-2147483648,-2147483648,False,10,0)
+## temporal 74 type_cycle_desc_int #2ff0a00e
+(-2147483648) ; (2147483647)
+## temporal 75 type_overmax_int #d4941fbd
+11708/16/1 L1
+## temporal 76 type_overmaxval_int #d19e88c0
+11708/16/1 L1
+## temporal 77 type_undermin_int #a9ba8a99
+11708/16/1 L1
+## temporal 78 type_incr_huge_int #49d7967a
+11729/0/1 L1 ; (-2147483648) ; (-1) ; (2147483646)
+## temporal 79 type_incr_over_int #fdb4063f
+11708/16/1 L1
+## temporal 80 type_incr_neg_huge_int #f004b2f7
+(2147483647) ; (-1)
+## temporal 81 type_range_cache_int #1a61b0a8
+11729/0/1 L1 ; (2147483637)
+## temporal 82 type_range_cache5_int #f2e726c0
+(2147483637) ; (2147483638)
+## temporal 83 type_getrange_int #912b563b
+(2147483642,2147483644,0,1,-2147483648,2147483647,int) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 84 type_result_type_int #9e1f414e
+(int,10) ; (False,1,NULL,False,56,int,4,10,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,56,4,NULL,NULL)
+## temporal 85 type_default_bigint #91dbfbc1
+(s,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,True,NULL,-9223372036854775808,NULL,False,19,0) ; (-9223372036854775808) ; (-9223372036854775807) ; (s,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,True,NULL,-9223372036854775807,-9223372036854775807,False,19,0)
+## temporal 86 type_maxstart_bigint #11e1fe93
+(9223372036854775806) ; (9223372036854775807) ; 11728/16/1 L4
+## temporal 87 type_minstart_desc_bigint #efef9280
+(-9223372036854775807) ; (-9223372036854775808) ; 11728/16/1 L4
+## temporal 88 type_cycle_bigint #8c7aed8c
+(9223372036854775807) ; (-9223372036854775808) ; (s,bigint,9223372036854775807,1,-9223372036854775808,9223372036854775807,True,False,NULL,-9223372036854775808,-9223372036854775808,False,19,0)
+## temporal 89 type_cycle_desc_bigint #5865fad7
+(-9223372036854775808) ; (9223372036854775807)
+## temporal 90 type_overmax_bigint #8bab9491
+11708/16/1 L1
+## temporal 91 type_overmaxval_bigint #9c2fda28
+11708/16/1 L1
+## temporal 92 type_undermin_bigint #8a6309ec
+11708/16/1 L1
+## temporal 93 type_incr_huge_bigint #fd885f71
+11729/0/1 L1 ; (-9223372036854775808) ; (-1) ; (9223372036854775806)
+## temporal 94 type_incr_over_bigint #0a6bedb8
+11708/16/1 L1
+## temporal 95 type_incr_neg_huge_bigint #c9f5b08b
+(9223372036854775807) ; (-1)
+## temporal 96 type_range_cache_bigint #0071f72a
+11729/0/1 L1 ; (9223372036854775797)
+## temporal 97 type_range_cache5_bigint #ff296480
+(9223372036854775797) ; (9223372036854775798)
+## temporal 98 type_getrange_bigint #62b926da
+(9223372036854775802,9223372036854775804,0,1,-9223372036854775808,9223372036854775807,bigint) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 99 type_result_type_bigint #9d15def0
+(bigint,19) ; (False,1,NULL,False,127,bigint,8,19,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,127,8,NULL,NULL)
+## temporal 100 type_default_decimal38_0 #b40f3189
+client OverflowException
+## temporal 101 type_maxstart_decimal38_0 #632e7694
+client OverflowException
+## temporal 102 type_minstart_desc_decimal38_0 #5e83957c
+client OverflowException
+## temporal 103 type_cycle_decimal38_0 #983dccbf
+client OverflowException
+## temporal 104 type_cycle_desc_decimal38_0 #88e02a70
+client OverflowException
+## temporal 105 type_overmax_decimal38_0 #8e0d503a
+1007/15/1 L1
+## temporal 106 type_overmaxval_decimal38_0 #f3d707a3
+1007/15/1 L1
+## temporal 107 type_undermin_decimal38_0 #b54e58b0
+1007/15/1 L1
+## temporal 108 type_incr_huge_decimal38_0 #7236448d
+11729/0/1 L1 ; client OverflowException
+## temporal 109 type_incr_over_decimal38_0 #51484b05
+1007/15/1 L1
+## temporal 110 type_incr_neg_huge_decimal38_0 #2175e8c9
+client OverflowException
+## temporal 111 type_range_cache_decimal38_0 #88f9f680
+11729/0/1 L1 ; client OverflowException
+## temporal 112 type_range_cache5_decimal38_0 #7a851f6d
+client OverflowException
+## temporal 113 type_getrange_decimal38_0 #39c25908
+client OverflowException
+## temporal 114 type_result_type_decimal38_0 #8be6c8aa
+(decimal,38) ; (False,1,NULL,False,106,decimal(38,0),17,38,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,106,17,NULL,NULL)
+## temporal 115 type_default_numeric5_0 #5e3c1620
+(s,numeric,-99999,1,-99999,99999,False,True,NULL,-99999,NULL,False,5,0) ; (-99999) ; (-99998) ; (s,numeric,-99999,1,-99999,99999,False,True,NULL,-99998,-99998,False,5,0)
+## temporal 116 type_maxstart_numeric5_0 #eeb5b840
+(99998) ; (99999) ; 11728/16/1 L4
+## temporal 117 type_minstart_desc_numeric5_0 #422728af
+(-99998) ; (-99999) ; 11728/16/1 L4
+## temporal 118 type_cycle_numeric5_0 #2f90cadb
+(99999) ; (-99999) ; (s,numeric,99999,1,-99999,99999,True,False,NULL,-99999,-99999,False,5,0)
+## temporal 119 type_cycle_desc_numeric5_0 #614b3e65
+(-99999) ; (99999)
+## temporal 120 type_overmax_numeric5_0 #d9741e93
+11708/16/1 L1
+## temporal 121 type_overmaxval_numeric5_0 #9d1479e6
+11708/16/1 L1
+## temporal 122 type_undermin_numeric5_0 #ec5e0799
+11708/16/1 L1
+## temporal 123 type_incr_huge_numeric5_0 #36eaaa26
+11729/0/1 L1 ; (-99999) ; (0) ; (99999)
+## temporal 124 type_incr_over_numeric5_0 #2ccd0378
+11708/16/1 L1
+## temporal 125 type_incr_neg_huge_numeric5_0 #51888eae
+(99999) ; (0)
+## temporal 126 type_range_cache_numeric5_0 #7658d081
+11729/0/1 L1 ; (99989)
+## temporal 127 type_range_cache5_numeric5_0 #89b5ddac
+(99989) ; (99990)
+## temporal 128 type_getrange_numeric5_0 #f980abe9
+(99994,99996,0,1,-99999,99999,numeric) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 129 type_result_type_numeric5_0 #fdae9257
+(numeric,5) ; (False,1,NULL,False,108,numeric(5,0),5,5,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,108,17,NULL,NULL)
+## temporal 130 type_default_decimal1_0 #9d795efb
+11729/0/1 L1 ; (s,decimal,-9,1,-9,9,False,True,NULL,-9,NULL,False,1,0) ; (-9) ; (-8) ; (s,decimal,-9,1,-9,9,False,True,NULL,-8,-8,False,1,0)
+## temporal 131 type_maxstart_decimal1_0 #375d22ff
+(8) ; (9) ; 11728/16/1 L4
+## temporal 132 type_minstart_desc_decimal1_0 #c8282088
+(-8) ; (-9) ; 11728/16/1 L4
+## temporal 133 type_cycle_decimal1_0 #80344965
+(9) ; (-9) ; (s,decimal,9,1,-9,9,True,False,NULL,-9,-9,False,1,0)
+## temporal 134 type_cycle_desc_decimal1_0 #bfc2ccbf
+(-9) ; (9)
+## temporal 135 type_overmax_decimal1_0 #f62bf089
+11708/16/1 L1
+## temporal 136 type_overmaxval_decimal1_0 #28e79f4c
+11708/16/1 L1
+## temporal 137 type_undermin_decimal1_0 #81d6a7a3
+11708/16/1 L1
+## temporal 138 type_incr_huge_decimal1_0 #678566a7
+11729/0/1 L1 ; (-9) ; (0) ; (9)
+## temporal 139 type_incr_over_decimal1_0 #437a676a
+11708/16/1 L1
+## temporal 140 type_incr_neg_huge_decimal1_0 #681ad309
+(9) ; (0)
+## temporal 141 type_range_cache_decimal1_0 #c5659f75
+11729/0/1 L1 ; (-1)
+## temporal 142 type_range_cache5_decimal1_0 #b630ff35
+(-1) ; (0)
+## temporal 143 type_getrange_decimal1_0 #39477169
+(4,6,0,1,-9,9,decimal) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 144 type_result_type_decimal1_0 #9effce04
+11729/0/1 L1 ; (decimal,1) ; (False,1,NULL,False,106,decimal(1,0),5,1,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,106,17,NULL,NULL)
+## temporal 145 type_default_decimal18_0 #47f9950c
+(s,decimal,-999999999999999999,1,-999999999999999999,999999999999999999,False,True,NULL,-999999999999999999,NULL,False,18,0) ; (-999999999999999999) ; (-999999999999999998) ; (s,decimal,-999999999999999999,1,-999999999999999999,999999999999999999,False,True,NULL,-999999999999999998,-999999999999999998,False,18,0)
+## temporal 146 type_maxstart_decimal18_0 #b5a9931e
+(999999999999999998) ; (999999999999999999) ; 11728/16/1 L4
+## temporal 147 type_minstart_desc_decimal18_0 #d274d9b7
+(-999999999999999998) ; (-999999999999999999) ; 11728/16/1 L4
+## temporal 148 type_cycle_decimal18_0 #0b5d46d4
+(999999999999999999) ; (-999999999999999999) ; (s,decimal,999999999999999999,1,-999999999999999999,999999999999999999,True,False,NULL,-999999999999999999,-999999999999999999,False,18,0)
+## temporal 149 type_cycle_desc_decimal18_0 #12ab9d3f
+(-999999999999999999) ; (999999999999999999)
+## temporal 150 type_overmax_decimal18_0 #412b647a
+11708/16/1 L1
+## temporal 151 type_overmaxval_decimal18_0 #c6fcdeab
+11708/16/1 L1
+## temporal 152 type_undermin_decimal18_0 #0367e405
+11708/16/1 L1
+## temporal 153 type_incr_huge_decimal18_0 #53bc7b7f
+11729/0/1 L1 ; (-999999999999999999) ; (0) ; (999999999999999999)
+## temporal 154 type_incr_over_decimal18_0 #da276bdb
+11708/16/1 L1
+## temporal 155 type_incr_neg_huge_decimal18_0 #3974883c
+(999999999999999999) ; (0)
+## temporal 156 type_range_cache_decimal18_0 #e52658e1
+11729/0/1 L1 ; (999999999999999989)
+## temporal 157 type_range_cache5_decimal18_0 #4b5e55f8
+(999999999999999989) ; (999999999999999990)
+## temporal 158 type_getrange_decimal18_0 #672d54b6
+(999999999999999994,999999999999999996,0,1,-999999999999999999,999999999999999999,decimal) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 159 type_result_type_decimal18_0 #9de49fd5
+(decimal,18) ; (False,1,NULL,False,106,decimal(18,0),9,18,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,106,17,NULL,NULL)
+## temporal 160 type_default_numeric19_0 #1e949f0a
+(s,numeric,-9999999999999999999,1,-9999999999999999999,9999999999999999999,False,True,NULL,-9999999999999999999,NULL,False,19,0) ; (-9999999999999999999) ; (-9999999999999999998) ; (s,numeric,-9999999999999999999,1,-9999999999999999999,9999999999999999999,False,True,NULL,-9999999999999999998,-9999999999999999998,False,19,0)
+## temporal 161 type_maxstart_numeric19_0 #e363cf74
+(9999999999999999998) ; (9999999999999999999) ; 11728/16/1 L4
+## temporal 162 type_minstart_desc_numeric19_0 #aecc031e
+(-9999999999999999998) ; (-9999999999999999999) ; 11728/16/1 L4
+## temporal 163 type_cycle_numeric19_0 #c0b94869
+(9999999999999999999) ; (-9999999999999999999) ; (s,numeric,9999999999999999999,1,-9999999999999999999,9999999999999999999,True,False,NULL,-9999999999999999999,-9999999999999999999,False,19,0)
+## temporal 164 type_cycle_desc_numeric19_0 #7f1e68c6
+(-9999999999999999999) ; (9999999999999999999)
+## temporal 165 type_overmax_numeric19_0 #a0ff2c94
+11708/16/1 L1
+## temporal 166 type_overmaxval_numeric19_0 #0acce282
+11708/16/1 L1
+## temporal 167 type_undermin_numeric19_0 #2dd6570c
+11708/16/1 L1
+## temporal 168 type_incr_huge_numeric19_0 #eb28657e
+11729/0/1 L1 ; (-9999999999999999999) ; (0) ; (9999999999999999999)
+## temporal 169 type_incr_over_numeric19_0 #b37b5ffd
+11708/16/1 L1
+## temporal 170 type_incr_neg_huge_numeric19_0 #7411f703
+(9999999999999999999) ; (0)
+## temporal 171 type_range_cache_numeric19_0 #09bfadc8
+11729/0/1 L1 ; (9999999999999999989)
+## temporal 172 type_range_cache5_numeric19_0 #67c383de
+(9999999999999999989) ; (9999999999999999990)
+## temporal 173 type_getrange_numeric19_0 #3dca5c89
+(9999999999999999994,9999999999999999996,0,1,-9999999999999999999,9999999999999999999,numeric) ; 11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 174 type_result_type_numeric19_0 #6e9769a8
+(numeric,19) ; (False,1,NULL,False,108,numeric(19,0),9,19,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,108,17,NULL,NULL)
+## temporal 175 type_default_decimal29_0 #77a27014
+client OverflowException
+## temporal 176 type_maxstart_decimal29_0 #6b75adce
+client OverflowException
+## temporal 177 type_minstart_desc_decimal29_0 #bafba164
+client OverflowException
+## temporal 178 type_cycle_decimal29_0 #11fe1e13
+client OverflowException
+## temporal 179 type_cycle_desc_decimal29_0 #d1900464
+client OverflowException
+## temporal 180 type_overmax_decimal29_0 #e839be9e
+11708/16/1 L1
+## temporal 181 type_overmaxval_decimal29_0 #6dc49b83
+11708/16/1 L1
+## temporal 182 type_undermin_decimal29_0 #711a9b1e
+11708/16/1 L1
+## temporal 183 type_incr_huge_decimal29_0 #4aaab511
+11729/0/1 L1 ; client OverflowException
+## temporal 184 type_incr_over_decimal29_0 #ac5a8bbe
+11708/16/1 L1
+## temporal 185 type_incr_neg_huge_decimal29_0 #81732510
+client OverflowException
+## temporal 186 type_range_cache_decimal29_0 #86fff015
+11729/0/1 L1 ; client OverflowException
+## temporal 187 type_range_cache5_decimal29_0 #29db4b56
+client OverflowException
+## temporal 188 type_getrange_decimal29_0 #af6cb639
+client OverflowException
+## temporal 189 type_result_type_decimal29_0 #2732fee7
+(decimal,29) ; (False,1,NULL,False,106,decimal(29,0),17,29,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,106,17,NULL,NULL)
+## temporal 190 type_bad_float #5e0880af
+
+11702/16/2 L1
+## temporal 191 type_bad_real #b517af0f
+
+11702/16/2 L1
+## temporal 192 type_bad_decimal10_2 #581e845f
+
+11702/16/2 L1
+## temporal 193 type_bad_numeric5_1 #4c069242
+
+11702/16/2 L1
+## temporal 194 type_bad_money #3600a116
+
+11702/16/2 L1
+## temporal 195 type_bad_varchar10 #60b0c7b9
+
+11702/16/2 L1
+## temporal 196 type_bad_bit #9b476912
+
+11702/16/2 L1
+## temporal 197 type_bad_datetime #ab73d2fe
+
+11702/16/2 L1
+## temporal 198 type_bad_uniqueidentifier #cd4f4065
+
+11702/16/2 L1
+## temporal 199 type_bad_sql_variant #2ae13f8a
+
+11702/16/2 L1
+## temporal 200 type_bad_myint #6407fc70
+
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483648,NULL,False,10,0)
+## temporal 201 type_bad_mydec #7d6dfc85
+
+(s,decimal,-9999999999,1,-9999999999,9999999999,False,True,NULL,-9999999999,NULL,False,10,0)
+## temporal 202 opt00_start_with_5 #99821f57
+(s,int,5,1,-2147483648,2147483647,False,True,NULL,5,NULL,False,10,0) ; (5) ; (6) ; (7) ; (8) ; (9) ; (s,int,5,1,-2147483648,2147483647,False,True,NULL,9,9,False,10,0)
+## temporal 203 opt01_start_with_5_increment_by_5 #d387aced
+(s,int,5,5,-2147483648,2147483647,False,True,NULL,5,NULL,False,10,0) ; (5) ; (10) ; (15) ; (20) ; (25) ; (s,int,5,5,-2147483648,2147483647,False,True,NULL,25,25,False,10,0)
+## temporal 204 opt02_increment_by_m1 #8744c452
+(s,int,2147483647,-1,-2147483648,2147483647,False,True,NULL,2147483647,NULL,False,10,0) ; (2147483647) ; (2147483646) ; (2147483645) ; (2147483644) ; (2147483643) ; (s,int,2147483647,-1,-2147483648,2147483647,False,True,NULL,2147483643,2147483643,False,10,0)
+## temporal 205 opt03_increment_by_0 #c3989c37
+11700/16/1 L1
+## temporal 206 opt04_minvalue_10 #ce36d174
+(s,int,10,1,10,2147483647,False,True,NULL,10,NULL,False,10,0) ; (10) ; (11) ; (12) ; (13) ; (14) ; (s,int,10,1,10,2147483647,False,True,NULL,14,14,False,10,0)
+## temporal 207 opt05_maxvalue_10 #791efd62
+(s,int,-2147483648,1,-2147483648,10,False,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,10,False,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 208 opt06_minvalue_10_maxvalue_5 #56ca708a
+11705/16/1 L1
+## temporal 209 opt07_minvalue_5_maxvalue_5 #d59a28df
+11705/16/1 L1
+## temporal 210 opt08_start_with_1_minvalue_5 #ec11e3ad
+11703/16/1 L1
+## temporal 211 opt09_start_with_50_maxvalue_10 #79541178
+11703/16/1 L1
+## temporal 212 opt10_no_minvalue_no_maxvalue #a154ed30
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 213 opt11_cycle #17f9d7bb
+(s,int,-2147483648,1,-2147483648,2147483647,True,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,True,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 214 opt12_no_cycle #336e7202
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 215 opt13_cache #1958a569
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 216 opt14_cache_1 #c0c2c500
+11707/0/1 L1 ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,1,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,1,-2147483644,-2147483644,False,10,0)
+## temporal 217 opt15_cache_0 #72129070
+11706/16/1 L1
+## temporal 218 opt16_cache_10 #3bd18712
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,10,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,10,-2147483644,-2147483644,False,10,0)
+## temporal 219 opt17_no_cache #5dfe2749
+(s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 220 opt18_cache_m1 #ccf66c1f
+102/15/1 L1
+## temporal 221 opt19_cache_2147483647 #b0ea81c6
+(s,int,-2147483648,1,-2147483648,2147483647,False,True,2147483647,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,2147483647,False,True,2147483647,-2147483644,-2147483644,False,10,0)
+## temporal 222 opt20_cache_2147483648 #4803cd08
+102/15/1 L1
+## temporal 223 opt21_start_with_1_start_with_2 #0a15a185
+11712/15/1 L1
+## temporal 224 opt22_cycle_no_cycle #769883ed
+11712/15/1 L1
+## temporal 225 opt23_increment_by_1_increment_by_2 #47d42f28
+11712/15/1 L1
+## temporal 226 opt24_minvalue_1_no_minvalue #310ede18
+11712/15/1 L1
+## temporal 227 opt25_start_with_1_0 #328896ec
+11708/16/1 L1
+## temporal 228 opt26_start_with_1_5 #a35f3ffc
+11708/16/1 L1
+## temporal 229 opt27_start_with__5_ #961c180f
+102/15/1 L1
+## temporal 230 opt28_start_with_m5 #bc5028b3
+(s,int,-5,1,-2147483648,2147483647,False,True,NULL,-5,NULL,False,10,0) ; (-5) ; (-4) ; (-3) ; (-2) ; (-1) ; (s,int,-5,1,-2147483648,2147483647,False,True,NULL,-1,-1,False,10,0)
+## temporal 231 opt29_start_with_p5 #7a8cb6fa
+(s,int,5,1,-2147483648,2147483647,False,True,NULL,5,NULL,False,10,0) ; (5) ; (6) ; (7) ; (8) ; (9) ; (s,int,5,1,-2147483648,2147483647,False,True,NULL,9,9,False,10,0)
+## temporal 232 opt30_increment_by_3_0 #4d1cf207
+11708/16/1 L1
+## temporal 233 opt31_start_with_0x05 #208eccb7
+102/15/1 L1
+## temporal 234 opt32_start_with_null #bec6a04f
+156/15/1 L1
+## temporal 235 opt33_start_with__x #9241ac21
+102/15/1 L1
+## temporal 236 opt34_start_with__5_ #484ff85f
+102/15/1 L1
+## temporal 237 opt35_start_with_1e2 #7d8304f8
+102/15/1 L1
+## temporal 238 opt36_minvalue_m5_maxvalue_5_cycle_increment_by_3_start_with_4 #c3b8b6cc
+(s,int,4,3,-5,5,True,True,NULL,4,NULL,False,10,0) ; (4) ; (-5) ; (-2) ; (1) ; (4) ; (s,int,4,3,-5,5,True,True,NULL,4,4,False,10,0)
+## temporal 239 opt37_maxvalue_3_cycle #d58bc14b
+(s,int,-2147483648,1,-2147483648,3,True,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,3,True,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 240 opt38_maxvalue_3_no_cycle #cf1df44e
+(s,int,-2147483648,1,-2147483648,3,False,True,NULL,-2147483648,NULL,False,10,0) ; (-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (-2147483644) ; (s,int,-2147483648,1,-2147483648,3,False,True,NULL,-2147483644,-2147483644,False,10,0)
+## temporal 241 opt39_minvalue_m3_increment_by_m1_cycle #85b995cf
+(s,int,2147483647,-1,-3,2147483647,True,True,NULL,2147483647,NULL,False,10,0) ; (2147483647) ; (2147483646) ; (2147483645) ; (2147483644) ; (2147483643) ; (s,int,2147483647,-1,-3,2147483647,True,True,NULL,2147483643,2147483643,False,10,0)
+## temporal 242 opt40_start_with_2_minvalue_1_maxvalue_3_cycle_cache_2 #73abfa79
+(s,int,2,1,1,3,True,True,2,2,NULL,False,10,0) ; (2) ; (3) ; (1) ; (2) ; (3) ; (s,int,2,1,1,3,True,True,2,3,3,False,10,0)
+## temporal 243 opt_no_as #ab0a705d
+(s,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,True,NULL,-9223372036854775808,NULL,False,19,0)
+## temporal 244 opt_as_after #d5e06c7f
+
+## temporal 245 opt_comma #fdf2bc7c
+102/15/1 L1
+## temporal 246 opt_cache_exact #12eea012
+(200)
+## temporal 247 opt_cache_exact2 #50d141de
+(200)
+## temporal 248 opt_cache_exact3 #3f0babf5
+11729/0/1 L1 ; (200)
+## temporal 249 opt_cache_default_near #a2f7082d
+(205)
+## temporal 250 opt_cache_default_near2 #6b6e4c48
+(206)
+## temporal 251 opt_cache_default_near3 #2a066afc
+11729/0/1 L1 ; (207)
+## temporal 252 opt_cache_desc_near #154a02e4
+11708/16/1 L1
+## temporal 253 opt_cache_desc_near2 #cb21cf69
+11708/16/1 L1
+## temporal 254 opt_cache_incr #87d6ef99
+(1)
+## temporal 255 opt_cache_incr2 #97eeb6d6
+11729/0/1 L1 ; (1)
+## temporal 256 opt_cache_after_restart #3b407b9f
+(0) ; 11729/0/1 L3 ; (250)
+## temporal 257 opt_cache_second_draw #caa925ce
+(100) ; 11729/0/1 L3 ; (101)
+## temporal 258 opt_cache_alter_maxval #657140f0
+11729/0/1 L2 ; (100)
+## temporal 259 exhaust #942c01ab
+11729/0/1 L1 ; (1) ; (2) ; 11728/16/1 L4
+## temporal 260 exhaust_nocache #eb0ca61d
+(1) ; (2) ; 11728/16/1 L4
+## temporal 261 exhaust_restart #0ac80c22
+(1) ; (2) ; 11728/16/1 L4
+## temporal 262 exhaust_alter_max #66f3b018
+(1) ; (2) ; 11728/16/1 L4
+## temporal 263 exhaust_alter_cycle #0f67ef45
+(1) ; (2) ; 11728/16/1 L4
+## temporal 264 exhaust_multirow #4ca56e83
+11728/16/1 L3
+## temporal 265 exhaust_desc #ceebeafd
+(2) ; (1) ; 11728/16/1 L4
+## temporal 266 exhaust_incr_overshoot #40f2d536
+(1) ; (6) ; 11728/16/1 L4
+## temporal 267 cycle_incr_overshoot #8df0c709
+(1) ; (6) ; (0) ; (5)
+## temporal 268 cycle_desc_overshoot #28a1c491
+(5) ; (1) ; (8) ; (4)
+## temporal 269 cycle_start_not_min #cd0a0072
+11723/15/1 L2
+## temporal 270 alter_restart #2a05c603
+(10) ; (15) ; (s,int,10,5,0,1000,False,False,NULL,10,NULL,False,10,0) ; (10) ; (s,int,10,5,0,1000,False,False,NULL,10,10,False,10,0)
+## temporal 271 alter_restart_with_100 #f90e9edf
+(10) ; (15) ; (s,int,100,5,0,1000,False,False,NULL,100,NULL,False,10,0) ; (100) ; (s,int,100,5,0,1000,False,False,NULL,100,100,False,10,0)
+## temporal 272 alter_restart_with_0 #ae9984bc
+(10) ; (15) ; (s,int,0,5,0,1000,False,False,NULL,0,NULL,False,10,0) ; (0) ; (s,int,0,5,0,1000,False,False,NULL,0,0,False,10,0)
+## temporal 273 alter_restart_with__5 #714df89e
+(10) ; (15) ; 11703/16/1 L4
+## temporal 274 alter_restart_with_2147483648 #197605af
+(10) ; (15) ; 11708/16/1 L4
+## temporal 275 alter_increment_by_10 #9bd71ea7
+(10) ; (15) ; (s,int,10,10,0,1000,False,False,NULL,15,15,False,10,0) ; (25) ; (s,int,10,10,0,1000,False,False,NULL,25,25,False,10,0)
+## temporal 276 alter_increment_by_0 #f6bb5b5b
+(10) ; (15) ; 11700/16/1 L4
+## temporal 277 alter_minvalue_50 #792d59ce
+(10) ; (15) ; 11704/16/1 L4
+## temporal 278 alter_maxvalue_5 #630d46ae
+(10) ; (15) ; 11704/16/1 L4
+## temporal 279 alter_minvalue_1_maxvalue_1000 #448562a5
+(10) ; (15) ; (s,int,10,5,1,1000,False,False,NULL,15,15,False,10,0) ; (20) ; (s,int,10,5,1,1000,False,False,NULL,20,20,False,10,0)
+## temporal 280 alter_cycle #0220a663
+(10) ; (15) ; (s,int,10,5,0,1000,True,False,NULL,15,15,False,10,0) ; (20) ; (s,int,10,5,0,1000,True,False,NULL,20,20,False,10,0)
+## temporal 281 alter_no_cycle #c87c03ee
+(10) ; (15) ; (s,int,10,5,0,1000,False,False,NULL,15,15,False,10,0) ; (20) ; (s,int,10,5,0,1000,False,False,NULL,20,20,False,10,0)
+## temporal 282 alter_cache_5 #8e017783
+(10) ; (15) ; (s,int,10,5,0,1000,False,True,5,15,15,False,10,0) ; (20) ; (s,int,10,5,0,1000,False,True,5,20,20,False,10,0)
+## temporal 283 alter_no_cache #e0f12300
+(10) ; (15) ; (s,int,10,5,0,1000,False,False,NULL,15,15,False,10,0) ; (20) ; (s,int,10,5,0,1000,False,False,NULL,20,20,False,10,0)
+## temporal 284 alter_no_minvalue #2ef11305
+(10) ; (15) ; (s,int,10,5,-2147483648,1000,False,False,NULL,15,15,False,10,0) ; (20) ; (s,int,10,5,-2147483648,1000,False,False,NULL,20,20,False,10,0)
+## temporal 285 alter_no_maxvalue #770538c0
+(10) ; (15) ; (s,int,10,5,0,2147483647,False,False,NULL,15,15,False,10,0) ; (20) ; (s,int,10,5,0,2147483647,False,False,NULL,20,20,False,10,0)
+## temporal 286 alter_restart_with_7_increment_by_2 #845a349c
+(10) ; (15) ; (s,int,7,2,0,1000,False,False,NULL,7,NULL,False,10,0) ; (7) ; (s,int,7,2,0,1000,False,False,NULL,7,7,False,10,0)
+## temporal 287 alter_start_with_5 #08f89b54
+11710/15/1 L4
+## temporal 288 alter_as_bigint #ac460361
+11711/15/1 L4
+## temporal 289 alter_restart_with_1_5 #691cfc3a
+(10) ; (15) ; 11708/16/1 L4
+## temporal 290 alter_restart_with__x_ #6a537066
+102/15/1 L4
+## temporal 291 alter_empty #21d9841b
+11715/15/1 L4
+## temporal 292 alter_restart_restart #8f327746
+11712/15/1 L4
+## temporal 293 alter_maxvalue_0 #27d32dd3
+(10) ; (15) ; 11705/16/1 L4
+## temporal 294 alter_minvalue_200 #24962cbe
+(10) ; (15) ; 11704/16/1 L4
+## temporal 295 alter_missing #76127065
+15151/16/1 L1
+## temporal 296 alter_table_as_seq #0fa872c4
+15151/16/1 L2
+## temporal 297 alter_in_tran_rollback #acf7ea9f
+(-2147483648) ; (-2147483647) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483647,-2147483647,False,10,0)
+## temporal 298 alter_restart_cur_vs_min #d51e0101
+(5) ; 11704/16/1 L3
+## temporal 299 alter_restart_outside #c32aa061
+11703/16/1 L2
+## temporal 300 alter_min_above_current #30d36a93
+(5) ; 11704/16/1 L3
+## temporal 301 alter_max_below_current #a7ba204d
+(50) ; 11704/16/1 L3
+## temporal 302 alter_max_below_start #9ac9e983
+11704/16/1 L2
+## temporal 303 alter_incr_sign_flip #556e6d69
+(50) ; (51) ; (50) ; (49) ; (s,int,50,-1,1,100,False,False,NULL,49,49,False,10,0)
+## temporal 304 alter_after_lastused_restart_none #60d1bd62
+(10) ; (s,int,10,3,-2147483648,2147483647,False,False,NULL,10,10,False,10,0) ; (13)
+## temporal 305 cat_variant_types #c44513e0
+(smallint,smallint,smallint,NULL) ; (-32768) ; (smallint)
+## temporal 306 cat_objects #3e9c1913
+(s,SO,SEQUENCE_OBJECT) ; (0,0,SO)
+## temporal 307 cat_info_schema #03763944
+(zz_parity,dbo,s,int,10,10,0,3,-2147483648,2147483647,1,False,int,10,0)
+## temporal 308 cat_sp_help #875e2faa
+~
+## temporal 309 cat_allcols #424b43ed
+(name,nvarchar) ; (object_id,int) ; (principal_id,int) ; (schema_id,int) ; (parent_object_id,int) ; (type,char) ; (type_desc,nvarchar) ; (create_date,datetime) ; (modify_date,datetime) ; (is_ms_shippe … 596 characters, 4a88382f
+## temporal 310 cat_schema #05e09baa
+
+(x,s) ; (-9223372036854775808) ; 208/16/211 L4
+## temporal 311 cat_drop #6d406f80
+(0) ; 3701/11/5 L4 ; (0)
+## temporal 312 cat_drop_in_default #92378420
+3729/16/1 L3
+## temporal 313 cat_drop_after_table #ad49c0d6
+(0)
+## temporal 314 cat_name_collision #d16dd080
+2714/16/8 L2
+## temporal 315 cat_dup #0fea868c
+2714/16/8 L2
+## temporal 316 cat_temp_seq #da79bb42
+11714/15/1 L1
+## temporal 317 cat_create_in_tran_rollback #5360c0fb
+(-9223372036854775808) ; (0)
+## temporal 318 cat_dependencies #bd93f651
+(s) ; (df)
+## temporal 319 cat_rename #ca7fd14d
+(-9223372036854775808) ; 15477/0/1 L801 sp_rename ; (-9223372036854775807) ; (s2,bigint,-9223372036854775808,1,-9223372036854775808,9223372036854775807,False,True,NULL,-9223372036854775807,-9223372036854775807,False,19,0)
+## temporal 320 cat_3part #d264d394
+102/15/1 L2
+## temporal 321 cat_synonym #b19ccc8f
+11726/16/1 L3
+## temporal 322 cat_view_seq #10b26391
+
+
+11726/16/1 L1
+## temporal 323 cat_missing #ec007fc2
+208/16/211 L1
+## temporal 324 rollback_no_rewind #b3188b8e
+(-2147483648) ; (-2147483647) ; (-2147483646) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483646,-2147483646,False,10,0)
+## temporal 325 rollback_insert_no_rewind #af7184f4
+(-2147483646)
+## temporal 326 failed_insert_consumes #0ca4b1f7
+2627/14/1 L4 ; 3621/0/0 L4 ; (1,-2147483648) ; (2,-2147483646)
+## temporal 327 failed_check_consumes #f0c1579b
+(-2147483648) ; (-2147483647) ; (-2147483646) ; (-2147483645) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483645,-2147483645,False,10,0)
+## temporal 328 failed_conversion_consumes #b9983944
+8115/16/2 L3 ; 3621/0/0 L3 ; (-2147483647)
+## temporal 329 insert_select_order #f9715954
+(-2147483648,c) ; (-2147483647,b) ; (-2147483646,a)
+## temporal 330 insert_select_order_noover #424b5ff6
+(-2147483648,a) ; (-2147483647,b) ; (-2147483646,c)
+## temporal 331 insert_select_orderby #565e5e44
+11723/15/1 L5
+## temporal 332 over_orderby_select #a74676a5
+(-2147483648,a) ; (-2147483647,b) ; (-2147483646,c) ; (-2147483645,c) ; (-2147483644,b) ; (-2147483643,a)
+## temporal 333 over_partition #24f942fb
+11716/15/1 L2
+## temporal 334 over_empty #0a0e7e94
+11718/15/1 L2
+## temporal 335 over_two_same #cd38e793
+(-2147483648,-2147483648) ; (-2147483647,-2147483647)
+## temporal 336 over_two_diff #4e299646
+11727/16/1 L2
+## temporal 337 over_two_seqs #85281c93
+(1,-2147483648,102) ; (2,-2147483647,101) ; (3,-2147483646,100)
+## temporal 338 over_with_ties_desc #a56a579c
+(1,-2147483646) ; (2,-2147483647) ; (3,-2147483648)
+## temporal 339 over_orderby_expr #f42c5f0e
+(1,-2147483646) ; (2,-2147483647) ; (3,-2147483648)
+## temporal 340 over_orderby_string_collation #4ff59467
+(A,-2147483648) ; (a,-2147483647) ; (b,-2147483646)
+## temporal 341 over_update #1ee68253
+11717/15/1 L4
+## temporal 342 over_values #ae25d53b
+
+## temporal 343 over_join #94981a93
+(1,a,-2147483648) ; (1,b,-2147483647) ; (2,a,-2147483646) ; (2,b,-2147483645)
+## temporal 344 over_where_filter #cc162702
+(2,-2147483648) ; (4,-2147483647) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483647,-2147483647,False,10,0)
+## temporal 345 per_row_same_value #920358df
+(-2147483648,-2147483648,-2147483647) ; (-2147483647,-2147483647,-2147483646)
+## temporal 346 per_row_two_seqs #2bdf1456
+(-2147483648,-2147483648,-2147483648) ; (-2147483647,-2147483647,-2147483647)
+## temporal 347 values_multi #60de9ef5
+(-2147483648,-2147483648) ; (-2147483647,0) ; (0,-2147483646)
+## temporal 348 default_and_values #1193c1d1
+(-2147483648,-2147483648) ; (-2147483647,5) ; (-2147483646,NULL)
+## temporal 349 default_multi_values #bee362e3
+11731/16/1 L3
+## temporal 350 default_multi_values_listed #e42eebb6
+(-2147483648,-2147483648) ; (-2147483647,-2147483647)
+## temporal 351 default_select #d7a1db45
+(-2147483648,1) ; (-2147483647,2) ; (-2147483646,3)
+## temporal 352 default_select_and_ref #0bc95440
+(-2147483648,-2147483648) ; (-2147483647,-2147483647)
+## temporal 353 default_two_cols #8ba1abed
+(-2147483648,-2147483648,1) ; (-2147483647,-2147483647,2)
+## temporal 354 default_expr #8e83265a
+8115/16/2 L3 ; 3621/0/0 L3 ; 8115/16/2 L4 ; 3621/0/0 L4
+## temporal 355 default_merge #559ada43
+(1,-2147483648) ; (2,-2147483647)
+## temporal 356 default_table_type #014c0093
+11719/15/1 L2
+## temporal 357 default_tablevar #21ef7e13
+
+## temporal 358 default_temp #75bca146
+208/16/211 L2
+## temporal 359 default_alter_add #a637d8f8
+(1,-2147483648) ; (2,-2147483647)
+## temporal 360 default_alter_add_with_values #3d467eeb
+(1,-2147483648) ; (2,-2147483647)
+## temporal 361 default_type_mismatch #7a62924a
+8115/16/2 L3 ; 3621/0/0 L3
+## temporal 362 default_tinyint_col #d47bde2a
+220/16/2 L3 ; 3621/0/0 L3
+## temporal 363 default_string_col #296dfbdb
+(*)
+## temporal 364 assign_var #5016fb4f
+(-2147483648,-2147483647) ; 11736/16/1 L5
+## temporal 365 assign_var_from_rows #8e8c8159
+(-2147483646) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483646,-2147483646,False,10,0)
+## temporal 366 if_condition #eb102be6
+(one) ; 0/0/1 L3 w ; 0/0/1 L3 w ; (s,int,1,1,-2147483648,2147483647,False,False,NULL,4,4,False,10,0)
+## temporal 367 exec_arg #331f9662
+
+
+102/15/1 L1
+## temporal 368 func_arg #4d1de4fe
+8115/16/2 L2
+## temporal 369 choose_arg #5a91aff7
+(-2147483638)
+## temporal 370 in_return_proc #1775f1eb
+
+11719/15/1 L1 p
+2812/16/62 L1 ; (NULL) ; 2812/16/62 L1 ; (NULL)
+## temporal 371 in_select_into #25b7379e
+(-2147483648,1) ; (-2147483647,2) ; (int,False)
+## temporal 372 in_output #5b70e9b4
+11720/15/1 L3
+## temporal 373 in_update_set #5620c3f0
+(1,-2147483648) ; (2,-2147483647)
+## temporal 374 in_update_two_cols #88ed13c4
+(1,-2147483648,-2147483648) ; (2,-2147483647,-2147483647)
+## temporal 375 in_update_where #79a19588
+11720/15/1 L3
+## temporal 376 in_delete_where #d734b18e
+11720/15/1 L3
+## temporal 377 in_merge_update #d9b2907c
+11742/15/1 L4
+## temporal 378 in_merge_insert #747cca90
+11742/15/1 L3
+## temporal 379 in_check #bfcba7cb
+11719/15/1 L2
+## temporal 380 in_computed #d8c02202
+11719/15/1 L2
+## temporal 381 in_view #d5a7bdee
+
+11719/15/1 L1 v
+## temporal 382 in_func #51d76906
+
+11719/15/1 L1 f
+## temporal 383 in_tvf #a441867d
+
+11719/15/1 L1 f
+## temporal 384 in_proc #06285820
+
+
+(-2147483648) ; (-2147483647) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483647,-2147483647,False,10,0)
+## temporal 385 in_trigger #6acf5a2c
+
+
+(-2147483648) ; (-2147483647)
+## temporal 386 in_subquery #d4552a5d
+11719/15/1 L2
+## temporal 387 in_derived #38ec0e48
+11719/15/1 L2
+## temporal 388 in_cte #e8503a2b
+11719/15/1 L2
+## temporal 389 in_exists #b0bd1184
+11719/15/1 L2
+## temporal 390 in_where #62d95072
+11720/15/1 L2
+## temporal 391 in_groupby #29aacf77
+11720/15/1 L2
+## temporal 392 in_having #b31b64e1
+11720/15/1 L2
+## temporal 393 in_orderby #72c89c9f
+11720/15/1 L2
+## temporal 394 in_select_with_orderby #79fd0b82
+11723/15/1 L2
+## temporal 395 in_top #eb71be83
+11720/15/1 L2
+## temporal 396 in_select_with_top #a3a23f3f
+11739/15/1 L2
+## temporal 397 in_select_with_offset #0949326c
+11739/15/1 L2
+## temporal 398 in_distinct #354a76d3
+11721/15/1 L2
+## temporal 399 in_union #47dc0b0a
+11721/15/1 L2
+## temporal 400 in_union_second #87f6252c
+11721/15/1 L2
+## temporal 401 in_aggregate #a400cdf5
+11725/15/1 L2
+## temporal 402 in_window_agg #2099fb32
+11720/15/1 L2
+## temporal 403 in_case #3f706a36
+11741/15/1 L2
+## temporal 404 in_iif #3f0dd72e
+11741/15/1 L2
+## temporal 405 in_coalesce #f710e1f6
+11741/15/1 L2
+## temporal 406 in_isnull #893f156b
+11741/15/1 L2
+## temporal 407 in_print #33868ff4
+11738/15/1 L2
+## temporal 408 in_join_on #f4435a35
+11720/15/1 L2
+## temporal 409 in_apply #6086e4f7
+11719/15/1 L2
+## temporal 410 in_set_rowcount #b4a20df3
+11739/15/1 L3
+## temporal 411 in_raiserror #7c387918
+50000/0/1 L3 -2147483648
+## temporal 412 in_waitfor_like #19a00ff4
+13605/16/1 L2
+## temporal 413 in_for_xml #3605cd2c
+(<row n="-2147483648"/><row n="-2147483647"/>)
+## temporal 414 in_insert_exec #e5efae2a
+(-2147483648)
+## temporal 415 in_cursor #83f70d2b
+(-2147483648,1) ; (-2147483647,1) ; (s,int,-2147483648,1,-2147483648,2147483647,False,False,NULL,-2147483647,-2147483647,False,10,0)
+## temporal 416 in_dynamic #0aaa5f72
+(-2147483648) ; (-2147483647)
+## temporal 417 in_case_else_arm #6d73ec4c
+11741/15/1 L2
+## temporal 418 in_values_derived #7b5e8ced
+11719/15/1 L2
+## temporal 419 in_string_agg #6f591956
+11725/15/1 L2
+## temporal 420 in_generate_series #1d8aa67d
+11723/15/1 L2
+## temporal 421 in_generate_series_noorder #0db6c760
+(-2147483648) ; (-2147483647) ; (-2147483646)
+## temporal 422 in_cross_join_rows #23a2dc98
+11719/15/1 L2
+## temporal 423 getrange_basic #d8ab86a2
+(1,5,0) ; (6) ; (s,int,1,1,-2147483648,2147483647,False,False,NULL,6,6,False,10,0)
+## temporal 424 getrange_cycle #42b03148
+(1,2,2) ; (3)
+## temporal 425 getrange_exhaust #a73e46c1
+11732/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 426 getrange_zero #4af61a78
+11733/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 427 getrange_negative #3bee6a11
+11733/16/1 L1 sys.sp_sequence_get_range_internal
+## temporal 428 getrange_missing #afeed232
+208/16/134 L1 sys.sp_sequence_get_range_internal
+## temporal 429 getrange_noout #a3667e9f
+201/16/4 L0 sp_sequence_get_range ; (-2147483648)
+## temporal 430 getrange_desc #094ade86
+(10,6) ; (4)
+## temporal 431 getrange_bigint_size #74c59570
+(-9223372036854775808,-9223372033854775809)
+## temporal 432 getrange_tran_rollback #f1fe45ca
+(-2147483643)
+## temporal 433 getrange_schema_name #e6aa0d43
+
+(-2147483648) ; (-2147483646)
+## temporal 434 getrange_lastused #b2e4992c
+(s,int,1,1,-2147483648,2147483647,False,False,NULL,4,4,False,10,0)
+## temporal 435 getrange_exhausted_then_restart #f31fd390
+(s,int,1,1,-2147483648,3,False,False,NULL,3,3,True,10,0) ; 11728/16/1 L5
+## temporal 436 getrange_params_named_wrong #8e8bb434
+201/16/4 L0 sp_sequence_get_range
+## temporal 437 getrange_int_var #ed744397
+257/16/3 L0 sp_sequence_get_range ; (NULL)
+## temporal 438 getrange_tinyint_overflow_cycle #c567e017
+(250,13,1)
+## temporal 439 getrange_decimal #82895a29
+client OverflowException
+## temporal 440 next_bigint_vs_int_var #58aaac01
+8115/16/2 L3
+## temporal 441 decimal_arith #f3254825
+client OverflowException
+## temporal 442 decimal_incr #78e09042
+(1) ; client OverflowException
+## temporal 443 decimal_cycle_wrap #d76b3d73
+client OverflowException
+## temporal 444 numeric_p_odd #00469066
+(998) ; (999) ; 11728/16/1 L4
+## temporal 445 decimal_default_precision #401a04b0
+(s,decimal,-999999999999999999,1,-999999999999999999,999999999999999999,False,True,NULL,-999999999999999999,NULL,False,18,0)
+## temporal 446 numeric_default_precision #d7b0d1a8
+(s,numeric,-999999999999999999,1,-999999999999999999,999999999999999999,False,True,NULL,-999999999999999999,NULL,False,18,0)
+## temporal 447 decimal_p_only #23720d44
+(s,decimal,-9999999999,1,-9999999999,9999999999,False,True,NULL,-9999999999,NULL,False,10,0)
+## temporal 448 start_decimal_literal_on_int #0cdc9f30
+11708/16/1 L1
+## temporal 449 start_huge_literal #7c3c26ec
+1007/15/1 L1
+## temporal 450 incr_bigint_literal_on_tinyint #e68dc632
+11708/16/1 L1
+## temporal 451 min_eq_max_nocycle #a7e1dffe
+11705/16/1 L1
+## temporal 452 min_eq_max_cycle #a1187081
+11705/16/1 L1
+## temporal 453 concurrent_like_two_stmts #c238d049
+(-2147483648,1) ; (-2147483647,2) ; (-2147483646,3) ; (-2147483645,4)
+## temporal 454 seq_in_identity_table #dc49bd0e
+(1,-2147483648) ; (2,-2147483647)
+## temporal 455 seq_name_qualified_in_default #181bf507
+
+(-2147483648)
+## temporal 456 seq_owner_schema_drop #0665691e
+
+3729/16/1 L2
+## temporal 457 seq_create_proc_body #6b2477fc
+
+(-9223372036854775808) ; 2714/16/8 L1 p
+## temporal 458 seq_create_alter_same_batch #ee1168b3
+(50)
+## temporal 459 seq_create_and_use_tinyint_default_start #0fca5c57
+(0)
+## temporal 460 seq_create_and_use_smallint_default_start #c185e264
+(-32768)
+## temporal 461 seq_desc_default_start #bf926570
+(2147483647) ; (s,int,2147483647,-1,-2147483648,2147483647,False,True,NULL,2147483647,2147483647,False,10,0)
+## temporal 462 seq_desc_default_start_tinyint #df70c1c3
+11708/16/1 L1
+## temporal 463 seq_alter_type #ae4ddfaa
+11711/15/1 L2
+## temporal 464 seq_next_value_for_spaces #fec2206a
+(-2147483648)
+## temporal 465 seq_next_value_keyword_case #f8e88277
+(-2147483648)
+## temporal 466 seq_next_value_bracketed #b502f3bf
+(-2147483648)
+## temporal 467 seq_next_value_var #a4fa94ba
+102/15/1 L3
+## temporal 468 seq_next_value_missing_for #560a8110
+102/15/1 L2
+## temporal 469 systables #cce9368d
+(t,2,SYSTEM_VERSIONED_TEMPORAL_TABLE,h) ; (t_h,1,HISTORY_TABLE,null)
+## temporal 470 systables_off #653fb5c9
+(t,0,NON_TEMPORAL_TABLE,NULL) ; (t_h,0,NON_TEMPORAL_TABLE,NULL)
+## temporal 471 systables_period_only #001f0ed3
+(t,NON_TEMPORAL_TABLE)
+## temporal 472 sysperiods #b042e9a1
+(SYSTEM_TIME,1,SYSTEM_TIME_PERIOD,t,4,5)
+## temporal 473 sysperiods_cols_mid #e03714a3
+(1,3)
+## temporal 474 sysperiods_offperiod #8236c494
+(1)
+## temporal 475 syscolumns_gen #4b42de5a
+(t,id,0,NOT_APPLICABLE,False) ; (t,v,0,NOT_APPLICABLE,False) ; (t,w,0,NOT_APPLICABLE,False) ; (t,ValidFrom,1,AS_ROW_START,True) ; (t,ValidTo,2,AS_ROW_END,True) ; (t_h,id,0,NOT_APPLICABLE,False) ; (t_h,v,0,NOT_APPLICABLE,False) ; (t_h,w,0,NOT_APPLICABLE,False) ; (t_h,ValidFrom,0,NOT_APPLICABLE,False) ; (t_h,ValidTo,0,NOT_APPLICABLE,False)
+## temporal 476 sysallcolumns_gen #e746ad16
+(id,0) ; (v,0) ; (w,0) ; (ValidFrom,1) ; (ValidTo,2)
+## temporal 477 objectproperty #6b6c0ce5
+(2,1,2,1,1)
+## temporal 478 columnproperty #e9deb1ef
+(1,2,1,0,0)
+## temporal 479 infoschema_columns #707d95c7
+(t,id,int,NO,NULL) ; (t,v,int,YES,NULL) ; (t,w,varchar,YES,NULL) ; (t,ValidFrom,datetime2,NO,7) ; (t,ValidTo,datetime2,NO,7) ; (t_h,id,int,NO,NULL) ; (t_h,v,int,YES,NULL) ; (t_h,w,varchar,YES,NULL) ; (t_h,ValidFrom,datetime2,NO,7) ; (t_h,ValidTo,datetime2,NO,7)
+## temporal 480 infoschema_tables #c6296527
+(t,BASE TABLE) ; (t_h,BASE TABLE)
+## temporal 481 sp_help_temporal #95257038
+~
+## temporal 482 sp_columns_temporal #0a777608
+(zz_parity,dbo,t,id,4,int,10,4,0,10,0,NULL,NULL,4,NULL,NULL,1,NO,56) ; (zz_parity,dbo,t,v,4,int,10,4,0,10,1,NULL,NULL,4,NULL,NULL,2,YES,38) ; (zz_parity,dbo,t,w,12,varchar,20,20,NULL,NULL,1,NULL,NULL,12,NULL,20,3,YES,39) ; (zz_parity,dbo,t,ValidFrom,-9,datetime2,27,54,NULL,NULL,0,NULL,NULL,-9,NULL,NULL,4,NO,0) ; (zz_parity,dbo,t,ValidTo,-9,datetime2,27,54,NULL,NULL,0,NULL,NULL,-9,NULL,NULL,5,NO,0)
+## temporal 483 sys_objects #9528373c
+~
+## temporal 484 sys_dm_db_partition #f7baea2b
+(t,2) ; (t_h,2)
+## temporal 485 sp_describe_forst #c238b2ff
+(False,1,id,False,56,int,4,10,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,56,4,NULL,NULL) ; (False,2,v,Tr … 591 characters, ba14c83e
+## temporal 486 sp_describe_hidden #975e8c30
+(False,1,id,False,56,int,4,10,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,True,False,False,NULL,NULL,NULL,56,4,NULL,NULL) ; (False,2,ValidFrom,False,42,datetime2(7),8,27,7,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,False,False,False,NULL,NULL,NULL,42,8,NULL,NULL)
+## temporal 487 sys_stats_history #e40fd6d6
+(ix_t_h,False)
+## temporal 488 object_definition_temporal #fc307732
+(NULL)
+## temporal 489 sys_sql_expression_deps #25c0f51d
+
+
+(t)
+## temporal 490 history_id_after_rename #74b170fb
+15477/0/1 L801 sp_rename ; (hh)
+## temporal 491 is_memory_optimized_cols #281febbd
+(t,False,False,False,False,False,NON_LEDGER_TABLE) ; (t_h,False,False,False,False,False,NON_LEDGER_TABLE)
+## temporal 492 temporal_type_desc_all #6de1d32a
+(HISTORY_TABLE,1) ; (NON_TEMPORAL_TABLE,1) ; (SYSTEM_VERSIONED_TEMPORAL_TABLE,1)
+## temporal 493 periodtype_datetime2 #d882ba07
+(t,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (th,HISTORY_TABLE) ; (id,int,0,NOT_APPLICABLE) ; (s,datetime2,7,AS_ROW_START) ; (e,datetime2,7,AS_ROW_END)
+## temporal 494 periodtype_datetime #3ecf49f2
+13501/16/1 L1
+## temporal 495 periodtype_date #f4fa17df
+13501/16/1 L1
+## temporal 496 periodtype_datetimeoffset #d223a224
+13501/16/1 L1
+## temporal 497 periodtype_smalldatetime #f7d85bfc
+13501/16/1 L1
+## temporal 498 periodtype_int #8c4e5bba
+13501/16/1 L1
+## temporal 499 periodtype_datetime2-0- #95432da9
+(t,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (th,HISTORY_TABLE) ; (id,int,0,NOT_APPLICABLE) ; (s,datetime2,0,AS_ROW_START) ; (e,datetime2,0,AS_ROW_END)
+## temporal 500 periodtype_datetimeoffset-0- #1703ae9f
+13501/16/1 L1
+## temporal 501 periodtype_datetime2-3- #0132cea2
+(t,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (th,HISTORY_TABLE) ; (id,int,0,NOT_APPLICABLE) ; (s,datetime2,3,AS_ROW_START) ; (e,datetime2,3,AS_ROW_END)
+## temporal 502 periodtype_datetimeoffset-3- #abd8c628
+13501/16/1 L1
+## temporal 503 periodtype_datetime2-7- #d0f7c278
+(t,SYSTEM_VERSIONED_TEMPORAL_TABLE) ; (th,HISTORY_TABLE) ; (id,int,0,NOT_APPLICABLE) ; (s,datetime2,7,AS_ROW_START) ; (e,datetime2,7,AS_ROW_END)
+## temporal 504 periodtype_datetimeoffset-7- #826f6a4d
+13501/16/1 L1
+## temporal 505 periodmix_datetime2-7-_datetime2-3- #cfc1d26a
+13513/16/1 L1
+## temporal 506 periodmix_datetime2-3-_datetime2-7- #ecb93d55
+13513/16/1 L1
+## temporal 507 periodmix_datetime2-0-_datetime2-0- #3acb2416
+(1)
+## temporal 508 periodnull_start_null #dc9f5b49
+13587/16/1 L1
+## temporal 509 periodnull_end_null #0d9f9919
+13587/16/2 L1
+## temporal 510 periodnull_start_notnull #a825abd4
+(id,False) ; (s,False) ; (e,False)
+## temporal 511 periodnull_start_ #b06a4fcd
+(id,False) ; (s,False) ; (e,False)
+## temporal 512 periodnull_end_ #9a419ceb
+(id,False) ; (s,False) ; (e,False)
+## temporal 513 perioddecl_swapped #a2fe09e5
+13506/16/1 L1
+## temporal 514 perioddecl_same #a3b15a22
+13507/16/1 L1
+## temporal 515 perioddecl_missing #b50df319
+13507/16/1 L1
+## temporal 516 perioddecl_nonperiod #1b52fed1
+13506/16/1 L1
+## temporal 517 perioddecl_twice #632126f2
+13508/16/1 L1
+## temporal 518 perioddecl_none #2e0af620
+13509/16/1 L1
+## temporal 519 perioddecl_app_time #9a11d6c1
+102/15/1 L1
+## temporal 520 two_starts #2963175d
+13502/16/1 L1
+## temporal 521 two_ends #7f8d3d1f
+13503/16/1 L1
+## temporal 522 period_only_no_generated #b7e2f46c
+13504/16/1 L1
+## temporal 523 period_plain_cols_sv #34e9ee1e
+13504/16/1 L1
+## temporal 524 period_default_on_col #ee9b4b06
+
+## temporal 525 period_identity #8d22a365
+2749/16/2 L1
+## temporal 526 period_computed #ea4ca100
+(1,1)
+## temporal 527 period_computed_persisted #885abc7f
+(1,9999) ; 208/16/1 L2
+## temporal 528 period_check_constraint #a8aa3c19
+(1)
+## temporal 529 period_unique #300161c5
+(1)
+## temporal 530 period_in_pk #1fabf481
+(1)
+## temporal 531 period_collate #0b04931f
+156/15/1 L1
+## temporal 532 period_sparse #c77657f1
+102/15/1 L1
+## temporal 533 generated_start_after_null #0211e1b6
+102/15/1 L1
+## temporal 534 generated_hidden_before #ee511b6f
+102/15/1 L1
+## temporal 535 generated_txid #67765b9e
+(id,NOT_APPLICABLE) ; (tx,AS_TRANSACTION_ID_START) ; (s,AS_ROW_START) ; (e,AS_ROW_END)
+## temporal 536 generated_seq #c21306fe
+(id,NOT_APPLICABLE) ; (q,AS_SEQUENCE_NUMBER_START) ; (s,AS_ROW_START) ; (e,AS_ROW_END)
+## temporal 537 no_pk_sv #890e87f8
+13553/16/1 L1
+## temporal 538 no_pk_sv_named #07e731ed
+13553/16/1 L1
+## temporal 539 sv_off_create #cc429691
+(0)
+## temporal 540 sv_on_noperiod #39d2e9ed
+13510/16/2 L1
+## temporal 541 sv_on_noperiod_named #d38683b5
+13510/16/2 L1
+## temporal 542 sv_history_unqualified #25d8745f
+13539/15/1 L1
+## temporal 543 sv_history_3part #eaaf4e92
+102/15/1 L1
+## temporal 544 sv_history_badschema #40c8a765
+2760/16/1 L1
+## temporal 545 sv_history_otherschema #69e809f9
+
+(dbo,t,2) ; (h,th,1)
+## temporal 546 sv_history_selfname #c6af286b
+13574/16/1 L1
+## temporal 547 sv_history_bracket #9cd0ecdd
+(my t,2) ; (my t hist,1)
+## temporal 548 sv_history_existing_view #97da1686
+
+13511/16/1 L1
+## temporal 549 sv_history_tempname #44c8360e
+13567/15/1 L1
+## temporal 550 sv_temp_table #93d82e18
+13568/16/1 L1
+## temporal 551 sv_temp_period_only #ca9e0201
+(1)
+## temporal 552 sv_tablevar #598c391f
+13572/16/1 L1
+## temporal 553 anon_history_name #2395c999
+(MSSQL_TemporalHistoryFor_,1,1)
+## temporal 554 anon_history_schema #e28bae8d
+
+(app,MSSQL_TemporalHistoryFor_)
+## temporal 555 anon_history_index #82b0eec9
+(ix_MSSQL_TemporalHistoryFor_,CLUSTERED,False) ; (ValidTo,1,False) ; (ValidFrom,2,False)
+## temporal 556 named_history_index #d0ccd337
+(ix_t_h,CLUSTERED,False,1) ; (ix_t_h,clustered located on PRIMARY,ValidTo, ValidFrom)
+## temporal 557 named_history_columns #dc761905
+(id,int,4,False,False,0,False) ; (v,int,4,True,False,0,False) ; (w,varchar,20,True,False,0,False) ; (x,nvarchar,-1,True,False,0,False) ; (y,decimal,5,False,False,0,False) ; (z,int,4,False,False,0,False) ; (ValidFrom,datetime2,8,False,False,0,False) ; (ValidTo,datetime2,8,False,False,0,False) ; (0)
+## temporal 558 history_rowguid #779e9f82
+(g,False)
+## temporal 559 history_rowversion #5b8f3a26
+(id,int) ; (v,int) ; (w,varchar) ; (rv,timestamp) ; (ValidFrom,datetime2) ; (ValidTo,datetime2) ; (1)
+## temporal 560 history_sparse #d791e5a2
+(sp,True)
+## temporal 561 history_computed_nonpersisted #8a11cbe5
+~
+## temporal 562 history_collation #618a1782
+(c,Latin1_General_BIN)
+## temporal 563 history_fk_parent #d15266cc
+(0)
+## temporal 564 history_check_copied #7caa8d43
+(0)
+## temporal 565 history_unique_copied #18177693
+(0)
+## temporal 566 history_data_compression #adc5e391
+(PAGE)
+## temporal 567 hidden_star_hidden #ddfd8a90
+(1,1,a) ; (1,1,a)
+## temporal 568 hidden_insert_nolist_hidden #502ca49a
+213/16/1 L2
+## temporal 569 hidden_catalog_hidden #feb8b8ef
+(id,False) ; (v,False) ; (w,False) ; (ValidFrom,True) ; (ValidTo,True) ; (id,False) ; (v,False) ; (w,False) ; (ValidFrom,False) ; (ValidTo,False) ; (id) ; (v) ; (w) ; (ValidFrom) ; (ValidTo)
+## temporal 570 hidden_selectinto_hidden #249e0978
+(id,False,0) ; (v,False,0) ; (w,False,0) ; (3)
+## temporal 571 hidden_star_none #e2a1fd8d
+213/16/1 L2
+## temporal 572 hidden_insert_nolist_none #d2e183dd
+(1)
+## temporal 573 hidden_catalog_none #506f296e
+(id,False) ; (v,False) ; (w,False) ; (ValidFrom,False) ; (ValidTo,False) ; (id,False) ; (v,False) ; (w,False) ; (ValidFrom,False) ; (ValidTo,False) ; (id) ; (v) ; (w) ; (ValidFrom) ; (ValidTo)
+## temporal 574 hidden_selectinto_none #8ddb05d9
+(id,False,0) ; (v,False,0) ; (w,False,0) ; (ValidFrom,False,0) ; (ValidTo,False,0) ; (5)
+## temporal 575 hidden_only_one #d0265812
+(1,9999-12-31 23:59:59.9999999,1)
+## temporal 576 hidden_alias_star #e8098202
+(1,NULL,NULL) ; (1,NULL,NULL,9999-12-31 23:59:59.9999999)
+## temporal 577 hidden_cte_star #af83ac74
+(1,NULL,NULL) ; (1,1)
+## temporal 578 hidden_view_star #6791f971
+
+
+(id) ; (v) ; (w)
+## temporal 579 hidden_values_count #a32bc821
+213/16/1 L2
+## temporal 580 hidden_values_4 #403933ea
+213/16/1 L2
+## temporal 581 hidden_alter_add #e50336e9
+(id,False) ; (v,False) ; (w,False) ; (ValidFrom,True) ; (ValidTo,False)
+## temporal 582 hidden_alter_drop #cd82aed3
+(id,False) ; (v,False) ; (w,False) ; (ValidFrom,True) ; (ValidTo,False)
+## temporal 583 hidden_alter_nonperiod #eebe2135
+13735/16/1 L2
+## temporal 584 hidden_on_regular_col #37780737
+102/15/1 L1
+## temporal 585 adopt_create_exact #909df86e
+(t,2) ; (t_h,1)
+## temporal 586 adopt_alter_exact #95319df4
+(t,2) ; (t_h,1)
+## temporal 587 adopt_create_reordered #e01a3b3e
+13524/16/1 L2
+## temporal 588 adopt_alter_reordered #196da08f
+13524/16/1 L3
+## temporal 589 adopt_create_extra_col #873804d9
+13523/16/1 L2
+## temporal 590 adopt_alter_extra_col #37925a21
+13523/16/1 L3
+## temporal 591 adopt_create_missing_col #2a41492d
+13523/16/1 L2
+## temporal 592 adopt_alter_missing_col #2a228d70
+13523/16/1 L3
+## temporal 593 adopt_create_renamed #fef2a7ba
+13524/16/1 L2
+## temporal 594 adopt_alter_renamed #286a3851
+13524/16/1 L3
+## temporal 595 adopt_create_type_bigint #094e5ca3
+13525/16/1 L2
+## temporal 596 adopt_alter_type_bigint #a257ca5c
+13525/16/1 L3
+## temporal 597 adopt_create_len #abe650f7
+13525/16/1 L2
+## temporal 598 adopt_alter_len #436927e0
+13525/16/1 L3
+## temporal 599 adopt_create_nvarchar #027789fa
+13525/16/1 L2
+## temporal 600 adopt_alter_nvarchar #d34e6f1d
+13525/16/1 L3
+## temporal 601 adopt_create_prec #76580bdd
+13525/16/1 L2
+## temporal 602 adopt_alter_prec #92a78cee
+13525/16/1 L3
+## temporal 603 adopt_create_nullable_id #6b585369
+13531/16/1 L2
+## temporal 604 adopt_alter_nullable_id #c49061f9
+13531/16/1 L3
+## temporal 605 adopt_create_notnull_v #b565e1d2
+13531/16/1 L2
+## temporal 606 adopt_alter_notnull_v #f9ed1460
+13531/16/1 L3
+## temporal 607 adopt_create_nullable_period #938c0679
+13530/16/1 L2
+## temporal 608 adopt_alter_nullable_period #a77da3ca
+13530/16/1 L3
+## temporal 609 adopt_create_collation #343a62cf
+13526/16/1 L2
+## temporal 610 adopt_alter_collation #93e14b34
+13526/16/1 L3
+## temporal 611 adopt_create_pk #5c1d5750
+13515/16/1 L2
+## temporal 612 adopt_alter_pk #f5f42db3
+13515/16/1 L3
+## temporal 613 adopt_create_unique #a52f5cdf
+13515/16/1 L2
+## temporal 614 adopt_alter_unique #ba405493
+13515/16/1 L3
+## temporal 615 adopt_create_identity #47c41a95
+13518/16/1 L2
+## temporal 616 adopt_alter_identity #ac114d0e
+13518/16/1 L3
+## temporal 617 adopt_create_check #2ac03c6d
+13517/16/1 L2
+## temporal 618 adopt_alter_check #22904235
+13517/16/1 L3
+## temporal 619 adopt_create_default #8ba1191b
+(t,2) ; (t_h,1)
+## temporal 620 adopt_alter_default #91f0cf2a
+(t,2) ; (t_h,1)
+## temporal 621 adopt_create_computed #9967ad62
+13519/16/1 L2
+## temporal 622 adopt_alter_computed #d01240b6
+13519/16/1 L3
+## temporal 623 adopt_create_computed_replacing #ea3e9799
+13519/16/1 L2
+## temporal 624 adopt_alter_computed_replacing #279275b8
+13519/16/1 L3
+## temporal 625 adopt_create_rowversion #c50890bf
+13523/16/1 L2
+## temporal 626 adopt_alter_rowversion #48c86c7d
+13523/16/1 L3
+## temporal 627 adopt_create_sparse #63023266
+13533/16/1 L2
+## temporal 628 adopt_alter_sparse #298b1e72
+13533/16/1 L3
+## temporal 629 adopt_create_case_names #8431cbea
+(t,2) ; (t_h,1)
+## temporal 630 adopt_alter_case_names #b4e90872
+(t,2) ; (t_h,1)
+## temporal 631 adopt_create_alias_type #36fa0824
+
+(t,2) ; (t_h,1)
+## temporal 632 adopt_alter_alias_type #80fb659f
+
+(t,2) ; (t_h,1)
+## temporal 633 adopt_create_own_period #b1b7506b
+13574/16/1 L2
+## temporal 634 adopt_alter_own_period #05c8796c
+13574/16/1 L3
+## temporal 635 adopt_create_two_problems #8ad33b7f
+13525/16/1 L2
+## temporal 636 adopt_alter_two_problems #f3522229
+13525/16/1 L3
+## temporal 637 adopt_create_fk #a10d4472
+13516/16/1 L3
+## temporal 638 adopt_alter_fk #ee20d82a
+13516/16/1 L4
+## temporal 639 adopt_create_rowguid #09eb5a35
+13580/16/1 L2
+## temporal 640 adopt_alter_rowguid #34f8ff36
+13580/16/1 L3
+## temporal 641 dcc_good_on #4e3a9ca0
+(2) ; (3) ; (1)
+## temporal 642 dcc_good_off #8f9f1cfd
+(2) ; (3) ; (1)
+## temporal 643 dcc_good_default #ab18809c
+(2) ; (3) ; (1)
+## temporal 644 dcc_create_good #670e8a2c
+(2) ; (2)
+## temporal 645 dcc_end_before_start_on #08fda131
+13541/16/0 L5
+## temporal 646 dcc_end_before_start_off #f17de54a
+(2) ; (2) ; (0)
+## temporal 647 dcc_end_before_start_default #ef11dfe7
+13541/16/0 L5
+## temporal 648 dcc_create_end_before_start #5dbdc4b5
+13541/16/0 L3
+## temporal 649 dcc_end_equal_start_on #3b3e0ecc
+(2) ; (1) ; (0)
+## temporal 650 dcc_end_equal_start_off #6be384c0
+(2) ; (1) ; (0)
+## temporal 651 dcc_end_equal_start_default #97f2e3f4
+(2) ; (1) ; (0)
+## temporal 652 dcc_create_end_equal_start #75cf44dd
+(2) ; (0)
+## temporal 653 dcc_overlap_on #0f47eab7
+13573/16/0 L5
+## temporal 654 dcc_overlap_off #dc20df0b
+(2) ; (3) ; (1)
+## temporal 655 dcc_overlap_default #b3a79189
+13573/16/0 L5
+## temporal 656 dcc_create_overlap #f34d6ed0
+13573/16/0 L3
+## temporal 657 dcc_future_end_on #034771d5
+13543/16/0 L5
+## temporal 658 dcc_future_end_off #33a947be
+(2) ; (2) ; (1)
+## temporal 659 dcc_future_end_default #05270fff
+13543/16/0 L5
+## temporal 660 dcc_create_future_end #dd26ae14
+13543/16/0 L3
+## temporal 661 dcc_max_end_on #137c10ec
+13543/16/0 L5
+## temporal 662 dcc_max_end_off #a84d8bff
+(2) ; (2) ; (1)
+## temporal 663 dcc_max_end_default #81c5cfee
+13543/16/0 L5
+## temporal 664 dcc_create_max_end #63532ad3
+13543/16/0 L3
+## temporal 665 dcc_gap_on #28f4ebf0
+(2) ; (3) ; (1)
+## temporal 666 dcc_gap_off #6c91f8c4
+(2) ; (3) ; (1)
+## temporal 667 dcc_gap_default #ffb5775a
+(2) ; (3) ; (1)
+## temporal 668 dcc_create_gap #0d042353
+(2) ; (2)
+## temporal 669 dcc_dup_rows_on #c8df0ed8
+13573/16/0 L5
+## temporal 670 dcc_dup_rows_off #bc712f6e
+(2) ; (3) ; (2)
+## temporal 671 dcc_dup_rows_default #c0e382c9
+13573/16/0 L5
+## temporal 672 dcc_create_dup_rows #f6543608
+13573/16/0 L3
+## temporal 673 dcc_orphan_key_on #c909d06a
+(2) ; (2) ; (1)
+## temporal 674 dcc_orphan_key_off #dacf3a01
+(2) ; (2) ; (1)
+## temporal 675 dcc_orphan_key_default #bd837e7e
+(2) ; (2) ; (1)
+## temporal 676 dcc_create_orphan_key #bd4ad25f
+(2) ; (1)
+## temporal 677 dcc_after_current_start_on #895065c9
+13543/16/0 L5
+## temporal 678 dcc_after_current_start_off #f763118c
+(2) ; (2) ; (1)
+## temporal 679 dcc_after_current_start_default #d5dce2bd
+13543/16/0 L5
+## temporal 680 dcc_create_after_current_start #1f7bc70d
+13543/16/0 L3
+## temporal 681 retention_create_1_day #784e7b51
+(1,3,DAY) ; (NULL,NULL,NULL)
+## temporal 682 retention_create_2_days #1a503c01
+(2,3,DAY) ; (NULL,NULL,NULL)
+## temporal 683 retention_create_3_week #6fbec3b4
+(3,4,WEEK) ; (NULL,NULL,NULL)
+## temporal 684 retention_create_1_weeks #df97bcb2
+(1,4,WEEK) ; (NULL,NULL,NULL)
+## temporal 685 retention_create_6_months #c9b5bd2c
+(6,5,MONTH) ; (NULL,NULL,NULL)
+## temporal 686 retention_create_1_month #c9462844
+(1,5,MONTH) ; (NULL,NULL,NULL)
+## temporal 687 retention_create_2_year #b4343cfb
+(2,6,YEAR) ; (NULL,NULL,NULL)
+## temporal 688 retention_create_1_years #3b8938b5
+(1,6,YEAR) ; (NULL,NULL,NULL)
+## temporal 689 retention_create_infinite #58ead2df
+(-1,-1,INFINITE) ; (NULL,NULL,NULL)
+## temporal 690 retention_create_0_days #7c6fd8a8
+13743/16/1 L1
+## temporal 691 retention_create_m1_days #c1ad4eb4
+13743/16/1 L1
+## temporal 692 retention_create_3_hours #f9779079
+13744/15/1 L1
+## temporal 693 retention_create_1_minute #1bb87560
+13744/15/1 L1
+## temporal 694 retention_create_days #d106194b
+102/15/1 L1
+## temporal 695 retention_create_1 #6d63896e
+102/15/1 L1
+## temporal 696 retention_create_2147483647_days #868a30fe
+13749/16/1 L1
+## temporal 697 retention_create_2147483648_days #057dcc72
+1080/15/1 L1
+## temporal 698 retention_create_1p5_days #1c401a7d
+1080/15/1 L1
+## temporal 699 retention_create_null #9dfca57e
+156/15/1 L1
+## temporal 700 retention_alter_1_day #05d4e6e2
+(1,DAY)
+## temporal 701 retention_alter_infinite #f957b27e
+(-1,INFINITE)
+## temporal 702 retention_alter_0_weeks #43d437d7
+13743/16/1 L2
+## temporal 703 retention_alter_5_fortnights #735f2fc7
+13744/15/1 L2
+## temporal 704 retention_db_option #34eb42c7
+(True) ; (False)
+## temporal 705 retention_adopted_heap #e427d80c
+13765/16/1 L2
+## temporal 706 retention_adopted_ci #88f3f3ee
+(1)
+## temporal 707 retention_adopted_ci_wrong #d15a3b03
+13765/16/2 L3
+## temporal 708 retention_adopted_cci #50e19cb0
+(1)
+## temporal 709 retention_drop_index #5fd76294
+13766/16/1 L2
+## temporal 710 retention_option_order #854b4fca
+(3)
+## temporal 711 options_repeated #5914e250
+102/16/12 L1
+## temporal 712 options_dcc_repeated #b4eb4dab
+102/16/13 L1
+## temporal 713 options_unknown #16d125ae
+102/15/1 L1
+## temporal 714 options_empty_parens #bd384711
+102/15/1 L1
+## temporal 715 alter_off_on_same #4fcd84c4
+(t,0) ; (t_h,0) ; (t,2) ; (t_h,1) ; (1,1,NULL,old,1) ; (1,2,NULL,cur,1)
+## temporal 716 alter_off_twice #b2059b3a
+13591/16/1 L3
+## temporal 717 alter_off_history #454af393
+13591/16/1 L2
+## temporal 718 alter_off_missing #a234a4fa
+4902/16/1 L1
+## temporal 719 alter_on_already #b817d3d1
+13596/16/1 L2
+## temporal 720 alter_on_already_same #bc858e38
+(1)
+## temporal 721 alter_on_already_other #1f4729d9
+13595/16/1 L3
+## temporal 722 alter_on_already_missing #eae6943a
+13757/16/1 L2
+## temporal 723 alter_on_noperiod #b5736549
+13510/16/1 L2
+## temporal 724 alter_on_anon #f2b9c94e
+(MSSQL_TemporalHistoryFor_,1) ; (t,2)
+## temporal 725 alter_on_anon_again #e46bf213
+(3,1) ; (1)
+## temporal 726 alter_on_history_of_other #e65c3795
+13514/16/1 L3
+## temporal 727 alter_on_base_as_history #4ba9b919
+13566/16/1 L3
+## temporal 728 alter_on_self #1466255c
+13574/16/1 L2
+## temporal 729 alter_on_in_tran_rollback #1f4f7668
+(t,0)
+## temporal 730 alter_off_in_tran_rollback #1fcd9200
+(t,2) ; (t_h,1)
+## temporal 731 alter_off_history_writable #fa938646
+(1,9) ; (1)
+## temporal 732 alter_off_period_still #2afb45a7
+(1,1) ; 13536/16/1 L5
+## temporal 733 alter_off_then_drop_period #9b1a6db7
+(0) ; (id,0) ; (v,0) ; (w,0) ; (ValidFrom,0) ; (ValidTo,0) ; (1)
+## temporal 734 drop_period_while_on #686d1e41
+13592/16/1 L2
+## temporal 735 drop_period_none #a1bd4de9
+13593/16/1 L2
+## temporal 736 drop_period_twice #ff747c3b
+13593/16/1 L3
+## temporal 737 addperiod_plain_0 #de6e7c54
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 738 addperiod_plain_2 #9800f883
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 739 addperiod_nullable_0 #698add01
+13587/16/3 L2
+## temporal 740 addperiod_nullable_2 #240fc86c
+13587/16/3 L3
+## temporal 741 addperiod_prec3_0 #1ef4a0ce
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 742 addperiod_prec3_2 #80c2a0e2
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 743 addperiod_prec3_short_0 #3526f616
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 744 addperiod_prec3_short_2 #3fabd724
+13575/16/0 L3
+## temporal 745 addperiod_datetime_0 #2c19b7fc
+13501/16/3 L2
+## temporal 746 addperiod_datetime_2 #cbb739ee
+13501/16/3 L3
+## temporal 747 addperiod_end_short_0 #ac1aef67
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 748 addperiod_end_short_2 #ada0f268
+13575/16/0 L3
+## temporal 749 addperiod_start_future_0 #ddbc103a
+(id,NOT_APPLICABLE) ; (s,AS_ROW_START) ; (e,AS_ROW_END) ; (2)
+## temporal 750 addperiod_start_future_2 #46914f0d
+13542/16/0 L3
+## temporal 751 addperiod_combined #1030df74
+(id,NOT_APPLICABLE,False) ; (s,AS_ROW_START,True) ; (e,AS_ROW_END,True) ; (1,1) ; (1)
+## temporal 752 addperiod_combined_nodefault #0f9c16ec
+4901/16/1 L3
+## temporal 753 addperiod_combined_empty #b73c832d
+(1)
+## temporal 754 addperiod_already #c2f57b69
+13597/16/2 L2
+## temporal 755 addperiod_missing_col #1a03cbc0
+4924/16/6 L2
+## temporal 756 addperiod_wrongtype #ddacf2d9
+13501/16/3 L2
+## temporal 757 addperiod_mismatch_prec #4b41179c
+13513/16/1 L2
+## temporal 758 addperiod_same_col #6ef2a054
+
+## temporal 759 add_generated_col_without_period #e891132e
+13509/16/1 L2
+## temporal 760 prop_add_col #2ed46647
+(id) ; (v) ; (w) ; (ValidFrom) ; (ValidTo) ; (z)
+## temporal 761 prop_add_col_notnull_default #d3e4dec1
+(7) ; (7)
+## temporal 762 prop_add_col_notnull_default_values #3cba0db8
+(7) ; (7)
+## temporal 763 prop_add_col_notnull_nodefault #d3b3a024
+
+## temporal 764 prop_add_identity #b07b5d7b
+13704/16/1 L2
+## temporal 765 prop_add_computed #a45bee64
+13724/16/1 L2
+## temporal 766 prop_add_computed_persisted #76969a36
+13724/16/1 L2
+## temporal 767 prop_add_rowversion #14542787
+(id,int) ; (v,int) ; (w,varchar) ; (ValidFrom,datetime2) ; (ValidTo,datetime2) ; (rv,timestamp)
+## temporal 768 prop_add_sparse #f93a4274
+11418/16/2 L2
+## temporal 769 prop_drop_col #c0fabc66
+(id) ; (v) ; (ValidFrom) ; (ValidTo)
+## temporal 770 prop_drop_period_col #fe2d6ebe
+5074/16/1 L2 ; 4922/16/9 L2
+## temporal 771 prop_alter_col_type #97d3f4ab
+(id,int) ; (v,bigint) ; (w,varchar) ; (ValidFrom,datetime2) ; (ValidTo,datetime2)
+## temporal 772 prop_alter_col_len #4f6b2d12
+(id,4) ; (v,4) ; (w,50) ; (ValidFrom,8) ; (ValidTo,8)
+## temporal 773 prop_alter_col_notnull #79118588
+(id,False) ; (v,False) ; (w,True) ; (ValidFrom,False) ; (ValidTo,False)
+## temporal 774 prop_alter_col_notnull_histnull #81aba998
+515/16/2 L5 ; 3621/0/0 L1
+## temporal 775 prop_alter_col_collate #3d8c92f6
+(Latin1_General_BIN)
+## temporal 776 prop_alter_period_col #53c8a09f
+13599/16/1 L2
+## temporal 777 prop_alter_history_direct #f028dc7a
+13550/16/1 L2
+## temporal 778 prop_alter_history_drop #ae69bd82
+13551/16/1 L2
+## temporal 779 prop_alter_history_altercol #48825a4a
+13548/16/1 L2
+## temporal 780 prop_history_add_index #3e0a5c86
+(2)
+## temporal 781 prop_history_add_constraint #6deed9cd
+13564/16/1 L2 ; 1750/16/0 L2
+## temporal 782 prop_history_add_pk #b2d0194c
+13558/16/1 L2 ; 1750/16/0 L2
+## temporal 783 prop_history_add_default #d40a5cfc
+(1)
+## temporal 784 prop_rename_col #97981ffb
+15477/0/1 L801 sp_rename ; (id) ; (v) ; (w2) ; (ValidFrom) ; (ValidTo)
+## temporal 785 prop_rename_table #eee9df9d
+15477/0/1 L801 sp_rename ; (t_h,1) ; (t9,2)
+## temporal 786 prop_rename_history #b8806a85
+15477/0/1 L801 sp_rename ; (t,2) ; (t_h9,1) ; 208/16/1 L4
+## temporal 787 prop_add_pk_after #728da610
+13553/16/1 L1
+## temporal 788 prop_add_fk #93dbec37
+(0)
+## temporal 789 prop_add_check #5b021ee9
+(0)
+## temporal 790 prop_switch #8aaadf7e
+13577/16/1 L3
+## temporal 791 prop_rebuild #25683cca
+(2)
+## temporal 792 prop_add_multiple #7e212202
+(id) ; (v) ; (w) ; (ValidFrom) ; (ValidTo) ; (a) ; (b)
+## temporal 793 prop_add_lob #78f0b71f
+(9000)
+## temporal 794 prop_system_versioning_alter_column_off #3a1e4146
+13525/16/1 L4
+## temporal 795 prop_drop_index_history #e265b772
+(0)
+## temporal 796 tx_updates_1 #e679eb91
+(1,NULL,NULL,old,1) ; (1,0,NULL,cur,1) ; (1,NULL,NULL,old,1)
+## temporal 797 autocommit_updates_1 #7a1d7cfe
+(1,NULL,NULL,old,1) ; (1,0,NULL,cur,1) ; (1,NULL,NULL,old,1)
+## temporal 798 tx_updates_2 #fc6c901b
+(1,NULL,NULL,old,1) ; (1,1,NULL,cur,1) ; (1,NULL,NULL,old,1) ; (1,0,NULL,old,0)
+## temporal 799 autocommit_updates_2 #79188a43
+(1,NULL,NULL,old,1) ; (1,0,NULL,old,1) ; (1,1,NULL,cur,1) ; (1,NULL,NULL,old,1) ; (1,0,NULL,old,1)
+## temporal 800 tx_updates_3 #4f9a9e6e
+(1,NULL,NULL,old,1) ; (1,2,NULL,cur,1) ; (1,NULL,NULL,old,1) ; (1,0,NULL,old,0) ; (1,1,NULL,old,0)
+## temporal 801 autocommit_updates_3 #40aeebf4
+(1,NULL,NULL,old,1) ; (1,0,NULL,old,1) ; (1,1,NULL,old,1) ; (1,2,NULL,cur,1) ; (1,NULL,NULL,old,1) ; (1,0,NULL,old,1) ; (1,1,NULL,old,1)
+## temporal 802 tx_updates_4 #150a5a84
+(1,NULL,NULL,old,1) ; (1,3,NULL,cur,1) ; (1,NULL,NULL,old,1) ; (1,0,NULL,old,0) ; (1,1,NULL,old,0) ; (1,2,NULL,old,0)
+## temporal 803 autocommit_updates_4 #a300cd97
+(1,NULL,NULL,old,1) ; (1,0,NULL,old,1) ; (1,1,NULL,old,1) ; (1,2,NULL,old,1) ; (1,3,NULL,cur,1) ; (1,NULL,NULL,old,1) ; (1,0,NULL,old,1) ; (1,1,NULL,old,1) ; (1,2,NULL,old,1)
+## temporal 804 tx_insert_update_delete #031ecab9
+(1,NULL,NULL,old,0) ; (1,1,NULL,old,0)
+## temporal 805 tx_insert_update #50baacac
+(1,1,NULL,cur,1) ; (1,NULL,NULL,old,0)
+## temporal 806 tx_delete_reinsert #8b2d6702
+(1,1,NULL,old,1) ; (1,2,NULL,cur,1) ; (1,1,NULL,old,1)
+## temporal 807 tx_reinsert_then_update #4828e5d7
+(1,1,NULL,old,1) ; (1,3,NULL,cur,1) ; (1,1,NULL,old,1) ; (1,2,NULL,old,0)
+## temporal 808 tx_rollback #17ae9f3e
+(1,1,NULL,cur,1)
+## temporal 809 tx_savepoint #91259ed4
+(1,1,NULL,old,1) ; (1,2,NULL,cur,1) ; (1,1,NULL,old,1)
+## temporal 810 tx_savepoint_delete #3e37b15c
+(1,1,NULL,cur,1) ; (2,2,NULL,old,1) ; (2,2,NULL,old,1)
+## temporal 811 tx_failed_stmt #161d448c
+8134/16/1 L5 ; 3621/0/0 L5 ; (1,1,NULL,cur,1) ; (2,2,NULL,cur,1)
+## temporal 812 tx_xact_abort #fa8166a7
+2627/14/1 L7
+(1,1,NULL,cur,1)
+## temporal 813 tx_period_equal_in_tran #1dbdf550
+(1) ; (1)
+## temporal 814 tx_start_vs_sysutc #9b780d7d
+(le)
+## temporal 815 tx_start_first_write #320f2ef1
+(le)
+## temporal 816 tx_start_after_select #3bb1be4f
+(1) ; (le)
+## temporal 817 update_no_change #b485169c
+(1)
+## temporal 818 update_no_rows #69ac8d20
+(0)
+## temporal 819 update_pk #ef939528
+(1,1,NULL,old,1) ; (2,2,NULL,old,1) ; (11,1,NULL,cur,1) ; (12,2,NULL,cur,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1)
+## temporal 820 update_from_join #ea42134e
+(1) ; (1,100) ; (2,2)
+## temporal 821 update_top #d7ee5783
+(2)
+## temporal 822 update_output #17cf0800
+(1,1,2,1,1,1)
+## temporal 823 delete_output #94b1db7c
+(1,1) ; (1,0)
+## temporal 824 insert_output #92135cfe
+(1,1)
+## temporal 825 insert_output_direct_end #6bb2060e
+(1,9999-12-31 23:59:59.9999999)
+## temporal 826 delete_top #8bfb0bf5
+(2) ; (1)
+## temporal 827 delete_all_then_all #ff746de8
+(1,1,NULL,old,1) ; (2,2,NULL,old,1)
+## temporal 828 insert_select_from_history #057e9976
+(1,2) ; (11,1)
+## temporal 829 insert_exec #67fb0ce7
+
+
+(1,5)
+## temporal 830 selectinto_temporal_target #ddf539c2
+2714/16/6 L3
+## temporal 831 merge_insert #27e946bb
+(1,1,NULL,cur,1) ; (2,2,NULL,cur,1) ; (3,30,NULL,cur,1) ; (5,5,NULL,cur,1)
+## temporal 832 merge_tx_insert #c29b9af6
+(1,1,NULL,old,1) ; (1,101,NULL,cur,1) ; (2,2,NULL,old,1) ; (2,102,NULL,cur,1) ; (3,30,NULL,cur,1) ; (5,5,NULL,old,1) ; (5,105,NULL,cur,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1) ; (5,5,NULL,old,1)
+## temporal 833 merge_update #fedaf37d
+(1,1,NULL,old,1) ; (1,10,NULL,cur,1) ; (2,2,NULL,old,1) ; (2,-1,NULL,cur,1) ; (5,5,NULL,cur,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1)
+## temporal 834 merge_tx_update #6fcb5036
+(1,1,NULL,old,1) ; (1,10,NULL,cur,1) ; (2,2,NULL,old,1) ; (2,-1,NULL,cur,1) ; (5,5,NULL,old,1) ; (5,105,NULL,cur,1) ; (1,1,NULL,old,1) ; (1,101,NULL,old,0) ; (2,2,NULL,old,1) ; (2,102,NULL,old,0) ; (5,5,NULL,old,1)
+## temporal 835 merge_delete #bb6ab1c9
+(1,1,NULL,old,1) ; (2,2,NULL,old,1) ; (5,5,NULL,cur,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1)
+## temporal 836 merge_tx_delete #b4cd20b2
+(1,1,NULL,old,1) ; (2,2,NULL,old,1) ; (5,5,NULL,old,1) ; (5,105,NULL,cur,1) ; (1,1,NULL,old,1) ; (1,101,NULL,old,0) ; (2,2,NULL,old,1) ; (2,102,NULL,old,0) ; (5,5,NULL,old,1)
+## temporal 837 merge_all3 #3fd62578
+(1,1,NULL,old,1) ; (1,10,NULL,cur,1) ; (2,2,NULL,old,1) ; (3,30,NULL,cur,1) ; (5,5,NULL,cur,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1)
+## temporal 838 merge_tx_all3 #a543973f
+(1,1,NULL,old,1) ; (1,10,NULL,cur,1) ; (2,2,NULL,old,1) ; (3,30,NULL,cur,1) ; (5,5,NULL,old,1) ; (5,105,NULL,cur,1) ; (1,1,NULL,old,1) ; (1,101,NULL,old,0) ; (2,2,NULL,old,1) ; (2,102,NULL,old,0) ; (5,5,NULL,old,1)
+## temporal 839 merge_notmatchedbysource #cadf869a
+(1,1,NULL,cur,1) ; (2,2,NULL,cur,1) ; (5,5,NULL,old,1) ; (5,5,NULL,old,1)
+## temporal 840 merge_tx_notmatchedbysource #1fc8ba27
+(1,1,NULL,old,1) ; (1,101,NULL,cur,1) ; (2,2,NULL,old,1) ; (2,102,NULL,cur,1) ; (5,5,NULL,old,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1) ; (5,5,NULL,old,1) ; (5,105,NULL,old,0)
+## temporal 841 merge_nbs_update #81ab0eb5
+(1,1,NULL,cur,1) ; (2,2,NULL,cur,1) ; (5,5,NULL,old,1) ; (5,-1,NULL,cur,1) ; (5,5,NULL,old,1)
+## temporal 842 merge_tx_nbs_update #b9f63027
+(1,1,NULL,old,1) ; (1,101,NULL,cur,1) ; (2,2,NULL,old,1) ; (2,102,NULL,cur,1) ; (5,5,NULL,old,1) ; (5,-1,NULL,cur,1) ; (1,1,NULL,old,1) ; (2,2,NULL,old,1) ; (5,5,NULL,old,1) ; (5,105,NULL,old,0)
+## temporal 843 merge_output #104aed23
+(UPDATE,1,1) ; (INSERT,3,1)
+## temporal 844 merge_dup_source #2a2671a8
+8672/16/1 L3
+## temporal 845 trigger_after_update #0ee3704c
+
+
+(1,1,NULL,old,1) ; (1,2,trg,cur,1) ; (1,1,NULL,old,1) ; (1,2,NULL,old,0)
+## temporal 846 trigger_after_insert #84c40a9a
+
+
+(1,1,trg,cur,1) ; (1,1,NULL,old,0)
+## temporal 847 trigger_instead_of #da74dffd
+
+13569/16/2 L1 tr
+(1)
+## temporal 848 trigger_on_history #aff46fc8
+
+13569/16/1 L1 tr
+## temporal 849 trigger_inserted_period #c57788eb
+
+
+(sameend,1)
+## temporal 850 fk_cascade_delete #e7359a0d
+(1,NULL,NULL,old,1) ; (2,NULL,NULL,old,1) ; (1,NULL,NULL,old,1) ; (2,NULL,NULL,old,1)
+## temporal 851 fk_cascade_update #2216611e
+(1,1) ; (1,2)
+## temporal 852 fk_set_null #98d976e8
+(1,NULL) ; (1,1)
+## temporal 853 fk_temporal_parent #85811d5e
+547/16/0 L5 ; 3621/0/0 L5
+## temporal 854 identity_temporal #99639288
+(1,10,NULL) ; (2,15,NULL)
+## temporal 855 rowversion_temporal #fa9a701b
+(lt)
+## temporal 856 computed_history_value #30cf9e02
+(10) ; (12)
+## temporal 857 default_col_temporal #994defa4
+(42)
+## temporal 858 check_violation #de031280
+547/16/0 L4 ; 3621/0/0 L4 ; (0)
+## temporal 859 unique_violation #cad6e064
+2627/14/1 L4 ; 3621/0/0 L4 ; (0)
+## temporal 860 pk_violation #a758368d
+2627/14/1 L3 ; 3621/0/0 L3 ; (0)
+## temporal 861 rowcount_update #09d0e21c
+(2)
+## temporal 862 scope_identity #c5a0c4f6
+(1,1) ; (1,1)
+## temporal 863 view_update_through #0d701147
+
+
+(1,1,NULL,old,1) ; (1,2,NULL,old,1)
+## temporal 864 view_insert_period #f038ba41
+
+
+13536/16/1 L1
+## temporal 865 cursor_update_temporal #ebcfd293
+(1,1) ; (1,1,NULL,old,1) ; (1,9,NULL,old,1) ; (2,2,NULL,cur,1)
+## temporal 866 snapshot_isolation #c6f39905
+(1,1,NULL,old,1) ; (1,2,NULL,cur,1)
+## temporal 867 nested_tran #9ab3f2a9
+(1,1,NULL,old,1) ; (1,3,NULL,cur,1)
+## temporal 868 implicit_tran #5bb6ca3e
+(1,1,NULL,old,1) ; (1,3,NULL,cur,1)
+## temporal 869 proc_dml #13e68638
+
+
+(1,NULL,NULL,old,1) ; (1,1,NULL,old,1) ; (1,2,NULL,cur,1)
+## temporal 870 dynamic_dml #4c392346
+(1,NULL,NULL,old,1) ; (1,1,NULL,old,1) ; (1,2,NULL,cur,1)
+## temporal 871 many_rows #34e0518d
+(240,160,400)
+## temporal 872 upsert_same_key_many #f03c0091
+(0) ; (1) ; (2) ; (3) ; (4) ; (5) ; (5)
+## temporal 873 history_rows_lob_after_delete #12e15cb3
+(10000) ; (10000)
+## temporal 874 versioning_off_dml #873a3b77
+(0)
+## temporal 875 versioning_off_update_start #17bbe3a5
+(advanced)
+## temporal 876 concurrent_tx_period_start #23b1b827
+(1) ; (1)
+## temporal 877 asof_t0 #bff0b96c
+
+## temporal 878 asof_t1 #4abf47f3
+(1,10,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 879 asof_t2 #9fd2f798
+(1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 880 asof_t3 #7b367cbd
+(1,11,a,old,1) ; (3,30,c,cur,1)
+## temporal 881 asof_t4 #bf105b02
+(1,12,z,cur,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 882 between_t0_t0 #6ecd1463
+
+## temporal 883 fromto_t0_t0 #3cfd4330
+
+## temporal 884 contained_t0_t0 #9862e309
+
+## temporal 885 between_t0_t1 #3c1b6dd3
+(1,10,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 886 fromto_t0_t1 #cdd97c95
+(1,10,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 887 contained_t0_t1 #1247a684
+
+## temporal 888 between_t0_t2 #30125465
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 889 fromto_t0_t2 #5b5e870e
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 890 contained_t0_t2 #4471fe73
+(1,10,a,old,1)
+## temporal 891 between_t0_t3 #f9a39409
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 892 fromto_t0_t3 #37bc7628
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 893 contained_t0_t3 #8b661648
+(1,10,a,old,1) ; (2,20,b,old,1)
+## temporal 894 between_t0_t4 #ac6ac480
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 895 fromto_t0_t4 #e65402a8
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 896 contained_t0_t4 #108e9741
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1)
+## temporal 897 between_t1_t1 #ce9dc415
+(1,10,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 898 fromto_t1_t1 #058fbcfc
+(1,10,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 899 contained_t1_t1 #a9a79e1c
+
+## temporal 900 between_t1_t2 #29695225
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 901 fromto_t1_t2 #6c86928b
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 902 contained_t1_t2 #e4daa67b
+
+## temporal 903 between_t1_t3 #7b77ca16
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 904 fromto_t1_t3 #8d98f26f
+(1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 905 contained_t1_t3 #9ce89e51
+
+## temporal 906 between_t1_t4 #ecb1d4d0
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 907 fromto_t1_t4 #f37ebaef
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 908 contained_t1_t4 #e72b49f2
+(1,11,a,old,1)
+## temporal 909 between_rev_t1 #279b79ff
+
+## temporal 910 fromto_rev_t1 #6d5e8812
+
+## temporal 911 contained_rev_t1 #021a12c2
+
+## temporal 912 between_t2_t2 #6e98f138
+(1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 913 fromto_t2_t2 #c66139fc
+(1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 914 contained_t2_t2 #7629428c
+
+## temporal 915 between_t2_t3 #e385e1ae
+(1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 916 fromto_t2_t3 #4bf498fa
+(1,11,a,old,1) ; (2,20,b,old,1) ; (3,30,c,cur,1)
+## temporal 917 contained_t2_t3 #9e16bcc6
+
+## temporal 918 between_t2_t4 #70af6ee5
+(1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 919 fromto_t2_t4 #3ba122fc
+(1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 920 contained_t2_t4 #97fb36b9
+
+## temporal 921 between_rev_t2 #744999a5
+
+## temporal 922 fromto_rev_t2 #86e18b58
+
+## temporal 923 contained_rev_t2 #976fb554
+
+## temporal 924 between_t3_t3 #f8abd8e5
+(1,11,a,old,1) ; (3,30,c,cur,1)
+## temporal 925 fromto_t3_t3 #47641c68
+(1,11,a,old,1) ; (3,30,c,cur,1)
+## temporal 926 contained_t3_t3 #295a4d6d
+
+## temporal 927 between_t3_t4 #f3052d16
+(1,11,a,old,1) ; (1,12,z,cur,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 928 fromto_t3_t4 #0b13db17
+(1,11,a,old,1) ; (1,12,z,cur,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 929 contained_t3_t4 #87d6a69d
+
+## temporal 930 between_rev_t3 #21e18e17
+
+## temporal 931 fromto_rev_t3 #f41f3f87
+
+## temporal 932 contained_rev_t3 #ef917400
+
+## temporal 933 between_t4_t4 #45aa38a0
+(1,12,z,cur,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 934 fromto_t4_t4 #ff1c5826
+(1,12,z,cur,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 935 contained_t4_t4 #c82794bf
+
+## temporal 936 between_rev_t4 #bbe4ffeb
+
+## temporal 937 fromto_rev_t4 #bda805e6
+
+## temporal 938 contained_rev_t4 #43fba635
+
+## temporal 939 all_timeline #59d9a58b
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1) ; (1,10,a,old,1) ; (1,11,a,old,1) ; (2,20,b,old,1)
+## temporal 940 all_counts_per_form #9d418f16
+(3,6,3,3,4,4,3)
+## temporal 941 between_literal_wide #60c218c3
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 942 contained_literal_wide #65534f6e
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 943 fromto_literal_wide #dfbb2d21
+(1,10,a,old,1) ; (1,11,a,old,1) ; (1,12,z,cur,1) ; (2,20,b,old,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 944 asof_literal_past #4fcfdc79
+(0)
+## temporal 945 asof_literal_future #60bd62db
+(1,12,z,cur,1) ; (3,30,c,cur,1) ; (4,40,NULL,cur,1)
+## temporal 946 period_order #366251ad
+(1,10,1,11,first) ; (1,11,2,12,contig) ; (1,12,3,NULL,contig) ; (2,20,1,NULL,first) ; (3,30,1,NULL,first) ; (4,40,1,NULL,first)
+## temporal 947 history_contig #a2fd47d3
+(1,10,next) ; (1,11,next) ; (2,20,end)
+## temporal 948 datediff_sign #28697748
+(1,-1,1) ; (1,1,1) ; (1,1,-1) ; (2,-1,1) ; (3,-1,-1) ; (4,1,-1)
+## temporal 949 between_vars_period_bounds #fef6f6cc
+(11) ; (20) ; (30) ; (20) ; (30) ; (10) ; (11) ; (20) ; (30) ; (10) ; (20) ; (30)
+## temporal 950 shape_view_all #a1aa1d6b
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 951 shape_view_as #2b1531fe
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 952 shape_view_between #31edac6b
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 953 shape_view_contained #ff819af7
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 954 shape_view_star_all #6c57f8f1
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 955 shape_view_star_as #55c17565
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 956 shape_view_star_between #46153d3e
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 957 shape_view_star_contained #89e8f9bb
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 958 shape_view_join_all #44afc650
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 959 shape_view_join_as #c22cac89
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 960 shape_view_join_between #1ac38774
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 961 shape_view_join_contained #94438c67
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 962 shape_view_two_temporal_all #1c34d31e
+
+
+(8) ; (1,10) ; (1,10) ; (1,11) ; (1,11) ; (2,20) ; (2,20) ; (2,21) ; (2,21)
+## temporal 963 shape_view_two_temporal_as #56d71719
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 964 shape_view_two_temporal_between #7e29a6e6
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 965 shape_view_two_temporal_contained #50afd8ed
+
+
+(8) ; (1,10) ; (1,10) ; (1,11) ; (1,11) ; (2,20) ; (2,20) ; (2,21) ; (2,21)
+## temporal 966 shape_view_union_all #2c1a1392
+
+
+(6) ; (1,10) ; (1,10) ; (1,11) ; (1,11) ; (2,20) ; (2,21)
+## temporal 967 shape_view_union_as #d1bcf4cd
+
+
+(3) ; (1,10) ; (1,10) ; (2,20)
+## temporal 968 shape_view_union_between #e622c3c0
+
+
+(3) ; (1,10) ; (1,10) ; (2,20)
+## temporal 969 shape_view_union_contained #070cc85f
+
+
+(6) ; (1,10) ; (1,10) ; (1,11) ; (1,11) ; (2,20) ; (2,21)
+## temporal 970 shape_view_agg_all #6c30aa42
+
+
+(2)
+## temporal 971 shape_view_agg_as #45c17b8c
+
+
+(2)
+## temporal 972 shape_view_agg_between #9de68634
+
+
+(2)
+## temporal 973 shape_view_agg_contained #a100b408
+
+
+(2)
+## temporal 974 shape_view_nested_all #5f1d83a8
+
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 975 shape_view_nested_as #20977888
+
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 976 shape_view_nested_between #7f907191
+
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 977 shape_view_nested_contained #54d21482
+
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 978 shape_view_schemabinding_all #4d271dab
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 979 shape_view_schemabinding_as #1f977508
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 980 shape_view_schemabinding_between #52bea8ba
+
+
+(2) ; (1,10) ; (2,20)
+## temporal 981 shape_view_schemabinding_contained #10380776
+
+
+(4) ; (1,10) ; (1,11) ; (2,20) ; (2,21)
+## temporal 982 shape_view_nontemporal_all #f18c0631
+
+
+13544/16/1 L8
+## temporal 983 shape_view_nontemporal_as #47903a99
+
+
+13544/16/1 L8
+## temporal 984 shape_view_nontemporal_between #ae1dc3a8
+
+
+13544/16/1 L8
+## temporal 985 shape_view_nontemporal_contained #b6c24cdf
+
+
+13544/16/1 L8
+## temporal 986 shape_view_with_forst_all #86a1773c
+
+
+~
+## temporal 987 shape_view_with_forst_as #a9095797
+
+
+~
+## temporal 988 shape_view_with_forst_between #a500cbc0
+
+
+~
+## temporal 989 shape_view_with_forst_contained #0a6244ca
+
+
+~
+## temporal 990 shape_view_hist_all #4d86bf87
+
+
+13544/16/1 L8
+## temporal 991 shape_view_hist_as #84690073
+
+
+13544/16/1 L8
+## temporal 992 shape_view_hist_between #04596eff
+
+
+13544/16/1 L8
+## temporal 993 shape_view_hist_contained #e1c6fe94
+
+
+13544/16/1 L8
+## temporal 994 shape_itvf_all #3bcdd5d1
+
+
+102/15/1 L8 ; 102/15/1 L9
+## temporal 995 shape_itvf_as #d72b16c6
+
+
+102/15/1 L8 ; 102/15/1 L9
+## temporal 996 shape_itvf_between #08fadb79
+
+
+102/15/1 L8 ; 102/15/1 L9
+## temporal 997 shape_itvf_contained #99ee89c1
+
+
+102/15/1 L8 ; 102/15/1 L9
+## temporal 998 view_forst_alias #21fcf6db
+
+
+(1,10) ; (1,11) ; (2,20) ; (2,21) ; (1,11) ; (2,20) ; (2,21)
+## temporal 999 view_forst_in_view_and_outer #44e3de33
+
+
+~
+## temporal 1000 join_both_forst #d08e68ba
+(4)
+## temporal 1001 join_forst_and_plain #5d5fd0b1
+(1,10,11) ; (1,11,11) ; (2,20,NULL) ; (2,21,NULL)
+## temporal 1002 join_forst_history #ef18483c
+(3)
+## temporal 1003 apply_forst #96a68930
+(1,2) ; (2,2)
+## temporal 1004 apply_forst_correlated_time #ab325a20
+102/15/1 L9
+## temporal 1005 cte_forst #7d226ac5
+(1,2) ; (2,2)
+## temporal 1006 cte_forst_recursive #b93a26b7
+(4)
+## temporal 1007 subq_exists_forst #80189483
+(1) ; (2)
+## temporal 1008 subq_in_forst #46035516
+(3)
+## temporal 1009 subq_scalar_forst #f9a3cc2c
+(4,20)
+## temporal 1010 union_forst #acb5779d
+(1,10) ; (1,11) ; (2,20)
+## temporal 1011 except_forst #7e794183
+(1,10) ; (2,20) ; (2,21)
+## temporal 1012 groupby_forst #c1d67f53
+(1,2,10,11) ; (2,2,20,21)
+## temporal 1013 window_forst #45468644
+(1,10,2) ; (1,11,2) ; (2,20,2) ; (2,21,2)
+## temporal 1014 top_forst #9811cae1
+(2,21) ; (2,20)
+## temporal 1015 offset_forst #91652a7a
+(1,11) ; (2,20)
+## temporal 1016 distinct_forst #5186e1c5
+(1) ; (2)
+## temporal 1017 pivot_forst #578d0e41
+(2,2)
+## temporal 1018 cursor_forst #d285580f
+0/0/1 L9 10 ; 0/0/1 L9 11 ; 0/0/1 L9 20 ; 0/0/1 L9 21
+## temporal 1019 cursor_forst_update #1453793b
+(11,1) ; 16929/16/1 L9 ; 3621/0/0 L9
+## temporal 1020 forst_json #dbf65c6d
+([{"id":1,"v":10},{"id":1,"v":11},{"id":2,"v":20},{"id":2,"v":21}])
+## temporal 1021 forst_xml #148d58ab
+(<row id="1" v="10"/><row id="1" v="11"/><row id="2" v="20"/><row id="2" v="21"/>)
+## temporal 1022 forst_where_period #53887d73
+(1,10) ; (2,20) ; (2,21) ; (1,11) ; (2,21)
+## temporal 1023 forst_orderby_period #cc60d6b8
+(1,10) ; (2,20) ; (1,11) ; (2,21) ; (1,11) ; (2,21) ; (1,10) ; (2,20)
+## temporal 1024 forst_star_count_cols #cc5b7ced
+~
+## temporal 1025 forst_star_hidden #9b079d14
+(1,10,NULL) ; (1,11,NULL) ; (2,20,NULL) ; (2,21,NULL)
+## temporal 1026 forst_var_reassigned #5b9ce93a
+(0) ; (1)
+## temporal 1027 forst_loop #384b6ed3
+(4) ; (4) ; (4)
+## temporal 1028 forst_rowcount #582c883c
+(1) ; (1) ; (2) ; (2) ; (4)
+## temporal 1029 forst_lob #49e5e17a
+(9000,a) ; (100,b) ; (1,c)
+## temporal 1030 forst_nvarchar_max #ec99279e
+(5000,é) ; (1,x)
+## temporal 1031 forst_xml_col #4604eab3
+(<a/>) ; (<b/>)
+## temporal 1032 forst_uniqueidentifier_key #73fecfbb
+(1)
+## temporal 1033 forst_composite_key #60949112
+(1,1,1) ; (1,1,10) ; (1,2,2) ; (1,2,20)
+## temporal 1034 forst_clustered_pk_order #7f1e03b1
+(1,2) ; (2,3) ; (3,4) ; (1,1) ; (2,2) ; (3,3)
+## temporal 1035 forst_no_orderby #a87cfefa
+(1,2) ; (2,3) ; (1,1) ; (2,2) ; (1,1) ; (2,2)
+## temporal 1036 drop_base #6f40618d
+13552/16/1 L2
+## temporal 1037 drop_history #c6ff50d1
+13552/16/1 L2
+## temporal 1038 drop_both #af07e152
+13552/16/1 L2 ; 13552/16/1 L2
+## temporal 1039 drop_if_exists #f3728596
+13552/16/1 L2
+## temporal 1040 drop_after_off #9dc4c93e
+(0)
+## temporal 1041 drop_schema #3f7e1b1b
+
+3729/16/1 L2
+## temporal 1042 drop_view_over #c104d3a9
+
+
+13552/16/1 L1
+## temporal 1043 truncate_base #0006324c
+13545/16/1 L3
+## temporal 1044 truncate_history #8888ca1e
+13545/16/1 L2
+## temporal 1045 truncate_after_off #cb4f2b59
+(0)
+## temporal 1046 insert_history #d556c78b
+13559/16/1 L2
+## temporal 1047 insert_history_select #5005748c
+13559/16/1 L2
+## temporal 1048 update_history #3c19659b
+13561/16/1 L2
+## temporal 1049 update_history_where #72eeb733
+13561/16/1 L2
+## temporal 1050 delete_history #cf4157ec
+13560/16/1 L2
+## temporal 1051 delete_history_where #ea302d97
+13560/16/1 L2
+## temporal 1052 merge_history #94397b6a
+13562/16/1 L2
+## temporal 1053 insert_history_view #3bff855a
+
+
+13559/16/1 L1
+## temporal 1054 insert_period_explicit #0b81c6c3
+13536/16/1 L2
+## temporal 1055 insert_period_explicit_end #d1708d3e
+13536/16/1 L2
+## temporal 1056 insert_period_default_kw #0e63e654
+(1)
+## temporal 1057 insert_period_null #1565913d
+13536/16/1 L2
+## temporal 1058 insert_period_select #cc98a0ee
+13536/16/1 L2
+## temporal 1059 insert_period_nolist_values #a834996c
+13536/16/1 L2
+## temporal 1060 update_period #61aad790
+13537/16/1 L3
+## temporal 1061 update_period_end #8dc235a0
+13537/16/1 L3
+## temporal 1062 update_period_nomatch #a8c900ce
+13537/16/1 L2
+## temporal 1063 update_period_default #a6d1c8f8
+13537/16/1 L3
+## temporal 1064 merge_period_insert #cdd1081e
+13536/16/1 L2
+## temporal 1065 merge_period_update #d5f83b50
+13537/16/1 L3
+## temporal 1066 identity_insert_period #bb110029
+(5)
+## temporal 1067 bulk_period_off #89e3e09f
+13537/16/1 L3
+## temporal 1068 forst_nontemporal #41e5fd46
+13544/16/2 L2
+## temporal 1069 forst_history #3234a59f
+13544/16/2 L2
+## temporal 1070 forst_period_only #39b8ab1f
+13544/16/2 L2
+## temporal 1071 forst_after_off #c86458e0
+13544/16/2 L3
+## temporal 1072 forst_temp #e23280dc
+13544/16/2 L2
+## temporal 1073 forst_tablevar #0b8000ff
+102/15/1 L2
+## temporal 1074 forst_func_arg #ccecd796
+102/15/1 L2
+## temporal 1075 forst_subquery_arg #9c14a2a9
+102/15/1 L2
+## temporal 1076 forst_column_arg #872006da
+102/15/1 L2
+## temporal 1077 forst_paren_literal #fab924fc
+102/15/1 L2
+## temporal 1078 forst_int_arg #c7ccaf98
+206/16/2 L2
+## temporal 1079 forst_time_arg #492f93cd
+402/16/1 L2
+## temporal 1080 forst_date_var #46a15fcc
+(0)
+## temporal 1081 forst_dto_var #ea1f7607
+241/16/1 L2
+## temporal 1082 forst_bad_string #ae347ce9
+241/16/1 L2
+## temporal 1083 forst_null #4c031167
+(0)
+## temporal 1084 forst_null_between #af8d8b5b
+(0)
+## temporal 1085 forst_contained_noparen #f4bcd029
+102/15/1 L2
+## temporal 1086 forst_between_to #1ac874b8
+156/15/1 L2
+## temporal 1087 forst_from_and #8cfe77c5
+156/15/1 L2
+## temporal 1088 forst_unknown #33010bed
+102/15/1 L2
+## temporal 1089 forst_missing_arg #819e4758
+102/15/1 L2
+## temporal 1090 forst_after_alias #057422b8
+102/15/1 L2
+## temporal 1091 forst_hint_before #00834115
+102/15/1 L2
+## temporal 1092 forst_hint_after #30b465bd
+(0)
+## temporal 1093 forst_hint_after_noalias #490a3b3e
+(0)
+## temporal 1094 forst_in_update_target #9b5eaf88
+156/15/1 L2
+## temporal 1095 forst_in_update_from #6733c437
+(5)
+## temporal 1096 forst_in_delete_from #5c0f5a0a
+(0)
+## temporal 1097 forst_in_merge_using #ff8ee214
+(1,2)
+## temporal 1098 forst_in_merge_target #775cd543
+156/15/1 L2 ; 102/15/1 L2
+## temporal 1099 forst_on_synonym #179b28c0
+(1)
+## temporal 1100 forst_on_cte #f2357c9f
+13544/16/1 L3
+## temporal 1101 forst_3part #b2437e9d
+102/15/1 L3
+## temporal 1102 forst_insert_into_select #762610cd
+(1,1) ; (1,2)
+## temporal 1103 forst_in_view_def_param #6f993ea1
+
+
+(1,1)
+## temporal 1104 forst_in_proc_param #f4a89fdc
+
+
+(1) ; (0) ; (0)
+## temporal 1105 forst_sp_executesql #bf608cf8
+(1) ; (1) ; 206/16/2 L1
+## temporal 1106 forst_proc_int_param #0fbb6f4b
+
+206/16/2 L1 p
+## temporal 1107 forst_varchar_var #2d65c011
+(1) ; 241/16/1 L4
+## temporal 1108 forst_datetime_var #6731d7ae
+(1)
+## temporal 1109 forst_smalldatetime_var #e3a94413
+(1)
+## temporal 1110 forst_sqlvariant_var #5cda9765
+(1)
+## temporal 1111 forst_n_literal #01b500c1
+(1)
+## temporal 1112 forst_odbc_literal #5f8ef275
+(1)
+## temporal 1113 forst_negative_lit #bbe05c54
+102/15/1 L2
+## temporal 1114 forst_bigdate #6258367b
+(0) ; (1) ; (0)
+## temporal 1115 forst_datetime_prec #bb6e0a1d
+(0) ; (1) ; (1)
+## temporal 1116 forst_alias_brackets #c2a35c25
+(1) ; (1)
+## temporal 1117 forst_column_qualified_by_table #18867175
+(1)
+## temporal 1118 forst_two_refs_same_table #bd9eda8a
+(4)

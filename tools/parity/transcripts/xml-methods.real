@@ -1,0 +1,102 @@
+## xml-methods 1 x00 #6da74fc9
+(one)
+## xml-methods 2 x01 #36af7ef6
+(1)
+## xml-methods 3 x02 #51399f13
+(two)
+## xml-methods 4 x03 #74744a35
+(3)
+## xml-methods 5 x04 #72d0a676
+(3)
+## xml-methods 6 x05 #7d49ce94
+(12)
+## xml-methods 7 x06 #81e4d1c9
+(  sp  |)
+## xml-methods 8 x07 #27ed75f4
+(  sp  |)
+## xml-methods 9 x08 #de8b7288
+(12)
+## xml-methods 10 x09 #edd48f45
+2389/16/1 L1
+## xml-methods 11 x10 #6bae9563
+(NULL)
+## xml-methods 12 x11 #1f634c79
+(245,Conversion failed when converting the nvarchar value 'one' to data type int.)
+## xml-methods 13 x12 #fc582f8a
+(5)
+## xml-methods 14 x13 #5fa12a4a
+(on)
+## xml-methods 15 x14 #da38a168
+(True,False)
+## xml-methods 16 x15 #ff9430ae
+(<i n="2">two<b /></i><i n="3" />)
+## xml-methods 17 x16 #5e1807fc
+(3 2 1)
+## xml-methods 18 x17 #d9295803
+(<o><k>5</k><k>7</k></o>)
+## xml-methods 19 x18 #e27f033d
+(5 7)
+## xml-methods 20 x19 #55eaf23b
+(onetwo)
+## xml-methods 21 x20 #489f773b
+(1,one) ; (2,two) ; (3,)
+## xml-methods 22 x21 #2d839c52
+(<i n="2">two<b /></i>)
+## xml-methods 23 x22 #7c970767
+(<r a="1"><i n="1">one</i><i n="2">two<b /></i><i n="3" /><j>  sp  </j><k>5</k><k>7</k><z /></r>)
+## xml-methods 24 x23 #bb268ddd
+(<r a="1"><i n="2">two<b /></i><i n="3" /><j>  sp  </j><k>5</k><k>7</k></r>)
+## xml-methods 25 x24 #b985eec4
+(9)
+## xml-methods 26 x25 #f01c0e95
+(<r a="1" q="v"><i n="1">one</i><i n="2">two<b /></i><i n="3" /><j>  sp  </j><k>5</k><k>7</k></r>)
+## xml-methods 27 x26 #cadfa206
+(i)
+## xml-methods 28 x27 #22d907df
+(3)
+## xml-methods 29 x28 #6343accf
+(2)
+## xml-methods 30 x29 #2b4ee644
+(many)
+## xml-methods 31 x30 #8bc253e2
+(5)
+## xml-methods 32 x31 #619f7cf8
+(True)
+## xml-methods 33 x32 #54ddb76a
+(ne)
+## xml-methods 34 x33 #623d9c3a
+(one-two)
+## xml-methods 35 x34 #ff9de5a4
+(9400,XML parsing: line 1, character 3, unexpected end of input)
+## xml-methods 36 x35 #be6201b2
+(9436,XML parsing: line 1, character 7, end tag does not match start tag)
+## xml-methods 37 x36 #b75d14b0
+(9437,XML parsing: line 1, character 16, duplicate attribute)
+## xml-methods 38 x37 #00f71178
+(<a />)
+## xml-methods 39 x38 #c0e0b12f
+(9420,XML parsing: line 1, character 42, illegal xml character)
+## xml-methods 40 x39 #da414234
+(<a> b </a>, b |)
+## xml-methods 41 x40 #534b1abd
+(<a> <b /> </a>)
+## xml-methods 42 x41 #a49a3cf5
+(<row a="1" b="x"/>)
+## xml-methods 43 x42 #3a0277a8
+(<row xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><a>1</a><b xsi:nil="true"/></row>)
+## xml-methods 44 x43 #b32f1ed4
+(<top><r><a>1</a><b>x</b></r></top>)
+## xml-methods 45 x44 #fa9a3d82
+(<row id="1"><n><m>x</m></n></row>)
+## xml-methods 46 x45 #91e88daa
+(<a>1</a>)
+## xml-methods 47 x46 #9c5f24b2
+(a&lt;b)
+## xml-methods 48 x47 #8440e6fe
+(x,y)
+## xml-methods 49 x48 #dd5b6c08
+(<e a="v"/>)
+## xml-methods 50 x49 #fef957dc
+(<t a="1" b="x"/>)
+## xml-methods 51 x50 #035520b0
+([{"a":1,"b":"x"}])

@@ -1,0 +1,357 @@
+## updates 1 upd_inner #c78d8f50
+
+(2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,300,NULL,3.25) ; (4,40,d,4.00)
+## updates 2 upd_inner_out #1b2b9140
+
+(2,20,200) ; (3,30,300) ; (2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,300,NULL,3.25) ; (4,40,d,4.00)
+## updates 3 del_inner #1c273394
+
+(2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 4 del_inner_out #b69b73a9
+
+(2,b) ; (3,NULL) ; (2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 5 upd_left #1f625086
+
+(4) ; (1,-1,a,1.50) ; (2,200,b,NULL) ; (3,300,NULL,3.25) ; (4,-1,d,4.00)
+## updates 6 upd_left_out #9baebee0
+
+(1,10,-1) ; (2,20,200) ; (3,30,300) ; (4,40,-1) ; (4) ; (1,-1,a,1.50) ; (2,200,b,NULL) ; (3,300,NULL,3.25) ; (4,-1,d,4.00)
+## updates 7 del_left #b748afcc
+
+(4)
+## updates 8 del_left_out #8057bf52
+
+(1,a) ; (2,b) ; (3,NULL) ; (4,d) ; (4)
+## updates 9 upd_alias #b8668ba4
+
+(2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,300,NULL,3.25) ; (4,40,d,4.00)
+## updates 10 upd_alias_out #3e76be0b
+
+(2,20,200) ; (3,30,300) ; (2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,300,NULL,3.25) ; (4,40,d,4.00)
+## updates 11 del_alias #52957080
+
+(2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 12 del_alias_out #0ab49d9a
+
+(2,b) ; (3,NULL) ; (2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 13 upd_exists #63534e59
+
+(2) ; (1,10,a,1.50) ; (2,0,b,NULL) ; (3,0,NULL,3.25) ; (4,40,d,4.00)
+## updates 14 upd_exists_out #1aa07568
+
+(2,20,0) ; (3,30,0) ; (2) ; (1,10,a,1.50) ; (2,0,b,NULL) ; (3,0,NULL,3.25) ; (4,40,d,4.00)
+## updates 15 del_exists #7321f2c3
+
+(2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 16 del_exists_out #b5c70139
+
+(2,b) ; (3,NULL) ; (2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 17 upd_apply #b4f4b317
+
+(2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,301,NULL,3.25) ; (4,40,d,4.00)
+## updates 18 upd_apply_out #82e3100b
+
+(2,20,200) ; (3,30,301) ; (2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,301,NULL,3.25) ; (4,40,d,4.00)
+## updates 19 del_apply #2c32203e
+
+(2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 20 del_apply_out #9c382360
+
+(2,b) ; (3,NULL) ; (2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 21 upd_derived #b8a9f884
+
+(2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,601,NULL,3.25) ; (4,40,d,4.00)
+## updates 22 upd_derived_out #94793c66
+
+(2,20,200) ; (3,30,601) ; (2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,601,NULL,3.25) ; (4,40,d,4.00)
+## updates 23 del_derived #385b437b
+
+(2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 24 del_derived_out #c2c71293
+
+(2,b) ; (3,NULL) ; (2) ; (1,10,a,1.50) ; (4,40,d,4.00)
+## updates 25 top_update #7887fe43
+
+(2) ; (1,-1,a,1.50) ; (2,-1,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 26 top_delete #d0fd3d43
+
+(2) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 27 top_percent #d0f004fd
+
+(2) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 28 top_order_cte #7a82d8ca
+
+(1,10,a,1.50) ; (2,20,b,NULL) ; (3,0,NULL,3.25) ; (4,0,d,4.00)
+## updates 29 delete_cte #8d7b0d43
+
+(1,10,a,1.50) ; (2,20,b,NULL)
+## updates 30 update_view_check #c7c0e0f6
+
+(550,The attempted insert or update failed because the target view either specifies WITH CHECK OPTION or spans a view that specifies WITH CHECK OPTION and one or more rows resulting from the operation did not qualify under the CHECK OPTION constraint.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 31 update_pk #2f75c3cf
+
+(2) ; (3,30,NULL,3.25) ; (4,40,d,4.00) ; (11,10,a,1.50) ; (12,20,b,NULL)
+## updates 32 update_pk_dup #935f22f3
+
+~
+## updates 33 update_rowversion #1c7c446a
+
+272/16/1 L1
+## updates 34 update_identity #95883363
+
+8102/16/1 L1
+## updates 35 set_twice #be5ee050
+
+264/16/1 L1
+## updates 36 set_unknown #fd921718
+
+207/16/1 L1
+## updates 37 from_ambiguous #1cc026f7
+
+1013/16/1 L1
+## updates 38 from_other_target #a1640b8d
+
+(2) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 39 output_into_var #84f82f01
+
+(1,10,11) ; (2,20,21) ; (3,30,31) ; (4,40,41)
+## updates 40 output_action #48d4e0d8
+
+207/16/1 L1
+## updates 41 delete_where_current #f01dde5c
+
+(1,1) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 42 rowcount_set #0f6e5257
+
+(1,0,a,1.50) ; (2,0,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 43 truncate_after #8f425a5b
+
+(1) ; (0)
+## updates 44 write_mutator #3807b38e
+
+(Jello world)
+## updates 45 update_check #8453833a
+
+(547,The UPDATE statement conflicted with the CHECK constraint "ck". The conflict occurred in database "zz_parity", table "dbo.t", column 'v'.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 46 update_fk #a88d7185
+
+(547,The UPDATE statement conflicted with the REFERENCE constraint "FK__c__pid__########". The conflict occurred in database "zz_parity", table "dbo.c", column 'pid'.) ; (547,The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid__########". The conflict occurred in database "zz_parity", table "dbo.c", column 'pid'.) ; (1) ; (2)
+## updates 47 update_nondeterministic #ed23e02f
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,300,NULL,3.25) ; (4,40,d,4.00)
+## updates 48 const_none #a8490b6c
+
+(4) ; (1,0,a,1.50) ; (2,0,b,NULL) ; (3,0,NULL,3.25) ; (4,0,d,4.00)
+## updates 49 const_pk #c0f7f60a
+
+(1) ; (1,10,a,1.50) ; (2,0,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 50 const_range #1057b234
+
+(2) ; (1,10,a,1.50) ; (2,0,b,NULL) ; (3,0,NULL,3.25) ; (4,40,d,4.00)
+## updates 51 const_null #9698e637
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,0,NULL,3.25) ; (4,40,d,4.00)
+## updates 52 const_in #565325d8
+
+(2) ; (1,10,a,1.50) ; (2,0,b,NULL) ; (3,0,NULL,3.25) ; (4,40,d,4.00)
+## updates 53 const_empty #cd2ff58e
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 54 expr_none #5f913305
+
+(4) ; (1,21,a,1.50) ; (2,41,b,NULL) ; (3,61,NULL,3.25) ; (4,81,d,4.00)
+## updates 55 expr_pk #f4f73f0a
+
+(1) ; (1,10,a,1.50) ; (2,41,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 56 expr_range #f8b1e82d
+
+(2) ; (1,10,a,1.50) ; (2,41,b,NULL) ; (3,61,NULL,3.25) ; (4,40,d,4.00)
+## updates 57 expr_null #2416d6b7
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,61,NULL,3.25) ; (4,40,d,4.00)
+## updates 58 expr_in #1839e0bf
+
+(2) ; (1,10,a,1.50) ; (2,41,b,NULL) ; (3,61,NULL,3.25) ; (4,40,d,4.00)
+## updates 59 expr_empty #fc8d5593
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 60 swap_none #ec194051
+
+(4) ; (1,1,10,1.50) ; (2,2,20,NULL) ; (3,3,30,3.25) ; (4,4,40,4.00)
+## updates 61 swap_pk #50903139
+
+(1) ; (1,10,a,1.50) ; (2,2,20,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 62 swap_range #046c3d63
+
+(2) ; (1,10,a,1.50) ; (2,2,20,NULL) ; (3,3,30,3.25) ; (4,40,d,4.00)
+## updates 63 swap_null #824818fe
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,3,30,3.25) ; (4,40,d,4.00)
+## updates 64 swap_in #90db305c
+
+(2) ; (1,10,a,1.50) ; (2,2,20,NULL) ; (3,3,30,3.25) ; (4,40,d,4.00)
+## updates 65 swap_empty #45e72436
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 66 var_none #01f21e77
+
+(4) ; (1,11,a,1.50) ; (2,21,b,NULL) ; (3,31,NULL,3.25) ; (4,41,d,4.00)
+## updates 67 var_pk #7c1349b1
+
+(1) ; (1,10,a,1.50) ; (2,21,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 68 var_range #5117d877
+
+(2) ; (1,10,a,1.50) ; (2,21,b,NULL) ; (3,31,NULL,3.25) ; (4,40,d,4.00)
+## updates 69 var_null #13772fc8
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,31,NULL,3.25) ; (4,40,d,4.00)
+## updates 70 var_in #360fd80e
+
+(2) ; (1,10,a,1.50) ; (2,21,b,NULL) ; (3,31,NULL,3.25) ; (4,40,d,4.00)
+## updates 71 var_empty #09a3290f
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 72 compound_none #8138273c
+
+(4) ; (1,15,az,1.50) ; (2,25,bz,NULL) ; (3,35,NULL,3.25) ; (4,45,dz,4.00)
+## updates 73 compound_pk #670ac96f
+
+(1) ; (1,10,a,1.50) ; (2,25,bz,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 74 compound_range #bc4e04e2
+
+(2) ; (1,10,a,1.50) ; (2,25,bz,NULL) ; (3,35,NULL,3.25) ; (4,40,d,4.00)
+## updates 75 compound_null #4bb093ff
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,35,NULL,3.25) ; (4,40,d,4.00)
+## updates 76 compound_in #bac8b87f
+
+(2) ; (1,10,a,1.50) ; (2,25,bz,NULL) ; (3,35,NULL,3.25) ; (4,40,d,4.00)
+## updates 77 compound_empty #1823215b
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 78 dec_over_none #1ad40bee
+
+(8115,Arithmetic overflow error converting numeric to data type numeric.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 79 dec_over_pk #ac7b5b77
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 80 dec_over_range #4544e850
+
+(8115,Arithmetic overflow error converting numeric to data type numeric.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 81 dec_over_null #7a577f7b
+
+(8115,Arithmetic overflow error converting numeric to data type numeric.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 82 dec_over_in #11d7e7a8
+
+(8115,Arithmetic overflow error converting numeric to data type numeric.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 83 dec_over_empty #f50d8178
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 84 str_trunc_none #8578bd3d
+
+(2628,String or binary data would be truncated in table 'zz_parity.dbo.t', column 's'. Truncated value: 'aabcdefghi'.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 85 str_trunc_pk #a1ad7402
+
+(2628,String or binary data would be truncated in table 'zz_parity.dbo.t', column 's'. Truncated value: 'babcdefghi'.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 86 str_trunc_range #5d445f22
+
+(2628,String or binary data would be truncated in table 'zz_parity.dbo.t', column 's'. Truncated value: 'babcdefghi'.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 87 str_trunc_null #566ba00d
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 88 str_trunc_in #2ae4780e
+
+(2628,String or binary data would be truncated in table 'zz_parity.dbo.t', column 's'. Truncated value: 'babcdefghi'.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 89 str_trunc_empty #9452409c
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 90 null_notnull_none #3bec989d
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 91 null_notnull_pk #b834b7e2
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 92 null_notnull_range #37fa36df
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 93 null_notnull_null #0525abb7
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 94 null_notnull_in #d3fdd085
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 95 null_notnull_empty #54b6cc71
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 96 default_none #5b232004
+
+(4) ; (1,10,NULL,1.50) ; (2,20,NULL,NULL) ; (3,30,NULL,3.25) ; (4,40,NULL,4.00)
+## updates 97 default_pk #c653ef69
+
+(1) ; (1,10,a,1.50) ; (2,20,NULL,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 98 default_range #fcde9f91
+
+(2) ; (1,10,a,1.50) ; (2,20,NULL,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 99 default_null #294c7851
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 100 default_in #e5ad0758
+
+(2) ; (1,10,a,1.50) ; (2,20,NULL,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 101 default_empty #33299b8c
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 102 subq_none #51bdf551
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 103 subq_pk #6b06adf2
+
+(1) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 104 subq_range #a1ea8509
+
+(2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,301,NULL,3.25) ; (4,40,d,4.00)
+## updates 105 subq_null #2f61330e
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,301,NULL,3.25) ; (4,40,d,4.00)
+## updates 106 subq_in #41b12ab5
+
+(2) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,301,NULL,3.25) ; (4,40,d,4.00)
+## updates 107 subq_empty #0d40ef40
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 108 subq_multi_none #2504f555
+
+(515,Cannot insert the value NULL into column 'v', table 'zz_parity.dbo.t'; column does not allow nulls. UPDATE fails.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 109 subq_multi_pk #86e0e220
+
+(1) ; (1,10,a,1.50) ; (2,200,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 110 subq_multi_range #64ba6e82
+
+(512,Subquery returned more than 1 value. This is not permitted when the subquery follows =, !=, <, <= , >, >= or when the subquery is used as an expression.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 111 subq_multi_null #c1df8111
+
+(512,Subquery returned more than 1 value. This is not permitted when the subquery follows =, !=, <, <= , >, >= or when the subquery is used as an expression.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 112 subq_multi_in #d58123a0
+
+(512,Subquery returned more than 1 value. This is not permitted when the subquery follows =, !=, <, <= , >, >= or when the subquery is used as an expression.) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 113 subq_multi_empty #8858c988
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 114 case_none #9c9038fd
+
+(4) ; (1,10,a,1.50) ; (2,-20,b,NULL) ; (3,30,NULL,3.25) ; (4,-40,d,4.00)
+## updates 115 case_pk #2f17a6ae
+
+(1) ; (1,10,a,1.50) ; (2,-20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 116 case_range #8499bef5
+
+(2) ; (1,10,a,1.50) ; (2,-20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 117 case_null #30286281
+
+(1) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 118 case_in #ecb409d8
+
+(2) ; (1,10,a,1.50) ; (2,-20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)
+## updates 119 case_empty #3802447b
+
+(0) ; (1,10,a,1.50) ; (2,20,b,NULL) ; (3,30,NULL,3.25) ; (4,40,d,4.00)

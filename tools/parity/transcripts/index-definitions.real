@@ -1,0 +1,111 @@
+## index-definitions 1 plain #37502835
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False)
+## index-definitions 2 unique_nulls #9f9f69bf
+
+(ix,NONCLUSTERED,True,False,False,NULL,False) ; (ix,a,1,False,False)
+## index-definitions 3 unique_dup #0c198c2f
+
+(1505,The CREATE UNIQUE INDEX statement terminated because a duplicate key was found for the object name 'dbo.t' and the index name 'ix'. The duplicate key value is (1).)
+## index-definitions 4 unique_two_nulls #e9724496
+
+(1505,The CREATE UNIQUE INDEX statement terminated because a duplicate key was found for the object name 'dbo.t' and the index name 'ix'. The duplicate key value is (<NULL>).)
+## index-definitions 5 include #88e86ad4
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False) ; (ix,b,0,True,False) ; (ix,d,0,True,False)
+## index-definitions 6 include_max #5556f998
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False) ; (ix,c,0,True,False)
+## index-definitions 7 key_max #e02a6c74
+
+(1919,Column 'c' in table 't' is of a type that is invalid for use as a key column in an index.)
+## index-definitions 8 key_desc #fd568ac6
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,True) ; (ix,b,2,False,False)
+## index-definitions 9 filtered #7fe6b068
+
+(ix,NONCLUSTERED,False,False,True,([a] IS NOT NULL),False) ; (ix,a,1,False,False)
+## index-definitions 10 filtered_unique #79599dc3
+
+(ix,NONCLUSTERED,True,False,True,([a] IS NOT NULL),False) ; (ix,a,1,False,False)
+## index-definitions 11 filtered_bad #4425e678
+
+10735/15/1 L1
+## index-definitions 12 filtered_or #632d9c9b
+
+156/15/1 L1
+## index-definitions 13 filtered_in #59591969
+
+(ix,NONCLUSTERED,False,False,True,([a] IN ((1), (2))),False) ; (ix,a,1,False,False)
+## index-definitions 14 computed #5a4005e3
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,x,1,False,False)
+## index-definitions 15 persisted #f88afb59
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,y,1,False,False)
+## index-definitions 16 dup_name #d33639ae
+
+(1913,The operation failed because an index or statistics with name 'ix' already exists on table 't'.) ; (ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False)
+## index-definitions 17 dup_columns #a66b2554
+
+1909/16/1 L1
+## index-definitions 18 include_key_col #52c920ca
+
+1909/16/2 L1
+## index-definitions 19 clustered #a704806d
+
+(cx,CLUSTERED,False,False,False,NULL,False) ; (cx,id,1,False,False)
+## index-definitions 20 clustered_two #eed98450
+
+(1902,Cannot create more than one clustered index on table 't'. Drop the existing clustered index 'cx' before creating another.) ; (cx,CLUSTERED,False,False,False,NULL,False) ; (cx,id,1,False,False)
+## index-definitions 21 clustered_unique_dup #81fb3fa9
+
+(1505,The CREATE UNIQUE INDEX statement terminated because a duplicate key was found for the object name 'dbo.t' and the index name 'cx'. The duplicate key value is (1).)
+## index-definitions 22 pk_then_clustered #d6117329
+
+(1902,Cannot create more than one clustered index on table 't'. Drop the existing clustered index 'pk' before creating another.) ; (pk,CLUSTERED,True,True,False,NULL,False) ; (pk,id,1,False,False)
+## index-definitions 23 ignore_dup #efaf5aad
+
+3604/0/0 L1 ; (1) ; (ix,NONCLUSTERED,True,False,False,NULL,True) ; (ix,a,1,False,False)
+## index-definitions 24 drop_missing #8e1702d7
+
+(3701,Cannot drop the index 't.nope', because it does not exist or you do not have permission.)
+## index-definitions 25 drop_old_syntax #bd936eb5
+
+
+## index-definitions 26 drop_if_exists #2776ca94
+
+
+## index-definitions 27 rename #f15610d9
+
+15477/0/1 L801 sp_rename ; (ix2,NONCLUSTERED,False,False,False,NULL,False) ; (ix2,a,1,False,False)
+## index-definitions 28 disable_rebuild #abe66a90
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False)
+## index-definitions 29 disable_clustered #917ddd1c
+
+8655/16/1 L1
+## index-definitions 30 too_many_keys #f69956be
+
+1909/16/1 L1
+## index-definitions 31 key_too_wide #1551734e
+
+1945/0/1 L1 ; (1946,Operation failed. The index entry of length 2000 bytes for the index 'ix' exceeds the maximum length of 1700 bytes for nonclustered indexes.)
+## index-definitions 32 statistics #a3970b19
+
+(st,False,True)
+## index-definitions 33 online #d097be09
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False)
+## index-definitions 34 fillfactor #20ab7c95
+
+(50,True) ; (ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,a,1,False,False)
+## index-definitions 35 fillfactor_bad #62ed9fe0
+
+129/15/1 L1
+## index-definitions 36 drop_existing #d0727b1b
+
+(ix,NONCLUSTERED,False,False,False,NULL,False) ; (ix,b,1,False,False)
+## index-definitions 37 drop_existing_missing #9084ff88
+
+(7999,Could not find any index named 'ix' for table 't'.)

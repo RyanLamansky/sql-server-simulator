@@ -1,0 +1,84 @@
+## newer-types 1 y00 #d9777aa8
+(/1/2/)
+## newer-types 2 y01 #ad7c701a
+(2)
+## newer-types 3 y02 #87147557
+(/)
+## newer-types 4 y03 #1b37f467
+(/1/2.5/)
+## newer-types 5 y04 #fc48a062
+(/1/1/)
+## newer-types 6 y05 #0679ab94
+(/1/1.1/)
+## newer-types 7 y06 #d01bb482
+(/1/)
+## newer-types 8 y07 #198b157d
+(NULL)
+## newer-types 9 y08 #acec8d39
+(True)
+## newer-types 10 y09 #a0602018
+(/9/2/)
+## newer-types 11 y10 #857713ba
+(0x5B40)
+## newer-types 12 y11 #c0ff19b2
+(/-1/)
+## newer-types 13 y12 #ddf871d5
+(6522,A .NET Framework error occurred during execution of user-defined routine or aggregate "hierarchyid": \r\nMicrosoft.SqlServer.Types.HierarchyIdException: 24001: SqlHierarchyId.Parse failed becaus … 418 characters, d5537b9f
+## newer-types 14 y13 #f84c6225
+(/1/1/)
+## newer-types 15 y14 #88a7bab6
+102/15/1 L1
+## newer-types 16 y15 #3f5a3d3d
+({"a":1,"b":[1,2.50,true,null]})
+## newer-types 17 y16 #68d20f66
+(43)
+## newer-types 18 y17 #e52f9a68
+(x)
+## newer-types 19 y18 #2a435c78
+([1,2])
+## newer-types 20 y19 #6f37f0f2
+(13609,JSON text is not properly formatted. Unexpected character 'b' is found at position 1.)
+## newer-types 21 y20 #036e3bdb
+(1)
+## newer-types 22 y21 #596934cb
+({"a":1,"b":[1,2]})
+## newer-types 23 y22 #41bc851f
+([1,2])
+## newer-types 24 y23 #653fd925
+({"a":1,"b":2})
+## newer-types 25 y24 #8ea8d750
+(13609,JSON text is not properly formatted. Unexpected character '1' is found at position 0.)
+## newer-types 26 y25 #4daa3381
+(13609,JSON text is not properly formatted. Unexpected character '"' is found at position 0.)
+## newer-types 27 y26 #c93696ed
+({"a":1,"b":2})
+## newer-types 28 y27 #e80ab8c0
+([1,2])
+## newer-types 29 y28 #5f5799bb
+([1,2])
+## newer-types 30 y29 #621bd1f5
+(Microsoft.Data.SqlTypes.SqlVector`1[System.Single])
+## newer-types 31 y30 #96c22f77
+([1.0000000e+000,2.0000000e+000,3.0000000e+000])
+## newer-types 32 y31 #ba4c4e36
+(42204,The vector dimensions 3 and 2 do not match.)
+## newer-types 33 y32 #20dbcb7b
+(1)
+## newer-types 34 y33 #1ed10d42
+(5)
+## newer-types 35 y34 #870a6731
+(-11)
+## newer-types 36 y35 #57f2800c
+(5)
+## newer-types 37 y36 #554e3e52
+([6.0000002e-001,8.0000001e-001])
+## newer-types 38 y37 #e99b09a5
+(2)
+## newer-types 39 y38 #0461b730
+(20)
+## newer-types 40 y39 #02af0112
+(42241,Input JSON contains out-of-range values for float32.)
+## newer-types 41 y40 #3667e523
+(13670,Input JSON is not a valid Vector : 'Empty Array not Supported'.)
+## newer-types 42 y41 #e30f10f4
+102/15/1 L1

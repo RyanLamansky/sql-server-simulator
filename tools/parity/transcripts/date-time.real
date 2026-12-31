@@ -1,0 +1,224 @@
+## date-time 1 d000 #846966df
+(Mar  4 2021  5:06AM)
+## date-time 2 d001 #ee3c42fa
+(03/04/21)
+## date-time 3 d002 #c143915f
+(21.03.04)
+## date-time 4 d003 #1acf416b
+(04/03/21)
+## date-time 5 d004 #5faaef58
+(04.03.21)
+## date-time 6 d005 #3d7a5943
+(04-03-21)
+## date-time 7 d006 #4c52f6c3
+(04 Mar 21)
+## date-time 8 d007 #4664ccca
+(Mar 04, 21)
+## date-time 9 d008 #387aa51b
+(05:06:07)
+## date-time 10 d009 #ce9515b4
+(Mar  4 2021  5:06:07.1234567AM)
+## date-time 11 d010 #cd3edbfa
+(03-04-21)
+## date-time 12 d011 #895f9bea
+(21/03/04)
+## date-time 13 d012 #251d704e
+(210304)
+## date-time 14 d013 #fd5c63c8
+(04 Mar 2021 05:06:07.1234567)
+## date-time 15 d014 #dfaafdcf
+(05:06:07.1234567)
+## date-time 16 d015 #b441e5d1
+(2021-03-04 05:06:07)
+## date-time 17 d016 #4777aec4
+(2021-03-04 05:06:07.1234567)
+## date-time 18 d017 #0f86f8cc
+(03/04/21  5:06:07 AM)
+## date-time 19 d018 #bae950fd
+(2021-03-04)
+## date-time 20 d019 #21a8eb92
+(05:06:07)
+## date-time 21 d020 #b5ed4e21
+(2021-03-04 05:06:07.1234567)
+## date-time 22 d021 #011a5e26
+(Mar  4 2021  5:06AM)
+## date-time 23 d022 #a97c8e1c
+(03/04/2021)
+## date-time 24 d023 #f44734cc
+(2021.03.04)
+## date-time 25 d024 #11ee5a0c
+(04/03/2021)
+## date-time 26 d025 #e96f8949
+(04.03.2021)
+## date-time 27 d026 #bc95e02f
+(04-03-2021)
+## date-time 28 d027 #58465ef9
+(04 Mar 2021)
+## date-time 29 d028 #13685683
+(Mar 04, 2021)
+## date-time 30 d029 #66b049d0
+(05:06:07)
+## date-time 31 d030 #c24c0e6e
+(Mar  4 2021  5:06:07.1234567AM)
+## date-time 32 d031 #90e9b50d
+(03-04-2021)
+## date-time 33 d032 #59ce6b0f
+(2021/03/04)
+## date-time 34 d033 #70aec4b0
+(20210304)
+## date-time 35 d034 #920d6a62
+(04 Mar 2021 05:06:07.1234567)
+## date-time 36 d035 #d258c6b3
+(05:06:07.1234567)
+## date-time 37 d036 #3e15f65b
+(2021-03-04 05:06:07)
+## date-time 38 d037 #32f1cfe7
+(2021-03-04 05:06:07.1234567)
+## date-time 39 d038 #bd6a9c5f
+(2021-03-04T05:06:07.1234567)
+## date-time 40 d039 #3ed3e261
+(2021-03-04T05:06:07.1234567)
+## date-time 41 d040 #139a7e01
+(21 ??? 1442  5:06:07.1234567AM)
+## date-time 42 d041 #66c7ae35
+(21/07/1442  5:06:07.1234567AM)
+## date-time 43 d042 #22b1f48c
+(Mar  4 2021  5:06:07:123AM)
+## date-time 44 d043 #2abef2d6
+(Mar  4 2021  5:06:07:123AM)
+## date-time 45 d044 #3f3e4310
+(04 Mar 2021 05:06:07:123)
+## date-time 46 d045 #3107c377
+(2021-03-04 05:06:07.123)
+## date-time 47 d046 #1f28a29b
+(2021-03-04T05:06:07.123)
+## date-time 48 d047 #88f34f21
+(2021-03-04T05:06:07.123)
+## date-time 49 d048 #e66e725b
+(21 ??? 1442  5:06:07:123AM)
+## date-time 50 d049 #e8d05c62
+(2021-03-04 00:00:00)
+## date-time 51 d050 #300c3af5
+(2021-03-04 05:06:07)
+## date-time 52 d051 #31ce27c6
+(2021-03-04 00:00:00)
+## date-time 53 d052 #fc09222d
+(2021-03-04 00:00:00)
+## date-time 54 d053 #06a7103a
+(241,Conversion failed when converting date and/or time from character string.)
+## date-time 55 d054 #93775ec5
+(2021-03-04 05:06:07.1234567)
+## date-time 56 d055 #6ba7b7f6
+(241,Conversion failed when converting date and/or time from character string.)
+## date-time 57 d056 #3305170a
+(241,Conversion failed when converting date and/or time from character string.)
+## date-time 58 d057 #b0aad5d0
+(2021-03-05 00:00:00)
+## date-time 59 d058 #00360ddc
+(2021-03-05 00:00:00)
+## date-time 60 d059 #873533b3
+(2021-03-05 00:00:00)
+## date-time 61 d060 #c0b6e31e
+(2021-03-05 00:00:00)
+## date-time 62 d061 #87611504
+(242,The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)
+## date-time 63 d062 #f2f82f6f
+(242,The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)
+## date-time 64 d063 #954c5e81
+(0001-01-01 00:00:00)
+## date-time 65 d064 #03e1f77e
+(2021-03-04 05:06:07 +05:30)
+## date-time 66 d065 #bbef38db
+(2021-03-03 15:36:07 -08:00)
+## date-time 67 d066 #220ce7c9
+(2021-03-04 05:06:07 +02:00)
+## date-time 68 d067 #6669bdcb
+(2021-03-04 05:06:07)
+## date-time 69 d068 #c7464dd9
+(2021-03-04 05:06:07 +00:00)
+## date-time 70 d069 #5e6e5133
+(241,Conversion failed when converting date and/or time from character string.)
+## date-time 71 d070 #2e71ae79
+(2021-03-04 05:06:07 -08:00)
+## date-time 72 d071 #74fc501d
+(2021-03-14 03:30:00 -07:00)
+## date-time 73 d072 #98a98f77
+(2021-11-07 01:30:00 -07:00)
+## date-time 74 d073 #d7524ae0
+(2021-03-04 14:06:07 +09:00)
+## date-time 75 d074 #0a6fb041
+8116/16/1 L1
+## date-time 76 d075 #2cbaed33
+(330)
+## date-time 77 d076 #e9a30e0d
+(123456700)
+## date-time 78 d077 #4c859a5b
+(123456)
+## date-time 79 d078 #43131ac1
+(-02:00)
+## date-time 80 d079 #fbb7cfa1
+(535,The datediff function resulted in an overflow. The number of dateparts separating two date/time instances is too large. Try to use datediff with a less precise datepart.)
+## date-time 81 d080 #27798a7b
+(535,The datediff function resulted in an overflow. The number of dateparts separating two date/time instances is too large. Try to use datediff with a less precise datepart.)
+## date-time 82 d081 #24e29059
+(535,The datediff_big function resulted in an overflow. The number of dateparts separating two date/time instances is too large. Try to use datediff_big with a less precise datepart.)
+## date-time 83 d082 #56fc3aae
+(2021-03-04 05:06:07.1234569)
+## date-time 84 d083 #78a8394f
+(2021-03-04 05:06:07.997)
+## date-time 85 d084 #e1dc255c
+(2021-02-28 00:00:00)
+## date-time 86 d085 #1c9490e5
+(517,Adding a value to a 'datetime' column caused an overflow.)
+## date-time 87 d086 #4be14348
+(2021-02-28 00:00:00)
+## date-time 88 d087 #0673e7d2
+(2021-02-28 00:00:00)
+## date-time 89 d088 #69ec68e6
+(2021-03-01 00:00:00)
+## date-time 90 d089 #06451a8d
+(2021-03-04 05:06:07.123)
+## date-time 91 d090 #b15a1979
+(2021-03-01 00:00:00)
+## date-time 92 d091 #ba00352c
+(2021-03-04 05:00:00)
+## date-time 93 d092 #7970071b
+(289,Cannot construct data type date, some of the arguments have values which are not valid.)
+## date-time 94 d093 #09009680
+(23:59:59.0500000)
+## date-time 95 d094 #981b10d6
+(2021-03-04 05:06:07.012)
+## date-time 96 d095 #b144f103
+(2021-03-04 05:06:07 +05:30)
+## date-time 97 d096 #93aa2933
+(289,Cannot construct data type smalldatetime, some of the arguments have values which are not valid.)
+## date-time 98 d097 #b9f60804
+(0)
+## date-time 99 d098 #d570bdab
+(0)
+## date-time 100 d099 #23fffce6
+(0)
+## date-time 101 d100 #087be5ae
+(NULL)
+## date-time 102 d101 #7128f10b
+(2021-03-04 00:00:00)
+## date-time 103 d102 #b8ef0d78
+(2021-03-04 00:00:00)
+## date-time 104 d103 #d2dd8220
+(2017-09-24 00:00:00)
+## date-time 105 d104 #2f380021
+(2017-09-24 18:00:00)
+## date-time 106 d105 #97b5cb3e
+(44257.75)
+## date-time 107 d106 #ea42e243
+(8115,Arithmetic overflow error converting expression to data type smalldatetime.)
+## date-time 108 d107 #f8192c57
+(2021-03-04 12:00:00)
+## date-time 109 d108 #830dd515
+(2021-03-04 05:06:07.1234567)
+## date-time 110 d109 #33047a01
+(Thursday, March 4, 2021)
+## date-time 111 d110 #eb3814a4
+(05:06)
+## date-time 112 d111 #36943a23
+(+05:30)

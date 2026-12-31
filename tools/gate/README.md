@@ -1,6 +1,6 @@
 # The full gate
 
-What a commit passes before it is pushed: both configurations' builds and test suites, what a real SQL Server answered to some 21,000 batches, four million sentences and the sqllogictest records, a long run of the race tests, and the concurrency runner.
+What a commit passes before it is pushed: both configurations' builds and test suites, what a real SQL Server answered to some 42,000 batches, four million sentences and the sqllogictest records, a long run of the race tests, and the concurrency runner.
 
 ```
 bash tools/gate/gate.sh                       # the checkout as it stands, uncommitted and untracked files included

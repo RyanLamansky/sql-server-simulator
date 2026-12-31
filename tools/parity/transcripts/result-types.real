@@ -1,0 +1,255 @@
+## result-types 1 r00 #5270f07f
+(numeric,3,1,5)
+1038/15/5 L1
+## result-types 2 r01 #8448dc1e
+(bigint,19,0,8)
+1038/15/5 L1
+## result-types 3 r02 #1a960e3d
+(tinyint,3,0,1)
+1038/15/5 L1
+## result-types 4 r03 #f0ac134c
+(8115,Arithmetic overflow error converting expression to data type tinyint.)
+1038/15/5 L1
+## result-types 5 r04 #b49b6dfd
+(numeric,6,3,5)
+1038/15/5 L1
+## result-types 6 r05 #42b67f94
+(decimal,38,6,5)
+1038/15/5 L1
+## result-types 7 r06 #bc68d852
+(decimal,17,8,5)
+1038/15/5 L1
+## result-types 8 r07 #869eeff6
+(numeric,8,6,5)
+1038/15/5 L1
+## result-types 9 r08 #ce78a65d
+(numeric,2,1,5)
+1038/15/5 L1
+## result-types 10 r09 #2b08b0e4
+(money,19,4,8)
+1038/15/5 L1
+## result-types 11 r10 #75d15b22
+(money,19,4,8)
+1038/15/5 L1
+## result-types 12 r11 #ca35af7e
+(numeric,11,4,5)
+1038/15/5 L1
+## result-types 13 r12 #9527f1e2
+(float,53,0,8)
+1038/15/5 L1
+## result-types 14 r13 #78f84c70
+(real,24,0,4)
+1038/15/5 L1
+## result-types 15 r14 #3d614c1a
+(real,24,0,4)
+1038/15/5 L1
+## result-types 16 r15 #9d93936f
+(int,10,0,4)
+1038/15/5 L1
+## result-types 17 r16 #b2f420d2
+(245,Conversion failed when converting the varchar value '1.5' to data type int.)
+1038/15/5 L1
+## result-types 18 r17 #3b9f62a3
+(nvarchar,0,0,4)
+1038/15/5 L1
+## result-types 19 r18 #c4c3ac06
+529/16/1 L1
+1038/15/5 L1
+## result-types 20 r19 #36a762ff
+(numeric,2,1,5)
+1038/15/5 L1
+## result-types 21 r20 #ff731655
+(245,Conversion failed when converting the varchar value 'a' to data type int.)
+1038/15/5 L1
+## result-types 22 r21 #808b81ca
+(nvarchar,0,0,6)
+1038/15/5 L1
+## result-types 23 r22 #bd2477ce
+(NULL,NULL,NULL,NULL)
+1038/15/5 L1
+## result-types 24 r23 #4d99646f
+(numeric,2,1,5)
+1038/15/5 L1
+## result-types 25 r24 #0b709453
+(nvarchar,0,0,6)
+1038/15/5 L1
+## result-types 26 r25 #1f440165
+(varchar,0,0,2)
+1038/15/5 L1
+## result-types 27 r26 #c769eb0e
+(int,10,0,4)
+1038/15/5 L1
+## result-types 28 r27 #a317262d
+(tinyint,3,0,1)
+1038/15/5 L1
+## result-types 29 r28 #2e9a7162
+(int,10,0,4)
+1038/15/5 L1
+## result-types 30 r29 #d7f43c54
+(smallint,5,0,2)
+1038/15/5 L1
+## result-types 31 r30 #7c20075a
+(numeric,2,1,5)
+1038/15/5 L1
+## result-types 32 r31 #bc63611b
+(220,Arithmetic overflow error for data type tinyint, value = -1.)
+1038/15/5 L1
+## result-types 33 r32 #74457a97
+(int,10,0,4)
+1038/15/5 L1
+## result-types 34 r33 #29321e29
+(smallint,5,0,2)
+1038/15/5 L1
+## result-types 35 r34 #da825d2a
+(tinyint,3,0,1)
+1038/15/5 L1
+## result-types 36 r35 #12e9a64d
+(int,10,0,4)
+1038/15/5 L1
+## result-types 37 r36 #2a9e10cd
+(bigint,19,0,8)
+1038/15/5 L1
+## result-types 38 r37 #d0a4483d
+(float,53,0,8)
+1038/15/5 L1
+## result-types 39 r38 #42014826
+(numeric,4,3,5)
+1038/15/5 L1
+## result-types 40 r39 #b10bb47d
+(float,53,0,8)
+1038/15/5 L1
+## result-types 41 r40 #2ffb8960
+(numeric,2,0,5)
+1038/15/5 L1
+## result-types 42 r41 #c101414b
+(money,19,4,8)
+1038/15/5 L1
+## result-types 43 r42 #cf1cde8d
+(decimal,5,2,5)
+1038/15/5 L1
+## result-types 44 r43 #ebe3b692
+(int,10,0,4)
+1038/15/5 L1
+## result-types 45 r44 #5bdfeca3
+(int,10,0,4)
+1038/15/5 L1
+## result-types 46 r45 #b1004b69
+(numeric,38,6,5)
+1038/15/5 L1
+## result-types 47 r46 #1794258f
+(money,19,4,8)
+1038/15/5 L1
+## result-types 48 r47 #cf820502
+(bigint,19,0,8)
+1038/15/5 L1
+## result-types 49 r48 #efbd3f86
+(varchar,0,0,2)
+1038/15/5 L1
+## result-types 50 r49 #82efcd93
+(float,53,0,8)
+1038/15/5 L1
+## result-types 51 r50 #965ea44a
+(int,10,0,4)
+1038/15/5 L1
+## result-types 52 r51 #5c051fcb
+(datetime,23,3,8)
+1038/15/5 L1
+## result-types 53 r52 #84dd1ac4
+(date,10,0,3)
+1038/15/5 L1
+## result-types 54 r53 #cdb78fa5
+(datetime,23,3,8)
+1038/15/5 L1
+## result-types 55 r54 #4f2a93b2
+(datetime,23,3,8)
+1038/15/5 L1
+## result-types 56 r55 #f10edf84
+(smalldatetime,16,0,4)
+1038/15/5 L1
+## result-types 57 r56 #9cc74e7f
+(int,10,0,4)
+1038/15/5 L1
+## result-types 58 r57 #799b0743
+(bigint,19,0,8)
+1038/15/5 L1
+## result-types 59 r58 #c87ec764
+(bigint,19,0,8)
+1038/15/5 L1
+## result-types 60 r59 #83744084
+(nvarchar,0,0,4)
+1038/15/5 L1
+## result-types 61 r60 #f494621b
+(varbinary,0,0,2)
+1038/15/5 L1
+## result-types 62 r61 #bb23ee04
+(varchar,0,0,3)
+1038/15/5 L1
+## result-types 63 r62 #7b7f7e46
+529/16/1 L1
+1038/15/5 L1
+## result-types 64 r63 #66b8278d
+(varchar,0,0,54)
+1038/15/5 L1
+## result-types 65 r64 #61c027cb
+(nvarchar,0,0,4)
+1038/15/5 L1
+## result-types 66 r65 #4d6034de
+(varchar,0,0,3)
+1038/15/5 L1
+## result-types 67 r66 #4c942d88
+(varchar,0,0,8000)
+1038/15/5 L1
+## result-types 68 r67 #abb92ee6
+(nvarchar,0,0,8000)
+1038/15/5 L1
+## result-types 69 r68 #304619f3
+(nvarchar,0,0,8000)
+1038/15/5 L1
+## result-types 70 r69 #3c3fc62a
+(varchar,0,0,10)
+1038/15/5 L1
+## result-types 71 r70 #b8d71af0
+(varchar,0,0,3)
+1038/15/5 L1
+## result-types 72 r71 #41a46287
+(int,10,0,4)
+1038/15/5 L1
+## result-types 73 r72 #a40f40e0
+(int,10,0,4)
+1038/15/5 L1
+## result-types 74 r73 #8df2cb48
+(uniqueidentifier,0,0,16)
+1038/15/5 L1
+## result-types 75 r74 #95a50ced
+(int,10,0,4)
+1038/15/5 L1
+## result-types 76 r75 #6317a976
+(NULL,NULL,NULL,NULL)
+1038/15/5 L1
+## result-types 77 r76 #2f1a006c
+(NULL,NULL,NULL,NULL)
+1038/15/5 L1
+## result-types 78 r77 #155690eb
+(float,53,0,8)
+1038/15/5 L1
+## result-types 79 r78 #be8a5f20
+(float,53,0,8)
+1038/15/5 L1
+## result-types 80 r79 #734ad5a7
+156/15/1 L1
+156/15/1 L1
+## result-types 81 r80 #d75bdf7d
+(numeric,2,1,5) ; (numeric,2,1,5)
+(numeric,5,2,1,False)
+## result-types 82 r81 #fa3ffa73
+(nvarchar,0,0,4) ; (nvarchar,0,0,4)
+(nvarchar,4,0,0,False)
+## result-types 83 r82 #fc18458c
+(smallint,5,0,2)
+(smallint,2,5,0,True)
+## result-types 84 r83 #6d9bba1d
+(varchar,0,0,4) ; (varchar,0,0,4)
+(varchar,4,0,0,False)
+## result-types 85 r84 #67d40fe9
+(varchar,0,0,4) ; (varchar,0,0,4)
+(varchar,4,0,0,True)
