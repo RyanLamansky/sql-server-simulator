@@ -34,11 +34,29 @@ public sealed class CollationOrderTests
     [DataRow("Thai_CI_AS", "ก กา เก แก ไก ข ขา เข")]
     [DataRow("Korean_Wansung_CI_AS", "1 가 하 漢 a z あ")]
     [DataRow("Chinese_PRC_CI_AS", "az a中 zebra 啊 安徽 长 中 重")]
-    public void Words_AreInTheCollationsOrder(string collation, string expected)
+    public void Words_AreInTheCollationsOrder(string collation, string expected) => AssertOrder("nvarchar(20)", collation, expected);
+
+    /// <summary>The varchar data of a SQL_ name is in the order of its own SQL sort order.</summary>
+    [TestMethod]
+    [DataRow("SQL_Latin1_General_CP1_CI_AS", "…s –s ½ 1 2 A=a ae aë æ co-op coop e é ss ß st")]
+    [DataRow("SQL_Latin1_General_CP1_CS_AS", "A a Á á AE Æ æ B b ss ß")]
+    [DataRow("SQL_Latin1_General_CP1250_CI_AS", "–s a b s š ss ß z ž")]
+    [DataRow("SQL_Czech_CP1250_CI_AS", "c cH cz č d h CH=ch i")]
+    [DataRow("SQL_Hungarian_CP1250_CS_AS", "cS cz cs CS d dz dzs s sz szs t")]
+    [DataRow("SQL_Croatian_CP1250_CI_AS", "dz đ dž l lJ ll lz lj n nz nj")]
+    [DataRow("SQL_Estonian_CP1257_CI_AS", "–s a b s z t õ ä")]
+    [DataRow("SQL_Scandinavian_CP850_CS_AS", "A a v w z æ å ä ö")]
+    [DataRow("SQL_Danish_Pref_CP1_CI_AS", "a aa b z æ ø å")]
+    [DataRow("SQL_AltDiction_CP850_CS_AS", "A a á aE æ B b")]
+    [DataRow("SQL_Latin1_General_CP1251_CI_AS", "z А=а б е ё я")]
+    [DataRow("SQL_EBCDIC277_CP1_CS_AS", "- ø a b z æ A å 1")]
+    public void VarcharWords_AreInTheSqlSortOrder(string collation, string expected) => AssertOrder("varchar(20)", collation, expected);
+
+    private static void AssertOrder(string type, string collation, string expected)
     {
         var words = expected.Split(' ', '=');
         using var connection = new Simulation().CreateOpenConnection();
-        _ = connection.CreateCommand($"create table t (s nvarchar(20) collate {collation} not null)").ExecuteNonQuery();
+        _ = connection.CreateCommand($"create table t (s {type} collate {collation} not null)").ExecuteNonQuery();
         foreach (var word in words.Order(StringComparer.Ordinal))
             _ = connection.CreateCommand("insert t values (@word)", ("@word", word)).ExecuteNonQuery();
 
@@ -59,7 +77,7 @@ public sealed class CollationOrderTests
         foreach (var word in words)
         {
             var equal = ranks.Values.Single(equal => equal.Contains(word)).Count;
-            AreEqual(equal, connection.CreateCommand("select count(*) from t with (index(ix)) where s = @word", ("@word", word)).ExecuteScalar(), word);
+            AreEqual(equal, connection.CreateCommand($"declare @w table (w {type} collate {collation}); insert @w values (@word); select count(*) from @w join t with (index(ix)) on s = w", ("@word", word)).ExecuteScalar(), word);
         }
     }
 
@@ -138,6 +156,37 @@ public sealed class CollationOrderTests
     [DataRow("iif(N'カァ' = N'カア' collate Japanese_CI_AS, 1, 0)", 0)]
     public void Characters_AreFoundAsTheCollationHasThem(string expression, int expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"select {expression}"));
+
+    /// <summary>CHECKSUM folds the letters of the collation's sort key, in varchar data its sort order's weights, and under a binary name the bytes.</summary>
+    [TestMethod]
+    [DataRow("N'Привет'", "SQL_Latin1_General_CP1_CI_AS", -1333533565)]
+    [DataRow("N'Ελλάδα'", "Greek_CI_AS", 297199284)]
+    [DataRow("N'漢字かな'", "Japanese_CI_AS", -1912095185)]
+    [DataRow("N'カード'", "Japanese_CI_AS", -2004711026)]
+    [DataRow("N'한국어'", "Korean_Wansung_CI_AS", -2082648105)]
+    [DataRow("N'Åsa Öberg'", "Finnish_Swedish_CI_AS", -1202718910)]
+    [DataRow("N'Chata'", "Czech_100_CI_AS", 310372734)]
+    [DataRow("N'Straße'", "Latin1_General_100_CI_AS", -1214204319)]
+    [DataRow("N'naïve co-op '", "French_CI_AS", -455961959)]
+    [DataRow("N'😀 ok'", "Latin1_General_100_CI_AS_SC", 1879040096)]
+    [DataRow("'Straße'", "SQL_Latin1_General_CP1250_CI_AS", -2074266434)]
+    [DataRow("'chata'", "SQL_Czech_CP1250_CS_AS", 541546)]
+    [DataRow("'Éa'", "SQL_Latin1_General_CP1_CS_AS", 27566)]
+    [DataRow("'é'", "Latin1_General_BIN2", -23)]
+    [DataRow("'æ'", "SQL_Danish_Pref_CP1_CI_AS", 163)]
+    public void Checksum_IsOfTheCollationsWeights(string text, string collation, int expected)
+    {
+        var type = text.StartsWith('N') ? "nvarchar(20)" : "varchar(20)";
+        AreEqual(expected, new Simulation().ExecuteScalar($"declare @t table (s {type} collate {collation}); insert @t values (N{text.TrimStart('N')}); select checksum(s) from @t"));
+    }
+
+    /// <summary>ß isn't ss to a SQL sort order, so a unique column takes both.</summary>
+    [TestMethod]
+    [DataRow("SQL_Latin1_General_CP1_CI_AS")]
+    [DataRow("SQL_Latin1_General_CP1250_CI_AS")]
+    [DataRow("SQL_Icelandic_Pref_CP1_CI_AS")]
+    public void ALigature_IsNotItsLettersInAVarcharKey(string collation) =>
+        AreEqual(2, new Simulation().ExecuteScalar($"create table t (v varchar(9) collate {collation} primary key); insert t values (N'ss'), (N'ß'); select count(*) from t where v in ('ss', cast(N'ß' as varchar(9)) collate {collation})"));
 
     /// <summary>
     /// An nvarchar pattern has varchar data compared as Unicode, where œ is oe

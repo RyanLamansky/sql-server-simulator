@@ -23,8 +23,11 @@ BASES = {"80": "Latin1_General", "90": "Indic_General_90", "100": "Latin1_Genera
 EXPANSIONS = {
     "Æ": "AE", "æ": "ae", "Þ": "TH", "þ": "th", "ß": "ss", "ẞ": "SS", "Œ": "OE", "œ": "oe", "ȸ": "db", "ȹ": "qp",
     "Ǽ": "ÁÉ", "ǽ": "áé", "Ǣ": "ĀĒ", "ǣ": "āē", "װ": "וו", "ױ": "וי", "ײ": "יי", "ᴂ": "ae", "ᴭ": "AE", "ᵆ": "ae",
-    "㎕": "μℓ", "㎖": "mℓ", "㎗": "dℓ", "㎘": "kℓ", "㎠": "cm²", "㎡": "m²", "㎤": "cm³", "㎥": "m³",
+    "㎕": "μℓ", "㎖": "mℓ", "㎗": "dℓ", "㎘": "kℓ", "㎠": "cm²", "㎡": "m²", "㎤": "cm³", "㎥": "m³", "㎟": "m㎑", "㎢": "k㎑",
+    "ﬅ": "ſt", "ʩ": "fn", "ʪ": "ls", "ʫ": "lz", "ᴁ": "AE", "\u0F77": "\u0FB2\u0F71\u0F80", "\u0F79": "\u0FB3\u0F71\u0F80",
 }
+# The Canadian syllabics in e are the ones in a and an i.
+EXPANSIONS.update({pair[0]: pair[1] + "ᐃ" for pair in "ᐁᐊ ᐂᐋ ᐯᐸ ᐰᐹ ᑌᑕ ᑍᑖ ᑫᑲ ᑬᑳ ᒉᒐ ᒊᒑ ᒣᒪ ᒤᒫ ᓀᓇ ᓁᓈ ᓓᓚ ᓔᓛ ᓭᓴ ᓮᓵ ᔦᔭ ᔧᔮ ᕂᕋ ᕅᕌ ᕓᕙ ᕔᕚ ᕾᖄ ᙯᖃ ᖎᖔ ᙰᖓ".split()})
 
 # Marks of a known accent, the same under every name: any number is a few of them.
 MARKS = {1: 0x3099, 2: 0x309A, 45: 0x05BB, 46: 0x05BC, 47: 0x05BD, 48: 0x05BF, 49: 0x05C0, 50: 0x05C1, 51: 0x05C2}
@@ -107,7 +110,8 @@ go
 def family_script(family):
     """
     For each character: what it is, its letter, its accent and its rank among the
-    forms of the letter with their accents evened out, under six names.
+    forms of the letter with their accents evened out, under six names; and what
+    CHECKSUM makes of it, which are the letter's own bytes in a sort key.
     """
     ignoring, accented, cased = family + "_CI_AI", family + "_CI_AS", family + "_CS_AS"
     pairs = "".join(f" union all select {FIRST_DIGRAPH + n}, {literal(letter)}" for n, letter in enumerate(digraphs(family)))
@@ -149,12 +153,43 @@ go
 select 'weights|' + string_agg(cast(concat(w.code, ':', kind, ':', keeps, ':', w.letter, ':', place, ':', accent, ':', e.ranks) as varchar(max)), ' ') within group (order by w.code)
     from cw_weights w left join (select code, concat({ranks}) ranks from cw_evened) e on e.code = w.code where kind <> 'W'
 go
+select 'units|' + cast(checksum(N'..' collate {accented}) as varchar(20)) + ' ' + string_agg(cast(concat(code, ':', checksum(c + N'.' collate {accented}), ':', checksum(c collate {accented})) as varchar(max)), ' ') from cw_weights where kind = 'L'
+go
 select 'composed|' + isnull(string_agg(cast(code as varchar(max)), ' '), '') from cw_decompositions where nchar(code) + N'b' = letters + N'b' collate {cased}
 go
 select 'apart|' + isnull(string_agg(cast(e.code as varchar(max)), ' '), '') from cw_expansions e join cw_weights w on w.code = e.code and w.kind = 'L'
     where nchar(e.code) + N'b' = e.apart + N'b' collate {accented}
 go
 drop table cw_weights, cw_first, cw_evened
+go
+"""
+
+
+# The letters of several characters the varchar data of a SQL_ name has.
+SQL_DIGRAPHS = {"SQL_Croatian": "dž lj nj", "SQL_Czech": "ch", "SQL_Hungarian": "cs dz gy ly ny sz ty zs", "SQL_Slovak": "ch"}
+
+
+def code_page(name):
+    page = re.search(r"_CP(\d+)", name)[1]
+    return "cp1252" if page == "1" else "cp" + page
+
+
+def sort_order_script(name):
+    """What CHECKSUM makes of each byte alone, which is its weight, and behind an x, which tells how many letters it is."""
+    pairs = [form.encode(code_page(name)) for family, letters in SQL_DIGRAPHS.items() if name.startswith(family)
+             for letter in letters.split() for form in (letter, letter[0].upper() + letter[1:], letter.upper())]
+    digraphs = "".join(f"insert cw_bytes values ({1000 + n}, 0x{pair.hex()})\n" for n, pair in enumerate(pairs))
+    return f"""set nocount on
+drop table if exists cw_bytes
+go
+create table cw_bytes (n int, v varchar(9) collate {name})
+insert cw_bytes select value, cast(value as binary(1)) from generate_series(0, 255)
+insert cw_bytes select 256 + value, 0x78 + cast(value as binary(1)) from generate_series(0, 255)
+{digraphs}insert cw_bytes values (512, 0x2078)
+go
+select 'folds|' + string_agg(cast(concat(n, ':', checksum(v)) as varchar(max)), ' ') within group (order by n) from cw_bytes
+go
+drop table cw_bytes
 go
 """
 
@@ -167,10 +202,11 @@ if __name__ == "__main__":
             json.dump(set_up(), file, ensure_ascii=False)
     if not families:
         families = [name[:-6] for name in query("set nocount on\nselect name from sys.fn_helpcollations() where name like '%[_]CI[_]AS' and name not like 'SQL[_]%' order by name\ngo\n")]
+        families += query("set nocount on\nselect name from sys.fn_helpcollations() where name like 'SQL[_]%' and name not like '%[_]BIN%' order by name\ngo\n")
     for family in families:
         path = os.path.join(folder, family + ".txt.gz")
         if not os.path.exists(path):
-            lines = query(family_script(family))
+            lines = query(sort_order_script(family) if family.startswith("SQL_") else family_script(family))
             with gzip.open(path, "wt", encoding="utf-8", compresslevel=1) as file:
                 file.write("\n".join(lines))
             print(family, flush=True)

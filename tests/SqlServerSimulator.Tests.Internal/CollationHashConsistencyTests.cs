@@ -90,7 +90,7 @@ public sealed class CollationHashConsistencyTests
         // Few characters, so that pairs share beginnings and tie: letters in
         // both cases and accented, spaces of two kinds, what weighs last or
         // nothing, a ligature, and marks and characters past the table.
-        const string Repertoire = "aAbBzZ019 _.\u00A0-'\u00AD\0\u001Fà\u00C0çéßæÆœþch\u0301\u030C\u0E48\u0378ａ中\uD83D\uDE00\u2013かーゝเก";
+        const string Repertoire = "aAbBzZ019 _.\u00A0-'\u00AD\0\u001Fà\u00C0çéßæÆœþcdghlnsty\u0301\u030C\u0E48\u0378ａ中\uD83D\uDE00\u2013かーゝเก";
         // The library registers the code pages as its first simulation is made.
         _ = new Simulation();
         var collation = (Collation.WindowsCollation)Collation.Get(name);

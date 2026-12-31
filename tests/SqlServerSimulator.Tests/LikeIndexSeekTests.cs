@@ -23,6 +23,7 @@ public sealed class LikeIndexSeekTests
         "Sm\u2010ith", "Sm\uFF0Dith", "Sm\u00A0ith", "Sm\u3000ith", "Sm\u2019ith", "Sm\uFF07ith", "Sm-i", "Sm--ith", "Sm-",
         "Sm, J", "Sm, j", "Sm,J", "Sm J", "Sm,  J", "Sm\uFF0C J", "Sm-1", "Sm-10", "Sm1", "Sm 1", "Sm-\uFF11", "Sm-\u00B9", "Sm-\u00AD1",
         "O'Brien", "O\u2019Brien", "OBrien", "O-Brien", "O'B", "-m", "-M", "m",
+        "yz", "Ya", "ja", "iz", "vz", "va", "w", "wa", "xa", "xz", "qa", "qz", "ha", "kz", "uz", "ı", "Iz", "ib",
     ];
 
     private static readonly (string Pattern, string? Escape)[] Patterns =
@@ -33,6 +34,7 @@ public sealed class LikeIndexSeekTests
         ("Ś%", null), ("Sl%", null), ("Smi%", null), ("ß%", null), ("ss%", null), ("Sæ%", null), ("Az%", null),
         ("A%", null), ("Sm!", "!"), ("xS%", "x"), ("Sm[", null), ("S\u0301%", null),
         ("Sm i%", null), ("Sm-i%", null), ("Sm'i%", null), ("Sm-%", null), ("Sm, J%", null), ("Sm,%", null), ("Sm-1%", null),
+        ("y%", null), ("v%", null), ("w%", null), ("x%", null), ("q%", null), ("I%", null), ("i%", null), ("j%", null), ("k%", null), ("h%", null), ("u%", null),
         ("Sm 1%", null), ("S m%", null), ("S-m%", null), ("-m%", null), ("O'B%", null), ("O'Brien", null), ("Sm-!%%", "!"),
     ];
 
@@ -48,6 +50,16 @@ public sealed class LikeIndexSeekTests
     [DataRow("nvarchar(30)", "Latin1_General_BIN")]
     [DataRow("varchar(30)", "Latin1_General_100_CI_AS_SC_UTF8")]
     [DataRow("nvarchar(30)", "Danish_Norwegian_CI_AS")]
+    [DataRow("nvarchar(30)", "Finnish_Swedish_CI_AS")]
+    [DataRow("nvarchar(30)", "Lithuanian_CI_AS")]
+    [DataRow("nvarchar(30)", "Estonian_CI_AS")]
+    [DataRow("nvarchar(30)", "Azeri_Latin_100_CI_AS")]
+    [DataRow("nvarchar(30)", "French_CI_AS")]
+    [DataRow("nvarchar(30)", "Modern_Spanish_100_CI_AS")]
+    [DataRow("nvarchar(30)", "Latvian_100_CI_AI")]
+    [DataRow("nvarchar(30)", "Turkish_CI_AS")]
+    [DataRow("nvarchar(30)", "Japanese_CI_AS_KS_WS")]
+    [DataRow("varchar(30)", "SQL_Latin1_General_CP1250_CI_AS")]
     [DataRow("nvarchar(30)", "Traditional_Spanish_CI_AS")]
     public void ASeekedLike_AnswersAsTheScanDoes(string type, string collation)
     {

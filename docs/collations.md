@@ -368,6 +368,8 @@ Every `SQL_` name's Unicode data is a Windows family's (`CollationWeights.Family
 - **Small and large kana**, then **hiragana and katakana** for a `_KS` name, then the **width of kana** for a `_WS` one.
 - **Hyphen, apostrophe, the soft hyphen and the controls**, which weigh only here: `'coop' < 'co-op'`, `'cant' < "can't"`.
 
+A letter is one or two units of two bytes in a sort key, which `CHECKSUM` folds, so the units are here as well and `CHECKSUM` of any text is real's (compared 2026-12-31 over random strings under every name; `゠` and `ゟ` from `_100` aside).
+
 The shorter text is padded with spaces.
 A mark with no letter to be on, at the start or behind a hyphen, is an accent above any letter's.
 
@@ -377,8 +379,8 @@ A mark with no letter to be on, at the start or behind a hyphen, is an accent ab
   Czech `ch`, Hungarian `dzs`, Danish `aa` have a place of their own, and are one character to every search: `N'Chata' LIKE N'C%'` is false under `Czech_CI_AS`, `LIKE N'_ata'` true and `CHARINDEX(N'c', N'chata')` 0, while `cH` is two (794 pairs under 141 names).
   Hungarian writes one twice by doubling its first character, `ssz` for `szsz`.
   From `_100` so is a letter the language has apart when written with its mark, `a` + U+0308 for Swedish `ä`.
-  A `SQL_` name's `varchar` data has none.
-- **Ligatures and the like**, 34 in the unversioned table and 580 from `_100`, most of those Arabic, weigh as their letters: `N'Straße' = N'Strasse'`, `N'ǽ' = N'áé'`, `N'㎡' = N'm²'`.
+  A `SQL_` name's `varchar` data has none to a search.
+- **Ligatures and the like**, 34 in the unversioned table and 620 from `_100`, most of those Arabic, weigh as their letters: `N'Straße' = N'Strasse'`, `N'ǽ' = N'áé'`, `N'㎡' = N'm²'`.
   A language that has one for a letter keeps it (`Æ` in Danish), and one whose letters would be a digraph is still two letters (`ǳ` in unversioned Hungarian).
   The German phone book has its umlauts for ligatures, `N'Müller' = N'Mueller'`, though not an umlaut written as a letter and a mark.
 - **Marks that repeat.**
@@ -426,17 +428,17 @@ Against `CompareInfo` sorting, searching and `REPLACE` over accented text are tw
 ### The `varchar` data of a `SQL_` name
 
 A Windows name's `varchar` data compares as its Unicode data does.
-A `SQL_Latin1_General` name's over code pages 1, 850 and 437 takes its SQL sort order instead (`SortOrderCollation`): 52 for `CP1_CI_AS`, 51 for `CP1_CS_AS`, 54 for `CP1_CI_AI`, 53 for `Pref_CP1_CI_AS`, and the code page 850 and 437 orders for those names, each read as the rank of every byte (probed 2026-10-02 against SQL Server 2025).
+A `SQL_` name's takes its SQL sort order instead (`SortOrderCollation`), 52 for the default collation, 51 for `CP1_CS_AS`, 54 for `CP1_CI_AI` and one of its own for each of the 73 that aren't binary.
+A sort order is one number for each byte of the code page, the letter in its low byte and the accent in the high one, or the case with it where the name is case-sensitive, and `CHECKSUM` of the byte is that number, which is how they were read (probed 2026-12-31 against SQL Server 2025; they put 500 strings of random bytes and of letter pairs in the order the server has, under every name).
 One `nvarchar` operand has both compared as Unicode, in `LIKE` and the searching functions as in `=`, so `N'Soe%'` finds the `varchar` `'Sœmore'` that `'Soe%'` doesn't; the index is in the other order, so such a `LIKE` scans, as it does on real (probed 2026-12-31).
 
-A sort order is per character, with no minimal-weight characters (`'coop' > 'co-op'`) and `CHAR(0)` weighted below everything:
+It is per character, with no minimal-weight characters (`'coop' > 'co-op'`) and `CHAR(0)` below everything:
 
-- They share sort order 52's letters (the accent-folded rank, with the cedilla folded onto `c`, probe-confirmed `'Çm' < 'cn'`) and differ in what follows: 52 weighs the accents; 51 the accents and then the case, **uppercase first** (`ORDER BY` over `a, A, b, B` is `A a B b`, so `MIN` / `MAX` over a pair report `A` / `a`); 54 only the cedilla.
-  The code page 850 and 437 names follow the same three shapes over their own byte ranks.
-- Only `æ Æ ß` expand (plus the 437 page's own ligature bytes), and a ligature's last letter weighs above every accent, so `'ae' < 'æ'` and `'ss' < 'ß'`; `œ Œ þ Þ` are single letters.
+- The letters of both texts compare first and then the rest of each weight: the accents under sort order 52, the accents and the case, **uppercase first**, under 51 (`ORDER BY` over `a, A, b, B` is `A a B b`, so `MIN` / `MAX` over a pair report `A` / `a`), and only the cedilla under 54.
+- `æ`, `œ`, `ß` and `þ` are two letters where the sort order has them so, `æ` and `ß` in most, `œ` and `þ` in a few, and the second has an accent above every real one, so `'ae' < 'æ'` and `'ss' < 'ß'`, which no name has equal.
+- Czech, Slovak, Croatian and Hungarian ones have `ch`, `dž lj nj` and `cs dz gy ly ny sz ty zs` for letters in their order, though no search does.
 - `CHAR(0)` and the controls weigh below the space, and a shorter string compares as if space-padded, so a control sorts a string *before* its own prefix: `'a' + CHAR(0) + 'b' < 'ab'`, `'a' + CHAR(9) < 'a'`, `CHAR(0) <> ''` (probed 2026-09-26).
   Every other non-binary `SQL_` collation's `varchar` data weights `CHAR(0)` the same way, and so does the matching seam under all of them — `LIKE 'ab'` doesn't match `'a' + CHAR(0) + 'b'`, `CHARINDEX` / `REPLACE` find the NUL (probed 2026-09-28).
-  The names whose sort order isn't here take their Unicode weights for `varchar` data too, with a NUL below everything (`ForVarcharStorage`, `Collation.WeightsNul`).
   A `LIKE` pattern's literal run that ends in NULs takes exactly that many of the subject's, whatever wildcard follows: `'a' + CHAR(0) + 'b' LIKE 'a' + CHAR(0) + '_'` and `CHAR(0) LIKE CHAR(0) + '%'` are true, and a lone `CHAR(0)` is a character (`LIKE '_'` true, `LIKE ''` false; probed 2026-09-30).
   Unicode data and the Windows collations ignore `CHAR(0)` on real as well.
 - The nine `Pref` names (`SQL_Latin1_General_Pref_CP1` / `CP437` / `CP850`, `Danish`, `Icelandic`, `Scandinavian`, `SwedishPhone`, `SwedishStd`, `AltDiction`) compare equal across a case pair in every operator, yet their `varchar` data sorts the pair uppercase first, at the first character the spellings differ in (`AB`, `Ab`, `aB`, `ab`), while their `nvarchar` data doesn't (probed 2026-09-29 against SQL Server 2025 across all nine).
@@ -444,7 +446,6 @@ A sort order is per character, with no minimal-weight characters (`'coop' > 'co-
   `Collation.PreferenceCompare` carries it, and `SortOrderKeys` (the sort-site sibling of `CompareOrderKeys`), `STRING_AGG` / `JSON_ARRAYAGG`'s `WITHIN GROUP` sort and the top-N heaps apply it; `MIN` / `MAX` keep the first-seen spelling, as real does.
   A `GROUP BY` / `DISTINCT` / `UNION` / `INTERSECT` reports the first-seen spelling here; real reports its uppercase-preferred one while its plan sorts and the first-seen one once it hashes — over a heap of `'a'`, n × `'b'`, `'A'`, both `DISTINCT` and `GROUP BY` answer `A` up to about 760 rows and `a` from about 770 (probed 2026-10-04 against SQL Server 2025).
   **Settled — don't re-pitch:** real itself doesn't guarantee the spelling — its cost model's sort-or-hash choice decides it.
-  The other case-sensitive legacy orders (the Scandinavian, EBCDIC and alternate-dictionary families) are not modeled yet.
 
 ### One order, and hashes that agree
 

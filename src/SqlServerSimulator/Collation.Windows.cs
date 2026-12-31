@@ -44,14 +44,8 @@ internal abstract partial class Collation
 
         private readonly SurrogateMatching surrogateMatching;
 
-        private readonly bool weightsNul;
-
         // French compares accents from the end of the text.
         private readonly bool lastAccentFirst;
-
-        // The Pref names' varchar data: equal under the collation, ordered
-        // uppercase first by a sort's final tiebreak (see PreferenceCompare).
-        private readonly bool prefersUppercase;
 
         // Under a Thai name a vowel written ahead of its consonant is one
         // character with it, the consonant weighing first and the vowel above
@@ -72,8 +66,7 @@ internal abstract partial class Collation
 
         private WeightlessCharacters? weightless;
 
-        /// <summary><paramref name="weightsNul"/> builds the sibling a <c>SQL_</c> name's <c>varchar</c> data takes, which weighs CHAR(0) (see <see cref="WeightsNul"/>).</summary>
-        internal WindowsCollation(string name, string description, string family, int version, NameSensitivity sensitivity, Encoding storageEncoding, int ansiCodePage, bool isSupplementaryCharacterAware, SurrogateMatching surrogateMatching, bool weightsNul = false)
+        internal WindowsCollation(string name, string description, string family, int version, NameSensitivity sensitivity, Encoding storageEncoding, int ansiCodePage, bool isSupplementaryCharacterAware, SurrogateMatching surrogateMatching)
         {
             this.name = name;
             this.description = description;
@@ -85,7 +78,6 @@ internal abstract partial class Collation
             this.ansiCodePage = ansiCodePage;
             this.isSupplementaryCharacterAware = isSupplementaryCharacterAware;
             this.surrogateMatching = surrogateMatching;
-            this.weightsNul = weightsNul;
             this.lastAccentFirst = family == "French";
             this.joinsLeadingVowels = family == "Thai";
             this.weighsWidth = sensitivity.Width;
@@ -100,12 +92,8 @@ internal abstract partial class Collation
                 | (sensitivity.Accent || version >= 100 ? CollationWeights.AccentMask | CollationWeights.SmallMask : 0)
                 | (sensitivity.Kana ? CollationWeights.KanaMask : 0)
                 | (sensitivity.Width ? CollationWeights.KanaWidthMask : 0);
-            this.prefersUppercase = weightsNul && !sensitivity.Case && name.Contains("_Pref_", StringComparison.OrdinalIgnoreCase);
-            if (!weightsNul && name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase))
-            {
-                this.varcharBody = SortOrderCollation.For(this)
-                    ?? (Collation)new WindowsCollation(name, description, family, version, sensitivity, storageEncoding, ansiCodePage, isSupplementaryCharacterAware, surrogateMatching, weightsNul: true);
-            }
+            if (name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase))
+                this.varcharBody = new SortOrderCollation(this);
         }
 
         /// <summary>What a name says it is sensitive to.</summary>
@@ -133,39 +121,30 @@ internal abstract partial class Collation
 
         internal override SurrogateMatching SurrogateMatching => this.surrogateMatching;
 
-        internal override bool WeightsNul => this.weightsNul;
-
         internal override Collation ForVarcharStorage() => this.varcharBody ?? this;
-
-        internal override int PreferenceCompare(string x, string y) => this.prefersUppercase ? UppercaseFirst(x, y) : 0;
-
-        // Every name weighs what its language doesn't tailor by one table
-        // (probed 2026-12-31 against SQL Server 2025, 22 words under 131 names).
-        internal override bool? ChecksumsByVersion100 => this.version >= 100;
 
         /// <summary>The name's weights, read when it first compares.</summary>
         private CollationWeights Table => field ??= CollationWeights.For(this.family, this.version);
 
         internal override WeightlessCharacters Weightless => this.weightless ??= new(this.Table, !this.accentSensitive);
 
-        // A search begins with the letters of its needle, and texts with one
-        // beginning lie together, where no two characters make a letter.
-        internal override bool SortsAsciiPrefixesTogether => this.OrdersAsciiAlone;
+        internal override bool SortsAsciiPrefixesTogether => this.sortsAlphabetically ??= this.ComputeSortsAlphabetically();
 
-        internal override bool SortsPrintableAsciiPrefixesTogether => this.OrdersAsciiAlone;
+        internal override bool SortsPrintableAsciiPrefixesTogether => this.SortsAsciiPrefixesTogether;
 
-        private bool OrdersAsciiAlone => this.ordersAsciiAlone ??= this.ComputeOrdersAsciiAlone();
+        private bool? sortsAlphabetically;
 
-        private bool? ordersAsciiAlone;
-
-        private bool ComputeOrdersAsciiAlone()
+        // Whether no two ASCII characters make a letter, and each letter and
+        // digit is one of its own right after the one before it in the alphabet:
+        // Lithuanian has y behind i, and Swedish w is v with an accent.
+        private bool ComputeSortsAlphabetically()
         {
-            for (var c = ' '; c <= '~'; c++)
+            for (var c = '0'; c <= 'z'; c++)
             {
-                if (this.Table.MayJoin(c))
+                if (char.IsAsciiLetterOrDigit(c) && CollationWeights.PrimaryOf(this.Table[c]) <= CollationWeights.PrimaryOf(this.Table[(char)(c - 1)]))
                     return false;
             }
-            return true;
+            return this.Table.Digraphs is null;
         }
 
         public override int Compare(string? x, string? y) =>
@@ -385,6 +364,31 @@ internal abstract partial class Collation
             public readonly int Result => (int)(this.hash ^ (this.hash >> 32));
         }
 
+        /// <summary>
+        /// The letters of <paramref name="text"/> as a sort key has them, two
+        /// bytes to a unit, but for the spaces at its end, into
+        /// <paramref name="units"/>, with two places to a character; says how many
+        /// there are.
+        /// </summary>
+        internal int SortKeyUnits(ReadOnlySpan<char> text, Span<ushort> units)
+        {
+            var weights = this.Table;
+            var space = weights.UnitsOf(weights.Space);
+            var cursor = new Cursor(text, this, 0);
+            int count = 0, kept = 0;
+            while (cursor.MoveNext() is not Element.End and var element)
+            {
+                if (element != Element.Letter || weights.UnitsOf(cursor.Weight) is not (> 0 and var letter))
+                    continue;
+                units[count++] = (ushort)(letter >> 16);
+                if ((ushort)letter is > 0 and var second)
+                    units[count++] = second;
+                if (letter != space)
+                    kept = count;
+            }
+            return kept;
+        }
+
         // The weights of the first letters, the padding standing for those past
         // the end.
         internal override long OrderHead(string text)
@@ -520,12 +524,6 @@ internal abstract partial class Collation
                             return Element.LoneMark;
                         default:
                             this.index++;
-                            if (c == '\0' && this.owner.weightsNul)
-                            {
-                                // Below every other character.
-                                (this.Weight, this.End) = (0, this.index);
-                                return Element.Letter;
-                            }
                             continue;
                     }
                 }
@@ -637,9 +635,9 @@ internal abstract partial class Collation
 
         internal override bool JoinsAt(ReadOnlySpan<char> s, int i) => this.JoinsLeadingVowelAt(s, i) || base.JoinsAt(s, i);
 
-        internal override bool HasDigraphs => !this.weightsNul && this.Table.Digraphs is not null;
+        internal override bool HasDigraphs => this.Table.Digraphs is not null;
 
-        internal override bool HoldsDigraph(ReadOnlySpan<char> s) => !this.weightsNul && this.Table.Digraphs is { } digraphs && s.ContainsAny(digraphs);
+        internal override bool HoldsDigraph(ReadOnlySpan<char> s) => this.Table.Digraphs is { } digraphs && s.ContainsAny(digraphs);
 
         internal override int DigraphAt(ReadOnlySpan<char> s, int i) =>
             this.Table.MayJoin(s[i]) ? this.Table.LetterAt(s, i, digraphsAlone: true, this.DoublesLetters, out _, out var times) is > 0 and var length ? times == 2 ? 1 : length : 0 : 0;
@@ -731,7 +729,7 @@ internal abstract partial class Collation
         };
 
         private bool WeighsNothing(char c) =>
-            CollationWeights.KindOf(this.Table[c]) == CollationWeights.Kind.Nothing && (c != '\0' || !this.weightsNul);
+            CollationWeights.KindOf(this.Table[c]) == CollationWeights.Kind.Nothing;
 
         // Two characters each a letter by itself match only where they are one.
         internal override bool MayMatchAt(ReadOnlySpan<char> subject, ReadOnlySpan<char> run)
@@ -781,19 +779,5 @@ internal abstract partial class Collation
             "Welsh" => "ÞǄǅǆǇǈǉǊǋǌǱǲǳﬁﬂ",
             _ => string.Empty,
         };
-    }
-
-    /// <summary>A sort's last word between texts a Pref name has equal: the first letter they have in two cases goes capital first.</summary>
-    private static int UppercaseFirst(string x, string y)
-    {
-        for (var i = 0; i < Math.Min(x.Length, y.Length); i++)
-        {
-            if (x[i] == y[i])
-                continue;
-            var xUpper = char.IsUpper(x[i]);
-            if (xUpper != char.IsUpper(y[i]))
-                return xUpper ? -1 : 1;
-        }
-        return 0;
     }
 }

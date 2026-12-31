@@ -89,6 +89,10 @@ internal sealed class CollationWeights
 
     private readonly Dictionary<uint, ulong> vowels = [];
 
+    // What each letter is in a sort key, by its primary weight: one or two units
+    // of two bytes, the first in the high half.
+    private readonly uint[] units;
+
     /// <summary>The version of the collation: 80 for an unversioned name, 90, 100 or 140.</summary>
     internal readonly int Version;
 
@@ -115,7 +119,8 @@ internal sealed class CollationWeights
         else if (Neighbor(family) is { } neighbor)
             table.Apply(sections.Value[neighbor], neighbor.EndsWith("_100", StringComparison.Ordinal) ? Table.OfVersion(100) : Table.OfVersion(80), pairs, korean: neighbor == "Korean_Wansung");
 
-        this.pages = table.Weigh(out var byCode, out this.HighestPrimary);
+        this.pages = table.Weigh(out var byCode, out this.units);
+        this.HighestPrimary = (uint)this.units.Length - 1;
         this.joined = [];
         foreach (var group in pairs.GroupBy(static pair => pair.Letters[0]))
         {
@@ -201,6 +206,9 @@ internal sealed class CollationWeights
     /// <summary>The weight of the vowel <c>ー</c> prolongs after a letter, the letter itself where it isn't kana.</summary>
     internal ulong VowelOf(ulong letter) => this.vowels.GetValueOrDefault(PrimaryOf(letter), letter);
 
+    /// <summary>The one or two units of two bytes a letter has in a sort key, the first in the high half, 0 where it has none.</summary>
+    internal uint UnitsOf(ulong letter) => PrimaryOf(letter) is var primary && primary < this.units.Length ? this.units[primary] : 0;
+
     /// <summary>Whether <paramref name="letter"/> is kana.</summary>
     internal bool IsKana(ulong letter) => this.vowels.ContainsKey(PrimaryOf(letter));
 
@@ -265,6 +273,9 @@ internal sealed class CollationWeights
         return map.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
+    /// <summary>Opens the section of a <c>SQL_</c> name's sort order, for <see cref="Collation.SortOrderCollation"/>.</summary>
+    internal static Reader OpenSortOrder(string name) => Open(sections.Value[name]);
+
     private static Reader Open(string base64)
     {
         // Convert.FromBase64String passes over the line ends.
@@ -300,7 +311,8 @@ internal sealed class CollationWeights
         return all;
     }
 
-    private struct Reader(byte[] bytes)
+    /// <summary>Reads the numbers a section is made of.</summary>
+    internal struct Reader(byte[] bytes)
     {
         private readonly byte[] bytes = bytes;
 
@@ -324,6 +336,14 @@ internal sealed class CollationWeights
             return (value & 1) == 0 ? value >> 1 : -((value + 1) >> 1);
         }
 
+        /// <summary>A letter's units, written as they differ from the last's.</summary>
+        public uint NextUnits(uint last)
+        {
+            var first = this.NextSigned();
+            var second = this.NextSigned() + (first == 0 ? (ushort)last : 0);
+            return (uint)(((last >> 16) + first) << 16) | (uint)second;
+        }
+
         public string NextText()
         {
             var letters = new char[this.Next()];
@@ -344,6 +364,9 @@ internal sealed class CollationWeights
         private readonly long[] places;
 
         private readonly ulong[] low;
+
+        // The units of each letter in a sort key, by its place.
+        private readonly Dictionary<long, uint> units = [];
 
         // The digraphs of the family, whose codes are past the BMP.
         private readonly Dictionary<int, (long Place, ulong Low)> others = [];
@@ -378,6 +401,10 @@ internal sealed class CollationWeights
                 }
                 table.Set(c, kind, (head & 8) != 0, (long)place << 16, accent, form);
             }
+            var units = 0u;
+            var letters = reader.Next();
+            for (var letter = 1; letter <= letters; letter++)
+                table.units[(long)letter << 16] = units = reader.NextUnits(units);
             if (version == 140)
                 table.Apply(sections.Value["=140"], null, []);
             return table;
@@ -406,19 +433,25 @@ internal sealed class CollationWeights
             var reader = Open(section);
             var here = written is null ? null : this.PlacesHere(written);
             int c = 0, anchor = 0, after = 0;
+            var units = 0u;
             for (var count = reader.Next(); count > 0; count--)
             {
                 c += reader.NextSigned();
                 var head = reader.Next();
                 var kind = kinds[head & 7];
                 int accent = 0, form = 0;
+                var isNew = false;
                 if (kind is Kind.Letter or Kind.Repeats)
                 {
-                    var from = anchor;
+                    var (from, last) = (anchor, after);
                     anchor += reader.NextSigned();
                     after = reader.NextSigned() + (anchor == from ? after : 0);
                     accent = Math.Max(0, reader.NextSigned());
                     form = reader.Next();
+                    // The first character of a letter of the family's own.
+                    isNew = after > 0 && (anchor != from || after != last);
+                    if (isNew)
+                        units = reader.NextUnits(units);
                 }
                 else if (kind is Kind.Mark or Kind.Minimal)
                 {
@@ -435,7 +468,19 @@ internal sealed class CollationWeights
                     if (c >= '\u2E80' && place >= this.places['ん'] && place < this.places['\uAC00'])
                         place = this.places['\uD7A3'];
                 }
+                if (isNew)
+                    this.units[place + after] = units;
                 this.Set(c, kind, (head & 8) != 0, place + after, accent, form);
+            }
+            // The letters of the version that are other units in this family's sort
+            // keys, Korean having those of most scripts elsewhere.
+            anchor = 0;
+            units = 0;
+            for (var count = reader.Next(); count > 0; count--)
+            {
+                anchor += reader.Next();
+                units = reader.NextUnits(units);
+                this.units[here is null ? (long)anchor << 16 : here[anchor]] = units;
             }
             for (var count = reader.Next(); count > 0; count--)
             {
@@ -469,8 +514,8 @@ internal sealed class CollationWeights
             }
         }
 
-        /// <summary>The weights by character, their letters numbered in order; <paramref name="byCode"/> has those of the digraphs as well.</summary>
-        public ulong[][] Weigh(out Func<int, ulong> byCode, out uint highest)
+        /// <summary>The weights by character, their letters numbered in order; <paramref name="byCode"/> has those of the digraphs as well, and <paramref name="unitsByLetter"/> each letter's units.</summary>
+        public ulong[][] Weigh(out Func<int, ulong> byCode, out uint[] unitsByLetter)
         {
             var order = new List<long>(this.places.Length + this.others.Count);
             foreach (var place in this.places)
@@ -484,7 +529,9 @@ internal sealed class CollationWeights
             var ranks = new Dictionary<long, ulong>(order.Count);
             foreach (var place in order)
                 _ = ranks.TryAdd(place, (ulong)ranks.Count + 1);
-            highest = (uint)ranks.Count;
+            unitsByLetter = new uint[ranks.Count + 1];
+            foreach (var (place, rank) in ranks)
+                unitsByLetter[rank] = this.units.GetValueOrDefault(place);
 
             var pages = new ulong[256][];
             for (var page = 0; page < pages.Length; page++)

@@ -1,7 +1,7 @@
 """Writes the weights extract.py read as the simulator's resource; see README.md."""
 import base64, bisect, collections, gzip, json, os, sys, unicodedata, zlib
 
-from extract import BASES, FIRST_DIGRAPH, digraphs, version
+from extract import BASES, FIRST_DIGRAPH, SQL_DIGRAPHS, code_page, digraphs, version
 
 RESOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/SqlServerSimulator/Collation.Weights.txt")
 
@@ -38,6 +38,22 @@ def numbered(values):
     return {value: n + 1 for n, value in enumerate(sorted(set(values)))}
 
 
+def rotated(word, by):
+    return (word >> by | word << 32 - by) & 0xFFFFFFFF
+
+
+def units_of(before_dot, alone, dot):
+    """
+    The one or two units of two bytes a letter has in a sort key, from the
+    checksums of it with a full stop behind and of it alone: four bytes fold as
+    a word and the rest one by one, each onto the last turned left by three.
+    """
+    if before_dot >> 16 == dot:
+        return (before_dot & 0xFF) << 8 | before_dot >> 8 & 0xFF, 0
+    word = rotated(rotated(before_dot ^ dot >> 8, 3) ^ dot & 0xFF, 3)
+    return ((word & 0xFF) << 8 | word >> 8 & 0xFF, (word >> 16 & 0xFF) << 8 | word >> 24) if word == alone else (0, 0)
+
+
 class Table:
     """A family's weights by character, the digraphs' from FIRST_DIGRAPH on."""
 
@@ -54,6 +70,14 @@ class Table:
             read[int(code)] = [kind, int(keeps), int(letter), int(place), int(accent or 0), tuple(map(int, ranks.split(","))) if ranks else (1,) * 6]
         self.composed = set(map(int, lines["composed"]))
         self.apart = set(map(int, lines["apart"]))
+        dot, *checksums = lines["units"]
+        self.units = {}
+        for code, *folds in (entry.split(":") for entry in checksums):
+            before_dot, alone = (int(fold) & 0xFFFFFFFF for fold in folds)
+            letter = read[int(code)][2]
+            if not any(self.units.get(letter, (0, 0))):
+                # A space folds to nothing by itself.
+                self.units[letter] = (0x0702, 0) if int(code) == ord(" ") else units_of(before_dot, alone, int(dot) & 0xFFFF)
         for c in self.apart | (set(map(ord, UMLAUTS)) if family.startswith("German_PhoneBook") else set()):
             read[c][0] = "X"
         if family.startswith("Tamazight"):
@@ -61,6 +85,7 @@ class Table:
             degree = base.weights[ord("°")]
             before = max((weight.letter, c) for c, weight in base.weights.items() if weight.letter < degree.letter and read.get(c, "W")[0] == "L")[1]
             read[ord("°")] = ["L", degree.flag, read[before][2] + 0.5, 0, degree.accent, (1,) * 6]
+            self.units[read[before][2] + 0.5] = base.units[degree.letter]
 
         letters = collections.defaultdict(list)
         for c, entry in read.items():
@@ -137,6 +162,11 @@ class Writer(bytearray):
             self.number(ord(c))
 
 
+    def units_since(self, units, last):
+        self.signed(units[0] - last[0])
+        self.signed(units[1] - (last[1] if units[0] == last[0] else 0))
+
+
 FORMS = {}
 
 
@@ -163,6 +193,12 @@ def whole(table):
         elif weight.kind in (MARK, MINIMAL):
             writer.number(weight.accent)
         last = c
+    letters = max(weight.letter for weight in characters.values())
+    writer.number(letters)
+    last = (0, 0)
+    for letter in range(1, letters + 1):
+        writer.units_since(table.units.get(letter, last), last)
+        last = table.units.get(letter, last)
     return writer
 
 
@@ -187,7 +223,9 @@ def moved(characters, place):
 def changes(table, base):
     """
     What a family has otherwise than its version, as (character, weight, letter
-    of the version it is or follows, how many of the family's own come between).
+    of the version it is or follows, how many of the family's own come between,
+    units of such a letter); and the letters of the version whose units it has
+    otherwise.
     """
     both = [c for c in table.weights if c < FIRST_DIGRAPH and table.is_letter(c) and base.is_letter(c)]
     both.sort(key=lambda c: (base.weights[c].letter, base.weights[c].accent, c))
@@ -217,28 +255,30 @@ def changes(table, base):
             members[table.weights[c].letter].append(c)
     found, anchor, after = [], 0, 0
     for letter in sorted(members):
-        shift = 0
+        shift, units = 0, None
         if letter in same:
             anchor, after = same[letter], 0
             shifts = collections.Counter(base.weights[c].accent - table.weights[c].accent for c in members[letter] if base.is_letter(c) and base.weights[c].letter == anchor)
             shift = max(shifts.most_common(1)[0][0] if shifts else 0, -min(table.weights[c].accent for c in members[letter]))
         else:
             after += 1
+            units = table.units.get(letter, (0, 0))
         for c in sorted(members[letter]):
             weight = table.weights[c]._replace(letter=anchor, accent=table.weights[c].accent + shift)
             if letter not in same or not base.is_letter(c) or base.weights[c] != weight:
-                found.append((c, weight, anchor, after))
+                found.append((c, weight, anchor, after, units))
     for c in range(FIRST_DIGRAPH):
         weight = table.weights.get(c, Weight(NOTHING, 0, 0, 0, NO_FORM))
         if weight.kind not in (LETTER, REPEATS) and weight != base.weights.get(c, Weight(NOTHING, 0, 0, 0, NO_FORM)):
-            found.append((c, weight, 0, 0))
-    return found
+            found.append((c, weight, 0, 0, None))
+    others = [(same[letter], table.units[letter]) for letter in sorted(same) if table.units[letter] != base.units.get(same[letter]) and any(table.units[letter])]
+    return found, others
 
 
-def section(found, letters):
-    writer, last, last_anchor, last_after = Writer(), 0, 0, 0
+def section(found, others, letters):
+    writer, last, last_anchor, last_after, last_units = Writer(), 0, 0, 0, (0, 0)
     writer.number(len(found))
-    for c, weight, anchor, after in found:
+    for c, weight, anchor, after, units in found:
         writer.signed(c - last)
         writer.number(weight.kind | weight.flag << 3)
         if weight.kind in (LETTER, REPEATS):
@@ -246,10 +286,19 @@ def section(found, letters):
             writer.signed(after - (last_after if anchor == last_anchor else 0))
             writer.signed(weight.accent)
             writer.number(form_number(weight.form))
+            if units is not None and (anchor, after) != (last_anchor, last_after):
+                writer.units_since(units, last_units)
+                last_units = units
             last_anchor, last_after = anchor, after
         elif weight.kind in (MARK, MINIMAL):
             writer.number(weight.accent)
         last = c
+    writer.number(len(others))
+    last_letter, last_units = 0, (0, 0)
+    for letter, units in others:
+        writer.number(letter - last_letter)
+        writer.units_since(units, last_units)
+        last_letter, last_units = letter, units
     writer.number(len(letters))
     for text, c in letters:
         writer.text(text)
@@ -257,8 +306,50 @@ def section(found, letters):
     return writer
 
 
+def rotated_left(word, by):
+    return (word << by | word >> 32 - by) & 0xFFFFFFFF
+
+
+def sort_order(folder, name):
+    """
+    A SQL_ name's varchar data: what each byte weighs, the letter in its low
+    byte and the accent, or the case with it, in the high one. CHECKSUM folds
+    each letter onto the last turned left by four.
+    """
+    with gzip.open(os.path.join(folder, name + ".txt.gz"), "rt", encoding="utf-8") as file:
+        folds = {int(n): int(fold) & 0xFFFFFFFF for n, fold in (entry.split(":") for entry in file.read().split("|", 1)[1].split())}
+    weights = [folds[b] for b in range(256)]
+    x = weights[ord("x")]
+    weights[ord(" ")] = (folds[512] ^ x) >> 4
+    writer, ligatures = Writer(), []
+    singles = {weight & 0xFF for b, weight in enumerate(weights) if b == 32 or folds[256 + b] == rotated_left(x, 4) ^ weight}
+    for b, weight in enumerate(weights):
+        if b != 32 and folds[256 + b] != rotated_left(x, 4) ^ weight:
+            assert folds[256 + b] == rotated_left(x, 8) ^ weight, (name, b)
+            letters = {"æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "þ": "th", "Þ": "TH", "آ": "اا"}[bytes([b]).decode(code_page(name))]
+            first = weights[letters[0].encode(code_page(name))[0]]
+            second = weight ^ first << 4
+            assert second < 0x10000 and second & 0xFF in singles, (name, b)
+            ligatures.append((b, first, second))
+            weights[b] = 0
+    for weight in weights:
+        writer.number(weight)
+    writer.number(len(ligatures))
+    for ligature in ligatures:
+        for number in ligature:
+            writer.number(number)
+    pairs = [form for family, letters in SQL_DIGRAPHS.items() if name.startswith(family)
+             for letter in letters.split() for form in (letter, letter[0].upper() + letter[1:], letter.upper())]
+    writer.number(len(pairs))
+    for n, pair in enumerate(pairs):
+        writer.text(pair)
+        writer.number(folds[1000 + n])
+    return writer
+
+
 def main(folder):
-    families = sorted(name[:-7] for name in os.listdir(folder) if name.endswith(".txt.gz"))
+    names = sorted(name[:-7] for name in os.listdir(folder) if name.endswith(".txt.gz"))
+    families = [name for name in names if not name.startswith("SQL_")]
     bases = {of: Table(folder, family) for of, family in BASES.items()}
     sections = [("=" + of, whole(table)) for of, table in bases.items()]
 
@@ -266,8 +357,9 @@ def main(folder):
     # have otherwise than version 100 but for the ideographs.
     latest = Table(folder, "Japanese_Bushu_Kakusu_140")
     unlike = lambda c: latest.weights.get(c, Weight(NOTHING, 0, 0, 0, NO_FORM)).kind != bases["100"].weights.get(c, Weight(NOTHING, 0, 0, 0, NO_FORM)).kind
-    sections.append(("=140", section([change for change in changes(latest, bases["100"])
-                                      if unlike(change[0]) and change[0] != 0x2015 or not is_ideographic(change[0]) and change[0] not in (0x2015, 0x5C, 0xA5, 0xFF3C)], [])))
+    found, _ = changes(latest, bases["100"])
+    sections.append(("=140", section([change for change in found
+                                      if unlike(change[0]) and change[0] != 0x2015 or not is_ideographic(change[0]) and change[0] not in (0x2015, 0x5C, 0xA5, 0xFF3C)], [], [])))
 
     for family in families:
         # French has every weight of its version: it compares accents from the
@@ -277,11 +369,13 @@ def main(folder):
         base = bases[version(family)]
         table = Table(folder, family, base)
         letters = [] if is_east_asian(family) else [(text, c) for c, text in table.digraphs.items()] + table.letters_with_marks()
-        found = changes(table, base)
+        found, others = changes(table, base)
         # Three Lao marks come out otherwise in Latin1_General's own sweep.
         if letters or not {change[0] for change in found} <= {0xEC6, 0xEC9, 0xECB}:
-            sections.append((family, section(found, letters)))
-            print(f"{family}: {len(found)} changes, {len(letters)} letters of several characters")
+            sections.append((family, section(found, others, letters)))
+            print(f"{family}: {len(found)} changes, {len(others)} other units, {len(letters)} letters of several characters")
+
+    sections += [(name, sort_order(folder, name)) for name in names if name.startswith("SQL_")]
 
     with open(os.path.join(folder, "expansions.json"), encoding="utf-8") as file:
         expansions = {int(c): letters for c, letters in json.load(file).items()}

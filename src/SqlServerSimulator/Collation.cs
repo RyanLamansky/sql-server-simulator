@@ -394,10 +394,9 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     /// <c>Sn</c>, <c>Az</c> → <c>B</c>). That is what lets an index seek
     /// confine a <c>LIKE</c> to its literal prefix. It holds where those
     /// characters order alphabetically, digits apart, and no two of them weigh
-    /// as one: the binary collations and the invariant-culture order the Latin1
-    /// General and <c>SQL_</c> names share, and in no culture's own order,
-    /// which may contract a pair (Danish <c>aa</c>, Hungarian <c>cs</c>, Czech
-    /// <c>ch</c>).
+    /// as one: the binary collations and every language that neither moves one
+    /// of them (Lithuanian <c>y</c>, Swedish <c>w</c>) nor writes a letter with
+    /// several (Danish <c>aa</c>, Hungarian <c>cs</c>, Czech <c>ch</c>).
     /// </summary>
     internal virtual bool SortsAsciiPrefixesTogether => false;
 
@@ -411,12 +410,7 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     /// whatever lies between dropped (<c>Smith, J</c> → <c>Smith, I</c> and
     /// <c>Smith, K</c>, <c>A-9</c> → <c>B</c>). It holds where whatever
     /// <c>LIKE</c> matches to a character of the run weighs as that character
-    /// does in the order keys are sorted by: the binary collations, which
-    /// match and order by code unit or byte, and the Latin1-General tables,
-    /// which weigh every text by the table — never the invariant-culture
-    /// order, which weighs an ASCII hyphen or apostrophe at the final level
-    /// only and a fullwidth one, which <c>LIKE</c> matches to it, at the
-    /// primary level.
+    /// does in the order keys are sorted by, as in all that hold the other.
     /// </summary>
     internal virtual bool SortsPrintableAsciiPrefixesTogether => false;
 
@@ -447,12 +441,6 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     /// it once.
     /// </summary>
     internal virtual bool ReadsWholeCharacters => this.IsSupplementaryCharacterAware;
-
-    /// <summary>
-    /// Whether <c>CHECKSUM</c> folds national text by the version 100 table of
-    /// weights rather than the unversioned one, null where it goes by neither.
-    /// </summary>
-    internal virtual bool? ChecksumsByVersion100 => null;
 
     /// <summary>
     /// The byte encoding the storage layer uses when this collation is

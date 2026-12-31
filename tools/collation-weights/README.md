@@ -9,7 +9,7 @@ python3 extract.py /tmp/weights          # about 6 minutes, creates and drops ta
 python3 pack.py /tmp/weights             # about 2 minutes
 ```
 
-`extract.py` leaves a file per collation name in the folder, some 60 MB, and passes over the names it finds there, so it can be stopped and started again.
+`extract.py` leaves a file per collation family, and per `SQL_` name for its `varchar` data, in the folder, some 60 MB, and passes over the names it finds there, so it can be stopped and started again.
 Name one or more families behind the folder to read only those.
 
 `pack.py` normalizes what it finds, tells each family by its changes to the table of its version, and reports a family whose accents don't add up.

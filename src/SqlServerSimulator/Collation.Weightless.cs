@@ -73,27 +73,6 @@ internal sealed class WeightlessCharacters(CollationWeights weights, bool ignore
         return false;
     }
 
-    /// <summary><paramref name="s"/> without the characters that weigh nothing under any name of the version, and with each ligature as its letters.</summary>
-    internal string ForChecksum(string s)
-    {
-        System.Text.StringBuilder? kept = null;
-        for (var i = 0; i < s.Length; i++)
-        {
-            var kind = CollationWeights.KindOf(this.weights[s[i]]);
-            if (kind is CollationWeights.Kind.Nothing or CollationWeights.Kind.Expands)
-            {
-                kept ??= new System.Text.StringBuilder(s.Length + 8).Append(s, 0, i);
-                if (kind == CollationWeights.Kind.Expands)
-                    _ = kept.Append(CollationWeights.ExpansionOf(s[i]));
-            }
-            else
-            {
-                _ = kept?.Append(s[i]);
-            }
-        }
-        return kept?.ToString() ?? s;
-    }
-
     /// <summary>
     /// Whether the code unit at <paramref name="i"/> weighs nothing on real —
     /// which <c>LIKE</c>'s <c>_</c> doesn't count as a character of its own

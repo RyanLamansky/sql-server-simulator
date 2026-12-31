@@ -262,71 +262,23 @@ internal sealed class Checksum : Expression
         var collation = value.Type.Collation ?? Collation.Baseline;
         var national = SqlType.IsNationalStringCategory(value.Type);
         var hash = 0u;
-        if (!national && (isBinary || collation is Collation.SortOrderCollation { UsesSortOrder52: true }))
+        // The bytes of varchar data fold as signed ones where nothing weighs
+        // them, under BINARY_CHECKSUM or a binary name (probed 2026-12-31
+        // against SQL Server 2025), and else its letters do.
+        if (!isBinary && collation is Collation.SortOrderCollation sortOrder)
+            return sortOrder.Checksum(text);
+        if (!isBinary && collation is Collation.WindowsCollation windows)
+            return ChecksumWeights.Fold(windows, value.AsString);
+        if (!national)
         {
             foreach (var b in collation.StorageEncoding.GetBytes(text))
-            {
-                // Æ, æ and ß sort as the pairs they expand to, so each takes
-                // two places in the fold, its weight the pair's own: 'aß' is
-                // 38304 and 'Straße' -1434035566 (probed 2026-10-06 against
-                // SQL Server 2025, every other byte taking one place).
-                var places = !isBinary && (b is 0xC6 or 0xDF or 0xE6) ? 8 : 4;
-                hash = BitOperations.RotateLeft(hash, places) ^ (isBinary ? (uint)(sbyte)b : Cp1252CiAsChecksumWeight[b]);
-            }
+                hash = BitOperations.RotateLeft(hash, 4) ^ (uint)(sbyte)b;
             return hash;
         }
-        // A SQL name's varchar data over code page 850 or 437 folds its own
-        // sort order's weights.
-        if (!national && !isBinary && ChecksumWeights.TryFoldSqlSortOrder(collation, text, out var sorted))
-            return sorted;
-        // Any other name folds its primary weights — a SQL name's varchar data
-        // excepted, which its own sort order weighs.
-        if (!isBinary
-            && collation.ChecksumsByVersion100 is { } version100
-            && (national || !collation.Name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase))
-            && ChecksumWeights.TryFold(collation.Weightless?.ForChecksum(value.AsString) ?? value.AsString, version100, out var weighed))
-        {
-            return weighed;
-        }
-        // Elsewhere the sort weights aren't reproduced; folding the case-folded
-        // characters keeps strings the collation calls equal hashing alike,
-        // and a binary collation's own fold is the characters' (probed
-        // 2026-10-06 against SQL Server 2025).
-        if (!isBinary && !collation.CaseSensitive)
-            text = text.ToUpperInvariant();
         foreach (var unit in text)
             hash = BitOperations.RotateLeft(hash, 4) ^ unit;
         return hash;
     }
-
-    /// <summary>
-    /// The per-byte sort weight <c>CHECKSUM</c> folds for a <c>varchar</c>
-    /// under <c>SQL_Latin1_General_CP1_CI_AS</c>: the primary weight in the low
-    /// byte (a letter's case folded) and the accent in the high one, so
-    /// <c>'a'</c> is 142, <c>'A'</c> 142 and <c>'é'</c> <c>0x392</c> — read off
-    /// <c>CHECKSUM(CHAR(n))</c> for every byte on SQL Server 2025, 2026-09-25,
-    /// save the space, which that call trims away and <c>CHECKSUM(' x')</c>
-    /// shows to weigh 32.
-    /// </summary>
-    private static ReadOnlySpan<ushort> Cp1252CiAsChecksumWeight =>
-    [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-        32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-        132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 48, 49, 50, 51, 52, 53,
-        54, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
-        157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 55, 56, 57, 58, 59,
-        60, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
-        157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 61, 62, 63, 64, 65,
-        66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81,
-        82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97,
-        98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
-        114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,
-        654, 910, 1166, 1422, 1678, 1934, 6514, 400, 658, 914, 1170, 1426, 406, 662, 918, 1174,
-        168, 411, 412, 668, 924, 1180, 1436, 130, 1692, 418, 674, 930, 1186, 422, 169, 7072,
-        654, 910, 1166, 1422, 1678, 1934, 6514, 400, 658, 914, 1170, 1426, 406, 662, 918, 1174,
-        168, 411, 412, 668, 924, 1180, 1436, 131, 1692, 418, 674, 930, 1186, 422, 169, 678,
-    ];
 
     private static uint Fold(long value) => (uint)(value >> 32) ^ (uint)value;
 
