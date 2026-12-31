@@ -33,10 +33,10 @@ internal sealed class Ascii(ParserContext context) : Expression
         if (s.Length == 0)
             return SqlValue.Null(SqlType.Int32);
         // Widest single-character encoding across the supported code pages is
-        // 4 bytes (UTF-8 astral, which a lone surrogate can't reach anyway).
+        // 4 bytes (a supplementary character's in UTF-8).
         Span<byte> encoded = stackalloc byte[4];
         var encoding = (isString ? v.Type.Collation : null) ?? Collation.Baseline;
-        var written = encoding.StorageEncoding.GetBytes(s.AsSpan(0, 1), encoded);
+        var written = encoding.StorageEncoding.GetBytes(s.AsSpan(0, s.Length > 1 && char.IsSurrogatePair(s[0], s[1]) ? 2 : 1), encoded);
         return SqlValue.FromInt32(written == 0 ? 0 : encoded[0]);
     }
 

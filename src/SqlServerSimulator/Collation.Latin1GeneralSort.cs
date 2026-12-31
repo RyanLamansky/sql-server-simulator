@@ -858,6 +858,10 @@ internal abstract partial class Collation
             public readonly int Anchor = anchor;
         }
 
+        // Where the characters no alphabet has begin to weigh, past any weight
+        // of the table.
+        private const int Supplementary = 0x100000, Ideographs = 0x400000, LaterIdeographs = 0x500000;
+
         private Outsider OutsiderOf(int rune) => this.outsiders.GetOrAdd(rune, static (rune, self) => self.ResolveOutsider(rune), this);
 
         private Outsider ResolveOutsider(int rune)
@@ -865,6 +869,15 @@ internal abstract partial class Collation
             // A lone surrogate half reaches here as its own code unit.
             var text = rune <= char.MaxValue ? ((char)rune).ToString() : char.ConvertFromUtf32(rune);
             var standsAlone = rune <= char.MaxValue && this.Weightless?.IsStandingMark((char)rune) == true;
+            // A character past the BMP weighs as itself, whatever it is a form
+            // of ('𝒜' is no 'A'), by its code point: above every alphabet and
+            // the private-use characters, and below Hangul and the ideographs,
+            // whose later planes come last (probed 2026-12-31 against SQL Server
+            // 2025). The unversioned names weigh none.
+            if (rune > char.MaxValue && this.inner.Weightless.WeighsPairs)
+                return new(null, 0, (rune >= 0x20000 ? LaterIdeographs : Supplementary) + rune);
+            if (rune is (>= 0x3400 and <= 0x9FFF) or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) && this.SpellingOf(text) is null)
+                return new(null, 0, Ideographs);
             if (!standsAlone && this.inner.Equals(text, string.Empty))
                 return new(string.Empty, 0, 0);
             if (this.SpellingOf(text) is { } spelling)

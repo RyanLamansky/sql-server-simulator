@@ -762,8 +762,8 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
             }
             else
             {
-                x = weightless.RemoveDropped(x);
-                y = weightless.RemoveDropped(y);
+                x = weightless.AsWeighed(x);
+                y = weightless.AsWeighed(y);
                 var primary = this.compareInfo.Compare(weightless.StripMinimal(x), weightless.StripMinimal(y), this.equalityOptions);
                 result = primary != 0 ? primary : weightless.MinimalTiebreak(x, y);
             }
@@ -806,7 +806,7 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         // the contract allows.
         public override int GetHashCode(string obj)
         {
-            obj = this.Weightless.RemoveDropped(obj);
+            obj = this.Weightless.AsWeighed(obj);
             if (!this.weightsNul || !obj.Contains('\0', StringComparison.Ordinal))
                 return this.compareInfo.GetHashCode(obj, this.equalityOptions);
             var hash = new HashCode();
@@ -1046,6 +1046,10 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         internal override Encoding StorageEncoding => Encoding.UTF8;
 
         internal override int AnsiCodePage => 65001;
+
+        // Its data is counted in characters, though the same name's nvarchar
+        // data is in code units (probed 2026-12-31 against SQL Server 2025).
+        internal override bool IsSupplementaryCharacterAware => true;
 
         public override int Compare(string? x, string? y)
         {

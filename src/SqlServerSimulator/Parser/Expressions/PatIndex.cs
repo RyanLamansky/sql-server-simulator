@@ -74,10 +74,23 @@ internal sealed class PatIndex : Expression
         if (SqlType.IsStringCategory(p.Type))
             patternString = StringScalars.TextUnder(p, collation);
         var index = this.patterns.Get(patternString, escapeChar: null, collation).Find(subjectStr, slack);
+        // Characters weighing nothing match along with the one after them, but
+        // the position is that one's, save for a pattern that starts with a
+        // literal or is all wildcard: '%b%' finds NCHAR(888) + N'b' at 2 and
+        // 'b%' at 1 (probed 2026-12-31 against SQL Server 2025).
+        if (index >= 0 && collation.Weightless is { } weights && (patternString.StartsWith('_') || patternString.StartsWith('[') || (patternString.StartsWith('%') && patternString.AsSpan().ContainsAnyExcept('%'))))
+        {
+            var weighing = index;
+            while (weighing < subjectStr.Length && (subjectStr[weighing] != '\0' || !collation.WeightsNul) && weights.IsWeightlessAt(subjectStr, weighing))
+                weighing++;
+            if (weighing < subjectStr.Length)
+                index = weighing;
+        }
         // Result position is code-unit-based under non-SC, codepoint-based
-        // under _SC_ — matches CHARINDEX dispatch on the subject's collation.
+        // under _SC_ and every UTF-8 name — matches CHARINDEX dispatch on the
+        // subject's collation, a binary UTF-8 name's apart.
         var position = index < 0 ? 0L
-            : collation.IsSupplementaryCharacterAware
+            : collation.IsSupplementaryCharacterAware || collation.StorageEncoding.CodePage == 65001
                 ? (long)SupplementaryCharacters.CodeUnitToCodepoint(subjectStr, index) + 1
                 : (long)index + 1;
         return isBig ? SqlValue.FromInt64(position) : SqlValue.FromInt32((int)position);

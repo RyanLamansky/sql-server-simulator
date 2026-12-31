@@ -540,9 +540,9 @@ internal sealed class LikeMatcher
         return count;
     }
 
-    // Surrogates keep the collation-vintage rule of ElementLength.
+    // A surrogate pair a collation weighs keeps the rule of ElementLength.
     private bool IsWeightlessAt(ReadOnlySpan<char> s, int i) =>
-        this.weightless is { } weightless && !char.IsSurrogate(s[i]) && (s[i] != '\0' || !this.collation.WeightsNul) && weightless.IsWeightlessAt(s, i);
+        this.weightless is { } weightless && !(char.IsSurrogate(s[i]) && weightless.WeighsPairs) && (s[i] != '\0' || !this.collation.WeightsNul) && weightless.IsWeightlessAt(s, i);
 
     /// <summary>
     /// The code units that attach to the character before them. The Unicode

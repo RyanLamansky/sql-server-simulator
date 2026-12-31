@@ -54,7 +54,10 @@ internal sealed class WeightlessCharacters
     /// <summary>Hyphen, apostrophe, and what <see cref="CompareInfo"/> ignores where real weighs.</summary>
     private readonly SearchValues<char> minimal;
 
-    /// <summary>The union of the two: a string holding none of these compares through <see cref="CompareInfo"/> as it stands.</summary>
+    /// <summary>What <see cref="AsWeighed"/> removes or rewrites: the dropped characters and, where they weigh, the surrogates.</summary>
+    private readonly SearchValues<char> rewritten;
+
+    /// <summary>The union of the two and the surrogates: a string holding none of these compares through <see cref="CompareInfo"/> as it stands.</summary>
     private readonly SearchValues<char> special;
 
     /// <summary>What <see cref="ForSearch"/> rewrites: the dropped characters and the keys of <see cref="searchStandIns"/>.</summary>
@@ -67,7 +70,7 @@ internal sealed class WeightlessCharacters
     private readonly SearchValues<char> standingMarks;
 
     /// <summary>Version 90 and later weigh every surrogate pair; the unversioned names drop both halves.</summary>
-    private readonly bool pairsWeighted;
+    internal readonly bool WeighsPairs;
 
     /// <summary>
     /// A character both engines ignore, which stands in for a dropped one where
@@ -114,11 +117,13 @@ internal sealed class WeightlessCharacters
         // The word joiner breaks no grapheme cluster, so a search reads the
         // characters around it as it would read them without it.
         this.Filler = '\u2060';
-        this.pairsWeighted = version >= 90;
+        this.WeighsPairs = version >= 90;
         this.weightless = SearchValues.Create(weightless.ToArray());
         this.dropped = SearchValues.Create(dropped.ToArray());
         this.minimal = SearchValues.Create(minimal.ToArray());
-        this.special = SearchValues.Create([.. dropped, .. minimal]);
+        var surrogates = this.WeighsPairs ? Enumerable.Range(0xD800, 0x800).Select(static c => (char)c).ToArray() : [];
+        this.rewritten = SearchValues.Create([.. dropped, .. surrogates]);
+        this.special = SearchValues.Create([.. dropped, .. minimal, .. surrogates]);
         // Hyphen and apostrophe already weigh something to CompareInfo; the
         // stand-ins come from the top of the private-use area, one apiece.
         // The no-break space and the U+2000..U+200A spaces are spaces to
@@ -149,13 +154,10 @@ internal sealed class WeightlessCharacters
     /// <summary>Whether <paramref name="s"/> holds anything <see cref="CompareInfo"/> can't be trusted with.</summary>
     internal bool IsSpecial(ReadOnlySpan<char> s) => s.ContainsAny(this.special);
 
-    /// <summary>Whether <paramref name="s"/> holds a character real ignores and <see cref="CompareInfo"/> doesn't.</summary>
-    internal bool HasDropped(ReadOnlySpan<char> s) => s.ContainsAny(this.dropped);
-
     private bool IsDroppedAt(ReadOnlySpan<char> s, int i, out int width)
     {
         var c = s[i];
-        if (this.pairsWeighted && char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+        if (this.WeighsPairs && char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
         {
             width = 2;
             return false;
@@ -165,10 +167,17 @@ internal sealed class WeightlessCharacters
         return this.dropped.Contains(c);
     }
 
-    /// <summary><paramref name="s"/> without the characters real ignores; the same instance when it holds none.</summary>
-    internal string RemoveDropped(string s)
+    /// <summary>
+    /// <paramref name="s"/> without the characters real ignores, and with each
+    /// supplementary character as two private-use ones that spell its code
+    /// point: real orders those by it after every alphabet, each equal to
+    /// itself alone, where <see cref="CompareInfo"/> has emoji ahead of the
+    /// digits and calls <c>𝒜</c> an <c>A</c> (probed 2026-12-31 against SQL
+    /// Server 2025). The same instance when it holds neither.
+    /// </summary>
+    internal string AsWeighed(string s)
     {
-        if (!this.HasDropped(s))
+        if (!s.AsSpan().ContainsAny(this.rewritten))
             return s;
         var buffer = s.Length <= 256 ? stackalloc char[s.Length] : new char[s.Length];
         var count = 0;
@@ -176,7 +185,15 @@ internal sealed class WeightlessCharacters
         {
             if (!this.IsDroppedAt(s, i, out var width))
             {
-                s.AsSpan(i, width).CopyTo(buffer[count..]);
+                if (width == 2)
+                {
+                    var above = char.ConvertToUtf32(s[i], s[i + 1]) - 0x10000;
+                    (buffer[count], buffer[count + 1]) = ((char)(0xE000 + (above >> 10)), (char)(0xE400 + (above & 0x3FF)));
+                }
+                else
+                {
+                    buffer[count] = s[i];
+                }
                 count += width;
             }
 
@@ -225,7 +242,7 @@ internal sealed class WeightlessCharacters
             return true;
         if (!this.weightless.Contains(c))
             return false;
-        return !this.pairsWeighted || !char.IsSurrogate(c)
+        return !this.WeighsPairs || !char.IsSurrogate(c)
             || (char.IsHighSurrogate(c) ? i + 1 >= s.Length || !char.IsLowSurrogate(s[i + 1]) : i == 0 || !char.IsHighSurrogate(s[i - 1]));
     }
 
