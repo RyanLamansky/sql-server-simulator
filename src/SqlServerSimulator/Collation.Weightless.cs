@@ -81,12 +81,17 @@ internal sealed class WeightlessCharacters
     /// </summary>
     internal readonly char Filler;
 
+    private readonly int version;
+
     /// <summary>Whether these are the characters of version 100 or a later one.</summary>
-    internal readonly bool IsVersion100;
+    internal bool IsVersion100 => this.version >= 100;
+
+    /// <summary>Whether these are the characters of version 140, whose names tell variation selectors.</summary>
+    internal bool IsVersion140 => this.version >= 140;
 
     private WeightlessCharacters(int version, CompareInfo info, CompareOptions options)
     {
-        this.IsVersion100 = version >= 100;
+        this.version = version;
         var accentInsensitive = (options & CompareOptions.IgnoreNonSpace) != 0;
         var real = new bool[0x10000];
         Mark(real, version switch { >= 140 => Weightless140, 100 => Weightless100, 90 => Weightless90, _ => Weightless80 });
@@ -138,7 +143,7 @@ internal sealed class WeightlessCharacters
         var ignoredByCompareInfo = minimal.Where(static c => c is not ('\'' or '-')).Distinct()
             .Concat(Enumerable.Range(0x2000, 11).Select(static c => (char)c).Append('\u00A0')).Distinct().ToArray();
         this.searchStandIns = ignoredByCompareInfo.Select(static (c, index) => (c, (char)(0xF8FF - index))).ToFrozenDictionary(static pair => pair.c, static pair => pair.Item2);
-        this.searchSpecial = SearchValues.Create([.. dropped, .. ignoredByCompareInfo]);
+        this.searchSpecial = SearchValues.Create([.. dropped, .. ignoredByCompareInfo, .. surrogates]);
     }
 
     /// <summary>
@@ -158,91 +163,108 @@ internal sealed class WeightlessCharacters
     /// <summary>Whether <paramref name="s"/> holds anything <see cref="CompareInfo"/> can't be trusted with.</summary>
     internal bool IsSpecial(ReadOnlySpan<char> s) => s.ContainsAny(this.special);
 
-    private bool IsDroppedAt(ReadOnlySpan<char> s, int i, out int width)
-    {
-        var c = s[i];
-        if (this.WeighsPairs && char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
-        {
-            width = 2;
-            return false;
-        }
-
-        width = 1;
-        return this.dropped.Contains(c);
-    }
-
-    /// <summary>Whether a code point, or a code unit standing alone, is written with surrogates.</summary>
-    internal static bool IsSurrogate(int rune) => rune is > char.MaxValue or (>= 0xD800 and <= 0xDFFF);
-
-    /// <summary>The first <see cref="PairWeight"/> above Hangul and the ideographs of the BMP; the others are below them and above everything else.</summary>
-    internal const int PairsAboveIdeographs = 0x30000;
+    /// <summary>
+    /// What stands for the lightest half in a search, which keeps positions and
+    /// asks no order: ideographs of Extension A, which hardly a text holds.
+    /// </summary>
+    private const char FirstHalfStandIn = '\u3400';
 
     /// <summary>
-    /// How the names that weigh pairs order a supplementary character, or half
-    /// of one standing alone, among themselves; null where it weighs nothing.
-    /// Real weighs each half: a high one by its value, save for those of the
-    /// planes 3 to 14, which weigh nothing, so that their characters weigh by
-    /// the low half alone, <c>U+30000</c> as <c>U+40000</c> (probed 2026-12-31
-    /// against SQL Server 2025).
+    /// What half of a supplementary character weighs among the halves, the
+    /// others' being between every alphabet and the ideographs but for those
+    /// from <see cref="HalvesAboveIdeographs"/>; -1 for the first halves of the
+    /// planes 3 to 14, which weigh nothing. Real weighs each half by itself, a
+    /// pair as the two, so <c>U+30000</c> equals <c>U+40000</c> (probed
+    /// 2026-12-31 against SQL Server 2025).
     /// </summary>
-    internal static int? PairWeight(int rune) => rune switch
+    internal static int HalfWeight(char half) => half switch
     {
-        >= 0xDC00 and <= 0xDFFF => 0x20000 + (rune - 0xDC00),
-        >= 0xDB80 and < 0xDC00 => 0x50000 + ((rune - 0xDB80) << 11),
-        >= 0xD880 and < 0xDB80 => null,
-        >= 0xD840 and < 0xD880 => 0x30000 + ((rune - 0xD840) << 11),
-        >= 0xD800 and < 0xD840 => (rune - 0xD800) << 11,
-        >= 0xF0000 => 0x50001 + ((rune - 0xF0000) << 1),
-        >= 0x30000 => 0x20000 + (rune & 0x3FF),
-        >= 0x20000 => 0x30001 + ((rune - 0x20000) << 1),
-        _ => 1 + ((rune - 0x10000) << 1),
+        >= '\uDC00' => 64 + (half - 0xDC00),
+        >= '\uDB80' => HalvesAboveIdeographs + 64 + (half - 0xDB80),
+        >= '\uD880' => -1,
+        >= '\uD840' => HalvesAboveIdeographs + (half - 0xD840),
+        _ => half - 0xD800,
     };
+
+    /// <summary>The first <see cref="HalfWeight"/> above Hangul and the ideographs of the BMP.</summary>
+    internal const int HalvesAboveIdeographs = 64 + 1024;
 
     /// <summary>
     /// <paramref name="s"/> without the characters real ignores, and with each
-    /// supplementary character as four that spell its <see cref="PairWeight"/>,
-    /// noncharacters no text of real's holds with a weight: real orders those by
-    /// it after every alphabet, where <see cref="CompareInfo"/> has emoji ahead
-    /// of the digits and calls <c>𝒜</c> an <c>A</c>. The same instance when it
-    /// holds neither.
+    /// half of a supplementary character as two or three noncharacters that
+    /// spell its <see cref="HalfWeight"/>, which no text of real's holds with a
+    /// weight: real orders those after every alphabet, where
+    /// <see cref="CompareInfo"/> has emoji ahead of the digits and calls
+    /// <c>𝒜</c> an <c>A</c>. <paramref name="room"/>, three places to a
+    /// character, takes the result; <paramref name="s"/> itself when it holds
+    /// neither.
     /// </summary>
-    internal string AsWeighed(string s)
+    internal ReadOnlySpan<char> AsWeighed(ReadOnlySpan<char> s, Span<char> room)
     {
-        if (!s.AsSpan().ContainsAny(this.rewritten))
+        // U+FDD0 and U+FDD1 head contractions of CompareInfo's own.
+        const char First = '\uFDD2';
+        const int Digits = 30, Short = Digits - 1;
+        if (!s.ContainsAny(this.rewritten))
             return s;
-        var buffer = s.Length <= 64 ? stackalloc char[s.Length * 4] : new char[s.Length * 4];
         var count = 0;
-        for (var i = 0; i < s.Length;)
+        foreach (var c in s)
         {
-            if (this.IsDroppedAt(s, i, out var width))
+            if (this.WeighsPairs && char.IsSurrogate(c))
             {
+                var weight = HalfWeight(c);
+                if (weight < 0)
+                    continue;
+                if (weight >= Short * Digits)
+                {
+                    room[count++] = (char)(First + Short);
+                    weight -= Short * Digits;
+                }
+                room[count++] = (char)(First + (weight / Digits));
+                room[count++] = (char)(First + (weight % Digits));
             }
-            else if (!char.IsSurrogate(s[i]) || !this.WeighsPairs)
+            else if (!this.dropped.Contains(c))
             {
-                s.AsSpan(i, width).CopyTo(buffer[count..]);
-                count += width;
+                room[count++] = c;
             }
-            else if (PairWeight(width == 2 ? char.ConvertToUtf32(s[i], s[i + 1]) : s[i]) is { } weight)
-            {
-                for (var shift = 15; shift >= 0; shift -= 5)
-                    buffer[count++] = (char)(FirstNoncharacter + ((weight >> shift) & 31));
-            }
-
-            i += width;
         }
 
-        return new string(buffer[..count]);
+        return room[..count];
     }
 
-    /// <summary>The first of the thirty-two noncharacters <see cref="AsWeighed"/> writes.</summary>
-    internal const char FirstNoncharacter = '\uFDD0';
+    /// <summary>
+    /// Whether <paramref name="c"/> goes with a match that ends right before it
+    /// though it weighs nothing: <c>REPLACE(N'a' + NCHAR(0x0E4C), N'a', N'')</c>
+    /// is empty, where any other character of no weight stays (probed
+    /// 2026-12-31 against SQL Server 2025 by every BMP code unit under eight
+    /// names).
+    /// </summary>
+    internal bool GoesWithMatch(char c) => c switch
+    {
+        '\u0B3C' or '\u0B3D' or '\u0DCA' => this.version == 100,
+        '\u0B70' => this.IsVersion100,
+        '\u0E4C' => true,
+        _ => false,
+    };
 
     /// <summary>
-    /// Whether the code unit at <paramref name="i"/> weighs nothing under any
-    /// name of the version, an accent an accent-insensitive one folds not being
-    /// such: <c>REPLACE</c> leaves those that follow a match in place.
+    /// Whether <paramref name="c"/> weighs nothing under any name of the
+    /// version, an accent an accent-insensitive one folds not being such.
     /// </summary>
-    internal bool IsIgnoredAt(ReadOnlySpan<char> s, int i) => this.ignored.Contains(s[i]) && this.IsWeightlessAt(s, i);
+    internal bool IsIgnored(char c) => this.ignored.Contains(c);
+
+    /// <summary><paramref name="s"/> without the characters that weigh nothing under any name of the version.</summary>
+    internal string WithoutIgnored(string s)
+    {
+        if (!s.AsSpan().ContainsAny(this.ignored))
+            return s;
+        var kept = new System.Text.StringBuilder(s.Length);
+        foreach (var c in s)
+        {
+            if (!this.ignored.Contains(c))
+                _ = kept.Append(c);
+        }
+        return kept.ToString();
+    }
 
     /// <summary>
     /// <paramref name="s"/> made ready for a <see cref="CompareInfo"/> search
@@ -257,13 +279,15 @@ internal sealed class WeightlessCharacters
         if (!s.ContainsAny(this.searchSpecial))
             return s;
         var copy = s.ToArray();
-        for (var i = 0; i < copy.Length;)
+        for (var i = 0; i < copy.Length; i++)
         {
-            if (this.IsDroppedAt(copy, i, out var width))
+            var c = copy[i];
+            if (this.WeighsPairs && char.IsSurrogate(c))
+                copy[i] = HalfWeight(c) is >= 0 and var weight ? (char)(FirstHalfStandIn + weight) : this.Filler;
+            else if (this.dropped.Contains(c))
                 copy[i] = this.Filler;
-            else if (width == 1 && this.searchStandIns.TryGetValue(copy[i], out var standIn))
+            else if (this.searchStandIns.TryGetValue(c, out var standIn))
                 copy[i] = standIn;
-            i += width;
         }
 
         return copy;
@@ -302,19 +326,18 @@ internal sealed class WeightlessCharacters
     internal bool IsMinimal(char c) => this.minimal.Contains(c);
 
     /// <summary><paramref name="s"/> without its minimal-weight characters, for the primary comparison.</summary>
-    internal string StripMinimal(string s)
+    internal ReadOnlySpan<char> StripMinimal(ReadOnlySpan<char> s, Span<char> room)
     {
-        if (!s.AsSpan().ContainsAny(this.minimal))
+        if (!s.ContainsAny(this.minimal))
             return s;
-        var buffer = s.Length <= 256 ? stackalloc char[s.Length] : new char[s.Length];
         var count = 0;
         foreach (var c in s)
         {
             if (!this.minimal.Contains(c))
-                buffer[count++] = c;
+                room[count++] = c;
         }
 
-        return new string(buffer[..count]);
+        return room[..count];
     }
 
     /// <summary>
@@ -324,7 +347,7 @@ internal sealed class WeightlessCharacters
     /// their own weight — the controls, then apostrophe, then hyphen, then the
     /// rest by code point.
     /// </summary>
-    internal int MinimalTiebreak(string x, string y)
+    internal int MinimalTiebreak(ReadOnlySpan<char> x, ReadOnlySpan<char> y)
     {
         int i = 0, j = 0, xBefore = 0, yBefore = 0;
         while (true)
@@ -342,7 +365,7 @@ internal sealed class WeightlessCharacters
 
     // The next minimal character at or after index, or -1; before counts the
     // weighted characters passed on the way.
-    private int NextMinimal(string s, ref int index, ref int before)
+    private int NextMinimal(ReadOnlySpan<char> s, ref int index, ref int before)
     {
         while (index < s.Length)
         {

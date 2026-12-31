@@ -26,11 +26,7 @@ internal sealed class Reverse(ParserContext context) : Expression
             return SqlValue.Null(StringScalars.ResolveRewrittenType(raw.Type, runtime.Batch));
         var value = StringScalars.CoerceToVarchar(raw, runtime.Batch, "reverse");
 
-        var input = value.AsString;
-        var reversed = value.Type.Collation?.IsSupplementaryCharacterAware == true
-            ? SupplementaryCharacters.ReverseByCodepoints(input)
-            : SupplementaryCharacters.ReverseByCodeUnits(input);
-        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), reversed);
+        return SqlValue.FromString(StringScalars.ResolveRewrittenType(value.Type, runtime.Batch), SupplementaryCharacters.Of(value.Type).Reverse(value.AsString));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>

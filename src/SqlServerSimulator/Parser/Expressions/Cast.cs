@@ -219,7 +219,7 @@ internal sealed class Cast : Expression
             RejectRoundingUnderRoundAbort(sourceValue, this.targetType, runtime.Batch);
             coerced = this.tryMode && TryTruncationFails(sourceValue, this.targetType)
                 ? SqlValue.Null(this.targetType)
-                : ApplyCoercion(sourceValue, this.targetType, this.TargetMaxLength, ResultCollation(this.targetType, sourceValue.Type, dbCollation));
+                : ApplyExplicitCoercion(sourceValue, this.targetType, this.TargetMaxLength, ResultCollation(this.targetType, sourceValue.Type, dbCollation));
         }
         catch (SimulatedSqlException ex) when (this.tryMode && TrySwallows(ex, sourceValue, this.targetType))
         {
@@ -876,6 +876,33 @@ internal sealed class Cast : Expression
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// <see cref="ApplyCoercion"/> as <c>CAST</c> and <c>CONVERT</c> ask it,
+    /// which alone cut a national string short of a pair the length would part.
+    /// </summary>
+    internal static SqlValue ApplyExplicitCoercion(SqlValue value, SqlType targetType, int? targetMaxLength, Collation? budgetCollation) =>
+        CutShortOfPair(value, targetType, targetMaxLength) is not { } whole ? ApplyCoercion(value, targetType, targetMaxLength, budgetCollation)
+        // A fixed width isn't padded back out.
+        : targetType is NCharSqlType ? SqlValue.UnpaddedFixedLength(targetType, whole)
+        : ApplyCoercion(SqlValue.FromString(value.Type, whole), targetType, targetMaxLength, budgetCollation);
+
+    /// <summary>
+    /// What is left of a sized national string under an <c>_SC</c> name cut to a
+    /// national target's length where the cut would part a pair, else null:
+    /// <c>CAST(N'a😀' COLLATE Latin1_General_100_CI_AS_SC AS nvarchar(2))</c> is
+    /// <c>N'a'</c>. The cut of a MAX string parts it (probed 2026-12-31 against SQL
+    /// Server 2025).
+    /// </summary>
+    private static string? CutShortOfPair(SqlValue value, SqlType targetType, int? targetMaxLength)
+    {
+        if (value.IsNull || value.Type is not (NVarcharSqlType { length: > 0 } or NCharSqlType) || value.Type.Collation?.IsSupplementaryCharacterAware != true)
+            return null;
+        var length = targetType is NCharSqlType fixedWidth ? fixedWidth.length : targetType is NVarcharSqlType ? targetMaxLength ?? 0 : 0;
+        return length > 0 && value.AsString is var text && text.Length > length && StringScalars.WholeCharacters(text, length, value.Type) is var cut && cut.Length < length
+            ? cut
+            : null;
     }
 
     /// <summary>

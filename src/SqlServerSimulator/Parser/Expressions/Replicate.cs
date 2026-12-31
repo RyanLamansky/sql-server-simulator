@@ -57,16 +57,15 @@ internal sealed class Replicate : Expression
         // A non-MAX result holds as many whole copies as fit it, so 5000 of
         // 'ABCDEFG' is 7994 characters (probed 2026-12-30 against SQL Server
         // 2025).
-        // Non-MAX nvarchar caps at 4000 chars (8000 bytes / 2 bytes/char);
-        // non-MAX varchar caps at 8000 chars (CP1252-encoded — 1 byte
-        // each for typical ASCII). MAX-form input bypasses the cap. MAX-ness
+        // MAX-form input bypasses the cap. MAX-ness
         // is read off the runtime value's type: a MAX-declared column or
         // CAST target decodes to a max-form (length -1) / LOB string type
         // and so preserves its length through the concatenation, matching
         // the FROM-source-column probe. A literal / bounded varchar(N) value
         // carries a non-MAX type and truncates.
-        var capChars = IsMaxForm(inputValue.Type) ? int.MaxValue : (resultType is NVarcharSqlType ? MaxNonLobBytes / 2 : MaxNonLobBytes);
-        return SqlValue.FromString(resultType, string.Concat(Enumerable.Repeat(s, Math.Min(times, capChars / s.Length))));
+        var cap = IsMaxForm(inputValue.Type) ? int.MaxValue : MaxNonLobBytes;
+        var bytes = resultType is NVarcharSqlType ? s.Length * 2 : resultType.Collation is { StorageEncoding: { IsSingleByte: false } encoding } ? encoding.GetByteCount(s) : s.Length;
+        return SqlValue.FromString(resultType, string.Concat(Enumerable.Repeat(s, Math.Min(times, cap / bytes))));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)

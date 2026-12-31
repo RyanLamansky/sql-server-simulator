@@ -284,7 +284,7 @@ internal sealed class Checksum : Expression
         if (!isBinary
             && collation is Collation.Latin1GeneralTableCollation { UsesVersion100Table: { } version100 }
             && (national || !collation.Name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase))
-            && ChecksumWeights.TryFold(value.AsString, version100, out var weighed))
+            && ChecksumWeights.TryFold(collation.Weightless?.WithoutIgnored(value.AsString) ?? value.AsString, version100, out var weighed))
         {
             return weighed;
         }

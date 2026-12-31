@@ -526,11 +526,12 @@ internal sealed class LikeMatcher
     /// True when <paramref name="i"/> starts a character: the end of the
     /// subject, or a code unit that neither continues the preceding one (a
     /// combining mark, a halfwidth voiced sound mark) nor is the low half of a
-    /// surrogate pair whose high half is behind it.
+    /// surrogate pair whose high half is behind it, unless each half is a
+    /// character to the collation.
     /// </summary>
     private bool IsCharacterBoundary(ReadOnlySpan<char> s, int i) =>
         i >= s.Length
-        || !(this.collation.JoinsAt(s, i - 1) || IsCombiningMark(s[i], this.weightless) || (i > 0 && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i])));
+        || !(this.collation.JoinsAt(s, i - 1) || IsCombiningMark(s[i], this.weightless) || (i > 0 && this.surrogates != SurrogateMatching.CodeUnits && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i])));
 
     private int TrailingMarks(ReadOnlySpan<char> s, int from)
     {
@@ -540,9 +541,13 @@ internal sealed class LikeMatcher
         return count;
     }
 
-    // A surrogate pair a collation weighs keeps the rule of ElementLength.
+    // A surrogate pair a collation weighs keeps the rule of ElementLength, but
+    // for a half that weighs nothing where each is a character.
     private bool IsWeightlessAt(ReadOnlySpan<char> s, int i) =>
-        this.weightless is { } weightless && !(char.IsSurrogate(s[i]) && weightless.WeighsPairs) && (s[i] != '\0' || !this.collation.WeightsNul) && weightless.IsWeightlessAt(s, i);
+        this.weightless is { } weightless && (s[i] != '\0' || !this.collation.WeightsNul)
+            && (char.IsSurrogate(s[i]) && weightless.WeighsPairs
+                ? this.surrogates == SurrogateMatching.CodeUnits && weightless.IsIgnored(s[i])
+                : weightless.IsWeightlessAt(s, i));
 
     /// <summary>
     /// The code units that attach to the character before them. The Unicode
@@ -781,14 +786,15 @@ internal sealed class LikeMatcher
 
         // Class members are characters, not code units: `[e + U+0301]` is one
         // member (probe-confirmed — it matches the composed é and neither the
-        // bare e nor the bare mark).
+        // bare e nor the bare mark). Where each half of a pair is a character,
+        // each is a member, and to a binary collation everything is.
         var members = new List<string>();
         for (var i = 0; i < content.Length;)
         {
             var length = 1;
-            if (char.IsHighSurrogate(content[i]) && i + 1 < content.Length && char.IsLowSurrogate(content[i + 1]))
+            if (collation.SurrogateMatching != SurrogateMatching.CodeUnits && char.IsHighSurrogate(content[i]) && i + 1 < content.Length && char.IsLowSurrogate(content[i + 1]))
                 length = 2;
-            while (i + length < content.Length && IsCombiningMark(content[i + length], collation.Weightless))
+            while (collation.LinguisticMatching is not null && i + length < content.Length && IsCombiningMark(content[i + length], collation.Weightless))
                 length++;
             members.Add(content.Substring(i, length));
             i += length;
@@ -802,18 +808,37 @@ internal sealed class LikeMatcher
             // it is an ordinary member (`[-a]` and `[a-]` both match it).
             if (i + 2 < members.Count && members[i + 1] == "-")
             {
-                bounds.Add(members[i]);
-                bounds.Add(members[i + 2]);
+                if (!WeighsNothing(members[i]) && !WeighsNothing(members[i + 2]))
+                {
+                    bounds.Add(members[i]);
+                    bounds.Add(members[i + 2]);
+                }
                 i += 3;
                 continue;
             }
 
-            singles.Add(members[i]);
+            if (!WeighsNothing(members[i]))
+                singles.Add(members[i]);
             i++;
         }
 
         segments.Add(new Segment(SegmentKind.Class, string.Empty, new CharClass(negated, [.. singles], [.. bounds], collation)));
         return end + 1;
+
+        // What weighs nothing is no member and bounds no range: `[😀]` matches
+        // nothing where the collation knows no emoji, the empty string and the
+        // space it equals included (probed 2026-12-31 against SQL Server 2025).
+        bool WeighsNothing(string member)
+        {
+            if (collation.Weightless is not { } weights)
+                return false;
+            for (var i = 0; i < member.Length; i++)
+            {
+                if (member[i] == '\0' || !weights.IsWeightlessAt(member, i))
+                    return false;
+            }
+            return true;
+        }
     }
 
     private static bool StartsWithUnescapedPercent(string pattern, char? escapeChar) =>

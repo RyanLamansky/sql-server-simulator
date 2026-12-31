@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -61,9 +62,12 @@ internal enum RegexCallSite
 /// swaps each quantifier's greediness while the flag is in scope.</description></item>
 /// </list>
 /// <para>
-/// <b>Divergences.</b> Matching runs over UTF-16 code units where RE2 runs over
-/// code points, so a supplementary character counts as two positions in
-/// <c>REGEXP_INSTR</c> / <c>REGEXP_MATCHES</c>. RE2 script names
+/// RE2 matches code points: the text comes as a <see cref="RegexText"/>, and a
+/// pattern is translated against its supplementary characters, each class
+/// saying of every one of them whether it holds it.
+/// </para>
+/// <para>
+/// <b>Divergences.</b> RE2 script names
 /// (<c>\p{Greek}</c>) raise <see cref="NotSupportedException"/> — .NET's
 /// <c>\p</c> covers general categories and named blocks, not scripts; the
 /// general categories themselves pass through unchanged.
@@ -123,11 +127,12 @@ internal static class RegexDialect
 
     /// <summary>
     /// Translates <paramref name="pattern"/> and returns the compiled .NET
-    /// equivalent honoring <paramref name="flags"/>.
+    /// equivalent honoring <paramref name="flags"/>, to be matched against
+    /// <paramref name="text"/>'s <see cref="RegexText.Units"/>.
     /// </summary>
-    public static Regex Compile(string pattern, RegexFlags flags, RegexCallSite callSite)
+    public static Regex Compile(string pattern, RegexFlags flags, RegexCallSite callSite, RegexText text)
     {
-        var walker = new Translator(pattern, flags, callSite);
+        var walker = new Translator(pattern, flags, callSite, text);
         var translated = walker.Translate();
 
         var options = RegexOptions.CultureInvariant;
@@ -156,18 +161,20 @@ internal static class RegexDialect
     /// construct's handler reads as a small step; every rejection path throws
     /// before the output is read.
     /// </summary>
-    private sealed class Translator(string pattern, RegexFlags flags, RegexCallSite callSite)
+    private sealed class Translator(string pattern, RegexFlags flags, RegexCallSite callSite, RegexText text)
     {
         private readonly StringBuilder output = new(pattern.Length + 16);
 
-        /// <summary>Nesting stack of (multiline, ungreedy) as they stood when each group opened.</summary>
-        private readonly List<(bool Multiline, bool Ungreedy)> groupStack = [];
+        /// <summary>Nesting stack of the flags as they stood when each group opened.</summary>
+        private readonly List<(bool Multiline, bool Ungreedy, bool IgnoreCase)> groupStack = [];
 
         private int index;
 
         private bool multiline = flags.Multiline;
 
         private bool ungreedy;
+
+        private bool ignoreCase = flags.IgnoreCase;
 
         /// <summary>True once a repeatable atom has been emitted in the current branch.</summary>
         private bool atomPending;
@@ -230,7 +237,7 @@ internal static class RegexDialect
                         this.MarkAtom();
                         break;
                     default:
-                        this.AppendLiteral(pattern[this.index++]);
+                        this.EmitCodePoint(this.ReadCodePoint());
                         this.MarkAtom();
                         break;
                 }
@@ -247,6 +254,14 @@ internal static class RegexDialect
             this.atomPending = true;
             this.repetition = null;
             this.lazyApplied = false;
+        }
+
+        /// <summary>The character of the pattern at the cursor, which moves past it; half of one is U+FFFD.</summary>
+        private int ReadCodePoint()
+        {
+            _ = System.Text.Rune.DecodeFromUtf16(pattern.AsSpan(this.index), out var rune, out var length);
+            this.index += length;
+            return rune.Value;
         }
 
         /// <summary>Appends <paramref name="c"/> as a literal, escaping .NET metacharacters.</summary>
@@ -379,7 +394,7 @@ internal static class RegexDialect
         private void TranslateGroupOpen()
         {
             this.index++;
-            this.groupStack.Add((this.multiline, this.ungreedy));
+            this.groupStack.Add((this.multiline, this.ungreedy, this.ignoreCase));
 
             if (this.index >= pattern.Length || pattern[this.index] != '?')
             {
@@ -464,6 +479,8 @@ internal static class RegexDialect
                 }
                 if (c == 'm')
                     this.multiline = !negate;
+                else if (c == 'i')
+                    this.ignoreCase = !negate;
                 _ = (negate ? off : on).Append(c);
             }
 
@@ -502,7 +519,7 @@ internal static class RegexDialect
             if (this.groupStack.Count == 0)
                 throw SimulatedSqlException.RegexUnexpectedCloseParen(pattern, callSite);
             this.index++;
-            (this.multiline, this.ungreedy) = this.groupStack[^1];
+            (this.multiline, this.ungreedy, this.ignoreCase) = this.groupStack[^1];
             this.groupStack.RemoveAt(this.groupStack.Count - 1);
             _ = this.output.Append(')');
             this.MarkAtom();
@@ -561,7 +578,8 @@ internal static class RegexDialect
                     this.MarkAtom();
                     return;
                 case 'p' or 'P':
-                    _ = this.output.Append(this.ReadUnicodeClass(insideClass: false));
+                    var held = new bool[text.Characters.Length];
+                    this.EmitClass(this.ReadUnicodeClass(held), negated: false, held);
                     this.MarkAtom();
                     return;
                 default:
@@ -593,7 +611,7 @@ internal static class RegexDialect
                     this.index += 2;
                     break;
                 }
-                this.AppendLiteral(pattern[this.index++]);
+                this.EmitCodePoint(this.ReadCodePoint());
                 this.MarkAtom();
             }
         }
@@ -641,8 +659,8 @@ internal static class RegexDialect
                 default:
                     if (char.IsAsciiLetterOrDigit(c))
                         throw this.Invalid($"invalid escape sequence: \\{c}");
-                    this.index += 2;
-                    return c;
+                    this.index++;
+                    return this.ReadCodePoint();
             }
         }
 
@@ -696,10 +714,12 @@ internal static class RegexDialect
 
         /// <summary>
         /// <c>\pX</c> / <c>\p{Name}</c> and their negated <c>\P</c> forms,
-        /// rendered as the .NET spelling. RE2's <c>Any</c> becomes an explicit
-        /// full range; script names have no .NET equivalent and raise.
+        /// rendered as members of a .NET class, and marks in
+        /// <paramref name="held"/> the text's supplementary characters it has.
+        /// RE2's <c>Any</c> becomes an explicit full range; script names have no
+        /// .NET equivalent and raise.
         /// </summary>
-        private string ReadUnicodeClass(bool insideClass)
+        private string ReadUnicodeClass(bool[] held)
         {
             var letter = pattern[this.index + 1];
             var negated = letter == 'P';
@@ -724,8 +744,11 @@ internal static class RegexDialect
                 this.index++;
             }
 
-            return name == "Any" && !negated
-                ? insideClass ? "\\u0000-\\uFFFF" : "[\\s\\S]"
+            var any = name == "Any" && !negated;
+            for (var i = 0; i < held.Length; i++)
+                held[i] |= any || IsInCategory(text.Characters[i], name) != negated;
+
+            return any ? "\\u0000-\\uFFFF"
                 : IsUnicodeGeneralCategory(name)
                 ? $"\\{letter}{{{name}}}"
                 : throw (Re2ScriptNames.Contains(name)
@@ -735,14 +758,56 @@ internal static class RegexDialect
 
         /// <summary>
         /// Emits a resolved code point, escaping it when .NET would read it as
-        /// syntax. Supplementary values render as their surrogate pair.
+        /// syntax. A supplementary one is what stands for it in the text, or
+        /// what nothing matches where the text doesn't hold it.
         /// </summary>
         private void EmitCodePoint(int codePoint)
         {
-            if (codePoint > 0xFFFF)
-                _ = this.output.Append(char.ConvertFromUtf32(codePoint));
-            else
+            if (codePoint <= 0xFFFF)
+            {
                 this.AppendLiteral((char)codePoint);
+                return;
+            }
+            var held = new bool[text.Characters.Length];
+            this.Hold(held, codePoint, codePoint);
+            this.EmitClass(string.Empty, negated: false, held);
+        }
+
+        /// <summary>Marks the text's supplementary characters from <paramref name="low"/> to <paramref name="high"/>, in either case where case is ignored.</summary>
+        private void Hold(bool[] held, int low, int high)
+        {
+            for (var i = 0; i < held.Length; i++)
+            {
+                var c = text.Characters[i];
+                held[i] |= IsWithin(c) || (this.ignoreCase
+                    && (IsWithin(System.Text.Rune.ToUpperInvariant(new(c)).Value) || IsWithin(System.Text.Rune.ToLowerInvariant(new(c)).Value)));
+            }
+
+            bool IsWithin(int c) => c >= low && c <= high;
+        }
+
+        /// <summary>
+        /// Emits the class of the <paramref name="members"/> below U+10000 and
+        /// the supplementary characters <paramref name="held"/>, or all others.
+        /// What stands for those in the text is no member by its own code.
+        /// </summary>
+        private void EmitClass(string members, bool negated, bool[] held)
+        {
+            var units = new StringBuilder();
+            var own = new StringBuilder();
+            for (var i = 0; i < held.Length; i++)
+            {
+                _ = units.Append(text.Stand[i]);
+                if (held[i] != negated)
+                    _ = own.Append(text.Stand[i]);
+            }
+
+            var below = members.Length == 0 ? (negated ? "\\s\\S" : null) : negated ? "^" + members : members;
+            _ = own.Length == 0 && below is null ? this.output.Append("[^\\s\\S]")
+                : units.Length == 0 ? this.output.Append('[').Append(below).Append(']')
+                : below is null ? this.output.Append('[').Append(own).Append(']')
+                : own.Length == 0 ? this.output.Append('[').Append(below).Append("-[").Append(units).Append("]]")
+                : this.output.Append("(?:[").Append(below).Append("-[").Append(units).Append("]]|[").Append(own).Append("])");
         }
 
         // ---- character classes ------------------------------------------
@@ -754,12 +819,11 @@ internal static class RegexDialect
         private void TranslateCharacterClass()
         {
             var body = new StringBuilder();
+            var held = new bool[text.Characters.Length];
             this.index++; // consume '['
-            if (this.index < pattern.Length && pattern[this.index] == '^')
-            {
+            var negated = this.index < pattern.Length && pattern[this.index] == '^';
+            if (negated)
                 this.index++;
-                _ = body.Append('^');
-            }
             var first = true;
             var closed = false;
             while (this.index < pattern.Length)
@@ -771,13 +835,13 @@ internal static class RegexDialect
                     break;
                 }
                 first = false;
-                if (pattern[this.index] == '[' && this.TryTranslatePosixClass(body))
+                if (pattern[this.index] == '[' && this.TryTranslatePosixClass(body, held))
                     continue;
-                this.TranslateClassMember(body);
+                this.TranslateClassMember(body, held);
             }
             if (!closed)
                 throw SimulatedSqlException.RegexMissingCloseBracket(pattern, callSite);
-            _ = this.output.Append('[').Append(body).Append(']');
+            this.EmitClass(body.ToString(), negated, held);
             this.MarkAtom();
         }
 
@@ -785,11 +849,11 @@ internal static class RegexDialect
         /// One member of a character class: a class-valued escape (which can't
         /// be a range endpoint), a range, or a single character.
         /// </summary>
-        private void TranslateClassMember(StringBuilder body)
+        private void TranslateClassMember(StringBuilder body, bool[] held)
         {
             if (pattern[this.index] != '\\')
             {
-                this.AppendClassRangeOrChar(body, pattern[this.index++]);
+                this.AppendClassRangeOrChar(body, held, this.ReadCodePoint());
                 return;
             }
             if (this.index + 1 >= pattern.Length)
@@ -797,12 +861,15 @@ internal static class RegexDialect
             switch (pattern[this.index + 1])
             {
                 case 'D':
+                    Array.Fill(held, true);
                     this.AppendClassShorthand(body, NonDigitMembers);
                     return;
                 case 'S':
+                    Array.Fill(held, true);
                     this.AppendClassShorthand(body, NonSpaceMembers);
                     return;
                 case 'W':
+                    Array.Fill(held, true);
                     this.AppendClassShorthand(body, NonWordMembers);
                     return;
                 // \b is backspace in a .NET class but has no meaning in an RE2
@@ -819,10 +886,10 @@ internal static class RegexDialect
                     this.AppendClassShorthand(body, WordMembers);
                     return;
                 case 'p' or 'P':
-                    _ = body.Append(this.ReadUnicodeClass(insideClass: true));
+                    _ = body.Append(this.ReadUnicodeClass(held));
                     return;
                 default:
-                    this.AppendClassRangeOrChar(body, this.ReadSimpleEscape());
+                    this.AppendClassRangeOrChar(body, held, this.ReadSimpleEscape());
                     return;
             }
         }
@@ -845,12 +912,12 @@ internal static class RegexDialect
         /// Emits <paramref name="low"/> as a single class member, or as the
         /// start of a range when a <c>-</c> plus endpoint follows.
         /// </summary>
-        private void AppendClassRangeOrChar(StringBuilder body, int low)
+        private void AppendClassRangeOrChar(StringBuilder body, bool[] held, int low)
         {
             if (this.index >= pattern.Length || pattern[this.index] != '-'
                 || this.index + 1 >= pattern.Length || pattern[this.index + 1] == ']')
             {
-                AppendClassChar(body, low);
+                this.AppendClassRange(body, held, low, low);
                 return;
             }
             this.index++; // consume '-'
@@ -863,24 +930,28 @@ internal static class RegexDialect
             }
             else
             {
-                high = pattern[this.index++];
+                high = this.ReadCodePoint();
             }
             if (high < low)
                 throw this.Invalid($"invalid character class range: {char.ConvertFromUtf32(low)}-{char.ConvertFromUtf32(high)}");
-            AppendClassChar(body, low);
-            _ = body.Append('-');
-            AppendClassChar(body, high);
+            this.AppendClassRange(body, held, low, high);
         }
 
-        /// <summary>Appends one code point to a class body, escaping .NET class syntax.</summary>
-        private static void AppendClassChar(StringBuilder body, int codePoint)
+        private void AppendClassRange(StringBuilder body, bool[] held, int low, int high)
         {
-            if (codePoint > 0xFFFF)
-            {
-                _ = body.Append(char.ConvertFromUtf32(codePoint));
+            this.Hold(held, low, high);
+            if (low > 0xFFFF)
                 return;
-            }
-            var c = (char)codePoint;
+            AppendClassChar(body, (char)low);
+            if (high == low)
+                return;
+            _ = body.Append('-');
+            AppendClassChar(body, (char)Math.Min(high, 0xFFFF));
+        }
+
+        /// <summary>Appends one character to a class body, escaping .NET class syntax.</summary>
+        private static void AppendClassChar(StringBuilder body, char c)
+        {
             if (c is '\\' or ']' or '^' or '-' or '[')
                 _ = body.Append('\\');
             _ = body.Append(c);
@@ -891,7 +962,7 @@ internal static class RegexDialect
         /// when the text isn't a POSIX class at all, leaving the <c>[</c> to be
         /// read as a literal member (RE2 reads <c>[[:alpha]]</c> that way).
         /// </summary>
-        private bool TryTranslatePosixClass(StringBuilder body)
+        private bool TryTranslatePosixClass(StringBuilder body, bool[] held)
         {
             if (this.index + 1 >= pattern.Length || pattern[this.index + 1] != ':')
                 return false;
@@ -901,7 +972,10 @@ internal static class RegexDialect
             var name = pattern[(this.index + 2)..close];
             var negated = name.StartsWith('^');
             if (negated)
+            {
                 name = name[1..];
+                Array.Fill(held, true);
+            }
             var members = (negated ? NegatedPosixMembers(name) : PosixClassMembers(name))
                 ?? throw this.Invalid($"invalid character class range: [:{(negated ? "^" : string.Empty)}{name}:]");
             this.index = close + 2;
@@ -951,6 +1025,42 @@ internal static class RegexDialect
         "xdigit" => "\\u0000-\\u002F\\u003A-\\u0040\\u0047-\\u0060\\u0067-\\uFFFF",
         _ => null,
     };
+
+    /// <summary>Whether a character is of the general category <paramref name="name"/>, a letter for the whole of a group.</summary>
+    private static bool IsInCategory(int codePoint, string name) =>
+        CharUnicodeInfo.GetUnicodeCategory(codePoint) switch
+        {
+            UnicodeCategory.UppercaseLetter => "Lu",
+            UnicodeCategory.LowercaseLetter => "Ll",
+            UnicodeCategory.TitlecaseLetter => "Lt",
+            UnicodeCategory.ModifierLetter => "Lm",
+            UnicodeCategory.OtherLetter => "Lo",
+            UnicodeCategory.NonSpacingMark => "Mn",
+            UnicodeCategory.SpacingCombiningMark => "Mc",
+            UnicodeCategory.EnclosingMark => "Me",
+            UnicodeCategory.DecimalDigitNumber => "Nd",
+            UnicodeCategory.LetterNumber => "Nl",
+            UnicodeCategory.OtherNumber => "No",
+            UnicodeCategory.SpaceSeparator => "Zs",
+            UnicodeCategory.LineSeparator => "Zl",
+            UnicodeCategory.ParagraphSeparator => "Zp",
+            UnicodeCategory.Control => "Cc",
+            UnicodeCategory.Format => "Cf",
+            UnicodeCategory.Surrogate => "Cs",
+            UnicodeCategory.PrivateUse => "Co",
+            UnicodeCategory.ConnectorPunctuation => "Pc",
+            UnicodeCategory.DashPunctuation => "Pd",
+            UnicodeCategory.OpenPunctuation => "Ps",
+            UnicodeCategory.ClosePunctuation => "Pe",
+            UnicodeCategory.InitialQuotePunctuation => "Pi",
+            UnicodeCategory.FinalQuotePunctuation => "Pf",
+            UnicodeCategory.OtherPunctuation => "Po",
+            UnicodeCategory.MathSymbol => "Sm",
+            UnicodeCategory.CurrencySymbol => "Sc",
+            UnicodeCategory.ModifierSymbol => "Sk",
+            UnicodeCategory.OtherSymbol => "So",
+            _ => "Cn",
+        } is var category && category.StartsWith(name, StringComparison.Ordinal);
 
     /// <summary>
     /// True for the Unicode general-category names both engines spell the same

@@ -352,7 +352,7 @@ internal abstract partial class Collation
         // How each character past the table weighs, resolved on first sight
         // and kept per body, since each name's strengths decide which table
         // text the inner body calls a character equal to.
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Outsider> outsiders = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<char, Outsider> outsiders = new();
 
         // The table letters both orders agree on, in the inner body's order of
         // letters alone, with their table weights (AnchorOf); built on the
@@ -494,8 +494,8 @@ internal abstract partial class Collation
             {
                 return -1;
             }
-            while (matchedEnd < subject.Length && this.WeighsNothingAt(subject, matchedEnd, out var length))
-                matchedEnd += length;
+            while (matchedEnd < subject.Length && this.WeighsNothingAt(subject, matchedEnd))
+                matchedEnd++;
             return matchedEnd;
         }
 
@@ -517,19 +517,16 @@ internal abstract partial class Collation
             var entry = this.table.Lookup(s[index]);
             if (entry.Kind != WeightKind.Absent)
                 return entry.Kind is not (WeightKind.Weightless or WeightKind.Diacritic);
-            var outsider = this.OutsiderOf(RuneAt(s, index, out _));
+            var outsider = this.OutsiderOf(s[index]);
             return outsider.Spelling is not { Length: 0 } && outsider.Mark == 0;
         }
 
         // Whether the character at s[i] weighs nothing — a weightless table
         // character, or one past the table whose spelling is empty.
-        private bool WeighsNothingAt(ReadOnlySpan<char> s, int i, out int length)
+        private bool WeighsNothingAt(ReadOnlySpan<char> s, int i)
         {
-            length = 1;
             var entry = this.table.Lookup(s[i]);
-            if (entry.Kind != WeightKind.Absent)
-                return entry.Kind == WeightKind.Weightless;
-            return this.OutsiderOf(RuneAt(s, i, out length)).Spelling is { Length: 0 };
+            return entry.Kind != WeightKind.Absent ? entry.Kind == WeightKind.Weightless : this.OutsiderOf(s[i]).Spelling is { Length: 0 };
         }
 
         private bool SameElement(ref MatchCursor x, ref MatchCursor y) =>
@@ -666,9 +663,7 @@ internal abstract partial class Collation
                             this.Expanded();
                             return true;
                         case WeightKind.Absent when !spelled:
-                            var rune = RuneAt(this.s, start, out var length);
-                            this.index = start + length;
-                            var outsider = this.owner.OutsiderOf(rune);
+                            var outsider = this.owner.OutsiderOf(ch);
                             if (outsider.Spelling is { } spelling)
                             {
                                 if (spelling.Length != 0)
@@ -690,7 +685,7 @@ internal abstract partial class Collation
                             }
                             this.index = this.owner.PastMarks(this.s, this.index);
                             (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (false, outsider.Anchor, 0, 0, 0);
-                            (this.foreignStart, this.foreignLength) = ForeignSpan(rune, start, length, this.index);
+                            (this.foreignStart, this.foreignLength) = ForeignSpan(ch, start, this.index);
                             (this.CharStart, this.CharEnd) = (start, this.index);
                             return true;
                         default:
@@ -862,36 +857,35 @@ internal abstract partial class Collation
         // of the table.
         private const int Supplementary = 0x100000, Ideographs = 0x400000, AboveIdeographs = 0x500000;
 
-        private Outsider OutsiderOf(int rune) => this.outsiders.GetOrAdd(rune, static (rune, self) => self.ResolveOutsider(rune), this);
+        private Outsider OutsiderOf(char c) => this.outsiders.GetOrAdd(c, static (c, self) => self.ResolveOutsider(c), this);
 
-        private Outsider ResolveOutsider(int rune)
+        private Outsider ResolveOutsider(char c)
         {
-            // A lone surrogate half reaches here as its own code unit.
-            var text = rune <= char.MaxValue ? ((char)rune).ToString() : char.ConvertFromUtf32(rune);
-            var standsAlone = rune <= char.MaxValue && this.Weightless?.IsStandingMark((char)rune) == true;
-            // A character past the BMP weighs as itself, whatever it is a form
-            // of ('𝒜' is no 'A'), its earlier planes below Hangul and the
-            // ideographs. The unversioned names weigh none.
-            if (WeightlessCharacters.IsSurrogate(rune) && this.inner.Weightless.WeighsPairs)
+            // A character past the BMP weighs as its two halves, whatever it is
+            // a form of ('𝒜' is no 'A'). The unversioned names weigh none.
+            if (char.IsSurrogate(c))
             {
-                return WeightlessCharacters.PairWeight(rune) is not { } weight ? new(string.Empty, 0, 0)
-                    : new(null, 0, (weight < WeightlessCharacters.PairsAboveIdeographs ? Supplementary : AboveIdeographs) + weight);
+                return this.inner.Weightless.WeighsPairs && WeightlessCharacters.HalfWeight(c) is >= 0 and var weight
+                    ? new(null, 0, (weight < WeightlessCharacters.HalvesAboveIdeographs ? Supplementary : AboveIdeographs) + weight)
+                    : new(string.Empty, 0, 0);
             }
+            var text = c.ToString();
+            var standsAlone = this.Weightless?.IsStandingMark(c) == true;
             if (!standsAlone && this.inner.Equals(text, string.Empty))
                 return new(string.Empty, 0, 0);
-            if (rune is (>= 0x3400 and <= 0x9FFF) or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) && this.SpellingOf(text) is null)
+            if (c is (>= '\u3400' and <= '\u9FFF') or (>= '\uAC00' and <= '\uD7A3') or (>= '\uF900' and <= '\uFAFF') && this.SpellingOf(text) is null)
                 return new(null, 0, Ideographs);
-            if (rune is >= 0xE000 and <= 0xF8FF && !this.inner.Weightless.WeighsPairs)
+            if (c is >= '\uE000' and <= '\uF8FF' && !this.inner.Weightless.WeighsPairs)
                 return new(null, 0, AboveIdeographs);
             if (this.SpellingOf(text) is { } spelling)
                 return new(spelling, 0, 0);
             // The unversioned table weighs the Arabic shadda as a letter above
             // every other (probed 2026-12-30 against SQL Server 2025); the
             // later one as a mark.
-            if (rune == 0x651 && ReferenceEquals(this.table, unicode80))
+            if (c == '\u0651' && ReferenceEquals(this.table, unicode80))
                 return new(null, 0, ushort.MaxValue);
-            if (!standsAlone && CharUnicodeInfo.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
-                return new(null, rune is >= 0x300 and <= 0x36F ? 1 + rune - 0x300 : 113 + (rune % 900), 0);
+            if (!standsAlone && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
+                return new(null, c is >= '\u0300' and <= '\u036F' ? 1 + c - 0x300 : 113 + (c % 900), 0);
             // Whatever weighs at all is above the space that pads a shorter
             // string.
             return new(null, 0, Math.Max(this.AnchorOf(text), this.table.Space.Primary));
@@ -1006,36 +1000,21 @@ internal abstract partial class Collation
         };
 
         // The text of a foreign element that ends at `end`: what CompareInfo
-        // weighs of it, which is only the marks of one that weighs as a pair does.
-        private static (int Start, int Length) ForeignSpan(int rune, int start, int length, int end) =>
-            WeightlessCharacters.IsSurrogate(rune) ? (start + length, end - start - length) : (start, end - start);
-
-        // The code point at s[i], a surrogate pair read whole.
-        private static int RuneAt(ReadOnlySpan<char> s, int i, out int length)
-        {
-            var ch = s[i];
-            if (char.IsHighSurrogate(ch) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
-            {
-                length = 2;
-                return char.ConvertToUtf32(ch, s[i + 1]);
-            }
-            length = 1;
-            return ch;
-        }
+        // weighs of it, which is only the marks after half of a supplementary
+        // character, whose anchor says the rest.
+        private static (int Start, int Length) ForeignSpan(char c, int start, int end) =>
+            char.IsSurrogate(c) ? (start + 1, end - start - 1) : (start, end - start);
 
         // The accent a combining mark past the table at s[i] weighs as, 0 for
         // any other character.
-        private int MarkAt(ReadOnlySpan<char> s, int i, out int length)
-        {
-            length = 1;
-            return this.table.Lookup(s[i]).Kind == WeightKind.Absent ? this.OutsiderOf(RuneAt(s, i, out length)).Mark : 0;
-        }
+        private int MarkAt(ReadOnlySpan<char> s, int i) =>
+            this.table.Lookup(s[i]).Kind == WeightKind.Absent ? this.OutsiderOf(s[i]).Mark : 0;
 
         // Past the combining marks beyond the table starting at s[i].
         private int PastMarks(ReadOnlySpan<char> s, int i)
         {
-            while (i < s.Length && this.MarkAt(s, i, out var length) != 0)
-                i += length;
+            while (i < s.Length && this.MarkAt(s, i) != 0)
+                i++;
             return i;
         }
 
@@ -1091,9 +1070,9 @@ internal abstract partial class Collation
                 index++;
                 accents += mark.Secondary;
             }
-            while (index < s.Length && this.MarkAt(s, index, out var length) is var accent and not 0)
+            while (index < s.Length && this.MarkAt(s, index) is var accent and not 0)
             {
-                index += length;
+                index++;
                 accents += accent;
             }
             return Math.Min(accents, MarkSpan - 1);
@@ -1466,9 +1445,7 @@ internal abstract partial class Collation
                             return Element.Table;
                         case WeightKind.Absent:
                             var start = this.index - 1;
-                            var rune = RuneAt(this.s, start, out var length);
-                            this.index = start + length;
-                            var outsider = this.owner.OutsiderOf(rune);
+                            var outsider = this.owner.OutsiderOf(ch);
                             if (outsider.Spelling is { } spelling)
                             {
                                 // The table covers every spelling, so none
@@ -1496,7 +1473,7 @@ internal abstract partial class Collation
                             }
                             this.index = this.owner.PastMarks(this.s, this.index);
                             (this.Primary, this.Secondary, this.Tertiary, this.Case) = (outsider.Anchor, 0, 0, 0);
-                            (this.foreignStart, this.foreignLength) = ForeignSpan(rune, start, length, this.index);
+                            (this.foreignStart, this.foreignLength) = ForeignSpan(ch, start, this.index);
                             return Element.Foreign;
                         case WeightKind.Diacritic when this.leadMarks:
                             // So does a tone mark with no letter before it.
@@ -1593,8 +1570,7 @@ internal abstract partial class Collation
                         // A character past the table counts as its spelling's
                         // characters, a foreign element as a letter, a mark as
                         // nothing.
-                        var outsider = this.OutsiderOf(RuneAt(s, i, out var length));
-                        i += length - 1;
+                        var outsider = this.OutsiderOf(s[i]);
                         if (outsider.Spelling is { } spelling)
                             this.AddMinimalWeights(spelling, key, ref preceding);
                         else if (outsider.Mark == 0)

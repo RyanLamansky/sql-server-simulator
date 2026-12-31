@@ -217,4 +217,64 @@ public sealed class RegexpDialectTests
         Assert.Contains(
             "script names",
             Throws<NotSupportedException>(() => new Simulation().ExecuteScalar(@"select regexp_count('a', '\p{Greek}')")).Message);
+
+    /// <summary>RE2 reads characters, an emoji being one, under any collation.</summary>
+    [TestMethod]
+    [DataRow(@".", 5)]
+    [DataRow(@"[^a]", 4)]
+    [DataRow(@"😀", 1)]
+    [DataRow(@"[😀]", 1)]
+    [DataRow(@"[😀-😎]", 2)]
+    [DataRow(@"[^😀]", 4)]
+    [DataRow(@"\W", 2)]
+    [DataRow(@"\D", 5)]
+    [DataRow(@"[\W]", 2)]
+    [DataRow(@"[^\w]", 2)]
+    [DataRow(@"[^\W]", 3)]
+    [DataRow(@".{2}", 2)]
+    [DataRow(@"\x{1F600}", 1)]
+    [DataRow(@"[\x{1F600}-\x{1F64F}]", 2)]
+    [DataRow(@"\p{So}", 2)]
+    [DataRow(@"[\p{So}]", 2)]
+    [DataRow(@"\P{L}", 2)]
+    [DataRow(@"\p{L}", 3)]
+    [DataRow(@"[^[:alpha:]]", 2)]
+    [DataRow(@"(?s).", 5)]
+    [DataRow(@"😀?b", 1)]
+    [DataRow(@"[😁-😎b]", 2)]
+    [DataRow(@"[a\p{So}]", 3)]
+    [DataRow(@"[日]", 0)]
+    [DataRow(@"😀|c", 2)]
+    [DataRow(@"(😀b)+", 1)]
+    [DataRow(@"\Q😀\E", 1)]
+    [DataRow(@"😎", 0)]
+    [DataRow(@"[^😎]", 5)]
+    [DataRow(@"[日-😀]", 1)]
+    [DataRow(@"\p{Any}", 5)]
+    public void ASupplementaryCharacter_IsOne(string pattern, int count) =>
+        AreEqual(count, new Simulation().ExecuteScalar($"select regexp_count(N'a😀b😁c', N'{pattern}')"));
+
+    /// <summary>
+    /// The start is a character's number too, and what <c>REGEXP_INSTR</c>
+    /// answers a code unit's; half of a pair is U+FFFD, and comes back so.
+    /// </summary>
+    [TestMethod]
+    [DataRow("regexp_instr(N'a😀b😁c', N'b')", "4")]
+    [DataRow("regexp_instr(N'a😀b😁c', N'b', 3)", "4")]
+    [DataRow("regexp_instr(N'a😀b😁c', N'b', 4)", "0")]
+    [DataRow("regexp_instr(N'a😀b😁c', N'.', 2, 1, 1)", "4")]
+    [DataRow("regexp_substr(N'a😀b😁c', N'.', 2)", "😀")]
+    [DataRow("regexp_substr(N'a😀b😁c', N'(.)(b)', 1, 1, '', 1)", "😀")]
+    [DataRow("regexp_replace(N'a😀b😁c', N'(.)b', N'<\\1>😎')", "a<😀>😎😁c")]
+    [DataRow("regexp_replace(N'a😀b😁c', N'[^a-z]', N'')", "abc")]
+    [DataRow("regexp_replace(N'a😀b😁c', N'.', N'x', 3)", "a😀xxx")]
+    [DataRow("(select string_agg(concat(start_position, '-', end_position, ':', match_value), ' ') from regexp_matches(N'a😀b😁c', N'[^a-z]b?'))", "2-3:😀b 4-4:😁")]
+    [DataRow("(select string_agg(value, '|') within group (order by ordinal) from regexp_split_to_table(N'a😀b😁c', N'[😀-😎]'))", "a|b|c")]
+    [DataRow("unicode(regexp_substr(N'a' + nchar(0xD83D) + N'b', N'[^a]'))", "65533")]
+    [DataRow("iif(regexp_like(N'😀', N'^.$'), 1, 0)", "1")]
+    [DataRow("iif(regexp_like(N'𐐀', N'𐐨', 'i'), 1, 0)", "1")]
+    [DataRow("iif(regexp_like(N'𐐀', N'𐐨'), 1, 0)", "0")]
+    [DataRow("iif(regexp_like(N'𐐀', N'(?i)[𐐨-𐐩]'), 1, 0)", "1")]
+    public void ASupplementaryCharacter_Positions(string expression, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select cast({expression} as nvarchar(200))"));
 }

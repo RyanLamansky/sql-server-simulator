@@ -193,7 +193,8 @@ internal sealed partial class Selection
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
 
-        // Project the value column in the input's string family at its width,
+        // Project the value column in the input's string family at its width —
+        // the national one where the separator is of it (probed 2026-12-31) —
         // a fixed-width input as the variable form (a char(5) input splits into
         // varchar(5) values, unpadded) and a bare NULL as varchar(1). Anything
         // but a non-LOB string is Msg 8116 while compiling — a number, a date,
@@ -209,6 +210,8 @@ internal sealed partial class Selection
             VarcharSqlType or NVarcharSqlType or SystemNameSqlType => inputType,
             _ => throw SimulatedSqlException.InvalidArgumentDataType(SqlType.OperandName(inputType, input), 1, "string_split"),
         };
+        if (valueColumnType is VarcharSqlType { length: var width } ansi && SqlType.IsNationalStringCategory(separator.GetSqlType(context.Batch, typeResolver)))
+            valueColumnType = NVarcharSqlType.Get(Math.Min(width, (short)4000), ansi.Collation, ansi.Coercibility);
         var (collation, coercibility) = GeneratedTextCollation(valueColumnType, context.CurrentDatabase);
         valueColumnType = valueColumnType.WithCollation(collation, coercibility);
         return OverArguments(context, FromStringSplit(input, separator, emitOrdinal, valueColumnType, ArgumentIsNullable(context, input, typeResolver)), input, separator);

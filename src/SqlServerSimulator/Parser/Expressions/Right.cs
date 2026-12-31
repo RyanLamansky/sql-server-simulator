@@ -44,11 +44,7 @@ internal sealed class Right : Expression
         if (len < 0)
             throw SimulatedSqlException.NegativeLengthNotAllowedAtRuntime(isRight: true, this.boundSourceType ?? rawSource.Type);
 
-        var input = s.AsString;
-        var result = s.Type.Collation?.IsSupplementaryCharacterAware == true
-            ? SupplementaryCharacters.RightByCodepoints(input, len)
-            : len >= input.Length ? input : input[(input.Length - len)..];
-        return SqlValue.FromString(resultType, result);
+        return SqlValue.FromString(resultType, SupplementaryCharacters.Of(s.Type).Right(s.AsString, len));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)

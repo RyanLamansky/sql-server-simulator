@@ -263,4 +263,13 @@ public sealed class StringSplitTests
             $"select * from string_split({input}, ',')",
             8116,
             $"Argument data type {typeName} is invalid for argument 1 of string_split function.");
+
+    /// <summary>The values are national where either argument is.</summary>
+    [TestMethod]
+    [DataRow("cast('a b' as varchar(50))", "' '", "varchar 50")]
+    [DataRow("cast('a b' as varchar(50))", "N' '", "nvarchar 100")]
+    [DataRow("cast('ab' as char(3))", "N'b'", "nvarchar 6")]
+    [DataRow("cast('a b' as nvarchar(50))", "' '", "nvarchar 100")]
+    public void AValuesType_IsEitherArguments(string text, string separator, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
+        $"select top 1 concat_ws(' ', cast(sql_variant_property(value, 'BaseType') as varchar(20)), cast(sql_variant_property(value, 'MaxLength') as int)) from string_split({text}, {separator})"));
 }

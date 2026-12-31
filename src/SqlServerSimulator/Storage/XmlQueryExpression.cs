@@ -1576,8 +1576,8 @@ internal sealed class XmlFunctionCallExpr(XmlFunctionId id, XmlQueryExpr[] argum
                 return;
             case XmlFunctionId.StringLength:
                 results.Add((double)(this.arguments.Length == 0
-                    ? frame.Context.Value.Length
-                    : XmlQueryValues.SingleString(this.arguments[0].Evaluate(frame)).Length));
+                    ? CodePoints(frame.Context.Value)
+                    : CodePoints(XmlQueryValues.SingleString(this.arguments[0].Evaluate(frame)))));
                 return;
             case XmlFunctionId.Substring:
                 results.Add(Substring(
@@ -1608,7 +1608,7 @@ internal sealed class XmlFunctionCallExpr(XmlFunctionId id, XmlQueryExpr[] argum
     /// <summary>
     /// XQuery's <c>fn:substring</c> is 1-based and rounds its numeric
     /// arguments, and a start before 1 shortens the taken length rather than
-    /// shifting it.
+    /// shifting it. It counts code points, whatever the collation.
     /// </summary>
     private static string Substring(string text, double start, double length)
     {
@@ -1616,9 +1616,29 @@ internal sealed class XmlFunctionCallExpr(XmlFunctionId id, XmlQueryExpr[] argum
             return string.Empty;
         var first = Math.Round(start, MidpointRounding.AwayFromZero);
         var last = double.IsPositiveInfinity(length) ? double.PositiveInfinity : first + Math.Round(length, MidpointRounding.AwayFromZero);
-        var from = (int)Math.Max(1, Math.Min(first, text.Length + 1));
-        var to = (int)Math.Max(from, Math.Min(double.IsPositiveInfinity(last) ? text.Length + 1 : last, text.Length + 1));
-        return text[(from - 1)..(to - 1)];
+        var past = CodePoints(text) + 1;
+        var from = (int)Math.Max(1, Math.Min(first, past));
+        var to = (int)Math.Max(from, Math.Min(double.IsPositiveInfinity(last) ? past : last, past));
+        return text[UnitOf(text, from - 1)..UnitOf(text, to - 1)];
+    }
+
+    private static int CodePoints(string text)
+    {
+        var count = text.Length;
+        for (var i = 1; i < text.Length; i++)
+        {
+            if (char.IsSurrogatePair(text[i - 1], text[i]))
+                count--;
+        }
+        return count;
+    }
+
+    private static int UnitOf(string text, int codePoint)
+    {
+        var i = 0;
+        for (; i < text.Length && codePoint > 0; codePoint--)
+            i += char.IsSurrogatePair(text, i) ? 2 : 1;
+        return i;
     }
 
     private XPathNavigator? ContextOrArgumentNode(in XmlQueryFrame frame)

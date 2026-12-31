@@ -63,12 +63,12 @@ internal sealed class Stuff : Expression
         var startIndex = StringScalars.CoerceLengthArgument(startValue, resultType);
         var len = StringScalars.CoerceLengthArgument(lengthValue, resultType);
         var s = inputValue.AsString;
-        // STUFF indexes/lengths are code-unit-based under non-SC and
-        // codepoint-based under _SC_. Under _SC_ a delete count of 1
-        // removes one full codepoint (whole emoji) rather than splitting
-        // a surrogate pair. Probe-confirmed against SQL Server 2025.
-        var isSc = inputValue.Type.Collation?.IsSupplementaryCharacterAware == true;
-        var inputUnits = isSc ? SupplementaryCharacters.CodepointCount(s) : s.Length;
+        // UTF-8 data takes a national replacement as national text (probed
+        // 2026-12-31 against SQL Server 2025).
+        var characters = inputValue.Type.Collation is { } collation
+            ? SupplementaryCharacters.Of(collation, SqlType.IsNationalStringCategory(inputValue.Type) || SqlType.IsNationalStringCategory(replacementValue.Type))
+            : default;
+        var inputUnits = characters.Count(s);
 
         // Invalid argument cases all map to NULL silently — matches SQL
         // Server's documented and probed behavior.
@@ -77,8 +77,8 @@ internal sealed class Stuff : Expression
 
         var deleteCount = Math.Min(len, inputUnits - (startIndex - 1));
         var insertText = replacementValue.IsNull ? string.Empty : replacementValue.AsString;
-        var sliceStartCu = isSc ? SupplementaryCharacters.CodepointToCodeUnit(s, startIndex - 1) : startIndex - 1;
-        var sliceEndCu = isSc ? SupplementaryCharacters.CodepointToCodeUnit(s, startIndex - 1 + deleteCount) : startIndex - 1 + deleteCount;
+        var sliceStartCu = characters.UnitOf(s, startIndex - 1);
+        var sliceEndCu = characters.UnitOf(s, startIndex - 1 + deleteCount);
         var result = string.Concat(s.AsSpan(0, sliceStartCu), insertText, s.AsSpan(sliceEndCu));
         return SqlValue.FromString(resultType, StringScalars.ClipToFamilyCap(result, resultType));
     }

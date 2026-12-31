@@ -204,7 +204,7 @@ partial class Simulation
         var text = source.AsString;
         return SqlValue.FromString(source.Type, column.Type is VarcharSqlType or CharSqlType
             ? Collation.ClipToByteBudget(text, max, column.Type.Collation!.StorageEncoding)
-            : text[..Math.Min(text.Length, max)]);
+            : Parser.Expressions.StringScalars.WholeCharacters(text, Math.Min(text.Length, max), column.Type));
     }
 
     /// <summary>

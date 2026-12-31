@@ -155,10 +155,22 @@ internal abstract partial class Collation
     /// under this collation, or <c>-1</c> when it doesn't;
     /// <paramref name="matchLength"/> receives how many of the subject's code
     /// units the match consumed (never zero on a hit).
+    /// <paramref name="selectors"/> says both are UTF-8 data, where a variation
+    /// selector is part of the character before it.
     /// </summary>
-    internal int IndexOf(string subject, string needle, int start, out int matchLength)
+    internal int IndexOf(string subject, string needle, int start, out int matchLength, bool selectors = false)
     {
         var from = Math.Clamp(start, 0, subject.Length);
+        // A needle that weighs nothing is found where the search begins, if
+        // what is there weighs nothing either, all of it that does: under the
+        // default collation CHARINDEX(N'😀', N'👍 hi') is 1 and
+        // CHARINDEX(N'😀', N'hi 👍') is 0 (probed 2026-12-31 against SQL Server
+        // 2025).
+        if (this.WeighsNothing(needle))
+        {
+            matchLength = this.WeightlessFrom(subject.AsSpan(from));
+            return matchLength > 0 ? from : -1;
+        }
         var found = this.IndexOfCore(subject.AsSpan(from), needle, out matchLength);
         // A weightless needle "matches" everywhere with no length at all; real
         // reports not-found for the searching scalars, so the length is what the
@@ -173,36 +185,89 @@ internal abstract partial class Collation
         // inside it is (probed 2026-12-30 against SQL Server 2025).
         while (matchLength > 1 && subject[from + found + matchLength - 1] == '\0' && needle[^1] != '\0')
             matchLength--;
-        // Nor is what weighs nothing there, past what the needle ends with: an
-        // emoji under a name that knows none stays where it is, REPLACE(N'a 😀',
-        // N' ', N'_') being N'a_😀'. A character of the planes 3 to 14, whose
-        // first half weighs nothing, goes along under an _SC name (probed
-        // 2026-12-31 against SQL Server 2025).
         if (this.Weightless is { } weights)
-        {
-            var surplus = TrailingIgnored(weights, subject.AsSpan(from + found, matchLength)) - TrailingIgnored(weights, needle);
-            matchLength = Math.Max(1, matchLength - Math.Max(0, surplus));
-            while (matchLength > 2 && EndsPastPlane2(subject.AsSpan(from + found, matchLength)) && !EndsPastPlane2(needle))
-                matchLength -= 2;
-            for (var next = from + found + matchLength; this.IsSupplementaryCharacterAware && weights.WeighsPairs && next + 1 < subject.Length
-                && subject[next] is >= '\uD880' and < '\uDB80' && char.IsLowSurrogate(subject[next + 1]); next += 2)
-            {
-                matchLength += 2;
-            }
-        }
+            matchLength = this.WithoutWhatFollows(subject.AsSpan(from + found), needle, matchLength, weights, selectors);
         return from + found;
-
-        static bool EndsPastPlane2(ReadOnlySpan<char> text) =>
-            text.Length > 1 && text[^2] is >= '\uD880' and < '\uDB80' && char.IsLowSurrogate(text[^1]);
-
-        static int TrailingIgnored(WeightlessCharacters weights, ReadOnlySpan<char> text)
-        {
-            var count = 0;
-            while (count < text.Length && weights.IsIgnoredAt(text, text.Length - 1 - count))
-                count++;
-            return count;
-        }
     }
+
+    private bool WeighsNothing(ReadOnlySpan<char> s) => !s.IsEmpty && this.WeightlessFrom(s) == s.Length;
+
+    /// <summary>The code units <paramref name="s"/> starts with that weigh nothing under any name of the version.</summary>
+    private int WeightlessFrom(ReadOnlySpan<char> s)
+    {
+        var count = 0;
+        while (this.Weightless is { } weights && count < s.Length && weights.IsIgnored(s[count]) && (s[count] != '\0' || !this.WeightsNul))
+            count++;
+        return count;
+    }
+
+    /// <summary>
+    /// The length of a match at the start of <paramref name="subject"/> less
+    /// what weighs nothing behind it: an emoji under a name that knows none
+    /// stays where it is, <c>REPLACE(N'a 😀', N' ', N'_')</c> being
+    /// <c>N'a_😀'</c>. It all goes with a needle that is but marks or ends
+    /// with such itself, and some of it with any
+    /// (<see cref="WeightlessCharacters.GoesWithMatch"/>; probed
+    /// 2026-12-31 against SQL Server 2025 by every BMP code unit under eight
+    /// names).
+    /// </summary>
+    private int WithoutWhatFollows(ReadOnlySpan<char> subject, string needle, int matchLength, WeightlessCharacters weights, bool selectors)
+    {
+        var takesAll = weights.IsIgnored(needle[^1]);
+        if (!takesAll && needle[^1] >= '\u0300')
+        {
+            takesAll = true;
+            for (var i = 0; i < needle.Length && takesAll; i++)
+                takesAll = needle[i] >= '\u0300' && CharUnicodeInfo.GetUnicodeCategory(needle[i]) == UnicodeCategory.NonSpacingMark;
+        }
+        if (takesAll)
+        {
+            while (matchLength < subject.Length && weights.IsIgnored(subject[matchLength]))
+                matchLength++;
+            return matchLength;
+        }
+
+        var end = matchLength;
+        while (end > 1 && weights.IsIgnored(subject[end - 1]))
+            end--;
+        while (end < subject.Length && weights.GoesWithMatch(subject[end]))
+            end++;
+        if (selectors)
+        {
+            while (SelectorAt(subject, end) is > 0 and var selector)
+                end += selector;
+        }
+
+        return this.PastWeightlessPairs(subject, end);
+    }
+
+    /// <summary>
+    /// Past the characters of the planes 3 to 14 at <paramref name="end"/>, or
+    /// parted by it, whose first half weighs nothing: they go along with a
+    /// match where characters are matched whole (probed 2026-12-31 against SQL
+    /// Server 2025).
+    /// </summary>
+    private int PastWeightlessPairs(ReadOnlySpan<char> s, int end)
+    {
+        if (!this.IsSupplementaryCharacterAware || this.Weightless is not { WeighsPairs: true })
+            return end;
+        if (this.SplitsCharacter(s, end) && WeightlessCharacters.HalfWeight(s[end - 1]) < 0)
+            end++;
+        while (end + 1 < s.Length && char.IsHighSurrogate(s[end]) && WeightlessCharacters.HalfWeight(s[end]) < 0 && char.IsLowSurrogate(s[end + 1]))
+            end += 2;
+        return end;
+    }
+
+    /// <summary>The code units of the variation selector at <paramref name="i"/>, 0 where there is none; it is part of the character before it in UTF-8 data.</summary>
+    internal static int SelectorAt(ReadOnlySpan<char> s, int i) =>
+        i >= s.Length ? 0
+        : s[i] is (>= '\uFE00' and <= '\uFE0F') or (>= '\u180B' and <= '\u180D') ? 1
+        : s[i] == '\uDB40' && i + 1 < s.Length && s[i + 1] is >= '\uDD00' and <= '\uDDEF' ? 2
+        : 0;
+
+    /// <summary>Whether <paramref name="i"/> parts the halves of a character where this name matches whole ones.</summary>
+    private bool SplitsCharacter(ReadOnlySpan<char> s, int i) =>
+        this.IsSupplementaryCharacterAware && i > 0 && i < s.Length && char.IsHighSurrogate(s[i - 1]) && char.IsLowSurrogate(s[i]);
 
     /// <summary>
     /// The 0-based index in <paramref name="set"/> where
@@ -293,11 +358,19 @@ internal abstract partial class Collation
         if (this.MatchesByTable(subject) && this.MatchesByTable(run))
         {
             var consumed = this.TableMatch(subject, run, anchored: true);
-            matchLength = Math.Max(consumed, 0);
-            return consumed >= 0;
+            if (consumed < 0)
+                return false;
+            matchLength = this.PastWeightlessPairs(subject, consumed);
+            return !this.SplitsCharacter(subject, matchLength);
         }
         if (this.LinguisticMatching is not { } linguistic)
             return false;
+        // A run that weighs nothing is anywhere, the empty string included.
+        if (this.WeighsNothing(run))
+        {
+            matchLength = this.WeightlessFrom(subject);
+            return true;
+        }
         // A character real gives no weight stands aside as one CompareInfo
         // ignores too, keeping every position.
         var weightless = this.Weightless;
@@ -313,8 +386,12 @@ internal abstract partial class Collation
         // character (`N'a' + NCHAR(0x0378) LIKE N'a'` is true).
         if (weightless is not null)
         {
-            while (length < original.Length && (original[length] != '\0' || !this.WeightsNul) && weightless.IsWeightlessAt(original, length))
+            while (length < original.Length && (original[length] != '\0' || !this.WeightsNul)
+                && (weightless.IsWeightlessAt(original, length) || (!this.IsSupplementaryCharacterAware && weightless.IsIgnored(original[length]))))
+            {
                 length++;
+            }
+            length = this.PastWeightlessPairs(original, length);
         }
         // CompareInfo swallows a trailing CHAR(0) it gives no weight; where the
         // collation weights it, the run stops short of it — or, for a run that
@@ -391,22 +468,31 @@ internal abstract partial class Collation
         if (this.MatchesByTable(window) && this.MatchesByTable(needle))
         {
             // A needle weighing nothing matches anywhere with no length, which
-            // the callers read; one weighing something begins where a match can.
-            var weighed = this.BeginsTableMatch(needle, 0);
+            // the callers read; one weighing something begins where a match can,
+            // at the first character of it that does (probed 2026-12-31
+            // against SQL Server 2025).
+            var first = 0;
+            while (first < needle.Length - 1 && this.Weightless is { } weights && weights.IsIgnored(needle[first]))
+                first++;
+            var weighed = this.BeginsTableMatch(needle, first);
             for (var start = 0; start < window.Length; start++)
             {
-                if ((char.IsLowSurrogate(window[start]) && start > 0 && char.IsHighSurrogate(window[start - 1])) || (weighed && !this.BeginsTableMatch(window, start)))
+                var splits = this.SplitsCharacter(window, start);
+                if ((splits && (WeightlessCharacters.HalfWeight(window[start - 1]) >= 0 || !this.SplitsCharacter(needle, first))) || (weighed && !this.BeginsTableMatch(window, start)))
                     continue;
                 var consumed = this.TableMatch(window[start..], needle, anchored: false);
+                if (consumed > 0 && this.SplitsCharacter(window, start + consumed))
+                    consumed = WeightlessCharacters.HalfWeight(window[start + consumed - 1]) < 0 ? consumed - 1 : -1;
                 if (consumed >= 0)
                 {
-                    matchLength = consumed;
-                    return start;
+                    matchLength = splits ? consumed + 1 : consumed;
+                    return splits ? start - 1 : start;
                 }
             }
             return -1;
         }
 
+        var original = window;
         if (this.Weightless is { } weightless)
         {
             window = weightless.ForSearch(window);
@@ -420,7 +506,8 @@ internal abstract partial class Collation
             if (found < 0)
                 return -1;
             found += offset;
-            if (this.MatchIsExact(window.Slice(found, length), needle, linguistic))
+            if (this.MatchIsExact(window.Slice(found, length), needle, linguistic)
+                && !this.SplitsCharacter(original, found) && !this.SplitsCharacter(original, found + length))
             {
                 matchLength = length;
                 return found;

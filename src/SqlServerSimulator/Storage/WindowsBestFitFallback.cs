@@ -3,7 +3,7 @@ using System.Text;
 namespace SqlServerSimulator.Storage;
 
 /// <summary>
-/// The encoder fallback a single-byte code page narrows with: .NET's own
+/// The encoder fallback a code page narrows with: .NET's own
 /// best-fit table for the code page, plus the handful of characters real's
 /// conversion maps that the table leaves to <c>?</c> — the figure, narrow
 /// no-break and thin spaces, two dashes, and the reversed and double-prime
@@ -11,7 +11,10 @@ namespace SqlServerSimulator.Storage;
 /// 2026-10-02 against SQL Server 2025 over U+0080–U+04FF, U+1E00–U+22FF,
 /// U+2500–U+25FF, U+FB00–U+FB4F and U+FF00–U+FFEF; nothing else differs).
 /// Code page 874's .NET table lacks a further dozen of the punctuation fits
-/// the others carry, which real makes there too (probed 2026-10-02).
+/// the others carry, which real makes there too (probed 2026-10-02). The
+/// double-byte ones' are real's own but for code page 932's two combining
+/// sound marks (probed 2026-12-31 over every BMP code unit under 932, 936, 949
+/// and 950).
 /// </summary>
 /// <remarks>
 /// A fallback runs only for a character the code page lacks, so the encode of
@@ -28,7 +31,7 @@ internal sealed class WindowsBestFitFallback : EncoderFallback
     /// rebuilt to narrow through this one while decoding as before.
     /// </summary>
     public static Encoding Wrap(Encoding encoding) =>
-        Encoding.GetEncoding(encoding.CodePage, new WindowsBestFitFallback(encoding), encoding.DecoderFallback);
+        Encoding.GetEncoding(encoding.CodePage, new WindowsBestFitFallback(encoding), encoding.IsSingleByte ? encoding.DecoderFallback : DecoderFallback.ReplacementFallback);
 
     public override int MaxCharCount => 2;
 
@@ -71,7 +74,14 @@ internal sealed class WindowsBestFitFallback : EncoderFallback
         public override bool Fallback(char charUnknown, int index)
         {
             var fit = BestFit(bestFit, [charUnknown]);
-            this.first = Supplement(charUnknown) ?? (fit == '?' ? LastResort(charUnknown) : fit);
+            this.first = bestFit.IsSingleByte
+                ? Supplement(charUnknown) ?? (fit == '?' ? LastResort(charUnknown) : fit)
+                : (bestFit.CodePage, charUnknown) switch
+                {
+                    (932, '\u3099') => '\u309B',
+                    (932, '\u309A') => '\u309C',
+                    _ => fit,
+                };
             (this.count, this.position) = (1, 0);
             return true;
         }
@@ -105,7 +115,7 @@ internal sealed class WindowsBestFitFallback : EncoderFallback
             Span<byte> narrowed = stackalloc byte[4];
             var written = bestFit.GetBytes(unknown, narrowed);
             Span<char> read = stackalloc char[4];
-            return written == 0 || bestFit.GetChars(narrowed[..1], read) == 0 ? '?' : read[0];
+            return written == 0 || bestFit.GetChars(narrowed[..written], read) == 0 ? '?' : read[0];
         }
     }
 }

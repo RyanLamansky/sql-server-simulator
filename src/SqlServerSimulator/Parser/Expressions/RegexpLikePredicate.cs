@@ -70,10 +70,13 @@ internal sealed class RegexpLikePredicate : BooleanExpression
     {
         var text = RegexpArguments.ReadStringArgument(this.input, runtime, "regexp_like", argumentIndex: 1);
         var patternValue = RegexpArguments.ReadStringArgument(this.pattern, runtime, "regexp_like", argumentIndex: 2);
-        return text.IsNull || patternValue.IsNull
-            || !RegexpArguments.TryReadFlags(this.flags, runtime, "regexp_like", argumentIndex: 3, out var flagSet)
-            ? null
-            : RegexDialect.Compile(patternValue.AsString, flagSet, RegexCallSite.Scalar).IsMatch(text.AsString);
+        if (text.IsNull || patternValue.IsNull
+            || !RegexpArguments.TryReadFlags(this.flags, runtime, "regexp_like", argumentIndex: 3, out var flagSet))
+        {
+            return null;
+        }
+        var searched = RegexText.Of(text.AsString);
+        return RegexDialect.Compile(patternValue.AsString, flagSet, RegexCallSite.Scalar, searched).IsMatch(searched.Units);
     }
 
     internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)

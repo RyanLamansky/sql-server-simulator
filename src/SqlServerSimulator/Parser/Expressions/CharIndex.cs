@@ -55,8 +55,10 @@ internal sealed class CharIndex : Expression
         // codepoints under _SC_. Probe-confirmed against SQL Server 2025:
         // CHARINDEX(N'X', N'😀X') = 3 under non-SC (surrogate pair occupies
         // positions 1-2) and = 2 under _SC_UTF8 (emoji = position 1). The
-        // start argument is in the same unit as the result.
-        var isSc = h.Type.Collation?.IsSupplementaryCharacterAware == true;
+        // start argument is in the same unit as the result, and either
+        // argument's collation or national type settles it (probed 2026-12-31).
+        var national = SqlType.IsNationalStringCategory(h.Type) || SqlType.IsNationalStringCategory(n.Type);
+        var characters = SupplementaryCharacters.Of(collation, national);
         var startUnits = 0;
         if (start is not null)
         {
@@ -65,17 +67,13 @@ internal sealed class CharIndex : Expression
                 return SqlValue.Null(resultType);
             startUnits = Math.Max(0, StringScalars.CoerceLengthArgument(startValue, h.Type) - 1);
         }
-        var startCu = isSc
-            ? SupplementaryCharacters.CodepointToCodeUnit(haystackStr, startUnits)
-            : startUnits;
+        var startCu = characters.UnitOf(haystackStr, startUnits);
         var foundCu = startCu >= haystackStr.Length
             ? -1
             : collation.IndexOf(haystackStr, needleStr, startCu, out _);
         var position = foundCu < 0
             ? 0
-            : isSc
-                ? SupplementaryCharacters.CodeUnitToCodepoint(haystackStr, foundCu) + 1
-                : foundCu + 1;
+            : characters.CountTo(haystackStr, foundCu) + 1;
         return resultType == SqlType.BigInt ? SqlValue.FromInt64(position) : SqlValue.FromInt32(position);
     }
 

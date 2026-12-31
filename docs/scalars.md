@@ -1092,6 +1092,7 @@ The two rowset members instead report a TVF's **Msg 313** / **Msg 8144** at stat
 ### Per-member semantics
 
 - `occurrence` is 1-based and counts from `start`; `REGEXP_REPLACE` alone accepts 0, meaning every match.
+- Characters are counted whole whatever the collation, an emoji as one and half of one as U+FFFD, which is what comes back of it, save that `REGEXP_INSTR` answers in UTF-16 units: `REGEXP_INSTR(N'😀b', N'b', 2)` is 3 (probed 2026-12-31 against SQL Server 2025).
 - `REGEXP_INSTR`'s `return_option` 0 reports the match's first character position, 1 reports one past its last.
   A `group` the pattern doesn't have — or that didn't participate — reports 0; `REGEXP_SUBSTR` reports NULL for the same case.
 - `REGEXP_REPLACE`'s replacement uses **Oracle's backslash backreferences**, not `$`: `\1`…`\9` insert a capture group (out-of-range → empty), `\\` is one literal backslash, `$` is literal, and every other backslash escape passes through with its backslash intact (`\n` is two characters, `\0` is two characters).
@@ -1176,7 +1177,6 @@ Compiled patterns are cached per translated-pattern-plus-options key, bounded at
 
 - **RE2 Unicode script names** (`\p{Greek}`, `\p{Han}`) raise `NotSupportedException` — .NET's `\p` covers general categories and named blocks, not scripts, and mapping a script onto a same-named block would be wrong.
   The general categories themselves (`\p{L}`, `\p{Lu}`, …) and `\p{Any}` pass through; a name RE2 itself rejects still raises real's Msg 19300, which is why `RegexDialect` carries RE2's script-name table.
-- Matching runs over **UTF-16 code units** where RE2 runs over code points, so a supplementary character counts as two positions in `REGEXP_INSTR` / `REGEXP_MATCHES`.
 - `ERROR_STATE()` inside a T-SQL CATCH reads **one lower than the wire state** on real for Msg 19301 and Msg 19303 (`REGEXP_COUNT`'s START rejection is state 1 on the wire, 0 to `ERROR_STATE()`).
   The simulator has one state field and models the wire value, which is what every client sees.
 - `sp_describe_first_result_set` on real declares `REGEXP_REPLACE(<char(N)>, …)` as `char(8000)` while the value it returns is only the input's width — internally inconsistent.

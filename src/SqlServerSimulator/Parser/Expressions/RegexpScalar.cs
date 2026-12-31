@@ -176,18 +176,18 @@ internal sealed class RegexpScalar : Expression
             return SqlValue.Null(resultType);
 
         var patternText = pattern.AsString;
-        var text = input.AsString;
+        var text = RegexText.Of(input.AsString);
         var startIndex = start - 1;
 
         // An empty pattern makes REGEXP_REPLACE a no-op on real even though it
         // matches at every position for the other three members.
         if (this.kind == RegexpScalarKind.Replace && patternText.Length == 0)
-            return SqlValue.FromString(resultType, text);
+            return SqlValue.FromString(resultType, input.AsString);
 
-        var regex = RegexDialect.Compile(patternText, flags, RegexCallSite.Scalar);
+        var regex = RegexDialect.Compile(patternText, flags, RegexCallSite.Scalar, text);
         return this.kind switch
         {
-            RegexpScalarKind.Count => SqlValue.FromInt32(RegexpArguments.Matches(regex, text, startIndex).Count()),
+            RegexpScalarKind.Count => SqlValue.FromInt32(RegexpArguments.Matches(regex, text.Units, startIndex).Count()),
             RegexpScalarKind.Instr => SqlValue.FromInt32(Position(regex, text, startIndex, occurrence, returnOption, group)),
             RegexpScalarKind.Replace => resultType is CharSqlType or NCharSqlType
                 ? SqlValue.UnpaddedFixedLength(resultType, StringScalars.ClipToFamilyCap(Replace(regex, text, replacement, startIndex, occurrence), resultType))
@@ -233,25 +233,27 @@ internal sealed class RegexpScalar : Expression
     /// <c>REGEXP_INSTR</c>'s result: the 1-based position of the requested
     /// occurrence's group, or one past its last character when
     /// <paramref name="returnOption"/> is 1. No match — or a group the pattern
-    /// doesn't have — reports 0.
+    /// doesn't have — reports 0. The start is a character's number and the
+    /// answer a code unit's: <c>REGEXP_INSTR(N'😀b', N'b', 2)</c> is 3 (probed
+    /// 2026-12-31 against SQL Server 2025).
     /// </summary>
-    private static int Position(Regex regex, string text, int startIndex, int occurrence, int returnOption, int group)
+    private static int Position(Regex regex, RegexText text, int startIndex, int occurrence, int returnOption, int group)
     {
-        var match = RegexpArguments.NthMatch(regex, text, startIndex, occurrence);
+        var match = RegexpArguments.NthMatch(regex, text.Units, startIndex, occurrence);
         return match is null || RegexpArguments.CaptureGroup(match, group) is not { } captured
             ? 0
-            : returnOption == 0 ? captured.Index + 1 : captured.Index + captured.Length + 1;
+            : text.Original(text.Units[..(returnOption == 0 ? captured.Index : captured.Index + captured.Length)]).Length + 1;
     }
 
     /// <summary>
     /// <c>REGEXP_SUBSTR</c>'s result: the matched text of the requested group,
     /// or NULL when there's no such occurrence or group.
     /// </summary>
-    private static SqlValue Substring(Regex regex, string text, int startIndex, int occurrence, int group, SqlType resultType)
+    private static SqlValue Substring(Regex regex, RegexText text, int startIndex, int occurrence, int group, SqlType resultType)
     {
-        var match = RegexpArguments.NthMatch(regex, text, startIndex, occurrence);
+        var match = RegexpArguments.NthMatch(regex, text.Units, startIndex, occurrence);
         return match is not null && RegexpArguments.CaptureGroup(match, group) is { } captured
-            ? SqlValue.FromString(resultType, captured.Value)
+            ? SqlValue.FromString(resultType, text.Original(captured.Value))
             : SqlValue.Null(resultType);
     }
 
@@ -260,9 +262,10 @@ internal sealed class RegexpScalar : Expression
     /// is preserved verbatim; <paramref name="occurrence"/> 0 replaces every
     /// match from there on, any other value replaces exactly that one.
     /// </summary>
-    private static string Replace(Regex regex, string text, string replacement, int startIndex, int occurrence)
+    private static string Replace(Regex regex, RegexText searched, string replacement, int startIndex, int occurrence)
     {
-        var result = new StringBuilder(text[..Math.Min(startIndex, text.Length)]);
+        var text = searched.Units;
+        var result = new StringBuilder(searched.Original(text[..Math.Min(startIndex, text.Length)]));
         var copiedTo = Math.Min(startIndex, text.Length);
         var seen = 0;
         foreach (var match in RegexpArguments.Matches(regex, text, startIndex))
@@ -270,13 +273,13 @@ internal sealed class RegexpScalar : Expression
             seen++;
             if (occurrence != 0 && seen != occurrence)
                 continue;
-            _ = result.Append(text, copiedTo, match.Index - copiedTo);
-            AppendExpandedReplacement(result, replacement, match);
+            _ = result.Append(searched.Original(text[copiedTo..match.Index]));
+            AppendExpandedReplacement(result, replacement, match, searched);
             copiedTo = match.Index + match.Length;
             if (occurrence != 0)
                 break;
         }
-        return result.Append(text, copiedTo, text.Length - copiedTo).ToString();
+        return result.Append(searched.Original(text[copiedTo..])).ToString();
     }
 
     /// <summary>
@@ -286,7 +289,7 @@ internal sealed class RegexpScalar : Expression
     /// <c>\0</c> and a trailing lone backslash — is copied through unchanged.
     /// <c>$</c> carries no meaning.
     /// </summary>
-    private static void AppendExpandedReplacement(StringBuilder result, string replacement, Match match)
+    private static void AppendExpandedReplacement(StringBuilder result, string replacement, Match match, RegexText searched)
     {
         for (var i = 0; i < replacement.Length; i++)
         {
@@ -309,7 +312,7 @@ internal sealed class RegexpScalar : Expression
             }
             var group = next - '0';
             if (group < match.Groups.Count && match.Groups[group].Success)
-                _ = result.Append(match.Groups[group].Value);
+                _ = result.Append(searched.Original(match.Groups[group].Value));
             i++;
         }
     }

@@ -170,10 +170,10 @@ partial class Selection
         Expression? flags,
         string functionLowerName,
         RuntimeContext runtime,
-        out string text,
+        out RegexText text,
         out Regex regex)
     {
-        text = string.Empty;
+        text = default;
         regex = null!;
         var inputValue = RegexpArguments.ReadStringArgument(input, runtime, functionLowerName, argumentIndex: 1);
         var patternValue = RegexpArguments.ReadStringArgument(pattern, runtime, functionLowerName, argumentIndex: 2);
@@ -181,8 +181,8 @@ partial class Selection
             return false;
         if (!RegexpArguments.TryReadFlags(flags, runtime, functionLowerName, argumentIndex: 3, out var flagSet))
             return false;
-        text = inputValue.AsString;
-        regex = RegexDialect.Compile(patternValue.AsString, flagSet, RegexCallSite.Rowset);
+        text = RegexText.Of(inputValue.AsString);
+        regex = RegexDialect.Compile(patternValue.AsString, flagSet, RegexCallSite.Rowset, text);
         return true;
     }
 
@@ -200,21 +200,21 @@ partial class Selection
             yield break;
 
         var matchId = 1L;
-        foreach (var match in RegexpArguments.Matches(regex, text, 0))
+        foreach (var match in RegexpArguments.Matches(regex, text.Units, 0))
         {
             // A zero-width match reports the same value for both positions,
             // clamped to the input's length — so an empty match past the last
             // character reports the length rather than length + 1, and
             // `REGEXP_MATCHES('', '')` reports 0 / 0. A non-empty match reports
             // its first and last character positions, both 1-based.
-            var start = match.Length == 0 ? Math.Min(match.Index + 1, text.Length) : match.Index + 1;
+            var start = match.Length == 0 ? Math.Min(match.Index + 1, text.Units.Length) : match.Index + 1;
             SqlValue[] values =
             [
                 SqlValue.FromInt64(matchId++),
                 SqlValue.FromInt32(start),
                 SqlValue.FromInt32(match.Length == 0 ? start : match.Index + match.Length),
-                SqlValue.FromString(matchValueType, match.Value),
-                SqlType.Json.ConvertParameter(RenderSubstringMatches(match, text.Length)),
+                SqlValue.FromString(matchValueType, text.Original(match.Value)),
+                SqlType.Json.ConvertParameter(RenderSubstringMatches(match, text)),
             ];
             yield return RowEncoder.EncodeRow(schema, values);
         }
@@ -225,10 +225,10 @@ partial class Selection
     /// group with its 1-based start and length, or <c>null</c> members for a
     /// group that didn't participate. A pattern with no capture groups reports
     /// the whole match as the single entry, and a zero-length capture's start
-    /// is clamped to <paramref name="inputLength"/> the same way the
+    /// is clamped to the length of <paramref name="searched"/> the same way the
     /// <c>start_position</c> column's is — both probe-confirmed.
     /// </summary>
-    private static string RenderSubstringMatches(Match match, int inputLength)
+    private static string RenderSubstringMatches(Match match, RegexText searched)
     {
         var json = new StringBuilder("[");
         var first = match.Groups.Count > 1 ? 1 : 0;
@@ -243,9 +243,9 @@ partial class Selection
                 continue;
             }
             _ = json.Append("{\"value\":");
-            JsonValueRender.AppendJsonString(json, group.Value);
+            JsonValueRender.AppendJsonString(json, searched.Original(group.Value));
             _ = json.Append(",\"start\":")
-                .Append(group.Length == 0 ? Math.Min(group.Index + 1, inputLength) : group.Index + 1)
+                .Append(group.Length == 0 ? Math.Min(group.Index + 1, searched.Units.Length) : group.Index + 1)
                 .Append(",\"length\":").Append(group.Length).Append('}');
         }
         return json.Append(']').ToString();
@@ -265,9 +265,9 @@ partial class Selection
             yield break;
 
         var ordinal = 1L;
-        foreach (var segment in SplitSegments(regex, text))
+        foreach (var segment in SplitSegments(regex, text.Units))
         {
-            SqlValue[] values = [SqlValue.FromString(valueColumnType, segment), SqlValue.FromInt64(ordinal++)];
+            SqlValue[] values = [SqlValue.FromString(valueColumnType, text.Original(segment)), SqlValue.FromInt64(ordinal++)];
             yield return RowEncoder.EncodeRow(schema, values);
         }
     }

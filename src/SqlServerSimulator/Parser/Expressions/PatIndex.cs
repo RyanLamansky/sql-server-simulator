@@ -63,13 +63,13 @@ internal sealed class PatIndex : Expression
         // PATINDEX reads the same collation LIKE does — case, accent, kana and
         // width all decide the match (probe-confirmed: `PATINDEX(N'%cafe%', …)`
         // finds `café` under _CI_AI and not under _CI_AS, and `PATINDEX(N'%A%',
-        // N'xax')` is 0 under _CS_AS). The subject supplies it: the pattern is
-        // coercible-default at every call site that isn't a column.
-        var collation = s.Type.Collation ?? Collation.Baseline;
+        // N'xax')` is 0 under _CS_AS). An explicit one on either decides it.
+        var collation = StringScalars.CollationFor(runtime.Batch, s.Type, p.Type);
         // The non-Unicode trailing-space slack applies here too, wherever the
         // match has to reach the subject's end: `PATINDEX('x', 'x  ')` is 1 and
         // `PATINDEX(N'x', N'x  ')` is 0.
-        var slack = !SqlType.IsNationalStringCategory(s.Type) && !SqlType.IsNationalStringCategory(p.Type);
+        var national = SqlType.IsNationalStringCategory(s.Type) || SqlType.IsNationalStringCategory(p.Type);
+        var slack = !national;
         var subjectStr = s.AsString;
         if (SqlType.IsStringCategory(p.Type))
             patternString = StringScalars.TextUnder(p, collation);
@@ -86,13 +86,7 @@ internal sealed class PatIndex : Expression
             if (weighing < subjectStr.Length)
                 index = weighing;
         }
-        // Result position is code-unit-based under non-SC, codepoint-based
-        // under _SC_ and every UTF-8 name — matches CHARINDEX dispatch on the
-        // subject's collation, a binary UTF-8 name's apart.
-        var position = index < 0 ? 0L
-            : collation.IsSupplementaryCharacterAware || collation.StorageEncoding.CodePage == 65001
-                ? (long)SupplementaryCharacters.CodeUnitToCodepoint(subjectStr, index) + 1
-                : (long)index + 1;
+        var position = index < 0 ? 0L : SupplementaryCharacters.OfPattern(collation, SqlType.IsNationalStringCategory(s.Type)).CountTo(subjectStr, index) + 1L;
         return isBig ? SqlValue.FromInt64(position) : SqlValue.FromInt32((int)position);
     }
 

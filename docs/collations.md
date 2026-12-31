@@ -103,7 +103,8 @@ Turkish is why the ordinal fast path below has to be proven rather than assumed:
 **A character class is ordered by the collation.**
 A range tests `Collation.Compare` and a single member tests `Collation.Equals`, so `[a-c]` under `Latin1_General_CS_AS` holds `A` and `B` but not `C` (the collation interleaves the cases), `á` falls inside `[a-c]` under an accent-*sensitive* collation, and a fullwidth `５` falls inside `[0-9]` even under `_WS`.
 A reversed range (`[c-a]`) is unsatisfiable rather than fatal — `[c-a1]` still matches `1`.
-Members are characters, so `[` + `e` + U+0301 + `]` is one member.
+Members are characters, so `[` + `e` + U+0301 + `]` is one member, and to a binary collation two.
+A pair is one member under a supplementary-character-aware name, two where each half is a character, and none where the collation gives it no weight, so `LIKE N'%[😀]%'` is true of nothing under the default collation (probed 2026-12-31 against SQL Server 2025).
 An empty `[]` and an unterminated `[` never match, real's silent failure.
 
 **Wildcards and the escape character are matched by code point**, never through the collation: a fullwidth `％` is a literal, and `ESCAPE N'e'` makes neither the pattern's `E` nor its `é` an escape.
@@ -503,15 +504,18 @@ These compares sit behind the memo layers (`SourceColumnMemo`, the plan cache), 
 A code point real's weight table has nothing for is **ignorable**: `N'a' + NCHAR(0x0378) + N'b' = N'ab'` under every non-binary collation.
 Which code points those are depends on the collation's **version alone** — the unversioned names (the `SQL_*` family included), `_90`, `_100` and `_140` — and not on language, case, kana or width; an accent-insensitive name adds the marks it folds (probed 2026-09-29 against SQL Server 2025 by testing all 65,536 BMP code units under 31 names).
 The sets shrink as the tables grow: 21,229 code units under the unversioned names, 13,414 under `_90`, 5,838 under `_100` and 3,373 under `_140`, so `N'Ә'` (U+04D8) is ignorable before `_90` and `N'Ͱ'` (U+0370) before `_140`.
-Surrogates split the same way: an unversioned name ignores every surrogate code unit, a supplementary character included, while `_90` and later weigh every surrogate **pair** — unassigned planes and tag characters too — and ignore only a lone high surrogate in U+D880..U+DB7F.
-A supplementary character that weighs orders by its code point, after every alphabet and the private-use characters, so names that start with an emoji sort last: U+10000 to U+1FFFF before Hangul and the ideographs, plane 2 and the planes 15 and 16 after them (`WeightlessCharacters.PairWeight`, and an anchor of its own in the [Latin1-General tables](#the-latin1-general-names--byte-exact-sort); probed 2026-12-31 against SQL Server 2025, 400 random strings under nine names).
-Its halves weigh one by one, so half of one standing alone sorts among them, and since the high surrogates U+D880..U+DB7F weigh nothing, a character of the planes 3 to 14 weighs by its low half alone: U+30000 equals U+40000, and sorts between U+1FFFF and Hangul.
-Under a national name Hangul and the ideographs come ahead of them here.
+Surrogates split the same way: an unversioned name ignores every surrogate code unit, a supplementary character included, while `_90` and later weigh each half of a pair by itself but for the first halves U+D880..U+DB7F, which weigh nothing.
+So a supplementary character orders by its code point, after every alphabet, and names that start with an emoji sort last: U+10000 to U+1FFFF before Hangul and the ideographs, plane 2 and the planes 15 and 16 after them, and a character of the planes 3 to 14 by its second half alone, U+30000 equal to U+40000 and between U+1FFFF and Hangul (`WeightlessCharacters.HalfWeight`, and an anchor of its own in the [Latin1-General tables](#the-latin1-general-names--byte-exact-sort); probed 2026-12-31 against SQL Server 2025, 400 random strings under nine names).
+A Chinese or Japanese name has them so by its own table of ranks; under any other national name Hangul and the ideographs come ahead of the emoji here.
+Under a `_90` name real puts private-use characters among the ideographs, after the emoji, where they come before it here for a name without such a table.
+Unless the name is supplementary-character-aware, a search and `LIKE` find half of a pair too: `CHARINDEX(NCHAR(0xDE00), N'a😀')` is 3 under `Latin1_General_100_CI_AS` and 0 under its `_SC` form.
 `PATINDEX` answers the position of the first character that weighs something, save for a pattern that starts with a literal or is all `%`: `N'%b%'` is found at 2 in `NCHAR(888) + N'b'` and `N'b%'` at 1.
 
 `WeightlessCharacters` (`Collation.Weightless.cs`) carries the sets as ranges (6.2 KB) and reconciles them with `CompareInfo` in both directions:
-- **What real ignores and `CompareInfo` weighs** is removed before comparing and hashing, and replaced by a word joiner where a search needs its positions, so `CHARINDEX` of such a needle is 0 and `REPLACE` / `STRING_SPLIT` see through it.
-  What stands right after a match is not the match's, so `REPLACE(N'a 😀', N' ', N'_')` keeps its emoji under the default collation (probed 2026-12-31 against SQL Server 2025).
+- **What real ignores and `CompareInfo` weighs** is removed before comparing and hashing, and replaced by a word joiner where a search needs its positions, so `REPLACE` / `STRING_SPLIT` see through it.
+  A needle that is all such is found only where the search begins, if that weighs nothing either: under the default collation `CHARINDEX(N'😀', N'👍 hi')` is 1, and 0 in `N'hi 👍'` (probed 2026-12-31).
+  What stands right after a match is not the match's, so `REPLACE(N'a 😀', N' ', N'_')` keeps its emoji under the default collation, but for U+0E4C and, by version, four more (`WeightlessCharacters.GoesWithMatch`); a needle that ends in such a character, or is a bare mark, takes them all.
+  A match begins at the first character of it that weighs, so `CHARINDEX` of `NCHAR(888) + N'b'` in `N'a' + NCHAR(888) + N'b'` is 3 (probed 2026-12-31 against SQL Server 2025).
 - **What `CompareInfo` ignores and real weighs** — the C0 and C1 controls, U+200B, U+00AD before `_100`, the Hebrew accents — joins hyphen and apostrophe in the minimal treatment: no primary weight, a final-level weight that keeps `N'x' + NCHAR(1) = N'x'` false and sorts the copy carrying it after the copy without (`'a' < 'a' + CHAR(1) < 'ab' < 'a' + CHAR(1) + 'b'`), and a private-use stand-in wherever a search runs, so `CHARINDEX(NCHAR(1), N'a' + NCHAR(1))` is 2.
 
 `LIKE`'s `_` doesn't count an ignorable character as one of its own: it rides with the character before it, or at the start with the one after, so `N'a' + NCHAR(0x0378) + N'b' LIKE N'a_b'` is false and `LIKE N'ab'` true, `NCHAR(0x0378) + N'b' LIKE N'_b'` is false, and `N'a' + NCHAR(0x0378) LIKE N'a'` true — the same for U+200D and for a NUL in Unicode data, while a minimal-weight `NCHAR(1)` is a character (`LIKE N'a_b'` true).
@@ -661,8 +665,8 @@ Probe-confirmed via `'Z'+emoji > 'Z'+nchar(0xE000)` returning TRUE under BIN and
 
 ## `_SC_` function-semantics dispatch
 
-`Collation.IsSupplementaryCharacterAware` (virtual, default `false`; `true` for an `_SC` name and for the `_140` names, which are supplementary-aware without the suffix) drives eight scalar functions to switch between UTF-16 code-unit semantics (non-`_SC_`) and Unicode-codepoint semantics (`_SC_`).
-Each function reads the dispatch flag off its input value's `SqlType.Collation`, so a postfix `COLLATE …_SC_UTF8` flips the semantic per-call.
+`Collation.IsSupplementaryCharacterAware` (virtual, default `false`; `true` for an `_SC` name and for the `_140` names, which are supplementary-aware without the suffix) drives nine functions to switch between UTF-16 code-unit semantics (non-`_SC_`) and Unicode-codepoint semantics (`_SC_`).
+Each function reads the dispatch flag off its input value's `SqlType.Collation`, or off the collation its arguments resolve to where it matches one against another, so a postfix `COLLATE …_SC_UTF8` flips the semantic per-call.
 Probe-confirmed against SQL Server 2025.
 
 | Function | Non-`_SC_` (code units) | `_SC_` (codepoints) |
@@ -676,8 +680,11 @@ Probe-confirmed against SQL Server 2025.
 | `REVERSE(N'😀X')` | `X` + low surrogate + high surrogate (split pair) | `X` + full emoji (intact pair) |
 | `UNICODE(N'😀')` | 55357 (high surrogate value) | 128512 (U+1F600 codepoint) |
 | `STUFF(N'😀X', 1, 1, N'Y')` | `Y` + lone low surrogate + `X` (replaces 1 code unit) | `Y` + `X` (replaces full codepoint) |
+| `CAST(N'a😀' AS nvarchar(2))` | `a` + lone high surrogate | `a` |
 
-`SupplementaryCharacters` (in `Parser/Expressions/`) holds the rune-walking helpers (`CodepointCount`, `CodepointToCodeUnit`, `CodeUnitToCodepoint`, `LeftByCodepoints`, `RightByCodepoints`, `ReverseByCodepoints`, `ReverseByCodeUnits`, `LeadingCodepoint`).
+`SupplementaryCharacters` (in `Parser/Expressions/`) is the count each of them asks, and says what else is one character: in UTF-8 data, and in all data under a version 140 name, a variation selector goes with the character before it, so `LEN` of `'❤️'` is 1 there and 2 in other `nvarchar` data, and a cut to a length keeps the two together.
+The cut of a cast, or at 4,000 characters, is whole only from a sized national string; `ISNULL`, a variable and a MAX string part the pair (probed 2026-12-31 against SQL Server 2025).
+Half of a pair standing alone becomes U+FFFD in UTF-8 data.
 The non-`_SC_` path stays on .NET's native code-unit operations (`string.Length`, `Substring`, `IndexOf`, etc.), which already match real SQL Server's non-`_SC_` semantics.
 
 **Lone-surrogate preservation:** the nvarchar / nchar / sysname / ntext row encoders byte-copy UTF-16 LE directly (`SystemNameSqlType.Utf16LeEncode` / `Utf16LeDecode` via `MemoryMarshal.AsBytes`) instead of routing through `Encoding.Unicode.GetBytes`, which silently rewrites lone surrogates to `U+FFFD` via its `EncoderReplacementFallback`.
@@ -841,6 +848,10 @@ A `CAST` does **not** resolve a conflict — the cast result inherits the source
   `sys.columns` reports the declared collation, but the simulator's single-instance modeling collapses all text/ntext values to the default, so the column stores CP1252 and compares under the default regardless of the clause.
   The clause is still *validated* — a Unicode-only collation on `text` raises Msg 459 from the column-declaration site (see [Unicode-only collations](#unicode-only-collations--msg-459)).
   Low impact (text/ntext deprecated since SQL Server 2005).
+- **A range of supplementary characters in a `LIKE` class.**
+  Under a supplementary-character-aware name real holds `😎` in `[😎-😏]` and `[a-😏]` and in neither `[😀-😏]` nor `[👍-😏]`, by a rule not found; here all four hold it (probed 2026-12-31 against SQL Server 2025).
+- **Where a tag character is found.**
+  Under such a name `CHARINDEX` of one in `N'a'` followed by it is 1 on real and 2 here.
 - **Non-`_SC` `TRANSLATE` over surrogate halves.**
   Here each half maps by its own position; real reads the halves as weightless riders on one character, by a rule not yet explained: `TRANSLATE(N'x' + <pair>, <pair>, N'ZQ')` is `xZZ`, `TRANSLATE(N'a😀', N'😀', N'xy')` is `axx` (`axy` here), `TRANSLATE(N'😀😁', N'😁', N'xy')` is `xxxx`, a lone low surrogate looked up in a list holding only the high one translates (`TRANSLATE(N'a' + NCHAR(56832), NCHAR(55357), N'x')` is `ax`), yet `TRANSLATE(N'😀', N'x😀', N'abc')` leaves the input unchanged (probed 2026-09-29 and 2026-10-01, re-checked 2026-10-03 against SQL Server 2025).
 

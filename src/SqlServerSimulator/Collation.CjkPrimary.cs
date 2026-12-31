@@ -34,7 +34,33 @@ internal sealed class CjkPrimaryOrder
 
     private readonly ushort[] ranks;
 
-    private CjkPrimaryOrder(ushort[] ranks) => this.ranks = ranks;
+    /// <summary>The places between two ranks, for the halves of supplementary characters.</summary>
+    private const int RoomForHalves = 11;
+
+    /// <summary>
+    /// Where most halves begin to weigh: right below Hangul and the
+    /// ideographs, or above everything where those come ahead of the alphabet
+    /// (probed 2026-12-31 against SQL Server 2025, eight names).
+    /// </summary>
+    private readonly int belowIdeographs;
+
+    private CjkPrimaryOrder(ushort[] ranks)
+    {
+        this.ranks = ranks;
+        var lowest = Math.Min(LowestOf(ranks.AsSpan(0x4E00, 0x5200)), LowestOf(ranks.AsSpan(0xAC00, 0x2BA4)));
+        this.belowIdeographs = lowest > ranks['z'] ? (lowest - 1) << RoomForHalves : ushort.MaxValue << RoomForHalves;
+
+        static ushort LowestOf(ReadOnlySpan<ushort> ranks)
+        {
+            var lowest = ushort.MaxValue;
+            foreach (var rank in ranks)
+            {
+                if (rank != 0 && rank < lowest)
+                    lowest = rank;
+            }
+            return lowest;
+        }
+    }
 
     /// <summary>
     /// The table for a collation's family (its name prefix) and version (null
@@ -85,12 +111,16 @@ internal sealed class CjkPrimaryOrder
         while (index < s.Length)
         {
             var c = s[index++];
-            // What a supplementary character is written as weighs past the BMP.
-            if (c is >= WeightlessCharacters.FirstNoncharacter and <= '\uFDEF')
-                return char.MaxValue + 1 + c;
+            if (char.IsSurrogate(c))
+            {
+                var half = WeightlessCharacters.HalfWeight(c);
+                if (half < 0)
+                    continue;
+                return half < WeightlessCharacters.HalvesAboveIdeographs ? this.belowIdeographs + half : (0x10000 << RoomForHalves) + half;
+            }
             var rank = this.ranks[c];
             if (rank != 0 && !weightless.IsMinimal(c))
-                return rank;
+                return rank << RoomForHalves;
         }
 
         return 0;

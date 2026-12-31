@@ -52,7 +52,8 @@ internal sealed class Replace : Expression
                 StringScalars.TextUnder(i, collation),
                 oldString,
                 n.AsString,
-                collation);
+                collation,
+                !national && collation.AnsiCodePage == 65001);
         // REPLACE can grow the input (a longer replacement per match), so the
         // result type is the family container (varchar(8000) / nvarchar(4000))
         // regardless of the input's declared width — probe-confirmed against
@@ -84,9 +85,9 @@ internal sealed class Replace : Expression
     /// <c>REPLACE</c> over a decomposed <c>café</c> comes back as a
     /// four-character <c>cafX</c> (probe-confirmed against SQL Server 2025).
     /// </summary>
-    private static string ReplaceUnderCollation(string input, string pattern, string replacement, Collation collation)
+    private static string ReplaceUnderCollation(string input, string pattern, string replacement, Collation collation, bool selectors)
     {
-        var first = collation.IndexOf(input, pattern, 0, out var matched);
+        var first = collation.IndexOf(input, pattern, 0, out var matched, selectors);
         if (first < 0)
             return input;
 
@@ -97,7 +98,7 @@ internal sealed class Replace : Expression
         {
             _ = builder.Append(input, position, found - position).Append(replacement);
             position = found + matched;
-            found = collation.IndexOf(input, pattern, position, out matched);
+            found = collation.IndexOf(input, pattern, position, out matched, selectors);
         }
 
         return builder.Append(input, position, input.Length - position).ToString();

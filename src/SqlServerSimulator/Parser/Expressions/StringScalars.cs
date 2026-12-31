@@ -360,10 +360,23 @@ internal static class StringScalars
     /// <c>REPLICATE('a', 8000) + 'b'</c> is 8000 bytes long (probed 2026-10-01
     /// against SQL Server 2025).
     /// </summary>
-    public static string ClipToFamilyCap(string value, SqlType resultType) =>
-        IsMaxForm(resultType) || value.Length <= FamilyCap(resultType)
-            ? value
-            : value[..FamilyCap(resultType)];
+    /// <remarks>
+    /// The cap counts bytes, and cuts no character in half under an <c>_SC</c>
+    /// name (probed 2026-12-31 against SQL Server 2025).
+    /// </remarks>
+    public static string ClipToFamilyCap(string value, SqlType resultType)
+    {
+        if (IsMaxForm(resultType))
+            return value;
+        var cap = FamilyCap(resultType);
+        return SqlType.IsNationalStringCategory(resultType) || resultType.Collation is null || resultType.Collation.StorageEncoding.IsSingleByte
+            ? value.Length <= cap ? value : WholeCharacters(value, cap, resultType)
+            : value.Length * 3L <= cap ? value : Collation.ClipToByteBudget(value, cap, resultType.Collation.StorageEncoding);
+    }
+
+    /// <summary>The first <paramref name="units"/> code units of <paramref name="value"/>, less the character they would part where <paramref name="type"/>'s collation counts whole ones.</summary>
+    internal static string WholeCharacters(string value, int units, SqlType type) =>
+        SqlType.IsNationalStringCategory(type) ? SupplementaryCharacters.Of(type).Fitting(value, units) : value[..units];
 
     /// <summary>
     /// Resolves the trim-character set for the two-argument <c>LTRIM</c> /

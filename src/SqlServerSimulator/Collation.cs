@@ -526,13 +526,13 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
 
     /// <summary>
     /// Returns the encoder for <paramref name="codePage"/>, configured to match
-    /// SQL Server's lossy narrowing: under a single-byte code page a character
-    /// it lacks takes Windows' best-fit mapping where it has one (<c>Ā</c> →
+    /// SQL Server's lossy narrowing: a character the code page
+    /// lacks takes Windows' best-fit mapping where it has one (<c>Ā</c> →
     /// <c>A</c>, <c>ł</c> → <c>l</c>, probe-confirmed 2026-09-23) — the
     /// code-page encodings' own default fallback carries the same tables — and
-    /// otherwise becomes <c>?</c> rather than throwing. The double-byte code
-    /// pages take no best fit on real (<c>Ā</c> is <c>?</c> under CP932), so
-    /// they replace outright. Instances are interned per code page
+    /// otherwise becomes <c>?</c> rather than throwing, the double-byte code
+    /// pages with fewer fits than the others. UTF-8 lacks only half of a pair standing
+    /// alone, which becomes U+FFFD (probed 2026-12-31). Instances are interned per code page
     /// because <see cref="Encoding.GetEncoding(int, EncoderFallback, DecoderFallback)"/>
     /// allocates a fresh wrapper per call and the encoder sits on the row
     /// encode/decode path.
@@ -540,9 +540,9 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     internal static Encoding AnsiEncoding(int codePage) =>
         codePage == 1252
             ? CharSqlType.Cp1252Encoder
-            : ansiEncodings.GetOrAdd(codePage, static cp => Encoding.GetEncoding(cp) is { IsSingleByte: true } singleByte
-                ? WindowsBestFitFallback.Wrap(singleByte)
-                : Encoding.GetEncoding(cp, new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback));
+            : codePage == 65001
+            ? Encoding.UTF8
+            : ansiEncodings.GetOrAdd(codePage, static cp => WindowsBestFitFallback.Wrap(Encoding.GetEncoding(cp)));
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Encoding> ansiEncodings = new();
 
@@ -566,12 +566,16 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
 
         // Walk characters, accumulating encoded width, so the cut lands on a
         // character boundary. Surrogate pairs advance two code units at once —
-        // splitting one would encode the halves as replacement characters.
+        // splitting one would encode the halves as replacement characters —
+        // and a variation selector goes with the character before it.
+        var selectors = encoding.CodePage == 65001;
         var used = 0;
         var i = 0;
         while (i < value.Length)
         {
             var step = char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]) ? 2 : 1;
+            if (selectors)
+                step += SelectorAt(value, i + step);
             var width = encoding.GetByteCount(value.AsSpan(i, step));
             if (used + width > maxBytes)
                 break;
@@ -769,10 +773,14 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
             }
             else
             {
-                x = weightless.AsWeighed(x);
-                y = weightless.AsWeighed(y);
-                var primary = this.compareInfo.Compare(weightless.StripMinimal(x), weightless.StripMinimal(y), this.equalityOptions);
-                result = primary != 0 ? primary : weightless.MinimalTiebreak(x, y);
+                const int OnStack = 96;
+                var roomForX = x.Length <= OnStack ? stackalloc char[x.Length * 6] : new char[x.Length * 6];
+                var roomForY = y.Length <= OnStack ? stackalloc char[y.Length * 6] : new char[y.Length * 6];
+                // A space with only weightless characters behind it pads.
+                var weighedX = weightless.AsWeighed(x, roomForX[(x.Length * 3)..]).TrimEnd(' ');
+                var weighedY = weightless.AsWeighed(y, roomForY[(y.Length * 3)..]).TrimEnd(' ');
+                var primary = this.compareInfo.Compare(weightless.StripMinimal(weighedX, roomForX), weightless.StripMinimal(weighedY, roomForY), this.equalityOptions);
+                result = primary != 0 ? primary : weightless.MinimalTiebreak(weighedX, weighedY);
             }
 
             // An East Asian family orders its scripts and ideographs by real's
@@ -813,12 +821,12 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         // the contract allows.
         public override int GetHashCode(string obj)
         {
-            obj = this.Weightless.AsWeighed(obj);
-            if (!this.weightsNul || !obj.Contains('\0', StringComparison.Ordinal))
-                return this.compareInfo.GetHashCode(obj, this.equalityOptions);
+            var weighed = this.Weightless.AsWeighed(obj, obj.Length <= 256 ? stackalloc char[obj.Length * 3] : new char[obj.Length * 3]).TrimEnd(' ');
+            if (!this.weightsNul || !weighed.Contains('\0'))
+                return this.compareInfo.GetHashCode(weighed, this.equalityOptions);
             var hash = new HashCode();
-            foreach (var range in obj.AsSpan().Split('\0'))
-                hash.Add(this.compareInfo.GetHashCode(obj.AsSpan()[range], this.equalityOptions));
+            foreach (var range in weighed.Split('\0'))
+                hash.Add(this.compareInfo.GetHashCode(weighed[range], this.equalityOptions));
             return hash.ToHashCode();
         }
     }

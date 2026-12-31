@@ -175,9 +175,9 @@ internal sealed class ConvertExpression : Expression
                         => sourceValue.CoerceBinaryToStringWithStyle(renderTarget, sc),
                     ({ Category: SqlTypeCategory.String }, VarbinarySqlType or BinarySqlType)
                         => sourceValue.CoerceStringToBinaryWithStyle(this.targetType, sc),
-                    _ => Cast.ApplyCoercion(sourceValue, this.targetType, this.TargetMaxLength, budgetCollation),
+                    _ => Cast.ApplyExplicitCoercion(sourceValue, this.targetType, this.TargetMaxLength, budgetCollation),
                 }
-                : Cast.ApplyCoercion(sourceValue, this.targetType, this.TargetMaxLength, budgetCollation);
+                : Cast.ApplyExplicitCoercion(sourceValue, this.targetType, this.TargetMaxLength, budgetCollation);
             // A styled rendering meets the declared length as CAST's does —
             // truncated from a date, Msg 234 from money, into a char / nchar
             // as into the var form (probed 2026-09-25).

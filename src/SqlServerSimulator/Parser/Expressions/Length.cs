@@ -34,10 +34,7 @@ internal sealed class Length(ParserContext context) : Expression
         if (raw.IsNull)
             return SqlValue.Null(resultType);
         var value = StringScalars.CoerceToVarchar(raw, runtime.Batch, "len");
-        var trimmed = value.AsString.TrimEnd(' ');
-        var length = value.Type.Collation?.IsSupplementaryCharacterAware == true
-            ? SupplementaryCharacters.CodepointCount(trimmed)
-            : trimmed.Length;
+        var length = SupplementaryCharacters.Of(value.Type).Count(value.AsString.AsSpan().TrimEnd(' '));
         return resultType == SqlType.BigInt ? SqlValue.FromInt64(length) : SqlValue.FromInt32(length);
     }
 

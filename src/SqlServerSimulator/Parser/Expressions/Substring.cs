@@ -85,14 +85,8 @@ internal sealed class Substring : Expression
         }
 
         var input = s.AsString;
-        var isSc = s.Type.Collation?.IsSupplementaryCharacterAware == true;
-        var inputUnits = isSc ? SupplementaryCharacters.CodepointCount(input) : input.Length;
-        var (sliceStart, sliceLength) = Window(startIndex, len, inputUnits);
-        if (!isSc)
-            return SqlValue.FromString(resultType, input.Substring(sliceStart, sliceLength));
-        var startCu = SupplementaryCharacters.CodepointToCodeUnit(input, sliceStart);
-        var endCu = SupplementaryCharacters.CodepointToCodeUnit(input, sliceStart + sliceLength);
-        return SqlValue.FromString(resultType, input[startCu..endCu]);
+        var (sliceStart, sliceLength) = Window(startIndex, len, input.Length);
+        return SqlValue.FromString(resultType, SupplementaryCharacters.Of(s.Type).Substring(input, sliceStart, sliceLength));
     }
 
     /// <summary>
