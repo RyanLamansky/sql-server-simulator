@@ -203,6 +203,9 @@ partial class Simulation
         /// <summary>A bind or compile walk deferred the statement partway through it, so its resume needs checking.</summary>
         private bool deferredMidStatement;
 
+        /// <summary>Whether the statement stands in a branch not taken or past what ended its batch, rather than having ended it itself, as a <c>RETURN</c> does.</summary>
+        private bool beganSkipped;
+
         /// <summary>
         /// The session's <see cref="SimulatedDbConnection.RowSecurityMarks"/> as
         /// the statement began: a count past it when an error settles means the
@@ -337,6 +340,7 @@ partial class Simulation
         /// </remarks>
         public void Enter(BatchContext batch)
         {
+            this.beganSkipped = batch.IsSkipping;
             var connection = batch.Connection;
             this.savedThreadId = connection.CurrentExecutingThreadId;
             connection.CurrentExecutingThreadId = Environment.CurrentManagedThreadId;
@@ -891,9 +895,11 @@ partial class Simulation
             // Once the batch has compiled, none of a skipped statement's
             // binding matters: only DDL ahead of it can have made it fail,
             // `ALTER TABLE t ADD c int; IF 1 = 0 INSERT t VALUES (1)` (probed
-            // 2026-12-29 against SQL Server 2025).
+            // 2026-12-29 against SQL Server 2025) — but for a full-text
+            // condition's syntax, Msg 7630, which is read only as it runs.
             if (batch.IsSkipping
-                && (DefersWithItsStatement(batch, ex) || (!batch.CreateTimeBinding && IsDeferredCompileError(ex))))
+                && (DefersWithItsStatement(batch, ex)
+                    || (!batch.CreateTimeBinding && (IsDeferredCompileError(ex) || (this.beganSkipped && !batch.CompilingForRun && ex.Class is >= 11 and <= 16 && ex.Number != 7630)))))
             {
                 this.Ending = StatementEnding.Deferred;
                 // Real parses the whole batch and binds every statement it

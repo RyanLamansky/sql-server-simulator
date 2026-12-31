@@ -3075,7 +3075,8 @@ public sealed partial class Simulation
     /// error real's binder raises in a statement that reads an object that
     /// doesn't exist yet, which real binds only once it runs. Real's binder
     /// raises a few severity-15 errors too — Msg 107, 130, 145, 147, 164 and
-    /// 4108 wait with their statement, where a parse-phase one such as Msg 174
+    /// 4108, and a row limit's, an <c>APPLY</c>'s aggregate and a grouping's
+    /// (Msg 127, 1060, 4115, 10742, 10744, 4101, 144, probed 2026-12-30), wait with their statement, where a parse-phase one such as Msg 174
     /// or 321 doesn't (probed 2026-10-01 against SQL Server 2025), as do the
     /// refusals of a member its receiver's type lacks, Msg 227, 258 and 8173,
     /// and a window's — a nested windowed function, NTILE's count, an undefined
@@ -3087,7 +3088,7 @@ public sealed partial class Simulation
     private static bool DefersWithItsStatement(BatchContext batch, SimulatedSqlException ex)
         => IsDeferrableNameResolutionError(ex)
             || (batch.CurrentStatement.BindsDeferredSource
-                && (IsBinderError(ex) || ex.Number is 107 or 120 or 121 or 130 or 145 or 147 or 157 or 164 or 227 or 258 or 4108 or 4109 or 4116 or 4123 or 5362 or 5365 or 8173));
+                && (IsBinderError(ex) || ex.Number is 107 or 120 or 121 or 127 or 130 or 144 or 145 or 147 or 157 or 164 or 227 or 258 or 1060 or 4101 or 4108 or 4109 or 4115 or 4116 or 4123 or 5362 or 5365 or 8173 or 10742 or 10744));
 
     /// <summary>
     /// True when <paramref name="ex"/> is a statement-terminating error that

@@ -155,4 +155,88 @@ public sealed class OwnTargetReadTests
         else
             _ = sim.AssertSqlError(statement, refusal);
     }
+
+    /// <summary>
+    /// A VALUES list is computed whole where a subquery, or a function inlined
+    /// as one, stands anywhere in it, and otherwise row by row as they go in.
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t values (1, dbo.cnt() + dbo.cntw()), (2, dbo.cnt() + dbo.cntw()), (3, dbo.cnt() + dbo.cntw())", "1:0 2:0 3:0")]
+    [DataRow("insert t values (1, dbo.cntw()), (2, dbo.cntw()), (3, dbo.cntw())", "1:0 2:1 3:2")]
+    [DataRow("insert t values (1, dbo.cntw()), (2, dbo.cnt()), (3, dbo.cntw())", "1:0 2:0 3:0")]
+    [DataRow("insert t values (dbo.cntw(), 1), (2, dbo.cnt()), (3, dbo.cntw())", "0:1 2:0 3:0")]
+    [DataRow("insert t values (1, (select count(*) from t)), (2, dbo.cntw()), (3, dbo.cntw())", "1:0 2:0 3:0")]
+    [DataRow("insert t values (1, (select 7)), (2, dbo.cntw()), (3, dbo.cntw())", "1:7 2:0 3:0")]
+    [DataRow("insert t values (dbo.pl(1), dbo.cntw()), (2, dbo.cntw())", "2:0 2:1")]
+    [DataRow("insert t values (dbo.bp(1), dbo.cntw()), (2, dbo.cntw())", "2:0 2:1")]
+    [DataRow("insert t values (abs(-1), dbo.cntw()), (len('ab'), dbo.cntw())", "1:0 2:1")]
+    [DataRow("insert t values (1, 0), (2, 100 / dbo.cntw())", "1:0 2:100")]
+    [DataRow("insert t values (1, 0), (2, dbo.cntw() * 2), (3, isnull(dbo.cntw(), 0))", "1:0 2:2 3:2")]
+    [DataRow("insert t (a) values (dbo.cntw()), (dbo.cntw())", "0: 1:")]
+    [DataRow("insert t (a, b) values (1, default), (2, dbo.cntw())", "1: 2:1")]
+    [DataRow("insert t output inserted.a, inserted.b values (1, dbo.cntw()), (2, dbo.cntw())", "1,0 / 2,1 / 1:0 2:1")]
+    [DataRow("declare @o table (a int, b int); insert t output inserted.a, inserted.b into @o values (1, dbo.cntw()), (2, dbo.cntw()); select * from @o", "1,0 / 2,1 / 1:0 2:1")]
+    [DataRow("insert top (2) t values (1, dbo.cntw()), (2, dbo.cntw()), (3, dbo.cntw())", "1:0 2:1")]
+    [DataRow("insert t values (1, dbo.cntw()), (2, case when dbo.cntw() = 1 then 50 else 60 end)", "1:0 2:50")]
+    [DataRow("declare @v int = 3; insert t values (@v, dbo.cntw()), (@v + 1, dbo.cntw())", "3:0 4:1")]
+    [DataRow("insert t values (1, dbo.bp(dbo.cntw())), (2, dbo.bp(dbo.cntw()))", "1:1 2:2")]
+    [DataRow("insert t values (1, dbo.cntw()), (5, dbo.cntw()), (6, dbo.pv(3))", "1:0 5:0 6:3")]
+    [DataRow("insert t values (dbo.pv(1), dbo.cntw()), (5, dbo.cntw())", "1:0 5:0")]
+    [DataRow("insert t values (1, dbo.pi(3)), (5, dbo.cntw()), (6, dbo.cntw())", "1:1 5:1 6:2")]
+    public void AValuesList(string statement, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (a int, b int)",
+            "create function cnt () returns int as begin return (select count(*) from dbo.t) end",
+            "create function cntw () returns int with inline = off as begin return (select count(*) from dbo.t) end",
+            "create function pl (@x int) returns int as begin return @x + 1 end",
+            "create function pv (@x int) returns int as begin declare @r int = @x; return @r end",
+            "create function pi (@x int) returns int as begin if @x > 1 return 1; return 0 end",
+            "create function bp (@x int) returns int with schemabinding as begin return @x + 1 end");
+        AreEqual(expected, Run(sim, $"{statement}; select string_agg(concat(a, ':', b), ' ') within group (order by a, b) from t"));
+    }
+
+    /// <summary>Whether a function reads is asked of its body, and of those it calls, as they stand.</summary>
+    [TestMethod]
+    public void AFunctionAlteredToReadIsAskedAgain()
+    {
+        var sim = new Simulation();
+        const string Insert = "begin tran; insert t values (1, dbo.outerf()), (2, dbo.outerf()); select string_agg(b, ',') within group (order by a) from t; rollback";
+        sim.ExecuteBatches(
+            "create table t (a int, b int)",
+            "create function innerf () returns int with inline = off as begin return 5 end",
+            "create function outerf () returns int with inline = off as begin return dbo.innerf() end");
+        AreEqual("5,5", Run(sim, Insert));
+        _ = sim.ExecuteNonQuery("alter function innerf () returns int with inline = off as begin return (select count(*) from dbo.t) end");
+        AreEqual("0,1", Run(sim, Insert));
+        _ = sim.ExecuteNonQuery("alter function outerf () returns int with inline = off as begin return 7 end");
+        AreEqual("7,7", Run(sim, Insert));
+    }
+
+    /// <summary>A function's argument that is a subquery naming the written table, in a function's argument of its own or not.</summary>
+    [TestMethod]
+    [DataRow("update t set b = 9 where 2 in (select n.a from tf(b) n); select string_agg(concat(a, ':', b), ' ') from t", "1:9 2:5")]
+    [DataRow("update t set b = 9 where 3 in (select n.a from tf((select max(s.a) from tf(b) s)) n); select string_agg(concat(a, ':', b), ' ') from t", "1:9 2:5")]
+    [DataRow("delete t where 3 in (select n.a from tf((select max(s.a) from tf(t.b) s)) n); select string_agg(concat(a, ':', b), ' ') from t", "2:5")]
+    [DataRow("select a from t where 3 in (select n.a from tf((select max(s.a) from tf(b) s)) n)", "1")]
+    [DataRow("select a from t where 3 in (select n.a from tf((select max(s.a) from tm(b) s)) n)", "1")]
+    [DataRow("update t set b = (select max(n.a) from tf((select b)) n); select string_agg(concat(a, ':', b), ' ') from t", "1:2 2:6")]
+    [DataRow("update t set b = (select max(n.a) from tf((select max(s.b) from t s where s.a = t.a)) n); select string_agg(concat(a, ':', b), ' ') from t", "1:2 2:6")]
+    [DataRow("declare @t table (a int, b int); insert @t values (1, 1); update @t set b = 9 where 3 in (select n.a from tf((select max(s.a) from tf(b) s)) n); select * from @t", "1,9")]
+    [DataRow("declare @t table (a int, b int); insert @t values (1, 1); update @t set b = 9 where 2 in (select n.a from tf(b) n); select * from @t", "1,9")]
+    [DataRow("merge t using (select 1 a) s on s.a = t.a when matched then update set b = (select max(n.a) from tf((select max(z.a) from tf(t.b) z)) n);; select string_agg(concat(a, ':', b), ' ') from t", "1:3 2:5")]
+    [DataRow("select a from t cross apply (select n.a x from tf((select max(s.a) from tf(b) s)) n) y", "1 / 2")]
+    [DataRow("select a, (select max(n.value) from generate_series(1, (select max(s.a) from tf(b) s)) n) from t", "1,2 / 2,6")]
+    [DataRow("select a from t where exists (select 1 from string_split((select max(cast(s.a as varchar(9))) from tf(b) s), ',') n where n.value = '2')", "1")]
+    [DataRow("update t set b = 9 where exists (select 1 from string_split((select max(cast(s.a as varchar(9))) from tf(b) s), ',') n where n.value = '2'); select string_agg(concat(a, ':', b), ' ') from t", "1:9 2:5")]
+    public void AFunctionsSubqueryArgument(string statement, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (a int primary key, b int); insert t values (1, 1), (2, 5)",
+            "create function tf (@x int) returns table as return select @x + 1 a, @x b",
+            "create function tm (@x int) returns @r table (a int, b int) as begin insert @r values (@x + 1, @x) return end");
+        AreEqual(expected, Run(sim, statement));
+    }
 }

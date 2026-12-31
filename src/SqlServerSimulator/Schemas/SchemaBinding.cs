@@ -518,6 +518,39 @@ internal static class SchemaBinding
         return false;
     }
 
+    /// <summary>
+    /// Whether running <paramref name="function"/>'s body may read data: it
+    /// holds a <c>SELECT</c>, or calls a function that does. A CLR function,
+    /// whose code isn't read, may.
+    /// </summary>
+    internal static bool MayReadData(ScalarFunction function) => MayReadData(function, visited: null);
+
+    private static bool MayReadData(UserDefinedFunction function, HashSet<UserDefinedFunction>? visited)
+    {
+        if (function is not ScalarFunction scalar || function.BodyText.Length == 0)
+            return true;
+        if (scalar.BodyReadsData is { } settled)
+            return settled;
+        var tokens = Tokenize(function.BodyText);
+        if (tokens.Exists(static token => token is ReservedKeyword { Keyword: Keyword.Select }))
+            return (scalar.BodyReadsData = true).Value;
+        var calls = ScanNames(tokens).FindAll(static name => name.SegmentCount == 2);
+        if (calls.Count == 0)
+            return (scalar.BodyReadsData = false).Value;
+        // What it calls may be altered, so the answer isn't kept.
+        return (visited ??= []).Add(function)
+            && calls.Exists(name => Resolve(function.Schema.Database, name.Qualifier!, name.Leaf) is UserDefinedFunction called && MayReadData(called, visited));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="function"/>, inlined, becomes a query in its
+    /// caller rather than an expression: its body reads, or declares a
+    /// variable, where a lone <c>RETURN</c> or an <c>IF</c> of them stays an
+    /// expression (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    internal static bool InlinesAsAQuery(ScalarFunction function) =>
+        MayReadData(function) || Tokenize(function.BodyText).Exists(static token => token is ReservedKeyword { Keyword: Keyword.Declare });
+
     private static void AddWhenReferencing(
         Database database, SchemaObject module, string bodyText,
         SchemaObject target, string? columnName, List<SchemaObject> matches)

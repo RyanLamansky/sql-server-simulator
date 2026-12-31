@@ -812,7 +812,7 @@ partial class Simulation
             {
                 sourceRows = batch.IsSkipping
                     ? []
-                    : EvaluateParsedTuples(plan.ValueTuples!, batch, out valueTupleStamps, evaluated);
+                    : EvaluateParsedTuples(plan.ValueTuples!, batch, out valueTupleStamps, evaluated, ComputesInTurn(plan.ValueTuples!, context.Simulation));
             }
             catch (SimulatedSqlException) when (ExplicitIdentityOrdinal(batch, plan.DestinationTable, plan.DestinationColumns) is var explicitIdentity and >= 0)
             {
@@ -1015,6 +1015,7 @@ partial class Simulation
         // written for a listed column reads the rows ahead of its own: a "next
         // number" default gives every row of an INSERT … SELECT the same
         // (probed 2026-12-30 against SQL Server 2025).
+        var computesInTurn = valueTuples is not null && ComputesInTurn(plan.ValueTuples!, context.Simulation);
         var calledDefaults = Array.Exists(destinationTable.Columns, static column => column.Default is { } called && ReadsSubquery([called]))
             ? new SqlValue?[destinationTable.Columns.Length]
             : null;
@@ -1172,12 +1173,7 @@ partial class Simulation
                     continue;
                 }
 
-                // A later row of a VALUES list calls a function real doesn't
-                // inline once the rows ahead of it are in, so that `VALUES
-                // (dbo.next_no()), (dbo.next_no())` counts up, where an
-                // inlined one reads the table as the statement found it
-                // (probed 2026-12-30 against SQL Server 2025).
-                var source = rowIndex > 0 && valueTuples is not null && !context.Simulation.DeclaresDataMasks && CallsAFunctionUninlined(valueTuples[rowIndex][i])
+                var source = rowIndex > 0 && computesInTurn && ReadsInTurn(valueTuples![rowIndex][i])
                     ? valueTuples[rowIndex][i].Run(new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), context.Batch))
                     : sourceRow[i];
                 source = EnforceMaxLength(source, targetColumn, destinationTable, context.Batch);
@@ -1661,13 +1657,53 @@ partial class Simulation
         return context.Batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, context.Batch, out _);
     }
 
-    private static bool CallsAFunctionUninlined(Expression cell)
+    /// <summary>
+    /// Whether each later row of <paramref name="tuples"/> reads its data with
+    /// the rows ahead of it in, so that <c>VALUES (dbo.next_no()),
+    /// (dbo.next_no())</c> counts up: a list calling a function that reads and
+    /// that real doesn't inline, with no subquery in it and no function inlined
+    /// as one, either of which has real compute the whole list first
+    /// (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    private static bool ComputesInTurn(List<Expression[]> tuples, Simulation simulation)
+    {
+        if (tuples.Count < 2 || simulation.DeclaresDataMasks)
+            return false;
+        var state = (Reads: false, Whole: false);
+        foreach (var tuple in tuples)
+        {
+            foreach (var cell in tuple)
+            {
+                if (cell is Parser.Expressions.Value or Parser.Expressions.VariableReference or Parser.Expressions.DefaultValueExpression)
+                    continue;
+                cell.Walk(ref state, static (node, shape, ref state) =>
+                {
+                    state.Whole |= shape.Locals.Exists(static local => local is Selection);
+                    if (node is Parser.Expressions.UserFunctionCall { Function: var called } call)
+                    {
+                        if (call.RunsUninlined)
+                            state.Reads |= Schemas.SchemaBinding.MayReadData(called);
+                        else
+                            state.Whole |= Schemas.SchemaBinding.InlinesAsAQuery(called);
+                    }
+                    return !state.Whole;
+                });
+                if (state.Whole)
+                    return false;
+            }
+        }
+        return state.Reads;
+    }
+
+    // Whether a cell of a list that computes in turn is one that reads.
+    private static bool ReadsInTurn(Expression cell)
     {
         if (cell is Parser.Expressions.Value or Parser.Expressions.VariableReference)
             return false;
-        var calls = false;
-        cell.Walk(ref calls, static (node, _, ref calls) => !(calls |= node is Parser.Expressions.UserFunctionCall { RunsUninlined: true }));
-        return calls;
+        var reads = false;
+        cell.Walk(ref reads, static (node, _, ref reads) =>
+            !(reads |= node is Parser.Expressions.UserFunctionCall { Function: var called } && Schemas.SchemaBinding.MayReadData(called)));
+        return reads;
     }
 
     /// <summary>
@@ -1679,9 +1715,11 @@ partial class Simulation
     /// the sentinel by position and resolves it against the target column's
     /// default before this placeholder is ever read.
     /// The rows land in <paramref name="rows"/> when given, so a caller sees
-    /// those computed ahead of a failing one.
+    /// those computed ahead of a failing one. <paramref name="inTurn"/> leaves
+    /// a later row's reading cell for the row's own write
+    /// (<see cref="ComputesInTurn"/>).
     /// </summary>
-    private static List<SqlValue[]> EvaluateParsedTuples(List<Expression[]> tuples, BatchContext batch, out long[] tupleStamps, List<SqlValue[]>? rows = null)
+    private static List<SqlValue[]> EvaluateParsedTuples(List<Expression[]> tuples, BatchContext batch, out long[] tupleStamps, List<SqlValue[]>? rows = null, bool inTurn = false)
     {
         var runtime = new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), batch);
         rows ??= new List<SqlValue[]>(tuples.Count);
@@ -1704,7 +1742,7 @@ partial class Simulation
             {
                 try
                 {
-                    values[i] = tuple[i] is Parser.Expressions.DefaultValueExpression
+                    values[i] = tuple[i] is Parser.Expressions.DefaultValueExpression || (inTurn && rows.Count > 0 && ReadsInTurn(tuple[i]))
                         ? SqlValue.Null(SqlType.Int32)
                         : tuple[i].Run(runtime);
                 }

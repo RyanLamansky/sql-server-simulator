@@ -195,7 +195,7 @@ partial class Simulation
 
     /// <summary>
     /// Whether any of <paramref name="nodes"/> holds a subquery or calls a
-    /// function, whose body may be one, which real's
+    /// function whose body does, which real's
     /// plan spools the write's read ahead of (probed 2026-10-09 against SQL
     /// Server 2025 for one reading the target; one reading only another table
     /// is taken the same way here). A plan asks once and keeps the answer.
@@ -223,12 +223,13 @@ partial class Simulation
         return false;
     }
 
-    private static bool CallsAFunction(ExpressionNode node) => node is Parser.Expressions.UserFunctionCall or Parser.Expressions.ClrFunctionCall;
+    private static bool CallsAFunction(ExpressionNode node) =>
+        node is Parser.Expressions.ClrFunctionCall || (node is Parser.Expressions.UserFunctionCall { Function: var called } && Schemas.SchemaBinding.MayReadData(called));
 
     /// <summary>
     /// Whether any of <paramref name="nodes"/> holds a subquery that may read
     /// <paramref name="target"/> — any but one over plain base tables, none of
-    /// them the target, however nested — or calls a function, which may.
+    /// them the target, however nested — or calls a function that reads data.
     /// </summary>
     private static bool MayReadTarget(HeapTable target, IEnumerable<ExpressionNode?> nodes)
     {

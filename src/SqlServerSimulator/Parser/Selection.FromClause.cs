@@ -2015,7 +2015,7 @@ internal sealed partial class Selection
                             // 2026-10-06 against SQL Server 2025).
                             FunctionWriteView = function is InlineTableValuedFunction writable
                                 && context.Batch.CurrentStatement.StatementVerb is "UPDATE" or "DELETE"
-                                && Array.TrueForAll(tvfArgs, static argument => argument is null || (argument is not Expressions.TableValuedArgument && !argument.ReadsAnyColumn()))
+                                && Array.TrueForAll(tvfArgs, static argument => argument is not Expressions.TableValuedArgument) && ReachOfValues(tvfArgs) is []
                                 ? Simulation.FunctionDmlView(context.Batch, writable, tvfArgs, objectName)
                                 : null,
                             UnwritableFunctionName = function is not InlineTableValuedFunction && context.Batch.CurrentStatement.StatementVerb is "UPDATE" or "DELETE"

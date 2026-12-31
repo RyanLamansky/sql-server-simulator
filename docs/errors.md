@@ -119,7 +119,7 @@ A `CATCH` reads a compile-time report's first entry through `ERROR_NUMBER()` and
 
 ### Not modeled yet
 
-- **A binder error met before a deferred statement's missing table is** — a constant row limit (Msg 127, 1060, 10742), a grouping's (Msg 144), a `COALESCE` of NULLs (Msg 4127), an `APPLY`'s aggregate over its left side (Msg 4101) — is raised as the batch compiles though the statement stands in a branch never taken over a `#temp` table the batch creates, where real judges none of the statement until it runs (probed 2026-12-30 against SQL Server 2025).
+- **A `TOP`'s constant is judged before its statement's missing table is met**: `IF 1 = 0 SELECT TOP (-1) a FROM #t` over a `#temp` table the batch creates raises Msg 127 (or 1060, 4115) as the batch compiles, where real judges none of the statement until it runs (probed 2026-12-31 against SQL Server 2025).
 - **A type check in a node reading no column** — `SELECT CAST('2020-01-01' AS date) + 1 + x1` — ends the re-read, so the term's later names go unreported, where real reports the Msg 207 after it (probed 2026-10-19 against SQL Server 2025); so does one raised outside the typing seams above.
   One over a column carries on in every node probed — a function's argument, a `CASE`, `IIF`, `COALESCE`, a unary minus, a scalar subquery, an aggregate.
 - **A name only a run reaches** — one skip mode doesn't bind — reports alone.
