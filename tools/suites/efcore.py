@@ -30,6 +30,8 @@ options.add_argument("--out", type=pathlib.Path, default=pathlib.Path("TestResul
 options.add_argument("--only", default="")
 options.add_argument("--accept", action="store_true", help="write efcore.known anew from this run")
 options = options.parse_args()
+if options.accept and options.only:
+    sys.exit("--accept writes the whole of efcore.known, so it takes a run of the whole suite.")
 
 found = list(options.checkout.resolve().glob("artifacts/bin/EFCore.SqlServer.FunctionalTests/Release/*/Microsoft.EntityFrameworkCore.SqlServer.FunctionalTests.dll"))
 if not found:
@@ -79,17 +81,33 @@ listeners.deal(batches, options.lanes, out / ("timings.json" if not options.only
 
 outcomes = collections.Counter()
 failed = set()
-for batch in batches:
+broken = []
+for batch, names in batches.items():
     results = out / f"{batch}.trx"
     if not results.exists():
-        sys.exit(f"Batch {batch} left no results: {out / batch}.log")
-    for test in tree.parse(results).getroot().iterfind(".//t:UnitTestResult", NAMES):
+        broken.append(f"Batch {batch} left no results: {out / batch}.log")
+        continue
+    root = tree.parse(results).getroot()
+    # A test host that dies leaves the results it had, in a file that says so or, by class, doesn't.
+    if (ended := root.find("t:ResultSummary", NAMES).get("outcome")) not in ("Completed", "Failed"):
+        broken.append(f"Batch {batch} ended {ended}: {out / batch}.log")
+    elif "aborted" in (out / f"{batch}.log").read_text(errors="replace").lower():
+        broken.append(f"Batch {batch} was cut short: {out / batch}.log")
+    ran = collections.Counter()
+    for test in root.iterfind(".//t:UnitTestResult", NAMES):
         outcomes[test.get("outcome")] += 1
+        ran[test.get("testName").split("(")[0].rpartition(".")[0]] += 1
         if test.get("outcome") == "Failed":
             failed.add(test.get("testName"))
+    # A class skipped whole, such as Azure's, leaves no result either, but those are few.
+    unrun = [name for name in names if not ran[name]]
+    if 20 * sum(classes[name] for name in unrun) > sum(classes[name] for name in names):
+        broken.append(f"Batch {batch} ran nothing of {', '.join(unrun)}: {out / batch}.log")
 print(", ".join(f"{count} {outcome}" for outcome, count in outcomes.most_common()))
+if broken:
+    sys.exit("\n".join(broken))
 known = HERE / "efcore.known"
-if options.only and not options.accept:
+if options.only:
     print("\n".join(sorted(failed)) or "none failed")
     sys.exit(1 if failed else 0)
 sys.exit(listeners.settle(failed, known, options.accept))

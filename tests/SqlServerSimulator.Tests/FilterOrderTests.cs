@@ -29,6 +29,38 @@ public sealed class FilterOrderTests
 
     private static void Raises(int number, string query) => AreEqual(number, Throws<SimulatedSqlException>(() => Rows().ExecuteScalar(query), query).Number, query);
 
+    /// <summary>
+    /// What a <c>CASE</c>'s condition costs, against a conversion inside a list
+    /// of its own cost, which run as written (probed 2026-12-31 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("iif(isnumeric(w) = 1, 1, 0) = 1")]
+    [DataRow("case when isnumeric(w) = 1 then 1 else 0 end = 1")]
+    [DataRow("case isnumeric(w) when 1 then 1 else 0 end = 1")]
+    public void AGuardOfAListsCost_GuardsItWrittenFirst(string guard)
+    {
+        const string Setup = "create table g (id int, w varchar(9), ok int); insert g values (1, '5', 1), (2, 'n/a', 0), (3, '6', 1); ";
+        AreEqual(2, new Simulation().ExecuteScalar(Setup + $"select count(*) from g where {guard} and cast(w as int) in (5, 6)"));
+        _ = new Simulation().AssertSqlError(Setup + $"select count(*) from g where cast(w as int) in (5, 6) and {guard}", 245);
+        _ = new Simulation().AssertSqlError(Setup + $"select count(*) from g where {guard} and cast(w as int) > 1", 245);
+    }
+
+    /// <summary>One that compares a number with a literal comes before the list, wherever written (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("iif(ok = 1, 1, 0) = 1")]
+    [DataRow("case when ok <> 0 then 1 end = 1")]
+    [DataRow("case when ok > 0 then 1 end is not null")]
+    [DataRow("case ok when 0 then 0 else 1 end = 1")]
+    [DataRow("nullif(ok, 0) = 1")]
+    public void AGuardComparingANumber_ComesBeforeAListOfItsCost(string guard)
+    {
+        const string Setup = "create table g (id int, w varchar(9), ok int); insert g values (1, '5', 1), (2, 'n/a', 0), (3, '6', 1); ";
+        AreEqual(2, new Simulation().ExecuteScalar(Setup + $"select count(*) from g where {guard} and cast(w as int) in (5, 6)"));
+        AreEqual(2, new Simulation().ExecuteScalar(Setup + $"select count(*) from g where cast(w as int) in (5, 6) and {guard}"));
+        AreEqual(2, new Simulation().ExecuteScalar(Setup + $"select count(*) from g where (cast(w as int) = 5 or cast(w as int) = 6) and {guard}"));
+    }
+
     // Each costs no more than the division, two operands' worth.
     [TestMethod]
     [DataRow("y = 99")]

@@ -1068,6 +1068,8 @@ partial class Simulation
         // the same module scope (probe-confirmed: `EXEC('SET XACT_ABORT ON …')`
         // leaves the caller's @@OPTIONS bit clear).
         var enteredOptions = new SimulatedDbConnection.SessionOptionScope(connection);
+        // Set as the text parses, for it and the batches it runs in turn.
+        var (enteredQuotedIdentifiers, enteredParseOnly) = (connection.QuotedIdentifiers, connection.ParseOnly);
         var enteredTranCount = connection.OpenTranCount;
         var enteredCursorCount = connection.DeclaredCursorCount;
         // As for a procedure, a batch ending under SET IMPLICIT_TRANSACTIONS ON
@@ -1096,6 +1098,9 @@ partial class Simulation
                     : declarations) : null;
                 BatchContext? compileContext = null;
                 List<SimulatedSqlException>? inliningFailures = null;
+                // Its own SET PARSEONLY ON leaves the whole of it unrun
+                // (probed 2026-12-31 against SQL Server 2025).
+                var parsesOnly = ScanParseTimeOptions(dynCommand, innerBatch);
                 if (!this.CompiledBefore(innerBatch, dynamicKey, Volatile.Read(ref this.SchemaVersion)))
                 {
                     compileContext = CompileContextFor(innerBatch, dynCommand);
@@ -1108,6 +1113,8 @@ partial class Simulation
                     innerBatch.JoinOrderWarnedStatements = compileContext.JoinOrderWarnedStatements;
                 }
                 compiled = true;
+                if (parsesOnly)
+                    yield break;
                 this.AttachStatementPlans(innerBatch, dynamicKey);
                 outcomes.AddRange(CompileFailuresSent(innerBatch, inliningFailures));
                 if (compileClock is not null)
@@ -1174,6 +1181,7 @@ partial class Simulation
             connection.NoCount = enteredNoCount;
             endedUnderImplicitTransactions = connection.ImplicitTransactions;
             enteredOptions.Restore(connection);
+            (connection.QuotedIdentifiers, connection.ParseOnly) = (enteredQuotedIdentifiers, enteredParseOnly);
             // A temp table created by the dynamic batch is dropped when it
             // returns (SQL Server's module-scoped lifetime — so re-running the
             // same `create table #t` through sp_executesql, as tedious does,

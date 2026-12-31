@@ -10,9 +10,9 @@ None is in the repository: each entry names the source, what has to change in it
 How to get each suite is at the head of its script.
 
 ```
-python3 tools/suites/efcore.py ~/efcore                                              # all of it, six minutes on ten cores
+python3 tools/suites/efcore.py ~/efcore                                              # all of it, three to four times as long as the main test suite
 python3 tools/suites/efcore.py ~/efcore --only NorthwindWhereQuery
-python3 tools/suites/django_suite.py ~/django --python ~/django-venv/bin/python          # four minutes over five simulators
+python3 tools/suites/django_suite.py ~/django --python ~/django-venv/bin/python          # about as long, over five simulators
 ```
 
 They exit 0 when what fails is what was known to; `FAILS` marks a regression, `PASSES` a test that failed before.
@@ -34,7 +34,7 @@ What such runs teach about reading them is in [the oracles' notes](../../docs/sq
 ## Which to run when
 
 **EF Core's, before pushing a change to the planner, to subqueries, to joins or to how names bind.**
-It is the largest, 51,000 tests of queries a real ORM writes, and takes six minutes on ten cores.
+It is the largest, 51,000 tests of queries a real ORM writes, and takes three to four times as long as this repository's main test suite.
 On 2026-12-31 a change passed the whole gate and three reviews and failed six of its tests: an `IN` over `OPENJSON` or `STRING_SPLIT` of the row's own column raised Msg 207 from the sixteenth row on.
 
 The rest before a release, and after a change to what they lean on: Dapper's and SqlClient's for the wire and the client classes, Hangfire's, Wolverine's, NServiceBus's and MassTransit's for locking, NHibernate's, linq2db's and Django's for queries, tSQLt's for modules and errors.

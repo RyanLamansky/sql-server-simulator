@@ -931,6 +931,21 @@ internal sealed partial class Selection
         name => ResolveColumnTypeAcrossSources(sources, name, outerTypeResolver, forNestedQueries: true);
 
     /// <summary>
+    /// What the <c>ON</c> of <paramref name="join"/> finds a name through when
+    /// its own sources have none: the left sides it is applied to
+    /// (<see cref="JoinSpec.AppliedTo"/>), then <paramref name="outer"/>.
+    /// </summary>
+    internal static Func<MultiPartName, SqlType>? PastOwnScope(JoinSpec join, FromSource[] sources, Func<MultiPartName, SqlType>? outer)
+    {
+        for (var i = (join.AppliedTo?.Length ?? 0) - 1; i >= 0; i--)
+        {
+            var (left, past) = (sources[join.AppliedTo![i].Start..join.AppliedTo[i].End], outer);
+            outer = name => ResolveColumnTypeAcrossSources(left, name, past);
+        }
+        return outer;
+    }
+
+    /// <summary>
     /// The compile-time resolver for DML written against a view whose body
     /// reads several sources: with no single base table to translate to, the
     /// name binds on its leaf against the view's own output columns and takes
@@ -1969,8 +1984,14 @@ internal sealed partial class Selection
                 continue;
             }
             var onScope = sources[join.ScopeStart..join.ScopeEnd];
-            SqlType resolveOnType(MultiPartName name) => ResolveColumnTypeAcrossSources(onScope, name, scope.OuterTypeResolver);
+            var pastOn = PastOwnScope(join, sources, scope.OuterTypeResolver);
+            SqlType resolveOnType(MultiPartName name) => ResolveColumnTypeAcrossSources(onScope, name, pastOn);
+            var enclosing = parseBatch.Parser.EnclosingScopes;
+            var enclosed = enclosing.Count;
+            for (var i = (join.AppliedTo?.Length ?? 0) - 1; i >= 0; i--)
+                enclosing.Add(sources[join.AppliedTo![i].Start..join.AppliedTo[i].End]);
             Reference.MarkBoundColumns(on, onScope, parseBatch);
+            enclosing.RemoveRange(enclosed, enclosing.Count - enclosed);
             on.BindCarryingTypeChecks(parseBatch, resolveOnType);
             if (join.Kind == JoinKind.Inner)
                 join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveOnType);
@@ -3755,7 +3776,8 @@ internal sealed partial class Selection
             return false;
         var join = joins[index - 1];
         return join.Kind is not (JoinKind.CrossApply or JoinKind.OuterApply)
-            && join.GroupCount == 1;
+            && join.GroupCount == 1
+            && source.SeesFrom < 0;
     }
 
     private static IEnumerable<SqlValue[]> ProjectSqlRows(

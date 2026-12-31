@@ -289,4 +289,43 @@ public sealed class DeferredCompileRefusalTests
         AreEqual(207, error.Number);
         AreEqual(DBNull.Value, simulation.ExecuteScalar("select object_id('t')"));
     }
+
+    /// <summary>
+    /// A second primary key declared with a column is refused as one written
+    /// by itself is, after the column's own name (probed 2026-12-31 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table t add g int primary key")]
+    [DataRow("alter table t add g int not null constraint k primary key clustered")]
+    [DataRow("alter table t add g int identity primary key")]
+    [DataRow("alter table t add primary key (v)")]
+    public void ASecondPrimaryKey_IsRefused(string statement)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int not null primary key, v int not null)");
+        _ = sim.AssertSqlError(statement, 1779);
+        _ = sim.AssertSqlError("alter table t add id int primary key", 2705);
+        AreEqual(2, sim.ExecuteScalar("select count(*) from sys.columns where object_id = object_id('t')"));
+    }
+
+    /// <summary>
+    /// What a <c>CHECK</c> or a <c>DEFAULT</c> can't bind reaches the client as
+    /// itself and a <c>CATCH</c> as Msg 1750 (probed 2026-12-31 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table t add constraint u check (nosuch > 1)", 207)]
+    [DataRow("alter table t add g int check (nosuch > 0)", 207)]
+    [DataRow("alter table t add constraint u default getdate() for v", 257)]
+    [DataRow("alter table t add g int default getdate()", 257)]
+    [DataRow("create table u (a int check (nosuch > 1))", 207)]
+    [DataRow("create table u (a int default getdate())", 257)]
+    public void AConstraintThatDoesNotBind_IsNotCreatedToACatch(string statement, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int, v int)");
+        _ = sim.AssertSqlError(statement, number);
+        AreEqual(1750, sim.ExecuteScalar($"begin try exec ('{statement}') end try begin catch select error_number() end catch"));
+    }
 }

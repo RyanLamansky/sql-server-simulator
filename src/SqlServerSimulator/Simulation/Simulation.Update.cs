@@ -2618,7 +2618,9 @@ partial class Simulation
         {
             if (join.OnPredicate is not { } on)
                 continue;
-            var resolveColumnType = Selection.ColumnTypeResolverFor(join.ScopeEnd < 0 ? sources : sources[join.ScopeStart..join.ScopeEnd]);
+            var resolveColumnType = join.ScopeEnd < 0
+                ? Selection.ColumnTypeResolverFor(sources)
+                : Selection.ColumnTypeResolverFor(sources[join.ScopeStart..join.ScopeEnd], Selection.PastOwnScope(join, sources, outer: null));
             on.Bind(batch, resolveColumnType);
             if (join.Kind == JoinKind.Inner)
                 join.OnPredicate = BooleanExpression.OrderedForFilter(on, batch, resolveColumnType);

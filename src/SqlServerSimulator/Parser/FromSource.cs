@@ -800,7 +800,7 @@ internal sealed class FromSource(
     /// <summary>
     /// The first of the sources, by <see cref="WrittenPlace"/>, whose rows an
     /// <c>APPLY</c>'s right side sees, which are those from there to itself; -1
-    /// for a source that isn't one, which sees none.
+    /// for a source that neither is one nor stands in a group that is.
     /// </summary>
     public int SeesFrom = -1;
 
@@ -1102,6 +1102,13 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
     public int GroupCount = 1;
 
     /// <summary>
+    /// Whether this is an <c>APPLY</c> of a parenthesized join group that reads
+    /// the row it is applied to, or may, and so is joined anew for each. One
+    /// that reads none is joined once and paired with every row.
+    /// </summary>
+    public bool RunsPerLeftRow;
+
+    /// <summary>
     /// The flat <c>sources[]</c> range, <c>[ScopeStart, ScopeEnd)</c>, this
     /// join's <see cref="OnPredicate"/> binds against: its own chain's sources
     /// up to and including its right operand. An earlier comma-separated item,
@@ -1114,6 +1121,13 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
 
     /// <inheritdoc cref="ScopeStart"/>
     public int ScopeEnd = -1;
+
+    /// <summary>
+    /// The ranges of <c>sources[]</c> the <see cref="OnPredicate"/> sees past
+    /// its own, the nearest first: the left side of each <c>APPLY</c> whose
+    /// group this join stands in. Null outside one.
+    /// </summary>
+    public (int Start, int End)[]? AppliedTo;
 
     /// <summary>
     /// The algorithm an inline join hint names (<c>INNER HASH JOIN</c>), which
@@ -1170,6 +1184,7 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
         IsComma = this.IsComma,
         ScopeStart = this.ScopeStart,
         ScopeEnd = this.ScopeEnd,
+        AppliedTo = this.AppliedTo,
         Algorithm = this.Algorithm,
         Remote = this.Remote,
     };
@@ -1188,6 +1203,7 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
             IsComma = this.IsComma,
             ScopeStart = this.ScopeStart,
             ScopeEnd = this.ScopeEnd,
+            AppliedTo = this.AppliedTo,
             Algorithm = this.Algorithm,
             Remote = this.Remote,
             Ahead = ahead?.ToArray(),
@@ -1197,7 +1213,7 @@ internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
 
     /// <summary>This join over a FROM whose sources moved, its ON bound already.</summary>
     public JoinSpec SeeingEverySource() =>
-        new(this.Kind, this.OnPredicate) { IsComma = this.IsComma, GroupCount = this.GroupCount, Algorithm = this.Algorithm, Remote = this.Remote };
+        new(this.Kind, this.OnPredicate) { IsComma = this.IsComma, GroupCount = this.GroupCount, RunsPerLeftRow = this.RunsPerLeftRow, Algorithm = this.Algorithm, Remote = this.Remote };
 }
 
 /// <summary>

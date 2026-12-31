@@ -35,6 +35,12 @@ options.add_argument("--server")
 options.add_argument("--user", default="sa")
 options.add_argument("--password-from", default="SA_PASSWORD")
 options = options.parse_args()
+if options.accept and (options.apps or options.server):
+    sys.exit("--accept writes the whole of django.known, so it takes a run of every app over the simulator.")
+if options.server and options.password_from not in os.environ:
+    sys.exit(f"Set {options.password_from} to the password of {options.user}.")
+if not (options.checkout / "tests/runtests.py").exists():
+    sys.exit(f"{options.checkout} isn't a checkout of Django.")
 
 tests = options.checkout.resolve() / "tests"
 out = options.out.resolve()
@@ -76,7 +82,9 @@ print(f"{ran} tests of {len(apps)} apps")
 if unfinished:
     print("no end to: " + ", ".join(unfinished))
 known = HERE / "django.known"
-if options.server or (options.apps and not options.accept):
+if options.server or options.apps:
     print("\n".join(sorted(failed)) or "none failed")
     sys.exit(1 if failed or unfinished else 0)
-sys.exit(listeners.settle(failed, known, options.accept) or (1 if unfinished else 0))
+if unfinished:
+    sys.exit(1)
+sys.exit(listeners.settle(failed, known, options.accept))

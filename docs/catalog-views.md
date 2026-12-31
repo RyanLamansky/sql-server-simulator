@@ -1368,7 +1368,7 @@ FMTONLY also stops a FROM-less SELECT from baking its values at parse, so `CAST(
 It never raises for what it describes: each error becomes a row of its own, numbered from 0 in `column_ordinal`, with `error_type_desc` naming the refusal's kind, `MISC` for Msg 2812, 11529 and 11530, and `SYNTAX` for every compile error, and a NULL `@tsql` answers no rows.
 
 Browse mode 1 describes the query as `FOR BROWSE` sends it: each column with the database, schema, table and column it comes from, through views and derived tables, whether it is part of the table's key, and the tables' unselected key and `rowversion` columns hidden after them.
-Mode 2 describes a cursor over it, naming the table or view a column was read of, with a hidden `ROWSTAT` at the end.
+Mode 2 describes a cursor over it, naming the table or view a column was read of, with a hidden `ROWSTAT ` at the end, its name padded as a fetch's own is not (probed 2026-12-31 against SQL Server 2025).
 An `OUTPUT` clause's columns have no source yet, where real names the table, view or joined source each is of.
 The key is a unique clustered index's, else the primary key's, else that of the unique index with the lowest `index_id`, disabled or not, which a `FOR BROWSE` result and SqlClient's `CommandBehavior.KeyInfo` use too (`Selection.BrowseKeyOrdinals`, probed 2026-12-30).
 A computed column describes as nullable where its expression is, whatever the declaration says, so `c AS a + 1 PERSISTED NOT NULL` is nullable to a reader and in a table `SELECT INTO` makes of it (`HeapColumn.ReadsNullable`, probed 2026-12-30).

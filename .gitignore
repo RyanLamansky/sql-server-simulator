@@ -16,3 +16,4 @@ TestResults/
 # Suppress temporary files that might otherwise leak into a commit.
 tmp/
 .claude/worktrees/
+__pycache__/

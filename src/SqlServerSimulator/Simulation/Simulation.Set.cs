@@ -502,11 +502,9 @@ partial class Simulation
     /// gated on <c>IsSkipping</c>, because a SET inside a never-taken IF
     /// branch still applies to everything after it in the batch AND persists
     /// to the session.</item>
-    /// <item>Top-level batches flip both the in-flight tokenizer flag and the
-    /// session setting.</item>
-    /// <item>Dynamic SQL (<c>EXEC('…')</c> / <c>sp_executesql</c>) flips only
-    /// its own batch's flag — the change reverts when the dynamic batch
-    /// ends.</item>
+    /// <item>A batch flips both the in-flight tokenizer flag and the session
+    /// setting, which dynamic SQL (<c>EXEC('…')</c> / <c>sp_executesql</c>)
+    /// puts back as it ends.</item>
     /// <item>Procedure / function / trigger bodies ignore the statement
     /// entirely (the documented "ignored in a stored procedure" rule).</item>
     /// </list>
@@ -516,9 +514,7 @@ partial class Simulation
         var batch = context.Batch;
         if (batch.UdfFrame is not null || batch.TriggerFrame is not null || batch.ProcFrame is { IsDynamicSql: false })
             return;
-        context.QuotedIdentifiers = on;
-        if (batch.ProcFrame is null)
-            context.Connection.QuotedIdentifiers = on;
+        context.QuotedIdentifiers = context.Connection.QuotedIdentifiers = on;
     }
 
     /// <summary>

@@ -3228,7 +3228,7 @@ partial class Simulation
             // 2026-09-26 against SQL Server 2025).
             if (resolvedType is VectorSqlType)
                 throw SimulatedSqlException.ConstraintRefusedCompiling(SimulatedSqlException.DefaultColumnInvalid(columnName.Value, tableName, 1));
-            AssignmentRules.RequireAssignable(defaultExpression, defaultExpression.GetSqlType(context.Batch, NoColumnTypeResolver), resolvedType);
+            RequireDefaultFits(context.Batch, defaultExpression, resolvedType);
         }
         var maskingFunction = maskingFunctionText is null ? null : MaskingFunction.Parse(maskingFunctionText, columnName.Value, resolvedType);
         var newColumn = new HeapColumn(columnName.Value, resolvedType, maxLength, isColumnSet || actualNullable, identity, defaultExpression, isColumnSet ? new Parser.Expressions.ColumnSetValue() : null, generatedAs: generatedAs, isHidden: isHidden, collation: columnCollation, isRowGuidCol: isRowGuidCol,
@@ -3833,11 +3833,38 @@ partial class Simulation
         if (errors is null)
             return;
         var report = errors.Count == 1 ? errors[0] : SimulatedSqlException.Aggregate(errors);
-        report.CatchReadsFirstEntry = true;
+        report.CaughtAsConstraintNotCreated = true;
         throw report;
     }
 
+    /// <summary>Refuses a <c>DEFAULT</c> that a column of <paramref name="type"/> can't take.</summary>
+    internal static void RequireDefaultFits(BatchContext batch, Expression defaultExpression, SqlType type)
+    {
+        try
+        {
+            AssignmentRules.RequireAssignable(defaultExpression, defaultExpression.GetSqlType(batch, NoColumnTypeResolver), type);
+        }
+        catch (SimulatedSqlException refused)
+        {
+            refused.CaughtAsConstraintNotCreated = true;
+            throw;
+        }
+    }
+
     internal static void BindCheckConstraint(BatchContext batch, IReadOnlyList<HeapColumn?> columns, BooleanExpression predicate, string? tableName = null)
+    {
+        try
+        {
+            BindCheckPredicate(batch, columns, predicate, tableName);
+        }
+        catch (SimulatedSqlException refused)
+        {
+            refused.CaughtAsConstraintNotCreated = true;
+            throw;
+        }
+    }
+
+    private static void BindCheckPredicate(BatchContext batch, IReadOnlyList<HeapColumn?> columns, BooleanExpression predicate, string? tableName)
     {
         List<SimulatedSqlException>? nameErrors = null;
         CollectCheckNameErrors(batch, columns, predicate, tableName, ref nameErrors);

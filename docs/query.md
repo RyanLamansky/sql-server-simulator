@@ -265,10 +265,13 @@ It shows wherever a test can raise: `WHERE x / y > 1 AND y <> 0` answers, while 
 - A column, a constant, a variable and anything computed from those last two cost nothing, and neither does comparing two exact numbers of different types.
 - An operator or a function costs one for each operand, and a conversion, written or not, one: `ABS(y) = 9`, `CAST(y AS int) = 9` and `v = N'q'` cost 1, `y + 1 = 9` costs 2 and `y + 1.5 = 9` costs 3.
   A few functions have more operands than are written (`YEAR` 2, `CHARINDEX`, `LEFT` and `ROUND` 3).
-- `LIKE` costs 4 and `NOT LIKE` 5; an `OR` or an `IN` list 4 for two tests and 3 for each more; a searched `CASE` 6 for each `WHEN`, and `COALESCE` 5 for each argument past the first.
+- `LIKE` costs 4 and `NOT LIKE` 5; an `OR` or an `IN` list 4 for two tests and 3 for each more, and what the list's left side costs for each; and `COALESCE` 5 for each argument past the first.
+- A `CASE`, an `IIF` or a `NULLIF` costs 6 for each `WHEN` that compares a number or a date with a literal, and 5 for one that compares a text, a bit, a variable, two columns or what `LEN`, `ISNUMERIC`, `CHARINDEX`, `PATINDEX`, `DATEPART` or `ISNULL` answers.
+  An `AND` in it costs 2 and each of its tests 1 or 2 by the same rule; an `OR`, an `IN` or a `NOT IN` 3 for each (a hundred and sixty-five conditions probed 2026-12-31 against SQL Server 2025, a dozen of which come out one off here, those of a function beside a column in an `AND` most of them).
 - `CONCAT`, `DATALENGTH`, `FORMAT`, `ISDATE`, `HASHBYTES`, `NEWID` and a function that isn't inlined cost more than anything written of the others, and a subquery more than those.
 
-Tests that cost the same run as written, but for a `CASE`, `IIF` or `NULLIF`, which comes before an `OR` of its cost.
+Tests that cost the same run as written, but for a `CASE`, `IIF` or `NULLIF` that compares a number or a date with a literal, which comes before an `OR` or an `IN` of its cost, and an `IN` list of constants over a bare column, which comes after every other.
+So `IIF(ISNUMERIC(v) = 1, 1, 0) = 1 AND CAST(v AS int) IN (5, 6)` answers, and written the other way round raises Msg 245, where `CASE WHEN ok <> 0 THEN 1 END = 1` guards the list from either side.
 
 **A `<>` over a table real seeks costs 4**, what an `OR` does, since real reads it there as the two ranges it leaves.
 So `WHERE id = 7 AND y <> 0 AND x / y > 1` raises Msg 8134 for a `y` of 0 where `id` is the key, `y > 0` guards the division, and so does `y <> 0` where nothing is sought.

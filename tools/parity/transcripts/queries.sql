@@ -1,37 +1,37 @@
 -- ## queries 1
-drop database if exists zz_ain; create database zz_ain collate French_CI_AI
+create database zz_own_ain collate French_CI_AI
 go
-use zz_ain; create table [Employés] (id int primary key, [prénom] nvarchar(20), [Größe] int); insert [Employés] values (1, N'Zoë', 3)
+use zz_own_ain; create table [Employés] (id int primary key, [prénom] nvarchar(20), [Größe] int); insert [Employés] values (1, N'Zoë', 3)
 go
-use zz_ain; select prenom from Employes
+use zz_own_ain; select prenom from Employes
 go
-use zz_ain; select e.PRENOM, e.id from dbo.EMPLOYES e where e.prenom = N'zoe'
+use zz_own_ain; select e.PRENOM, e.id from dbo.EMPLOYES e where e.prenom = N'zoe'
 go
-use zz_ain; select x.prenom from (select [prénom] from [Employés]) x
+use zz_own_ain; select x.prenom from (select [prénom] from [Employés]) x
 go
-use zz_ain; select [âge] from (select 1 as age) x
+use zz_own_ain; select [âge] from (select 1 as age) x
 go
-use zz_ain; insert Employes (id, prenom, [Größe]) values (2, N'Anaïs', 4); update Employes set prenom = N'Léa' where id = 2; delete Employes where [prenom] = N'lea'; select count(*) from [EMPLOYÉS]
+use zz_own_ain; insert Employes (id, prenom, [Größe]) values (2, N'Anaïs', 4); update Employes set prenom = N'Léa' where id = 2; delete Employes where [prenom] = N'lea'; select count(*) from [EMPLOYÉS]
 go
-use zz_ain; create table t2 (a int, [é] int, e int)
+use zz_own_ain; create table t2 (a int, [é] int, e int)
 go
-use zz_ain; select id as [é] from Employes order by e
+use zz_own_ain; select id as [é] from Employes order by e
 go
-use zz_ain; declare @prénom int = 5; select @prenom
+use zz_own_ain; declare @prénom int = 5; select @prenom
 go
-use zz_ain; select [Grösse] from Employes
+use zz_own_ain; select [Grösse] from Employes
 go
-use zz_ain; with [été] as (select 1 as a) select a from ete
+use zz_own_ain; with [été] as (select 1 as a) select a from ete
 go
-use zz_ain; select [né].id from Employes ne
+use zz_own_ain; select [né].id from Employes ne
 go
-use zz_ain; create procedure [procé] @paramètre int = 1 as select @parametre
+use zz_own_ain; create procedure [procé] @paramètre int = 1 as select @parametre
 go
-use zz_ain; exec proce @parametre = 3
+use zz_own_ain; exec proce @parametre = 3
 go
-use zz_ain; select column_name from information_schema.columns where table_name = 'employes' order by ordinal_position
+use zz_own_ain; select column_name from information_schema.columns where table_name = 'employes' order by ordinal_position
 go
-use zz_ain; alter table Employes add [téléphone] int; alter table employes drop column telephone; select col_length('employes', 'prenom'), object_id('dbo.employes') - object_id('dbo.[employés]')
+use zz_own_ain; alter table Employes add [téléphone] int; alter table employes drop column telephone; select col_length('employes', 'prenom'), object_id('dbo.employes') - object_id('dbo.[employés]')
 go
 
 -- ## queries 2
@@ -574,23 +574,23 @@ go
 -- ## queries 9
 create table zz(a int)
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
-if db_id('zz_rv') is not null drop database zz_rv; select 1
+if db_id('zz_own_rv') is not null drop database zz_own_rv; select 1
 go
 
 -- ## queries 10
@@ -628,37 +628,37 @@ goto ना; select 1; ना: select 2
 go
 
 -- ## queries 11
-drop database if exists zz_trn; create database zz_trn collate Turkish_CI_AS
+create database zz_own_trn collate Turkish_CI_AS
 go
-use zz_trn; create table t (id int primary key, Isim nvarchar(20), [Şehir] int); insert t values (1, N'a', 3)
+use zz_own_trn; create table t (id int primary key, Isim nvarchar(20), [Şehir] int); insert t values (1, N'a', 3)
 go
-use zz_trn; select ID from t
+use zz_own_trn; select ID from t
 go
-use zz_trn; select id, isim from t
+use zz_own_trn; select id, isim from t
 go
-use zz_trn; select [ıd], ISIM from t
+use zz_own_trn; select [ıd], ISIM from t
 go
-use zz_trn; select Isim, [şehir] from T
+use zz_own_trn; select Isim, [şehir] from T
 go
-use zz_trn; create table u (I int, i int)
+use zz_own_trn; create table u (I int, i int)
 go
-use zz_trn; select x.ID from (select id from t) x
+use zz_own_trn; select x.ID from (select id from t) x
 go
-use zz_trn; insert t (ID, Isim) values (2, N'b')
+use zz_own_trn; insert t (ID, Isim) values (2, N'b')
 go
-use zz_trn; select count(*) from sys.TABLES where name = 'T'
+use zz_own_trn; select count(*) from sys.TABLES where name = 'T'
 go
-use zz_trn; select name from sys.COLUMNS where object_id = object_id('t') order by COLUMN_ID
+use zz_own_trn; select name from sys.COLUMNS where object_id = object_id('t') order by COLUMN_ID
 go
-use zz_trn; declare @id int = 3; select @ID
+use zz_own_trn; declare @id int = 3; select @ID
 go
-use zz_trn; select object_id('T') - object_id('t'), COL_LENGTH('t', 'ID'), COL_LENGTH('t', 'id')
+use zz_own_trn; select object_id('T') - object_id('t'), COL_LENGTH('t', 'ID'), COL_LENGTH('t', 'id')
 go
-use zz_trn; select Id from T as Tablo where TABLO.id = 1
+use zz_own_trn; select Id from T as Tablo where TABLO.id = 1
 go
-use zz_trn; select IDENTITYCOL from t
+use zz_own_trn; select IDENTITYCOL from t
 go
-use zz_trn; select ı.id from t [I] cross join t i
+use zz_own_trn; select ı.id from t [I] cross join t i
 go
 
 -- ## queries 12

@@ -244,7 +244,7 @@ partial class Simulation
         // A cursor's rows each end in their status.
         if (browseMode == 2)
         {
-            var status = DescribeColumn(new SimulatedSqlResultSet([Storage.SqlType.Int32], ["ROWSTAT"], new List<byte[]>()) { ColumnNullability = [false], ColumnWireFlags = [ColumnCharacter.Derived] }, 0, batch, browseMode);
+            var status = DescribeColumn(new SimulatedSqlResultSet([Storage.SqlType.Int32], ["ROWSTAT "], new List<byte[]>()) { ColumnNullability = [false], ColumnWireFlags = [ColumnCharacter.Derived] }, 0, batch, browseMode);
             (status[0], status[1]) = (Storage.SqlValue.FromBoolean(true), Storage.SqlValue.FromInt32(common.Count + 1));
             common.Add(status);
         }

@@ -45,12 +45,15 @@ CI runs the builds and the test projects in both configurations on every push, o
   Capturing the references takes a SQL Server 2025 once; from then on both directories can be copied to any machine.
   Without them everything else runs, and the last line says what didn't.
 
-Measured 2026-12-28, the packages already in their cache:
+What the parts take beside one another, the `release` part being 1, the packages already in their cache (2026-12-31, but for the row of 4 cores, of 2026-12-28):
 
-| Machine | Builds | `debug` | `release` | `replay` | `races` | `scenarios` | `stress` | All | Memory it took at most |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A desktop of 10 cores, 20 threads | 149 s | 215 s | 101 s | 67 s | 217 s | 129 s | 31 s | 15 min | 6.3 GB |
-| The same, held to 4 cores and 8 GB | 302 s | 404 s | 166 s | 159 s | 901 s | 151 s | 31 s | 35 min | 4.1 GB |
+| Machine | Builds | `debug` | `release` | `transcripts` | `grammar` | `replay` | `races` | `scenarios` | All | Memory it took at most |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A desktop of 10 cores, 20 threads | 1.4 | 2.2 | 1 | 0.2 | 0.9 | 0.6 | 2.6 | 1.9 | 11 | 6.3 GB |
+| The same, held to 4 cores and 8 GB | 1.8 | 2.4 | 1 | | | 1 | 5.4 | 0.9 | | 4.1 GB |
+
+`grammar`, `replay` and `races` use every core there is.
+`scenarios` mostly waits, and `stress` runs for the 30 seconds it is given, so those take about as long anywhere.
 
 ## Reading a failure
 
@@ -87,8 +90,8 @@ On a machine with a SQL Server 2025, or beside one:
 
 1. The gate, on the commit.
 2. [EF Core's and Django's suites](../suites/README.md), and those of the others that lean on what changed.
-3. [The fuzzers](../fuzz/README.md), each from a seed never used, some twenty thousand questions or ten minutes.
-4. A long run of the race tests: `RACE_RUNS=3000` over the Debug build of `SqlServerSimulator.Tests.Internal`, 16 minutes on ten cores.
+3. [The fuzzers](../fuzz/README.md), each from a seed never used, some twenty thousand questions of the quick ones.
+4. A long run of the race tests: `RACE_RUNS=3000` over the Debug build of `SqlServerSimulator.Tests.Internal`, three to four times what the gate's `races` takes.
 5. The captures taken anew where the server has a newer build than theirs: [parity](../parity/README.md#capturing), [the scenarios](../concurrency/README.md), [sqllogictest](../sqllogictest/README.md).
 
 ## Running a part by hand

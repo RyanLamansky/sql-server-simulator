@@ -458,14 +458,14 @@ partial class Selection
     }
 
     /// <summary>
-    /// Per source, whether it is the right side of an <c>APPLY</c>, whose body
-    /// reads the sources to its left.
+    /// Per source, whether it is the right side of an <c>APPLY</c>, or stands
+    /// in a group that is, and its body reads the sources to its left.
     /// </summary>
     private static bool[] LateralSlots(FromSource[] sources, JoinSpec[] joins)
     {
         var lateral = new bool[sources.Length];
         for (var s = 1; s < sources.Length && s - 1 < joins.Length; s++)
-            lateral[s] = joins[s - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply;
+            lateral[s] = joins[s - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply || sources[s].SeesFrom >= 0;
         return lateral;
     }
 
@@ -1228,7 +1228,7 @@ internal sealed class ProjectionDemand
         /// </summary>
         public void ReadReachOf(int index, JoinSpec[] joins, int slot)
         {
-            this.visible = index > 0 && index <= joins.Length && joins[index - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply ? index : 0;
+            this.visible = this.Sources[index].SeesFrom >= 0 || (index > 0 && index <= joins.Length && joins[index - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply) ? index : 0;
             this.ReadReachOf(this.Sources[index], slot);
             this.visible = null;
         }

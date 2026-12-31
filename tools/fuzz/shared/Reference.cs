@@ -1,15 +1,18 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Data.SqlClient;
 
 /// <summary>The real SQL Server a fuzzer asks beside the simulator.</summary>
 public static class Reference
 {
     /// <summary>
-    /// The connection string <c>SLT_SERVER</c> gives, to
-    /// <paramref name="database"/>, which is made where it is missing and
-    /// stays, so that a finding can be looked at; drop it when done.
+    /// The connection string <c>SLT_SERVER</c> gives, to a database of the
+    /// calling program's own, <c>zz_fuzz_&lt;its name&gt;</c>, which is made
+    /// where it is missing and stays, so that a finding can be looked at; drop
+    /// it when done.
     /// </summary>
-    public static string Database(string database = "zz_fuzz")
+    public static string Database([CallerFilePath] string program = "")
     {
+        var database = "zz_fuzz_" + Path.GetFileNameWithoutExtension(program).Replace('-', '_');
         var server = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("SLT_SERVER")
             ?? throw new InvalidOperationException("Set SLT_SERVER to the reference server's connection string (see tools/fuzz/README.md)."))
         {

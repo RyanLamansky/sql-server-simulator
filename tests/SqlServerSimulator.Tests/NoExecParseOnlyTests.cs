@@ -128,6 +128,17 @@ public sealed class NoExecParseOnlyTests
         CollectionAssert.AreEqual(new object[] { 1, 5432 }, Results(connection, "set parseonly off; select count(*) from t; select @@options"));
     }
 
+    /// <summary>A dynamic batch's own leaves the whole of it unrun, and its caller as it was (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void ParseOnly_InADynamicBatch_GovernsThatBatchAlone()
+    {
+        using var connection = Seeded();
+        CollectionAssert.AreEqual(new object[] { 7 }, Results(connection, "exec ('select 5; set parseonly on; select 6'); select 7"));
+        CollectionAssert.AreEqual(new object[] { 7 }, Results(connection, "exec sp_executesql N'set parseonly on; insert t values (9)'; select 7"));
+        CollectionAssert.AreEqual(new object[] { 1 }, Results(connection, "select count(*) from t"));
+        AreEqual(156, Throws<SimulatedSqlException>(() => Results(connection, "exec ('set parseonly on; select from')")).Number);
+    }
+
     [TestMethod]
     [DataRow("create procedure p as set parseonly on", "p")]
     [DataRow("-- lead\ncreate procedure p as\nselect 1\nset parseonly off", "p")]

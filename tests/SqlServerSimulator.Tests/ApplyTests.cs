@@ -252,4 +252,59 @@ public sealed class ApplyTests
         AreEqual(1014, error.Number);
         AreEqual(expectedBeforeError, string.Join(",", read));
     }
+
+    /// <summary>
+    /// A parenthesized join group as an <c>APPLY</c>'s right side sees the row
+    /// it is applied to, in its <c>ON</c>s, bodies and functions' arguments
+    /// (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("a cross apply (b join c on c.k = b.k)", "1:10:100 1:11:100 1:20:200 1:20:201 2:10:100 2:11:100 2:20:200 2:20:201 3:10:100 3:11:100 3:20:200 3:20:201")]
+    [DataRow("a cross apply (b join c on c.k = b.k and b.k = a.k)", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a outer apply (b join c on c.k = b.k and b.k = a.k)", "1:10:100 1:11:100 2:20:200 2:20:201 3::")]
+    [DataRow("a cross apply (b left join c on c.k = a.k and b.k = a.k)", "1:10:100 1:11:100 1:20: 1:50: 2:10: 2:11: 2:20:200 2:20:201 2:50: 3:10: 3:11: 3:20: 3:50:")]
+    [DataRow("a cross apply (b right join c on c.k = b.k and a.x = 1)", "1::600 1:10:100 1:11:100 1:20:200 1:20:201 2::100 2::200 2::201 2::600 3::100 3::200 3::201 3::600")]
+    [DataRow("a cross apply (b join (select k, z from c where c.k = a.k) c on c.k = b.k)", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a cross apply ((select k, y from b where b.k = a.k) b join c on c.k = b.k)", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a cross apply (c cross apply (select y from b where b.k = c.k and b.k = a.k) b)", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a cross apply (b join (c join a d on d.k = c.k and d.x = a.x) on c.k = b.k)", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a cross apply (b join c on c.k = b.k and x = c.k)", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a cross apply (b join c on c.k = b.k and b.k = a.k) left join a d on d.k = c.k and d.x = 2", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    [DataRow("a cross apply (generate_series(a.k, 2) s join c on c.k = s.value) join b on b.k = c.k and b.k = a.k", "1:10:100 1:11:100 2:20:200 2:20:201")]
+    public void AGroup_IsAppliedToEachRow(string from, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table a (k int, x int); create table b (k int, y int); create table c (k int, z int);
+            insert a values (1, 1), (2, 2), (3, null); insert b values (1, 10), (1, 11), (2, 20), (5, 50); insert c values (1, 100), (2, 200), (2, 201), (6, 600)
+            """);
+        AreEqual(expected, sim.ExecuteScalar($"select string_agg(concat(a.k, ':', b.y, ':', c.z), ' ') within group (order by a.k, b.y, c.z) from {from}"));
+    }
+
+    /// <summary>A group is kept for a later row reading the same values of its left side, through every one of its joins, and not where it draws a value per row.</summary>
+    [TestMethod]
+    [DataRow("count(*)", "b cross apply (select top 1 z from c where c.k = b.k and c.z > a.x order by z) c", 160)]
+    [DataRow("count(*)", "b join c on c.k = b.k and b.k = a.x", 40)]
+    [DataRow("count(*)", "b outer apply (c join a d on d.k = c.k and c.k = b.k) join a e on e.k = a.x and b.k = e.k", 40)]
+    [DataRow("count(*)", "b full join (select k, z from c where c.k = a.x) c on c.k = b.k", 160)]
+    [DataRow("sum(c.z)", "b join (select k, z + a.x z from c) c on c.k = b.k and b.k = a.x", 1100)]
+    [DataRow("count(distinct i.n)", "b join c on c.k = b.k and b.k = a.x cross apply (select newid() n) i", 40)]
+    public void AGroup_AppliedToManyRowsOfFewValues(string measured, string group, int expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"""
+            create table a (k int, x int); create table b (k int); create table c (k int, z int);
+            insert a select value, value % 4 + 1 from generate_series(1, 40); insert b values (1), (2), (3), (4); insert c values (1, 10), (2, 20), (3, 30), (4, 40);
+            select {measured} from a {(group.StartsWith("b cross", StringComparison.Ordinal) ? "cross" : "outer")} apply ({group})
+            """));
+
+    [TestMethod]
+    public void AGroupApplied_StillBindsItsOwnSourcesFirst()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table a (k int); create table b (k int); create table c (k int, z int); insert a values (1), (2); insert b values (1); insert c values (1, 5), (2, 6)");
+        _ = sim.AssertSqlError("select 1 from a cross apply (b join c on k = 1)", 209);
+        _ = sim.AssertSqlError("select 1 from a cross apply (b)", 102);
+        _ = sim.AssertSqlError("select 1 from a cross apply (b join c on c.k = b.k) x", 102);
+        _ = sim.AssertSqlError("select 1 from a, b d cross apply (b join c on c.k = a.k)", 4104);
+        AreEqual(1, sim.ExecuteScalar("delete a from a cross apply (b join c on c.k = b.k and b.k = a.k) where c.z = 5; select @@rowcount"));
+    }
 }

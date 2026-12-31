@@ -77,6 +77,7 @@ Digits are read one by one, so one too many overflows before what follows it is 
 A `max` string or binary of more than 8,000 bytes, trailing blanks or zero bytes aside, is Msg 8152 for every target but a string, a binary, `xml` and the CLR types, whatever it holds and under `TRY_CAST` too, and nothing to `ISNUMERIC` (`SqlValue.OutgrowsScalar`, probed 2026-12-30).
 An error's text past 2,047 characters is cut to 2,044 and `...`.
 A string or a binary compared with a *constant* `tinyint` or `smallint` — a literal, a variable, anything reading no column — converts to `int` rather than to the narrow type (`'300' = CAST(1 AS tinyint)` is false), while against a column-derived one it takes the narrow type and overflows as arithmetic and unification do (`'300' > ti` is Msg 244); an integer compared with `smallmoney` compares as `money` either way (`BooleanExpression.ComparisonType`).
+**Divergence**: in the plainest query, one table under a `WHERE` of comparisons and nothing else, real gives the literal's `CAST` its own type instead, so `WHERE b = CAST(1 AS tinyint)` finds a `binary(2)` of `0x0101` there and not here; a join, a derived table, `TOP`, `DISTINCT`, an `OR` or a subquery has it `int` on both, and so does a variable (probed 2026-12-31 against SQL Server 2025).
 
 ## Whitespace around a number, by target
 

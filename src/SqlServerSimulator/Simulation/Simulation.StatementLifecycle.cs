@@ -1418,11 +1418,12 @@ partial class Simulation
                 // (probed 2026-09-24 against SQL Server 2025); a compile-time
                 // report is its first.
                 var shown = caught.CatchReadsFirstEntry ? caught.Errors[0] : caught.Errors[^1];
+                var notCreated = caught.CaughtAsConstraintNotCreated ? SimulatedSqlException.ConstraintNotCreated : null;
                 batch.InFlightError = new CaughtError(
-                    shown.Number,
-                    shown.Message,
-                    shown.Class,
-                    shown.State,
+                    notCreated?.Number ?? shown.Number,
+                    notCreated?.Message ?? shown.Message,
+                    notCreated?.Class ?? shown.Class,
+                    notCreated?.State ?? shown.State,
                     shown.LineNumber,
                     shown.Procedure.Length == 0 ? null : shown.Procedure,
                     caught.CatchReadsFirstEntry || caught.Errors.Count < 2 ? null : [.. caught.Errors.SkipLast(1)],

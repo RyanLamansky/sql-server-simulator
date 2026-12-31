@@ -733,7 +733,7 @@ partial class Simulation
             // where what no DEFAULT may sit on waits for the statement.
             var bound = bindsAgainst is null ? null : Array.Find(bindsAgainst, column => column is not null && context.DeclaredNames.Equals(column.Name, columnName));
             if (bound is { Computed: null, IsSparse: false, Default: null, Identity: null, Type: not (EncryptedSqlType or VectorSqlType or RowVersionSqlType) })
-                AssignmentRules.RequireAssignable(expression, expression.GetSqlType(context.Batch, NoColumnTypeResolver), bound.Type);
+                RequireDefaultFits(context.Batch, expression, bound.Type);
             return true;
         }
 
@@ -768,7 +768,7 @@ partial class Simulation
             throw SimulatedSqlException.ColumnAlreadyHasDefault();
         if (targetColumn.Identity is not null)
             throw SimulatedSqlException.DefaultOnIdentityColumn(table.Name, targetColumn.Name);
-        AssignmentRules.RequireAssignable(expression, expression.GetSqlType(context.Batch, NoColumnTypeResolver), targetColumn.Type);
+        RequireDefaultFits(context.Batch, expression, targetColumn.Type);
 
         var name = explicitName ?? AutoDefaultName(table.Name, targetColumn.Name);
         targetColumn.Default = expression;

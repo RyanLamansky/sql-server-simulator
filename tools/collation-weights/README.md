@@ -5,8 +5,8 @@ What the weights are, and why they are taken this way, is in [`docs/collations.m
 
 ```
 export SQLCMD="sqlcmd -S <server> -U <user> -P <password> -C -d <a scratch database>"
-python3 extract.py /tmp/weights          # about 6 minutes, creates and drops tables named cw_*
-python3 pack.py /tmp/weights             # about 2 minutes
+python3 extract.py /tmp/weights          # creates and drops tables named cw_*
+python3 pack.py /tmp/weights             # a third of the time
 ```
 
 `extract.py` leaves a file per collation family, and per `SQL_` name for its `varchar` data, in the folder, some 60 MB, and passes over the names it finds there, so it can be stopped and started again.

@@ -55,13 +55,13 @@ string Ask(DbConnection c, string sql)
     catch (Exception e) { return e.GetType().Name + " " + e.Message; }
 }
 var server = Reference.Database();
-// One a process, so that several run at once.
-var database = $"zz_valdiff{Environment.ProcessId}";
+var database = new SqlConnectionStringBuilder(server).InitialCatalog;
+server = new SqlConnectionStringBuilder(server) { InitialCatalog = "" }.ConnectionString;
 using (var c = new SqlConnection(server)) { c.Open(); using var m = c.CreateCommand(); m.CommandText = $"drop database if exists {database}; create database {database}"; m.ExecuteNonQuery(); }
 var real = new string[list.Length]; var sim = new string[list.Length]; var db = server + ";Database=" + database;
 using (var c = new SqlConnection(db)) { c.Open(); Console.WriteLine("setup " + Ask(c, setup)); }
 Parallel.ForEach(Partitioner.Create(0, list.Length, Math.Max(1, list.Length / 64)), new ParallelOptions { MaxDegreeOfParallelism = args[0].EndsWith(".seq.sql") ? 1 : 6 }, range => { using var c = new SqlConnection(db); c.Open(); for (var i = range.Item1; i < range.Item2; i++) { real[i] = Ask(c, list[i]); if (c.State != System.Data.ConnectionState.Open) c.Open(); } });
-SqlConnection.ClearAllPools(); using (var c = new SqlConnection(server)) { c.Open(); using var m = c.CreateCommand(); m.CommandText = $"drop database {database}"; m.ExecuteNonQuery(); }
+SqlConnection.ClearAllPools();
 var simulation = new Simulation(); using (var c = simulation.CreateDbConnection()) { c.Open(); var s = Ask(c, setup); if (s.Length != 0) Console.WriteLine("sim setup " + s); }
 Parallel.ForEach(Partitioner.Create(0, list.Length, Math.Max(1, list.Length / 64)), new ParallelOptions { MaxDegreeOfParallelism = args[0].EndsWith(".seq.sql") ? 1 : 6 }, range => { using var c = simulation.CreateDbConnection(); c.Open(); for (var i = range.Item1; i < range.Item2; i++) sim[i] = Ask(c, list[i]); });
 string Named(string q) => System.Text.RegularExpressions.Regex.Replace(q, @"\bc(\d+)\b", m => $"[{columns[int.Parse(m.Groups[1].Value)].Type}:{columns[int.Parse(m.Groups[1].Value)].Value}]");

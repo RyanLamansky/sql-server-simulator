@@ -1,10 +1,10 @@
 # Parity
 
-What a real SQL Server answered, kept beside the scripts that asked, so that a change is compared with them on any machine in a minute or two and without a server.
+What a real SQL Server answered, kept beside the scripts that asked, so that a change is compared with them on any machine, without a server and in about the time the main test suite takes.
 
 ```
 dotnet run -c Release --project tools/parity -- transcripts            # every script
-dotnet run -c Release --project tools/parity -- transcripts joins json --only 'joins 1.*' --show
+dotnet run -c Release --project tools/parity -- transcripts joins json --only '^(joins|json) 1' --show
 dotnet run -c Release --project tools/parity -- grammar                # every vocabulary
 dotnet run -c Release --project tools/parity -- grammar where --words 3
 ```
@@ -22,6 +22,7 @@ Both exit 0 when nothing differs but what is known to, and are parts of [the gat
 - **One that `NOW AGREES`** has been fixed, on purpose or not: run with `--accept`, which writes the known differences anew, and look at what `git diff` says of the `.known` files before committing them.
 - **To add a case**, append it to its topic: `-- ## <topic> <next number>`, then its batches, each followed by `go`.
   A batch opening with `-- reconnect` is the first of a new connection.
+  A database it makes is called `zz_own_<something>`, which each run names for itself and drops when the case is over.
   A changed case has to be captured again, its answers being filed under a digest of its script.
 
 The cases come from hunting differences one feature at a time in the autumn of 2026: tables small enough to read, batches built from every combination of a few clauses, and whatever once answered wrongly.
@@ -33,7 +34,7 @@ Their tables are small, so what goes wrong only past some number of rows isn't f
 Every sequence of them is compiled, a statement in a branch never taken and a module in a transaction rolled back, and has to be accepted or refused as SQL Server did it.
 Nearly all are refused, so `<name>.accepted` lists the rest.
 
-Four million sentences take about a minute on eight cores.
+Four million sentences take most of that time, `transcripts` a fifth of it, and more cores make both shorter.
 They found, in valid T-SQL that was refused, `ORDER BY 'Total'` for a column of that name and `EXEC p THROW`, and the other way `SELECT a = 1 b` and a second `ORDER BY`.
 A word may be a phrase (`group by`, `(select 1)`), and one more costs as much as all the others together, so a vocabulary has some twenty words.
 
@@ -45,10 +46,10 @@ A word may be a phrase (`group by`, `(select 1)`), and one more costs as much as
 SLT_SERVER='Server=localhost;User ID=sa;Password=…;TrustServerCertificate=true' dotnet run -c Release --project tools/parity -- transcripts joins --capture
 ```
 
-It takes a SQL Server 2025 you may create databases on, `zz_parity_*`, which are dropped at the end; the answers here are of 17.0.5075.4 (CU11 with its security update), 2026-12-31.
+It takes a SQL Server 2025 you may create databases on, `zz_parity_*`, which are dropped at the end, or by the next run where one was cut short; the answers here are of 17.0.5075.4 (CU11 with its security update), 2026-12-31.
 Capture against the newest build, and look at what changed: a difference from the last capture is Microsoft's change, and [`ReferenceBuild`](../../src/SqlServerSimulator/ReferenceBuild.cs) names the build the simulator reports.
 
-A statement reaching past its database (permissions, logins, the server's options, files) is refused before anything is sent (`Reference.Forbidden`).
+A statement reaching past its databases (permissions, logins, the server's options, files, another database) is refused before anything is sent (`Reference.Forbidden`).
 Some statements a real server doesn't survive, or never answers; keep them out of a script:
 
 - `.modify()` or `JSON_MODIFY` over the `json` type with a key longer than 64 characters ended the server up to CU7.

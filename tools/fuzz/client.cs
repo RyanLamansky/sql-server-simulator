@@ -7,6 +7,7 @@ using Microsoft.Data.SqlClient; using SqlServerSimulator;
 // client.cs <par|get|schema|seq|tvp|bulk> <first seed> <count> [show]: the in-process client classes beside SqlClient's own
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var mode = args[0]; var first = int.Parse(args[1]); var count = int.Parse(args[2]); var show = args.Length > 3 ? int.Parse(args[3]) : 40;
+if (mode == "bulk" && Environment.GetEnvironmentVariable("WIRE") != "1") { Console.Error.WriteLine("SqlBulkCopy takes SqlClient's own connection: bulk needs WIRE=1."); return; }
 var mars = Environment.GetEnvironmentVariable("MARS") == "1" ? ";MultipleActiveResultSets=true" : "";
 DbConnection Real() => new SqlConnection(Reference.Database() + mars);
 var simulation = new Simulation();
@@ -29,7 +30,8 @@ var setup = new[] {
 void Exec(DbConnection c, string sql) { using var k = c.CreateCommand(); k.CommandText = sql; k.ExecuteNonQuery(); }
 string Err(Exception e) => e is TargetInvocationException { InnerException: { } inner } ? Err(inner) : e.GetType().Name.Replace("SimulatedSql", "Sql") + (e is DbException d && e.GetType().Name.EndsWith("SqlException") ? " " + Number(d) : "") + ": " + Clean(e.Message);
 int Number(DbException e) => e is SqlException s ? s.Number : ((SimulatedSqlException)e).Number;
-string Clean(string s) => Regex.Replace(Environment.GetEnvironmentVariable("ASYNC") == "1" ? Regex.Replace(s, @"BeginExecute(NonQuery|Reader)(Async)?|Execute(NonQuery|Reader|Scalar)(Async)?|(Read|NextResult|GetFieldValue|IsDBNull|GetValue|CheckDataIsReady)(Async)?", "#") : s, "SimulatedDb(Connection|Command|DataReader|Transaction|Parameter)", "Sql$1").Replace("\r\n", "\n").Replace("zzz", "zzz").Split('\n')[0];
+string Clean(string s) => Regex.Replace(Cleaned(s), "#[0-9A-F]{8}\\b", "#table");
+string Cleaned(string s) => Regex.Replace(Environment.GetEnvironmentVariable("ASYNC") == "1" ? Regex.Replace(s, @"BeginExecute(NonQuery|Reader)(Async)?|Execute(NonQuery|Reader|Scalar)(Async)?|(Read|NextResult|GetFieldValue|IsDBNull|GetValue|CheckDataIsReady)(Async)?", "#") : s, "SimulatedDb(Connection|Command|DataReader|Transaction|Parameter)", "Sql$1").Replace("\r\n", "\n").Replace("zzz", "zzz").Split('\n')[0];
 string Text(object? v) => v switch {
   null => "null", DBNull => "DBNull", byte[] b => $"byte[{b.Length}] {Convert.ToHexString(b.Length > 24 ? b[..24] : b)}", char[] c => $"char[{c.Length}] {new string(c)}",
   string s => $"string[{s.Length}] {(s.Length > 40 ? s[..40] : s)}", Stream m => "Stream " + Text(All(m)), TextReader r => "TextReader " + Text(r.ReadToEnd()), System.Xml.XmlReader x => "XmlReader " + Xml(x),

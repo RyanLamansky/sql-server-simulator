@@ -825,6 +825,26 @@ public sealed class CastTests
     public void StringComparedWithASmallInteger_ComparesAsInt(string predicate, int expected)
         => AreEqual(expected, new Simulation().ExecuteScalar($"select case when {predicate} then 1 else 0 end"));
 
+    /// <summary>
+    /// A binary or a string beside a small integer that is constant compares
+    /// as <c>int</c>, through a join, a derived table and a list as by itself
+    /// (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("t join u on u.id = t.id where b >= cast(1 as tinyint)", "1,2,3")]
+    [DataRow("(select id, b from t) t where b >= cast(1 as tinyint)", "1,2,3")]
+    [DataRow("t where b >= cast(1 as tinyint) or id = 99", "1,2,3")]
+    [DataRow("t where b in (cast(0 as tinyint), cast(1 as tinyint))", "2,4")]
+    [DataRow("t where b = @o", "2")]
+    [DataRow("t where b = cast(@o as tinyint)", "2")]
+    [DataRow("t join u on u.id = t.id where s = cast(1 as tinyint)", "2,4")]
+    public void ColumnComparedWithASmallConstant_ComparesAsInt(string from, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"""
+            create table t (id int, b binary(2), s varchar(9)); insert t values (1, 0x3100, '300'), (2, 0x0001, '1'), (3, 0x0101, '257'), (4, 0x0000, '1');
+            create table u (id int); insert u values (1), (2), (3), (4);
+            declare @o tinyint = 1; select string_agg(t.id, ',') within group (order by t.id) from {from}
+            """));
+
     [TestMethod]
     public void StringAddedToATinyint_StillOverflows()
         => _ = new Simulation().AssertSqlError("select '300' + cast(1 as tinyint)", 244);

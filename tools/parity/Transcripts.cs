@@ -39,6 +39,12 @@ internal static partial class Transcripts
         var topics = args.TakeWhile(static arg => !arg.StartsWith("--", StringComparison.Ordinal)).ToHashSet();
         var folder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../transcripts"));
         var unexpected = 0;
+        if (topics.FirstOrDefault(topic => !File.Exists(Path.Combine(folder, topic + ".sql"))) is { } missing)
+        {
+            Console.Error.WriteLine($"No topic {missing}: {string.Join(' ', Directory.GetFiles(folder, "*.sql").Select(Path.GetFileNameWithoutExtension).Order())}");
+            return 2;
+        }
+        var chosen = 0;
         foreach (var file in Directory.GetFiles(folder, "*.sql").Order())
         {
             var topic = Path.GetFileNameWithoutExtension(file);
@@ -46,6 +52,9 @@ internal static partial class Transcripts
                 continue;
             var every = Read(file);
             var cases = every.FindAll(one => only is null || Regex.IsMatch(one.Name, only));
+            chosen += cases.Count;
+            if (cases.Count == 0)
+                continue;
             var answers = Answers.Load(Path.ChangeExtension(file, ".real"));
             var known = Answers.Load(Path.ChangeExtension(file, ".known"));
             if (capture)
@@ -89,6 +98,11 @@ internal static partial class Transcripts
             unexpected += odd;
             Console.WriteLine($"{topic}: {cases.Count} cases, {batches} batches, {same} the same, {(accept ? batches - same : expected)} known to differ{(accept ? "" : $", {odd} unexpected")}");
         }
+        if (chosen == 0)
+        {
+            Console.Error.WriteLine($"No case is called {only}.");
+            return 2;
+        }
         return unexpected == 0 ? 0 : 1;
     }
 
@@ -124,16 +138,22 @@ internal static partial class Transcripts
                 // A database costs a real server some 16 MB of writing, so one
                 // serves every case that leaves its options alone.
                 if (!made || simulated || !Emptied($"{server};Database={database}"))
-                    Do(server, $"if db_id('{database}') is not null begin alter database {database} set single_user with rollback immediate; drop database {database} end; create database {database}");
-                transcripts[at] = PlayCase($"{server};Database={database}", cases[at]);
+                    Do(server, $"{DropAll(database)}; create database {database}");
+                transcripts[at] = PlayCase($"{server};Database={database}", database, cases[at]);
+                if (!simulated && cases[at].Batches.Exists(static batch => batch.Contains(Own, StringComparison.Ordinal)))
+                    Do(server, DropAll($"{database}_"));
                 made = !cases[at].Batches.Exists(static batch => batch.Contains("alter database", StringComparison.OrdinalIgnoreCase));
             }
             if (!simulated)
-                Do(Reference.Server(), $"if db_id('{database}') is not null begin alter database {database} set single_user with rollback immediate; drop database {database} end");
+                Do(Reference.Server(), DropAll(database));
         }, 16 << 20)).ToList();
         threads.ForEach(static thread => thread.Start());
         threads.ForEach(static thread => thread.Join());
         return transcripts;
+
+        // A database and those named for it, which an earlier run cut short left.
+        static string DropAll(string database) =>
+            $"declare @drop nvarchar(max) = ''; select @drop += concat('alter database ', quotename(name), ' set single_user with rollback immediate; drop database ', quotename(name), ';') from sys.databases where name = '{database.TrimEnd('_')}' and '{database}' not like '%[_]' or name like '{database.Replace("_", "[_]")}{(database.EndsWith('_') ? "" : "[_]")}%'; exec (@drop)";
 
         static bool Emptied(string server)
         {
@@ -151,7 +171,7 @@ internal static partial class Transcripts
         static SimulatedNetworkListener Listen() => new Simulation().ListenLocalAsync(0).GetAwaiter().GetResult();
     }
 
-    private static List<string> PlayCase(string server, Case one)
+    private static List<string> PlayCase(string server, string database, Case one)
     {
         var said = new List<string>();
         var transcript = new List<string>();
@@ -173,7 +193,7 @@ internal static partial class Transcripts
             try
             {
                 using var command = connection.CreateCommand();
-                command.CommandText = batch;
+                command.CommandText = batch.Replace(Own, $"{database}_");
                 command.CommandTimeout = 20;
                 using var reader = command.ExecuteReader();
                 do
@@ -196,7 +216,8 @@ internal static partial class Transcripts
             {
                 said.Add($"client {client.GetType().Name}");
             }
-            var whole = Database().Replace(string.Join(" ; ", said), "zz_parity").Replace("\r", "\\r").Replace("\n", "\\n");
+            var whole = string.Join(" ; ", said).Replace($"{database}_", Own).Replace(database, "zz_parity").Replace("\r", "\\r").Replace("\n", "\\n");
+            whole = ConstraintDigits().Replace(whole, "__########");
             transcript.Add(whole.Length <= Kept ? whole : $"{whole[..200]} … {whole.Length} characters, {Sha(whole)}");
         }
         connection?.Dispose();
@@ -251,9 +272,11 @@ internal static partial class Transcripts
     [GeneratedRegex(@"^go[ \t]*\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex Separator();
 
-    // Each worker's own.
-    [GeneratedRegex("zz_parity_[0-9]+")]
-    private static partial Regex Database();
+    // How a script names a database it makes, which each worker calls its own.
+    private const string Own = "zz_own_";
+
+    [GeneratedRegex("__[0-9A-F]{8}(?![0-9A-Za-z])")]
+    private static partial Regex ConstraintDigits();
 
     [GeneratedRegex("_{5,}.*")]
     private static partial Regex GeneratedDigits();

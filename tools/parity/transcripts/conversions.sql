@@ -2351,25 +2351,25 @@ drop table zz_l, zz_o
 go
 
 -- ## conversions 19
-drop database if exists zz_jpn; create database zz_jpn collate Japanese_CI_AS
+create database zz_own_jpn collate Japanese_CI_AS
 go
-use zz_jpn; select unicode('ß'), datalength('ß'), convert(varbinary(4), 'ß'), 'ß'
+use zz_own_jpn; select unicode('ß'), datalength('ß'), convert(varbinary(4), 'ß'), 'ß'
 go
-use zz_jpn; select convert(varbinary(4), 'é'), convert(varbinary(4), 'ü'), convert(varbinary(4), 'æ'), convert(varbinary(4), '©')
+use zz_own_jpn; select convert(varbinary(4), 'é'), convert(varbinary(4), 'ü'), convert(varbinary(4), 'æ'), convert(varbinary(4), '©')
 go
-use zz_jpn; declare @straße int = 5; select @strasse
+use zz_own_jpn; declare @straße int = 5; select @strasse
 go
-use zz_jpn; exec('declare @straße int = 5; select @strasse')
+use zz_own_jpn; exec('declare @straße int = 5; select @strasse')
 go
-use zz_jpn; exec(N'declare @straße int = 5; select @strasse')
+use zz_own_jpn; exec(N'declare @straße int = 5; select @strasse')
 go
-use zz_jpn; exec('select N''straße'', unicode(N''ß'')')
+use zz_own_jpn; exec('select N''straße'', unicode(N''ß'')')
 go
-use zz_jpn; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_jpn; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_jpn; exec pz @STRASSE = 1
+use zz_own_jpn; exec pz @STRASSE = 1
 go
-use zz_jpn; select name, unicode(substring(name, 5, 1)) from sys.parameters where object_id = object_id('pz')
+use zz_own_jpn; select name, unicode(substring(name, 5, 1)) from sys.parameters where object_id = object_id('pz')
 go
 
 -- ## conversions 20

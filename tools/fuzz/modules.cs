@@ -4,7 +4,7 @@
 #:property WarningLevel=0
 using System.Data.Common; using System.Globalization; using System.Text; using Microsoft.Data.SqlClient; using SqlServerSimulator;
 // Views over views, inline and multi-statement functions, scalar functions with bodies and procedures, each built over those before it,
-// and queries through them: what each answers on real (database zz_fuzz) and here. Every row source has the columns a int, b int, c varchar, d decimal.
+// and queries through them: what each answers on real (database zz_fuzz_…) and here. Every row source has the columns a int, b int, c varchar, d decimal.
 // modules.cs <first seed> <seeds> <show>; ONLY=<n> asks one query of a seed, PRINT=1 prints the seed's modules. WIDE=1 adds recursive CTEs, PIVOT, UNPIVOT, the rowset
 // functions, XML, temp tables and table variables in bodies, and MERGE.
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

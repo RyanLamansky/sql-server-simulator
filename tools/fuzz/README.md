@@ -8,7 +8,8 @@ export SLT_SERVER='Server=localhost;User ID=sa;Password=…;TrustServerCertifica
 dotnet run -c Release tools/fuzz/keyed-joins.cs -- 1 20000 5          # first seed, how many, how many to show
 ```
 
-They work in a database `zz_fuzz`, made where it is missing and left for a look at a finding; drop it when done.
+Each works in a database of its own, `zz_fuzz_keyed_joins` for this one, made where it is missing and left for a look at a finding; drop them when done.
+So two programs may run at once, and two runs of one may not.
 All need a SQL Server 2025 but `subquery-where` and `alterations`, which compare the simulator with itself.
 CI doesn't build them: `for f in tools/fuzz/*.cs; do dotnet build -c Release "$f"; done` says whether they still do.
 
@@ -36,9 +37,9 @@ Run the ones a change touches before pushing it, some twenty thousand questions 
 | `alterations` | `SEED=`, `SECS=` | column changes, some rolled back, against a model of the table | 0 in 200,000 |
 | `mixed-columns` | first count show | rows of every column kind moved by every kind of write | 0 |
 | `temporal` | first count show | writes, transactions and `FOR SYSTEM_TIME` reads of a versioned table | 0 |
-| `openjson` | first count show | documents, some malformed, under `OPENJSON` and the JSON functions; `NATIVE=1` | which error comes first over a malformed one |
+| `openjson` | first count show | documents, some malformed, under `OPENJSON` and the JSON functions; `NATIVE=1` | which error comes first over a malformed one, an unpadded `nchar` or `binary` column |
 | `for-clauses` | first count show | `FOR JSON` and `FOR XML` over three joined tables | the wording of some refusals |
-| `client` | `par` \| `get` \| `schema` \| `seq` \| `tvp` \| `bulk` first count show | the ADO.NET classes beside SqlClient's: parameters, getters, schema tables, call sequences; `WIRE=1`, `MARS=1` | SqlClient's own faults |
+| `client` | `par` \| `get` \| `schema` \| `seq` \| `tvp` \| `bulk` first count show | the ADO.NET classes beside SqlClient's: parameters, getters, schema tables, call sequences, tables as parameters; `WIRE=1` asks SqlClient over the endpoint instead, which `bulk` needs, and `MARS=1` | SqlClient's own faults |
 | `shrink` | setup-file query-file [seconds] | nothing: it cuts a query down while the two still differ | |
 
 The figures are of December 2026, against 17.0.4065.4 or 17.0.5075.4.

@@ -7,10 +7,10 @@ internal abstract partial class BooleanExpression
 {
     // What the tests of a filter cost, as real weighs them: an operator or a
     // function one for each operand, a conversion one, a column or a constant
-    // nothing. Counted in eighths, an IN list costing a half beside whole ones,
-    // and two costs within an eighth taken for equal: a CASE costs what an
-    // expression of six operands does, and so does an OR, but the CASE comes
-    // before the OR.
+    // nothing. Counted in eighths, an IN list over a bare column costing a half
+    // beside whole ones, and two costs within an eighth taken for equal: a CASE
+    // comparing a number costs what an expression of six operands does, and so
+    // does an OR, but the CASE comes before the OR.
     private const int Unit = 8;
 
     private const int Tolerance = 1;
@@ -345,7 +345,7 @@ internal abstract partial class BooleanExpression
                         list.Source.Walk(ref source, static (node, shape, ref state) => state.Add(node, shape));
                         cost += (int)Math.Min((long)source.Cost * (candidates.Length - 1), HeavyFunction);
                     }
-                    return cost + (candidates.Length * Unit) + (Unit / 2);
+                    return cost + (candidates.Length * Unit) + (list.Source is Reference && Array.TrueForAll(candidates, IsRuntimeConstant) ? Unit / 2 : Tolerance);
                 case BetweenExpression between:
                     return this.CostOfComparison(between.Subject, between.Lower) + this.CostOfComparison(between.Subject, between.Upper) + (2 * Unit);
                 case LikeExpression like:
@@ -401,11 +401,11 @@ internal abstract partial class BooleanExpression
             Power or Str => (3 * Unit) + this.CostOfConversion(operands, SqlType.Float),
             UnicodeCodepoint => 2 * Unit,
             // CASE, and what real reads as one.
-            CaseExpression { IsSimple: true } choice => (choice.BranchCount * ((4 * Unit) + Comparison)) - Tolerance,
-            CaseExpression or Iif => CostOfBranches(operands) - Tolerance,
+            CaseExpression { IsSimple: true } choice => (choice.BranchCount * ((4 * Unit) + Comparison)) - (operands is [Expression input, Expression first, ..] ? Uncounting(this.Uncounted(input, first), choice.BranchCount) : Tolerance),
+            CaseExpression or Iif => this.CostOfBranches(operands),
             Choose => (Written(operands) - 1) * ((4 * Unit) + Comparison),
             Coalesce => (Written(operands) - 1) * 5 * Unit,
-            NullIf => (4 * Unit) + Comparison - Tolerance,
+            NullIf => (4 * Unit) + Comparison - (operands is [Expression { } value, Expression other] ? Uncounting(this.Uncounted(value, other, calls: true), 1) : Tolerance),
             ClrFunctionCall or ClrTypeMemberCall or Compress or DataLength or DateName or Decompress or Format or HashBytes or IsDate or IsJson or JsonArray or JsonModify or JsonObject
                 or JsonPathExists or ObjectId or ParseFunction or ParseName or StringConcat or StringEscape or UserFunctionCall or XmlMethodCall => HeavyFunction,
             _ => Written(operands) * Unit,
@@ -424,20 +424,107 @@ internal abstract partial class BooleanExpression
         }
 
         // A condition weighs a little otherwise in a CASE than in an OR.
-        private static int CostOfBranches(List<ExpressionNode?> operands)
+        private readonly int CostOfBranches(List<ExpressionNode?> operands)
         {
-            var cost = 0;
+            var (cost, counts) = (0, false);
             foreach (var operand in operands)
             {
-                cost += operand switch
+                if (operand is BooleanExpression condition)
                 {
-                    AndExpression => 5 * Unit,
-                    IsNullExpression or LikeExpression or OrExpression => 3 * Unit,
-                    BooleanExpression => 4 * Unit,
-                    _ => 0,
-                };
+                    cost += this.CostOfCondition(condition);
+                    counts = counts || this.Counts(condition);
+                }
             }
-            return cost;
+            return cost - (counts ? Tolerance : 0);
+        }
+
+        // What the comparisons of a CASE take off it: an eighth where they count.
+        private static int Uncounting(int uncounted, int comparisons) => uncounted == 0 ? Tolerance : comparisons * uncounted;
+
+        // Whether a comparison in the condition counts whole.
+        private readonly bool Counts(BooleanExpression condition)
+        {
+            switch (condition)
+            {
+                case NotExpression { Inner: var inner }:
+                    return this.Counts(inner);
+                case LikeExpression:
+                    return false;
+                case CompareExpression comparison:
+                    return this.Uncounted(comparison.Left, comparison.Right) == 0;
+                case BetweenExpression between:
+                    return this.Uncounted(between.Subject, between.Lower) == 0 || this.Uncounted(between.Subject, between.Upper) == 0;
+                case InExpression { Candidates: [var first, ..] } list:
+                    return this.Uncounted(list.Source, first) == 0;
+                case AndExpression and:
+                    foreach (var test in and.Operands)
+                    {
+                        if (this.Counts(test))
+                            return true;
+                    }
+                    return false;
+                case OrExpression or:
+                    foreach (var test in or.Operands)
+                    {
+                        if (this.Counts(test))
+                            return true;
+                    }
+                    return false;
+            }
+            return false;
+        }
+
+        // Beside what the walk counts of it.
+        private readonly int CostOfCondition(BooleanExpression condition)
+        {
+            switch (condition)
+            {
+                case IsNullExpression or LikeExpression or OrExpression:
+                    return 3 * Unit;
+                case NotExpression { Inner: CompareExpression and not LikeExpression and var inner }:
+                    return this.CostOfCondition(inner);
+                case CompareExpression comparison:
+                    return (4 * Unit) - this.Uncounted(comparison.Left, comparison.Right);
+                case AndExpression and:
+                    var cost = 5 * Unit;
+                    foreach (var test in and.Operands)
+                    {
+                        cost -= test switch
+                        {
+                            LikeExpression => Comparison,
+                            CompareExpression comparison => this.Uncounted(comparison.Left, comparison.Right),
+                            IsNullExpression => Unit,
+                            _ => 0,
+                        };
+                    }
+                    return cost;
+                case BetweenExpression { Negated: false } between:
+                    return (5 * Unit) - this.Uncounted(between.Subject, between.Lower) - this.Uncounted(between.Subject, between.Upper);
+                // An IN list is the OR it stands for, and a NOT IN no less.
+                case InExpression { Candidates.Length: > 1 and var elements } list:
+                    return (3 * Unit) + (list.Negated ? (elements * Unit) + ((elements - 1) * Comparison) : list.Source is Reference && Array.TrueForAll(list.Candidates, IsRuntimeConstant) ? -(Unit / 2) : -Tolerance);
+            }
+            return 4 * Unit;
+        }
+
+        // In a CASE a comparison counts whole only where it is of a number or a
+        // date with a literal, and none of what a function that measures or
+        // picks answers, unless calls count too; of two columns, a text, a bit
+        // or a variable it counts half.
+        private readonly int Uncounted(Expression left, Expression right, bool calls = false)
+        {
+            var (value, literal) = IsLiteral(right) ? (left, true) : (right, IsLiteral(left));
+            while (value is Parenthesized { Wrapped: var inner })
+                value = inner;
+            if (!literal || (!calls && value is Length or IsNumeric or DatePart or CharIndex or PatIndex or Expressions.IsNullExpression or DateAdd))
+                return Unit;
+            if (batch is null || resolveColumnType is null || this.Cost >= HeavyFunction)
+                return 0;
+            var type = value.GetSqlType(batch, resolveColumnType);
+            return type.PairClass == TypePairClass.Bit
+                || (type.Category == SqlTypeCategory.String && (ReferenceEquals(value, left) ? right : left).GetSqlType(batch, resolveColumnType).Category == SqlTypeCategory.String) ? Unit : 0;
+
+            static bool IsLiteral(Expression expression) => expression is not (VariableReference or CurrentTimeFunction) && IsRuntimeConstant(expression);
         }
 
         private readonly int CostOfConversionsTo(Expression operation, List<ExpressionNode?> operands)

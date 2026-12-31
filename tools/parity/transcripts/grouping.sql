@@ -1298,977 +1298,959 @@ go
 -- ## grouping 17
 create table zz(a int)
 go
-create database zz_idn0 collate Danish_Norwegian_CI_AS
+create database zz_own_idn0 collate Danish_Norwegian_CI_AS
 go
-create database zz_idn1 collate German_PhoneBook_CI_AS
+create database zz_own_idn1 collate German_PhoneBook_CI_AS
 go
-create database zz_idn2 collate Turkish_CI_AS
+create database zz_own_idn2 collate Turkish_CI_AS
 go
-create database zz_idn3 collate Hungarian_CI_AS
+create database zz_own_idn3 collate Hungarian_CI_AS
 go
-create database zz_idn4 collate Japanese_CI_AS
+create database zz_own_idn4 collate Japanese_CI_AS
 go
-create database zz_idn5 collate Latin1_General_100_CI_AI
+create database zz_own_idn5 collate Latin1_General_100_CI_AI
 go
-create database zz_idn6 collate French_CI_AS
+create database zz_own_idn6 collate French_CI_AS
 go
-create database zz_idn7 collate Estonian_CI_AS
+create database zz_own_idn7 collate Estonian_CI_AS
 go
-create database zz_idn8 collate SQL_Latin1_General_CP1250_CI_AS
+create database zz_own_idn8 collate SQL_Latin1_General_CP1250_CI_AS
 go
-use zz_idn0; select 'Danish_Norwegian_CI_AS'
+use zz_own_idn0; select 'Danish_Norwegian_CI_AS'
 go
-use zz_idn0; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn0; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn0; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn0; declare @straße int = 5; select @strasse
+use zz_own_idn0; declare @straße int = 5; select @strasse
 go
-use zz_idn0; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn0; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn0; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn0; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn0; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn0; declare @Müller int = 5; select @Mueller
+use zz_own_idn0; declare @Müller int = 5; select @Mueller
 go
-use zz_idn0; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn0; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn0; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn0; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn0; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn0; declare @Aarhus int = 5; select @Århus
+use zz_own_idn0; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn0; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn0; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn0; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn0; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn0; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn0; declare @ID int = 5; select @id
+use zz_own_idn0; declare @ID int = 5; select @id
 go
-use zz_idn0; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn0; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn0; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn0; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn0; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn0; declare @işe int = 5; select @İŞE
+use zz_own_idn0; declare @işe int = 5; select @İŞE
 go
-use zz_idn0; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn0; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn0; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn0; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn0; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn0; declare @sz int = 5; select @SZ
+use zz_own_idn0; declare @sz int = 5; select @SZ
 go
-use zz_idn0; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn0; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn0; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn0; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn0; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn0; declare @ssz int = 5; select @szsz
+use zz_own_idn0; declare @ssz int = 5; select @szsz
 go
-use zz_idn0; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn0; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn0; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn0; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn0; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn0; declare @cote int = 5; select @côté
+use zz_own_idn0; declare @cote int = 5; select @côté
 go
-use zz_idn0; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn0; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn0; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn0; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn0; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn0; declare @カ int = 5; select @ｶ
+use zz_own_idn0; declare @カ int = 5; select @ｶ
 go
-use zz_idn0; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn0; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn0; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn0; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn0; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn0; declare @か int = 5; select @カ
+use zz_own_idn0; declare @か int = 5; select @カ
 go
-use zz_idn0; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn0; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn0; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn0; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn0; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn0; declare @æ int = 5; select @ae
+use zz_own_idn0; declare @æ int = 5; select @ae
 go
-use zz_idn0; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn0; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn0; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn0; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn0; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn0; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn0; declare @zz int = 5; select @Zz
+use zz_own_idn0; declare @zz int = 5; select @Zz
 go
-use zz_idn0; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn0; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn0; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn0; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn0; exec pz @STRASSE = 1
+use zz_own_idn0; exec pz @STRASSE = 1
 go
-use zz_idn0; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn0; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn1; select 'German_PhoneBook_CI_AS'
+use zz_own_idn1; select 'German_PhoneBook_CI_AS'
 go
-use zz_idn1; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn1; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn1; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn1; declare @straße int = 5; select @strasse
+use zz_own_idn1; declare @straße int = 5; select @strasse
 go
-use zz_idn1; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn1; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn1; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn1; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn1; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn1; declare @Müller int = 5; select @Mueller
+use zz_own_idn1; declare @Müller int = 5; select @Mueller
 go
-use zz_idn1; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn1; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn1; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn1; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn1; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn1; declare @Aarhus int = 5; select @Århus
+use zz_own_idn1; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn1; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn1; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn1; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn1; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn1; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn1; declare @ID int = 5; select @id
+use zz_own_idn1; declare @ID int = 5; select @id
 go
-use zz_idn1; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn1; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn1; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn1; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn1; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn1; declare @işe int = 5; select @İŞE
+use zz_own_idn1; declare @işe int = 5; select @İŞE
 go
-use zz_idn1; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn1; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn1; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn1; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn1; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn1; declare @sz int = 5; select @SZ
+use zz_own_idn1; declare @sz int = 5; select @SZ
 go
-use zz_idn1; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn1; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn1; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn1; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn1; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn1; declare @ssz int = 5; select @szsz
+use zz_own_idn1; declare @ssz int = 5; select @szsz
 go
-use zz_idn1; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn1; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn1; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn1; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn1; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn1; declare @cote int = 5; select @côté
+use zz_own_idn1; declare @cote int = 5; select @côté
 go
-use zz_idn1; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn1; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn1; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn1; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn1; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn1; declare @カ int = 5; select @ｶ
+use zz_own_idn1; declare @カ int = 5; select @ｶ
 go
-use zz_idn1; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn1; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn1; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn1; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn1; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn1; declare @か int = 5; select @カ
+use zz_own_idn1; declare @か int = 5; select @カ
 go
-use zz_idn1; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn1; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn1; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn1; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn1; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn1; declare @æ int = 5; select @ae
+use zz_own_idn1; declare @æ int = 5; select @ae
 go
-use zz_idn1; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn1; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn1; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn1; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn1; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn1; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn1; declare @zz int = 5; select @Zz
+use zz_own_idn1; declare @zz int = 5; select @Zz
 go
-use zz_idn1; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn1; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn1; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn1; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn1; exec pz @STRASSE = 1
+use zz_own_idn1; exec pz @STRASSE = 1
 go
-use zz_idn1; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn1; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn2; select 'Turkish_CI_AS'
+use zz_own_idn2; select 'Turkish_CI_AS'
 go
-use zz_idn2; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn2; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn2; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn2; declare @straße int = 5; select @strasse
+use zz_own_idn2; declare @straße int = 5; select @strasse
 go
-use zz_idn2; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn2; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn2; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn2; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn2; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn2; declare @Müller int = 5; select @Mueller
+use zz_own_idn2; declare @Müller int = 5; select @Mueller
 go
-use zz_idn2; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn2; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn2; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn2; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn2; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn2; declare @Aarhus int = 5; select @Århus
+use zz_own_idn2; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn2; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn2; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn2; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn2; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn2; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn2; declare @ID int = 5; select @id
+use zz_own_idn2; declare @ID int = 5; select @id
 go
-use zz_idn2; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn2; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn2; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn2; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn2; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn2; declare @işe int = 5; select @İŞE
+use zz_own_idn2; declare @işe int = 5; select @İŞE
 go
-use zz_idn2; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn2; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn2; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn2; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn2; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn2; declare @sz int = 5; select @SZ
+use zz_own_idn2; declare @sz int = 5; select @SZ
 go
-use zz_idn2; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn2; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn2; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn2; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn2; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn2; declare @ssz int = 5; select @szsz
+use zz_own_idn2; declare @ssz int = 5; select @szsz
 go
-use zz_idn2; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn2; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn2; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn2; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn2; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn2; declare @cote int = 5; select @côté
+use zz_own_idn2; declare @cote int = 5; select @côté
 go
-use zz_idn2; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn2; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn2; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn2; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn2; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn2; declare @カ int = 5; select @ｶ
+use zz_own_idn2; declare @カ int = 5; select @ｶ
 go
-use zz_idn2; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn2; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn2; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn2; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn2; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn2; declare @か int = 5; select @カ
+use zz_own_idn2; declare @か int = 5; select @カ
 go
-use zz_idn2; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn2; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn2; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn2; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn2; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn2; declare @æ int = 5; select @ae
+use zz_own_idn2; declare @æ int = 5; select @ae
 go
-use zz_idn2; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn2; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn2; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn2; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn2; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn2; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn2; declare @zz int = 5; select @Zz
+use zz_own_idn2; declare @zz int = 5; select @Zz
 go
-use zz_idn2; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn2; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn2; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn2; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn2; exec pz @STRASSE = 1
+use zz_own_idn2; exec pz @STRASSE = 1
 go
-use zz_idn2; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn2; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn3; select 'Hungarian_CI_AS'
+use zz_own_idn3; select 'Hungarian_CI_AS'
 go
-use zz_idn3; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn3; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn3; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn3; declare @straße int = 5; select @strasse
+use zz_own_idn3; declare @straße int = 5; select @strasse
 go
-use zz_idn3; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn3; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn3; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn3; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn3; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn3; declare @Müller int = 5; select @Mueller
+use zz_own_idn3; declare @Müller int = 5; select @Mueller
 go
-use zz_idn3; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn3; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn3; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn3; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn3; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn3; declare @Aarhus int = 5; select @Århus
+use zz_own_idn3; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn3; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn3; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn3; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn3; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn3; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn3; declare @ID int = 5; select @id
+use zz_own_idn3; declare @ID int = 5; select @id
 go
-use zz_idn3; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn3; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn3; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn3; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn3; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn3; declare @işe int = 5; select @İŞE
+use zz_own_idn3; declare @işe int = 5; select @İŞE
 go
-use zz_idn3; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn3; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn3; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn3; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn3; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn3; declare @sz int = 5; select @SZ
+use zz_own_idn3; declare @sz int = 5; select @SZ
 go
-use zz_idn3; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn3; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn3; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn3; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn3; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn3; declare @ssz int = 5; select @szsz
+use zz_own_idn3; declare @ssz int = 5; select @szsz
 go
-use zz_idn3; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn3; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn3; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn3; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn3; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn3; declare @cote int = 5; select @côté
+use zz_own_idn3; declare @cote int = 5; select @côté
 go
-use zz_idn3; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn3; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn3; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn3; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn3; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn3; declare @カ int = 5; select @ｶ
+use zz_own_idn3; declare @カ int = 5; select @ｶ
 go
-use zz_idn3; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn3; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn3; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn3; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn3; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn3; declare @か int = 5; select @カ
+use zz_own_idn3; declare @か int = 5; select @カ
 go
-use zz_idn3; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn3; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn3; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn3; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn3; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn3; declare @æ int = 5; select @ae
+use zz_own_idn3; declare @æ int = 5; select @ae
 go
-use zz_idn3; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn3; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn3; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn3; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn3; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn3; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn3; declare @zz int = 5; select @Zz
+use zz_own_idn3; declare @zz int = 5; select @Zz
 go
-use zz_idn3; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn3; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn3; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn3; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn3; exec pz @STRASSE = 1
+use zz_own_idn3; exec pz @STRASSE = 1
 go
-use zz_idn3; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn3; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn4; select 'Japanese_CI_AS'
+use zz_own_idn4; select 'Japanese_CI_AS'
 go
-use zz_idn4; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn4; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn4; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn4; declare @straße int = 5; select @strasse
+use zz_own_idn4; declare @straße int = 5; select @strasse
 go
-use zz_idn4; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn4; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn4; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn4; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn4; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn4; declare @Müller int = 5; select @Mueller
+use zz_own_idn4; declare @Müller int = 5; select @Mueller
 go
-use zz_idn4; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn4; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn4; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn4; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn4; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn4; declare @Aarhus int = 5; select @Århus
+use zz_own_idn4; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn4; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn4; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn4; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn4; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn4; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn4; declare @ID int = 5; select @id
+use zz_own_idn4; declare @ID int = 5; select @id
 go
-use zz_idn4; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn4; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn4; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn4; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn4; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn4; declare @işe int = 5; select @İŞE
+use zz_own_idn4; declare @işe int = 5; select @İŞE
 go
-use zz_idn4; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn4; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn4; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn4; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn4; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn4; declare @sz int = 5; select @SZ
+use zz_own_idn4; declare @sz int = 5; select @SZ
 go
-use zz_idn4; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn4; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn4; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn4; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn4; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn4; declare @ssz int = 5; select @szsz
+use zz_own_idn4; declare @ssz int = 5; select @szsz
 go
-use zz_idn4; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn4; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn4; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn4; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn4; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn4; declare @cote int = 5; select @côté
+use zz_own_idn4; declare @cote int = 5; select @côté
 go
-use zz_idn4; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn4; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn4; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn4; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn4; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn4; declare @カ int = 5; select @ｶ
+use zz_own_idn4; declare @カ int = 5; select @ｶ
 go
-use zz_idn4; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn4; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn4; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn4; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn4; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn4; declare @か int = 5; select @カ
+use zz_own_idn4; declare @か int = 5; select @カ
 go
-use zz_idn4; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn4; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn4; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn4; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn4; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn4; declare @æ int = 5; select @ae
+use zz_own_idn4; declare @æ int = 5; select @ae
 go
-use zz_idn4; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn4; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn4; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn4; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn4; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn4; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn4; declare @zz int = 5; select @Zz
+use zz_own_idn4; declare @zz int = 5; select @Zz
 go
-use zz_idn4; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn4; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn4; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn4; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn4; exec pz @STRASSE = 1
+use zz_own_idn4; exec pz @STRASSE = 1
 go
-use zz_idn4; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn4; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn5; select 'Latin1_General_100_CI_AI'
+use zz_own_idn5; select 'Latin1_General_100_CI_AI'
 go
-use zz_idn5; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn5; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn5; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn5; declare @straße int = 5; select @strasse
+use zz_own_idn5; declare @straße int = 5; select @strasse
 go
-use zz_idn5; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn5; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn5; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn5; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn5; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn5; declare @Müller int = 5; select @Mueller
+use zz_own_idn5; declare @Müller int = 5; select @Mueller
 go
-use zz_idn5; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn5; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn5; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn5; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn5; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn5; declare @Aarhus int = 5; select @Århus
+use zz_own_idn5; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn5; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn5; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn5; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn5; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn5; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn5; declare @ID int = 5; select @id
+use zz_own_idn5; declare @ID int = 5; select @id
 go
-use zz_idn5; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn5; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn5; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn5; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn5; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn5; declare @işe int = 5; select @İŞE
+use zz_own_idn5; declare @işe int = 5; select @İŞE
 go
-use zz_idn5; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn5; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn5; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn5; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn5; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn5; declare @sz int = 5; select @SZ
+use zz_own_idn5; declare @sz int = 5; select @SZ
 go
-use zz_idn5; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn5; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn5; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn5; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn5; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn5; declare @ssz int = 5; select @szsz
+use zz_own_idn5; declare @ssz int = 5; select @szsz
 go
-use zz_idn5; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn5; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn5; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn5; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn5; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn5; declare @cote int = 5; select @côté
+use zz_own_idn5; declare @cote int = 5; select @côté
 go
-use zz_idn5; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn5; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn5; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn5; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn5; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn5; declare @カ int = 5; select @ｶ
+use zz_own_idn5; declare @カ int = 5; select @ｶ
 go
-use zz_idn5; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn5; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn5; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn5; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn5; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn5; declare @か int = 5; select @カ
+use zz_own_idn5; declare @か int = 5; select @カ
 go
-use zz_idn5; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn5; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn5; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn5; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn5; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn5; declare @æ int = 5; select @ae
+use zz_own_idn5; declare @æ int = 5; select @ae
 go
-use zz_idn5; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn5; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn5; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn5; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn5; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn5; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn5; declare @zz int = 5; select @Zz
+use zz_own_idn5; declare @zz int = 5; select @Zz
 go
-use zz_idn5; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn5; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn5; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn5; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn5; exec pz @STRASSE = 1
+use zz_own_idn5; exec pz @STRASSE = 1
 go
-use zz_idn5; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn5; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn6; select 'French_CI_AS'
+use zz_own_idn6; select 'French_CI_AS'
 go
-use zz_idn6; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn6; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn6; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn6; declare @straße int = 5; select @strasse
+use zz_own_idn6; declare @straße int = 5; select @strasse
 go
-use zz_idn6; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn6; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn6; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn6; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn6; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn6; declare @Müller int = 5; select @Mueller
+use zz_own_idn6; declare @Müller int = 5; select @Mueller
 go
-use zz_idn6; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn6; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn6; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn6; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn6; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn6; declare @Aarhus int = 5; select @Århus
+use zz_own_idn6; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn6; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn6; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn6; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn6; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn6; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn6; declare @ID int = 5; select @id
+use zz_own_idn6; declare @ID int = 5; select @id
 go
-use zz_idn6; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn6; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn6; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn6; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn6; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn6; declare @işe int = 5; select @İŞE
+use zz_own_idn6; declare @işe int = 5; select @İŞE
 go
-use zz_idn6; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn6; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn6; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn6; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn6; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn6; declare @sz int = 5; select @SZ
+use zz_own_idn6; declare @sz int = 5; select @SZ
 go
-use zz_idn6; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn6; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn6; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn6; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn6; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn6; declare @ssz int = 5; select @szsz
+use zz_own_idn6; declare @ssz int = 5; select @szsz
 go
-use zz_idn6; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn6; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn6; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn6; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn6; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn6; declare @cote int = 5; select @côté
+use zz_own_idn6; declare @cote int = 5; select @côté
 go
-use zz_idn6; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn6; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn6; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn6; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn6; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn6; declare @カ int = 5; select @ｶ
+use zz_own_idn6; declare @カ int = 5; select @ｶ
 go
-use zz_idn6; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn6; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn6; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn6; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn6; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn6; declare @か int = 5; select @カ
+use zz_own_idn6; declare @か int = 5; select @カ
 go
-use zz_idn6; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn6; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn6; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn6; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn6; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn6; declare @æ int = 5; select @ae
+use zz_own_idn6; declare @æ int = 5; select @ae
 go
-use zz_idn6; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn6; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn6; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn6; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn6; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn6; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn6; declare @zz int = 5; select @Zz
+use zz_own_idn6; declare @zz int = 5; select @Zz
 go
-use zz_idn6; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn6; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn6; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn6; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn6; exec pz @STRASSE = 1
+use zz_own_idn6; exec pz @STRASSE = 1
 go
-use zz_idn6; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn6; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn7; select 'Estonian_CI_AS'
+use zz_own_idn7; select 'Estonian_CI_AS'
 go
-use zz_idn7; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn7; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn7; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn7; declare @straße int = 5; select @strasse
+use zz_own_idn7; declare @straße int = 5; select @strasse
 go
-use zz_idn7; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn7; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn7; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn7; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn7; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn7; declare @Müller int = 5; select @Mueller
+use zz_own_idn7; declare @Müller int = 5; select @Mueller
 go
-use zz_idn7; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn7; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn7; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn7; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn7; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn7; declare @Aarhus int = 5; select @Århus
+use zz_own_idn7; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn7; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn7; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn7; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn7; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn7; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn7; declare @ID int = 5; select @id
+use zz_own_idn7; declare @ID int = 5; select @id
 go
-use zz_idn7; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn7; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn7; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn7; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn7; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn7; declare @işe int = 5; select @İŞE
+use zz_own_idn7; declare @işe int = 5; select @İŞE
 go
-use zz_idn7; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn7; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn7; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn7; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn7; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn7; declare @sz int = 5; select @SZ
+use zz_own_idn7; declare @sz int = 5; select @SZ
 go
-use zz_idn7; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn7; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn7; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn7; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn7; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn7; declare @ssz int = 5; select @szsz
+use zz_own_idn7; declare @ssz int = 5; select @szsz
 go
-use zz_idn7; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn7; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn7; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn7; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn7; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn7; declare @cote int = 5; select @côté
+use zz_own_idn7; declare @cote int = 5; select @côté
 go
-use zz_idn7; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn7; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn7; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn7; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn7; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn7; declare @カ int = 5; select @ｶ
+use zz_own_idn7; declare @カ int = 5; select @ｶ
 go
-use zz_idn7; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn7; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn7; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn7; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn7; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn7; declare @か int = 5; select @カ
+use zz_own_idn7; declare @か int = 5; select @カ
 go
-use zz_idn7; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn7; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn7; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn7; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn7; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn7; declare @æ int = 5; select @ae
+use zz_own_idn7; declare @æ int = 5; select @ae
 go
-use zz_idn7; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn7; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn7; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn7; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn7; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn7; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn7; declare @zz int = 5; select @Zz
+use zz_own_idn7; declare @zz int = 5; select @Zz
 go
-use zz_idn7; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn7; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn7; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn7; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn7; exec pz @STRASSE = 1
+use zz_own_idn7; exec pz @STRASSE = 1
 go
-use zz_idn7; select name from sys.tables where name like N'stra%' order by name
+use zz_own_idn7; select name from sys.tables where name like N'stra%' order by name
 go
-use zz_idn8; select 'SQL_Latin1_General_CP1250_CI_AS'
+use zz_own_idn8; select 'SQL_Latin1_General_CP1250_CI_AS'
 go
-use zz_idn8; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
+use zz_own_idn8; create table [straße] (x int); insert [strasse] values(1); select count(*) from [straße]
 go
-use zz_idn8; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c0([straße] int, [strasse] int); select 1
 go
-use zz_idn8; declare @straße int = 5; select @strasse
+use zz_own_idn8; declare @straße int = 5; select @strasse
 go
-use zz_idn8; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
+use zz_own_idn8; create table d0(v int); insert d0(v) values(1); select [straße] from (select v as [strasse] from d0) q
 go
-use zz_idn8; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
+use zz_own_idn8; create table [Müller] (x int); insert [Mueller] values(1); select count(*) from [Müller]
 go
-use zz_idn8; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c1([Müller] int, [Mueller] int); select 1
 go
-use zz_idn8; declare @Müller int = 5; select @Mueller
+use zz_own_idn8; declare @Müller int = 5; select @Mueller
 go
-use zz_idn8; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
+use zz_own_idn8; create table d1(v int); insert d1(v) values(1); select [Müller] from (select v as [Mueller] from d1) q
 go
-use zz_idn8; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
+use zz_own_idn8; create table [Aarhus] (x int); insert [Århus] values(1); select count(*) from [Aarhus]
 go
-use zz_idn8; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c2([Aarhus] int, [Århus] int); select 1
 go
-use zz_idn8; declare @Aarhus int = 5; select @Århus
+use zz_own_idn8; declare @Aarhus int = 5; select @Århus
 go
-use zz_idn8; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
+use zz_own_idn8; create table d2(v int); insert d2(v) values(1); select [Aarhus] from (select v as [Århus] from d2) q
 go
-use zz_idn8; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
+use zz_own_idn8; create table [ID] (x int); insert [id] values(1); select count(*) from [ID]
 go
-use zz_idn8; declare @t table(x int); create table c3([ID] int, [id] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c3([ID] int, [id] int); select 1
 go
-use zz_idn8; declare @ID int = 5; select @id
+use zz_own_idn8; declare @ID int = 5; select @id
 go
-use zz_idn8; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
+use zz_own_idn8; create table d3(v int); insert d3(v) values(1); select [ID] from (select v as [id] from d3) q
 go
-use zz_idn8; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
+use zz_own_idn8; create table [işe] (x int); insert [İŞE] values(1); select count(*) from [işe]
 go
-use zz_idn8; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c4([işe] int, [İŞE] int); select 1
 go
-use zz_idn8; declare @işe int = 5; select @İŞE
+use zz_own_idn8; declare @işe int = 5; select @İŞE
 go
-use zz_idn8; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
+use zz_own_idn8; create table d4(v int); insert d4(v) values(1); select [işe] from (select v as [İŞE] from d4) q
 go
-use zz_idn8; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
+use zz_own_idn8; create table [sz] (x int); insert [SZ] values(1); select count(*) from [sz]
 go
-use zz_idn8; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c5([sz] int, [SZ] int); select 1
 go
-use zz_idn8; declare @sz int = 5; select @SZ
+use zz_own_idn8; declare @sz int = 5; select @SZ
 go
-use zz_idn8; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
+use zz_own_idn8; create table d5(v int); insert d5(v) values(1); select [sz] from (select v as [SZ] from d5) q
 go
-use zz_idn8; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
+use zz_own_idn8; create table [ssz] (x int); insert [szsz] values(1); select count(*) from [ssz]
 go
-use zz_idn8; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c6([ssz] int, [szsz] int); select 1
 go
-use zz_idn8; declare @ssz int = 5; select @szsz
+use zz_own_idn8; declare @ssz int = 5; select @szsz
 go
-use zz_idn8; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
+use zz_own_idn8; create table d6(v int); insert d6(v) values(1); select [ssz] from (select v as [szsz] from d6) q
 go
-use zz_idn8; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
+use zz_own_idn8; create table [cote] (x int); insert [côté] values(1); select count(*) from [cote]
 go
-use zz_idn8; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c7([cote] int, [côté] int); select 1
 go
-use zz_idn8; declare @cote int = 5; select @côté
+use zz_own_idn8; declare @cote int = 5; select @côté
 go
-use zz_idn8; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
+use zz_own_idn8; create table d7(v int); insert d7(v) values(1); select [cote] from (select v as [côté] from d7) q
 go
-use zz_idn8; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
+use zz_own_idn8; create table [カ] (x int); insert [ｶ] values(1); select count(*) from [カ]
 go
-use zz_idn8; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c8([カ] int, [ｶ] int); select 1
 go
-use zz_idn8; declare @カ int = 5; select @ｶ
+use zz_own_idn8; declare @カ int = 5; select @ｶ
 go
-use zz_idn8; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
+use zz_own_idn8; create table d8(v int); insert d8(v) values(1); select [カ] from (select v as [ｶ] from d8) q
 go
-use zz_idn8; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
+use zz_own_idn8; create table [か] (x int); insert [カ] values(1); select count(*) from [か]
 go
-use zz_idn8; declare @t table(x int); create table c9([か] int, [カ] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c9([か] int, [カ] int); select 1
 go
-use zz_idn8; declare @か int = 5; select @カ
+use zz_own_idn8; declare @か int = 5; select @カ
 go
-use zz_idn8; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
+use zz_own_idn8; create table d9(v int); insert d9(v) values(1); select [か] from (select v as [カ] from d9) q
 go
-use zz_idn8; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
+use zz_own_idn8; create table [æ] (x int); insert [ae] values(1); select count(*) from [æ]
 go
-use zz_idn8; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c10([æ] int, [ae] int); select 1
 go
-use zz_idn8; declare @æ int = 5; select @ae
+use zz_own_idn8; declare @æ int = 5; select @ae
 go
-use zz_idn8; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
+use zz_own_idn8; create table d10(v int); insert d10(v) values(1); select [æ] from (select v as [ae] from d10) q
 go
-use zz_idn8; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
+use zz_own_idn8; create table [zz] (x int); insert [Z z] values(1); select count(*) from [zz]
 go
-use zz_idn8; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
+use zz_own_idn8; declare @t table(x int); create table c11([zz] int, [Z z] int); select 1
 go
-use zz_idn8; declare @zz int = 5; select @Zz
+use zz_own_idn8; declare @zz int = 5; select @Zz
 go
-use zz_idn8; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
+use zz_own_idn8; create table d11(v int); insert d11(v) values(1); select [zz] from (select v as [Z z] from d11) q
 go
-use zz_idn8; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
+use zz_own_idn8; exec('create procedure pz @straße int, @x int = 2 as select @strasse + @X')
 go
-use zz_idn8; exec pz @STRASSE = 1
+use zz_own_idn8; exec pz @STRASSE = 1
 go
-use zz_idn8; select name from sys.tables where name like N'stra%' order by name
-go
-use zz_rev28_rg93; drop database zz_idn0; select 1
-go
-use zz_rev28_rg93; drop database zz_idn1; select 1
-go
-use zz_rev28_rg93; drop database zz_idn2; select 1
-go
-use zz_rev28_rg93; drop database zz_idn3; select 1
-go
-use zz_rev28_rg93; drop database zz_idn4; select 1
-go
-use zz_rev28_rg93; drop database zz_idn5; select 1
-go
-use zz_rev28_rg93; drop database zz_idn6; select 1
-go
-use zz_rev28_rg93; drop database zz_idn7; select 1
-go
-use zz_rev28_rg93; drop database zz_idn8; select 1
+use zz_own_idn8; select name from sys.tables where name like N'stra%' order by name
 go
 
 -- ## grouping 18

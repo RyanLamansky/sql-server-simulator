@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.cs diff=csharp
+
+# Captured answers hold NULs, which git would take for binary.
+tools/parity/transcripts/*.real text diff eol=lf

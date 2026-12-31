@@ -20,8 +20,8 @@ The runner is in the solution, under a `tools` folder, so every build and CI com
    Every record runs on both engines, and each script's outcomes on real are written to `refs/random`.
    It took about seven minutes over 16 shards against a local server.
 4. **Replay**: `./tools/sqllogictest/replay.sh`, from then on, whenever you want the sweep.
-   It runs the simulator alone, in-process, against the reference, in about a minute, and needs no server.
-   With no arguments it also replays the `evidence/` reference (step 6) after `random/`, which adds under a second.
+   It runs the simulator alone, in-process, against the reference, in less time than the main test suite takes, and needs no server.
+   With no arguments it also replays the `evidence/` reference (step 6) after `random/`, which adds next to nothing.
 5. **The `index/` slice** is a second, separate reference, because its replay costs more than the routine one does: capture it with `./tools/sqllogictest/sweep-parallel.sh lists/sweep-index.txt results-index-capture 16 refs/index`, and replay it with `./tools/sqllogictest/replay.sh refs/index results-index-replay lists/sweep-index.txt`.
    Run it beside the routine replay after a change to scans, index seeks, `IN` / `BETWEEN` evaluation, views or `DELETE`, which is what its scripts exercise over tables of 10 to 10,000 rows.
 6. **The `evidence/` slice** is a third reference: capture it with `./tools/sqllogictest/sweep-parallel.sh lists/sweep-evidence.txt results-evidence-capture 12 refs/evidence` (a few seconds), and replay it alone with `./tools/sqllogictest/replay.sh refs/evidence results-evidence-replay lists/sweep-evidence.txt`.

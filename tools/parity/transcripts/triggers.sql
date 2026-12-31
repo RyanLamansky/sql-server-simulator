@@ -442,9 +442,9 @@ declare @r int, @e int; begin try exec @r = #p; set @e = @@error; select concat(
 go
 
 -- ## triggers 3
-create database zz_ddlt
+create database zz_own_ddlt
 go
-use zz_ddlt
+use zz_own_ddlt
 go
 create trigger zz_dt on database for create_table as raiserror('ddl', 16, 1)
 go
@@ -471,9 +471,5 @@ go
 raiserror('x', 16, 1); update t4 set i = 1; select @@error e
 go
 begin tran; insert t4 values (1); save tran s; rollback tran s; commit; select @@error e
-go
-use scratch
-go
-drop database zz_ddlt
 go
 

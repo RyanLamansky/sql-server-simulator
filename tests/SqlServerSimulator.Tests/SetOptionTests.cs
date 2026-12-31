@@ -384,4 +384,14 @@ public sealed class SetOptionTests
         var error = sim.AssertSqlError("set ansi_nulls off; create table dbo.e (a int, b as a + 1 persisted); create index ix on dbo.e(b)", 1935);
         AreEqual("Cannot create index. Object 'e' was created with the following SET options off: 'ANSI_NULLS'.", error.Errors[0].Message);
     }
+
+    /// <summary>A dynamic batch's <c>SET QUOTED_IDENTIFIER</c> reaches the batches it runs in turn and no further (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void QuotedIdentifier_OfADynamicBatch_ReachesTheOneItRuns()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        AreEqual("x", connection.CreateCommand("""exec ('set quoted_identifier off; exec (''select "x" y'')')""").ExecuteScalar());
+        AreEqual("x", connection.CreateCommand("""exec sp_executesql N'set quoted_identifier off; exec (''select "x" y'')'""").ExecuteScalar());
+        AreEqual(207, Throws<SimulatedSqlException>(() => connection.CreateCommand("""select "x" y""").ExecuteScalar()).Number);
+    }
 }

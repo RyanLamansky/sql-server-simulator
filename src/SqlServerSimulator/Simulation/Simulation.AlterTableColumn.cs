@@ -241,6 +241,8 @@ partial class Simulation
                     throw SimulatedSqlException.DuplicateColumnInTable(column.Name, table.Name, 4);
             }
         }
+        if (added.PendingKeys.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey) && table.KeyConstraints.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey))
+            throw SimulatedSqlException.PrimaryKeyAlreadyExists(table.Name);
 
         if (!tableIsEmpty)
         {

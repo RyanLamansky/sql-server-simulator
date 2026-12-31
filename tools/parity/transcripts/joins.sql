@@ -868,8 +868,11 @@ create table cu(a int not null, k as a * 1 persisted not null unique, x int)
 insert cu values(1,1),(2,2)
 create table tm(id int primary key, x int, s datetime2 generated always as row start, e datetime2 generated always as row end, period for system_time(s,e)) with (system_versioning = on (history_table = dbo.th))
 insert tm(id,x) values(1,1),(2,2)
+waitfor delay '00:00:00.050'
 update tm set x = x + 10
+waitfor delay '00:00:00.050'
 update tm set x = x + 10
+waitfor delay '00:00:00.050'
 go
 create view vu as select k, x from vk union all select k, x from ci
 go
@@ -1643,8 +1646,11 @@ create table cp(k varchar(10) collate Latin1_General_BIN2 not null primary key, 
 insert cp values('a',1),('A',2),('1',3)
 create table tm(id int primary key, x int, s datetime2 generated always as row start, e datetime2 generated always as row end, period for system_time(s,e)) with (system_versioning = on (history_table = dbo.th))
 insert tm(id,x) values(1,1),(2,2)
+waitfor delay '00:00:00.050'
 update tm set x = x + 10
+waitfor delay '00:00:00.050'
 update tm set x = x + 10
+waitfor delay '00:00:00.050'
 go
 create view vt as select id, x from tm
 go

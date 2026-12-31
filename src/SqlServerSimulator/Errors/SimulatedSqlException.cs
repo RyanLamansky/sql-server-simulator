@@ -578,6 +578,14 @@ public sealed partial class SimulatedSqlException : DbException
     internal bool CatchReadsFirstEntry;
 
     /// <summary>
+    /// Set on what a <c>CHECK</c> or a <c>DEFAULT</c> is refused for as it
+    /// binds, which reaches the client alone and which a <c>CATCH</c> reads as
+    /// the Msg 1750 that follows a constraint's other refusals (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    internal bool CaughtAsConstraintNotCreated;
+
+    /// <summary>
     /// Guards <see cref="ResolveDiagnostics"/> against re-stamping. An error
     /// born inside a nested body (procedure / dynamic-SQL batch) is resolved at
     /// its own dispatch frame's catch boundary; as it propagates outward each

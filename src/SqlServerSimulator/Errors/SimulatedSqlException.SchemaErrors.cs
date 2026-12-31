@@ -75,6 +75,9 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException DuplicateNameInStatement(string name, byte state = 0) =>
         new($"Cannot create, drop, enable, or disable more than one constraint, column, index, or trigger named '{name}' in this context. Duplicate names are not allowed.", 8168, 16, state) { RefusedRecompilingDeferred = true };
 
+    /// <summary>The Msg 1750 alone, as a <c>CATCH</c> reads a <see cref="CaughtAsConstraintNotCreated"/>.</summary>
+    internal static SimulatedSqlException ConstraintNotCreated => new("Could not create constraint or index. See previous errors.", 1750, 16, 0);
+
     /// <summary>
     /// Pairs <paramref name="error"/> with the Msg 1750 real sends after every
     /// failure to create a constraint or index — a name collision, a duplicate

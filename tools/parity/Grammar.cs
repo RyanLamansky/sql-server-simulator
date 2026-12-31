@@ -40,6 +40,11 @@ internal static class Grammar
         var chosen = args.TakeWhile(static arg => !arg.StartsWith("--", StringComparison.Ordinal)).ToHashSet();
         var folder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../grammar"));
         var unexpected = 0;
+        if (chosen.FirstOrDefault(name => !File.Exists(Path.Combine(folder, name + ".words"))) is { } missing)
+        {
+            Console.Error.WriteLine($"No vocabulary {missing}: {string.Join(' ', Directory.GetFiles(folder, "*.words").Select(Path.GetFileNameWithoutExtension).Order())}");
+            return 2;
+        }
         foreach (var path in Directory.GetFiles(folder, "*.words").Order())
         {
             var vocabulary = new Vocabulary(path);

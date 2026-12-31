@@ -16,7 +16,7 @@ Both modes exit 1 when something is wrong.
 
 Each scenario under `scenarios/` is a script of steps taken by named sessions.
 It runs on the simulator over its TDS listener, and what every step did is compared with what SQL Server 2025 answered, which is committed beside it in the `.real` file.
-So a run needs no server, and takes about two minutes (measured 2026-12-28).
+So a run needs no server; most of it is waiting, so it takes about as long on any machine, somewhat longer than the main test suite.
 
 | Option | Meaning |
 | --- | --- |

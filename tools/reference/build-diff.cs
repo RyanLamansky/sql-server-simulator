@@ -23,8 +23,13 @@ if (args.Contains("--write-events"))
     WriteEvents();
     return;
 }
-if (args.Length == 3 && args[0] == "--zones")
+if (args.FirstOrDefault() == "--zones")
 {
+    if (args.Length != 3)
+    {
+        Console.Error.WriteLine("--zones <first year> <last year>");
+        Environment.Exit(2);
+    }
     CompareZones(int.Parse(args[1]), int.Parse(args[2]));
     return;
 }
@@ -58,10 +63,13 @@ var catalogs = new Dictionary<string, string>
     ["parameters"] = "select o.name, c.parameter_id, c.name, type_name(c.user_type_id), c.max_length, c.is_output from sys.all_parameters c join sys.all_objects o on o.object_id = c.object_id where o.type = 'P' and o.schema_id = 4",
 };
 var at = Array.IndexOf(args, "--show");
-var show = at >= 0 ? int.Parse(args[at + 1]) : 5;
+var show = at < 0 ? 5 : at + 1 < args.Length && int.TryParse(args[at + 1], out var rows) ? rows : 20;
 var asked = args.Where((a, i) => at < 0 || (i != at && i != at + 1)).ToArray();
-foreach (var name in asked.Except(catalogs.Keys))
-    Console.WriteLine($"no catalog {name}: {string.Join(' ', catalogs.Keys)}");
+if (asked.Except(catalogs.Keys).FirstOrDefault() is { } unknown)
+{
+    Console.Error.WriteLine($"No catalog {unknown}: {string.Join(' ', catalogs.Keys)}");
+    Environment.Exit(2);
+}
 foreach (var (name, sql) in catalogs.Where(c => asked.Length == 0 || asked.Contains(c.Key)))
 {
     try

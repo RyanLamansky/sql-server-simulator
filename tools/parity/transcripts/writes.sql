@@ -1233,10 +1233,9 @@ select @@rowcount
 go
 
 -- ## writes 23
-if db_id('zz_rev21_ai86') is not null drop database zz_rev21_ai86
-create database zz_rev21_ai86 collate Latin1_General_CI_AI
+create database zz_own_ai86 collate Latin1_General_CI_AI
 go
-use zz_rev21_ai86
+use zz_own_ai86
 go
 create table t(id int primary key, [é] int, [straße] int, total int, lg int)
 insert t values(1,7,5,9,0)
@@ -1250,10 +1249,6 @@ go
 update vt set lg = montant
 go
 select lg from t
-go
-use zz_rev21_ts86
-go
-drop database zz_rev21_ai86
 go
 
 -- ## writes 24

@@ -15,15 +15,16 @@ internal static partial class Reference
 
     /// <summary>
     /// A statement of <paramref name="sql"/> that would reach past the database
-    /// it plays in — permissions, logins, the server's settings, its files — or
-    /// null.
+    /// it plays in and those it makes (<c>zz_own_…</c>) — permissions, logins,
+    /// the server's settings, its files, another database — or null.
     /// </summary>
     public static string? Forbidden(string sql) => ForbiddenPattern().Match(sql) is { Success: true } match ? match.Value : null;
 
     [GeneratedRegex("""
         \b(grant|deny|revoke|revert|setuser|kill|shutdown|backup|restore|reconfigure|sp_configure|xp_\w+|sp_add\w+|sp_drop\w+|sp_change\w+|sp_grant\w+|sp_revoke\w+|sp_deny\w+|sp_password|bulk\s+insert|openrowset|opendatasource|exec(ute)?\s+as|alter\s+authorization)\b
         |\b(create|alter|drop)\s+(login|user|role|server|credential|endpoint|certificate|application|availability|resource|workload|event|trigger\s+\w+\s+on\s+all)\b
-        |\buse\s+\[?(master|msdb|model|tempdb)\b
+        |\b(create|alter|drop)\s+database\s+(?!audit|scoped|encryption|current\b|(if\s+exists\s+)?zz_own_)\S+
+        |\buse\s+(?!hint|plan|zz_own_)\[?\w+
         """, RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex ForbiddenPattern();
 }

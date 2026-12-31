@@ -93,12 +93,14 @@ string Batch(int seed)
         $"select concat('{seed}: ', @r, ' | ', (select string_agg(concat(a, ',', b, ',', c, ',', d), ' ') within group (order by a, b, c, d) from @o), ' | ', (select string_agg(concat(k, ',', g, ',', v), ' ') within group (order by k, g, v) from t))";
 }
 using var reference = new Microsoft.Data.SqlClient.SqlConnection(Reference.Database()); reference.Open();
-string Theirs(int seed) { try { using var cmd = reference.CreateCommand(); cmd.CommandText = Batch(seed); return (cmd.ExecuteScalar() as string)?.TrimEnd(); } catch (Microsoft.Data.SqlClient.SqlException) { return null; } }
+// The drops ahead of the batch that makes the tables, which compiles against those there.
+string After(System.Data.Common.DbConnection to, int seed) { var batch = Batch(seed); using var cmd = to.CreateCommand(); cmd.CommandText = "drop view if exists vw; drop table if exists t, u, h, s"; cmd.ExecuteNonQuery(); return batch; }
+string Theirs(int seed) { try { var batch = After(reference, seed); using var cmd = reference.CreateCommand(); cmd.CommandText = batch; return (cmd.ExecuteScalar() as string)?.TrimEnd(); } catch (Microsoft.Data.SqlClient.SqlException) { return null; } }
 int same = 0, missing = 0, refused = 0; var bad = new List<string>();
 using var c = new Simulation().CreateDbConnection(); c.Open();
 for (var i = from; i < from + count; i++)
 {
-    string mine; try { using var cmd = c.CreateCommand(); cmd.CommandText = Batch(i); mine = ((string)cmd.ExecuteScalar()!).TrimEnd(); } catch (Exception e) { mine = i + ": threw " + e.GetType().Name + " " + ((e as SimulatedSqlException)?.Number) + " " + e.Message.Split('\n')[0] + (e is SimulatedSqlException ? "" : " @ " + string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(5).Select(l => l.Trim().Split(" in ")[0].Split('(')[0].Split('.').Last() + ":" + l.Split("line ").Last().Trim()))); }
+    string mine; try { var batch = After(c, i); using var cmd = c.CreateCommand(); cmd.CommandText = batch; mine = ((string)cmd.ExecuteScalar()!).TrimEnd(); } catch (Exception e) { mine = i + ": threw " + e.GetType().Name + " " + ((e as SimulatedSqlException)?.Number) + " " + e.Message.Split('\n')[0] + (e is SimulatedSqlException ? "" : " @ " + string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(5).Select(l => l.Trim().Split(" in ")[0].Split('(')[0].Split('.').Last() + ":" + l.Split("line ").Last().Trim()))); }
     if (Theirs(i) is not { } theirs) { missing++; if (!mine.Contains("threw")) bad.Add($"real gave no answer; here {mine}\n{Batch(i)}"); continue; }
     if (theirs.Contains(": Msg")) refused++;
     if (mine == theirs) same++; else bad.Add($"here {mine}\n  real {theirs}\n{Batch(i)}");

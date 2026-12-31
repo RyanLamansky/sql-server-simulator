@@ -65,10 +65,10 @@ dotnet test
 ```
 
 Projects live under `src/` (`SqlServerSimulator`, `SqlServerSimulator.EFCore`, `SqlServerSimulator.Analyzers`, `SqlServerSimulator.ClrShim` — built and embedded in the simulator's dll, never referenced — and `Example`) and `tests/`; the sln and both props files stay at the repo root, so `dotnet build` / `dotnet test` run from the root unchanged.
-`tools/` holds local tooling, in the sln under a `tools` folder so CI compiles it but outside the analyzer and test gates — [`tools/sqllogictest/`](tools/sqllogictest/README.md) is the differential sweep whose in-process replay (`./tools/sqllogictest/replay.sh`, about a minute) catches regressions across millions of generated queries the committed suites never write; run it before committing a change to parsing, binding or expression evaluation.
-[`tools/concurrency/`](tools/concurrency/README.md) plays scripted sessions against real's captured answers in about two minutes and random ones against invariants; run both modes before committing a change to locking, a read or write path, or the seek cache.
+`tools/` holds local tooling, in the sln under a `tools` folder so CI compiles it but outside the analyzer and test gates — [`tools/sqllogictest/`](tools/sqllogictest/README.md) is the differential sweep whose in-process replay (`./tools/sqllogictest/replay.sh`, less time than the main test suite) catches regressions across millions of generated queries the committed suites never write; run it before committing a change to parsing, binding or expression evaluation.
+[`tools/concurrency/`](tools/concurrency/README.md) plays scripted sessions against real's captured answers and random ones against invariants; run both modes before committing a change to locking, a read or write path, or the seek cache.
 [`RaceTests`](tests/SqlServerSimulator.Tests.Internal/RaceTests.cs) runs sessions one at a time in an order a seed gives, so that a race it finds is replayed by its seed; the same changes want a longer run of it (`RACE_RUNS=3000`), Debug build only.
-[`tools/parity/`](tools/parity/README.md) holds real's answers to some 21,000 batches, feature by feature, and to which of four million sentences parse; a change to what a statement answers or accepts wants it, under two minutes.
+[`tools/parity/`](tools/parity/README.md) holds real's answers to some 21,000 batches, feature by feature, and to which of four million sentences parse; a change to what a statement answers or accepts wants it.
 [`tools/gate/`](tools/gate/README.md) is the full gate: one script runs all four, and both configurations' builds and suites, in fresh worktrees; run it before a push.
 [`tools/suites/`](tools/suites/README.md) runs EF Core's and Django's own suites and says how to run some thirty others; EF Core's comes before a push that touches the planner, subqueries or binding.
 [`tools/fuzz/`](tools/fuzz/README.md) asks a real server and the simulator random questions.
@@ -141,6 +141,7 @@ Write to them up front to save a build round trip:
   - **`docs/` earns what no single declaration owns**: probe results against real — *especially* the negative ones and the ones we deliberately don't match — measurements and the conclusion they license, roads not taken and what made the cheaper rule wrong, cost orderings, and invariants spanning files.
   - **`AGENTS.md` earns only what you need before knowing which file to open.**
   - **Don't write** what a grep answers: message numbers and wordings (the error factories carry them in XML docs that can't drift from the code they sit on), which shapes are accepted or rejected (the test suites are the behavior contract), member / type / column rosters.
+  - **Say how long something takes beside something the reader can run** ("twice the main test suite"), hardware and load differing; seconds only with their machine and date.
   - **Date an observation of the outside world, never a fact about this repo.**
     `probed 2026-08-06 against SQL Server 2025` is what makes a claim re-checkable rather than folklore, because the thing observed is versioned and remote.
     A date or count describing the repo itself — how many factories there are, when a sweep ran, how many gaps it closed — is a snapshot that rots on contact and that a grep answers better anyway.

@@ -11,6 +11,7 @@ Two clocks, probed against SQL Server 2025:
 - **Parse time** — `QUOTED_IDENTIFIER`, the `ANSI_DEFAULTS` bundle's share of it, `PARSEONLY` and `FIPS_FLAGGER` ([below](#fips_flagger)).
   These apply as the batch parses, so they reach statements textually after them whatever the control flow, and a `SET` in a never-taken branch still counts.
   Because a whole batch parses before any of it runs, what the batch's `@@OPTIONS` reads for `QUOTED_IDENTIFIER` is the value its **last** such `SET` leaves, even at a read written ahead of it, and the last `SET PARSEONLY` decides whether any of the batch runs (probed 2026-09-28).
+  A dynamic batch's own hold for it and the batches it runs, and go back as it ends (probed 2026-12-31).
   The simulator parses and runs statement by statement, so `Simulation.ScanParseTimeOptions` reads the batch's tokens ahead of running it, for a batch whose text names one of the options.
 - **Run time** — everything else: a `SET` applies as it runs, so the batch's compile walk and an un-taken branch leave it alone, and a statement ahead of it runs under the old setting (probed 2026-09-26).
   `RecordSessionStateOption` records the on/off ones; the value-taking ones are handled beside it.

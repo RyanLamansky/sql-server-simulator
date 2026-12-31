@@ -235,12 +235,15 @@ internal sealed partial class Selection
 
         RejectSiblingReferences(siblingCandidates, sources, scope.OuterTypeResolver);
         var chainStart = 0;
+        var applied = 0;
         for (var s = 0; s < sources.Count; s++)
         {
             sources[s].WrittenPlace = s;
             if (s > 0 && joins[s - 1].IsComma)
                 chainStart = s;
             else if (s > 0 && joins[s - 1].Kind is JoinKind.CrossApply or JoinKind.OuterApply)
+                applied = Math.Max(applied, s + joins[s - 1].GroupCount);
+            if (s < applied)
                 sources[s].SeesFrom = chainStart;
         }
         binding.Pin(sources);
@@ -359,6 +362,10 @@ internal sealed partial class Selection
                     if (NextSourceIsVectorSearch(context))
                     {
                         AddAppliedVectorSearch(context, sources, joins, kind, scope, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources)[scopeStart..].ToArray());
+                    }
+                    else if (NextSourceIsJoinGroup(context))
+                    {
+                        AddAppliedGroup(context, scope, sources, joins, kind, scopeStart);
                     }
                     else
                     {
@@ -732,6 +739,81 @@ internal sealed partial class Selection
         if (joins.Count == joinsBefore || context.Token is not Operator { Character: var closing } || closing != closer)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
+    }
+
+    /// <summary>What a group applied to a left side asked beyond its own sources, and what of it went past that side too.</summary>
+    private sealed class AppliedGroupReads
+    {
+        public int Asked;
+        public int Passed;
+    }
+
+    // Apart from its caller, whose closures hold the parsing context, which a
+    // plan's own may not.
+    private static Func<MultiPartName, SqlType> ResolverCounting(AppliedGroupReads counted, PartialScopeBinding binding, FromSource[] leftSources, Func<MultiPartName, SqlType>? outer)
+    {
+        var fromLeft = binding.ResolverOver(leftSources, name =>
+        {
+            counted.Passed++;
+            return outer is null ? throw SimulatedSqlException.UnboundColumnReference(name) : outer(name);
+        });
+        return name =>
+        {
+            counted.Asked++;
+            return fromLeft(name);
+        };
+    }
+
+    /// <summary>
+    /// Parses a parenthesized join group as an <c>APPLY</c>'s right side,
+    /// <c>a CROSS APPLY (b JOIN c ON c.k = a.k)</c>: its <c>ON</c>s, bodies and
+    /// functions' arguments see the sources from <paramref name="leftStart"/> as an
+    /// enclosing query's, and not one another's sources but as they do in any group
+    /// (probed 2026-12-30 against SQL Server 2025).
+    /// </summary>
+    private static void AddAppliedGroup(ParserContext context, QueryScope scope, List<FromSource> sources, List<JoinSpec> joins, JoinKind kind, int leftStart)
+    {
+        var leftSources = sources[leftStart..].ToArray();
+        var binding = context.FromBinding!;
+        var (groupStart, joinIndex) = (sources.Count, joins.Count);
+        var counted = new AppliedGroupReads();
+        var groupScope = scope.WithOuter(ResolverCounting(counted, binding, leftSources, scope.OuterTypeResolver));
+        var siblingCandidates = new List<Reference>();
+        using (EnterAppliedNullability(context, leftSources, joins))
+        using (ParserScope.Enter(ref context.PartialScopeReferences, binding.References()))
+        {
+            _ = AcrossApplyBoundary(context, leftSources, () =>
+            {
+                ParseJoinGroup(context, groupScope, sources, joins, siblingCandidates);
+                return true;
+            });
+        }
+        var group = sources.GetRange(groupStart, sources.Count - groupStart);
+        RejectSiblingReferences(siblingCandidates, group, groupScope.OuterTypeResolver);
+        // An ON's own references bind only as the query compiles, so those its
+        // join's sources don't answer are looked for here.
+        var tables = group.TrueForAll(static source => source.BackingTable is not null && source.LateralPlan is null);
+        var readsLeft = counted.Asked != counted.Passed || !tables;
+        for (var j = joinIndex; j < joins.Count; j++)
+        {
+            var join = joins[j];
+            join.AppliedTo = [.. join.AppliedTo ?? [], (leftStart, groupStart)];
+            if (readsLeft || join.OnPredicate is not { } on)
+                continue;
+            var own = (Sources: join.ScopeEnd < 0 ? [.. group] : sources[join.ScopeStart..join.ScopeEnd].ToArray(), Missed: false);
+            on.Walk(ref own, static (node, _, ref own) =>
+            {
+                own.Missed |= node is Reference { ReferencedName: var name } && TryResolveSourceColumn(own.Sources, name) is null;
+                return !own.Missed;
+            });
+            readsLeft = own.Missed;
+        }
+        // Over tables alone, joined each to those before it, the group's chain
+        // goes on from the left side's as it stands, and is planned as one.
+        var chains = tables && kind == JoinKind.CrossApply && joins.FindIndex(joinIndex, static join => join.Kind is JoinKind.Right or JoinKind.Full || join.GroupCount > 1) < 0;
+        joins.Insert(joinIndex, chains
+            ? new JoinSpec(JoinKind.Cross, onPredicate: null)
+            : new JoinSpec(kind, onPredicate: null) { GroupCount = group.Count, RunsPerLeftRow = readsLeft });
     }
 
     /// <summary>

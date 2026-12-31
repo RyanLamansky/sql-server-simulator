@@ -176,12 +176,14 @@ internal sealed partial class Selection
             var join = joins[level - 1];
             if (join.GroupCount > 1)
             {
-                rowset = GroupJoin(rowset, sources, joins, join, tuple, level, join.GroupCount, batch, resolve, outerResolver);
+                rowset = join.RunsPerLeftRow
+                    ? GroupApply(rowset, sources, joins, join, tuple, start, level, batch, resolve, outerResolver)
+                    : GroupJoin(rowset, sources, joins, join, tuple, start, level, batch, resolve, outerResolver);
                 level += join.GroupCount;
             }
             else
             {
-                rowset = ApplyJoin(rowset, sources, join, tuple, level, batch, resolve, outerResolver);
+                rowset = ApplyJoin(rowset, sources, join, tuple, start, level, batch, resolve, outerResolver);
                 level++;
             }
         }
@@ -193,8 +195,8 @@ internal sealed partial class Selection
     /// rows directly for a base / view / system table, or its
     /// <see cref="FromSource.LateralPlan"/> executed once with the
     /// enclosing-scope <paramref name="outerResolver"/> (the only correlation
-    /// available at a fold range's outermost level). Writes the slot on each
-    /// yield.
+    /// available at a fold range's outermost level, the left rows of an applied
+    /// group's among it). Writes the slot on each yield.
     /// </summary>
     private static IEnumerable<byte[]?[]> EnumerateLeftmost(
         FromSource source,
@@ -222,8 +224,9 @@ internal sealed partial class Selection
 
     /// <summary>
     /// Joins the accumulated <paramref name="left"/> spine against a
-    /// parenthesized join group spanning slots
-    /// <c>[start, start + count)</c> as a unit. The group is materialized once
+    /// parenthesized join group spanning the
+    /// <see cref="JoinSpec.GroupCount"/> slots from <paramref name="start"/>
+    /// as a unit. The group is materialized once
     /// (its interior fold is uncorrelated to the left, matching SQL Server's
     /// grammar-grouping semantics) into a list of per-slot-range snapshots,
     /// then nested-loop joined per <paramref name="join"/>'s kind. An outer-join
@@ -238,12 +241,14 @@ internal sealed partial class Selection
         JoinSpec[] joins,
         JoinSpec join,
         byte[]?[] tuple,
+        int first,
         int start,
-        int count,
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
         Func<MultiPartName, SqlValue>? outerResolver)
     {
+        var count = join.GroupCount;
+
         // Materialize the group's interior rows up front, snapshotting the
         // group's slot range out of the shared tuple (the byte[] row values are
         // immutable; only the tuple container is reused).
@@ -259,7 +264,7 @@ internal sealed partial class Selection
 
         var predicate = join.OnPredicate;
         var runtime = new RuntimeContext(resolve, batch);
-        var emitUnmatchedLeft = join.Kind is JoinKind.Left or JoinKind.Full;
+        var emitUnmatchedLeft = join.Kind is JoinKind.Left or JoinKind.Full or JoinKind.OuterApply;
         var emitUnmatchedRight = join.Kind is JoinKind.Right or JoinKind.Full;
         var matched = new bool[groupRows.Count];
 
@@ -285,7 +290,7 @@ internal sealed partial class Selection
 
         if (emitUnmatchedRight)
         {
-            for (var s = 0; s < start; s++)
+            for (var s = first; s < start; s++)
                 tuple[s] = null;
             for (var i = 0; i < groupRows.Count; i++)
             {
@@ -296,6 +301,87 @@ internal sealed partial class Selection
             }
             for (var s = start; s < start + count; s++)
                 tuple[s] = null;
+        }
+    }
+
+    /// <summary>
+    /// Applies a parenthesized join group to each row of the
+    /// <paramref name="left"/> spine: <c>a CROSS APPLY (b JOIN c ON c.k = a.k)</c>,
+    /// whose interior reads the row it is applied to in its <c>ON</c>s, its
+    /// bodies and its functions' arguments, and so is joined anew for each, but
+    /// for one that reads what an earlier row had
+    /// (<see cref="UncorrelatedSubqueryCache"/>), a group within a group being
+    /// asked for the same few values many times over. An <c>OUTER APPLY</c>
+    /// keeps a left row the group has none for, every slot of the group NULL.
+    /// </summary>
+    private static IEnumerable<byte[]?[]> GroupApply(
+        IEnumerable<byte[]?[]> left,
+        FromSource[] sources,
+        JoinSpec[] joins,
+        JoinSpec join,
+        byte[]?[] tuple,
+        int first,
+        int start,
+        BatchContext batch,
+        Func<MultiPartName, SqlValue> resolve,
+        Func<MultiPartName, SqlValue>? outerResolver)
+    {
+        const int MaxKept = 10_000;
+        var runtime = new RuntimeContext(OutsideResolver(sources, tuple, first, start, batch, resolve, outerResolver), batch);
+        // Past the group's own sources, by way of what notes the names asked for.
+        var past = runtime.ResolveColumn;
+        SqlValue ReadOutside(MultiPartName name) => past(name);
+        // One delegate of each: a conversion makes another.
+        Func<MultiPartName, SqlValue> outside = ReadOutside;
+        var group = sources[start..(start + join.GroupCount)];
+        var (found, memo) = (new SourceColumnMemo(), new SourceColumnMemo());
+        SqlValue ReadInside(MultiPartName name)
+        {
+            if (RowLocator.IsLocatorName(name))
+                return resolve(name);
+            var (s, c) = found.Find(group, name);
+            return s < 0 ? past(name) : ReadSourceColumn(sources, tuple, start + s, c, batch, outside, memo);
+        }
+
+        Func<MultiPartName, SqlValue> inside = ReadInside;
+        foreach (var _ in left)
+        {
+            batch.ThrowIfCancelled();
+            var any = false;
+            var earlier = UncorrelatedSubqueryCache.Open(runtime, join, replaysByKey: true);
+            if (earlier.Result is List<byte[]?[]> kept)
+            {
+                foreach (var row in kept)
+                {
+                    WriteGroupSlots(tuple, start, row);
+                    any = true;
+                    yield return tuple;
+                }
+            }
+            else
+            {
+                past = earlier.ResolverFor(runtime);
+                var keeping = earlier.Probe is null ? null : new List<byte[]?[]>();
+                foreach (var __ in EnumerateFoldRange(sources, joins, start, join.GroupCount, tuple, batch, inside, outside))
+                {
+                    if (keeping?.Count == MaxKept)
+                        keeping = null;
+                    keeping?.Add(tuple[start..(start + join.GroupCount)]);
+                    any = true;
+                    yield return tuple;
+                }
+                if (earlier.Probe is { } probe)
+                {
+                    if (keeping is null)
+                        UncorrelatedSubqueryCache.RunPerRow(batch, join);
+                    else
+                        UncorrelatedSubqueryCache.Store(runtime, join, probe, keeping, (keeping.Count, 0));
+                }
+            }
+            for (var s = start; s < start + join.GroupCount; s++)
+                tuple[s] = null;
+            if (!any && join.Kind == JoinKind.OuterApply)
+                yield return tuple;
         }
     }
 
@@ -327,6 +413,7 @@ internal sealed partial class Selection
         FromSource[] sources,
         JoinSpec join,
         byte[]?[] tuple,
+        int first,
         int level,
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
@@ -335,8 +422,8 @@ internal sealed partial class Selection
         var right = sources[level];
         if (join.Ahead is { } ahead)
             left = PassingAhead(left, ahead, batch, resolve);
-        if (join.Kind is JoinKind.CrossApply or JoinKind.OuterApply && right.LateralPlan is not null)
-            resolve = OutsideResolver(sources, tuple, level, batch, resolve, outerResolver);
+        if (right.SeesFrom >= 0 && right.LateralPlan is not null)
+            resolve = OutsideResolver(sources, tuple, first, level, batch, resolve, outerResolver);
         // Equi-join fast path: when the ON predicate carries at least one
         // `left.col = right.col` conjunct, hash the right source by the
         // equality keys and probe per left row — O(L + R) instead of the
@@ -351,7 +438,7 @@ internal sealed partial class Selection
         if (join.Own is not null && equiPlan is { Keys: var keys } && Array.Exists(keys, key => SqlType.IsStringCategory(right.Columns[key.RightOrdinal].Type) && !SqlType.IsStringCategory(key.Common)))
         {
             JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(keys={keys.Length},residual={equiPlan.Residual.Length})");
-            return HashEquiJoin(left, Passing(right, join.Own), equiPlan, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind is JoinKind.Left or JoinKind.Full, emitUnmatchedRight: join.Kind is JoinKind.Right or JoinKind.Full);
+            return HashEquiJoin(left, Passing(right, join.Own), equiPlan, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind is JoinKind.Left or JoinKind.Full, emitUnmatchedRight: join.Kind is JoinKind.Right or JoinKind.Full, first);
         }
         if (equiPlan is null && join.Kind is JoinKind.Inner or JoinKind.Left && TryPlanDisjunctiveJoin(join, sources, level, batch) is { } disjunctive)
         {
@@ -376,12 +463,12 @@ internal sealed partial class Selection
         {
             (JoinKind.Inner, { } p) => EquiJoinSeekOrHash(left, right, p, join, tuple, level, batch, resolve, emitUnmatchedLeft: false),
             (JoinKind.Left, { } p) => EquiJoinSeekOrHash(left, right, p, join, tuple, level, batch, resolve, emitUnmatchedLeft: true),
-            (JoinKind.Right, { } p) => HashEquiJoin(left, right, p, tuple, level, batch, resolve, emitUnmatchedLeft: false, emitUnmatchedRight: true),
-            (JoinKind.Full, { } p) => HashEquiJoin(left, right, p, tuple, level, batch, resolve, emitUnmatchedLeft: true, emitUnmatchedRight: true),
+            (JoinKind.Right, { } p) => HashEquiJoin(left, right, p, tuple, level, batch, resolve, emitUnmatchedLeft: false, emitUnmatchedRight: true, first),
+            (JoinKind.Full, { } p) => HashEquiJoin(left, right, p, tuple, level, batch, resolve, emitUnmatchedLeft: true, emitUnmatchedRight: true, first),
             (JoinKind.Inner or JoinKind.Cross or JoinKind.CrossApply, _) => InnerOrCross(left, right, join, tuple, level, batch, resolve),
             (JoinKind.Left or JoinKind.OuterApply, _) => LeftOrOuterApply(left, right, join, tuple, level, batch, resolve),
-            (JoinKind.Right, _) => RightOuterJoin(left, right, join, tuple, level, batch, resolve, outerResolver),
-            (JoinKind.Full, _) => FullOuterJoin(left, right, join, tuple, level, batch, resolve, outerResolver),
+            (JoinKind.Right, _) => RightOuterJoin(left, right, join, tuple, first, level, batch, resolve, outerResolver),
+            (JoinKind.Full, _) => FullOuterJoin(left, right, join, tuple, first, level, batch, resolve, outerResolver),
             _ => throw new NotSupportedException($"Unknown JoinKind {join.Kind}"),
         };
 
@@ -434,11 +521,14 @@ internal sealed partial class Selection
     /// itself or a source written after it, which an enclosing query's may
     /// share its alias with, as in <c>u CROSS APPLY f(s.a) s</c> in a subquery
     /// over <c>s</c>. That is <paramref name="resolve"/> where no such source
-    /// is before it.
+    /// is before it. Those before <paramref name="first"/> are the left side of
+    /// a group the <c>APPLY</c> stands in, which <paramref name="outerResolver"/>
+    /// reads.
     /// </summary>
     private static Func<MultiPartName, SqlValue> OutsideResolver(
         FromSource[] sources,
         byte[]?[] tuple,
+        int first,
         int level,
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
@@ -446,12 +536,12 @@ internal sealed partial class Selection
     {
         if (outerResolver is null)
             return resolve;
-        var (own, first) = (sources[level].WrittenPlace, sources[level].SeesFrom);
+        var (own, seesFrom) = (sources[level].WrittenPlace, sources[level].SeesFrom);
         var seen = new List<FromSource>(level);
         var places = new List<int>(level);
-        for (var s = 0; s < level; s++)
+        for (var s = first; s < level; s++)
         {
-            if (first < 0 || (sources[s].WrittenPlace >= first && sources[s].WrittenPlace < own))
+            if (seesFrom < 0 || (sources[s].WrittenPlace >= seesFrom && sources[s].WrittenPlace < own))
             {
                 seen.Add(sources[s]);
                 places.Add(s);
@@ -563,6 +653,7 @@ internal sealed partial class Selection
         FromSource right,
         JoinSpec join,
         byte[]?[] tuple,
+        int first,
         int level,
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
@@ -588,7 +679,7 @@ internal sealed partial class Selection
             tuple[level] = null;
         }
 
-        for (var j = 0; j < level; j++)
+        for (var j = first; j < level; j++)
             tuple[j] = null;
         for (var i = 0; i < rightRows.Count; i++)
         {
@@ -614,6 +705,7 @@ internal sealed partial class Selection
         FromSource right,
         JoinSpec join,
         byte[]?[] tuple,
+        int first,
         int level,
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
@@ -643,7 +735,7 @@ internal sealed partial class Selection
                 yield return tuple;
         }
 
-        for (var j = 0; j < level; j++)
+        for (var j = first; j < level; j++)
             tuple[j] = null;
         for (var i = 0; i < rightRows.Count; i++)
         {
@@ -1594,7 +1686,8 @@ internal sealed partial class Selection
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
         bool emitUnmatchedLeft,
-        bool emitUnmatchedRight)
+        bool emitUnmatchedRight,
+        int first = 0)
     {
         var runtime = new RuntimeContext(resolve, batch);
 
@@ -1699,7 +1792,7 @@ internal sealed partial class Selection
         if (!emitUnmatchedRight)
             yield break;
 
-        for (var j = 0; j < level; j++)
+        for (var j = first; j < level; j++)
             tuple[j] = null;
         for (var i = 0; i < rightRows.Count; i++)
         {

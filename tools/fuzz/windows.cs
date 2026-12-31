@@ -4,7 +4,7 @@
 #:property WarningLevel=0
 using System.Data.Common; using System.Globalization; using Microsoft.Data.SqlClient; using SqlServerSimulator;
 // Window functions over ties and NULLs: every function by partition, order and frame, over tables, groups and joins, in select lists, CASEs and arithmetic, read through
-// derived tables with filters on them; each on real (database zz_fuzz) and here. windows.cs <first seed> <count> <show>
+// derived tables with filters on them; each on real (database zz_fuzz_…) and here. windows.cs <first seed> <count> <show>
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var first = int.Parse(args[0]); var count = int.Parse(args[1]); var show = int.Parse(args[2]);
 using var real = new SqlConnection(Reference.Database()); real.Open();

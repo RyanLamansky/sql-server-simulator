@@ -239,13 +239,9 @@ create table zz_l5 (a int)
 go
 drop table zz_l5
 go
-drop database if exists zz_l5d
+declare @p nvarchar(400) = cast(serverproperty('InstanceDefaultDataPath') as nvarchar(400)); exec (N'create database zz_own_l5d on (name = ''zz_ř'', filename = ''' + @p + N'zz_ř.mdf'') log on (name = ''zz_中'', filename = ''' + @p + N'zz_中.ldf'')')
 go
-create database zz_l5d on (name = 'zz_ř', filename = '/var/opt/mssql/data/zz_ř.mdf') log on (name = 'zz_中', filename = '/var/opt/mssql/data/zz_中.ldf')
-go
-select name, physical_name from sys.master_files where database_id = db_id('zz_l5d') order by file_id
-go
-drop database zz_l5d
+select name, right(physical_name, 8) from sys.master_files where database_id = db_id('zz_own_l5d') order by file_id
 go
 declare @x xml = N'<ř a="ř"/>'; select @x.value('declare namespace n="ř"; (/ř/@a)[1]', 'nvarchar(5)')
 go

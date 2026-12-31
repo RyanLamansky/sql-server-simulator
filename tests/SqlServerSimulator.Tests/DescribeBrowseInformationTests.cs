@@ -26,14 +26,14 @@ public sealed class DescribeBrowseInformationTests
 
     [TestMethod]
     [DataRow("select y from p", 1, "y=dbo.p.y,id=dbo.p.id*#")]
-    [DataRow("select y from p", 2, "y=dbo.p.y,ROWSTAT=#")]
+    [DataRow("select y from p", 2, "y=dbo.p.y,ROWSTAT =#")]
     [DataRow("select id, y as q, y + 1 as z from p", 1, "id=dbo.p.id*,q=dbo.p.y,z=")]
     [DataRow("select v, k2 from s2.k", 1, "v=s2.k.v,k2=s2.k.k2*,k1=s2.k.k1*#")]
     [DataRow("select y, z from v", 1, "y=dbo.p.y,z=,id=dbo.p.id*#")]
-    [DataRow("select y, z from v", 2, "y=dbo.v.y,z=dbo.v.z,ROWSTAT=#")]
+    [DataRow("select y, z from v", 2, "y=dbo.v.y,z=dbo.v.z,ROWSTAT =#")]
     [DataRow("select count(*) c, y from p group by y", 1, "c=,y=dbo.p.y")]
     [DataRow("select y from p union all select v from s2.k", 1, "y=")]
-    [DataRow("select 1 a", 2, "a=,ROWSTAT=#")]
+    [DataRow("select 1 a", 2, "a=,ROWSTAT =#")]
     [DataRow("select y from p", 0, "y=")]
     public void DescribedColumns_NameTheirSource(string query, int mode, string expected)
         => AreEqual(expected, WithTables().ExecuteScalar($"""
