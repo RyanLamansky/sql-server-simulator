@@ -630,10 +630,18 @@ internal sealed class LikeMatcher
 
         public bool ContainsGeneral(string element, Collation collation)
         {
+            // A ligature is a member as itself alone, its case included, though
+            // not in a SQL_ name's varchar data (probed 2026-12-31 against SQL
+            // Server 2025).
+            var ligatures = collation.WeightsNul ? null : collation.Weightless;
             foreach (var single in this.singles)
             {
-                if (collation.Equals(element, single))
+                if (ligatures is not null && (ligatures.HoldsLigature(element) || ligatures.HoldsLigature(single))
+                    ? string.Equals(element, single, StringComparison.Ordinal)
+                    : collation.Equals(element, single))
+                {
                     return true;
+                }
             }
 
             for (var i = 0; i < this.rangeBounds.Length; i += 2)

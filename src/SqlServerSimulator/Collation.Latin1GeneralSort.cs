@@ -732,7 +732,7 @@ internal abstract partial class Collation
         internal bool UsesSortOrder52 => ReferenceEquals(this.table, sortOrder52);
 
         /// <summary>Whether this body orders by a Unicode table, and which: the <c>_100_</c> one or the unversioned.</summary>
-        internal bool? UsesVersion100Table => ReferenceEquals(this.table, unicode100) ? true : ReferenceEquals(this.table, unicode80) ? false : null;
+        internal override bool? ChecksumsByVersion100 => ReferenceEquals(this.table, unicode100) ? true : ReferenceEquals(this.table, unicode80) ? false : null;
 
         public override int Compare(string? x, string? y) =>
             x is null ? (y is null ? 0 : -1)

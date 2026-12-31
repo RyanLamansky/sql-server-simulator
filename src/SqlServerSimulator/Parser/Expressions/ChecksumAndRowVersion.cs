@@ -279,12 +279,12 @@ internal sealed class Checksum : Expression
         // sort order's weights.
         if (!national && !isBinary && ChecksumWeights.TryFoldSqlSortOrder(collation, text, out var sorted))
             return sorted;
-        // Data a Latin1-General table compares folds its primary weights —
-        // a SQL name's varchar data excepted, which its own sort order weighs.
+        // Any other name folds its primary weights — a SQL name's varchar data
+        // excepted, which its own sort order weighs.
         if (!isBinary
-            && collation is Collation.Latin1GeneralTableCollation { UsesVersion100Table: { } version100 }
+            && collation.ChecksumsByVersion100 is { } version100
             && (national || !collation.Name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase))
-            && ChecksumWeights.TryFold(collation.Weightless?.WithoutIgnored(value.AsString) ?? value.AsString, version100, out var weighed))
+            && ChecksumWeights.TryFold(collation.Weightless?.ForChecksum(value.AsString) ?? value.AsString, version100, out var weighed))
         {
             return weighed;
         }

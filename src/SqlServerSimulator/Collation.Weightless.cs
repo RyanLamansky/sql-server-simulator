@@ -40,6 +40,9 @@ internal abstract partial class Collation
 /// primary weight, but a final-level weight that keeps
 /// <c>N'x' + NCHAR(1) = N'x'</c> false and sorts the copy carrying it after
 /// the copy without.</para>
+/// <para><b>Ligatures</b> — <c>æ</c>, <c>ß</c>, <c>œ</c> and the like weigh as
+/// their letters, <c>N'Straße' = N'Strasse'</c>, unless the name's language has
+/// the pair or the character for a letter of its own.</para>
 /// </remarks>
 internal sealed class WeightlessCharacters
 {
@@ -57,7 +60,12 @@ internal sealed class WeightlessCharacters
     /// <summary>Hyphen, apostrophe, and what <see cref="CompareInfo"/> ignores where real weighs.</summary>
     private readonly SearchValues<char> minimal;
 
-    /// <summary>What <see cref="AsWeighed"/> removes or rewrites: the dropped characters and, where they weigh, the surrogates.</summary>
+    /// <summary>The letters each ligature weighs as.</summary>
+    private readonly FrozenDictionary<char, string> ligatures;
+
+    private readonly SearchValues<char> ligatureCharacters;
+
+    /// <summary>What <see cref="AsWeighed"/> removes or rewrites: the dropped characters, the ligatures and, where they weigh, the surrogates.</summary>
     private readonly SearchValues<char> rewritten;
 
     /// <summary>The union of the two and the surrogates: a string holding none of these compares through <see cref="CompareInfo"/> as it stands.</summary>
@@ -131,8 +139,10 @@ internal sealed class WeightlessCharacters
         this.dropped = SearchValues.Create(dropped.ToArray());
         this.minimal = SearchValues.Create(minimal.ToArray());
         var surrogates = this.WeighsPairs ? Enumerable.Range(0xD800, 0x800).Select(static c => (char)c).ToArray() : [];
-        this.rewritten = SearchValues.Create([.. dropped, .. surrogates]);
-        this.special = SearchValues.Create([.. dropped, .. minimal, .. surrogates]);
+        this.ligatures = LigaturesOf(info.Name, version);
+        this.ligatureCharacters = SearchValues.Create(this.ligatures.Keys.AsSpan());
+        this.rewritten = SearchValues.Create([.. dropped, .. surrogates, .. this.ligatures.Keys]);
+        this.special = SearchValues.Create([.. dropped, .. minimal, .. surrogates, .. this.ligatures.Keys]);
         // Hyphen and apostrophe already weigh something to CompareInfo; the
         // stand-ins come from the top of the private-use area, one apiece.
         // The no-break space and the U+2000..U+200A spaces are spaces to
@@ -153,6 +163,66 @@ internal sealed class WeightlessCharacters
     /// </summary>
     internal static WeightlessCharacters For(int version, CompareInfo info, CompareOptions options) =>
         cache.GetOrAdd((version, info, options), static key => new WeightlessCharacters(key.Version, key.Info, key.Options));
+
+    /// <summary>
+    /// The ligatures under a culture's names, and the languages that have one
+    /// for a letter, or its letters for a digraph; German, which only the
+    /// phone book names order by, has its umlauts for ligatures, though not one
+    /// written as a letter and a mark (probed 2026-12-31 against SQL Server 2025
+    /// under all 167 case- and accent-sensitive names; <c>ẞ</c> and <c>ﬅ</c>
+    /// weigh as themselves everywhere).
+    /// </summary>
+    private static FrozenDictionary<char, string> LigaturesOf(string culture, int version)
+    {
+        var letters = culture.Split('-')[0] switch
+        {
+            "cy" => "ﬀﬃﬄ",
+            "da" or "nb" or "se" => "Ææ",
+            "hu" when version == 80 => "Ǳǲǳ",
+            "is" => "ÆæÞþ",
+            "vi" when version == 80 => "Þþ",
+            _ => string.Empty,
+        };
+        if (!culture.StartsWith("de", StringComparison.Ordinal))
+            letters += "ÄäÖöÜü";
+        // Each before its letters.
+        string[] all =
+        [
+            "ÆAE", "æae", "ÞTH", "þth", "ßss", "ĲIJ", "ĳij", "ŒOE", "œoe", "ǄDŽ", "ǅDž", "ǆdž", "ǇLJ", "ǈLj", "ǉlj",
+            "ǊNJ", "ǋNj", "ǌnj", "ǱDZ", "ǲDz", "ǳdz", "ﬀff", "ﬁfi", "ﬂfl", "ﬃffi", "ﬄffl", "ﬆst",
+            "ÄAE", "äae", "ÖOE", "öoe", "ÜUE", "üue",
+        ];
+        return all.Where(ligature => !letters.Contains(ligature[0], StringComparison.Ordinal)).ToFrozenDictionary(static ligature => ligature[0], static ligature => ligature[1..]);
+    }
+
+    /// <summary>Whether <paramref name="s"/> holds a ligature.</summary>
+    internal bool HoldsLigature(ReadOnlySpan<char> s) => s.ContainsAny(this.ligatureCharacters);
+
+    /// <summary>
+    /// <paramref name="s"/> with each ligature as its letters, and for each code
+    /// unit of that, and its end, the one of <paramref name="s"/> that begins
+    /// there, -1 inside a ligature: a match neither begins nor ends in one
+    /// (<c>CHARINDEX(N's', N'aß')</c> is 0 and <c>CHARINDEX(N'ss', N'aß')</c> 2).
+    /// </summary>
+    internal (char[] Text, int[] Origins) SpelledOut(ReadOnlySpan<char> s)
+    {
+        var text = new List<char>(s.Length + 8);
+        var origins = new List<int>(s.Length + 9);
+        for (var i = 0; i < s.Length; i++)
+        {
+            origins.Add(i);
+            if (!this.ligatures.TryGetValue(s[i], out var letters))
+            {
+                text.Add(s[i]);
+                continue;
+            }
+            text.AddRange(letters);
+            for (var inside = 1; inside < letters.Length; inside++)
+                origins.Add(-1);
+        }
+        origins.Add(s.Length);
+        return ([.. text], [.. origins]);
+    }
 
     private static void Mark(bool[] set, ReadOnlySpan<ushort> ranges)
     {
@@ -190,8 +260,8 @@ internal sealed class WeightlessCharacters
     internal const int HalvesAboveIdeographs = 64 + 1024;
 
     /// <summary>
-    /// <paramref name="s"/> without the characters real ignores, and with each
-    /// half of a supplementary character as two or three noncharacters that
+    /// <paramref name="s"/> without the characters real ignores, with each
+    /// ligature as its letters, and with each half of a supplementary character as two or three noncharacters that
     /// spell its <see cref="HalfWeight"/>, which no text of real's holds with a
     /// weight: real orders those after every alphabet, where
     /// <see cref="CompareInfo"/> has emoji ahead of the digits and calls
@@ -221,6 +291,11 @@ internal sealed class WeightlessCharacters
                 }
                 room[count++] = (char)(First + (weight / Digits));
                 room[count++] = (char)(First + (weight % Digits));
+            }
+            else if (this.ligatures.TryGetValue(c, out var letters))
+            {
+                letters.CopyTo(room[count..]);
+                count += letters.Length;
             }
             else if (!this.dropped.Contains(c))
             {
@@ -252,15 +327,17 @@ internal sealed class WeightlessCharacters
     /// </summary>
     internal bool IsIgnored(char c) => this.ignored.Contains(c);
 
-    /// <summary><paramref name="s"/> without the characters that weigh nothing under any name of the version.</summary>
-    internal string WithoutIgnored(string s)
+    /// <summary><paramref name="s"/> without the characters that weigh nothing under any name of the version, and with each ligature as its letters.</summary>
+    internal string ForChecksum(string s)
     {
-        if (!s.AsSpan().ContainsAny(this.ignored))
+        if (!s.AsSpan().ContainsAny(this.ignored) && !this.HoldsLigature(s))
             return s;
-        var kept = new System.Text.StringBuilder(s.Length);
+        var kept = new System.Text.StringBuilder(s.Length + 8);
         foreach (var c in s)
         {
-            if (!this.ignored.Contains(c))
+            if (this.ligatures.TryGetValue(c, out var letters))
+                _ = kept.Append(letters);
+            else if (!this.ignored.Contains(c))
                 _ = kept.Append(c);
         }
         return kept.ToString();

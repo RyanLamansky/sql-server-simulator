@@ -371,6 +371,19 @@ internal abstract partial class Collation
             matchLength = this.WeightlessFrom(subject);
             return true;
         }
+        if (this.Weightless is not { } ligatures || (!ligatures.HoldsLigature(subject) && !ligatures.HoldsLigature(run)))
+            return this.IsPrefixByCompareInfo(subject, run, linguistic, out matchLength);
+
+        var (text, origins) = ligatures.SpelledOut(subject);
+        if (!this.IsPrefixByCompareInfo(text, ligatures.SpelledOut(run).Text, linguistic, out var length) || origins[length] < 0)
+            return false;
+        matchLength = origins[length];
+        return true;
+    }
+
+    private bool IsPrefixByCompareInfo(ReadOnlySpan<char> subject, ReadOnlySpan<char> run, (CompareInfo Info, CompareOptions Options) linguistic, out int matchLength)
+    {
+        matchLength = 0;
         // A character real gives no weight stands aside as one CompareInfo
         // ignores too, keeping every position.
         var weightless = this.Weightless;
@@ -492,6 +505,30 @@ internal abstract partial class Collation
             return -1;
         }
 
+        if (this.Weightless is not { } ligatures || (!ligatures.HoldsLigature(window) && !ligatures.HoldsLigature(needle)))
+            return this.IndexOfByCompareInfo(window, needle, linguistic, out matchLength);
+
+        var (text, origins) = ligatures.SpelledOut(window);
+        var spelledNeedle = ligatures.SpelledOut(needle).Text;
+        for (var from = 0; from <= text.Length;)
+        {
+            var found = this.IndexOfByCompareInfo(text.AsSpan(from), spelledNeedle, linguistic, out var length);
+            if (found < 0)
+                return -1;
+            found += from;
+            if (origins[found] >= 0 && origins[found + length] >= 0)
+            {
+                matchLength = origins[found + length] - origins[found];
+                return origins[found];
+            }
+            from = found + 1;
+        }
+        return -1;
+    }
+
+    private int IndexOfByCompareInfo(ReadOnlySpan<char> window, ReadOnlySpan<char> needle, (CompareInfo Info, CompareOptions Options) linguistic, out int matchLength)
+    {
+        matchLength = 0;
         var original = window;
         if (this.Weightless is { } weightless)
         {

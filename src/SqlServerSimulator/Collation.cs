@@ -487,6 +487,12 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     internal virtual bool ReadsWholeCharacters => this.IsSupplementaryCharacterAware;
 
     /// <summary>
+    /// Whether <c>CHECKSUM</c> folds national text by the version 100 table of
+    /// weights rather than the unversioned one, null where it goes by neither.
+    /// </summary>
+    internal virtual bool? ChecksumsByVersion100 => null;
+
+    /// <summary>
     /// The byte encoding the storage layer uses when this collation is
     /// pinned on a <c>varchar</c> / <c>char</c> column: the collation's own
     /// ANSI code page (CP1252 for the Latin1 families, CP1254 for Turkish,
@@ -737,6 +743,10 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         internal override Collation ForVarcharStorage() => this.varcharBody ?? this;
 
         internal override bool SortsAsciiPrefixesTogether => this.compareInfo.Name.Length == 0 && this.primaryFamily is null;
+
+        // Every name weighs what its language doesn't tailor by one table
+        // (probed 2026-12-31 against SQL Server 2025, 22 words under 131 names).
+        internal override bool? ChecksumsByVersion100 => this.version >= 100;
 
         internal override WeightlessCharacters Weightless =>
             this.weightless ??= WeightlessCharacters.For(this.version, this.compareInfo, this.equalityOptions);
