@@ -711,6 +711,8 @@ partial class Simulation
                 valueExpr = ParseBodyExpression(context, Expression.Parse);
             if (batch.UdfFrame is { AnalyzesReturnMask: true } analyzed)
                 analyzed.ReturnMask = DataMask.Merge(analyzed.ReturnMask, DataMask.Of(valueExpr, static _ => null, typeOf: null));
+            if (batch.IsSkipping && batch.UdfFrame is null)
+                _ = StaticTypeOrNull(valueExpr, batch);
             // A scalar function's result takes its value as an assignment
             // does, settled while the body binds at CREATE among the body's
             // other binder errors — and not at all once the body broke a shape
@@ -844,21 +846,7 @@ partial class Simulation
         var context = batch.Parser;
         context.MoveNextRequired(); // consume BEGIN
 
-        // Drain leading separators. A block containing only `;`s (or none at
-        // all) lands on END here and is rejected — real SQL Server enforces
-        // a non-empty body.
-        while (context.Token is Operator { Character: ';' })
-            context.MoveNextOptional();
-        // Real reads past the END before refusing the empty block, so it
-        // names the token after it — a keyword as Msg 156 — and the END
-        // itself, as a plain token, only where the batch ends there (probed
-        // 2026-09-24 and 2026-09-26 against SQL Server 2025: `BEGIN END;` is
-        // near ';', `BEGIN END SELECT 1` near the keyword 'select').
-        if (context.Token is ReservedKeyword { Keyword: Keyword.End } end && !IsBrokerBeginOrEnd(context))
-        {
-            context.MoveNextOptional();
-            throw context.Token is null ? SimulatedSqlException.SyntaxErrorNear(end) : SimulatedSqlException.SyntaxErrorNear(context);
-        }
+        RefuseEmptyBlock(context);
 
         EnterStatementNesting(batch, BeginNestingCost);
         try
@@ -883,6 +871,28 @@ partial class Simulation
         if (context.Token is not ReservedKeyword { Keyword: Keyword.End })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional(); // consume END
+    }
+
+    /// <summary>
+    /// Refuses a block holding no statement, separators aside, the cursor on
+    /// the token after its <c>BEGIN</c>, and passes over the separators one with
+    /// a statement opens with.
+    /// </summary>
+    /// <remarks>
+    /// Real reads past the <c>END</c> before refusing it, so it names the token
+    /// after it — a keyword as Msg 156 — and the <c>END</c> itself, as a plain
+    /// token, only where the batch ends there (probed 2026-09-24 and 2026-09-26
+    /// against SQL Server 2025: <c>BEGIN END;</c> is near ';', <c>BEGIN END
+    /// SELECT 1</c> near the keyword 'select').
+    /// </remarks>
+    private static void RefuseEmptyBlock(ParserContext context)
+    {
+        while (context.Token is Operator { Character: ';' })
+            context.MoveNextOptional();
+        if (context.Token is not ReservedKeyword { Keyword: Keyword.End } end || IsBrokerBeginOrEnd(context))
+            return;
+        context.MoveNextOptional();
+        throw context.Token is null ? SimulatedSqlException.SyntaxErrorNear(end) : SimulatedSqlException.SyntaxErrorNear(context);
     }
 
     /// <summary>

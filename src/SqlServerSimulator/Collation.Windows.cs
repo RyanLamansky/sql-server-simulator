@@ -351,9 +351,34 @@ internal abstract partial class Collation
                 && (high.Length == 0 ? CollationWeights.KindOf(this.Table[element[0]]) != CollationWeights.Kind.Repeats : this.CompareInClass(element, high) <= 0);
 
         private int CompareInClass(string element, string bound) =>
-            this.RankInClass(element) is var rank && rank.CompareTo(this.RankInClass(bound)) is not 0 and var order ? order
+            this.IsLigature(element)
+                ? this.IsLigature(bound) ? element[0].CompareTo(bound[0]) : -this.CompareWithLigature(bound, element[0])
+            : this.IsLigature(bound) ? this.CompareWithLigature(element, bound[0])
+            : this.RankInClass(element) is var rank && rank.CompareTo(this.RankInClass(bound)) is not 0 and var order ? order
             : rank == 2 ? 0
             : this.Compare(element, bound);
+
+        private bool IsLigature(string text) => text.Length == 1 && CollationWeights.KindOf(this.Table[text[0]]) == CollationWeights.Kind.Expands;
+
+        /// <summary>
+        /// Where <paramref name="text"/> stands by a ligature in a range, which
+        /// is right behind its first letter written plain and before that
+        /// letter with an accent: <c>[a-ß]</c> holds <c>s</c> and not
+        /// <c>ś</c>, which <c>[ß-z]</c> does. Two ligatures stand by their
+        /// codes (every character of the basic plane probed 2026-12-31 against
+        /// SQL Server 2025).
+        /// </summary>
+        private int CompareWithLigature(string text, char ligature)
+        {
+            var rank = this.RankInClass(text);
+            if (rank < 3)
+                return -1;
+            var cursor = new Cursor(text, this, 0);
+            _ = cursor.MoveNext();
+            var first = this.Table[CollationWeights.ExpansionOf(ligature)[0]];
+            var order = (cursor.Weight & CollationWeights.PrimaryMask).CompareTo(first & CollationWeights.PrimaryMask);
+            return order != 0 ? order : (cursor.Weight & CollationWeights.AccentMask) <= (first & CollationWeights.AccentMask) ? -1 : 1;
+        }
 
         /// <summary>0 for a mark by itself, 1 for what else weighs least, 2 for a space, 3 for the rest.</summary>
         private int RankInClass(string text)

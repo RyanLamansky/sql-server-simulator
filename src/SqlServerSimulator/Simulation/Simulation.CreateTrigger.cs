@@ -918,11 +918,17 @@ partial class Simulation
 
         var bodyStart = context.Token?.StartIndex ?? commandText.Length;
         var bodyEnd = commandText.Length;
+        var empty = true;
         while (context.Token is not null)
         {
+            empty &= context.Token is Operator { Character: ';' };
             bodyEnd = context.Token.EndIndex;
             context.MoveNextOptional();
         }
+        // A trigger has a statement at least, where a procedure needs none
+        // (probed 2026-12-31 against SQL Server 2025).
+        if (empty)
+            throw SimulatedSqlException.SyntaxErrorNear(context);
         return (bodyStart, commandText[bodyStart..bodyEnd], null);
     }
 

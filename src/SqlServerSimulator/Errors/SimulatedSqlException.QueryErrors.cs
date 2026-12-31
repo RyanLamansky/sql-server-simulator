@@ -1747,6 +1747,18 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException GenerateSeriesStepZero() =>
         new("Argument value 0 is invalid for argument 3 of generate_series function.", 4199, 16, 2) { AbortsAsUnderXactAbort = true };
 
+    /// <summary>Msg 43202: an <c>AI_GENERATE_CHUNKS</c> size below 1, a NULL one being 0 (probed 2026-12-31 against SQL Server 2025 CU11).</summary>
+    internal static SimulatedSqlException GenerateChunksInvalidSize(long size) =>
+        new($"The value {size} is invalid for chunk_size. Value must be greater than 0.", 43202, 16, 1);
+
+    /// <summary>Msg 43201: an <c>AI_GENERATE_CHUNKS</c> overlap outside 0 to 50 percent (probed 2026-12-31 against SQL Server 2025 CU11).</summary>
+    internal static SimulatedSqlException GenerateChunksInvalidOverlap(long percent) =>
+        new($"The value {percent} is invalid for overlap. Value must be between 0 and 50.", 43201, 16, 1);
+
+    /// <summary>Msg 4199: an <c>AI_GENERATE_CHUNKS</c> <c>enable_chunk_set_id</c> neither 0 nor 1 (probed 2026-12-31 against SQL Server 2025 CU11).</summary>
+    internal static SimulatedSqlException GenerateChunksInvalidSetId(int value) =>
+        new($"Argument value {value} is invalid for argument 5 of AI_GENERATE_CHUNKS function.", 4199, 16, 4);
+
     /// <summary>
     /// Mimics SQL Server error 13618: an <c>AS JSON</c> modifier in an
     /// <c>OPENJSON ... WITH</c> column declaration appears on a column whose

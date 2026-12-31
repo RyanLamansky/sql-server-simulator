@@ -1078,7 +1078,7 @@ partial class Simulation
         // run (probed 2026-10-02 against SQL Server 2025). A value naming what
         // the batch has yet to create defers to its run, as real's statement
         // does.
-        else if (context.Batch.IsSkipping && assignOp == '=' && StaticTypeOrNull(rhs, context.Batch) is { } staticType)
+        else if (context.Batch.IsSkipping && StaticTypeOrNull(rhs, context.Batch) is { } staticType && assignOp == '=')
         {
             EncryptionDeduction.NoteAssigned(variableToken.Value, slot, slot.DeclaredType, rhs, staticType);
             AssignmentRules.RequireAssignable(rhs, staticType, slot.DeclaredType);
@@ -1102,13 +1102,19 @@ partial class Simulation
         return true;
     }
 
+    /// <summary>
+    /// The type of a value the batch can settle while compiling, or null; a
+    /// column it names is refused at once, there being none to read (probed
+    /// 2026-12-31 against SQL Server 2025: <c>SET @a = foo</c> is Msg 207 in a
+    /// branch never taken and as a procedure is created).
+    /// </summary>
     private static SqlType? StaticTypeOrNull(Expression expression, BatchContext batch)
     {
         try
         {
             return expression.GetSqlType(batch, NoColumnTypeResolver);
         }
-        catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
+        catch (Exception ex) when (ex is SimulatedSqlException { Number: not (207 or 4104) } or NotSupportedException)
         {
             return null;
         }

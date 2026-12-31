@@ -202,7 +202,7 @@ partial class Simulation
                     throw;
                 }
                 initExpressionForMask = initExpression;
-                if (EncryptionDeduction.Current is not null && StaticTypeOrNull(initExpression, context.Batch) is { } deduced)
+                if (context.Batch.IsSkipping && StaticTypeOrNull(initExpression, context.Batch) is { } deduced && EncryptionDeduction.Current is not null)
                     EncryptionDeduction.NoteAssigned(variableName, slot: null, declaredType, initExpression, deduced);
                 if (!context.Batch.IsSkipping && legacyLobRefusal is null)
                 {

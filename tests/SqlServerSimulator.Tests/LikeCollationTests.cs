@@ -511,6 +511,12 @@ public sealed class LikeCollationTests
     [DataRow("[--a]", "\u0301", 0)]
     [DataRow("[a--^]", "ー", 0)]
     [DataRow("[a-ー]", "ー", 1)]
+    [DataRow("[a-ß]", "s", 1)]
+    [DataRow("[a-ß]", "ś", 0)]
+    [DataRow("[a-ß]", "æ", 0)]
+    [DataRow("[ß-z]", "ś", 1)]
+    [DataRow("[a-z]", "ß", 1)]
+    [DataRow("[a-æ]", "à", 0)]
     public void PatIndex_OfAClassWithoutItsEnd(string pattern, string text, int expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"select patindex(N'{pattern}', N'{text}')"));
 }

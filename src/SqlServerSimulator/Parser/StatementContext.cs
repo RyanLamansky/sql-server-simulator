@@ -531,6 +531,15 @@ internal sealed class StatementContext
     /// <summary>The mark an <c>XACT_STATE()</c> call reads, shared by the statement's calls.</summary>
     public StatementTransactionMark TakeTransactionMark() => this.TransactionMark ??= new() { Opens = this.OpensTransaction };
 
+    private Dictionary<Expression, long>? chunkSets;
+
+    /// <summary>The number of the next text the <c>AI_GENERATE_CHUNKS</c> call reading <paramref name="source"/> cuts in the statement, from 1.</summary>
+    public long NextChunkSet(Expression source)
+    {
+        this.chunkSets ??= [];
+        return this.chunkSets[source] = this.chunkSets.GetValueOrDefault(source) + 1;
+    }
+
     /// <summary>
     /// Set in skip mode when a FROM source names an object that doesn't exist,
     /// so the statement parsed over a placeholder. Real binds none of such a
@@ -771,6 +780,7 @@ internal sealed class StatementContext
         this.SendsRows = false;
         this.TransactedWrite = false;
         this.BindsDeferredSource = false;
+        this.chunkSets = null;
         this.CreatesTable = false;
         this.DeferredReadToEnd = false;
         this.ObjectEventPhases = null;

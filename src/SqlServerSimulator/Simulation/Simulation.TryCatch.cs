@@ -160,6 +160,10 @@ partial class Simulation
         context.MoveNextOptional();
         if (context.Token is null)
             throw SimulatedSqlException.SyntaxErrorNear(catchBegin);
+        // A CATCH may hold nothing, but not separators alone (probed
+        // 2026-12-31 against SQL Server 2025).
+        if (context.Token is Operator { Character: ';' })
+            RefuseEmptyBlock(context);
 
         var didCatch = batch.ErrorSignaled;
         if (didCatch)

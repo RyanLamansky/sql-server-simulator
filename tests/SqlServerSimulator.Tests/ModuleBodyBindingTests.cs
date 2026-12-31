@@ -643,4 +643,66 @@ public sealed class ModuleBodyBindingTests
     [DataRow("create function f() returns int with schemabinding as begin\nreturn (select count(*)\nfrom dbo.nope) end", 12)]
     public void AModuleDefinitionsMissingObject_ReportsRealsLine(string statement, int line)
         => AreEqual(line, new Simulation().AssertSqlError(statement, 208).Errors[0].LineNumber);
+
+    /// <summary>
+    /// A name no variable or table answers to, where a statement reads no
+    /// table, is refused as the batch compiles, in a branch never taken and as
+    /// a module is created too (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select 1; declare @a int; set @a = foo", 207)]
+    [DataRow("if 1 = 0 begin declare @a int; set @a += foo + 1 end", 207)]
+    [DataRow("if 1 = 0 begin declare @a int; set @a = x.y end", 4104)]
+    [DataRow("if 1 = 0 begin declare @a int = isnull(foo, 1) end", 207)]
+    [DataRow("create procedure p as return foo", 207)]
+    [DataRow("create procedure p as declare @a int; set @a = foo", 207)]
+    [DataRow("if 1 = 0 exec @r = sp_who", 137)]
+    public void AValueNamingNothing_IsRefusedCompiling(string sql, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand(sql);
+        AreEqual(number, Throws<SimulatedSqlException>(command.ExecuteReader).Number);
+    }
+
+    /// <summary>
+    /// A body's statements are wanted by triggers, functions and blocks, not by
+    /// procedures and <c>CATCH</c>, though separators alone are no
+    /// <c>CATCH</c>'s body (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("create trigger tr on t for insert as", 102)]
+    [DataRow("create trigger tr on t for insert as ;", 102)]
+    [DataRow("create function f() returns int as begin end", 102)]
+    [DataRow("create function f() returns @r table (a int) as begin ; end", 102)]
+    [DataRow("create procedure p () as select 1", 102)]
+    [DataRow("begin try select 1 end try begin catch ; end catch", 102)]
+    [DataRow("drop schema if exists dbo.s", 102)]
+    [DataRow("create procedure p as", 0)]
+    [DataRow("create procedure p as ;", 0)]
+    [DataRow("begin try select 1 end try begin catch end catch", 0)]
+    [DataRow("begin try select 1 end try begin catch ; select 2 end catch", 0)]
+    public void EmptyBodies(string sql, int number)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int)");
+        if (number == 0)
+            _ = simulation.ExecuteNonQuery(sql);
+        else
+            _ = simulation.AssertSqlError(sql, number);
+    }
+
+    /// <summary>
+    /// Without a semicolon before it, <c>THROW</c> behind an <c>EXEC</c> is an
+    /// argument, and the error it was to raise again is lost (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void ThrowBehindAnExec_IsItsArgument()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create procedure p @x varchar(20) = 'none' as select @x");
+        AreEqual("throw", simulation.ExecuteScalar("begin try declare @a int = 1/0 end try begin catch exec p throw end catch"));
+        _ = simulation.AssertSqlError("begin try declare @a int = 1/0 end try begin catch exec p; throw end catch", 8134);
+        _ = simulation.AssertSqlError("exec p 1 throw", 102);
+    }
 }

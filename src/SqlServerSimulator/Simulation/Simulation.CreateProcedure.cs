@@ -149,8 +149,8 @@ partial class Simulation
         // parameter parsing is identical — the only difference is the
         // terminator (`)` vs the WITH/AS keyword).
         var openParen = context.Token is Operator { Character: '(' };
-        if (openParen)
-            context.MoveNextRequired();
+        if (openParen && context.GetNextRequired() is Operator { Character: ')' })
+            throw SimulatedSqlException.SyntaxErrorNear(context);
 
         var parameters = new List<ProcedureParameter>();
         var declarationErrors = new List<SimulatedSqlException>();

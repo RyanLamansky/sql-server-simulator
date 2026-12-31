@@ -108,6 +108,7 @@ Read by weights (`Collation.IsInClassRange`), a class has rules of its own, prob
 - The `-` right behind a range is a member only at the class's end, and one more takes the character after it along: `[a-b-z]` holds `a`, `b` and `z`, and `[a-b--z]` `a` and `b` alone.
 - Every more `^` goes with the negating one, so `[^^]` holds everything.
 - A mark by itself is below the hyphen and the apostrophe, those below the space, and the space below the rest.
+- A ligature stands right behind its first letter written plain and before that letter with an accent, and two of them by their codes: `[a-ß]` holds `s` and neither `ś` nor `æ`, which `[ß-z]` do (the basic plane compared for ten ranges: exact under the names before `_100`, and but for some Arabic ligatures from there on).
 
 To `nvarchar` under a binary name the `]` ending a class also bounds the range a `-` before it opens: `[A-]` holds `A` to `]`, and `[a-]` nothing.
 Members are characters, so `[` + `e` + U+0301 + `]` is one member, and to a binary collation two.

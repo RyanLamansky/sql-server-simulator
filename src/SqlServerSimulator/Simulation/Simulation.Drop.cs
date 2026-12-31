@@ -135,6 +135,8 @@ partial class Simulation
         while (true)
         {
             var name = BatchContext.ParseObjectName(context);
+            if (targetKind == DropTargetKind.Schema && name.Count > 1)
+                throw SimulatedSqlException.SyntaxErrorNear('.');
             // A temporary table's or procedure's database part is ignored with
             // Msg 2701, and a table's server part is Msg 117 (probed 2026-10-16
             // against SQL Server 2025).

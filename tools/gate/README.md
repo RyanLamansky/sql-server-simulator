@@ -76,6 +76,9 @@ The first lines of each failure are printed where it happens; the whole of it is
   Those are sqllogictest's differential mode and the scenarios' `--capture`.
 - **The `index/` slice of sqllogictest**, which costs more than the two slices here: [when to run it](../sqllogictest/README.md#setting-up-on-a-new-machine).
 - **Other projects' suites** run against the simulator, such as EF Core's and Django's, which aren't in the repository: [what they are](../../docs/sqllogictest.md#other-differential-oracles).
+  Run EF Core's own too before pushing a change to the planner, to subqueries or to how names bind: it takes five minutes on ten cores, and [the steps](../../docs/sqllogictest.md#running-ef-cores-suite) need nothing but its source.
+  The `debug` and `release` parts run this repository's `Tests.EFCore`, a few hundred tests, where EF Core has 51,000.
+  One change passed every part here and failed six of those (2026-12-31): an `IN` over `OPENJSON` or `STRING_SPLIT` of the row's own column raised Msg 207 from the sixteenth row on, and no test, replay record or scenario had asked it of so many.
 
 ## Running a part by hand
 

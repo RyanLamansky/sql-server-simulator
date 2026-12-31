@@ -275,6 +275,7 @@ partial class Simulation
         // with BEGIN ATOMIC (probed 2026-09-25 against SQL Server 2025).
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Atomic })
             throw SimulatedSqlException.BeginAtomicOutsideNativeModule();
+        RefuseEmptyBlock(context);
         var bodyStart = context.Token.StartIndex;
         var depth = 1;
         var caseDepth = 0;
@@ -453,6 +454,7 @@ partial class Simulation
         {
             throw SimulatedSqlException.NativeModuleBodyNotAtomic();
         }
+        RefuseEmptyBlock(context);
         var bodyStart = context.Token.StartIndex;
         var depth = 1;
         var caseDepth = 0;

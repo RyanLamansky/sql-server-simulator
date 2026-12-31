@@ -44,10 +44,12 @@ internal sealed partial class Selection
             if (orderBy[i].OutputName is not { } name)
                 continue;
             var names = batch.CurrentDatabase.Collation;
+            // Spaces at either's end are nothing under a binary collation too.
+            name = name.TrimEnd(' ');
             var ordinal = 0;
             for (var c = 0; c < outputColumnNames.Count; c++)
             {
-                if (string.IsNullOrEmpty(outputColumnNames[c]) || !names.Equals(outputColumnNames[c], name))
+                if (string.IsNullOrEmpty(outputColumnNames[c]) || !names.Equals(outputColumnNames[c].TrimEnd(' '), name))
                     continue;
                 if (ordinal != 0)
                     throw SimulatedSqlException.AmbiguousColumnName(outputColumnNames[c]);

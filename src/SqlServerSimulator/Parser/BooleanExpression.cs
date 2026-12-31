@@ -3006,7 +3006,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
             {
                 values = new InnerColumnValues(inner.Execute(runtime.Batch, probe.Resolver), src.Type);
             }
-            catch (SimulatedSqlException failure) when (failure.MayBeAskedAgain)
+            catch (SimulatedSqlException failure) when (failure.MayBeAskedAgain && !probe.Unanswered)
             {
                 // Real reads the body for a row as far as the first value equal
                 // to it, and so fails for one that comes to the row that does,

@@ -425,6 +425,7 @@ Statement adjacency requires `;` before THROW (probe-confirmed: `select 1 throw 
 **Grammar edges.**
 - `BEGIN TRY` and `END CATCH` each leave `@@ERROR` and `@@ROWCOUNT` at 0, where a block, an `IF` or a `WHILE` leaves what its last statement did (probed 2026-12-29).
 - A construct below a failed statement of a `TRY` is passed over whole (`PassTryCatchOver`).
+- Behind an `EXEC` with no semicolon between, `THROW` is that call's argument: `EXEC LogError THROW` passes `'THROW'` and the error isn't raised again (probed 2026-12-31 against SQL Server 2025).
 - A bare `THROW` raises the error as its own statement's (`SimulatedSqlException.Reraised`): an enclosing `TRY` catches it, a missing name's included, and uncaught it rolls back under `XACT_ABORT` whatever its severity, and without it where the error was raised under the option, a trigger's among them, would have rolled back by itself (Msg 245, 628) or had doomed the transaction (Msg 266), with no Msg 3998 after it, which a `THROW` with arguments does leave (probed 2026-12-29).
   It leaves `@@ERROR` at 0, in the `CATCH` around it and in the next batch, where one with arguments leaves its number (probed 2026-12-29).
 - Empty TRY body (`BEGIN TRY END TRY ...`) → **Msg 102** ("Incorrect syntax near 'try'") — probe-confirmed wording.

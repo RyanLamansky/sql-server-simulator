@@ -358,12 +358,21 @@ internal sealed class OuterRowProbe
         this.Key = key;
         this.Resolver = name =>
         {
+            this.Unanswered = true;
             var value = outer(name);
+            this.Unanswered = false;
             this.Note(name);
             return value;
         };
         this.volatileEvaluationsAtStart = runtime.Batch.Connection.VolatileEvaluations;
     }
+
+    /// <summary>
+    /// Whether the execution ended at a name the enclosing row didn't answer,
+    /// so that its failure is the row's and says nothing of the plan: a filter
+    /// asked ahead of any row, to see whether it needs one, ends so.
+    /// </summary>
+    internal bool Unanswered;
 
     /// <summary>Whether the execution read nothing of the outer row.</summary>
     internal bool ConsultedNothing => this.consulted is null;

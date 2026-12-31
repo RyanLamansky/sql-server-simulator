@@ -201,6 +201,8 @@ partial class Simulation
                 {
                     returnCodeVar = rcCandidate.Value;
                     context.MoveNextRequired();
+                    if (batch.IsSkipping && !batch.Variables.ContainsKey(returnCodeVar) && context.Token is Name or AtPrefixedString)
+                        throw SimulatedSqlException.MustDeclareScalarVariable(returnCodeVar);
                 }
                 else
                 {
@@ -862,8 +864,11 @@ partial class Simulation
     {
         var arguments = new List<ProcArgument>();
         // No args at all — return empty list. The terminator is either `;`,
-        // end-of-batch, or a statement-starting keyword.
-        if (IsStatementBoundary(context.Token))
+        // end-of-batch, or a statement-starting keyword — but not THROW, which
+        // no keyword starts: `EXEC LogError THROW` passes 'THROW', and the
+        // error it meant to raise again is lost (probed 2026-12-31 against SQL
+        // Server 2025).
+        if (IsStatementBoundary(context.Token) && context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.Throw })
             return arguments;
 
         var sawNamed = false;

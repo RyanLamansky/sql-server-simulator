@@ -146,4 +146,29 @@ public sealed class NullInSubqueryTests
         _ = simulation.ExecuteNonQuery("create table t (a int); insert t values (1), (2), (2)");
         _ = simulation.AssertSqlError($"select case when {predicate} then 1 else 0 end", 8134);
     }
+
+    /// <summary>
+    /// A subquery whose rows come of the outer row's own column, asked of more
+    /// rows than its answers are weighed over: the filter is tried ahead of
+    /// any row, and that the column has no value then is no failure of the
+    /// subquery's (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("3 in (select value from openjson(t.js) with (value int '$'))", 19)]
+    [DataRow("3 not in (select value from openjson(t.js) with (value int '$'))", 41)]
+    [DataRow("3 = any (select value from openjson(t.js) with (value int '$'))", 19)]
+    [DataRow("3 <> all (select value from openjson(t.js) with (value int '$'))", 41)]
+    [DataRow("'3' in (select value from string_split(t.cs, ','))", 19)]
+    [DataRow("'3' not in (select value from string_split(t.cs, ','))", 41)]
+    [DataRow("4 in (select d.v from (values (t.id % 5), (t.id % 7)) d(v))", 19)]
+    [DataRow("exists (select 1 from openjson(t.js) where value = '3')", 19)]
+    [DataRow("(select max(cast(value as int)) from openjson(t.js)) = 4", 16)]
+    public void ARowsOwnList_IsAskedOfManyRows(string predicate, int expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table t (id int primary key, js nvarchar(max), cs varchar(100)); insert t select value, concat('[', value % 5, ',', value % 7, ']'), concat(value % 5, ',', value % 7) from generate_series(1, 60)").ExecuteNonQuery();
+        AreEqual(expected, connection.CreateCommand($"select count(*) from t where {predicate}").ExecuteScalar());
+        AreEqual(expected, connection.CreateCommand($"select count(*) from t join t u on u.id = t.id where {predicate} and u.id > 0").ExecuteScalar());
+        AreEqual(expected, connection.CreateCommand($"delete t where {predicate}").ExecuteNonQuery());
+    }
 }

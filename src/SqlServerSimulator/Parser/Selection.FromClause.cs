@@ -992,6 +992,7 @@ internal sealed partial class Selection
                 || string.Equals(nextName.Value, "STRING_SPLIT", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(nextName.Value, "GENERATE_SERIES", StringComparison.OrdinalIgnoreCase)
                 || IsChangeTableName(nextName.Value)
+                || IsGenerateChunksName(nextName.Value, context)
                 || IsRegexpRowsetName(nextName.Value, context))
             {
                 context.RestoreCheckpoint(checkpoint);
@@ -1356,6 +1357,9 @@ internal sealed partial class Selection
                 // GENERATE_SERIES: single-column (`value`) plan, SQL Server 2022+.
                 if (string.Equals(tableName.Value, "GENERATE_SERIES", StringComparison.OrdinalIgnoreCase))
                     return BuiltInRowsetSource(context, InArgumentScope(context, scope, () => ParseGenerateSeries(context, scope.OuterTypeResolver)), tableName.Value, qualified: false, constructsColumns: true);
+
+                if (IsGenerateChunksName(tableName.Value, context))
+                    return BuiltInRowsetSource(context, InArgumentScope(context, scope, () => ParseGenerateChunks(context, scope.OuterTypeResolver)), writtenName: null, qualified: false, constructsColumns: true);
 
                 if (IsChangeTableName(tableName.Value))
                     return InArgumentScope(context, scope, () => ParseChangeTableSource(context, scope));

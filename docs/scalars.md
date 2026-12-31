@@ -949,6 +949,16 @@ Probe-confirmed against SQL Server 2025.
 - Internal generation uses `long` arithmetic for integer types and `decimal` for the decimal family.
   `bigint` near `MAX_INT64` terminates via the overflow-edge check (`cur > long.MaxValue - step`) before the addition would wrap, so `GENERATE_SERIES(MAX_INT-7, MAX_INT, 3)` yields three rows just like real SQL Server.
 
+## Built-in TVF: `AI_GENERATE_CHUNKS`
+
+`AI_GENERATE_CHUNKS(source = text, chunk_type = FIXED, chunk_size = n [, overlap = percent] [, enable_chunk_set_id = 0 | 1])` cuts a text into pieces of a size, as retrieval over embeddings wants it (`Selection.GenerateChunks.cs`; probed 2026-12-31 against SQL Server 2025 CU11, which has it without `PREVIEW_FEATURES`).
+The columns, argument rules and what counts as a character are on the file's class remarks.
+
+- Each piece opens with the last `overlap` percent of the one before, a fraction of a character rounded down, and the piece that reaches the text's end is the last.
+- `chunk_set_id` numbers the texts an `APPLY` hands over in one statement, a NULL one not counted and an empty one counted though it gives no row.
+
+**Divergence:** a scalar subquery run for each outer row goes on counting its `chunk_set_id` from row to row, where real begins each at 1.
+
 ## SUSER_SID / SID_BINARY
 
 - **`SUSER_SID([login [, Param2]])`** returns the server login's binary SID, mirroring the `sys.server_principals` sid surface: `sa` → the well-known single byte `0x01`, registry logins (`CREATE LOGIN`) → their deterministic 16-byte synthetic sid (`BuiltInResources.DeriveLoginSid`), unknown names → NULL, NULL → NULL.
