@@ -85,7 +85,8 @@ The model misses an asymmetry: the seek cache persists across executions while t
 Only the ordinal remains; real picks a set-based operator for each of these shapes (a Merge Join for the ordered-key semi-joins, a Hash Match left anti semi join for the 663-row outer, a Nested Loops over the seeks for a small `IN` drive side, probed 2026-08-05 with `SET STATISTICS XML ON`).
 
 **The one-shot execution runs under the correlation latch** the outer-independence probe already owns (`OuterRowProbe`): a key plan that consulted the outer row — a correlation hidden inside a nested subquery, which the parse-time classification doesn't see into — or that drew a per-call-varying built-in declines the site for the rest of the statement, and the row that triggered the build falls back to its own per-row execution.
-An error raised while building declines the same way rather than surfacing, so the per-row path stays the one that decides whether a row's inner result raises: this transform reads rows a short-circuiting per-row evaluation might never touch, but it never converts that into an error the query didn't have.
+An error raised while building surfaces, though no outer row may come to the row that raised it: real filters the inner table as it joins it, so `EXISTS (SELECT 1 FROM i WHERE i.a = o.a AND 10 / i.z > 0)` is Msg 8134 for 200 outer rows over one bad `z`, and answers for a few (probed 2026-12-31 against SQL Server 2025).
+One raised while [building ahead of the outer rows](#a-small-uncorrelated-in-set-drives-the-read) leaves the question to them.
 
 **NULL rules** (probed against SQL Server 2025 as the four forms × NULL outer key × NULL inner key × NULL inner projection matrix, and identical to what the per-row path already answered):
 
@@ -156,6 +157,7 @@ A miss in a column that holds a NULL anywhere has the values listed, since one t
 
 **A body that reads the outer row other than by an equality** is asked for the one value too, `WHERE v IN (SELECT u.v FROM u WHERE u.id < t.id)`: it lists its values anew for nearly every row, where real joins by the value and asks the rest of each match.
 The site lists them for sixteen keys first, and goes on replaying them where few keys serve many rows (`UncorrelatedSubqueryCache.ListsAnew`); the lookup then seeks an index, or reads the table once into a [partition](#an-unindexed-correlation-reads-its-table-once) by the value.
+A body goes on listing where the read keeps its locks, and where a condition on its own table may raise, since the lookup would pass over the row that raises.
 Over 5,000 rows on each side `v = ANY (SELECT u.v FROM u WHERE u.id <> t.id)` took 7.8 s and takes 45 ms, `s IN (…)` of a range and an inequality 7.8 s and 0.47, and `v IN (…)` of a range 0.74 and 0.28, real taking 3 to 6 ms (measured 2026-12-31, Release).
 
 ### Divergences

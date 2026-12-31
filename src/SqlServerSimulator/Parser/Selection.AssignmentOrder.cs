@@ -45,7 +45,7 @@ partial class Selection
     /// (<see cref="AssigningSort"/>). A filter that keeps every row real can
     /// sort ahead of, and then weighs the plain columns the query reads instead
     /// (<see cref="AssigningSort.Computes"/>). It never leaves them where a term reads
-    /// a variable or draws a <c>NEWID()</c>.
+    /// a variable or an aggregate or draws a <c>NEWID()</c>.
     /// </para>
     /// </remarks>
     private static AssignmentExpression?[]? SettleAssignments(
@@ -72,7 +72,7 @@ partial class Selection
         var ahead = new HashSet<AssignmentExpression>(ReferenceEqualityComparer.Instance);
         var (hasComputedTerm, settlesFirst) = (false, false);
         var grouped = aggregates || fromClause.GroupingSets.Count > 0;
-        var terms = new SortTerms(batch, sources, grouped, fromClause.GroupingSets, resolveColumnType);
+        var terms = new SortTerms(batch, sources, grouped, fromClause, resolveColumnType);
         var sorting = new List<(Expression Term, bool Descending)>();
         // The terms as written, and what they come to (SortTerms.PartOf), with
         // how much wider the first are.
@@ -97,7 +97,7 @@ partial class Selection
             if (terms.FormOf(term) != SortForm.Computed)
                 continue;
             hasComputedTerm = true;
-            term.Walk(ref settlesFirst, static (node, _, ref reads) => !(reads |= node is VariableReference or NewId or NewSequentialId));
+            term.Walk(ref settlesFirst, static (node, _, ref reads) => !(reads |= node is VariableReference or NewId or NewSequentialId or AggregateExpression));
             foreach (var assignment in assignments)
             {
                 if (key.Equals(GroupingKey(sources, Peel(assignment.Source))))
@@ -134,7 +134,7 @@ partial class Selection
                 variesInLength: assignments.Exists(static assignment => !assignment.DeclaredType.IsFixedLength) || sorting.Exists(term => !term.Term.GetSqlType(batch, resolveColumnType).IsFixedLength));
             return null;
         }
-        var rowByRow = limited || joined || (!settlesFirst && filters && WidensRows(batch, sources, assignments, written, widened: 0, resolveColumnType));
+        var rowByRow = limited || joined || (!settlesFirst && filters && WidensRows(batch, sources, assignments, written, widened: 0, resolveColumnType, asRead: grouped && assignments.Exists(static assignment => ReadsAggregate(assignment.Source))));
         return AtEnd(assignments, rowByRow ? ahead.Contains : static _ => true);
     }
 
@@ -323,7 +323,7 @@ partial class Selection
             return true;
 
             bool InOrder(int[] leading, bool[] leadingDescending) =>
-                IndexInOrder(this.table, this.source?.ReadColumns, [.. leading, .. this.ordinals], [.. leadingDescending, .. this.descending], this.table.Heap.RowCount).Direction != 0;
+                IndexInOrder(this.table, this.source?.ReadColumns, [.. leading, .. this.ordinals], [.. leadingDescending, .. this.descending], (int)this.table.Heap.CountLiveRows()).Direction != 0;
         }
     }
 
@@ -422,15 +422,21 @@ partial class Selection
     /// column it reads), a number in the type the arithmetic beside it converts
     /// it to, and nothing for what a sort by <paramref name="carried"/> carries
     /// anyway; <paramref name="widened"/> is what the sort's own terms take past
-    /// those. Drawn from what some 3,000 queries assigned (probed 2026-12-31
-    /// against SQL Server 2025).
+    /// those. An aggregate a grouped query hands on is one part
+    /// <paramref name="asRead"/>, whatever is made of it. Drawn from what some
+    /// 3,000 queries assigned (probed 2026-12-31 against SQL Server 2025).
     /// </summary>
     private static bool WidensRows(
-        BatchContext batch, FromSource[] sources, List<AssignmentExpression> assignments, HashSet<ShapeKey> carried, int widened, Func<MultiPartName, SqlType> resolveColumnType)
+        BatchContext batch, FromSource[] sources, List<AssignmentExpression> assignments, HashSet<ShapeKey> carried, int widened, Func<MultiPartName, SqlType> resolveColumnType, bool asRead = false)
     {
         var parts = new SortedParts(batch, sources, assignments, carried, resolveColumnType);
         foreach (var assignment in assignments)
-            parts.AddAssigned(assignment);
+        {
+            if (asRead)
+                parts.AddRead(assignment.Source);
+            else
+                parts.AddAssigned(assignment);
+        }
         return parts.Assigned + widened > parts.Width;
     }
 
@@ -630,7 +636,7 @@ partial class Selection
     {
         if (sources is not [{ BackingCatalogView: null }])
             return null;
-        var terms = new SortTerms(batch, sources, aggregates || fromClause.GroupingSets.Count > 0, fromClause.GroupingSets, resolveColumnType);
+        var terms = new SortTerms(batch, sources, aggregates || fromClause.GroupingSets.Count > 0, fromClause, resolveColumnType);
         SortForm[]? forms = null;
         for (var i = 0; i < expressions.Count; i++)
         {
@@ -719,12 +725,12 @@ partial class Selection
     /// SQL Server 2025, some 200 terms.
     /// </summary>
     private sealed class SortTerms(
-        BatchContext batch, FromSource[] sources, bool grouped, List<Expression[]> groupingSets, Func<MultiPartName, SqlType> resolveColumnType)
+        BatchContext batch, FromSource[] sources, bool grouped, FromClause fromClause, Func<MultiPartName, SqlType> resolveColumnType)
     {
         private readonly BatchContext batch = batch;
         private readonly FromSource[] sources = sources;
         private readonly bool grouped = grouped;
-        private readonly List<Expression[]> groupingSets = groupingSets;
+        private readonly FromClause fromClause = fromClause;
         private readonly Func<MultiPartName, SqlType> resolveColumnType = resolveColumnType;
         private HashSet<ShapeKey>? groupKeys;
 
@@ -770,7 +776,7 @@ partial class Selection
             if (this.groupKeys is null)
             {
                 this.groupKeys = [];
-                foreach (var groupingSet in this.groupingSets)
+                foreach (var groupingSet in this.fromClause.GroupingSets)
                 {
                     foreach (var expression in groupingSet)
                         _ = this.groupKeys.Add(GroupingKey(this.sources, expression));
@@ -791,19 +797,28 @@ partial class Selection
         };
 
         // Without what real drops as it compiles: a name, parentheses, and the
-        // ISNULL of a column that holds no NULL.
+        // ISNULL of a column that holds no NULL, or of a group's key where the
+        // groups have none.
         private Expression Bare(Expression term)
         {
             while (true)
             {
                 term = Peel(term);
                 if (term is not IsNullExpression { Check: var check } || Peel(check) is not Reference reference || this.sources is not [var source]
-                    || FindSourceColumnOfAnyKind(this.sources, reference.ReferencedName) is not (0, >= 0 and var column) || source.Columns[column].Nullable)
+                    || FindSourceColumnOfAnyKind(this.sources, reference.ReferencedName) is not (0, >= 0 and var column) || (source.Columns[column].Nullable && !this.GroupsWithoutNull(column)))
                 {
                     return term;
                 }
                 term = check;
             }
+        }
+
+        private bool GroupsWithoutNull(int column)
+        {
+            return this.grouped && (this.fromClause.Excluders.Exists(Rejects) || (this.fromClause.Having is { } having && Rejects(having)));
+
+            bool Rejects(BooleanExpression filter) => filter.RejectsNull(
+                (operand, _) => operand is Reference read && FindSourceColumnOfAnyKind(this.sources, read.ReferencedName) == (0, column), negate: false);
         }
 
         // Whether text or bytes are converted to a type as long as their own.

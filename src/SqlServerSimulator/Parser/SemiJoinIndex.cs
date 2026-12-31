@@ -240,9 +240,9 @@ internal sealed class SemiJoinSite
 /// through a nested subquery, which the parse-time classification can't see
 /// into — or that drew a per-call-varying built-in declines the site for the
 /// rest of the statement, and the row that triggered the build falls back to
-/// its own per-row execution. An error raised while building declines the same
-/// way rather than surfacing, so the per-row path stays the one that decides
-/// whether a row's inner result raises.
+/// its own per-row execution. An error raised while building past the threshold
+/// surfaces, as it does on real, which filters the table as it joins it; one
+/// raised while building ahead of the outer rows leaves the question to them.
 /// </para>
 /// </remarks>
 internal static class SemiJoinProbe
@@ -304,7 +304,7 @@ internal static class SemiJoinProbe
         var site = (SemiJoinSite)entry;
         return site.Index is { } built ? built
             : site.Declined || ++site.Evaluations <= PerRowEvaluationsBeforeBuild || StillWorthSeeking(shape, site) ? null
-            : Build(runtime, shape, site);
+            : Build(runtime, shape, site, surfacesErrors: true);
     }
 
     /// <summary>
@@ -343,7 +343,7 @@ internal static class SemiJoinProbe
             memo[inner] = entry = new SemiJoinSite();
 
         var site = (SemiJoinSite)entry;
-        return site.Index ?? (site.Declined ? null : Build(runtime, shape, site));
+        return site.Index ?? (site.Declined ? null : Build(runtime, shape, site, surfacesErrors: false));
     }
 
     // Whether the per-row seek is still ahead of the build for an outer this
@@ -358,22 +358,28 @@ internal static class SemiJoinProbe
         return (long)site.Evaluations * InnerRowsPerOuterRow <= site.InnerRowCount;
     }
 
-    private static SemiJoinIndex? Build(RuntimeContext runtime, SemiJoinShape shape, SemiJoinSite site)
+    private static SemiJoinIndex? Build(RuntimeContext runtime, SemiJoinShape shape, SemiJoinSite site, bool surfacesErrors)
     {
         var probe = new OuterRowProbe(runtime);
-        SemiJoinIndex index;
+        SemiJoinIndex? index;
         try
         {
             index = Materialize(runtime.Batch, shape, probe.Resolver);
         }
-        catch (Exception ex) when (ex is SimulatedSqlException { MayBeAskedAgain: true } or NotSupportedException)
+        catch (NotSupportedException)
         {
-            // The key plan reads rows the correlated inner would have filtered
-            // out, so an error it raises need not be one any outer row reaches.
-            // Declining keeps the per-row path the one that decides.
             return Decline(site, "error");
         }
+        catch (SimulatedSqlException ex) when (ex.MayBeAskedAgain && !(surfacesErrors && probe.ConsultedNothing))
+        {
+            // The key plan reads rows no outer row may come to. Real reads them
+            // too once so many ask that it joins the two, and fails for one; of
+            // few outer rows, each asks for itself.
+            return surfacesErrors ? Decline(site, "error") : null;
+        }
 
+        if (index is null)
+            return Decline(site, "error");
         if (!probe.CanReplay(runtime))
             return Decline(site, "correlated");
 
@@ -389,7 +395,9 @@ internal static class SemiJoinProbe
         return null;
     }
 
-    private static SemiJoinIndex Materialize(BatchContext batch, SemiJoinShape shape, Func<MultiPartName, SqlValue> resolver)
+    // Null where a key doesn't convert to the type it is compared in, which the
+    // rows' own comparisons are to settle.
+    private static SemiJoinIndex? Materialize(BatchContext batch, SemiJoinShape shape, Func<MultiPartName, SqlValue> resolver)
     {
         var resultSet = shape.KeyPlan.Execute(batch, resolver);
         var columns = RowDecoder.ColumnsFor(resultSet.Schema);
@@ -416,7 +424,14 @@ internal static class SemiJoinProbe
                     nullComponent = true;
                     break;
                 }
-                values[i] = value.Type == keyTypes[i] ? value : value.CoerceTo(keyTypes[i]);
+                try
+                {
+                    values[i] = value.Type == keyTypes[i] ? value : value.CoerceTo(keyTypes[i]);
+                }
+                catch (SimulatedSqlException)
+                {
+                    return null;
+                }
             }
             if (nullComponent)
                 continue;

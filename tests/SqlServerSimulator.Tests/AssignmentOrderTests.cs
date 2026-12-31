@@ -659,6 +659,19 @@ public sealed class AssignmentOrderTests
         AreEqual(expected, sim.ExecuteScalar($"declare @n bigint = 0; select @n = @n + v from {source} where {where} order by {orderBy}; select iif(@n < 2000, 'last', 'all')"));
     }
 
+    /// <summary>Whether real follows an index or sorts goes by the rows there are, not by those deleted.</summary>
+    [TestMethod]
+    [DataRow("print 'as filled'", 0)]
+    [DataRow("delete t where id % 3 = 2", 1)]
+    [DataRow("delete t where id > 40", 1)]
+    public void AnIndexGivesTheOrderOfTheRowsLeft(string before, int all)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int, s varchar(10), f float); create index ix on t (s); insert t select value, concat(char(97 + value % 26), char(97 + value * 7 % 26), value), value * 0.5 from generate_series(1, 60)");
+        _ = sim.ExecuteNonQuery(before);
+        AreEqual(all, sim.ExecuteScalar("declare @x float = 0; select @x = @x + f from t where id > 0 order by s; select iif(@x = (select sum(f) from t), 1, 0)"));
+    }
+
     /// <summary>A snapshot's rows are those it reads, whatever was added since.</summary>
     [TestMethod]
     public void ASnapshotsOwnRowsAreAllOfThem()
@@ -694,6 +707,12 @@ public sealed class AssignmentOrderTests
     [DataRow("bigint", "g", "", "sum(v)", "all")]
     [DataRow("bigint", "g", "having count(*) > 2", "sum(v)", "last")]
     [DataRow("int", "g", "having count(*) > 2", "cast(sum(v) as bigint)", "all")]
+    [DataRow("bigint", "sum(v)", "", "isnull(g, 0)", "last")]
+    [DataRow("bigint", "sum(v)", "having count(*) > 2", "isnull(g, 0), min(v)", "all")]
+    [DataRow("int", "sum(v)", "having count(*) > 2", "isnull(g, 0)", "last")]
+    [DataRow("bigint", "sum(v)", "having count(*) > 2", "-count(*)", "last")]
+    [DataRow("bigint", "sum(v)", "having count(*) > 2", "case when g = 1 then 0 else 1 end, g", "all")]
+    [DataRow("int", "sum(v)", "having g > 0", "isnull(g, 0)", "all")]
     public void SoDoWhatGroupsAreSortedBy(string type, string value, string having, string orderBy, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
         "create table t (id int primary key, v int, g int); insert t select value, value * 3 % 7 + 1, value % 4 + 1 from generate_series(1, 11); "
         + $"declare @n {type} = 0; select @n = @n + 100000 + {value} from t group by g {having} order by {orderBy}; select iif(@n < 200000, 'last', 'all')"));

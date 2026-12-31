@@ -29,7 +29,10 @@ partial class Selection
         var nullable = source.Columns[index].Nullable && !shape.Excluders.Exists(excluder =>
             excluder.RejectsNull((operand, _) => operand is Reference read && FindSourceColumn(shape.Sources, read.ReferencedName) == (0, index), negate: false));
         return this.valueLookup = new ValueLookup(
-            table, ordinals[index], shape.Excluders.Count != 0, NamesIndex(source, out _), takesLocks: locks.RowTxScoped || locks.SerializableRangeMode is not null || locks.SkipBlockedRows,
+            table, ordinals[index], shape.Excluders.Count != 0, NamesIndex(source, out _), locks,
+            // Real filters the table as it joins it, and so meets the rows this
+            // would never read.
+            mayRaiseApart: ConjunctsOf(shape.Excluders).Exists(conjunct => conjunct.MayRaise && ReadsOnlyLocalColumns(conjunct, shape.Sources)),
             BuildNarrowedProjection(shape, [BooleanExpression.Equality(column, new Reference(ValueLookup.Sought))], pushdown: null),
             nullable ? BuildNarrowedProjection(shape.WithoutFilter(), [new BooleanExpression.IsNullExpression(column, negated: false)], pushdown: null) : null);
     }
@@ -43,13 +46,16 @@ partial class Selection
     /// other than by an equality (<c>WHERE v IN (SELECT u.v FROM u WHERE u.id &lt; t.id)</c>),
     /// which real joins by the value.
     /// </summary>
-    internal sealed class ValueLookup(HeapTable table, int ordinal, bool filters, bool namesIndex, bool takesLocks, Selection plan, Selection? nulls)
+    internal sealed class ValueLookup(HeapTable table, int ordinal, bool filters, bool namesIndex, DataLockPlan locks, bool mayRaiseApart, Selection plan, Selection? nulls)
     {
         /// <summary>What the plan's <c>WHERE</c> calls the value, a name no column can have.</summary>
         public static readonly MultiPartName Sought = new("\0sought");
 
         /// <summary>The most rows a body lists sooner than it is asked of twice.</summary>
         private const int FewRows = 256;
+
+        /// <summary>How many rows ask before the body is listed where its filter may raise for a row none of them asks for.</summary>
+        private const int FewestAsked = 16;
 
         /// <summary>How many of the body's rows are listed in about the time one lookup takes, thinly counted.</summary>
         private const int RowsPerLookup = 64;
@@ -59,14 +65,17 @@ partial class Selection
         /// this row, or null where they are to be listed: listing them for
         /// <paramref name="site"/> costs less, the comparison isn't one an index
         /// or a hash makes, or the body may list a NULL, which leaves a value it
-        /// lacks UNKNOWN, and <paramref name="nullsMatter"/>.
+        /// lacks UNKNOWN, and <paramref name="nullsMatter"/>. So they are too
+        /// where the read keeps its locks and a NULL matters, none of which it
+        /// would then hold a range over.
         /// </summary>
         public bool? Contains(RuntimeContext runtime, SqlValue value, object site, bool nullsMatter)
         {
             var column = table.StoredColumns[ordinal].Type;
+            var keepsLocks = runtime.Batch.PlanForRead(table, locks) is { RowTxScoped: true } or { SerializableRangeMode: not null } or { SkipBlockedRows: true };
             if (!(UncorrelatedSubqueryCache.HasRun(runtime.Batch, site) is null
-                    ? this.AsksFew(runtime, column, value)
-                    : !takesLocks && UncorrelatedSubqueryCache.ListsAnew(runtime.Batch, site, table.Heap.RowCount) && TryPromoteComparableKeyTypes(column, value.Type, out _)))
+                    ? !(keepsLocks && nullsMatter && nulls is not null) && this.AsksFew(runtime, column, value)
+                    : !keepsLocks && !mayRaiseApart && UncorrelatedSubqueryCache.ListsAnew(runtime.Batch, site, table.Heap.RowCount) && TryPromoteComparableKeyTypes(column, value.Type, out _)))
             {
                 return null;
             }
@@ -81,7 +90,7 @@ partial class Selection
             var rows = table.Heap.RowCount;
             return rows > FewRows && !namesIndex && LeadsSomeKeyOrIndex(table, ordinal)
                 && TryPromoteComparableKeyTypes(column, value.Type, out var common) && SqlType.KeepsKeyOrder(column, common)
-                && ++this.SiteOf(runtime).Asked <= Math.Max(SemiJoinProbe.PerRowEvaluationsBeforeBuild, rows / RowsPerLookup);
+                && ++this.SiteOf(runtime).Asked <= (mayRaiseApart ? FewestAsked : Math.Max(SemiJoinProbe.PerRowEvaluationsBeforeBuild, rows / RowsPerLookup));
         }
 
         // Whether the column holds a NULL in any row, which the body's own filter

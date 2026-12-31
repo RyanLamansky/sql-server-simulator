@@ -510,6 +510,62 @@ public sealed class SemiJoinStrategyTests
         IsLessThan(100L, perRow);
     }
 
+    // A condition on the body's own table fails for a row none of the outer rows
+    // comes to once many ask, as real's join filters the table (probed
+    // 2026-12-31 against SQL Server 2025).
+    [TestMethod]
+    [DataRow("a in (select i.a from i where i.id < o.id and 10 / i.z > 0)", 8134)]
+    [DataRow("a not in (select i.a from i where i.id < o.id and 10 / i.z > 0)", 8134)]
+    [DataRow("a in (select i.a from i where i.id < o.id and cast(i.s as int) > 0)", 245)]
+    [DataRow("a = any (select j.a from j where j.id > o.id and 10 / j.z > 0)", 8134)]
+    [DataRow("exists (select 1 from i where i.a = o.a and 10 / i.z > 0)", 8134)]
+    [DataRow("exists (select 1 from i where i.a = o.a and cast(i.s as int) > 0)", 245)]
+    public void ABodysOwnBadRow_FailsTheJoin(string predicate, int number)
+    {
+        var simulation = new Simulation();
+        using var connection = simulation.CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "create table o (id int primary key, a int); insert o select value, value % 9 from generate_series(1, 200); "
+            + "create table i (id int primary key, a int, z int, s varchar(9)); insert i select value, value % 9, iif(value = 100, 0, 1), iif(value = 100, 'x', cast(value as varchar)) from generate_series(1, 200); "
+            + "create table j (id int primary key, a int not null, z int); insert j select value, value % 500, iif(value = 100, 0, 1) from generate_series(1, 1000); create index ja on j (a)";
+        _ = command.ExecuteNonQuery();
+        command.CommandText = $"delete o where {predicate}";
+        AreEqual(number, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+        command.CommandText = "select count(*) from o";
+        AreEqual(200, command.ExecuteScalar());
+    }
+
+    // Under SERIALIZABLE a NULL another session would add to what a NOT IN
+    // lists waits, since it would change the answer.
+    [TestMethod]
+    [DataRow("v not in (select a from i)", true)]
+    [DataRow("id = 2 and v not in (select a from i)", true)]
+    [DataRow("v not in (select a from i where i.id <> o.id)", true)]
+    [DataRow("v in (select a from i)", false)]
+    public void ANotIn_KeepsNullsOut(string predicate, bool waits)
+    {
+        var simulation = new Simulation();
+        using var reader = simulation.CreateDbConnection();
+        reader.Open();
+        using var read = reader.CreateCommand();
+        read.CommandText = "create table o (id int primary key, v int); insert o values (1, 5), (2, 900), (3, null); create table i (id int primary key, a int null); create index ix on i (a); insert i select value, value from generate_series(1, 800)";
+        _ = read.ExecuteNonQuery();
+        read.CommandText = "set transaction isolation level serializable; begin tran";
+        _ = read.ExecuteNonQuery();
+        read.CommandText = $"select count(*) from o where {predicate}";
+        _ = read.ExecuteScalar();
+        using var writer = simulation.CreateDbConnection();
+        writer.Open();
+        using var write = writer.CreateCommand();
+        write.CommandText = "set lock_timeout 0; insert i values (2001, null)";
+        if (waits)
+            AreEqual(1222, Throws<SimulatedSqlException>(() => write.ExecuteNonQuery()).Number);
+        else
+            AreEqual(1, write.ExecuteNonQuery());
+    }
+
     [TestMethod]
     public void UncorrelatedInSubqueryPastTheCap_KeepsTheScan()
     {
