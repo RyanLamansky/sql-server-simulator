@@ -117,6 +117,8 @@ partial class Selection
             if (!weighs || WidensRows(batch, sources, assignments, grouped ? parts : written, grouped ? widened : 0, resolveColumnType))
                 return null;
             var unfiltered = new SortedParts(batch, sources, assignments, parts, resolveColumnType);
+            if (!grouped && windows.Count == 0)
+                unfiltered.AddFilters(fromClause.Excluders);
             foreach (var assignment in assignments)
                 unfiltered.AddRead(assignment.Source);
             if (grouped || windows.Count != 0)
@@ -127,9 +129,9 @@ partial class Selection
                     ? null
                     : AtEnd(assignments, static _ => true);
             }
-            unfiltered.AddFilters(fromClause.Excluders);
             // Whether there is anything to sort is known as the statement runs.
-            sortDecides = new AssigningSort(sources[0], sorting, fromClause.Excluders, [.. assignments], unfiltered.Assigned + widened > unfiltered.Width);
+            sortDecides = new AssigningSort(sources[0], sorting, fromClause.Excluders, [.. assignments], unfiltered.Texts, unfiltered.Assigned + widened - unfiltered.Width,
+                variesInLength: assignments.Exists(static assignment => !assignment.DeclaredType.IsFixedLength) || sorting.Exists(term => !term.Term.GetSqlType(batch, resolveColumnType).IsFixedLength));
             return null;
         }
         var rowByRow = limited || joined || (!settlesFirst && filters && WidensRows(batch, sources, assignments, written, widened: 0, resolveColumnType));
@@ -145,12 +147,17 @@ partial class Selection
     {
         public readonly AssignmentExpression[] Assignments;
 
-        /// <summary>Whether real would sort the rows ahead of filtering them, to be assigned from as they are, if only the filter dropped none (<see cref="Computes"/>).</summary>
+        /// <summary>Whether real may sort the rows ahead of filtering them, to be assigned from as they are, if only the filter dropped none (<see cref="Computes"/>).</summary>
         public readonly bool SortsAheadOfFilter;
 
-        // The table the rows are read from, null where they aren't a table's
-        // as they stand.
+        // The table the rows are read from, null where they aren't a table's as
+        // they stand; the text columns the filter reads, null for one that isn't
+        // the table's; and what those may take, short of which sorting ahead is
+        // the wider way.
         private readonly HeapTable? rowsOf;
+        private readonly List<int?> texts = [];
+        private readonly int room;
+        private readonly bool variesInLength;
 
         // The table the sorted columns come from, null where no index can give
         // their order; the source that tells which columns are read, null
@@ -162,51 +169,60 @@ partial class Selection
         private readonly List<bool> descending = [];
         private readonly List<int> pinned = [];
 
-        public AssigningSort(FromSource source, List<(Expression Term, bool Descending)> terms, List<BooleanExpression> filters, AssignmentExpression[] assignments, bool sortsAheadOfFilter)
+        /// <summary>Whether the rows come of a body that sorts them so itself.</summary>
+        private readonly bool givenInOrder;
+
+        // `texts` are the columns of variable length the filter reads, and
+        // `room` the bytes they may take of a row before sorting ahead of the
+        // filter is the wider way; `variesInLength` says whether the other way
+        // carries anything of variable length too.
+        public AssigningSort(
+            FromSource source, List<(Expression Term, bool Descending)> terms, List<BooleanExpression> filters, AssignmentExpression[] assignments, List<Reference> texts, int room, bool variesInLength)
         {
-            this.Assignments = assignments;
+            (this.Assignments, this.room, this.variesInLength) = (assignments, room, variesInLength);
             var columns = terms.ConvertAll(static term => term.Term as Reference);
+            var filtered = texts.ConvertAll(static text => (Reference?)text);
+            var tests = new List<List<Reference?>>();
+            var sortsAhead = AddTests(filters);
             var throughView = false;
             while (source.LateralPlan is { } plan)
             {
+                // Rows that come of a body as it stands aren't told apart from
+                // those its reader's filter kept.
                 if ((plan.SeekShape ?? source.BodySeekShape) is not { PassesRowsOn: true, Sources: [var beneath], Joins: [] } body)
-                    return;
-                throughView |= plan.SeekShape is null;
-                for (var i = 0; i < columns.Count; i++)
                 {
-                    if (columns[i] is not { } outer || FindSourceColumnOfAnyKind([source], outer.ReferencedName) is not (0, >= 0 and var column)
-                        || column >= body.Projections.Length || body.Projections[column] is not { } projected || Peel(projected) is not Reference read)
+                    this.SortsAheadOfFilter = sortsAhead && texts.Count == 0 && room > 0 && plan.SeekShape is null && source.BodySeekShape is null;
+                    this.givenInOrder = plan.SortedOutputs is { } given && given.Length >= columns.Count;
+                    for (var i = 0; i < columns.Count && this.givenInOrder; i++)
                     {
-                        return;
+                        this.givenInOrder = columns[i] is { } sorted && FindSourceColumnOfAnyKind([source], sorted.ReferencedName) is (0, var column)
+                            && plan.SortedOutputs![i] == (column, terms[i].Descending);
                     }
-                    columns[i] = read;
+                    return;
+                }
+                throughView |= plan.SeekShape is null;
+                foreach (var read in (List<List<Reference?>>)[columns, filtered, .. tests])
+                {
+                    for (var i = 0; i < read.Count; i++)
+                    {
+                        read[i] = read[i] is { } outer && FindSourceColumnOfAnyKind([source], outer.ReferencedName) is (0, >= 0 and var column)
+                            && column < body.Projections.Length && body.Projections[column] is { } projected ? Peel(projected) as Reference : null;
+                    }
                 }
                 (source, filters) = (beneath, body.Filters);
+                sortsAhead &= AddTests(filters);
             }
-            if (source.BackingTable is null)
+            if (source.BackingTable is not { } backing)
                 return;
-            var conjuncts = new List<BooleanExpression>();
-            foreach (var filter in filters)
-                filter.CollectConjuncts(conjuncts);
-            var sought = true;
-            foreach (var conjunct in conjuncts)
-            {
-                var state = (Source: source, Key: ClusteredScan.KeyOrdinals(source.BackingTable) is [var first, ..] ? first : -1, ReadsKey: false, Guesses: false);
-                conjunct.Walk(ref state, static (node, _, ref state) =>
-                {
-                    state.ReadsKey |= node is Reference read && TryIdentifyIndexableColumn(state.Source, read, out var ordinal) && ordinal == state.Key;
-                    state.Guesses |= node is Expression and not (Reference or Parenthesized or TwoSidedExpression or Expressions.Negate or IsNullExpression or Coalesce or CaseExpression or Cast or ConvertExpression)
-                        && Varies(node);
-                    return true;
-                });
-                sought &= state.ReadsKey;
-                // Of what a function makes of a column real has no statistics,
-                // and reckons that some rows go.
-                sortsAheadOfFilter &= !state.Guesses;
-            }
             // Rows sought by the clustered key are filtered already.
-            this.SortsAheadOfFilter = sortsAheadOfFilter && !sought && !source.BackingTable.IsTableVariable;
-            this.rowsOf = source.BackingTable;
+            var key = ClusteredScan.KeyOrdinals(backing) is [var first, ..] ? first : -1;
+            this.SortsAheadOfFilter = sortsAhead && room > texts.Count * TextOverhead && !backing.IsTableVariable && !tests.TrueForAll(read => read.Exists(column => OrdinalOf(column) == key));
+            this.rowsOf = backing;
+            foreach (var text in filtered)
+                this.texts.Add(OrdinalOf(text));
+            if (columns.Contains(null))
+                return;
+            var conjuncts = ConjunctsOf(filters);
             this.pinned.AddRange(CollectSingleValuePins(source, conjuncts).Keys);
             for (var i = 0; i < columns.Count; i++)
             {
@@ -221,17 +237,72 @@ partial class Selection
                     break;
             }
             (this.table, this.source) = (source.BackingTable, throughView ? null : source);
+
+            int? OrdinalOf(Reference? column) => column is not null && TryIdentifyIndexableColumn(source, column, out var ordinal) ? ordinal : null;
+
+            // Notes the columns each condition reads; whether real has
+            // statistics for all of them: of what a function makes of a column
+            // it has none, and reckons that some rows go.
+            bool AddTests(List<BooleanExpression> filters)
+            {
+                var guesses = false;
+                foreach (var conjunct in ConjunctsOf(filters))
+                {
+                    var state = (Read: new List<Reference?>(), Guesses: false);
+                    conjunct.Walk(ref state, static (node, _, ref state) =>
+                    {
+                        if (node is Reference read)
+                            state.Read.Add(read);
+                        state.Guesses |= node is Expression and not (Reference or Parenthesized or TwoSidedExpression or Expressions.Negate or IsNullExpression or Coalesce or CaseExpression or Cast or ConvertExpression)
+                            && Varies(node);
+                        return true;
+                    });
+                    tests.Add(state.Read);
+                    guesses |= state.Guesses;
+                }
+                return !guesses;
+            }
         }
 
         /// <summary>
         /// Whether the assignments are made from the last of the
-        /// <paramref name="sorted"/> rows alone: the filter dropped some. Real
-        /// goes by its statistics, where a filter that keeps every row,
-        /// <c>active = 1</c> of a table all active, is one to sort ahead of
-        /// (probed 2026-12-31 against SQL Server 2025, one row of 2,000 dropped
-        /// being enough to tell).
+        /// <paramref name="sorted"/> rows alone: the filter dropped some of
+        /// those <paramref name="read"/>, or of the table's where a seek or a
+        /// body read them (<paramref name="narrowed"/>), or sorting ahead of it
+        /// is the wider way. Real goes by its statistics, where a filter that
+        /// keeps every row, <c>active = 1</c> of a table all active, is one to
+        /// sort ahead of (one row of 2,000 dropped being enough to tell), and a
+        /// text column the filter reads takes its average length and two bytes,
+        /// two more where nothing else carried is of variable length (probed
+        /// 2026-12-31 against SQL Server 2025).
         /// </summary>
-        public bool Computes(int sorted) => sorted != this.rowsOf?.Heap.RowCount;
+        public bool Computes(int read, int sorted, bool narrowed)
+        {
+            if (sorted != read || (narrowed && this.rowsOf is { } whole && sorted < whole.Heap.CountLiveRows()))
+                return true;
+            if (this.texts.Count == 0)
+                return false;
+            var taken = this.variesInLength ? 0.0 : TextOverhead;
+            foreach (var text in this.texts)
+                taken += TextOverhead + (text is { } ordinal ? this.AverageLength(ordinal) : 0);
+            return taken >= this.room;
+        }
+
+        // The average bytes of a column over the first rows, a NULL taking none.
+        private double AverageLength(int ordinal)
+        {
+            var (bytes, rows) = (0L, 0);
+            foreach (var (_, _, row) in this.rowsOf!.Heap.EnumerateRowsWithAddress())
+            {
+                var value = RowDecoder.DecodeColumn(this.rowsOf.StoredColumns, row, ordinal, this.rowsOf.Heap);
+                bytes += value.IsNull ? 0 : DataLength.ByteCount(value);
+                if (++rows == RowsSampled)
+                    break;
+            }
+            return rows == 0 ? 0 : (double)bytes / rows;
+        }
+
+        private const int TextOverhead = 2, RowsSampled = 1000;
 
         /// <summary>
         /// Whether real sorts the rows and weighs what to sort: not over a heap
@@ -241,7 +312,7 @@ partial class Selection
         public bool Sorts()
         {
             if (this.table is null)
-                return true;
+                return !this.givenInOrder;
             if ((this.table.KeyConstraints.IsEmpty && this.table.Indexes.IsEmpty) || this.ordinals.Count == 0 || InOrder([], []))
                 return false;
             foreach (var ordinal in this.pinned)
@@ -374,8 +445,11 @@ partial class Selection
         private readonly HashSet<ShapeKey> asItStands = [];
         private readonly Dictionary<ShapeKey, int> converted = [];
 
-        /// <summary>What the variables take, and what the parts do.</summary>
+        /// <summary>What the variables take, and what the parts do, save the <see cref="Texts"/>.</summary>
         public int Assigned, Width;
+
+        /// <summary>The columns of variable length a filter reads, whose width real has from its statistics.</summary>
+        public readonly List<Reference> Texts = [];
 
         public SortedParts(
             BatchContext batch, FromSource[] sources, List<AssignmentExpression> assignments, HashSet<ShapeKey> carried, Func<MultiPartName, SqlType> resolveColumnType)
@@ -418,6 +492,25 @@ partial class Selection
         /// <summary>Adds the columns that <paramref name="filters"/>, and those of the source's own body, read.</summary>
         public void AddFilters(List<BooleanExpression> filters)
         {
+            foreach (var filter in ConjunctsOf(filters))
+            {
+                // A LIKE and two columns compared read no average length.
+                if (filter.TryGetLikeOperands(out _, out _, out _, out _)
+                    || ((filter.TryGetEqualityOperands(out var left, out var right) || filter.TryGetRangeOperands(out left, out _, out right)) && left.ReadsAnyColumn() && right.ReadsAnyColumn()))
+                {
+                    continue;
+                }
+                var self = this;
+                filter.Walk(ref self, static (node, _, ref parts) =>
+                {
+                    if (node is Reference column && column.GetSqlType(parts.batch, parts.resolveColumnType) is { IsFixedLength: false } type && !SqlType.IsMaxLength(type)
+                        && parts.carried.Add(GroupingKey(parts.sources, column)))
+                    {
+                        parts.Texts.Add(column);
+                    }
+                    return true;
+                });
+            }
             foreach (var filter in filters)
                 this.AddRead(filter);
             if (this.sources is [{ LateralPlan: { } plan } source] && (plan.SeekShape ?? source.BodySeekShape) is { Sources: [var beneath] } body)
@@ -547,18 +640,36 @@ partial class Selection
         return forms;
     }
 
+    /// <summary><see cref="SortedOutputs"/> of a nested query.</summary>
+    private static (int Column, bool Descending)[]? SortedOutputsOf(FromSource[] sources, List<OrderBySpec> orderBy, List<Expression> expressions)
+    {
+        if (orderBy.Count == 0)
+            return null;
+        var sorted = new (int Column, bool Descending)[orderBy.Count];
+        for (var i = 0; i < sorted.Length; i++)
+        {
+            var column = orderBy[i].IsOrdinal ? orderBy[i].Ordinal - 1
+                : expressions.FindIndex(expression => GroupingKey(sources, Peel(expression)).Equals(GroupingKey(sources, Peel(orderBy[i].Expr!))));
+            if (column < 0)
+                return null;
+            sorted[i] = (column, orderBy[i].Descending);
+        }
+        return sorted;
+    }
+
+    // The assignments made once every row is in, which is all of them or none:
+    // where a row limit has some computed ahead of the sort, those take what
+    // they came to as their row is assigned.
     private static AssignmentExpression?[]? AtEnd(List<AssignmentExpression> assignments, Predicate<AssignmentExpression> computedAhead)
     {
-        var atEnd = new AssignmentExpression?[assignments.Count];
-        var any = false;
-        for (var i = 0; i < atEnd.Length; i++)
+        if (!assignments.TrueForAll(computedAhead))
         {
-            if (!computedAhead(assignments[i]))
-                continue;
-            assignments[i].OnlyComputes = any = true;
-            atEnd[i] = assignments[i];
+            foreach (var assignment in assignments)
+                assignment.ComputedAhead = computedAhead(assignment);
+            return null;
         }
-        return any ? atEnd : null;
+        assignments.ForEach(static assignment => assignment.OnlyComputes = true);
+        return [.. assignments];
     }
 
     private static bool ReadsAggregate(Expression expression)

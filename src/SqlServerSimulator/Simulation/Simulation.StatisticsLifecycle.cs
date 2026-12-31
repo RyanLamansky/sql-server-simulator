@@ -98,9 +98,9 @@ partial class Simulation
     /// built over the table's rows, which lays them out again under a fresh
     /// <c>partition_id</c>, as a build, a rebuild and a clustered index's drop
     /// do and a reorganize, a truncate or a rebuild of another index doesn't
-    /// (probed 2026-12-27 against SQL Server 2025). Over rows it leaves the
-    /// session's <c>@@IDENTITY</c> NULL, where <c>SCOPE_IDENTITY()</c> stays
-    /// (probed 2026-12-29).
+    /// (probed 2026-12-27 against SQL Server 2025). Over rows, deleted
+    /// ones among them, it leaves the session's <c>@@IDENTITY</c> NULL, where
+    /// <c>SCOPE_IDENTITY()</c> stays (probed 2026-12-31).
     /// </summary>
     internal static void NoteIndexBuild(BatchContext batch, HeapTable table, int? indexId, long? partition = null)
     {
@@ -145,7 +145,7 @@ partial class Simulation
     /// </summary>
     internal static StatisticsSnapshot? BuildStatisticsSnapshot(BatchContext batch, HeapTable table, int[] keyOrdinals, int[] densityOrdinals, BooleanExpression? filter)
     {
-        if (table.Heap.RowCount == 0 || keyOrdinals.Length == 0)
+        if (keyOrdinals.Length == 0 || !table.Heap.HoldsRows)
             return null;
 
         var leading = keyOrdinals[0];
@@ -486,7 +486,7 @@ partial class Simulation
     private static bool IsStale(HeapTable table, StatisticsState state, int leadingOrdinal)
     {
         if (state.Snapshot is not { } snapshot)
-            return table.Heap.RowCount > 0;
+            return table.Heap.HoldsRows;
         var modifications = table.ModificationCount(leadingOrdinal) - snapshot.ModificationBase;
         var n = snapshot.UnfilteredRows;
         var threshold = n <= 500

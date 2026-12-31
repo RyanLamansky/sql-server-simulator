@@ -1868,6 +1868,7 @@ internal sealed partial class Selection
                     // Its tables' history repeats their keys.
                     viewPlan.OutputKeys = viewSystemTime is null ? viewBody?.OutputKeys : null;
                     viewPlan.OutputForms = viewBody?.OutputForms;
+                    viewPlan.SortedOutputs = viewBody?.SortedOutputs;
                     viewPlan.FiltersRows = viewBody?.FiltersRows == true;
                     viewPlan.YieldsOneRow = viewBody?.YieldsOneRow == true;
                     viewPlan.YieldsOneRowAtMost = viewSystemTime is null ? viewBody?.YieldsOneRowAtMost == true : viewPlan.YieldsOneRow;

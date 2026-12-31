@@ -236,6 +236,9 @@ internal sealed partial class Selection
     /// </summary>
     internal SortForm[]? OutputForms;
 
+    /// <summary>The columns a nested query's own <c>ORDER BY</c> gives its rows in the order of, a view's plan taking its body's; null where it has none or orders by anything else.</summary>
+    internal (int Column, bool Descending)[]? SortedOutputs;
+
     /// <summary>Whether a nested query keeps only some of its one source's rows, by a filter or a count, a view's plan taking its body's (<see cref="FiltersBeneath"/>).</summary>
     internal bool FiltersRows;
 

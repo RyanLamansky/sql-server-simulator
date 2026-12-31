@@ -72,6 +72,17 @@ public sealed class IndexPropertyMatrixTests
     public void SysIndexColumns_ListsTheSpatialIndexColumn()
         => Assert.AreEqual(6, Objects.ExecuteScalar("select column_id from sys.index_columns where object_id = object_id('t') and index_id = 384000"));
 
+    /// <summary>A table emptied by a <c>DELETE</c> is an empty one to an index and statistics built over it (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AnEmptiedTable_IsAnEmptyOne()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int primary key, v int); insert t select value, value from generate_series(1, 300); delete t; create index ix on t (v)");
+        Assert.AreEqual("0 -", sim.ExecuteScalar(
+            "select concat(cast(indexproperty(object_id('t'), 'ix', 'IndexDepth') as varchar), ' ', isnull(cast(p.rows as varchar), '-')) "
+            + "from sys.stats s cross apply sys.dm_db_stats_properties(s.object_id, s.stats_id) p where s.object_id = object_id('t') and s.name = 'ix'"));
+    }
+
     [TestMethod]
     public void IndexDepth_IsZeroOverAnEmptyTable_OneOverAOnePageOne_AndNullOnAPartitionScheme()
     {

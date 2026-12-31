@@ -691,7 +691,7 @@ partial class Selection
 
         // Keys go into reused scratch, copied only for a row the selection takes.
         var keys = new SqlValue[orderBy.Count];
-        var sequence = 0;
+        var (sequence, read) = (0, 0);
         // The sort reads every row before the first leaves it, so an error any
         // row raises here precedes every INSERT identity draw.
         try
@@ -699,6 +699,7 @@ partial class Selection
             foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
             {
                 currentTuple = tuple;
+                read++;
                 var include = true;
                 foreach (var excluder in excluders)
                 {
@@ -747,7 +748,7 @@ partial class Selection
 
         // A body sorted within the statement isn't what assigns.
         if (batch.CurrentStatement.AssigningSort is { } assigning && ReferenceEquals(expressions[0], assigning.Assignments[0]))
-            batch.CurrentStatement.AssignsAtEnd = assigning.Computes(selection.Count);
+            batch.CurrentStatement.AssignsAtEnd = assigning.Computes(read, selection.Count, narrowed: sources is not [{ LateralPlan: null, Seeks: false }]);
 
         foreach (var entry in selection.Rank(offset, RankWindowEnd(top, offsetCount, fetchCount, selection.Count)))
         {

@@ -1784,6 +1784,9 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// </summary>
     public int RowCount;
 
+    /// <summary>Whether any row is there, one deleted leaving its slot in <see cref="RowCount"/>.</summary>
+    public bool HoldsRows => this.RowCount != 0 && this.EnumerateRowsWithAddress().Any();
+
     /// <summary>
     /// The rows a scan yields — the slots less tombstones and forward targets —
     /// which is what <c>sys.partitions</c> and the other catalog row counts

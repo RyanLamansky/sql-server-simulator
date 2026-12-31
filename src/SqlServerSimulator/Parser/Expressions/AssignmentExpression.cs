@@ -48,6 +48,9 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
     /// <summary>Set for one assigned once every row is in (<see cref="Selection.AssignedAtEnd"/>), which a row only computes.</summary>
     internal bool OnlyComputes;
 
+    /// <summary>Set for one assigned as its row is, among others that are, though computed ahead of the sort with the variables as the statement found them.</summary>
+    internal bool ComputedAhead;
+
     /// <summary>The variable whose value is copied as it stands, <c>@b = @a</c>, which real reads as it assigns rather than ahead of a sort; null for any other value.</summary>
     internal string? Copies
     {
@@ -67,11 +70,12 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
         if (!onlyComputes)
         {
             runtime.Batch.CurrentStatement.NoteAssigning(slot);
-            runtime = new(runtime.ResolveColumn, runtime.Batch, runningVariables: true);
+            if (!this.ComputedAhead)
+                runtime = new(runtime.ResolveColumn, runtime.Batch, runningVariables: true);
         }
         // An append returns a NULL in the value's stead rather than build the
         // string it grew, which no reader of the rows asks for.
-        if (!onlyComputes && this.append is { } append && append.TryAppend(slot, runtime))
+        if (!onlyComputes && !this.ComputedAhead && this.append is { } append && append.TryAppend(slot, runtime))
             return SqlValue.Null(this.DeclaredType);
         var value = this.Source.Run(runtime);
         Cast.RejectRoundingUnderRoundAbort(value, this.DeclaredType, runtime.Batch);

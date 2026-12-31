@@ -151,7 +151,7 @@ internal sealed class IndexProperty : Expression
             return 0;
         if (Simulation.PlacementOf(table, identity) is not null)
             return null;
-        if (table.Heap.RowCount == 0)
+        if (!table.Heap.HoldsRows)
             return 0;
         var depth = 1;
         for (var pages = (long)table.Heap.Pages.Count; pages > 1; pages = (pages + 499) / 500)

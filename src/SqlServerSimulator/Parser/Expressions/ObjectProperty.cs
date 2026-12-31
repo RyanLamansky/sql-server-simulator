@@ -630,7 +630,7 @@ internal sealed class ObjectProperty : Expression
             // and NULL for a table without an index (probed 2026-10-05
             // against SQL Server 2025).
             "TABLEFULLTEXTDOCSPROCESSED" or "TABLEFULLTEXTFAILCOUNT" or "TABLEFULLTEXTPENDINGCHANGES" => fullText is null ? null : 0,
-            "TABLEFULLTEXTITEMCOUNT" => fullText is null ? null : table!.Heap.RowCount,
+            "TABLEFULLTEXTITEMCOUNT" => fullText is null ? null : (int)table!.Heap.CountLiveRows(),
             // Off without a running merge, which is every table here; a
             // table-valued function answers it too (probed 2026-10-02).
             "TABLEFULLTEXTMERGESTATUS" => 0,

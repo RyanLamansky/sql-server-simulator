@@ -625,6 +625,62 @@ public sealed class AssignmentOrderTests
         "create table t (id int primary key, v int, g int, s varchar(10)); insert t select value, value * 10, value * 3 % 7 + 1, char(97 + value * 3 % 7) from generate_series(1, 6); "
         + $"declare @n {type} = 0; select @n = @n + 1000 + {value} from t where {where} order by {orderBy}; select iif(@n < 2000, 'last', 'all')"));
 
+    /// <summary>
+    /// Whether the filter kept every row is asked of the rows there are, not of
+    /// those deleted, rolled back or behind a view; a text column the filter
+    /// reads weighs its average length.
+    /// </summary>
+    [TestMethod]
+    [DataRow("print 'as filled'", "t", "active = 1", "s", "all")]
+    [DataRow("delete t where id = 5", "t", "active = 1", "s", "all")]
+    [DataRow("delete t where id = 200", "t", "v > 0", "s", "all")]
+    [DataRow("begin tran; insert t values (999, 1, 'zz', 1, 'w'); rollback", "t", "active = 1", "s", "all")]
+    [DataRow("update t set s = replicate('long', 5) where id < 50", "t", "active = 1", "s", "all")]
+    [DataRow("delete t where id = 5; update t set active = 0 where id = 9", "t", "active = 1", "s", "last")]
+    [DataRow("print 'as filled'", "(select * from t) q", "v > 0", "s", "all")]
+    [DataRow("print 'as filled'", "(select * from t) q", "v > 50", "s", "last")]
+    [DataRow("print 'as filled'", "vw", "v > 0", "cast(v as bigint)", "all")]
+    [DataRow("delete t where id = 5", "vw", "active = 1", "s desc", "all")]
+    [DataRow("print 'as filled'", "(select top 150 * from t order by id) q", "v > 50", "id", "all")]
+    [DataRow("print 'as filled'", "t", "s <> ''", "v + 1", "all")]
+    [DataRow("print 'as filled'", "t", "s > 'a'", "cast(v as bigint)", "all")]
+    [DataRow("print 'as filled'", "t", "s is not null", "v", "all")]
+    [DataRow("print 'as filled'", "t", "s like 'n%'", "v", "last")]
+    [DataRow("print 'as filled'", "t", "s like 'n%'", "s", "all")]
+    [DataRow("print 'as filled'", "t", "w <> '' and s <> ''", "cast(v as bigint)", "all")]
+    [DataRow("update t set w = replicate('w', 20)", "t", "w <> ''", "v + 1", "last")]
+    public void WhetherAFilterKeptEveryRow(string before, string source, string where, string orderBy, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int primary key, v int, s varchar(20), active bit, w varchar(200)); insert t select value, value * 7 % 101 + 1, concat('n', value % 23), 1, concat('w', value % 9) from generate_series(1, 200)",
+            "create view vw as select * from t",
+            before);
+        AreEqual(expected, sim.ExecuteScalar($"declare @n bigint = 0; select @n = @n + v from {source} where {where} order by {orderBy}; select iif(@n < 2000, 'last', 'all')"));
+    }
+
+    /// <summary>A snapshot's rows are those it reads, whatever was added since.</summary>
+    [TestMethod]
+    public void ASnapshotsOwnRowsAreAllOfThem()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("alter database simulated set allow_snapshot_isolation on");
+        _ = sim.ExecuteNonQuery("create table t (id int primary key, v int, s varchar(20)); insert t select value, value, concat('n', value % 23) from generate_series(1, 100)");
+        using var reader = sim.CreateOpenConnection();
+        _ = reader.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteScalar();
+        _ = sim.ExecuteNonQuery("insert t select value, value, 'later' from generate_series(101, 150)");
+        AreEqual(5050L, reader.CreateCommand("declare @n bigint = 0; select @n = @n + v from t where v > 0 order by s; select @n").ExecuteScalar());
+    }
+
+    /// <summary>Under a row limit a value computed ahead of the sort is assigned as its row is, so that one copying it reads this row's.</summary>
+    [TestMethod]
+    [DataRow("select @n = len(cast(@m as varchar)) + id, @m = @n from c order by len(cast(@m as varchar)) + id desc offset 0 rows", "2,2")]
+    [DataRow("select top 2 @n = -id, @m = @m + @n from c order by -id", "-2,0")]
+    [DataRow("select top 2 @n = @n - id, @m = @m + @n from c order by @n - id", "-2,0")]
+    [DataRow("select top 2 @n = abs(id - 2), @m = @m * 10 + @n from c order by abs(id - 2), id", "1,501")]
+    public void AValueComputedAheadIsAssignedAsItsRowIs(string query, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
+        $"create table c (id int primary key, v int); insert c values (1, 10), (2, 20), (3, 30); declare @n int = 0, @m int = 5; {query}; select concat(@n, ',', @m)"));
+
     /// <summary>Groups sorted by an aggregate are weighed alike, whatever a <c>HAVING</c> keeps of them.</summary>
     [TestMethod]
     [DataRow("int", "sum(v)", "", "sum(v) * 2, min(id)", "all")]
