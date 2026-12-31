@@ -181,13 +181,14 @@ internal sealed class Checksum : Expression
     /// instant. A <c>uniqueidentifier</c> folds its sixteen stored bytes, a
     /// binary its bytes up to the trailing zeros, and a string its characters
     /// up to the trailing spaces — a <c>varchar</c>'s as signed code-page
-    /// bytes, an <c>nvarchar</c>'s as UTF-16 units. <c>CHECKSUM</c> folds a
-    /// string's collation sort weights instead, which are reproduced for
-    /// <c>varchar</c> under <c>SQL_Latin1_General_CP1_CI_AS</c>. A
-    /// <c>sql_variant</c> hashes its base value (an exact number as a
-    /// <c>decimal</c>, an approximate one as a <c>float</c>) XOR its family:
-    /// 1 <c>uniqueidentifier</c>, 2 binary, 3 string, 4 exact, 5 approximate,
-    /// 7 date and time.
+    /// bytes, an <c>nvarchar</c>'s as UTF-16 units — or, by <c>CHECKSUM</c>,
+    /// its collation's sort weights. A <c>sql_variant</c> hashes its base value
+    /// (an exact number as a <c>decimal</c>, an approximate one as a
+    /// <c>float</c>, a string as <c>nvarchar</c>, a <c>smalldatetime</c> as a
+    /// <c>datetime</c>) XOR its family: 1 <c>uniqueidentifier</c>, 2 binary, 3
+    /// string, 4 exact, 5 approximate, 6 <c>time</c>, 7 date and time (probed
+    /// 2026-12-31 against SQL Server 2025; a <c>datetime2</c>'s and a
+    /// <c>datetimeoffset</c>'s there are something else again).
     /// </summary>
     private static uint ValueHash(SqlValue value, bool isBinary)
     {
@@ -216,7 +217,7 @@ internal sealed class Checksum : Expression
             BinarySqlType or VarbinarySqlType or RowVersionSqlType => FoldBytes(WithoutTrailingZeros(value.AsBytes)),
             HierarchyIdSqlType => FoldBytes(WithoutTrailingZeros(value.AsHierarchyIdBytes)),
             SqlVariantSqlType => VariantHash(value.AsVariantInner, isBinary),
-            _ => StringHash(value, isBinary),
+            _ => StringHash(value, isBinary, SqlType.IsNationalStringCategory(type)),
         };
     }
 
@@ -226,9 +227,11 @@ internal sealed class Checksum : Expression
         SqlTypeCategory.Decimal => DecimalHash(inner.AsDecimal38) ^ 4,
         SqlTypeCategory.Money => DecimalHash(inner.AsMoneyDecimal38) ^ 4,
         SqlTypeCategory.Approximate => Fold(BitConverter.DoubleToInt64Bits(inner.Type == SqlType.Real ? inner.AsSingle : inner.AsDouble)) ^ 5,
+        SqlTypeCategory.DateTime when inner.Type is TimeSqlType => ValueHash(inner, isBinary) ^ 6,
+        SqlTypeCategory.DateTime when inner.Type is SmallDateTimeSqlType => DateTimeHash(inner.AsSmallDateTime) ^ 7,
         SqlTypeCategory.DateTime => ValueHash(inner, isBinary) ^ 7,
         SqlTypeCategory.UniqueIdentifier => ValueHash(inner, isBinary) ^ 1,
-        SqlTypeCategory.String => ValueHash(inner, isBinary) ^ 3,
+        SqlTypeCategory.String => StringHash(inner, isBinary, national: true) ^ 3,
         _ => ValueHash(inner, isBinary) ^ 2,
     };
 
@@ -256,11 +259,12 @@ internal sealed class Checksum : Expression
         return hash;
     }
 
-    private static uint StringHash(SqlValue value, bool isBinary)
+    private static uint StringHash(SqlValue value, bool isBinary, bool national)
     {
         var text = value.AsString.TrimEnd(' ');
         var collation = value.Type.Collation ?? Collation.Baseline;
-        var national = SqlType.IsNationalStringCategory(value.Type);
+        if (national)
+            collation = collation.ForUnicodeStorage();
         var hash = 0u;
         // The bytes of varchar data fold as signed ones where nothing weighs
         // them, under BINARY_CHECKSUM or a binary name (probed 2026-12-31

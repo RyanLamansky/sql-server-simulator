@@ -116,4 +116,40 @@ public sealed class IdentityPseudoColumnTests
         WithTable().AssertSqlError("select identitycol from (select id from t) d", 207, "Invalid column name 'identitycol'.");
         WithTable().AssertSqlError("select rowguidcol from t", 207, "Invalid column name 'rowguidcol'.");
     }
+
+    /// <summary>
+    /// Either is read through whatever passes it straight through, in every
+    /// clause of a write too, and two passing one are ambiguous (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select count(rowguidcol) from v", 2)]
+    [DataRow("select count($rowguid) from w", 2)]
+    [DataRow("with c as (select * from v) select count(rowguidcol) from c", 2)]
+    [DataRow("update v set n = 1 where identitycol = 1; select @@rowcount", 1)]
+    [DataRow("delete v where rowguidcol is not null; select @@rowcount", 2)]
+    [DataRow("with c as (select * from g) update c set n = 1 where $rowguid is not null; select @@rowcount", 2)]
+    [DataRow("merge g using (select 1 x) s on identitycol = s.x when matched then update set n = 3; select @@rowcount", 1)]
+    [DataRow("merge g t using v s on t.id = s.id and s.rowguidcol is not null when matched and t.identitycol = 2 then delete; select @@rowcount", 1)]
+    [DataRow("declare @o table (o int); merge g t using (select 1 x) s on t.id = s.x when matched then delete output deleted.identitycol into @o; select o from @o", 1)]
+    [DataRow("insert g ($rowguid, n) values (null, 3); select n from g where k is null", 3)]
+    [DataRow("update g set $rowguid = null; select count(*) from g where k is null", 2)]
+    public void KeyColumns_ReadThroughViewsAndInWrites(string sql, int expected) => AreEqual(expected, WithViews().ExecuteScalar(sql));
+
+    [TestMethod]
+    public void TwoPassingARowGuid_AreAmbiguous()
+    {
+        _ = WithViews().AssertSqlError("select rowguidcol from g a join v b on a.id = b.id", 209);
+        _ = WithViews().AssertSqlError("select $rowguid from (select * from g) d", 207);
+    }
+
+    private static Simulation WithViews()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table g (id int identity primary key, k uniqueidentifier rowguidcol default newid(), n int); insert g (n) values (5), (6)",
+            "create view v as select id, k, n from g",
+            "create view w as select k as renamed from v");
+        return simulation;
+    }
 }

@@ -57,10 +57,12 @@ SQL the engine writes with free text in a literal quotes it through `Literal.Quo
 
 # Unquoted identifier body characters
 
-`Tokenizer.IsIdentifierBodyChar` governs what may follow an unquoted identifier's first character: letters and digits, `_`, **`$`, `#`, `@`**, and Unicode non-spacing marks (so a decomposed spelling — `zzcafe` + U+0301 — tokenizes and resolves to a table created as composed `zzcafé`).
+An unquoted name is made of Unicode 3.2's characters (`IdentifierCharacters`; every character of the basic plane probed 2026-12-31 against SQL Server 2025).
+It starts with a letter, a letter number (`Ⅷ`), `_` or `＿`, and goes on with those, digits, connectors (`・`), format characters, **`$`, `#`, `@`** and combining marks, so Hindi's `नाम` is a name and a decomposed `zzcafe` + U+0301 is the table created as `zzcafé`.
+A letter Unicode got later isn't one, nor is anything past the basic plane, a 𠮷 as little as an emoji.
 
 `$` / `#` / `@` are body-only.
-A *leading* `@` or `#` dispatches separately, as a variable or a temp-table name, and a leading `$` is a currency literal unless it opens one of the `$`-words (`$action`, `$partition`, and the graph pseudo-columns `$node_id` / `$edge_id` / `$from_id` / `$to_id`) — so these three characters only extend an identifier mid-token.
+A *leading* `@` or `#` dispatches separately, as a variable or a temp-table name, and a leading `$`, or any other currency sign Unicode 3.2 had and the backslash (`Tokenizer.IsCurrencySymbol`), is a currency literal unless it opens one of the `$`-words (`$action`, `$partition`, and the graph pseudo-columns `$node_id` / `$edge_id` / `$from_id` / `$to_id`) — so these three characters only extend an identifier mid-token.
 ORMs emit exactly this shape: Django's annotations tests generate crafted aliases like `crafted_alia$`, which is what motivated the rule.
 
 # Reserved keywords as identifiers

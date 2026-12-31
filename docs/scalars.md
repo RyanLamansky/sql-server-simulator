@@ -485,9 +485,8 @@ This is the *argument* rule; the slots these types can't reach at all — sortin
 
 ## Type-check / random scalars: `ISNUMERIC` / `ISDATE` / `RAND` / `CRYPT_GEN_RANDOM`
 - **`ISNUMERIC(expression)`** returns `int` (1 / 0); NULL → 0 (not NULL).
-  Famously lossy on real SQL Server: a bare sign / decimal point / comma / currency symbol returns 1, hex prefixes return 0, internal whitespace breaks the match.
-  The simulator's hand-rolled scanner consumes (in order: optional sign and currency in either order; digit / decimal / comma run; optional `e`/`E`/`d`/`D` exponent requiring a leading digit AND a trailing digit after optional sign).
-  At least one of {digit, decimal/comma, sign, currency} must have been consumed for the result to be true.
+  Text is read in its code page, so `N'２'` is numeric under Latin1, and by one of two conversions (`IsNumeric.LooksNumeric`): a plain number, a sign, digits with a point and an exponent, is one if `float` takes it, and anything else if `money` does.
+  So `'$'`, `','`, `'- 5'` and a tab alone are numeric, and `'1.2.3'`, `'1e400'`, a number with a tab after it and spaces alone aren't (50,000 strings of up to four characters and every character beside a digit compared, 2026-12-31 against SQL Server 2025).
   Every number returns 1, a `bit` included (probed 2026-09-25 against SQL Server 2025).
   `ISNUMERIC` and `ISDATE` refuse the legacy LOBs, `xml`, `sql_variant` and the post-2008 date and time types with Msg 8116 while compiling, and answer 0 for the other types they can't read.
   Anything that doesn't fully consume after trimming whitespace returns 0.
@@ -609,8 +608,7 @@ Probe-confirmed against SQL Server 2025:
   A binary collation folds the UTF-16 units of `nvarchar` data and the bytes of `varchar` data as signed ones (probed 2026-12-31 against SQL Server 2025).
   A `decimal` / `numeric` value hashes as its magnitude rescaled to the widest scale that keeps its integer digits (38 less their count, 38 below one), its significant 32-bit words folded from the lowest: the sign, declared type and trailing zeros drop out (`1`, `10`, `0.1` and `-1` all hash `-1374215283`), a value below one keeps its leading zeros (`0.25` hashes as `25`, `0.025` doesn't), and a magnitude a word narrower folds a word fewer, so `1E-10` hashes as `4294967296` (fitted to 400 random values and every integer to 300, probed 2026-10-18 against SQL Server 2025); `sql_variant`'s exact numbers, `money` included, take the same hash before their family.
   **Divergences**: a string holding a character outside the tables (`Ж`, `日`), or a letter its name's language tailors (`å` under a Danish name, any under a Korean one), doesn't match real's bits.
-  Under `SQL_Latin1_General_CP1_CI_AS`'s `varchar` sort order `Æ`, `æ` and `ß` each take two places in the fold, the pair they sort as: `'ß'` alone is `7072` but `'aß'` `38304` and `'Straße'` `-1434035566` (probed 2026-10-06 against SQL Server 2025 over every byte, alone and behind another).
-  The stand-in keeps real's equalities — a case-insensitive collation folds case — so equal values still hash equal.
+  In a `sql_variant` text is hashed as `nvarchar` whatever its type, and a `datetime2`'s and a `datetimeoffset`'s hash there isn't matched (probed 2026-12-31 against SQL Server 2025).
 - **`CHECKSUM_AGG(expr)`** is the XOR of its `int` operands (NULLs skipped, NULL when none arrive) — real's exact value.
   It takes only `int`; STDEV / VAR and their population forms take a number other than `bit`, and APPROX_COUNT_DISTINCT anything comparable save `sql_variant` / `hierarchyid`, each refusing the rest with Msg 8117 while compiling (state 2 when a DISTINCT would also have to compare an incomparable type).
 - **`APPROX_COUNT_DISTINCT(expr)`** counts exactly, where real's HyperLogLog sketch parts from the exact count once two values share one of its 4096 registers — see [`query.md`](query.md#the-approximate-aggregates) for what was probed and why real's hash isn't reproduced.

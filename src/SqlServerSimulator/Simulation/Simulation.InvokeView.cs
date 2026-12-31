@@ -209,6 +209,7 @@ partial class Simulation
             {
                 AliasType = recorded[i].AliasType,
                 IdentitySource = recorded[i].IdentitySource,
+                PassesRowGuid = recorded[i].PassesRowGuid,
                 DerivedMask = mask,
             };
         }

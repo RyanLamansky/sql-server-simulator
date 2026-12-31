@@ -85,13 +85,13 @@ internal static class JsonText
     /// approximation of the reader stopping early, which the plain paths model
     /// exactly through <see cref="JsonPath.Walk(JsonElement, in JsonScan, out JsonElement)"/>.
     /// </summary>
-    internal static JsonDocument SelectAdvanced(string text, in JsonPath path, List<JsonElement> nodes, out bool found, out bool partial)
+    internal static JsonDocument SelectAdvanced(string text, in JsonPath path, List<JsonElement> nodes, SqlType documentType, out bool found, out bool partial)
     {
         var scan = Scan(text);
         if (scan.Text is null)
             throw scan.Error();
         var doc = Parse(scan.Text);
-        found = path.Select(doc.RootElement, nodes, out partial);
+        found = path.Select(doc.RootElement, nodes, overText: documentType is not JsonSqlType, out partial);
         if (scan.HasError && (!found || nodes.Count == 0))
         {
             doc.Dispose();

@@ -3,18 +3,9 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator.Parser.Expressions;
 
 /// <summary>
-/// SQL <c>ISNUMERIC(expression)</c>: returns <c>int</c> <c>1</c> when the
-/// argument is "numeric-shaped" and <c>0</c> otherwise. Famously lossy — the
-/// implementation here mirrors the probed-against-real-SQL-Server (2025)
-/// state machine, which accepts:
-/// <list type="bullet">
-/// <item><description>Numeric input types (any of <c>tinyint</c>/<c>smallint</c>/<c>int</c>/<c>bigint</c>/<c>decimal</c>/<c>numeric</c>/<c>float</c>/<c>real</c>/<c>money</c>/<c>smallmoney</c>) → always <c>1</c>.</description></item>
-/// <item><description>String input: trimmed (leading + trailing whitespace OK); empty after trim → <c>0</c>.</description></item>
-/// <item><description>Optional leading currency symbol AND/OR sign (either order, max one of each).</description></item>
-/// <item><description>Digit / decimal-point / comma run; lone <c>-</c> / <c>.</c> / <c>,</c> / <c>$</c> all accepted (returning <c>1</c>).</description></item>
-/// <item><description>Optional exponent <c>e</c>/<c>E</c>/<c>d</c>/<c>D</c> only with a leading digit and a trailing digit (after optional sign).</description></item>
-/// <item><description>Anything else → <c>0</c>. Hex (<c>'0xa'</c>) → <c>0</c>. Internal whitespace → <c>0</c>. NULL → <c>0</c> (NOT NULL).</description></item>
-/// </list>
+/// SQL <c>ISNUMERIC(expression)</c>: an <c>int</c>, <c>1</c> for a value of a
+/// numeric type and for text that reads as a number, <c>0</c> otherwise and
+/// for NULL. What text does is <see cref="LooksNumeric"/>.
 /// </summary>
 /// <remarks>Reference: https://learn.microsoft.com/en-us/sql/t-sql/functions/isnumeric-transact-sql</remarks>
 internal sealed class IsNumeric(ParserContext context) : Expression
@@ -29,7 +20,7 @@ internal sealed class IsNumeric(ParserContext context) : Expression
                 or SqlTypeCategory.Approximate or SqlTypeCategory.Money
                 ? SqlValue.FromInt32(1)
             : !SqlType.IsStringCategory(v.Type) || v.OutgrowsScalar(SqlType.Float) ? SqlValue.FromInt32(0)
-            : SqlValue.FromInt32(LooksNumeric(v.AsString) ? 1 : 0);
+            : SqlValue.FromInt32(LooksNumeric(SqlType.IsNationalStringCategory(v.Type) ? Tokenizer.InCodePage(v.AsString, v.Type.Collation ?? runtime.Batch.CurrentDatabase.Collation) : v.AsString) ? 1 : 0);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
@@ -55,72 +46,74 @@ internal sealed class IsNumeric(ParserContext context) : Expression
     }
 
     /// <summary>
-    /// Hand-rolled scanner matching the probed real-server acceptances. The
-    /// algorithm: trim whitespace; consume up to one sign and up to one
-    /// currency symbol in either order; consume a digit/decimal/comma run;
-    /// optionally consume an exponent (requires a digit before AND after).
-    /// At least one of {digit, decimal/comma, sign, currency} must have
-    /// been consumed for the result to be true. This is intentionally
-    /// generous — SQL Server's ISNUMERIC is the historical compatibility
-    /// baseline, and tightening it would drop established matches.
+    /// Whether <paramref name="text"/>, in its code page's characters
+    /// (<c>N'２'</c> is numeric where that has <c>2</c> for it), reads as a
+    /// number. One written plainly — a sign, digits with a point, an exponent,
+    /// white space around — does if it converts to <c>float</c>, so
+    /// <c>'1e5'</c> does and <c>'1e400'</c> or one with a tab after it doesn't;
+    /// anything else does if it converts to <c>money</c>, so <c>'$'</c>,
+    /// <c>','</c>, <c>'- 5'</c> and a tab alone do, but <c>'1.2.3'</c> doesn't,
+    /// nor spaces alone (69,000 strings of up to four characters and every
+    /// character alone, before and after a digit, probed 2026-12-31 against SQL
+    /// Server 2025).
     /// </summary>
-    private static bool LooksNumeric(string raw)
+    private static bool LooksNumeric(string text) =>
+        ReadsAsPlainNumber(text, out var converts) ? converts
+            : !text.AsSpan().Trim(' ').IsEmpty
+                && SqlValue.TryReadMoney(text, out var amount)
+                && amount is >= -922337203685477.5808m and <= 922337203685477.5807m;
+
+    /// <summary>
+    /// Whether <paramref name="text"/> is a plain number, <paramref name="converts"/>
+    /// telling whether <c>float</c> takes it. A NUL ends the text.
+    /// </summary>
+    private static bool ReadsAsPlainNumber(string text, out bool converts)
     {
-        var s = raw.AsSpan().Trim();
-        if (s.IsEmpty)
-            return false;
-
+        converts = false;
         var i = 0;
-        var seenSign = false;
-        var seenCurrency = false;
-        // Sign and currency can appear in either order (probe: '$-1' = '-$1' = 1).
-        while (i < s.Length)
-        {
-            if (!seenSign && (s[i] == '+' || s[i] == '-'))
-            {
-                seenSign = true;
-                i++;
-            }
-            else if (!seenCurrency && IsCurrencySymbol(s[i]))
-            {
-                seenCurrency = true;
-                i++;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        var hasDigit = false;
-        var hasDecimalOrComma = false;
-        while (i < s.Length && (IsAsciiDigit(s[i]) || s[i] == '.' || s[i] == ','))
-        {
-            if (IsAsciiDigit(s[i]))
-                hasDigit = true;
-            else
-                hasDecimalOrComma = true;
+        while (i < text.Length && text[i] is ' ' or '\t' or '\n' or '\r')
             i++;
-        }
-
-        if (i < s.Length && (s[i] == 'e' || s[i] == 'E' || s[i] == 'd' || s[i] == 'D'))
-        {
-            if (!hasDigit)
-                return false;
+        var start = i;
+        if (i < text.Length && text[i] is '+' or '-')
             i++;
-            if (i < s.Length && (s[i] == '+' || s[i] == '-'))
-                i++;
-            if (i >= s.Length || !IsAsciiDigit(s[i]))
-                return false;
-            while (i < s.Length && IsAsciiDigit(s[i]))
-                i++;
+        var whole = Digits(ref i);
+        if (i < text.Length && text[i] == '.')
+        {
+            i++;
+            whole += Digits(ref i);
         }
+        if (whole == 0)
+            return false;
+        var mantissaEnd = i;
+        var exponentStart = i;
+        if (i < text.Length && text[i] is 'e' or 'E' or 'd' or 'D')
+        {
+            i++;
+            exponentStart = i;
+            if (i < text.Length && text[i] is '+' or '-')
+                i++;
+            if (Digits(ref i) == 0)
+                return false;
+        }
+        var end = i;
+        while (i < text.Length && text[i] is ' ' or '\t' or '\n' or '\r')
+            i++;
+        if (i < text.Length && text[i] != '\0')
+            return false;
+        converts = !text.AsSpan(end, i - end).ContainsAnyExcept(' ')
+            && double.IsFinite(double.Parse(
+                exponentStart == mantissaEnd ? text[start..end] : string.Concat(text.AsSpan(start, mantissaEnd - start), "e", text.AsSpan(exponentStart, end - exponentStart)),
+                System.Globalization.CultureInfo.InvariantCulture));
+        return true;
 
-        return i == s.Length && (hasDigit || hasDecimalOrComma || seenSign || seenCurrency);
+        int Digits(ref int at)
+        {
+            var from = at;
+            while (at < text.Length && char.IsAsciiDigit(text[at]))
+                at++;
+            return at - from;
+        }
     }
-
-    private static bool IsAsciiDigit(char c) => c is >= '0' and <= '9';
-    private static bool IsCurrencySymbol(char c) => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.CurrencySymbol;
 
     internal override string DebugDisplay() => $"ISNUMERIC({this.operand.DebugDisplay()})";
 

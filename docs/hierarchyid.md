@@ -5,7 +5,7 @@ Storage, two static factories, six instance methods, comparison, and `ORDER BY` 
 ## Surface
 
 **Static factories**:
-- `hierarchyid::Parse(str)` — parses canonical path syntax (`/`, `/1/`, `/1/2.5/3/`, `/-1/`, etc.).
+- `hierarchyid::Parse(str)` — parses canonical path syntax (`/`, `/1/`, `/1/2.5/3/`, `/-1/`, etc.), a number with no space, plus or leading zero (probed 2026-12-31 against SQL Server 2025).
 - `hierarchyid::GetRoot()` — returns the empty path `/`.
 - Any other name, `parse` included since names match case-sensitively, is Msg 6506 (probed 2026-10-21 against SQL Server 2025).
 

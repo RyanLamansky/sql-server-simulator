@@ -430,4 +430,27 @@ public sealed class JsonContainsTests
     [TestMethod]
     public void QueryOverBoundedText_LeavesSeveralValuesNull() =>
         AreEqual(DBNull.Value, new Simulation().ExecuteScalar("""declare @j nvarchar(100) = N'{"b":[1,2]}'; select json_query(@j, '$.b[*]')"""));
+
+    /// <summary>
+    /// Over text a strict path through a wildcard or a range is found where
+    /// any of the elements has the member; <c>json</c> and a column of
+    /// <c>OPENJSON</c> want it of each (probed 2026-12-31 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select json_value('{\"a\":1,\"b\":{\"x\":2}}', 'strict $.*.x')", "2")]
+    [DataRow("select json_value('[{\"y\":1},{\"x\":2}]', 'strict $[*].x')", "2")]
+    [DataRow("select json_value('[[1],[2,3]]', 'strict $[0 to 1][1]')", "3")]
+    [DataRow("select json_query('[{\"y\":1},{\"x\":2}]', 'strict $[*].x' with array wrapper)", "[2]")]
+    [DataRow("select cast(json_path_exists('[{\"y\":1},{\"x\":2}]', 'strict $[*].x') as varchar)", "1")]
+    [DataRow("select cast(json_path_exists('[1]', 'strict $[0 to 5]') as varchar)", "1")]
+    [DataRow("select cast(json_path_exists(cast('[{\"y\":1},{\"x\":2}]' as json), 'strict $[*].x') as varchar)", "0")]
+    public void AStrictWildcard_OverText_MissesWhereNoneHasIt(string sql, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar(sql));
+
+    [TestMethod]
+    [DataRow("select json_value('[{\"y\":1},{\"z\":2}]', 'strict $[*].x')")]
+    [DataRow("select json_value(cast('[{\"y\":1},{\"x\":2}]' as json), 'strict $[*].x')")]
+    [DataRow("select v from openjson('{\"a\":1,\"b\":{\"x\":2}}') with (v int 'strict $.*.x')")]
+    public void AStrictWildcard_ThatMisses(string sql) => _ = new Simulation().AssertSqlError(sql, 13608);
 }

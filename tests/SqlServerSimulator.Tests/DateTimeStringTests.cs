@@ -129,4 +129,32 @@ public sealed class DateTimeStringTests
     [DataRow("cast('20240105+05:00' as date)")]
     public void IsoDateWithOffset_RefusedElsewhere(string expression)
         => new Simulation().AssertSqlError($"select {expression}", 241);
+
+    /// <summary>
+    /// A month's name takes its day and year around it in any order, the newer
+    /// types and <c>datetime</c> each with forms of their own (every string of
+    /// up to four parts from forty compared with SQL Server 2025, 2026-12-31).
+    /// </summary>
+    [TestMethod]
+    [DataRow("5 2024 January", "2024-01-05", "2024-01-05")]
+    [DataRow("2024 5 January", "2024-01-05", "2024-01-05")]
+    [DataRow("5 24 Jan", "2024-01-05", "2024-01-05")]
+    [DataRow("January, 2024", "2024-01-01", null)]
+    [DataRow("24 January 10:20", "2024-01-01", null)]
+    [DataRow("January 24 10:20", "2024-01-01", null)]
+    [DataRow("2024 January ,5", null, "2024-01-05")]
+    [DataRow("5-January 2024", null, "2024-01-05")]
+    [DataRow("5,January 2024", null, "2024-01-05")]
+    [DataRow("5,2024 January", null, "2024-01-05")]
+    [DataRow("-January 5 2024", null, "2024-01-05")]
+    [DataRow("10:20-January 5 2024", null, "2024-01-05")]
+    [DataRow("2024,5 January", null, null)]
+    [DataRow(" 2024-01-05T10:20:30", null, "2024-01-05")]
+    [DataRow(" 2024-01-05Z", null, "2024-01-05")]
+    [DataRow(" 2024-01-05 10:20:30", "2024-01-05", "2024-01-05")]
+    public void MonthNamesAndLeadingSpaces_ByType(string text, string? newer, string? legacy)
+    {
+        AreEqual((object?)newer ?? DBNull.Value, new Simulation().ExecuteScalar($"select convert(varchar(10), try_cast('{text}' as datetime2), 120)"));
+        AreEqual((object?)legacy ?? DBNull.Value, new Simulation().ExecuteScalar($"select convert(varchar(10), try_cast('{text}' as datetime), 120)"));
+    }
 }

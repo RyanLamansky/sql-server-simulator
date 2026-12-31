@@ -119,7 +119,7 @@ internal sealed class JsonQuery : Expression
         var isJson = jsonValue.Type is JsonSqlType;
         var strict = path.Mode == JsonPathMode.Strict;
         var nodes = new List<JsonElement>();
-        using var doc = JsonText.SelectAdvanced(jsonValue.AsString, path, nodes, out var found, out var partial);
+        using var doc = JsonText.SelectAdvanced(jsonValue.AsString, path, nodes, jsonValue.Type, out var found, out var partial);
         if (!found || (strict && partial))
             return strict ? throw SimulatedSqlException.JsonStrictPathNotFound(JsonText.StrictMissState(jsonValue.Type)) : SqlValue.Null(resultType);
 
@@ -153,7 +153,7 @@ internal sealed class JsonQuery : Expression
         var isJson = jsonValue.Type is JsonSqlType;
         var strict = path.Mode == JsonPathMode.Strict;
         var nodes = new List<JsonElement>();
-        using var doc = JsonText.SelectAdvanced(jsonValue.AsString, path, nodes, out var found, out var partial);
+        using var doc = JsonText.SelectAdvanced(jsonValue.AsString, path, nodes, jsonValue.Type, out var found, out var partial);
         if (!found || nodes.Count == 0 || (strict && partial))
             return strict ? throw SimulatedSqlException.JsonStrictPathNotFound(JsonText.StrictMissState(jsonValue.Type)) : SqlValue.Null(resultType);
         var maxText = !isJson && SqlType.IsMaxLength(jsonValue.Type);

@@ -2682,7 +2682,11 @@ partial class Simulation
                     }
                 }
                 if (columnOrdinal < 0 && colName.StartsWith('$'))
+                {
                     columnOrdinal = Array.FindIndex(table.Columns, c => GraphColumns.IsPseudoColumnFor(c.Name, colName));
+                    if (columnOrdinal < 0)
+                        columnOrdinal = HeapColumn.FindKeyPseudoColumn(table.Columns, new MultiPartName(colName));
+                }
                 if (columnOrdinal < 0)
                 {
                     if (bindErrors?.RecordSetTarget(SimulatedSqlException.InvalidColumnName(colName), expr) == true)

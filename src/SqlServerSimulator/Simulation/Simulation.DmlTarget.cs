@@ -694,15 +694,12 @@ partial class Simulation
     {
         if (view is not null)
         {
-            for (var v = 0; v < view.OutputColumns.Length; v++)
+            if (view.OrdinalOf(name) is var v and >= 0)
             {
-                if (view.Names.Equals(view.OutputColumns[v].Name, name.Leaf))
-                {
-                    var baseOrd = view.BaseColumnOrdinals[v];
-                    return viewRow is not null ? viewRow[v]
-                        : baseOrd < 0 ? SingleBaseViewReader(batch, view, table)(row, v, batch)
-                        : Base(baseOrd);
-                }
+                var baseOrd = view.BaseColumnOrdinals[v];
+                return viewRow is not null ? viewRow[v]
+                    : baseOrd < 0 ? SingleBaseViewReader(batch, view, table)(row, v, batch)
+                    : Base(baseOrd);
             }
             throw RowLocator.IsLocatorName(name)
                 ? SimulatedSqlException.OnlyBaseTableColumnsInTextPtr()

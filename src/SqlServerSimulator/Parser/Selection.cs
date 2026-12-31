@@ -381,6 +381,9 @@ internal sealed partial class Selection
     /// </summary>
     internal IdentityState?[]? ColumnIdentitySources;
 
+    /// <summary>Per output column, whether it passes a <c>ROWGUIDCOL</c> straight through (<see cref="HeapColumn.PassesRowGuid"/>); null when none does.</summary>
+    internal bool[]? ColumnsPassingRowGuid;
+
     /// <summary>
     /// Per output column, how Dynamic Data Masking masks it for a principal
     /// without <c>UNMASK</c> (see <see cref="DataMask"/>); null when no column

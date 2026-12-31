@@ -78,9 +78,8 @@ static class Tokenizer
             '$' when IsDollarWord(command, index, "to_id") => ParseDollarWord(command, ref index, "to_id".Length),
             '$' when IsDollarWord(command, index, "identity") => ParseDollarWord(command, ref index, "identity".Length),
             '$' when IsDollarWord(command, index, "rowguid") => ParseDollarWord(command, ref index, "rowguid".Length),
-            '$' or '¢' or '£' or '¥' or '฿' or (>= '₠' and <= '₱') => ParseCurrencyLiteral(command, ref index),
-            // Non-ASCII BMP letters (fullwidth, accented, Greek, CJK, ...) start identifiers on real SQL Server — probe-confirmed against SQL Server 2025.
-            var c when char.IsLetter(c) => ParseUnquotedStringOrReservedKeyword(command, ref index, compatibilityLevel),
+            var symbol when IsCurrencySymbol(symbol) => ParseCurrencyLiteral(command, ref index),
+            var c when IdentifierCharacters.Starts(c) => ParseUnquotedStringOrReservedKeyword(command, ref index, compatibilityLevel),
             var c => throw StrayCharacter(command, index, c) // Might throw on valid-but-unsupported syntax.
         };
 
@@ -115,6 +114,16 @@ static class Tokenizer
     internal static bool IsBlank(char c) =>
         c is <= ' ' or '\u0085' or '\u00A0' or '\u1680' or (>= '\u2000' and <= '\u200B') or '\u2028' or '\u2029' or '\u202F' or '\u205F' or '\u3000';
 
+    /// <summary>
+    /// Whether <paramref name="c"/> marks an amount of money, in a literal and
+    /// in text converted to <c>money</c>: Unicode 3.2's currency symbols and
+    /// the backslash, which is the yen sign of a Japanese code page. The newer
+    /// ones, the Indian rupee's <c>₹</c> among them, are none (every character
+    /// probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    internal static bool IsCurrencySymbol(char c) =>
+        c is '$' or '\\' or (>= '¢' and <= '¥') or '\u09F2' or '\u09F3' or '฿' or '\u17DB' or (>= '₠' and <= '₱') or '\uFDFC' or '\uFE69' or '\uFF04' or '\uFFE0' or '\uFFE1' or '\uFFE5' or '\uFFE6';
+
     private static Whitespace ParseWhitespace(string command, ref int index)
     {
         var start = index;
@@ -125,30 +134,12 @@ static class Tokenizer
         return new(command, start, index - start);
     }
 
-    /// <summary>
-    /// True when <paramref name="c"/> can continue an unquoted identifier
-    /// (including <c>@</c>-name and <c>#</c>-name) body: letters, digits,
-    /// underscore, plus non-spacing combining marks — probe-confirmed
-    /// (2026-07-13) against SQL Server 2025: a decomposed identifier
-    /// spelling (<c>zzcafe</c> + U+0301 COMBINING ACUTE ACCENT) both
-    /// tokenizes and resolves to a table created as composed
-    /// <c>zzcafé</c>.
-    /// </summary>
-    private static bool IsIdentifierBodyChar(char c) =>
-        char.IsLetterOrDigit(c)
-        // SQL Server allows @, $, #, _ after the first character of a regular
-        // identifier (a leading @ / # is dispatched separately as a variable /
-        // temp name; these only apply mid-identifier). ORMs emit crafted aliases
-        // like `crafted_alia$` (Django's annotations tests).
-        || c is '_' or '$' or '#' or '@'
-        || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark;
-
     private static Token ParseUnquotedStringOrReservedKeyword(string command, ref int index, CompatibilityLevel compatibilityLevel)
     {
         var start = index;
         while (++index < command.Length)
         {
-            if (!IsIdentifierBodyChar(command[index]))
+            if (!IdentifierCharacters.Continues(command[index]))
                 break;
         }
 
@@ -171,7 +162,7 @@ static class Tokenizer
             index++; // optional second '#' for ## globals
         while (index < command.Length)
         {
-            if (!IsIdentifierBodyChar(command[index]))
+            if (!IdentifierCharacters.Continues(command[index]))
                 break;
             index++;
         }
@@ -252,7 +243,7 @@ static class Tokenizer
 
         while (index < command.Length)
         {
-            if (!IsIdentifierBodyChar(command[index]))
+            if (!IdentifierCharacters.Continues(command[index]))
                 break;
             index++;
         }
@@ -290,7 +281,7 @@ static class Tokenizer
     /// collation, and the literal stores <c>?</c> even into an <c>nvarchar</c>
     /// column (probed 2026-09-25 against SQL Server 2025).
     /// </summary>
-    private static string InCodePage(string body, Collation activeCollation)
+    internal static string InCodePage(string body, Collation activeCollation)
     {
         if (System.Text.Ascii.IsValid(body))
             return body;
@@ -526,7 +517,7 @@ static class Tokenizer
             return false;
         if (!command.AsSpan(index + 1, word.Length).Equals(word, StringComparison.OrdinalIgnoreCase))
             return false;
-        return end == command.Length || !IsIdentifierBodyChar(command[end]);
+        return end == command.Length || !IdentifierCharacters.Continues(command[end]);
     }
 
     /// <summary>

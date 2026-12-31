@@ -105,7 +105,9 @@ A range tests `Collation.Compare` and a single member tests `Collation.Equals`, 
 A reversed range (`[c-a]`) is unsatisfiable rather than fatal — `[c-a1]` still matches `1`.
 Members are characters, so `[` + `e` + U+0301 + `]` is one member, and to a binary collation two.
 A pair is one member under a supplementary-character-aware name, two where each half is a character, and none where the collation gives it no weight, so `LIKE N'%[😀]%'` is true of nothing under the default collation (probed 2026-12-31 against SQL Server 2025).
-An empty `[]` and an unterminated `[` never match, real's silent failure.
+An empty `[]` never matches, real's silent failure.
+An escape inside a class makes the next character an ordinary member, a `]`, `-` or `^` too, and is none itself (`[!%]` holds `%` alone); an escaped member can end a range, but begin one only under a binary name or in a `SQL_` name's `varchar`.
+A class without its `]` ends with the pattern, so `LIKE N'%' + N'[ab' + N'%'` finds what ends in `a`, `b` or `%`; under a binary name, and in the `varchar` data of a `SQL_` one, it never matches either (every pattern of up to five parts from three vocabularies compared over eight types and collations, 2026-12-31 against SQL Server 2025).
 
 **Wildcards and the escape character are matched by code point**, never through the collation: a fullwidth `％` is a literal, and `ESCAPE N'e'` makes neither the pattern's `E` nor its `é` an escape.
 What an escape protects is still an ordinary literal that compares under the collation.
@@ -502,7 +504,7 @@ Two more surfaces do **not** follow the database collation (both probe-confirmed
   Note the contrast: *named-argument-to-parameter matching* (`exec p @A=1` against declared `@a`) **does** follow the database collation — on the CS database the case-flipped name doesn't bind (Msg 8144 too-many-arguments for sp_executesql).
 - **Temp-table names** stay case-insensitive on a CS database (`#zzc` ≡ `#ZZC`), consistent with tempdb's server-collation inheritance.
 
-Related tokenizer rule: non-spacing combining marks are identifier *continuation* characters (`Tokenizer.IsIdentifierBodyChar`) — a decomposed spelling (`zzcafe` + U+0301) both tokenizes and resolves against a composed `zzcafé` table on the live server (probed); resolution comes free from the NFC step in hash canonicalization plus the inner equality.
+Related tokenizer rule: combining marks are identifier *continuation* characters (`IdentifierCharacters`) — a decomposed spelling (`zzcafe` + U+0301) both tokenizes and resolves against a composed `zzcafé` table on the live server (probed); resolution comes free from the NFC step in hash canonicalization plus the inner equality.
 
 ### Fixed tokens: `BuiltInToken`
 
@@ -788,6 +790,9 @@ A `CAST` does **not** resolve a conflict — the cast result inherits the source
 
 ## Known gaps
 
+- **A `LIKE` of real's that is wrong by itself**: under the names from `_100` on, a try behind a `%` that fails past a class resumes where it stopped instead of a character on, so a pattern with a `_` or a letter behind the class loses rows and finds others: `N'aab' LIKE N'%[a]_'` is false and `N'aba'` true, and `N'%[a-z]_[0-9]%'` misses `N'a%b:9'`.
+  Here they are matched as the older names match them, which is what the pattern says.
+  149 of the 3,906 patterns of up to five parts from `[a]`, `_`, `%`, `a` and `b` are affected, none of them classes and `%` alone, and no simple rule fits them all (2026-12-31 against SQL Server 2025).
 - **A `CONCAT` into a UTF-8 result keeps bytes no .NET string holds.**
   Real stores an argument's bytes as they are, so `CONCAT('ßé', s)` over a UTF-8 `s` holds `DF E9`, which isn't UTF-8; here each such byte reads as `?`, so `DATALENGTH` agrees but the bytes are `3F 3F`, `LEN` counts two characters where real counts one, and a client shows `?` where real's shows U+FFFD (probed 2026-10-25 against SQL Server 2025).
 - **A standalone combining mark matches any other standalone mark on real.**

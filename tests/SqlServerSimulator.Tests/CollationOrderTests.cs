@@ -180,6 +180,16 @@ public sealed class CollationOrderTests
         AreEqual(expected, new Simulation().ExecuteScalar($"declare @t table (s {type} collate {collation}); insert @t values (N{text.TrimStart('N')}); select checksum(s) from @t"));
     }
 
+    /// <summary>Text in a <c>sql_variant</c> is hashed as Unicode, whatever its type (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("'a'", 113)]
+    [DataRow("N'a'", 113)]
+    [DataRow("'abc'", 1132495867)]
+    [DataRow("cast(N'½' as varchar(5)) collate Latin1_General_BIN2", 190)]
+    [DataRow("cast('10:20' as time)", -1662154672)]
+    public void Checksum_OfAVariant(string value, int expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select checksum(cast({value} as sql_variant))"));
+
     /// <summary>ß isn't ss to a SQL sort order, so a unique column takes both.</summary>
     [TestMethod]
     [DataRow("SQL_Latin1_General_CP1_CI_AS")]

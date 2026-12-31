@@ -251,7 +251,7 @@ internal sealed partial class Selection
         }
 
         var nodes = new List<JsonElement>();
-        if (path.Select(root, nodes, out _) && nodes.Count == 1)
+        if (path.Select(root, nodes, overText: false, out _) && nodes.Count == 1)
         {
             match = nodes[0];
             return JsonWalkResult.Resolved;
@@ -272,7 +272,7 @@ internal sealed partial class Selection
             throw SimulatedSqlException.JsonOpenJsonComplexPath(3);
         JsonText.RejectTextAccessors(path, documentType);
         var nodes = new List<JsonElement>();
-        return path.Select(element, nodes, out _) && nodes.Count > 0 ? nodes[0]
+        return path.Select(element, nodes, overText: false, out var partial) && nodes.Count > 0 && !(partial && path.Mode == JsonPathMode.Strict && path.HasWildcard) ? nodes[0]
             : path.Mode == JsonPathMode.Strict ? throw SimulatedSqlException.JsonStrictPathNotFound(strictNotFoundState)
             : null;
     }

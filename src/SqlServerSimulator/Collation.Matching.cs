@@ -40,6 +40,9 @@ namespace SqlServerSimulator;
 /// </remarks>
 internal abstract partial class Collation
 {
+    /// <summary>Whether a class of a pattern without its <c>]</c> ends with the pattern, rather than matching nothing (see <see cref="Parser.LikeMatcher"/>).</summary>
+    internal virtual bool EndsClassWithPattern => false;
+
     /// <summary>
     /// How many code units of <paramref name="subject"/> the run matches from
     /// its start by their weights, or <c>-1</c>; a binary collation, which has

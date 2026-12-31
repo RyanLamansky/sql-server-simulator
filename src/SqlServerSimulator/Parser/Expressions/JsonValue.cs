@@ -149,7 +149,7 @@ internal sealed class JsonValue : Expression
         JsonText.RejectTextAccessors(path, jsonValue.Type);
         var isJson = jsonValue.Type is JsonSqlType;
         var nodes = new List<JsonElement>();
-        using var doc = JsonText.SelectAdvanced(jsonValue.AsString, path, nodes, out var found, out var partial);
+        using var doc = JsonText.SelectAdvanced(jsonValue.AsString, path, nodes, jsonValue.Type, out var found, out var partial);
         var strict = path.Mode == JsonPathMode.Strict;
         if (!found || nodes.Count == 0 || (strict && partial))
             return strict ? throw SimulatedSqlException.JsonStrictPathNotFound(JsonText.StrictMissState(jsonValue.Type)) : this.NullResult(jsonValue.Type, batch);

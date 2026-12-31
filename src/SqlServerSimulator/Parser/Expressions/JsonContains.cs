@@ -75,7 +75,7 @@ internal sealed class JsonContains : Expression
         var jsonPath = this.path is null ? DefaultPath : JsonPath.Parse(pathValue.AsString, ref this.parsedPath);
         using var doc = JsonText.Parse(documentValue.AsString);
         var nodes = new List<JsonElement>();
-        if (!jsonPath.Select(doc.RootElement, nodes, out _))
+        if (!jsonPath.Select(doc.RootElement, nodes, overText: false, out _))
             return SqlValue.Null(SqlType.Int32);
         if (search.IsNull)
             return SqlValue.FromInt32(0);

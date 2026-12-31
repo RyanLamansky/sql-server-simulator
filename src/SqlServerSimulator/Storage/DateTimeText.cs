@@ -75,7 +75,11 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         value = default;
         // The newer types take a tab wherever they take a space; to the legacy
         // pair a tab is text it can't read (probed 2026-09-24).
-        var scanner = new Scanner(legacy ? text.Trim(' ') : text.Trim(" \t"), legacy, style);
+        var trimmed = legacy ? text.Trim(' ') : text.Trim(" \t");
+        var scanner = new Scanner(trimmed, legacy, style);
+        // To the newer types only a date nothing leads takes a T, a Z or an
+        // offset (probed 2026-12-31).
+        var led = !legacy && trimmed.Length > 0 && text[0] is ' ' or '\t';
         // 1900-01-01 is that day of the Hijri calendar to the newer types.
         DateOnly? noDate = style.IsHijri && !legacy ? DateOnly.FromDateTime(SqlValue.HijriCal.ToDateTime(1900, 1, 1, 0, 0, 0, 0)) : null;
         if (scanner.AtEnd)
@@ -101,7 +105,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 return timeError;
             hasTime = true;
             _ = scanner.SkipSpaces();
-            if (!scanner.AtEnd && scanner.Peek != '+' && scanner.Peek != '-' && !scanner.PeekZ())
+            if (!scanner.AtEnd && scanner.Peek != '+' && (scanner.Peek != '-' || (legacy && scanner.MonthNameFollows())) && !scanner.PeekZ())
             {
                 // A date after the time: the legacy pair's alone.
                 if (!legacy)
@@ -130,7 +134,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             var bareYear = scanner.IsBareYearFrom(dateStart);
             // The legacy pair wants an ISO date's month and day in two digits
             // before a T or a Z.
-            var iso = legacy ? scanner.IsPaddedIso : scanner.IsIso;
+            var iso = legacy ? scanner.IsPaddedIso : scanner.IsIso && !led;
 
             var beforeSeparator = scanner.Position;
             var spaced = scanner.SkipSpaces();
@@ -398,6 +402,15 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             return i > this.Position && MonthNumber(this.text[this.Position..i]) != 0;
         }
 
+        /// <summary>Whether a month's name follows the character here and any spaces.</summary>
+        public readonly bool MonthNameFollows()
+        {
+            var ahead = this;
+            ahead.Position++;
+            _ = ahead.SkipSpaces();
+            return ahead.StartsMonthName();
+        }
+
         /// <summary>Reads the date part.</summary>
         public DateTimeTextError ParseDate(out DateOnly date)
         {
@@ -406,6 +419,13 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             // writes and little else to the legacy pair.
             var takesNames = !this.style.IsHijri && !(this.legacy && this.style.Number == 127);
 
+            // A separator may lead a month's name to the legacy pair (probed
+            // 2026-12-31).
+            if (this.legacy && this.Peek is '-' or '.' or '/' && this.MonthNameFollows())
+            {
+                this.Position++;
+                _ = this.SkipSpaces();
+            }
             if (this.StartsMonthName())
                 return takesNames ? this.ParseMonthFirst(out date) : DateTimeTextError.Syntax;
             if (!this.StartsNumber())
@@ -424,17 +444,52 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 var month = this.ReadMonthName();
                 var afterMonth = this.Position;
                 _ = this.SkipSpaces();
-                if (this.Peek == ',')
+                if (this.Peek == ',' && (this.legacy || firstDigits != 4))
                 {
                     this.Position++;
                     _ = this.SkipSpaces();
                 }
                 if (!this.StartsNumber() || this.StartsTime())
                 {
-                    // A year and a month alone: the first of the month.
+                    // A year and a month alone: the first of the month, a year
+                    // of two digits to the newer types where a time follows
+                    // (probed 2026-12-31).
+                    var beforeTime = !this.legacy && this.StartsTime();
                     this.Position = afterMonth;
-                    return firstDigits == 4 ? this.Build(first, month, 1, out date) : DateTimeTextError.Syntax;
+                    return firstDigits == 4 || (beforeTime && firstDigits <= 2) ? this.Build(Year(first, firstDigits), month, 1, out date) : DateTimeTextError.Syntax;
                 }
+                var last = this.ReadNumber(out var lastDigits);
+                return firstDigits == 4 && lastDigits <= 2 ? this.Build(first, month, last, out date)
+                    : firstDigits <= 2 && lastDigits is not (3 or > 4) ? this.Build(Year(last, lastDigits), month, first, out date)
+                    : DateTimeTextError.Syntax;
+            }
+
+            // A day and a year ahead of the month's name, in either order: 5 2024
+            // January, 2024 5 January; a comma may part them to the legacy pair
+            // (probed 2026-12-31).
+            if (this.legacy && firstDigits <= 2 && this.Peek == ',')
+            {
+                this.Position++;
+                _ = this.SkipSpaces();
+            }
+            if (takesNames && this.StartsNumber())
+            {
+                var other = this.ReadNumber(out var otherDigits);
+                _ = this.SkipSpaces();
+                if (this.StartsMonthName())
+                {
+                    var month = this.ReadMonthName();
+                    return firstDigits == 4 && otherDigits <= 2 ? this.Build(first, month, other, out date)
+                        : firstDigits <= 2 && otherDigits is not (3 or > 4) ? this.Build(Year(other, otherDigits), month, first, out date)
+                        : DateTimeTextError.Syntax;
+                }
+            }
+            else if (takesNames && this.StartsMonthName())
+            {
+                var month = this.ReadMonthName();
+                _ = this.SkipSpaces();
+                if (!this.StartsNumber() || this.StartsTime())
+                    return DateTimeTextError.Syntax;
                 var last = this.ReadNumber(out var lastDigits);
                 return firstDigits == 4 && lastDigits <= 2 ? this.Build(first, month, last, out date)
                     : firstDigits <= 2 && lastDigits is not (3 or > 4) ? this.Build(Year(last, lastDigits), month, first, out date)
@@ -463,7 +518,10 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                     return DateTimeTextError.Syntax;
                 var month = this.ReadMonthName();
                 var afterMonth = this.Position;
-                if (this.ReadDateSeparator() != separator || !this.StartsNumber())
+                var after = this.ReadDateSeparator();
+                if (after == '\0' && this.legacy)
+                    _ = this.SkipSpaces();
+                if ((after != separator && (after != '\0' || !this.legacy)) || !this.StartsNumber() || (after == '\0' && this.StartsTime()))
                 {
                     // 2024-Jun, the first of the month to the legacy pair alone.
                     this.Position = afterMonth;
@@ -594,6 +652,16 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 return this.legacy ? DateTimeTextError.Range : DateTimeTextError.Syntax;
             }
             _ = this.SkipSpaces();
+            // January, 2024: the newer types' alone.
+            if (this.Peek == ',' && !this.legacy)
+            {
+                this.Position++;
+                _ = this.SkipSpaces();
+                if (!this.StartsNumber() || this.StartsTime())
+                    return DateTimeTextError.Syntax;
+                var alone = this.ReadNumber(out var aloneDigits);
+                return aloneDigits == 4 ? this.Build(alone, month, 1, out date) : DateTimeTextError.Syntax;
+            }
             if (!this.StartsNumber())
                 return DateTimeTextError.Syntax;
             var first = this.ReadNumber(out var firstDigits);
@@ -610,7 +678,14 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 this.Position = afterYear;
                 return this.Build(first, month, 1, out date);
             }
+            var afterFirst = this.Position;
             _ = this.SkipSpaces();
+            if (!this.legacy && firstDigits <= 2 && this.StartsTime())
+            {
+                // Jan 24 10:20: the number is a year of two digits.
+                this.Position = afterFirst;
+                return this.Build(Year(first, firstDigits), month, 1, out date);
+            }
             if (this.Peek == ',')
             {
                 this.Position++;

@@ -708,7 +708,7 @@ An edited instance comes back **normalized**, which is what real does and the si
 | `<r><a><![CDATA[x<y]]></a></r>` | `<r><a>x&lt;y</a></r>` |
 | `<r><a></a></r>` | `<r><a/></r>` |
 
-Empty elements self-close with no space before the slash, the XML declaration and insignificant whitespace are dropped, CDATA folds into escaped text, and values take the same position-dependent escaping `FOR XML` applies (`Selection.AppendForXmlText` is shared, so element text escapes `&` `<` `>` CR and an attribute value adds `"` tab LF).
+Empty elements self-close with no space before the slash, the XML declaration and insignificant whitespace are dropped, CDATA folds into escaped text and keeps the white space beside it, an empty section too, and values take the same position-dependent escaping `FOR XML` applies (`Selection.AppendForXmlText` is shared, so element text escapes `&` `<` `>` CR and an attribute value adds `"` tab LF).
 Namespace declarations ride along as attributes and re-emit with their prefixes, an element in the default namespace in scope writing no prefix even where another binds its namespace too.
 A target's notation in the DML messages is its compiled step's, namespace and settled type included (`element(t{urn:t}:sc,#anonymous) ?`, probed 2026-10-20).
 An inserted constructor sheds a prolog binding its position already makes under any prefix and takes the position's own (`<t:i/>` under `xmlns="urn:t"` lands as `<i/>`), keeping it only for an attribute named under it (probed 2026-10-20 against SQL Server 2025).

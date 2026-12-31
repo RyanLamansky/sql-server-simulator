@@ -320,6 +320,13 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     public IdentityState? IdentitySource;
 
     /// <summary>
+    /// Whether a view's (or a derived source's) column passes a
+    /// <c>ROWGUIDCOL</c> straight through, which <c>$rowguid</c> reads while no
+    /// catalog view says so (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    public bool PassesRowGuid;
+
+    /// <summary>
     /// Whether <paramref name="name"/> is a bare <c>$identity</c> or
     /// <c>$rowguid</c>, or their older spellings, the keywords
     /// <c>IDENTITYCOL</c> and <c>ROWGUIDCOL</c>.
@@ -336,21 +343,28 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// The ordinal among <paramref name="columns"/> of the column a bare
     /// <c>$identity</c> or <c>$rowguid</c> names — the identity column, or
     /// the <c>ROWGUIDCOL</c> — or -1; a delimited <c>[$identity]</c> is an
-    /// ordinary name. With <paramref name="passedThrough"/> a column passing an
-    /// identity straight through counts too, as a view's or a CTE's does
-    /// (probed 2026-10-06 against SQL Server 2025).
+    /// ordinary name. With <paramref name="passedThrough"/> a column passing
+    /// either straight through counts too, as a view's or a CTE's does
+    /// (probed 2026-10-06 against SQL Server 2025), and two doing so are Msg 209.
     /// </summary>
     public static int FindKeyPseudoColumn(HeapColumn[] columns, MultiPartName name, bool passedThrough = false)
     {
         if (!IsKeyPseudoName(name))
             return -1;
         var identity = NamesIdentityColumn(name);
+        var found = -1;
         for (var i = 0; i < columns.Length; i++)
         {
-            if (identity ? columns[i].Identity is not null || (passedThrough && columns[i].IdentitySource is not null) : columns[i].IsRowGuidCol)
-                return i;
+            if (identity ? columns[i].Identity is null && !(passedThrough && columns[i].IdentitySource is not null)
+                : !columns[i].IsRowGuidCol && !(passedThrough && columns[i].PassesRowGuid))
+            {
+                continue;
+            }
+            if (found >= 0)
+                throw SimulatedSqlException.AmbiguousColumnName(name.Leaf);
+            found = i;
         }
-        return -1;
+        return found;
     }
 
     /// <summary>
@@ -439,6 +453,7 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
             BoundDefault = this.BoundDefault,
             BoundRule = this.BoundRule,
             IdentitySource = this.IdentitySource,
+            PassesRowGuid = this.PassesRowGuid,
             MaskingFunction = this.MaskingFunction,
             Sensitivity = this.Sensitivity,
             DerivedMask = this.DerivedMask,

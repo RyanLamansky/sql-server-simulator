@@ -210,7 +210,10 @@ internal static class XmlWellFormedness
         private void FlushText()
         {
             if (this.text.Length == 0)
+            {
+                this.textFromMarkup = false;
                 return;
+            }
 
             var preserve = this.preserveWhitespace || (this.preserveFrames.Count > 0 && this.preserveFrames[^1]);
             if (!this.textAllWhitespace || this.textFromMarkup || preserve)
@@ -630,6 +633,9 @@ internal static class XmlWellFormedness
 
             this.p += Opening.Length;
             this.prologOnly = false;
+            // An empty section keeps the white space beside it too (probed
+            // 2026-12-31 against SQL Server 2025).
+            this.textFromMarkup = true;
             while (true)
             {
                 if (this.p >= this.n)

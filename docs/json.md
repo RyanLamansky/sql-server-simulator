@@ -165,7 +165,7 @@ The shared parser takes them everywhere, and what each reader does with a set di
 
 - **Found or not.**
   A path is found when every step named something in at least one value — `[*]` or `.*` over an empty container counts, a range reaching past the end counts for the part inside it, a range that `last` turns backwards selects nothing without missing.
-  `[5 to 7]` over three elements, a wildcard over the wrong kind of value and a missing property are misses; `strict` also reads a partial reach (`[0 to 5]` over one element) as a miss.
+  `[5 to 7]` over three elements, a wildcard over the wrong kind of value and a missing property are misses; `strict` also reads a partial reach (`[0 to 5]` over one element) as a miss, and over `json` or in a column of `OPENJSON` one element of several without the member; over text it is found where any element has it (`strict $[*].x` over `[{"y":1},{"x":2}]`), and `JSON_PATH_EXISTS` over text minds neither (probed 2026-12-31).
 - **`JSON_VALUE` / `JSON_QUERY`** answer as a plain path would when exactly one value is selected, NULL for several — under `strict` Msg 13623 / 13624 State 2 over `json`, Msg 13608 over text (State 2 over `(max)`, 1 over a bounded string) — and a miss as any miss.
   `JSON_QUERY` over a `(max)` string is the exception: several values are each one's text as written — a string's between its quotes, escapes kept — joined by commas (`1,x,{"c":2}`), NULL if one is a JSON `null`, and its strict refusal is Msg 13624 State 4 (probed 2026-10-20 against SQL Server 2025).
 - **`JSON_QUERY … WITH ARRAY WRAPPER`** is the reader built for sets: `[]` for a found-but-empty selection, NULL (Msg 13608 under `strict`, its state as above) for a miss.

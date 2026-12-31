@@ -2752,7 +2752,8 @@ partial class Simulation
         if (destinationView is null)
         {
             return Array.Find(destinationTable.Columns, c => destinationTable.Names.Equals(c.Name, columnName))
-                ?? (columnName.StartsWith('$') ? destinationTable.Columns.FirstOrDefault(c => GraphColumns.IsPseudoColumnFor(c.Name, columnName)) : null)
+                ?? (columnName.StartsWith('$') ? Array.Find(destinationTable.Columns, c => GraphColumns.IsPseudoColumnFor(c.Name, columnName))
+                    ?? (HeapColumn.FindKeyPseudoColumn(destinationTable.Columns, new MultiPartName(columnName)) is var key and >= 0 ? destinationTable.Columns[key] : null) : null)
                 ?? throw SimulatedSqlException.InvalidColumnName(columnName);
         }
         for (var i = 0; i < destinationView.OutputColumns.Length; i++)

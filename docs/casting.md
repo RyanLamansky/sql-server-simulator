@@ -363,6 +363,9 @@ Probed 2026-12-27 against SQL Server 2025: some four hundred spellings under eve
 - **An ISO date with a `T`, a `Z` or an offset attached is year-month-day to the newer types under every style**, `CONVERT(date, '1999-01-02T10:00:00', 3)` included.
   To the older pair a `T` belongs to 0, 126 and 127, a `Z` and AM / PM after a `T` time to 0 and 127, and a numeric date under 126 or 127 takes its time behind a `T` alone.
 - To the older pair 127 reads neither a month name nor an unseparated date.
+- A month's name takes the day and the year around it in any order (`5 2024 January`, `2024 5 January`), and each family has forms of its own: the newer types read `January, 2024` and, before a time, a year of two digits without a day (`January 24 10:20`), the older pair passes over a separator around the name (`5-January 2024`, `-January 5 2024`).
+  To the newer types an ISO date with a `T`, a `Z` or an offset may have nothing before it, a space included.
+  Every string of up to four parts from three vocabularies of twenty was converted to six types on both servers (2026-12-31 against SQL Server 2025): the newer types answer alike throughout, and `datetime` still reads a few nobody writes that this refuses, a separator on both sides of a name (`-May ,2020`) and a time inside or against a date (`2020 10:20May`, `2020-01-02am 13`).
 - Under **130 and 131** every date is one of the Hijri calendar, an unseparated one and an ISO one too, and no month name is read; a time alone falls on 1900-01-01, which the newer types take in that calendar (`2464-12-29`).
 - A number that is no style's is Msg 9809 to the newer types and one more style that reads no numeric date to the older pair.
 

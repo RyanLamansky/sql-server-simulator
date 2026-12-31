@@ -37,14 +37,19 @@ internal sealed class TypeId : Expression
         if (nameValue.IsNull)
             return SqlValue.Null(SqlType.Int32);
 
-        var nameStr = nameValue.CoerceTo(SqlType.NVarchar).AsString.Trim();
+        // Spaces may trail a part, nothing may lead the name, and an empty
+        // schema or database is none ('.int' and '..int' are int; probed
+        // 2026-12-31 against SQL Server 2025).
+        var nameStr = nameValue.CoerceTo(SqlType.NVarchar).AsString.TrimEnd(' ');
+        while (nameStr is ['.', ..])
+            nameStr = nameStr[1..];
         // Strip surrounding brackets on each segment (real SQL Server is
         // case-insensitive and tolerates bracketed names).
         var dotIndex = nameStr.IndexOf('.', StringComparison.Ordinal);
         string schemaPart, leafPart;
         if (dotIndex >= 0)
         {
-            schemaPart = StripBrackets(nameStr[..dotIndex].Trim());
+            schemaPart = StripBrackets(nameStr[..dotIndex].TrimEnd(' '));
             leafPart = StripBrackets(nameStr[(dotIndex + 1)..].Trim());
         }
         else

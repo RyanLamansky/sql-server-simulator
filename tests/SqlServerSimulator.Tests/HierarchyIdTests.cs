@@ -48,6 +48,11 @@ public sealed class HierarchyIdTests
     [DataRow("//")]
     [DataRow("/1//2/")]
     [DataRow("/a/")]
+    [DataRow("/ 1/")]
+    [DataRow("/1 /")]
+    [DataRow("/+1/")]
+    [DataRow("/01/")]
+    [DataRow("/-0/")]
     public void Parse_BadInput_RaisesMsg6522(string input)
         => new Simulation().AssertSqlError($"select hierarchyid::Parse('{input}').ToString()", 6522);
 

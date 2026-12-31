@@ -310,7 +310,10 @@ internal sealed class FromSource(
     public FromSource Named(Collation? names)
     {
         if (this.BackingTable is null && this.BackingView is null && this.RemoteTable is null)
+        {
             this.ColumnNaming = names;
+            this.nameHashes = null;
+        }
         return this;
     }
 
@@ -321,7 +324,50 @@ internal sealed class FromSource(
     /// </summary>
     public bool IsColumn(int column, string name, bool ordinal = false) => this.ColumnNaming is not { } naming
         ? ordinal ? string.Equals(this.ColumnNames[column], name, StringComparison.OrdinalIgnoreCase) : BuiltInToken.Equals(this.ColumnNames[column], name)
-        : string.Equals(this.ColumnNames[column], name, StringComparison.Ordinal) || ((!ordinal || !naming.CaseSensitive) && naming.Equals(this.ColumnNames[column], name));
+        : ordinal ? naming.EqualsOverNameCharacters(this.ColumnNames[column], name) : naming.Equals(this.ColumnNames[column], name);
+
+    /// <summary>
+    /// The first column from <paramref name="from"/> on that
+    /// <paramref name="name"/> names, or -1: by <see cref="IsColumn"/>, or by
+    /// its very spelling where the name is <paramref name="exact"/>. Once a
+    /// wide source has been asked several times its names are hashed and the
+    /// hashes searched, or a list naming each of its columns would compare
+    /// every pair of names several times over.
+    /// </summary>
+    public int NextColumn(string name, bool ordinal, bool exact, int from = 0)
+    {
+        var names = this.ColumnNames;
+        if (ordinal && names.Length >= HashedWidth && (this.nameHashes is not null || ++this.nameLookups > LookupsBeforeHashing))
+        {
+            var hashes = this.nameHashes ??= Array.ConvertAll(names, column => Collation.HashOverNameCharacters(this.ColumnNaming, column));
+            var hash = Collation.HashOverNameCharacters(this.ColumnNaming, name);
+            for (var i = from; i < hashes.Length; i++)
+            {
+                var ahead = hashes.AsSpan(i).IndexOf(hash);
+                if (ahead < 0)
+                    return -1;
+                i += ahead;
+                if (Names(i))
+                    return i;
+            }
+            return -1;
+        }
+        for (var i = from; i < names.Length; i++)
+        {
+            if (Names(i))
+                return i;
+        }
+        return -1;
+
+        bool Names(int column) => exact ? string.Equals(names[column], name, StringComparison.Ordinal) : this.IsColumn(column, name, ordinal);
+    }
+
+    private const int HashedWidth = 12, LookupsBeforeHashing = 16;
+
+    private int nameLookups;
+
+    /// <summary>Each column's name hashed (<see cref="Collation.HashOverNameCharacters"/>), null until asked for.</summary>
+    private int[]? nameHashes;
 
     /// <summary>
     /// Whether the part of <paramref name="name"/> ahead of its last names

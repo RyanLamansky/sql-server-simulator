@@ -222,6 +222,7 @@ partial class Simulation
         // resolver, so a cross-collation comparison, a legacy-LOB string-scalar
         // argument or an unknown column reports while compiling the way real
         // does rather than once a candidate row pairs up.
+        columnScope.BindKeyColumns(onPredicate);
         columnScope.NoteNullReads(onPredicate);
         onPredicate.Bind(context.Batch, resolveTypeBoth);
         onPredicate = BooleanExpression.OrderedForFilter(onPredicate, context.Batch, resolveTypeBoth);
@@ -957,7 +958,12 @@ partial class Simulation
     /// </summary>
     private static FromSource MergeMatchSource(string alias, string[] columnNames, SqlType[] schema, Selection? body = null, HeapTable? table = null, View? view = null, bool[]? untypedNulls = null)
     {
-        var columns = table?.Columns ?? [.. columnNames.Select((name, i) => new HeapColumn(name, schema[i], maxLength: null, nullable: true) { IsUntypedNull = untypedNulls?[i] == true })];
+        var columns = table?.Columns ?? [.. columnNames.Select((name, i) => new HeapColumn(name, schema[i], maxLength: null, nullable: true)
+        {
+            IsUntypedNull = untypedNulls?[i] == true,
+            IdentitySource = view?.OutputColumns[i].IdentitySource ?? body?.ColumnIdentitySources?[i],
+            PassesRowGuid = view?.OutputColumns[i].PassesRowGuid ?? body?.ColumnsPassingRowGuid?[i] ?? false,
+        })];
         return new FromSource(alias, columnNames, columns, table?.StoredColumns ?? columns, table?.StorageOrdinals, table?.Heap, [], lateralPlan: body, backingTable: table, backingView: view);
     }
 
@@ -1546,6 +1552,39 @@ partial class Simulation
         private readonly HeapColumn[] targetColumns = targetColumns;
         private readonly string[] sourceColumnNames = sourceColumnNames;
         private readonly SqlType[] sourceSchema = sourceSchema;
+        private readonly FromSource[] sources = sources;
+
+        /// <summary>
+        /// Rewrites each bare <c>$identity</c> or <c>$rowguid</c> in
+        /// <paramref name="root"/>, by either of its spellings, to the column of
+        /// the side it reads (probed 2026-12-31 against SQL Server 2025).
+        /// </summary>
+        public void BindKeyColumns(ExpressionNode root) =>
+            root.Walk((node, _) =>
+            {
+                if (node is not Reference { ReferencedName: var name } reference || !HeapColumn.IsKeyPseudoName(name))
+                    return true;
+                MultiPartName? read = null;
+                if (name.Count == 1 || this.names.Written.Equals(name.ImmediateQualifier, this.targetAlias))
+                    Note(this.targetAlias, HeapColumn.FindKeyPseudoColumn(this.targetColumns, name, passedThrough: true) is var own and >= 0 ? this.targetColumns[own].Name : null);
+                foreach (var source in this.sources)
+                {
+                    if (name.Count == 1 || source.IsNamedBy(name))
+                        Note(source.Qualifier, source.KeyPseudoColumn(name) is var key and >= 0 ? source.ColumnNames[key] : null);
+                }
+                if (read is { } bound)
+                    reference.ReferencedName = bound;
+                return true;
+
+                void Note(string? qualifier, string? column)
+                {
+                    if (column is null)
+                        return;
+                    if (read is not null)
+                        throw SimulatedSqlException.AmbiguousColumnName(name.Leaf);
+                    read = qualifier is null ? new MultiPartName(column) : new MultiPartName(qualifier).WithAddedPart(column);
+                }
+            });
 
         /// <summary>
         /// Marks each reference in <paramref name="root"/> that reads a source
@@ -1718,6 +1757,7 @@ partial class Simulation
                     searchCondition = BooleanExpression.Parse(context);
                 }
                 Selection.RefuseClauseAggregates(context.Batch, conditionAggregates, static () => SimulatedSqlException.AggregateInMergeWhenClause());
+                scope.BindKeyColumns(searchCondition);
                 scope.NoteNullReads(searchCondition);
                 searchCondition.BindCarryingTypeChecks(context.Batch, conditionResolver);
             }
@@ -2008,6 +2048,7 @@ partial class Simulation
                     throw SimulatedSqlException.CannotInsertExplicitTimestamp();
                 continue;
             }
+            scope.BindKeyColumns(insertValues[i]);
             scope.NoteNullReads(insertValues[i]);
             if (insertValues[i] is not Parser.Expressions.DefaultValueExpression)
                 AssignmentRules.RequireAssignable(insertValues[i], insertValues[i].GetSqlType(context.Batch, resolveType), columns[i].Type);
@@ -2167,6 +2208,7 @@ partial class Simulation
                     }
                     else
                     {
+                        scope.BindKeyColumns(rhs);
                         scope.NoteNullReads(rhs);
                         AssignmentRules.RequireAssignable(rhs, rhs.GetSqlType(context.Batch, resolveType), targetColumn.Type);
                         assignments.Add((ordinal, rhs));
@@ -2335,6 +2377,7 @@ partial class Simulation
                 continue;
             }
             var expr = ParseOutputItem(context);
+            GraphColumns.BindPseudoReferences(expr, targetColumns);
             switch (context.Token)
             {
                 case ReservedKeyword { Keyword: Keyword.As }:

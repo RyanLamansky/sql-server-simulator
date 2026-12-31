@@ -638,10 +638,11 @@ internal readonly struct JsonPath
     /// <paramref name="partial"/> reports a segment that missed in some value
     /// it was applied to — an index past the end, an absent property, an
     /// accessor over the wrong kind of value — which <c>strict</c> reads as a
-    /// miss even when the path was found elsewhere (probed 2026-09-27 against
-    /// SQL Server 2025).
+    /// miss even when the path was found elsewhere, but for one of a wildcard's
+    /// or a range's elements having no such member <paramref name="overText"/>
+    /// (probed 2026-09-27 and 2026-12-31 against SQL Server 2025).
     /// </summary>
-    public bool Select(JsonElement root, List<JsonElement> nodes, out bool partial)
+    public bool Select(JsonElement root, List<JsonElement> nodes, bool overText, out bool partial)
     {
         partial = false;
         nodes.Clear();
@@ -653,8 +654,9 @@ internal readonly struct JsonPath
             var matched = false;
             foreach (var node in nodes)
             {
-                matched |= SelectFrom(node, segment, next, out var complete);
-                partial |= !complete;
+                var reached = SelectFrom(node, segment, next, out var complete);
+                matched |= reached;
+                partial |= !complete && (reached || !overText);
             }
             nodes.Clear();
             if (!matched)

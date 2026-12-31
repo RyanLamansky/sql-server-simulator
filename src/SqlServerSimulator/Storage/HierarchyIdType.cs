@@ -96,8 +96,11 @@ internal sealed class HierarchyIdSqlType() : SqlType(SqlTypeCategory.Other, Type
                 var slice = segment[start..i];
                 // Labels span real's whole ordinal domain, which is wider
                 // than int; one outside it is as malformed as a non-numeric
-                // slice, and real reports the same Msg 6522 for both.
-                if (!long.TryParse(slice, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value)
+                // slice, and real reports the same Msg 6522 for both. One takes
+                // a minus but no plus, no space and no leading zero (probed
+                // 2026-12-31 against SQL Server 2025).
+                if (!long.TryParse(slice, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var value)
+                    || slice is ['+', ..] or ['-', '0', ..] or ['0', _, ..]
                     || value < HierarchyIdOrdPath.DomainMin
                     || value > HierarchyIdOrdPath.DomainMax)
                 {

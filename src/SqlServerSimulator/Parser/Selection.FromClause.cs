@@ -1645,6 +1645,7 @@ internal sealed partial class Selection
                             XmlSchemaCollection = cteBinding.Plan.ColumnXmlTypings?[ci].Collection,
                             XmlDocument = cteBinding.Plan.ColumnXmlTypings?[ci].Document ?? false,
                             IdentitySource = cteBinding.Plan.ColumnIdentitySources?[ci],
+                            PassesRowGuid = cteBinding.Plan.ColumnsPassingRowGuid?[ci] ?? false,
                             DerivedMask = cteBinding.Plan.ColumnMasks?[ci],
                         };
                     }
@@ -2397,6 +2398,7 @@ internal sealed partial class Selection
                 XmlSchemaCollection = derivedSelection.ColumnXmlTypings?[ci].Collection,
                 XmlDocument = derivedSelection.ColumnXmlTypings?[ci].Document ?? false,
                 IdentitySource = derivedSelection.ColumnIdentitySources?[ci],
+                PassesRowGuid = derivedSelection.ColumnsPassingRowGuid?[ci] ?? false,
                 DerivedMask = derivedSelection.ColumnMasks?[ci],
             };
         }

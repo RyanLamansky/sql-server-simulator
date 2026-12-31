@@ -81,6 +81,17 @@ internal sealed class View(
     /// <summary>The collation its columns' names compare under: its own database's (see <see cref="HeapTable.Names"/>).</summary>
     public Collation Names => this.Schema.Database.Collation;
 
+    /// <summary>The ordinal of the output column <paramref name="name"/>'s last part names, by its name or as the identity or <c>ROWGUIDCOL</c> it passes through; -1 for none.</summary>
+    public int OrdinalOf(MultiPartName name)
+    {
+        for (var i = 0; i < this.OutputColumns.Length; i++)
+        {
+            if (this.Names.Equals(this.OutputColumns[i].Name, name.Leaf))
+                return i;
+        }
+        return HeapColumn.FindKeyPseudoColumn(this.OutputColumns, name, passedThrough: true);
+    }
+
     /// <summary>
     /// Raw source text of the body's SELECT statement (between <c>AS</c>
     /// and the end of the statement). Re-parsed per FROM-clause reference.

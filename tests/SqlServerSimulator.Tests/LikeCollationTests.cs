@@ -444,4 +444,45 @@ public sealed class LikeCollationTests
     [DataRow("N'crème brûlée' collate Latin1_General_CS_AS like N'%Brûlée%'", 0)]
     public void Contains_OverAccentedText(string condition, int expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"select iif({condition}, 1, 0)"));
+
+    /// <summary>
+    /// A class without its <c>]</c> ends with the pattern where text compares
+    /// by weights, and an escape in one makes the next character an ordinary
+    /// member (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("%[ab%", "a b % xa xb%", "")]
+    [DataRow("x[ab", "xa", "")]
+    [DataRow("[^", "a b c ! % ] - ^", "")]
+    [DataRow("%[", "", "")]
+    [DataRow("[!%]", "%", "%")]
+    [DataRow("[!]]", "]", "]")]
+    [DataRow("[^!]]", "a b c ! % - ^", "a b c ! % - ^")]
+    [DataRow("[a!-c]", "a c -", "a c -")]
+    [DataRow("[a-!c]", "a b c", "a b c")]
+    [DataRow("[!a-c]", "a c -", "a b c")]
+    [DataRow("[!^a]", "a ^", "a ^")]
+    [DataRow("[a!]", "a ]", "")]
+    [DataRow("[a!", "", "")]
+    public void AClass_ItsEscapesAndItsMissingEnd(string pattern, string byWeights, string otherwise)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table t (id int identity, s nvarchar(9)); insert t values ('a'), ('b'), ('c'), ('!'), ('%'), (']'), ('-'), ('^'), ('xa'), ('xb%')").ExecuteNonQuery();
+        AreEqual(byWeights, Matches("s"));
+        AreEqual(byWeights, Matches("cast(s as varchar(9)) collate Latin1_General_CI_AS"));
+        AreEqual(otherwise, Matches("cast(s as varchar(9))"));
+        AreEqual(otherwise, Matches("s collate Latin1_General_BIN2"));
+
+        string Matches(string subject) =>
+            (string)connection.CreateCommand($"select isnull(string_agg(s, ' ') within group (order by id), '') from t where {subject} like '{pattern}' escape '!'").ExecuteScalar()!;
+    }
+
+    [TestMethod]
+    [DataRow("%[ab%", "xb%", 3)]
+    [DataRow("%[ab", "xa", 2)]
+    [DataRow("%x[ab%", "xa", 1)]
+    [DataRow("[ab", "b", 1)]
+    [DataRow("[ab", "xb", 0)]
+    public void PatIndex_OfAClassWithoutItsEnd(string pattern, string text, int expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select patindex(N'{pattern}', N'{text}')"));
 }

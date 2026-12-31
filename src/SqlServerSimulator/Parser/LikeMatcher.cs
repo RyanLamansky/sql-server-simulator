@@ -200,7 +200,7 @@ internal sealed class LikeMatcher
                 SegmentKind.Literal => this.MatchLiteral(s, pos, segment.Text, ascii),
                 SegmentKind.Single => NoneAsMiss(this.ElementLength(s, pos, ascii)),
                 SegmentKind.Class => this.MatchClass(s, pos, segment.Class!, ascii),
-                _ => -1, // Never — an empty or unterminated class
+                _ => -1, // Never — an empty class, or an unterminated one it isn't read in
             };
 
             if (consumed < 0)
@@ -558,7 +558,7 @@ internal sealed class LikeMatcher
         Any = 2,
         Class = 3,
 
-        /// <summary>An empty or unterminated class — SQL Server's silent never-match.</summary>
+        /// <summary>An empty class, or an unterminated one where that isn't read — SQL Server's silent never-match.</summary>
         Never = 4,
     }
 
@@ -661,7 +661,8 @@ internal sealed class LikeMatcher
         if (forPatIndex)
         {
             anchorStart = !StartsWithUnescapedPercent(pattern, escapeChar);
-            anchorEnd = !EndsWithUnescapedPercent(pattern, escapeChar);
+            // A last % inside a class the pattern's end closes is a member of it.
+            anchorEnd = !EndsWithUnescapedPercent(pattern, escapeChar) || (collation.EndsClassWithPattern && LeavesClassOpen(pattern));
             // A run of them is one: PATINDEX('%%b', 'aab') is 3 (probed
             // 2026-12-30 against SQL Server 2025).
             var start = anchorStart ? 0 : 1;
@@ -712,7 +713,7 @@ internal sealed class LikeMatcher
 
                 case '[':
                     FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
-                    i = AppendClass(body, i, collation, segments);
+                    i = AppendClass(body, i, escapeChar, collation, segments);
                     break;
 
                 default:
@@ -749,47 +750,56 @@ internal sealed class LikeMatcher
 
     /// <summary>
     /// Appends the class starting at <paramref name="start"/> (the <c>[</c>)
-    /// and returns the position after its <c>]</c>. An unterminated <c>[</c>
-    /// and an empty <c>[]</c> both compile to the never-match segment, real's
-    /// silent failure for either. <c>[^]</c> is the any-character form: a
-    /// negated class with no members.
+    /// and returns the position after its <c>]</c>. An empty <c>[]</c>
+    /// compiles to the never-match segment, real's silent failure, and
+    /// <c>[^]</c> is the any-character form: a negated class with no members.
+    /// One without its <c>]</c> ends with the pattern where text compares by
+    /// its weights, so <c>N'%[ab%'</c> is true of what ends in <c>a</c>,
+    /// <c>b</c> or <c>%</c>, and never matches under a binary name or as a
+    /// <c>SQL_</c> name's <c>varchar</c> (probed 2026-12-31 against SQL Server
+    /// 2025).
     /// </summary>
-    private static int AppendClass(string pattern, int start, Collation collation, List<Segment> segments)
+    /// <remarks>
+    /// An escape makes the character after it an ordinary member, a <c>]</c>,
+    /// a <c>-</c> or a <c>^</c> too, and is none itself: <c>[!%]</c> holds
+    /// <c>%</c> alone, and one with nothing after it matches nothing. An
+    /// escaped member may end a range, but begin one only where the class is
+    /// not read by weights (probed 2026-12-31 against SQL Server 2025).
+    /// </remarks>
+    private static int AppendClass(string pattern, int start, char? escapeChar, Collation collation, List<Segment> segments)
     {
-        var contentStart = start + 1;
-        var end = pattern.IndexOf(']', contentStart);
-        if (end < 0)
-        {
-            segments.Add(new Segment(SegmentKind.Never, string.Empty, null));
-            return pattern.Length;
-        }
-
-        var content = pattern[contentStart..end];
-        if (content.Length == 0)
-        {
-            segments.Add(new Segment(SegmentKind.Never, string.Empty, null));
-            return end + 1;
-        }
-
-        var negated = content[0] == '^';
+        var at = start + 1;
+        var negated = at < pattern.Length && pattern[at] == '^' && escapeChar != '^';
         if (negated)
-            content = content[1..];
+            at++;
 
         // Class members are characters, not code units: `[e + U+0301]` is one
         // member (probe-confirmed — it matches the composed é and neither the
         // bare e nor the bare mark). Where each half of a pair is a character,
         // each is a member, and to a binary collation everything is.
-        var members = new List<string>();
-        for (var i = 0; i < content.Length;)
+        var members = new List<(string Text, bool Escaped)>();
+        var closed = false;
+        while (at < pattern.Length && !closed)
         {
+            var escaped = pattern[at] == escapeChar;
+            if (!escaped && pattern[at] == ']')
+            {
+                closed = true;
+                at++;
+                continue;
+            }
+            if (escaped && ++at == pattern.Length)
+                return Never();
             var length = 1;
-            if (collation.SurrogateMatching != SurrogateMatching.CodeUnits && char.IsHighSurrogate(content[i]) && i + 1 < content.Length && char.IsLowSurrogate(content[i + 1]))
+            if (collation.SurrogateMatching != SurrogateMatching.CodeUnits && char.IsHighSurrogate(pattern[at]) && at + 1 < pattern.Length && char.IsLowSurrogate(pattern[at + 1]))
                 length = 2;
-            while (collation.Weightless is not null && i + length < content.Length && IsCombiningMark(content[i + length], collation.Weightless))
+            while (collation.Weightless is not null && at + length < pattern.Length && IsCombiningMark(pattern[at + length], collation.Weightless))
                 length++;
-            members.Add(content.Substring(i, length));
-            i += length;
+            members.Add((pattern.Substring(at, length), escaped));
+            at += length;
         }
+        if ((!closed && !collation.EndsClassWithPattern) || (members.Count == 0 && !negated))
+            return Never();
 
         var singles = new List<string>();
         var bounds = new List<string>();
@@ -797,24 +807,30 @@ internal sealed class LikeMatcher
         {
             // A `-` is a range only between two members; leading or trailing
             // it is an ordinary member (`[-a]` and `[a-]` both match it).
-            if (i + 2 < members.Count && members[i + 1] == "-")
+            if (i + 2 < members.Count && members[i + 1] is ("-", false) && !(members[i].Escaped && collation.EndsClassWithPattern))
             {
-                if (!WeighsNothing(members[i]) && !WeighsNothing(members[i + 2]))
+                if (!WeighsNothing(members[i].Text) && !WeighsNothing(members[i + 2].Text))
                 {
-                    bounds.Add(members[i]);
-                    bounds.Add(members[i + 2]);
+                    bounds.Add(members[i].Text);
+                    bounds.Add(members[i + 2].Text);
                 }
                 i += 3;
                 continue;
             }
 
-            if (!WeighsNothing(members[i]))
-                singles.Add(members[i]);
+            if (!WeighsNothing(members[i].Text))
+                singles.Add(members[i].Text);
             i++;
         }
 
         segments.Add(new Segment(SegmentKind.Class, string.Empty, new CharClass(negated, [.. singles], [.. bounds], collation)));
-        return end + 1;
+        return at;
+
+        int Never()
+        {
+            segments.Add(new Segment(SegmentKind.Never, string.Empty, null));
+            return closed ? at : pattern.Length;
+        }
 
         // What weighs nothing is no member and bounds no range: `[😀]` matches
         // nothing where the collation knows no emoji, the empty string and the
@@ -834,6 +850,19 @@ internal sealed class LikeMatcher
 
     private static bool StartsWithUnescapedPercent(string pattern, char? escapeChar) =>
         pattern.Length > 0 && pattern[0] == '%' && !(escapeChar.HasValue && pattern.Length >= 2 && pattern[0] == escapeChar.Value);
+
+    /// <summary>Whether a <c>[</c> of <paramref name="pattern"/> has no <c>]</c>.</summary>
+    private static bool LeavesClassOpen(string pattern)
+    {
+        for (var open = pattern.AsSpan().IndexOf('['); open >= 0;)
+        {
+            var close = pattern.IndexOf(']', open + 1);
+            if (close < 0)
+                return true;
+            open = pattern.IndexOf('[', close + 1);
+        }
+        return false;
+    }
 
     /// <summary>
     /// True when the pattern's final character is <c>%</c> and isn't preceded

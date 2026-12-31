@@ -505,6 +505,7 @@ internal sealed partial class Selection
             ColumnMasks = CombinedMasks(left.ColumnMasks, right.ColumnMasks, combinedSchema.Length, classifiesByFirst: kind is SetOpKind.Except or SetOpKind.Intersect),
             ColumnNullability = combinedNullability,
             ColumnIdentitySources = kind is SetOpKind.Except or SetOpKind.Intersect ? left.ColumnIdentitySources : null,
+            ColumnsPassingRowGuid = kind is SetOpKind.Except or SetOpKind.Intersect ? left.ColumnsPassingRowGuid : null,
             // A set operation's columns read as neither updatable nor computed
             // (captured 2026-09-26), and as updatability-unknown through a view.
             ColumnWireFlags = DerivedColumns(combinedSchema.Length),

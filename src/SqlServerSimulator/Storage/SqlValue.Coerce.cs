@@ -1011,29 +1011,37 @@ internal readonly partial struct SqlValue
     /// 2026-09-24)</item>
     /// </list>
     /// </summary>
-    private static decimal ParseMoneyString(string source, SqlType target)
+    private static decimal ParseMoneyString(string source, SqlType target) =>
+        TryReadMoney(source, out var amount) ? amount
+            : throw (target == SqlType.SmallMoney ? SimulatedSqlException.CannotConvertCharToSmallMoney() : SimulatedSqlException.CannotConvertCharToMoney());
+
+    /// <summary><see cref="ParseMoneyString"/> for a caller that only asks, the amount's range unchecked.</summary>
+    internal static bool TryReadMoney(string source, out decimal amount)
     {
         // Only spaces may lead the amount, while whitespace of any kind may
         // trail it (probe-confirmed against SQL Server 2025).
-        var span = source.AsSpan().TrimStart(' ').TrimEnd();
+        var span = source.AsSpan().TrimStart(' ');
+        while (span.Length > 0 && (char.IsWhiteSpace(span[^1]) || span[^1] == '\u180E'))
+            span = span[..^1];
         // Optional sign before currency symbol.
         var negative = false;
-        if (span.Length > 0 && (span[0] == '+' || span[0] == '-'))
+        var signed = span.Length > 0 && (span[0] == '+' || span[0] == '-');
+        if (signed)
         {
             negative = span[0] == '-';
-            span = span[1..];
+            span = span[1..].TrimStart(' ');
         }
         // Optional currency symbol — drop one if present, else carry on.
-        var hadSymbol = span.Length > 0 && IsCurrencySymbol(span[0]);
+        var hadSymbol = span.Length > 0 && Parser.Tokenizer.IsCurrencySymbol(span[0]);
         if (hadSymbol)
-            span = span[1..];
-        // A second sign is allowed only after the symbol (e.g.
-        // <c>'$-5.95'</c>); a doubled sign without one is unreadable
-        // ('+-1' is Msg 235, probed 2026-10-02 against SQL Server 2025).
-        if (hadSymbol && span.Length > 0 && (span[0] == '+' || span[0] == '-'))
+            span = span[1..].TrimStart(' ');
+        // The one sign may follow the symbol instead ('$-5.95'); a second is
+        // unreadable, '+-1' and '-$-1' alike (Msg 235, probed 2026-12-31
+        // against SQL Server 2025).
+        if (hadSymbol && !signed && span.Length > 0 && (span[0] == '+' || span[0] == '-'))
         {
-            negative ^= span[0] == '-';
-            span = span[1..];
+            negative = span[0] == '-';
+            span = span[1..].TrimStart(' ');
         }
         // Strip thousands commas — money parsing is lenient about them
         // even though the literal grammar is not.
@@ -1044,31 +1052,24 @@ internal readonly partial struct SqlValue
             if (c != ',')
                 buffer[written++] = c;
         }
-        var body = buffer[..written].TrimStart(' ');
+        var body = buffer[..written];
         // SQL Server's money parser does NOT accept scientific notation. A
         // decimal point alone is 0 too ('.' and '-.', probed 2026-09-25).
+        amount = 0;
         if (body.Length == 0 || body is ".")
-            return 0;
-        return body.IndexOfAny(['e', 'E', '\0']) >= 0
+            return true;
+        if (body.IndexOfAny(['e', 'E', '\0']) >= 0
             || !decimal.TryParse(
                 body,
                 System.Globalization.NumberStyles.AllowDecimalPoint,
                 System.Globalization.CultureInfo.InvariantCulture,
-                out var d)
-                    ? throw (target == SqlType.SmallMoney ? SimulatedSqlException.CannotConvertCharToSmallMoney() : SimulatedSqlException.CannotConvertCharToMoney())
-                    : negative ? -d : d;
+                out var d))
+        {
+            return false;
+        }
+        amount = negative ? -d : d;
+        return true;
     }
-
-    /// <summary>
-    /// True for the currency symbols SQL Server accepts in <c>money</c>
-    /// literals and string-to-money CAST. Set was verified against SQL
-    /// Server 2025: dollar / cent / pound / yen / euro / Thai baht plus the
-    /// first half of the Unicode Currency Symbols block (U+20A0-U+20B1
-    /// inclusive — <c>₠</c> through <c>₱</c>). The newer Indian rupee
-    /// (<c>₹</c>, U+20B9) and beyond are rejected by SQL Server.
-    /// </summary>
-    private static bool IsCurrencySymbol(char c) =>
-        c is '$' or '¢' or '£' or '¥' or '฿' or (>= '₠' and <= '₱');
 
     private SqlValue CoerceToApproximate(SqlType target)
     {
@@ -1155,10 +1156,13 @@ internal readonly partial struct SqlValue
         // infinity or NaN symbol .NET would read is refused too.
         // A string of spaces alone reads as zero; any other whitespace-only
         // string is unreadable.
-        if (source.AsSpan().Trim(' ').IsEmpty)
-            return 0.0;
+        // A NUL ends it (probed 2026-12-31 against SQL Server 2025).
         var leading = source.AsSpan();
-        while (leading.Length > 0 && char.IsWhiteSpace(leading[0])
+        if (leading.IndexOf('\0') is >= 0 and var end)
+            leading = leading[..end];
+        if (leading.Trim(' ').IsEmpty)
+            return 0.0;
+        while (leading.Length > 0 && (char.IsWhiteSpace(leading[0]) || leading[0] == '\u180E')
             && !(leading[0] == '\u00A0' && target == SqlType.Real && !SqlType.IsNationalStringCategory(sourceType)))
         {
             leading = leading[1..];

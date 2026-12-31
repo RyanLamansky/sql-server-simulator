@@ -177,6 +177,69 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     /// </summary>
     internal virtual bool NamesPlainly => false;
 
+    /// <summary>
+    /// <see cref="Equals(string?, string?)"/> for two names of nothing but the
+    /// characters <see cref="BuiltInToken.IsOrdinalComparable"/> admits, as
+    /// nearly all are: a statement naming a hundred columns of a wide table
+    /// asks it ten thousand times.
+    /// </summary>
+    internal bool EqualsOverNameCharacters(string x, string y)
+    {
+        if (!this.ReadsNamesByCharacter)
+            return this.Equals(x, y);
+        if (this.PrintableAsciiFoldsCaseOnly)
+            return string.Equals(x, y, this.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        if (x.Length != y.Length)
+            return false;
+        var folds = this.nameFolds ??= this.ComputeNameFolds();
+        for (var i = x.Length - 1; i >= 0; i--)
+        {
+            if (folds[x[i]] != folds[y[i]])
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>For each ASCII letter, digit and identifier mark, the first of those equal to it; null until asked for.</summary>
+    private volatile char[]? nameFolds;
+
+    /// <summary>Whether no two ASCII letters are one letter of the language, so that ASCII names compare a character at a time.</summary>
+    internal virtual bool ReadsNamesByCharacter => this.PrintableAsciiFoldsCaseOnly;
+
+    /// <summary>
+    /// A hash that <see cref="EqualsOverNameCharacters"/>'s equal names share
+    /// under <paramref name="naming"/>, or under <see cref="BuiltInToken"/>'s
+    /// comparison where that is null.
+    /// </summary>
+    internal static int HashOverNameCharacters(Collation? naming, string name)
+    {
+        var hash = name.Length;
+        if (naming is null)
+        {
+            foreach (var c in name)
+                hash = (hash * 31) + (c is >= 'a' and <= 'z' ? c & ~0x20 : c);
+            return hash;
+        }
+        if (!naming.ReadsNamesByCharacter)
+            return naming.GetHashCode(name);
+        var folds = naming.nameFolds ??= naming.ComputeNameFolds();
+        foreach (var c in name)
+            hash = (hash * 31) + folds[c];
+        return hash;
+    }
+
+    private char[] ComputeNameFolds()
+    {
+        const string Characters = "#$0123456789@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
+        var folds = new char[128];
+        foreach (var c in Characters)
+        {
+            var written = c.ToString();
+            folds[c] = Characters.First(other => this.Equals(other.ToString(), written));
+        }
+        return folds;
+    }
+
     private bool ComputePrintableAsciiFoldsCaseOnly()
     {
         var buckets = new Dictionary<int, List<char>>();

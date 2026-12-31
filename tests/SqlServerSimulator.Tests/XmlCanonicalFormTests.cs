@@ -114,4 +114,15 @@ public sealed class XmlCanonicalFormTests
     [TestMethod]
     public void Declaration_IsDropped()
         => AreEqual("<a/>", new Simulation().ExecuteScalar("select cast(cast('<?xml version=\"1.0\" encoding=\"utf-8\"?><a/>' as xml) as nvarchar(max))"));
+
+    /// <summary>A CDATA section keeps the white space beside it, an empty one too (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("<a> <![CDATA[]]></a>", "<a>&#x20;</a>")]
+    [DataRow("<a><![CDATA[]]> </a>", "<a>&#x20;</a>")]
+    [DataRow("<a> <b/><![CDATA[]]> </a>", "<a><b/>&#x20;</a>")]
+    [DataRow("<a><![CDATA[]]></a>", "<a/>")]
+    [DataRow("<a> <!--x--><![CDATA[]]></a>", "<a><!--x--></a>")]
+    [DataRow("<a><![CDATA[]]><!--x--> </a>", "<a><!--x--></a>")]
+    public void WhiteSpaceBesideACDataSection_IsKept(string text, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select convert(nvarchar(50), cast('{text}' as xml))"));
 }

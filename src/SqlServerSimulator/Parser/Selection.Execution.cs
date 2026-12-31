@@ -75,11 +75,8 @@ internal sealed partial class Selection
                 if (name.Count >= 3 && !sources[s].AnswersPrefix(name, name.Count - 1))
                     return (-1, -1);
                 var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
-                for (var c = 0; c < sources[s].ColumnNames.Length && !pseudoColumn; c++)
-                {
-                    if (exact ? string.Equals(sources[s].ColumnNames[c], leaf, StringComparison.Ordinal) : sources[s].IsColumn(c, leaf, ordinal))
-                        return (s, c);
-                }
+                if (!pseudoColumn && sources[s].NextColumn(leaf, ordinal, exact) is var column and >= 0)
+                    return (s, column);
                 // Qualifier matched but the column doesn't exist in that
                 // source; fall through to outer (caller handles) — unless the
                 // name is a graph pseudo-column the source carries.
@@ -97,17 +94,14 @@ internal sealed partial class Selection
         for (var s = 0; s < sources.Length && !pseudoColumn; s++)
         {
             var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
-            for (var c = 0; c < sources[s].ColumnNames.Length; c++)
+            for (var c = sources[s].NextColumn(leaf, ordinal, exact); c >= 0; c = sources[s].NextColumn(leaf, ordinal, exact, c + 1))
             {
-                if (exact ? string.Equals(sources[s].ColumnNames[c], leaf, StringComparison.Ordinal) : sources[s].IsColumn(c, leaf, ordinal))
+                if (matches == 0)
                 {
-                    if (matches == 0)
-                    {
-                        foundSource = s;
-                        foundColumn = c;
-                    }
-                    matches++;
+                    foundSource = s;
+                    foundColumn = c;
                 }
+                matches++;
             }
         }
         if (matches == 0 && !name.LeafDelimited && (pseudoColumn || name.Leaf.StartsWith('$')))
@@ -999,18 +993,14 @@ internal sealed partial class Selection
             }
             if (sourceView is not null)
             {
-                for (var v = 0; v < sourceView.OutputColumns.Length; v++)
-                {
-                    if (sourceView.Names.Equals(sourceView.OutputColumns[v].Name, name.Leaf))
-                    {
-                        var baseOrdinal = sourceView.BaseColumnOrdinals[v];
-                        // A derived column reads as the view computes it — a
-                        // windowed or row-limited view's (a ROW_NUMBER's rn)
-                        // off the body's own rows.
-                        return ColumnTypeWithMaxLength(baseOrdinal >= 0 ? table.Columns[baseOrdinal] : sourceView.OutputColumns[v]);
-                    }
-                }
-                throw SimulatedSqlException.InvalidColumnName(name);
+                var v = sourceView.OrdinalOf(name);
+                if (v < 0)
+                    throw SimulatedSqlException.InvalidColumnName(name);
+                var baseOrdinal = sourceView.BaseColumnOrdinals[v];
+                // A derived column reads as the view computes it — a windowed
+                // or row-limited view's (a ROW_NUMBER's rn) off the body's own
+                // rows.
+                return ColumnTypeWithMaxLength(baseOrdinal >= 0 ? table.Columns[baseOrdinal] : sourceView.OutputColumns[v]);
             }
             for (var k = 0; k < table.Columns.Length; k++)
             {
@@ -1765,18 +1755,24 @@ internal sealed partial class Selection
             var matches = 0;
             var qualifier = name.ImmediateQualifier;
             var leafOrdinal = BuiltInToken.IsOrdinalComparable(name.Leaf);
+            var pseudoColumn = name.IsPseudoColumn;
             for (var s = 0; s < sources.Length; s++)
             {
                 if (qualifier is not null && !sources[s].IsNamedBy(name))
                     continue;
                 var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
-                for (var c = 0; c < sources[s].ColumnNames.Length; c++)
+                for (var c = pseudoColumn ? -1 : sources[s].NextColumn(name.Leaf, ordinal, name.IsExact); c >= 0; c = sources[s].NextColumn(name.Leaf, ordinal, name.IsExact, c + 1))
                 {
-                    // A graph pseudo-column is read as itself, the column real
-                    // asks SELECT on, rather than the hidden ones it renders
-                    // from (probed 2026-10-11 against SQL Server 2025).
-                    if ((!name.IsPseudoColumn && (name.IsExact ? string.Equals(sources[s].ColumnNames[c], name.Leaf, StringComparison.Ordinal) : sources[s].IsColumn(c, name.Leaf, ordinal)))
-                        || (!name.LeafDelimited && GraphColumns.IsPseudoColumnFor(sources[s].ColumnNames[c], name.Leaf)))
+                    matchSource = s;
+                    matchColumn = c;
+                    matches++;
+                }
+                // A graph pseudo-column is read as itself, the column real asks
+                // SELECT on, rather than the hidden ones it renders from
+                // (probed 2026-10-11 against SQL Server 2025).
+                for (var c = 0; c < sources[s].ColumnNames.Length && !name.LeafDelimited && name.Leaf.StartsWith('$'); c++)
+                {
+                    if (GraphColumns.IsPseudoColumnFor(sources[s].ColumnNames[c], name.Leaf))
                     {
                         matchSource = s;
                         matchColumn = c;
@@ -2532,6 +2528,7 @@ internal sealed partial class Selection
         var outerMask = parseBatch.Parser.OuterMaskResolver;
         selection.ColumnMasks = ProjectionMasks(parseBatch, expressions, sources, outerMask, resolveColumnType);
         selection.ColumnIdentitySources = ColumnIdentitySourcesOf(expressions, sources);
+        selection.ColumnsPassingRowGuid = ColumnsPassingRowGuidOf(expressions, sources);
         selection.BranchFromSources = sources;
         selection.ClauseExpressions = ClauseExpressionsOf(fromClause, joins, orderBy);
         selection.AutoSourceNames = AutoSourceNamesOf(sources);
@@ -3326,6 +3323,23 @@ internal sealed partial class Selection
             (identity = new IdentityState?[expressions.Count])[i] = source;
         }
         return identity;
+    }
+
+    /// <summary>Computes <see cref="ColumnsPassingRowGuid"/>, over a join too.</summary>
+    private static bool[]? ColumnsPassingRowGuidOf(List<Expression> expressions, FromSource[] sources)
+    {
+        if (!Array.Exists(sources, static source => Array.Exists(source.Columns, static column => column.IsRowGuidCol || column.PassesRowGuid)))
+            return null;
+        bool[]? passes = null;
+        for (var i = 0; i < expressions.Count; i++)
+        {
+            if (UnwrapDirectRef(expressions[i]) is { } reference && FindSourceColumn(sources, reference.ReferencedName) is ( >= 0, _) and var (s, c)
+                && sources[s].Columns[c] is { } column && (column.IsRowGuidCol || column.PassesRowGuid))
+            {
+                (passes ??= new bool[expressions.Count])[i] = true;
+            }
+        }
+        return passes;
     }
 
     /// <summary>

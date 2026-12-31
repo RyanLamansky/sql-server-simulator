@@ -54,11 +54,13 @@ internal sealed class JsonPathExists : Expression
 
         // An advanced path exists where it selects at all — over json a
         // wildcard on an empty array included, a range reaching past the end
-        // not excluded — and a strict one only where it misses nowhere (probed
-        // 2026-09-27 and 2026-12-30 against SQL Server 2025).
+        // not excluded — and a strict one over json only where it misses
+        // nowhere (probed 2026-09-27, 2026-12-30 and 2026-12-31 against SQL
+        // Server 2025).
+        var isJson = jv.Type is JsonSqlType;
         var nodes = new List<JsonElement>();
-        var found = path.Select(doc.RootElement, nodes, out var partial) && (nodes.Count != 0 || jv.Type is JsonSqlType);
-        return SqlValue.FromInt32(found && !(partial && path.Mode == JsonPathMode.Strict) ? 1 : 0);
+        var found = path.Select(doc.RootElement, nodes, overText: !isJson, out var partial) && (nodes.Count != 0 || isJson);
+        return SqlValue.FromInt32(found && !(isJson && partial && path.Mode == JsonPathMode.Strict) ? 1 : 0);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
