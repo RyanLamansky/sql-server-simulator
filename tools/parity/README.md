@@ -20,6 +20,9 @@ Both exit 0 when nothing differs but what is known to, and are parts of [the gat
 - **A batch that `DIFFERS`** is a regression, or a change for the better in a batch real answers in a way this doesn't yet.
   `--show` prints the known ones too.
 - **One that `NOW AGREES`** has been fixed, on purpose or not: run with `--accept`, which writes the known differences anew, and look at what `git diff` says of the `.known` files before committing them.
+- **`--again`** plays each read of the scripts six times on one connection, half of them with a parameter, and prints those a later run answers otherwise than the first: what a plan kept too long gives.
+  A change to what the plan cache keeps wants it; it takes a few times as long as the comparison and isn't part of the gate.
+  Five differ for good, `@@NESTLEVEL` being two higher in a parameterized call, as on real.
 - **To add a case**, append it to its topic: `-- ## <topic> <next number>`, then its batches, each followed by `go`.
   A batch opening with `-- reconnect` is the first of a new connection.
   A database it makes is called `zz_own_<something>`, which each run names for itself and drops when the case is over.

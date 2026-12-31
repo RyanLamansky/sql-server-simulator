@@ -21,7 +21,7 @@ internal static class Program
         // terminal, and its numbers read the same everywhere.
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args is ["--child", ..])
-            return Child(args[1], args[2].Split(','), [.. args[3].Split(',').Select(int.Parse)], double.Parse(args[4]));
+            return Child(Path.GetFullPath(args[1]), args[2].Split(','), [.. args[3].Split(',').Select(int.Parse)], double.Parse(args[4]));
         if (args is ["--list"])
         {
             foreach (var one in Cases.All)

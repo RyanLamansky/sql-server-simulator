@@ -1119,19 +1119,19 @@ internal sealed class HeapTable : SchemaObject
         // a processor's worth of stripes and their table were allocated for
         // every transaction's first delete of a table.
         images = new(concurrencyLevel: 1, capacity: 0);
-        this.HandSupersededImages(owner, images);
-        return images;
+        _ = Interlocked.Increment(ref this.supersededOwners);
+        // Two bound sessions are one owner, and may come here at once.
+        var kept = this.SupersededKeyImages.GetOrAdd(owner, images);
+        if (!ReferenceEquals(kept, images))
+            _ = Interlocked.Decrement(ref this.supersededOwners);
+        return kept;
     }
 
-    /// <summary>Makes <paramref name="images"/> <paramref name="owner"/>'s part of <see cref="SupersededKeyImages"/>.</summary>
+    /// <summary>Makes <paramref name="images"/> the part of <see cref="SupersededKeyImages"/> of <paramref name="owner"/>, which has none.</summary>
     internal void HandSupersededImages(SessionToken owner, ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow> images)
     {
         _ = Interlocked.Increment(ref this.supersededOwners);
-        if (!this.SupersededKeyImages.TryAdd(owner, images))
-        {
-            this.SupersededKeyImages[owner] = images;
-            _ = Interlocked.Decrement(ref this.supersededOwners);
-        }
+        this.SupersededKeyImages[owner] = images;
     }
 
     /// <summary>Takes <paramref name="owner"/>'s part out of <see cref="SupersededKeyImages"/>.</summary>

@@ -272,6 +272,7 @@ partial class Simulation
             if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Values })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
+            Selection.ParseOptionalDmlOptionClause(context);
             destinationColumns = [];
         }
         SimulatedSqlException? endedBody = null;
@@ -553,6 +554,7 @@ partial class Simulation
             if (context.Token is not ReservedKeyword { Keyword: Keyword.Values })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextOptional();
+            Selection.ParseOptionalDmlOptionClause(context);
             var defaultsPlan = new InsertSourcePlan(new InsertPlan(destinationTable, destinationView, joinViewPlan, [], output, top, valueTuples: null, targetName: destinationName), source: null);
             return NoteDmlPlan(context, defaultsPlan, admitted: AdmitsDmlPlan(context.Batch, destinationTable, destinationView, output))
                 ? InsertSourceRows(context, defaultsPlan, sourceStamps: null)

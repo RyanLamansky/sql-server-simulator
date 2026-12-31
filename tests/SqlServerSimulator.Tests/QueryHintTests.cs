@@ -1339,6 +1339,9 @@ public sealed class QueryHintTests
     [DataRow("update x set v = 5 from vi x where n = 1 option (maxdop 1)", 42)]
     [DataRow("delete vi where n = 1 option (maxdop 1)", 42)]
     [DataRow("insert vi values (5, 5) option (maxdop 1)", 42)]
+    [DataRow("insert vi default values option (maxdop 1)", 42)]
+    [DataRow("insert vs default values option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("insert w default values option (maxdop 1); select @@rowcount", 1)]
     public void OptionClause_OnAWriteThroughAView(string sql, int expected)
         => AreEqual(expected, WithWritableViews().ExecuteScalar(sql));
 

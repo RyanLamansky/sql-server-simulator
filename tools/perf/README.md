@@ -34,11 +34,11 @@ A container often doesn't, this repository's among them, and `dotnet-trace`'s ow
 [`sampler/`](sampler/sampler.c) stops the process's main thread instead, on which the runner's first worker works:
 
 ```
-gcc -O2 -o sampler tools/perf/sampler/sampler.c
-DOTNET_PerfMapEnabled=1 ./sampler a.samples 5 8 500 -- tools/perf/bin/Release/net10.0/PerfRunner --child <a.dll> join 1 12
-DOTNET_PerfMapEnabled=1 ./sampler b.samples 5 8 500 -- tools/perf/bin/Release/net10.0/PerfRunner --child <b.dll> join 1 12
-python3 tools/perf/sampler/resolve.py b.samples --under NarrowJoinSources
-python3 tools/perf/sampler/resolve.py a.samples b.samples --micros 10.7 13.7
+gcc -O2 -o /tmp/sampler tools/perf/sampler/sampler.c
+DOTNET_PerfMapEnabled=1 /tmp/sampler /tmp/a 5 8 500 -- tools/perf/bin/Release/net10.0/PerfRunner --child <a.dll> join 1 12
+DOTNET_PerfMapEnabled=1 /tmp/sampler /tmp/b 5 8 500 -- tools/perf/bin/Release/net10.0/PerfRunner --child <b.dll> join 1 12
+python3 tools/perf/sampler/resolve.py /tmp/b --under NarrowJoinSources
+python3 tools/perf/sampler/resolve.py /tmp/a /tmp/b --micros 10.7 13.7
 ```
 
 `--child <dll> <cases> <workers> <seconds>` is how the runner calls itself, a line of `case, workers, µs, KB` for each; the sampling begins past the warm-up, a second for each case, and ends before the process does.
@@ -49,9 +49,9 @@ It samples x64 Linux alone.
 
 ```
 dotnet tool install -g dotnet-trace
-dotnet-trace collect --profile gc-verbose -o a.nettrace -- tools/perf/bin/Release/net10.0/PerfRunner --child <a.dll> any 1 5
-dotnet run tools/perf/traces.cs -- a.nettrace --under Program.Run --top 40
-dotnet run tools/perf/traces.cs -- a.nettrace --stack 'String @ SimulatedDbCommand' --depth 12
+dotnet-trace collect --profile gc-verbose -o /tmp/a.nettrace -- tools/perf/bin/Release/net10.0/PerfRunner --child <a.dll> any 1 5
+dotnet run tools/perf/traces.cs -- /tmp/a.nettrace --under Program.Run --top 40
+dotnet run tools/perf/traces.cs -- /tmp/a.nettrace --stack 'String @ SimulatedDbCommand' --depth 12
 ```
 
 It prints the types allocated and the simulator's method each was allocated in, by bytes; `--stack` the whole way to one of them.

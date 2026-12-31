@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -45,6 +46,7 @@ internal static partial class Transcripts
             return 2;
         }
         var chosen = 0;
+        var repeated = args.Contains("--again") ? new List<Case>() : null;
         foreach (var file in Directory.GetFiles(folder, "*.sql").Order())
         {
             var topic = Path.GetFileNameWithoutExtension(file);
@@ -53,7 +55,8 @@ internal static partial class Transcripts
             var every = Read(file);
             var cases = every.FindAll(one => only is null || Regex.IsMatch(one.Name, only));
             chosen += cases.Count;
-            if (cases.Count == 0)
+            repeated?.AddRange(cases);
+            if (cases.Count == 0 || repeated is not null)
                 continue;
             var answers = Answers.Load(Path.ChangeExtension(file, ".real"));
             var known = Answers.Load(Path.ChangeExtension(file, ".known"));
@@ -103,6 +106,8 @@ internal static partial class Transcripts
             Console.Error.WriteLine($"No case is called {only}.");
             return 2;
         }
+        if (repeated is not null)
+            return PlayAgain(repeated);
         return unexpected == 0 ? 0 : 1;
     }
 
@@ -133,11 +138,11 @@ internal static partial class Transcripts
             var made = false;
             for (int at; (at = Interlocked.Increment(ref next)) < cases.Count;)
             {
-                using var listener = simulated ? Listen() : null;
+                using var listener = simulated ? Listen(database) : null;
                 var server = listener is null ? Reference.Server() : $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=x;TrustServerCertificate=True;Encrypt=False;Pooling=False";
                 // A database costs a real server some 16 MB of writing, so one
                 // serves every case that leaves its options alone.
-                if (!made || simulated || !Emptied($"{server};Database={database}"))
+                if (!simulated && (!made || !Emptied($"{server};Database={database}")))
                     Do(server, $"{DropAll(database)}; create database {database}");
                 transcripts[at] = PlayCase($"{server};Database={database}", database, cases[at]);
                 if (!simulated && cases[at].Batches.Exists(static batch => batch.Contains(Own, StringComparison.Ordinal)))
@@ -168,7 +173,30 @@ internal static partial class Transcripts
             }
         }
 
-        static SimulatedNetworkListener Listen() => new Simulation().ListenLocalAsync(0).GetAwaiter().GetResult();
+        // The database is made in process, a closed connection keeping its port
+        // for a minute; where thousands have left none free, one soon is.
+        static SimulatedNetworkListener Listen(string database)
+        {
+            var simulation = new Simulation();
+            using (var connection = simulation.CreateDbConnection())
+            {
+                connection.Open();
+                using var create = connection.CreateCommand();
+                create.CommandText = $"create database {database}";
+                _ = create.ExecuteNonQuery();
+            }
+            for (var waited = 0; ; waited++)
+            {
+                try
+                {
+                    return simulation.ListenLocalAsync(0).GetAwaiter().GetResult();
+                }
+                catch (SocketException taken) when (taken.SocketErrorCode == SocketError.AddressAlreadyInUse && waited < 90)
+                {
+                    Thread.Sleep(1000);
+                }
+            }
+        }
     }
 
     private static List<string> PlayCase(string server, string database, Case one)

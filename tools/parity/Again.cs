@@ -1,0 +1,103 @@
+using System.Data.Common;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using SqlServerSimulator;
+
+namespace ParityRunner;
+
+/// <summary>
+/// The scripts' reads, each played again on its connection as it stands, with
+/// and without a parameter: the plans kept of a text have to answer as its
+/// first run did.
+/// </summary>
+internal static partial class Transcripts
+{
+    /// <summary>What answers anew each time, changes something, or says how it is called.</summary>
+    [GeneratedRegex("""
+        \b(next\s+value|newid|newsequentialid|rand|crypt_gen_random|(get|sysdate|sysutcdate|getutc)(date|time|datetime)?\w*|current_(timestamp|date)|identity|scope_identity|dbts|rowversion|modify_date|create_date
+        |sys\.\w*|dm_\w+|sp_\w+|fn_\w+|xe_\w+|insert|update|delete|merge|exec(ute)?|create|alter|drop|set|into|begin|commit|rollback|declare|open|close|deallocate|fetch|print|raiserror|throw|if|while|goto|waitfor|receive|send|use)\b
+        |@@(?!trancount|language|datefirst|version|spid)
+        """, RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex AnswersAnew();
+
+    [GeneratedRegex("__#?[0-9A-F]{6,}")]
+    private static partial Regex GeneratedName();
+
+    private static int PlayAgain(List<Case> cases)
+    {
+        var (next, played, wrong) = (-1, 0, 0);
+        var threads = Enumerable.Range(0, Environment.ProcessorCount).Select(_ => new Thread(() =>
+        {
+            for (int at; (at = Interlocked.Increment(ref next)) < cases.Count;)
+            {
+                using var connection = new Simulation().CreateDbConnection();
+                connection.Open();
+                foreach (var batch in cases[at].Batches)
+                {
+                    var first = Answer(connection, batch, parameterized: false);
+                    // A read refused over what a function's body lacks says so
+                    // once more where the plan is made than where one is kept,
+                    // as real's does.
+                    if (connection.State != System.Data.ConnectionState.Open || AnswersAnew().IsMatch(batch) || first.Contains("Invalid object name", StringComparison.Ordinal))
+                        continue;
+                    foreach (var parameterized in (ReadOnlySpan<bool>)[false, false, true, true, true])
+                    {
+                        _ = Interlocked.Increment(ref played);
+                        var again = Answer(connection, batch, parameterized);
+                        if (again == first)
+                            continue;
+                        _ = Interlocked.Increment(ref wrong);
+                        lock (cases)
+                            Console.WriteLine($"{cases[at].Name}{(parameterized ? ", with a parameter" : "")}: ANSWERS OTHERWISE AGAIN\n    {batch.ReplaceLineEndings("\n    ")}\n  first: {Shown(first)}\n  again: {Shown(again)}");
+                        break;
+                    }
+                }
+            }
+        }, 32 << 20)).ToList();
+        threads.ForEach(static thread => thread.Start());
+        threads.ForEach(static thread => thread.Join());
+        Console.WriteLine($"{played} reads played again, {wrong} answered otherwise");
+        return wrong == 0 ? 0 : 1;
+
+        static string Shown(string answer) => answer.Length <= 300 ? answer : $"{answer[..300]}…";
+    }
+
+    private static string Answer(DbConnection connection, string batch, bool parameterized)
+    {
+        var said = new StringBuilder();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = batch;
+            command.CommandTimeout = 20;
+            if (parameterized)
+            {
+                var parameter = command.CreateParameter();
+                (parameter.ParameterName, parameter.Value) = ("@zz_unused", 1);
+                _ = command.Parameters.Add(parameter);
+            }
+            using var reader = command.ExecuteReader();
+            do
+            {
+                while (reader.Read())
+                {
+                    _ = said.Append('(');
+                    for (var i = 0; i < reader.FieldCount; i++)
+                        _ = said.Append(i == 0 ? "" : ",").Append(reader.GetValue(i) is var value && value is byte[] bytes ? Convert.ToHexString(bytes) : Convert.ToString(value, CultureInfo.InvariantCulture));
+                    _ = said.Append(") ");
+                }
+                _ = said.Append("; ");
+            } while (reader.NextResult());
+        }
+        catch (DbException refused)
+        {
+            _ = said.Append('!').Append(GeneratedName().Replace(refused.Message, "__"));
+        }
+        catch (Exception client) when (client is InvalidOperationException or InvalidCastException or OverflowException or NotSupportedException)
+        {
+            _ = said.Append("client ").Append(client.GetType().Name);
+        }
+        return said.ToString();
+    }
+}

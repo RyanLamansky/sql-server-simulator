@@ -73,6 +73,7 @@ Projects live under `src/` (`SqlServerSimulator`, `SqlServerSimulator.EFCore`, `
 [`tools/suites/`](tools/suites/README.md) runs EF Core's and Django's own suites and says how to run some thirty others; EF Core's comes before a push that touches the planner, subqueries or binding.
 [`tools/fuzz/`](tools/fuzz/README.md) asks a real server and the simulator random questions.
 [`tools/perf/`](tools/perf/README.md) times two builds on EF Core's everyday queries; a change to parsing, planning or a command's path wants it.
+[`tools/bacpac/`](tools/bacpac/README.md) imports a bacpac and compares every column with the database it came from.
 [`tools/reference/`](tools/reference/README.md) is what to do when SQL Server gets a new build.
 Shared build settings live in the root `Directory.Build.props` (TargetFramework, nullable, warnings-as-errors, `EnforceCodeStyleInBuild=true` — so `dotnet build` runs the IDE / SSS / MSTEST analyzers and fails on violations); package versions are centralized in `Directory.Packages.props` (NuGet CPM), with deliberate per-project divergences as visible `VersionOverride`s (Tests.Smo pins SqlClient 6.1.x, SMO's supported line, while Tests.SqlClient tests the current 8.x — the reason those two projects stay separate).
 Csprojs carry only per-project content.
