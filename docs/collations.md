@@ -103,6 +103,7 @@ Turkish is why the ordinal fast path below has to be proven rather than assumed:
 **A character class is ordered by the collation.**
 A range tests `Collation.Compare` and a single member tests `Collation.Equals`, so `[a-c]` under `Latin1_General_CS_AS` holds `A` and `B` but not `C` (the collation interleaves the cases), `á` falls inside `[a-c]` under an accent-*sensitive* collation, and a fullwidth `５` falls inside `[0-9]` even under `_WS`.
 A reversed range (`[c-a]`) is unsatisfiable rather than fatal — `[c-a1]` still matches `1`.
+Read by weights, a range whose upper bound is a `-` with more behind it has none (`[b--^]` holds `b`, all above it and `^`), and the space, which as text is nothing, stands above the hyphen and the apostrophe (probed 2026-12-31 against SQL Server 2025).
 Members are characters, so `[` + `e` + U+0301 + `]` is one member, and to a binary collation two.
 A pair is one member under a supplementary-character-aware name, two where each half is a character, and none where the collation gives it no weight, so `LIKE N'%[😀]%'` is true of nothing under the default collation (probed 2026-12-31 against SQL Server 2025).
 An empty `[]` never matches, real's silent failure.

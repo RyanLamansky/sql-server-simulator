@@ -31,4 +31,21 @@ public sealed class SyntaxOutranksMissingSourceTests
         _ = sim.ExecuteNonQuery("create table t (a int)");
         _ = sim.AssertSqlError(sql, 208);
     }
+
+    /// <summary>
+    /// An <c>OUTPUT</c> clause with no item, a parenthesized query where hints
+    /// go, and an <c>OUTPUT</c> of a target neither a table nor in the
+    /// <c>FROM</c> (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert missing output select 1, 2", 156)]
+    [DataRow("insert missing output default values", 156)]
+    [DataRow("delete missing output where 1 = 1", 156)]
+    [DataRow("insert missing output , select 1", 102)]
+    [DataRow("select 1 from missing (select 1 c)", 156)]
+    [DataRow("select 1 from missing a (select 1 c)", 156)]
+    [DataRow("select 1 from sys.objects a (select 1 c)", 156)]
+    [DataRow("insert missing output inserted.a select 1, 2", 208)]
+    [DataRow("update missing set a = 1 output deleted.a from sys.objects", 208)]
+    public void AnEmptyOutputClauseOrAQueryForHints(string sql, int number) => _ = new Simulation().AssertSqlError(sql, number);
 }

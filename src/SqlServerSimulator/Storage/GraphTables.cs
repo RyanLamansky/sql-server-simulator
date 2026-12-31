@@ -122,9 +122,9 @@ internal static class GraphColumns
     /// <summary>
     /// Rewrites every pseudo-column reference under <paramref name="root"/>
     /// (<c>inserted.$node_id</c>, <c>inserted.$identity</c>) to name the column it reads, for the
-    /// resolvers that match a single table's columns by name — an OUTPUT
-    /// clause's, which names the written table through <c>INSERTED</c> and
-    /// <c>DELETED</c> alone.
+    /// resolvers that match the columns of a single table, or of the view a
+    /// write goes through, by name — an OUTPUT clause's, which names them
+    /// through <c>INSERTED</c> and <c>DELETED</c> alone.
     /// </summary>
     public static void BindPseudoReferences(Parser.ExpressionNode root, HeapColumn[] columns) =>
         root.Walk((node, _) =>
@@ -132,7 +132,7 @@ internal static class GraphColumns
             if (node is Reference { ReferencedName: var name } reference && !name.LeafDelimited && (name.IsPseudoColumn || name.Leaf.StartsWith('$'))
                 && (name.ImmediateQualifier is not { } side || BuiltInToken.EqualsAny(side, "INSERTED", "DELETED"))
                 && (Array.Find(columns, column => IsPseudoColumnFor(column.Name, name.Leaf))
-                    ?? (HeapColumn.FindKeyPseudoColumn(columns, name) is var key and >= 0 ? columns[key] : null)) is { } column)
+                    ?? (HeapColumn.FindKeyPseudoColumn(columns, name, passedThrough: true) is var key and >= 0 ? columns[key] : null)) is { } column)
             {
                 reference.ReferencedName = name.ImmediateQualifier is { } qualifier
                     ? new Parser.MultiPartName(qualifier).WithAddedPart(column.Name)

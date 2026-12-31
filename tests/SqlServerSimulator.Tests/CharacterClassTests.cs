@@ -111,4 +111,36 @@ public sealed class CharacterClassTests
     [DataRow("N'sys .int'", 56)]
     public void TypeId_ReadsItsNameAsWritten(string name, int? expected) =>
         AreEqual((object?)expected ?? DBNull.Value, new Simulation().ExecuteScalar($"select type_id({name})"));
+
+    /// <summary>
+    /// Spaces stand between a currency sign and what follows, never between a
+    /// sign and its digits, and the sign is the literal's with or without them
+    /// (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("$ 5", "5.00")]
+    [DataRow("$ -5.5", "-5.50")]
+    [DataRow("$ +", "0.00")]
+    [DataRow("-$-5", "5.00")]
+    [DataRow("$ 5 + 1", "6.00")]
+    [DataRow("$*2", "0.00")]
+    [DataRow("$ + 1", null)]
+    [DataRow("$- 5", null)]
+    [DataRow("$ - $5", null)]
+    [DataRow("$\t5", null)]
+    public void ACurrencySign_AndItsSpaces(string literal, string? expected)
+    {
+        if (expected is null)
+            _ = new Simulation().AssertSqlError($"select {literal}", 102);
+        else
+            AreEqual(expected, new Simulation().ExecuteScalar($"select convert(varchar(20), {literal})"));
+    }
+
+    [TestMethod]
+    [DataRow("select datalength(0x01\\\n02)", 2)]
+    [DataRow("select datalength(0x01\\\r)", 1)]
+    public void ABackslashEndsALineOfBinary(string sql, int expected) => AreEqual(expected, new Simulation().ExecuteScalar(sql));
+
+    [TestMethod]
+    public void BinaryBrokenByACarriageReturnAlone_Ends() => _ = new Simulation().AssertSqlError("select datalength(0x01\\\r02)", 102);
 }

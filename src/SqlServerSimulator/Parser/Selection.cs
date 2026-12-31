@@ -2469,6 +2469,8 @@ internal sealed partial class Selection
                 goto ExitWhileTokenLoop;
             if (!elementExpected && StartsProjectionElement(context.Token) && !IsWindowClauseAhead(context) && context.Token is not UnquotedString { IsLabelDeclaration: true })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
+            if (!elementExpected && context.Token is ReservedKeyword { Keyword: Keyword.Null } trailingNull)
+                throw SimulatedSqlException.SyntaxErrorNearKeyword(trailingNull);
             // So is an operator, which an alias leaves nothing to apply to
             // (probed 2026-10-21 against SQL Server 2025: `SELECT 1 a + 2` is
             // near '+', not two columns).

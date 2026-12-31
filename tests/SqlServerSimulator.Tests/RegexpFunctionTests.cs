@@ -61,7 +61,9 @@ public sealed class RegexpFunctionTests
     [DataRow("regexp_replace('abc', 'b', '\\n')", "a\\nc")]
     // An empty pattern is a no-op even though `x*` — which also matches
     // empty — replaces at every position.
-    [DataRow("regexp_replace('abc', '', '-')", "abc")]
+    [DataRow("regexp_replace('abc', '', '-')", "-a-b-c-")]
+    [DataRow("regexp_replace('abc', '', '-', 2)", "a-b-c-")]
+    [DataRow("regexp_replace('abc', '', '-', 1, 2)", "a-bc")]
     [DataRow("regexp_replace('abc', 'x*', '-')", "-a-b-c-")]
     [DataRow("regexp_replace('aXbXc', 'X*', '-')", "-a--b--c-")]
     public void Replace_Matrix(string expression, string expected) =>

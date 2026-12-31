@@ -590,7 +590,9 @@ partial class Simulation
         var direction = FetchDirection.Next;
         long offset = 0;
         UnquotedString? directionToken = null;
-        if (context.Token is UnquotedString dirToken && TryParseFetchDirection(dirToken.Span, out direction))
+        // A direction with nothing to follow is a cursor called that (probed
+        // 2026-12-31 against SQL Server 2025).
+        if (context.Token is UnquotedString dirToken && !NamesCursorAlone(context) && TryParseFetchDirection(dirToken.Span, out direction))
         {
             directionToken = dirToken;
             context.MoveNextRequired();
@@ -795,6 +797,15 @@ partial class Simulation
         throw context.Token is Name && !reference.IsVariable && !reference.GlobalQualified
             ? SimulatedSqlException.SyntaxErrorNear(cursorToken)
             : SimulatedSqlException.SyntaxErrorNear(context);
+    }
+
+    /// <summary>Whether nothing but an <c>INTO</c> follows the word at the cursor, which is then a cursor's name.</summary>
+    private static bool NamesCursorAlone(ParserContext context)
+    {
+        var checkpoint = context.SaveCheckpoint();
+        var next = context.GetNextOptional();
+        context.RestoreCheckpoint(checkpoint);
+        return EndsStatement(next) || next is ReservedKeyword { Keyword: Keyword.Into };
     }
 
     /// <summary>

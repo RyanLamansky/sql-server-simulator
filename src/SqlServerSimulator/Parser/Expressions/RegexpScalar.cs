@@ -179,11 +179,6 @@ internal sealed class RegexpScalar : Expression
         var text = RegexText.Of(input.AsString);
         var startIndex = start - 1;
 
-        // An empty pattern makes REGEXP_REPLACE a no-op on real even though it
-        // matches at every position for the other three members.
-        if (this.kind == RegexpScalarKind.Replace && patternText.Length == 0)
-            return SqlValue.FromString(resultType, input.AsString);
-
         var regex = RegexDialect.Compile(patternText, flags, RegexCallSite.Scalar, text);
         return this.kind switch
         {
@@ -206,7 +201,7 @@ internal sealed class RegexpScalar : Expression
         switch (this.kind)
         {
             case RegexpScalarKind.Count:
-                RegexpArguments.RequireAtLeast(start, 1, 1, "START", upper, 1);
+                RegexpArguments.RequireAtLeast(start, 1, 1, "START", upper, 0);
                 break;
             case RegexpScalarKind.Instr:
                 RegexpArguments.RequireAtLeast(start, 1, 1, "START", upper, 3);
@@ -233,16 +228,15 @@ internal sealed class RegexpScalar : Expression
     /// <c>REGEXP_INSTR</c>'s result: the 1-based position of the requested
     /// occurrence's group, or one past its last character when
     /// <paramref name="returnOption"/> is 1. No match — or a group the pattern
-    /// doesn't have — reports 0. The start is a character's number and the
-    /// answer a code unit's: <c>REGEXP_INSTR(N'😀b', N'b', 2)</c> is 3 (probed
-    /// 2026-12-31 against SQL Server 2025).
+    /// doesn't have — reports 0. Both count characters, an emoji as one (probed
+    /// 2026-12-31 against SQL Server 2025 CU11; CU7 answered in UTF-16 units).
     /// </summary>
     private static int Position(Regex regex, RegexText text, int startIndex, int occurrence, int returnOption, int group)
     {
         var match = RegexpArguments.NthMatch(regex, text.Units, startIndex, occurrence);
         return match is null || RegexpArguments.CaptureGroup(match, group) is not { } captured
             ? 0
-            : text.Original(text.Units[..(returnOption == 0 ? captured.Index : captured.Index + captured.Length)]).Length + 1;
+            : captured.Index + (returnOption == 0 ? 0 : captured.Length) + 1;
     }
 
     /// <summary>

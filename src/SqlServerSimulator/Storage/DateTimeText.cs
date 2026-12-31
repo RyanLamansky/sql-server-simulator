@@ -76,10 +76,10 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         // The newer types take a tab wherever they take a space; to the legacy
         // pair a tab is text it can't read (probed 2026-09-24).
         var trimmed = legacy ? text.Trim(' ') : text.Trim(" \t");
-        var scanner = new Scanner(trimmed, legacy, style);
         // To the newer types only a date nothing leads takes a T, a Z or an
         // offset (probed 2026-12-31).
         var led = !legacy && trimmed.Length > 0 && text[0] is ' ' or '\t';
+        var scanner = new Scanner(trimmed, legacy, style);
         // 1900-01-01 is that day of the Hijri calendar to the newer types.
         DateOnly? noDate = style.IsHijri && !legacy ? DateOnly.FromDateTime(SqlValue.HijriCal.ToDateTime(1900, 1, 1, 0, 0, 0, 0)) : null;
         if (scanner.AtEnd)
@@ -520,7 +520,11 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 var afterMonth = this.Position;
                 var after = this.ReadDateSeparator();
                 if (after == '\0' && this.legacy)
+                {
                     _ = this.SkipSpaces();
+                    if (this.TryConsume(','))
+                        _ = this.SkipSpaces();
+                }
                 if ((after != separator && (after != '\0' || !this.legacy)) || !this.StartsNumber() || (after == '\0' && this.StartsTime()))
                 {
                     // 2024-Jun, the first of the month to the legacy pair alone.
@@ -662,6 +666,10 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 var alone = this.ReadNumber(out var aloneDigits);
                 return aloneDigits == 4 ? this.Build(alone, month, 1, out date) : DateTimeTextError.Syntax;
             }
+            // feb,24,2024 and feb,2024: the legacy pair's.
+            var comma = this.TryConsume(',');
+            if (comma)
+                _ = this.SkipSpaces();
             if (!this.StartsNumber())
                 return DateTimeTextError.Syntax;
             var first = this.ReadNumber(out var firstDigits);

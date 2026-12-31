@@ -134,6 +134,15 @@ public sealed class IdentityPseudoColumnTests
     [DataRow("declare @o table (o int); merge g t using (select 1 x) s on t.id = s.x when matched then delete output deleted.identitycol into @o; select o from @o", 1)]
     [DataRow("insert g ($rowguid, n) values (null, 3); select n from g where k is null", 3)]
     [DataRow("update g set $rowguid = null; select count(*) from g where k is null", 2)]
+    [DataRow("update t set n = (select t.identitycol * 10) from g t; select max(n) from g", 20)]
+    [DataRow("update g set n = (select count(*) from g x where x.rowguidcol = g.$rowguid); select max(n) from g", 1)]
+    [DataRow("update r set m = (select r.identitycol + 5); select max(n) from g", 7)]
+    [DataRow("declare @o table (o int); merge v using (select 2 x) s on v.id = s.x when matched then update set n = 1 output inserted.identitycol into @o; select o from @o", 2)]
+    [DataRow("declare @o table (o int); merge r using (select 2 x) s on r.i = s.x when matched then delete output deleted.$identity into @o; select o from @o", 2)]
+    [DataRow("declare @o table (o int); delete r output deleted.identitycol into @o where m = 6; select o from @o", 2)]
+    [DataRow("declare @o table (o int); update r set m = 1 output inserted.$identity into @o where identitycol = 1; select o from @o", 1)]
+    [DataRow("declare @o table (o int); insert r (m) output inserted.$identity into @o values (9); select o from @o", 3)]
+    [DataRow("declare @o table (o int); with c as (select id as i, n from g) delete c output deleted.identitycol into @o where n = 5; select o from @o", 1)]
     public void KeyColumns_ReadThroughViewsAndInWrites(string sql, int expected) => AreEqual(expected, WithViews().ExecuteScalar(sql));
 
     [TestMethod]
@@ -149,7 +158,8 @@ public sealed class IdentityPseudoColumnTests
         simulation.ExecuteBatches(
             "create table g (id int identity primary key, k uniqueidentifier rowguidcol default newid(), n int); insert g (n) values (5), (6)",
             "create view v as select id, k, n from g",
-            "create view w as select k as renamed from v");
+            "create view w as select k as renamed from v",
+            "create view r as select id as i, k as g, n as m from g");
         return simulation;
     }
 }

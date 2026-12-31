@@ -2566,6 +2566,7 @@ internal abstract class Expression : ExpressionNode
             21 => ResolveBuiltInOfLength21(uppercaseName, name, context),
             22 => ResolveBuiltInOfLength22(uppercaseName, context),
             23 => ResolveBuiltInOfLength23(uppercaseName, context),
+            24 => ResolveBuiltInOfLength24(uppercaseName, context),
             31 => ResolveBuiltInOfLength31(uppercaseName, context),
             33 => ResolveBuiltInOfLength33(uppercaseName, context),
             34 => ResolveBuiltInOfLength34(uppercaseName, context),
@@ -2832,6 +2833,7 @@ internal abstract class Expression : ExpressionNode
         "CURSOR_STATUS" => new CursorStatusFunction(context),
         "DATEFROMPARTS" => new DatePartsBuilder(context, DatePartsBuilderKind.DateFromParts),
         "DECRYPTBYCERT" => new CryptographicFunction(context, CryptographicFunctionKind.DecryptByCert),
+        "EDIT_DISTANCE" => new FuzzyStringMatch(context, FuzzyStringMatchKind.EditDistance),
         "ENCRYPTBYCERT" => new CryptographicFunction(context, CryptographicFunctionKind.EncryptByCert),
         "ERROR_MESSAGE" => new ErrorMessageFunction(context),
         "FORMATMESSAGE" => new FormatMessage(context),
@@ -2950,6 +2952,7 @@ internal abstract class Expression : ExpressionNode
         "DATABASE_PRINCIPAL_ID" => new PrincipalIdLookup(context, PrincipalIdKind.DatabasePrincipalId),
         "GRAPH_ID_FROM_EDGE_ID" => new GraphIdPart(context, GraphIdPartKind.GraphIdFromEdge),
         "GRAPH_ID_FROM_NODE_ID" => new GraphIdPart(context, GraphIdPartKind.GraphIdFromNode),
+        "JARO_WINKLER_DISTANCE" => new FuzzyStringMatch(context, FuzzyStringMatchKind.JaroWinklerDistance),
         "MIN_ACTIVE_ROWVERSION" => new MinActiveRowVersion(context),
         "VERIFYSIGNEDBYASYMKEY" => new CryptographicFunction(context, CryptographicFunctionKind.VerifySignedByAsymKey),
         _ => null
@@ -2972,6 +2975,13 @@ internal abstract class Expression : ExpressionNode
         "DECRYPTBYKEYAUTOASYMKEY" => new CryptographicFunction(context, CryptographicFunctionKind.DecryptByKeyAutoAsymKey),
         "FULLTEXTCATALOGPROPERTY" => new FullTextCatalogProperty(context),
         "FULLTEXTSERVICEPROPERTY" => new FullTextServiceProperty(context),
+        "JARO_WINKLER_SIMILARITY" => new FuzzyStringMatch(context, FuzzyStringMatchKind.JaroWinklerSimilarity),
+        _ => null
+    };
+
+    private static Expression? ResolveBuiltInOfLength24(ReadOnlySpan<char> uppercaseName, ParserContext context) => uppercaseName switch
+    {
+        "EDIT_DISTANCE_SIMILARITY" => new FuzzyStringMatch(context, FuzzyStringMatchKind.EditDistanceSimilarity),
         _ => null
     };
 

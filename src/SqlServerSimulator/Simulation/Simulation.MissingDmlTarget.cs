@@ -21,6 +21,15 @@ partial class Simulation
     /// </summary>
     private static void SkipOutputClause(ParserContext context)
     {
+        // Its list has an item at least (probed 2026-12-31 against SQL Server
+        // 2025: `INSERT missing OUTPUT SELECT 1` is Msg 156).
+        switch (context.GetNextRequired())
+        {
+            case ReservedKeyword { Keyword: not (Keyword.Null or Keyword.Case or Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf or Keyword.Current_Timestamp or Keyword.Current_User or Keyword.Session_User or Keyword.System_user or Keyword.User) } keyword:
+                throw SimulatedSqlException.SyntaxErrorNearKeyword(keyword);
+            case Operator { Character: ',' or ')' or ';' }:
+                throw SimulatedSqlException.SyntaxErrorNear(context);
+        }
         var depth = 0;
         while (context.Token is { } token)
         {

@@ -197,4 +197,12 @@ public sealed class GotoTests
             """);
         AreEqual(3, sim.ExecuteScalar("select count(*) from t"));
     }
+
+    /// <summary>A label's colon follows it at once (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void ASpaceBeforeTheColon_IsNoLabel()
+    {
+        AreEqual(1, new Simulation().ExecuteScalar("l: select 1"));
+        _ = new Simulation().AssertSqlError("l : select 1", 102);
+    }
 }

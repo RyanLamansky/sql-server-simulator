@@ -361,11 +361,14 @@ partial class Simulation
         }
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output })
         {
-            // Without a FROM the target is a missing object, whose OUTPUT has
-            // nothing to bind.
+            // Without a FROM, or with one that has no source of its name, the
+            // target is a missing object, whose OUTPUT has nothing to bind.
             SkipOutputClause(context);
-            if (context.Token is ReservedKeyword { Keyword: Keyword.From })
+            if (context.Token is ReservedKeyword { Keyword: Keyword.From }
+                && (from is null || Array.Exists([.. from.Sources], source => context.CurrentDatabase.Collation.Equals(source.Qualifier, name.Leaf))))
+            {
                 throw new NotSupportedException($"OUTPUT with an alias-form {(action == TriggerActions.Delete ? "DELETE" : "UPDATE")} whose alias names no table isn't modeled.");
+            }
         }
         return null;
     }

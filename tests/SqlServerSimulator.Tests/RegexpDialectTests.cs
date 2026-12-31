@@ -259,10 +259,10 @@ public sealed class RegexpDialectTests
     /// answers a code unit's; half of a pair is U+FFFD, and comes back so.
     /// </summary>
     [TestMethod]
-    [DataRow("regexp_instr(N'a😀b😁c', N'b')", "4")]
-    [DataRow("regexp_instr(N'a😀b😁c', N'b', 3)", "4")]
+    [DataRow("regexp_instr(N'a😀b😁c', N'b')", "3")]
+    [DataRow("regexp_instr(N'a😀b😁c', N'b', 3)", "3")]
     [DataRow("regexp_instr(N'a😀b😁c', N'b', 4)", "0")]
-    [DataRow("regexp_instr(N'a😀b😁c', N'.', 2, 1, 1)", "4")]
+    [DataRow("regexp_instr(N'a😀b😁c', N'.', 2, 1, 1)", "3")]
     [DataRow("regexp_substr(N'a😀b😁c', N'.', 2)", "😀")]
     [DataRow("regexp_substr(N'a😀b😁c', N'(.)(b)', 1, 1, '', 1)", "😀")]
     [DataRow("regexp_replace(N'a😀b😁c', N'(.)b', N'<\\1>😎')", "a<😀>😎😁c")]

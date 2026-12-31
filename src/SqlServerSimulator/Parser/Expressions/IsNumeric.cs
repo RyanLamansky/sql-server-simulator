@@ -100,10 +100,11 @@ internal sealed class IsNumeric(ParserContext context) : Expression
             i++;
         if (i < text.Length && text[i] != '\0')
             return false;
+        // Only an exponent, or more digits than float has, can be past its range.
         converts = !text.AsSpan(end, i - end).ContainsAnyExcept(' ')
-            && double.IsFinite(double.Parse(
+            && ((exponentStart == mantissaEnd && whole <= 300) || double.IsFinite(double.Parse(
                 exponentStart == mantissaEnd ? text[start..end] : string.Concat(text.AsSpan(start, mantissaEnd - start), "e", text.AsSpan(exponentStart, end - exponentStart)),
-                System.Globalization.CultureInfo.InvariantCulture));
+                System.Globalization.CultureInfo.InvariantCulture)));
         return true;
 
         int Digits(ref int at)

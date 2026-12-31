@@ -1390,4 +1390,12 @@ partial class SimulatedSqlException
             or VarbinarySqlType or BinarySqlType or DecimalSqlType or VectorSqlType => type.SqlServerName,
         _ => type.ToString()!,
     };
+
+    /// <summary>
+    /// Msg 9847: a fuzzy string function over text of a <c>SQL_</c> collation,
+    /// raised as a row that holds no NULL is read (probed 2026-12-31 against SQL
+    /// Server 2025 CU11).
+    /// </summary>
+    internal static SimulatedSqlException FuzzyMatchUnderSqlCollation() =>
+        new("The fuzzy string matching function does not support SQL_* collations. Use a Windows collation instead.", 9847, 16, 1);
 }

@@ -184,4 +184,9 @@ public sealed class SelectListSyntaxTests
         AreEqual(2, sim.ExecuteScalar("select s.y from (select 1 x, 2 y) s"));
         AreEqual("lit", sim.ExecuteScalar("select 'lit' alias, a from t"));
     }
+
+    [TestMethod]
+    [DataRow("select 1 a null")]
+    [DataRow("select 1 as a null")]
+    public void NullAfterAnAlias_RaisesMsg156(string sql) => new Simulation().AssertSqlError(sql, 156, "Incorrect syntax near the keyword 'null'.");
 }

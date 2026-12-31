@@ -339,6 +339,32 @@ internal abstract partial class Collation
             return hash.Result;
         }
 
+        internal override ulong[] ElementsOf(string text)
+        {
+            var elements = new List<ulong>(text.Length);
+            var cursor = new Cursor(text, this, 0);
+            var space = this.Table.Space & this.weighed;
+            var afterLigature = false;
+            var kept = 0;
+            while (cursor.MoveNext() is not Element.End and var element)
+            {
+                // An accent behind a ligature is its last letter's here.
+                if (element == Element.LoneMark && afterLigature)
+                {
+                    elements[^1] ^= cursor.Weight & CollationWeights.AccentMask;
+                    continue;
+                }
+                afterLigature = element == Element.Letter && cursor.Ligature != '\0';
+                var weight = cursor.Weight & (element == Element.Letter ? this.weighed : ulong.MaxValue);
+                if (element == Element.Letter && !this.accentSensitive && (cursor.Weight & CollationWeights.KeepsAccent) == 0)
+                    weight &= ~(CollationWeights.AccentMask | CollationWeights.SmallMask);
+                elements.Add(weight);
+                if (weight != space)
+                    kept = elements.Count;
+            }
+            return [.. elements[..kept]];
+        }
+
         private ulong HashedBits => this.accentSensitive ? CollationWeights.PrimaryMask | CollationWeights.AccentMask : CollationWeights.PrimaryMask;
 
         private struct WeightHash(ulong space)

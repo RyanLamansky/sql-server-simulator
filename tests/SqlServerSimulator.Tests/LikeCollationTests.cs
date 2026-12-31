@@ -464,6 +464,8 @@ public sealed class LikeCollationTests
     [DataRow("[!^a]", "a ^", "a ^")]
     [DataRow("[a!]", "a ]", "")]
     [DataRow("[a!", "", "")]
+    [DataRow("[b--^]", "b c ^", "^")]
+    [DataRow("[b--]", "", "")]
     public void AClass_ItsEscapesAndItsMissingEnd(string pattern, string byWeights, string otherwise)
     {
         using var connection = new Simulation().CreateOpenConnection();
@@ -483,6 +485,9 @@ public sealed class LikeCollationTests
     [DataRow("%x[ab%", "xa", 1)]
     [DataRow("[ab", "b", 1)]
     [DataRow("[ab", "xb", 0)]
+    [DataRow("[--1]", " ", 1)]
+    [DataRow("[''--]", " ", 0)]
+    [DataRow("[ -1]", "-", 0)]
     public void PatIndex_OfAClassWithoutItsEnd(string pattern, string text, int expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"select patindex(N'{pattern}', N'{text}')"));
 }

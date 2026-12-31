@@ -212,7 +212,7 @@ partial class Simulation
                 continue;
             }
             var expr = ParseOutputItem(context);
-            GraphColumns.BindPseudoReferences(expr, table.Columns);
+            GraphColumns.BindPseudoReferences(expr, columns);
             switch (context.Token)
             {
                 case ReservedKeyword { Keyword: Keyword.As }:
@@ -818,7 +818,7 @@ partial class Simulation
                 continue;
             }
             var expr = ParseOutputItem(context);
-            GraphColumns.BindPseudoReferences(expr, destinationTable.Columns);
+            GraphColumns.BindPseudoReferences(expr, columns);
             switch (context.Token)
             {
                 case ReservedKeyword { Keyword: Keyword.As }:

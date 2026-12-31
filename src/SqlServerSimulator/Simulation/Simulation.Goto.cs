@@ -276,17 +276,8 @@ public sealed partial class Simulation
     }
 
     /// <summary>
-    /// Whether the statement at the cursor is a <c>label:</c> declaration —
-    /// an unquoted identifier followed by a single colon. Leaves the cursor
-    /// where it found it.
+    /// Whether the statement at the cursor is a <c>label:</c> declaration
+    /// (<see cref="UnquotedString.IsLabelDeclaration"/>).
     /// </summary>
-    private static bool IsLabelDeclaration(ParserContext context)
-    {
-        if (context.Token is not UnquotedString)
-            return false;
-        var checkpoint = context.SaveCheckpoint();
-        var isLabel = IsSingleColon(context);
-        context.RestoreCheckpoint(checkpoint);
-        return isLabel;
-    }
+    private static bool IsLabelDeclaration(ParserContext context) => context.Token is UnquotedString { IsLabelDeclaration: true };
 }

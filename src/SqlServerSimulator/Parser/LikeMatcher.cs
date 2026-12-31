@@ -589,7 +589,7 @@ internal sealed class LikeMatcher
 
         private readonly string[] singles;
 
-        /// <summary>Range bounds, low then high, two entries per range.</summary>
+        /// <summary>Range bounds, low then high, two entries per range; an empty high bounds nothing.</summary>
         private readonly string[] rangeBounds;
 
         internal CharClass(bool negated, string[] singles, string[] rangeBounds, Collation collation)
@@ -635,8 +635,8 @@ internal sealed class LikeMatcher
             {
                 // A reversed range is simply unsatisfiable, which is what real
                 // does: `[c-a1]` still matches `1`.
-                if (collation.Compare(element, this.rangeBounds[i]) >= 0
-                    && collation.Compare(element, this.rangeBounds[i + 1]) <= 0)
+                if (AgainstBound(element, this.rangeBounds[i], collation) >= 0
+                    && (this.rangeBounds[i + 1].Length == 0 || AgainstBound(element, this.rangeBounds[i + 1], collation) <= 0))
                 {
                     return true;
                 }
@@ -644,6 +644,18 @@ internal sealed class LikeMatcher
 
             return false;
         }
+
+        /// <summary>
+        /// How <paramref name="element"/> compares with a range's
+        /// <paramref name="bound"/>: as text but for the space, which as text
+        /// is nothing and in a range stands above the hyphen and the apostrophe
+        /// where they weigh least (probed 2026-12-31 against SQL Server 2025).
+        /// </summary>
+        private static int AgainstBound(string element, string bound, Collation collation) =>
+            !collation.EndsClassWithPattern ? collation.Compare(element, bound)
+            : element is " " && bound is "-" or "'" ? 1
+            : element is "-" or "'" && bound is " " ? -1
+            : collation.Compare(element, bound);
     }
 
     /// <summary>
@@ -812,7 +824,10 @@ internal sealed class LikeMatcher
                 if (!WeighsNothing(members[i].Text) && !WeighsNothing(members[i + 2].Text))
                 {
                     bounds.Add(members[i].Text);
-                    bounds.Add(members[i + 2].Text);
+                    // Read by weights, a `-` for the upper bound is none where
+                    // more follows: `[b--^]` holds b and all above it, and ^
+                    // (probed 2026-12-31 against SQL Server 2025).
+                    bounds.Add(members[i + 2] is ("-", false) && i + 3 < members.Count && collation.EndsClassWithPattern ? "" : members[i + 2].Text);
                 }
                 i += 3;
                 continue;

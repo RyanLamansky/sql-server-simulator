@@ -542,4 +542,12 @@ public sealed class CursorBreadthTests
     public void CursorStatus_SourceIgnoresCaseAndTrailingSpace() =>
         AreEqual("-3|-3|-3", new Simulation().ExecuteScalar(
             "select concat(cursor_status('GLOBAL', 'x'), '|', cursor_status('global ', 'x'), '|', cursor_status(N'Local', N'x'))"));
+
+    /// <summary>A direction with nothing behind it is a cursor's name (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void ACursorNamedForADirection_IsFetchedByIt()
+    {
+        AreEqual(1, new Simulation().ExecuteScalar("declare @v int; declare next cursor for select 1; open next; fetch next into @v; select @v"));
+        _ = new Simulation().AssertSqlError("fetch first", 16916);
+    }
 }

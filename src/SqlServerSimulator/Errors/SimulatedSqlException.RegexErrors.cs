@@ -3,7 +3,7 @@ using SqlServerSimulator.Parser.Expressions;
 namespace SqlServerSimulator;
 
 // Factories for the REGEXP_* family's own 193xx diagnostics. All
-// probe-confirmed against SQL Server 2025 (17.0.4065.4), including the state
+// probe-confirmed against SQL Server 2025 (17.0.5075.4), including the state
 // values — real shifts a pattern error's state between the scalar / predicate
 // members and the two rowset members, and gives each (function, numeric
 // argument) pair its own state under Msg 19301.
@@ -40,7 +40,7 @@ partial class SimulatedSqlException
     /// rejected).
     /// </summary>
     internal static SimulatedSqlException RegexInvalidFlags(string flags) =>
-        new($"Invalid flag provided. '{flags}' are not valid flags. Only {{c,i,s,m}} flags are valid.", 19303, 16, 1);
+        new($"Invalid flag provided. '{flags}' are not valid flags. Only {{c,i,s,m}} flags are valid.", 19303, 16, 0);
 
     /// <summary>
     /// Mimics SQL Server's Msg 19307 — a <c>)</c> with no group to close.

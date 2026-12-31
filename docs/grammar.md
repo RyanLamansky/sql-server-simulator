@@ -63,6 +63,7 @@ A letter Unicode got later isn't one, nor is anything past the basic plane, a ð 
 
 `$` / `#` / `@` are body-only.
 A *leading* `@` or `#` dispatches separately, as a variable or a temp-table name, and a leading `$`, or any other currency sign Unicode 3.2 had and the backslash (`Tokenizer.IsCurrencySymbol`), is a currency literal unless it opens one of the `$`-words (`$action`, `$partition`, and the graph pseudo-columns `$node_id` / `$edge_id` / `$from_id` / `$to_id`) â€” so these three characters only extend an identifier mid-token.
+Spaces may part a currency sign from what follows but not a sign from its digits, and the sign is the literal's with or without them, so `$ -5` is -5, `$ + 1` is `$+` and a stray `1`, and a tab ends it (probed 2026-12-31 against SQL Server 2025).
 ORMs emit exactly this shape: Django's annotations tests generate crafted aliases like `crafted_alia$`, which is what motivated the rule.
 
 # Reserved keywords as identifiers

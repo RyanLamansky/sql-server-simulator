@@ -525,6 +525,12 @@ Probed 2026-09-26 against SQL Server 2025; none is gated on the compatibility le
   It is not a comparison of the two `SOUNDEX` results: real codes each string as SOUNDEX does but without letting the first letter's code absorb the run after it (`cc` is `C200` there, `C000` to SOUNDEX) and with a capital `H` or `W` separating a run too, and scores asymmetrically, reading the first code's digits as a needle in the second's — so `'xc'` and `'x'` score 1 and 0 against `'abcd'`, and `DIFFERENCE('x', '1')` is 0 where `DIFFERENCE('1', 'x')` is 3.
   The digit-by-digit count is the odd part: each search starts where the earlier hits' positions add up to, and a digit just missed is sought again from the start.
   Unlike SOUNDEX it accepts a `text` argument (implicitly converted to `varchar`) while refusing `ntext` / `image` — see *Legacy LOB arguments* above.
+- **`EDIT_DISTANCE(a, b [, maximum])`**, **`EDIT_DISTANCE_SIMILARITY(a, b)`**, **`JARO_WINKLER_DISTANCE(a, b)`** and **`JARO_WINKLER_SIMILARITY(a, b)`** (`FuzzyStringMatch`), generally available from SQL Server 2025 CU11 and probed there 2026-12-31.
+  They count the letters of the arguments' collation (`Collation.ElementsOf`), so under a Windows name `ß` is two, a Czech `ch` one, a letter in another case the same where the name ignores case, and the spaces at the end none; under a binary one a UTF-16 unit is a letter.
+  The edit distance takes a swap of neighbors for one edit and edits no part twice, and a result past `maximum` is `maximum` + 1, a negative one being none.
+  Jaro-Winkler is the usual one, a tenth for each of up to four letters in common at the start whatever the score, but that a letter has moved where its own partner isn't the next matched one, though both are the same letter.
+  Both strings are `varchar` or both `nvarchar`, no `max`, and a `SQL_` collation, the default one among them, is Msg 9847 as a row without a NULL is read.
+  20,000 random pairs under six collations answer as real's.
 - **`STR(float [, length [, decimals]])`** — right-aligned fixed-width numeric-to-string.
   Defaults: length 10, decimals 0.
   Overflow (formatted value exceeds `length`) returns a string of `*` characters of length `length`.
@@ -1060,7 +1066,7 @@ The keyword reservation that comes with it is covered in [`grammar.md`](grammar.
 
 | Function | Argument | State | Reported min | Enforced |
 | --- | --- | --- | --- | --- |
-| `REGEXP_COUNT` | `START` | 1 | 1 | `>= 1` |
+| `REGEXP_COUNT` | `START` | 0 | 1 | `>= 1` |
 | `REGEXP_REPLACE` | `START` | 1 | 1 | `>= 1` |
 | `REGEXP_REPLACE` | `OCCURRENCE` | 2 | 0 | `>= 0` (0 = every match) |
 | `REGEXP_INSTR` | `START` | 3 | 1 | `>= 1` |
@@ -1090,11 +1096,11 @@ The two rowset members instead report a TVF's **Msg 313** / **Msg 8144** at stat
 ### Per-member semantics
 
 - `occurrence` is 1-based and counts from `start`; `REGEXP_REPLACE` alone accepts 0, meaning every match.
-- Characters are counted whole whatever the collation, an emoji as one and half of one as U+FFFD, which is what comes back of it, save that `REGEXP_INSTR` answers in UTF-16 units: `REGEXP_INSTR(N'😀b', N'b', 2)` is 3 (probed 2026-12-31 against SQL Server 2025).
+- Characters are counted whole whatever the collation, an emoji as one and half of one as U+FFFD, which is what comes back of it (probed 2026-12-31 against SQL Server 2025 CU11; up to CU7 at least `REGEXP_INSTR` answered in UTF-16 units).
 - `REGEXP_INSTR`'s `return_option` 0 reports the match's first character position, 1 reports one past its last.
   A `group` the pattern doesn't have — or that didn't participate — reports 0; `REGEXP_SUBSTR` reports NULL for the same case.
 - `REGEXP_REPLACE`'s replacement uses **Oracle's backslash backreferences**, not `$`: `\1`…`\9` insert a capture group (out-of-range → empty), `\\` is one literal backslash, `$` is literal, and every other backslash escape passes through with its backslash intact (`\n` is two characters, `\0` is two characters).
-- An **empty pattern** makes `REGEXP_REPLACE` a no-op — `REGEXP_REPLACE('abc', '', '-')` is `'abc'` — even though `x*`, which also matches empty, replaces at every position (`'-a-b-c-'`).
+- A pattern that **matches nothing** has `REGEXP_REPLACE` insert at every position: `REGEXP_REPLACE('abc', '', '-')` and one of `x*` are both `'-a-b-c-'` (probed 2026-12-31 against SQL Server 2025 CU11; CU7 left the text alone for an empty pattern).
 - **Collation is irrelevant** to matching: a `CI_AS` column still matches case-sensitively unless the `i` flag says otherwise, and there is no accent-insensitive mode.
   The `i` flag applies Unicode simple case folding (É matches é).
 
@@ -1175,7 +1181,5 @@ Compiled patterns are cached per translated-pattern-plus-options key, bounded at
 
 - **RE2 Unicode script names** (`\p{Greek}`, `\p{Han}`) raise `NotSupportedException` — .NET's `\p` covers general categories and named blocks, not scripts, and mapping a script onto a same-named block would be wrong.
   The general categories themselves (`\p{L}`, `\p{Lu}`, …) and `\p{Any}` pass through; a name RE2 itself rejects still raises real's Msg 19300, which is why `RegexDialect` carries RE2's script-name table.
-- `ERROR_STATE()` inside a T-SQL CATCH reads **one lower than the wire state** on real for Msg 19301 and Msg 19303 (`REGEXP_COUNT`'s START rejection is state 1 on the wire, 0 to `ERROR_STATE()`).
-  The simulator has one state field and models the wire value, which is what every client sees.
 - `sp_describe_first_result_set` on real declares `REGEXP_REPLACE(<char(N)>, …)` as `char(8000)` while the value it returns is only the input's width — internally inconsistent.
   The simulator declares and returns the same.

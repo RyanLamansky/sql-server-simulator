@@ -44,6 +44,14 @@ internal abstract partial class Collation
     internal virtual bool EndsClassWithPattern => false;
 
     /// <summary>
+    /// What <paramref name="text"/> is made of to the collation, a number for
+    /// each letter of the language, equal where the letters are, the spaces at
+    /// the end aside: what the fuzzy string functions count
+    /// (<see cref="Parser.Expressions.FuzzyStringMatch"/>).
+    /// </summary>
+    internal virtual ulong[] ElementsOf(string text) => Array.ConvertAll(text.TrimEnd(' ').ToCharArray(), static c => (ulong)c);
+
+    /// <summary>
     /// How many code units of <paramref name="subject"/> the run matches from
     /// its start by their weights, or <c>-1</c>; a binary collation, which has
     /// none, isn't asked. A run weighing nothing matches no code units, or, <paramref name="anchored"/> to the subject's

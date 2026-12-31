@@ -2581,6 +2581,11 @@ partial class Simulation
                     return column.Type;
                 }
             }
+            if (HeapColumn.FindKeyPseudoColumn(columns, name, passedThrough: true) is var key and >= 0)
+            {
+                reads?.Add(columns[key].Name);
+                return columns[key].Type;
+            }
         }
 
         return enclosing is not null

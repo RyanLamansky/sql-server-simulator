@@ -462,7 +462,8 @@ static class Tokenizer
     /// <c>0x</c> with no hex digits is a zero-length varbinary, which SQL
     /// Server also accepts. A backslash ending a line continues the digits on
     /// the next (<see cref="JoinContinuedLines"/>), which is how a script
-    /// breaks an assembly's bytes; before a <c>CR</c> alone it doesn't. Returns
+    /// breaks an assembly's bytes; before a <c>CR</c> alone it goes and the
+    /// digits end. Returns
     /// a <see cref="Literal"/> typed as <see cref="SqlType.Varbinary"/>.
     /// </summary>
     private static Literal ParseHexLiteral(string command, ref int index)
@@ -477,10 +478,13 @@ static class Tokenizer
             {
                 index++;
             }
-            else if (command[index] == '\\' && ContinuationLength(command, index) is var skipped and > 1)
+            else if (command[index] == '\\' && ContinuationLength(command, index) is var skipped and > 0)
             {
                 _ = (continued ??= new()).Append(command, bodyStart, index - bodyStart);
                 bodyStart = index += skipped;
+                // A CR alone goes with its backslash and ends the literal.
+                if (skipped == 1)
+                    break;
             }
             else
             {
@@ -539,18 +543,20 @@ static class Tokenizer
     /// optional sign, optional digits, and an optional fractional part.
     /// Lone currency symbols are valid (parse to <c>0.0000</c>) — verified
     /// against SQL Server 2025. Scientific notation is not accepted (the
-    /// digit scanner stops at <c>e</c>/<c>E</c>).
+    /// digit scanner stops at <c>e</c>/<c>E</c>). Spaces may part the symbol
+    /// from what follows but not the sign from its digits, and the sign is the
+    /// literal's with or without any, so <c>$ + 1</c> is <c>$+</c> and a stray
+    /// <c>1</c> (probed 2026-12-31 against SQL Server 2025).
     /// </summary>
     private static Literal ParseCurrencyLiteral(string command, ref int index)
     {
         var start = index;
         index++; // consume the currency symbol
-        if (index < command.Length && (command[index] == '+' || command[index] == '-'))
-            index++;
-        // Skip optional whitespace between symbol/sign and digits — SQL
-        // Server accepts <c>$ 5</c>.
-        while (index < command.Length && command[index] is ' ' or '\t')
-            index++;
+        var past = index;
+        while (past < command.Length && command[past] == ' ')
+            past++;
+        if (past < command.Length && command[past] is '+' or '-' or (>= '0' and <= '9') or '.')
+            index = command[past] is '+' or '-' ? past + 1 : past;
         while (index < command.Length && command[index] is >= '0' and <= '9')
             index++;
         // SQL Server accepts <c>$5.</c> (lone trailing dot) — consume the

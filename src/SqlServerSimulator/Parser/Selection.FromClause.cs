@@ -1787,7 +1787,7 @@ internal sealed partial class Selection
                     // definition change (BatchContext.AwaitCatalogDefinitions).
                     var catalogHints = catalogView.Name.StartsWith("fn_", StringComparison.OrdinalIgnoreCase)
                         ? default
-                        : ParseOptionalTableHints(context);
+                        : ParseOptionalTableHints(context, commitOnLegacyParen: catalogAlias is not null);
                     if (catalogHints.IndexArguments is not null && !context.Batch.IsSkipping)
                         context.Connection.PendingMessages.Enqueue(SimulatedSqlException.ViewIndexHintsIgnoredMessage(context.Batch, objectName.ToString()));
                     if (catalogView.EnforcesJoinOrder)
@@ -2060,9 +2060,17 @@ internal sealed partial class Selection
                         var probe = context.SaveCheckpoint();
                         context.MoveNextOptional();
                         if (context.Token is Operator { Character: '(' })
+                        {
+                            var arguments = context.SaveCheckpoint();
+                            if (context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Select })
+                                throw SimulatedSqlException.SyntaxErrorNear(context);
+                            context.RestoreCheckpoint(arguments);
                             SkipBalancedParens(context);
+                        }
                         else
+                        {
                             context.RestoreCheckpoint(probe);
+                        }
                         context.Batch.CurrentStatement.BindsDeferredSource = true;
                         _ = ParseOptionalForPath(context);
                         // A clause leaves the cursor on the token after it, where an
