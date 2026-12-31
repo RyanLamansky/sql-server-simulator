@@ -765,7 +765,11 @@ internal static class RegexDialect
         {
             if (codePoint <= 0xFFFF)
             {
-                this.AppendLiteral((char)codePoint);
+                // What stands for another character isn't in the text itself.
+                if (text.Stand.Contains((char)codePoint))
+                    _ = this.output.Append("[^\\s\\S]");
+                else
+                    this.AppendLiteral((char)codePoint);
                 return;
             }
             var held = new bool[text.Characters.Length];

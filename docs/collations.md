@@ -367,7 +367,7 @@ The unversioned Windows names and every `SQL_Latin1_General` name share one Unic
 The Arabic, Cyrillic_General, Greek, Hebrew and Thai names take the same tables, as do Albanian unversioned and Bosnian_Cyrillic, Corsican, Indic_General and Uzbek_Latin at `_100_`: real ranks every Latin, Greek, Cyrillic, Hebrew, Arabic, Thai, Georgian and Devanagari letter, and letter pairs, under them exactly as under Latin1_General (`Collation.SharesLatin1GeneralOrder`, probed 2026-12-30 against SQL Server 2025).
 The Thai names add one rule of their own (`Collation.JoinsAt`, probed 2026-12-30): a vowel written ahead of its consonant sorts behind it and above every vowel written there, as a dictionary has it (`กา เก แก ไก ขา`), and the two are one character to every search, so `N'เกม' LIKE N'เ%'` is false and `CHARINDEX(N'ก', N'เกม')` 0.
 Under the `_100_` table a tone mark on a Thai letter counts for an accent-insensitive name too.
-The names that tailor the table — the national Latin ones, French's accent order, Ukrainian, Persian, Kazakh, Macedonian — go through `CompareInfo`, which has their letters right and differs on what the tables hold besides: over random lists of words of everyday letters about 2% ordered differently from real, and `æ` isn't equal to `ae`.
+The names that tailor the table — the national Latin ones, French's accent order, Ukrainian, Persian, Kazakh, Macedonian — go through `CompareInfo`, which has their letters right and differs in places on what the tables hold besides.
 A Windows name's `varchar` data compares as its Unicode data does.
 A `SQL_` name's `varchar` data takes its SQL sort order instead, in `varcharBody`: 52 for `CP1_CI_AS`, 51 for `CP1_CS_AS`, 54 for `CP1_CI_AI`, 53 for `Pref_CP1_CI_AS`, and the code page 850 and 437 orders for those names.
 
@@ -518,15 +518,6 @@ Unless the name is supplementary-character-aware, a search and `LIKE` find half 
   A match begins at the first character of it that weighs, so `CHARINDEX` of `NCHAR(888) + N'b'` in `N'a' + NCHAR(888) + N'b'` is 3 (probed 2026-12-31 against SQL Server 2025).
 - **What `CompareInfo` ignores and real weighs** — the C0 and C1 controls, U+200B, U+00AD before `_100`, the Hebrew accents — joins hyphen and apostrophe in the minimal treatment: no primary weight, a final-level weight that keeps `N'x' + NCHAR(1) = N'x'` false and sorts the copy carrying it after the copy without (`'a' < 'a' + CHAR(1) < 'ab' < 'a' + CHAR(1) + 'b'`), and a private-use stand-in wherever a search runs, so `CHARINDEX(NCHAR(1), N'a' + NCHAR(1))` is 2.
 
-### Ligatures
-
-A ligature weighs as its letters under every non-binary name, `N'Straße' = N'Strasse'` and `N'œuvre' = N'oeuvre'`, where `CompareInfo` holds the two apart: `WeightlessCharacters` spells them out before a comparison or a hash, and a search runs over the spelled-out text and keeps a match that begins and ends with a character (`Æ`→`AE`, `Þ`→`TH`, `ß`→`ss`, `Ĳ`→`IJ`, `Œ`→`OE`, `Ǆ`→`DŽ`, `Ǉ`→`LJ`, `Ǌ`→`NJ`, `Ǳ`→`DZ` and `ﬀ` `ﬁ` `ﬂ` `ﬃ` `ﬄ` `ﬆ`; the byte-exact tables carry their own).
-A language that has one for a letter keeps it: `Æ` under the Danish, Norwegian and Sami names, `Æ` and `Þ` under the Icelandic, `Ǳ` under the unversioned Hungarian, `Þ` under the unversioned Vietnamese and `ﬀ` under the Welsh.
-The German phone book has its umlauts for ligatures, `N'Müller' = N'Mueller'`, though not an umlaut written as a letter and a mark.
-In a character class one matches itself alone, case included, so `N'Æ' LIKE N'[æ]'` is false (all probed 2026-12-31 against SQL Server 2025, the list under all 167 case- and accent-sensitive names).
-`ẞ` (U+1E9E) doesn't fold to `SS`, `ﬅ` (U+FB05) to `st`, nor `№` / `™` / `½` / `ﬓ` to anything.
-Not so here: `ŉ` equals `ʼn` under a national name, a `_140` one takes `ẞ` for `SS` on real alone, Hungarian_Technical keeps `ß` for a letter, a range in a class with a ligature for a bound tells its case on real, and real finds no `æ` in a text searched under `Finnish_Swedish_100`.
-
 `LIKE`'s `_` doesn't count an ignorable character as one of its own: it rides with the character before it, or at the start with the one after, so `N'a' + NCHAR(0x0378) + N'b' LIKE N'a_b'` is false and `LIKE N'ab'` true, `NCHAR(0x0378) + N'b' LIKE N'_b'` is false, and `N'a' + NCHAR(0x0378) LIKE N'a'` true — the same for U+200D and for a NUL in Unicode data, while a minimal-weight `NCHAR(1)` is a character (`LIKE N'a_b'` true).
 With no character to ride with, a subject made only of ignorables reads as empty: `NCHAR(0) LIKE N''` and `NCHAR(0) + NCHAR(0x200D) LIKE N''` are true, `NCHAR(0) LIKE N'_'` and `LIKE N'[^a]'` false (probed 2026-09-30 against SQL Server 2025).
 The same holds for `varchar` data under the Windows collations, whose `CHAR(0)` is ignorable too (`('a' + CHAR(0) + 'b') COLLATE Latin1_General_CI_AS LIKE 'a_b'` is false).
@@ -534,6 +525,30 @@ A grid of U+0000, U+0001, U+00AD, U+200B, U+200D and U+0378 in and around subjec
 Not modeled yet: U+FFFF makes `LIKE N'%' + NCHAR(65535) + N'%'` false on real even over a subject holding it, where it is true here; `N'a' + NCHAR(65535) + N'b' LIKE N'a[^x]b'` is false on both (probed 2026-10-19 against SQL Server 2025).
 
 Measured by the probe itself: the simulator's ignorable set disagreed with real's on 21,096 of the 65,536 code units under `Latin1_General_CI_AS` and 5,841 under `Latin1_General_100_CI_AS`, and matches it exactly under all 31 names.
+
+### Ligatures
+
+A ligature weighs as its letters under every non-binary name, `N'Straße' = N'Strasse'` and `N'œuvre' = N'oeuvre'`, where `CompareInfo` holds the two apart: `WeightlessCharacters` spells them out before a comparison or a hash, and a search runs over the spelled-out text and keeps a match that begins and ends with a character (`Æ`→`AE`, `Þ`→`TH`, `ß`→`ss`, `Ĳ`→`IJ`, `Œ`→`OE`, `Ǆ`→`DŽ`, `Ǉ`→`LJ`, `Ǌ`→`NJ`, `Ǳ`→`DZ` and `ﬀ` `ﬁ` `ﬂ` `ﬃ` `ﬄ` `ﬆ`; the byte-exact tables carry their own).
+A language that has one for a letter keeps it: `Æ` under the Danish, Norwegian and Sami names, `Æ` and `Þ` under the Icelandic, `Þ` under the unversioned Vietnamese; `Ǳ` under the unversioned Hungarian and `ﬀ` under the Welsh are two letters and not the one their digraph is.
+The German phone book has its umlauts for ligatures, `N'Müller' = N'Mueller'`, though not an umlaut written as a letter and a mark.
+Under about thirty `_100` names no search finds a ligature with a letter the language tailors, though a comparison has it equal: `CHARINDEX(N'ss', N'Straße')` is 0 under `Polish_100_CI_AS` and `CHARINDEX(N'ß', N'Straße')` too (`WeightlessCharacters.UnseenLigatures`).
+In a character class one matches itself alone, case included, so `N'Æ' LIKE N'[æ]'` is false (all probed 2026-12-31 against SQL Server 2025, the list under every case- and accent-sensitive name).
+`ﬅ` (U+FB05) doesn't fold to `st` anywhere, nor `ẞ` (U+1E9E) to `SS` but under a `_140` name, which isn't so here.
+
+### Compatibility forms
+
+`①`, `Ⅴ`, `℃`, `№`, `㈱`, `™`, `½`, the no-break space and most of the other characters with a compatibility form keep apart from it on real, where `CompareInfo` has them equal once case is ignored; `²`, a fullwidth or halfwidth form and the Ångström sign equal theirs.
+Which do goes by the collation's version and its two sensitivities alone, and `CompatibilityForms` carries all sixteen lists (probed 2026-12-31 against SQL Server 2025, 2,972 characters under 32 names).
+One an accent-insensitive name does take for its form differs as by an accent, so `①` sorts right after `1` and `º` after `o`; any other is a character of its own right after its form, where real has some elsewhere, `Ⅴ` among the digits and `㈱` after `株`.
+A form of several characters under a `Latin1_General_100` name, Arabic ligatures and squared units, doesn't equal its text here where real has it so.
+
+### Letters of two characters
+
+A letter a language writes with two characters or three, Czech `ch`, Hungarian `dzs`, Danish `aa`, is one character to every search under its names, as real has it: `N'Chata' LIKE N'C%'` is false under `Czech_CI_AS`, `LIKE N'_ata'` true and `CHARINDEX(N'c', N'chata')` 0, while `cH` is two (`DigraphLetters`; probed 2026-12-31 against SQL Server 2025, 794 pairs under 141 names).
+A `SQL_` name's `varchar` data has none.
+Where the culture's own comparison doesn't sort them, as for Vietnamese and traditional Spanish, they come after every pair with their first letter.
+Danish has `aa` with `å`, right after it and differing as by an accent.
+Not modeled yet: the Upper Sorbian `dź` and the `d·` `l·` `n·` `t·` of Mapudungan, Czech and Slovak `_100`.
 
 ## Symbol sort weighting (other SQL_\* / Windows / locale families)
 
@@ -823,21 +838,19 @@ A `CAST` does **not** resolve a conflict — the cast result inherits the source
   Real stores an argument's bytes as they are, so `CONCAT('ßé', s)` over a UTF-8 `s` holds `DF E9`, which isn't UTF-8; here each such byte reads as `?`, so `DATALENGTH` agrees but the bytes are `3F 3F`, `LEN` counts two characters where real counts one, and a client shows `?` where real's shows U+FFFD (probed 2026-10-25 against SQL Server 2025).
 - **Some characters outside the Latin1-General tables take another place than real's.**
   A character the tables don't hold weighs as its compatibility form, an accent or a foreign element ([Past the repertoire](#the-latin1-general-names--byte-exact-sort)), which places the look-alike spaces and punctuation, the fullwidth, superscript and subscript forms, combining marks and the other scripts where real does, but not everything (probed 2026-10-24 against SQL Server 2025).
-  The Kelvin sign U+212A equals `K`, the ohm sign U+2126 equals `Ω` and, under the unversioned `_CI_` names, `⑤` equals `5`, where real sorts each just after its look-alike.
-  The small hyphen U+FE63 equals a hyphen, and under the `_100_` names the fullwidth hyphen and apostrophe equal theirs, where real weighs each apart at the last level.
   Under a `_CS_` name `⁴` sorts before `₄`, which real reverses.
   `ŉ` (U+0149), and the modifier apostrophe U+02BC before a letter, sort after the Latin letters where real reads them beside the letter, and `ẚ` (U+1E9A) sorts after `a` + U+02BE where real puts it before.
   Hangul sorts before the kana, which real reverses, and under the `_100_` names the kana follow Thai where real puts them after Cyrillic, `¼` and `½` sort among the digits where real puts them with the symbols, and the symbols `€`, `→`, `─` and `§` and an emoji, which real puts after Thai, sort in another order among themselves.
   Strings of several stray marks in a row, Thai, Arabic or Hebrew, still order apart from real's order now and then: about 4% of random comparisons over strings half made of them (compared 2026-12-30), where text that spells words agrees.
   Combining marks the table doesn't hold weigh in code-point order where real weighs Windows' additive diacritic values — acute below grave, then dot above, circumflex, diaeresis, caron, breve, macron and tilde, with two acutes equal to a ring, an acute and a grave in either order to an ogonek and two graves to a cedilla (probed 2026-10-25 against SQL Server 2025) — so two such marks after a letter they don't compose with, or leading a string, order apart from real's order.
-- **A space variant is a space to the culture comparers' `=`, and the weightless-mark order is approximate.**
-  A search holds the no-break space and the U+2000..U+200A spaces apart from U+0020 as real does — only U+0020 and the ideographic space U+3000 match a space in `CHARINDEX`, `REPLACE`, `PATINDEX`, `TRANSLATE`, `TRIM`, `STRING_SPLIT` and `LIKE` (probed 2026-09-29 against SQL Server 2025 over every BMP code unit; `WeightlessCharacters.ForSearch` gives each a private-use stand-in) — but `N'x' + NCHAR(160) + N'y' = N'x y' COLLATE French_CI_AS` is still true here and false on real (re-checked 2026-12-24), since `=` under the culture comparers reads them through `CompareInfo` (the Latin1-General tables get it right).
+- **The weightless-mark order is approximate.**
   The characters `CompareInfo` ignores and real weighs all take a final-level weight, where real gives U+200B and U+200C a low primary one and the Hebrew accents a diacritic one: under `French_CI_AS` real orders each followed by `a` as `space < U+3000 < U+00A0 < tab < U+200A < U+200B < U+200C < U+2028 < !`, where the simulator orders tab and U+2028 first and puts U+200B and U+200C after the Hebrew accents, so their order against other characters differs while equality matches (probed 2026-10-02 against SQL Server 2025).
   The Latin1-General tables place them all, U+3000 as the space it is a wide form of.
-  Two further classes surfaced by the same sweep and aren't modeled yet: `CompareInfo` equates `ª`, `ℬ` and the circled letters `Ⓐ` `Ⓑ` `ⓐ` `ⓑ` with the Latin letter they decorate where real's search does not, and real equates `ʙ` (U+0299) with `b` where `CompareInfo` does not.
+- **A few phonetic and historic letters equal others.**
+  `CompareInfo` has `ƕ` and `Ƕ`, `ƒ` and `Ƒ` or `ƚ` and `Ƚ` for one letter in two cases, and `ts` for `ƾ`, where real doesn't, and real equates `ʙ` (U+0299) with `b`, `ƻ` with `²` and `Ṻ` with `Ǖ` where `CompareInfo` doesn't (probed 2026-12-31 against SQL Server 2025, 1,400 letters and pairs under 141 names).
 - **A standalone combining mark matches any other standalone mark on real.**
   `TRANSLATE(NCHAR(0x0308) + …, NCHAR(0x0301), N'd')` substitutes on real and doesn't here, and the same equivalence shows up in `TRIM`'s character set, in `REPLACE`'s pattern and in a `STRING_SPLIT` separator — real appears to compare the marks at a weight level `CompareInfo` doesn't expose, since a mark attached to a base letter stays distinct in both engines.
-  A differential fuzz of the five scalars against live (3,000 random cases per seed over an alphabet holding three bare marks) puts the whole class at ~1% of cases; with the marks removed from the alphabet the same fuzz is 0.2%, and every remaining case is the ligature or zero-weight entry above.
+  A differential fuzz of the five scalars against live (3,000 random cases per seed over an alphabet holding three bare marks) puts the whole class at ~1% of cases; with the marks removed from the alphabet the same fuzz is 0.2%.
   A mark searched for on its own reaches past other marks too: real's `CHARINDEX(NCHAR(0x0301), x)` is 1 for `NCHAR(0x0308)`, `N'x' + NCHAR(0x0308)` and `N' ' + NCHAR(0x0308)` alike, `REPLACE(N'x' + NCHAR(0x0308), NCHAR(0x0301), N'Z')` is `ZZ` while `REPLACE(NCHAR(0x0308) + N'x', …)` is `Zx`, and `NCHAR(0x0308) = NCHAR(0x0301)` is false — no rule covering all of them was found (probed 2026-10-06 against SQL Server 2025).
 - **An unresolved collation reaching a consumer the marker model doesn't cover.**
   The catalog under [Msg 4191](#msg-4191--the-consuming-operation-reports) is what probing established; a value with no collation that reaches full-text, spatial, XML or the JSON builders isn't gated, and a conflict that survives to execution falls back to the left operand's collation rather than raising.

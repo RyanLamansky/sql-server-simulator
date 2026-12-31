@@ -534,7 +534,7 @@ internal abstract partial class Collation
             && (x.Minimal
                 ? x.Secondary == y.Secondary
                 : x.IsForeign || y.IsForeign
-                    ? x.IsForeign && y.IsForeign && x.Primary == y.Primary && this.compareInfo.Compare(x.ForeignText, y.ForeignText, this.matchingOptions) == 0
+                    ? x.IsForeign && y.IsForeign && x.Primary == y.Primary && this.compareInfo.Compare(this.Formed(x.ForeignText), this.Formed(y.ForeignText), this.matchingOptions) == 0 && this.TellForms(x.ForeignText, y.ForeignText) == 0
                     : x.Primary == y.Primary
                         && (this.table.LegacySortOrder
                             ? (this.caseSensitive ? x.Case == y.Case : x.Secondary == y.Secondary) && x.Tertiary == y.Tertiary
@@ -647,6 +647,8 @@ internal abstract partial class Collation
                             }
                             if (!spelled && this.index < this.s.Length && this.s[this.index] >= FirstMark)
                                 entry = this.owner.WithMarks(this.s, ref this.index, entry, out accents);
+                            else if (spelled && this.spellingPos < this.spelling!.Length && this.spelling[this.spellingPos] >= FirstMark)
+                                entry = this.owner.WithMarks(this.spelling, ref this.spellingPos, entry, out accents);
                             (this.Minimal, this.Primary, this.Secondary, this.Tertiary, this.Case) = (false, entry.Primary, (entry.Secondary * MarkSpan) + accents, 0, entry.Case);
                             if (IsThaiLetter(ch))
                                 this.ThaiAccents = accents;
@@ -777,7 +779,7 @@ internal abstract partial class Collation
                     hash.Add(space);
                 hash.Add(primary.Primary);
                 if (element == Element.Foreign)
-                    hash.Add(this.compareInfo.GetHashCode(primary.ForeignText, this.ForeignOptions(Level.Primary)));
+                    hash.Add(this.compareInfo.GetHashCode(this.Formed(primary.ForeignText), this.ForeignOptions(Level.Primary)));
                 kept = elements;
             }
             hash.Add(-1);
@@ -787,7 +789,7 @@ internal abstract partial class Collation
                 for (var i = 0; i < kept; i++)
                 {
                     hash.Add(secondary.MoveNext() == Element.Foreign
-                        ? this.compareInfo.GetHashCode(secondary.ForeignText, this.ForeignOptions(Level.Secondary))
+                        ? this.compareInfo.GetHashCode(this.Formed(secondary.ForeignText), this.ForeignOptions(Level.Secondary))
                         : secondary.Secondary);
                 }
             }
@@ -873,12 +875,18 @@ internal abstract partial class Collation
             var standsAlone = this.Weightless?.IsStandingMark(c) == true;
             if (!standsAlone && this.inner.Equals(text, string.Empty))
                 return new(string.Empty, 0, 0);
-            if (c is (>= '\u3400' and <= '\u9FFF') or (>= '\uAC00' and <= '\uD7A3') or (>= '\uF900' and <= '\uFAFF') && this.SpellingOf(text) is null)
+            // A character with a compatibility form weighs as real has it: as the
+            // form, as the form under an accent, or as itself.
+            if (this.inner.Weightless.TryGetForm(c, out var form) && form is not null && this.table.Covers(form.AsSpan().TrimEnd('\u0332')))
+                return new(form, 0, 0);
+            // One whose form the table doesn't hold stands where that does, '⼀'
+            // with '一', the two compared by it (see Formed).
+            if (form is { Length: 1 } && this.OutsiderOf(form[0]) is { Spelling: null, Mark: 0 } plain)
+                return new(null, 0, plain.Anchor);
+            if (c is (>= '\u3400' and <= '\u9FFF') or (>= '\uAC00' and <= '\uD7A3') or (>= '\uF900' and <= '\uFAFF'))
                 return new(null, 0, Ideographs);
             if (c is >= '\uE000' and <= '\uF8FF' && !this.inner.Weightless.WeighsPairs)
                 return new(null, 0, AboveIdeographs);
-            if (this.SpellingOf(text) is { } spelling)
-                return new(spelling, 0, 0);
             // The unversioned table weighs the Arabic shadda as a letter above
             // every other (probed 2026-12-30 against SQL Server 2025); the
             // later one as a mark.
@@ -889,38 +897,6 @@ internal abstract partial class Collation
             // Whatever weighs at all is above the space that pads a shorter
             // string.
             return new(null, 0, Math.Max(this.AnchorOf(text), this.table.Space.Primary));
-        }
-
-        // The table text the inner body's CompareInfo calls a character equal
-        // to under the name's strengths: its compatibility form — the
-        // fullwidth, small, superscript and wide variants' plain characters —
-        // where the table weighs every character of it. CompareInfo rather
-        // than the body's own equality, which weighs a hyphen or apostrophe
-        // apart and so its fullwidth form, which the table weighs as one. A
-        // width variant — the ideographic space, a small or fullwidth form —
-        // weighs as its plain form under a case-sensitive name too, as every
-        // table name is width-insensitive, where CompareInfo's width option
-        // leaves the ideographic space apart.
-        private string? SpellingOf(string text)
-        {
-            string compatible;
-            try
-            {
-                compatible = text.Normalize(NormalizationForm.FormKC);
-            }
-            catch (ArgumentException)
-            {
-                return null;
-            }
-            if (compatible.Length == 0 || string.Equals(compatible, text, StringComparison.Ordinal) || !this.table.Covers(compatible))
-                return null;
-            if (this.compareInfo.Compare(text, compatible, this.matchingOptions) == 0)
-                return compatible;
-            return text[0] is '\u3000' or (>= '\uFE50' and <= '\uFE6F') or (>= '\uFF00' and <= '\uFFEF')
-                && this.compareInfo.Compare(text, compatible, this.matchingOptions | CompareOptions.IgnoreCase) == 0
-                && char.IsUpper(text[0]) == char.IsUpper(compatible[0])
-                ? compatible
-                : null;
         }
 
         // Where a foreign element sorts: just above the table weight of the
@@ -1325,7 +1301,30 @@ internal abstract partial class Collation
                 var foreignIsAbove = level != Level.Secondary || (ex == Element.Foreign ? y.Secondary : x.Secondary) < LeadToneAccent;
                 return ex == Element.Foreign == foreignIsAbove ? 1 : -1;
             }
-            return level == Level.Tertiary ? 0 : this.compareInfo.Compare(x.ForeignText, y.ForeignText, this.ForeignOptions(level));
+            if (level == Level.Tertiary)
+                return 0;
+            var compared = this.compareInfo.Compare(this.Formed(x.ForeignText), this.Formed(y.ForeignText), this.ForeignOptions(level));
+            return compared != 0 || level != Level.Primary ? compared : this.TellForms(x.ForeignText, y.ForeignText);
+        }
+
+        // A foreign element's text with a character real equates with its
+        // compatibility form as that form, which CompareInfo wouldn't where case
+        // counts.
+        private ReadOnlySpan<char> Formed(ReadOnlySpan<char> text) =>
+            !text.IsEmpty && this.inner.Weightless.TryGetForm(text[0], out var form) && form is [_] && !this.inner.Weightless.IsHeldApart(text[0])
+                ? string.Concat(form, text[1..])
+                : text;
+
+        // Orders two characters CompareInfo has equal where either is a
+        // compatibility form real holds apart: 'Ⓥ' isn't 'Ⅴ', though 'ⓥ' is.
+        private int TellForms(ReadOnlySpan<char> x, ReadOnlySpan<char> y)
+        {
+            if (x.IsEmpty || y.IsEmpty || x[0] == y[0])
+                return 0;
+            var forms = this.inner.Weightless;
+            if (!forms.IsHeldApart(x[0]) && !forms.IsHeldApart(y[0]))
+                return 0;
+            return this.caseSensitive ? x[0] - y[0] : char.ToUpperInvariant(x[0]) - char.ToUpperInvariant(y[0]);
         }
 
         // Yields the (primary, secondary, case, tertiary) weight of each
@@ -1448,8 +1447,8 @@ internal abstract partial class Collation
                             var outsider = this.owner.OutsiderOf(ch);
                             if (outsider.Spelling is { } spelling)
                             {
-                                // The table covers every spelling, so none
-                                // holds a spelling of its own.
+                                // The table covers every spelling but for its
+                                // marks, so none holds a spelling of its own.
                                 if (spelling.Length != 0)
                                     (this.resume, this.resumeIndex, this.s, this.index) = (this.s, this.index, spelling, 0);
                                 continue;

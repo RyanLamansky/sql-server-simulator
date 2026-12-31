@@ -83,7 +83,11 @@ internal abstract partial class Collation
     /// </summary>
     internal virtual bool JoinsAt(ReadOnlySpan<char> s, int i)
     {
-        if (i < 0 || i + 1 >= s.Length || s[i + 1] < '\u0300')
+        if (i < 0 || i + 1 >= s.Length)
+            return false;
+        if (this.LettersOfSeveral is { } digraphs && digraphs.LetterAt(s, i) is var (length, into) && into + 1 < length)
+            return true;
+        if (s[i + 1] < '\u0300')
             return false;
         var mark = s[i + 1];
         return (this.markedLetters ??= this.Weightless is { IsVersion100: true } ? MarkedLettersOf(this.Name) : MarkedLetters.None) switch
@@ -99,6 +103,18 @@ internal abstract partial class Collation
 
         // Each Indic script has a block of 128 characters.
         static bool IsOfOneScript(char letter, char mark) => letter >> 7 == mark >> 7;
+    }
+
+    /// <summary>The letters of several characters a search takes for one, which a <c>SQL_</c> name's <c>varchar</c> data has none of.</summary>
+    internal DigraphLetters? LettersOfSeveral => !this.WeightsNul && this.Weightless?.Digraphs is { AreLetters: true } digraphs ? digraphs : null;
+
+    /// <summary>The code units of the letter at <paramref name="i"/>, more than one where <see cref="JoinsAt"/> joins them.</summary>
+    internal int LetterLengthAt(ReadOnlySpan<char> s, int i)
+    {
+        var length = 1;
+        while (this.JoinsAt(s, i + length - 1))
+            length++;
+        return length;
     }
 
     private MarkedLetters? markedLetters;
@@ -196,10 +212,12 @@ internal abstract partial class Collation
     private int WeightlessFrom(ReadOnlySpan<char> s)
     {
         var count = 0;
-        while (this.Weightless is { } weights && count < s.Length && weights.IsIgnored(s[count]) && (s[count] != '\0' || !this.WeightsNul))
+        while (this.Weightless is { } weights && count < s.Length && this.IsIgnored(weights, s[count]))
             count++;
         return count;
     }
+
+    private bool IsIgnored(WeightlessCharacters weights, char c) => weights.IsIgnored(c) && (c != '\0' || !this.WeightsNul);
 
     /// <summary>
     /// The length of a match at the start of <paramref name="subject"/> less
@@ -213,7 +231,7 @@ internal abstract partial class Collation
     /// </summary>
     private int WithoutWhatFollows(ReadOnlySpan<char> subject, string needle, int matchLength, WeightlessCharacters weights, bool selectors)
     {
-        var takesAll = weights.IsIgnored(needle[^1]);
+        var takesAll = this.IsIgnored(weights, needle[^1]);
         if (!takesAll && needle[^1] >= '\u0300')
         {
             takesAll = true;
@@ -222,13 +240,13 @@ internal abstract partial class Collation
         }
         if (takesAll)
         {
-            while (matchLength < subject.Length && weights.IsIgnored(subject[matchLength]))
+            while (matchLength < subject.Length && this.IsIgnored(weights, subject[matchLength]))
                 matchLength++;
             return matchLength;
         }
 
         var end = matchLength;
-        while (end > 1 && weights.IsIgnored(subject[end - 1]))
+        while (end > 1 && this.IsIgnored(weights, subject[end - 1]))
             end--;
         while (end < subject.Length && weights.GoesWithMatch(subject[end]))
             end++;
@@ -253,8 +271,8 @@ internal abstract partial class Collation
             return end;
         if (this.SplitsCharacter(s, end) && WeightlessCharacters.HalfWeight(s[end - 1]) < 0)
             end++;
-        while (end + 1 < s.Length && char.IsHighSurrogate(s[end]) && WeightlessCharacters.HalfWeight(s[end]) < 0 && char.IsLowSurrogate(s[end + 1]))
-            end += 2;
+        while (end < s.Length && char.IsHighSurrogate(s[end]) && WeightlessCharacters.HalfWeight(s[end]) < 0 && (end + 1 == s.Length || char.IsLowSurrogate(s[end + 1])))
+            end += Math.Min(2, s.Length - end);
         return end;
     }
 
@@ -371,11 +389,11 @@ internal abstract partial class Collation
             matchLength = this.WeightlessFrom(subject);
             return true;
         }
-        if (this.Weightless is not { } ligatures || (!ligatures.HoldsLigature(subject) && !ligatures.HoldsLigature(run)))
+        if (this.Weightless is not { } ligatures || (!ligatures.IsSpelledInSearch(subject) && !ligatures.IsSpelledInSearch(run)))
             return this.IsPrefixByCompareInfo(subject, run, linguistic, out matchLength);
 
-        var (text, origins) = ligatures.SpelledOut(subject);
-        if (!this.IsPrefixByCompareInfo(text, ligatures.SpelledOut(run).Text, linguistic, out var length) || origins[length] < 0)
+        var (text, origins) = ligatures.SpelledOut(subject, asText: true);
+        if (!this.IsPrefixByCompareInfo(text, ligatures.SpelledOut(run, asText: false).Text, linguistic, out var length) || origins[length] < 0)
             return false;
         matchLength = origins[length];
         return true;
@@ -418,7 +436,7 @@ internal abstract partial class Collation
             for (var taken = 0; taken < runNuls && length < subject.Length && subject[length] == '\0'; taken++)
                 length++;
         }
-        if (!this.MatchIsExact(subject[..length], run, linguistic))
+        if (!this.MatchIsExact(subject[..length], run, linguistic) || this.JoinsAt(original, length - 1))
             return false;
 
         matchLength = length;
@@ -461,7 +479,7 @@ internal abstract partial class Collation
         // all-printable-ASCII pair admits no expansion and no combining mark
         // that could reach across a match boundary — so an ordinal search gives
         // the linguistic answer with a vectorized scan.
-        if (this.PrintableAsciiFoldsCaseOnly && IsPrintableAscii(needle) && IsPrintableAscii(window))
+        if (this.PrintableAsciiFoldsCaseOnly && IsPrintableAscii(needle) && IsPrintableAscii(window) && this.LettersOfSeveral?.Holds(window) != true)
         {
             // A one-character needle is the shape `TRANSLATE` and the `TRIM`
             // family ask in, once per input character; a single-value
@@ -505,11 +523,11 @@ internal abstract partial class Collation
             return -1;
         }
 
-        if (this.Weightless is not { } ligatures || (!ligatures.HoldsLigature(window) && !ligatures.HoldsLigature(needle)))
+        if (this.Weightless is not { } ligatures || (!ligatures.IsSpelledInSearch(window) && !ligatures.IsSpelledInSearch(needle)))
             return this.IndexOfByCompareInfo(window, needle, linguistic, out matchLength);
 
-        var (text, origins) = ligatures.SpelledOut(window);
-        var spelledNeedle = ligatures.SpelledOut(needle).Text;
+        var (text, origins) = ligatures.SpelledOut(window, asText: true);
+        var spelledNeedle = ligatures.SpelledOut(needle, asText: false).Text;
         for (var from = 0; from <= text.Length;)
         {
             var found = this.IndexOfByCompareInfo(text.AsSpan(from), spelledNeedle, linguistic, out var length);
@@ -526,10 +544,20 @@ internal abstract partial class Collation
         return -1;
     }
 
+    // The first character of a needle made ready for CompareInfo that weighs.
+    private int FirstOf(ReadOnlySpan<char> needle)
+    {
+        var first = 0;
+        while (this.Weightless is { } weights && first < needle.Length && needle[first] == weights.Filler)
+            first++;
+        return first;
+    }
+
     private int IndexOfByCompareInfo(ReadOnlySpan<char> window, ReadOnlySpan<char> needle, (CompareInfo Info, CompareOptions Options) linguistic, out int matchLength)
     {
         matchLength = 0;
         var original = window;
+        var needleAsGiven = needle;
         if (this.Weightless is { } weightless)
         {
             window = weightless.ForSearch(window);
@@ -543,8 +571,13 @@ internal abstract partial class Collation
             if (found < 0)
                 return -1;
             found += offset;
+            // A half that weighs nothing is outside the match CompareInfo gives,
+            // and in it where the needle begins with one.
+            if (found > 0 && this.SplitsCharacter(original, found) && WeightlessCharacters.HalfWeight(original[found - 1]) < 0 && this.SplitsCharacter(needleAsGiven, FirstOf(needle)))
+                (found, length) = (found - 1, length + 1);
             if (this.MatchIsExact(window.Slice(found, length), needle, linguistic)
-                && !this.SplitsCharacter(original, found) && !this.SplitsCharacter(original, found + length))
+                && !this.SplitsCharacter(original, found) && !this.SplitsCharacter(original, found + length)
+                && !this.JoinsAt(original, found - 1) && !this.JoinsAt(original, found + length - 1))
             {
                 matchLength = length;
                 return found;

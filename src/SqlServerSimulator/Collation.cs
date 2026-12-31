@@ -658,6 +658,9 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
 
         private WeightlessCharacters? weightless;
 
+        // The name's prefix, whose digraph letters it has.
+        private readonly string family;
+
         // The family whose primary order ships as a table (see CjkPrimaryOrder),
         // resolved on first comparison.
         private readonly string? primaryFamily;
@@ -670,15 +673,16 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
 
         // weightsNul builds the sibling a SQL_ name's varchar data takes,
         // which weights CHAR(0) (see WeightsNul).
-        internal CultureCollation(string name, string description, string cultureName, bool caseSensitive, bool accentInsensitive, bool kanaTypeSensitive, bool widthSensitive, Encoding storageEncoding, int ansiCodePage, bool isSupplementaryCharacterAware, SurrogateMatching surrogateMatching, int version, bool weightsNul = false, string? primaryFamily = null, int? primaryVersion = null)
+        internal CultureCollation(string name, string description, string cultureName, bool caseSensitive, bool accentInsensitive, bool kanaTypeSensitive, bool widthSensitive, Encoding storageEncoding, int ansiCodePage, bool isSupplementaryCharacterAware, SurrogateMatching surrogateMatching, int version, bool weightsNul = false, string? primaryFamily = null, int? primaryVersion = null, string family = "")
         {
+            this.family = family;
             this.prefersUppercase = weightsNul && !caseSensitive && name.Contains("_Pref_", StringComparison.OrdinalIgnoreCase);
             this.primaryFamily = primaryFamily;
             this.primaryVersion = primaryVersion;
             this.name = name;
             this.weightsNul = weightsNul;
             if (!weightsNul && name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase))
-                this.varcharBody = new CultureCollation(name, description, cultureName, caseSensitive, accentInsensitive, kanaTypeSensitive, widthSensitive, storageEncoding, ansiCodePage, isSupplementaryCharacterAware, surrogateMatching, version, weightsNul: true, primaryFamily, primaryVersion);
+                this.varcharBody = new CultureCollation(name, description, cultureName, caseSensitive, accentInsensitive, kanaTypeSensitive, widthSensitive, storageEncoding, ansiCodePage, isSupplementaryCharacterAware, surrogateMatching, version, weightsNul: true, primaryFamily, primaryVersion, family);
             this.version = version;
             this.surrogateMatching = surrogateMatching;
             this.description = description;
@@ -749,7 +753,7 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         internal override bool? ChecksumsByVersion100 => this.version >= 100;
 
         internal override WeightlessCharacters Weightless =>
-            this.weightless ??= WeightlessCharacters.For(this.version, this.compareInfo, this.equalityOptions);
+            this.weightless ??= WeightlessCharacters.For(this.version, this.compareInfo, this.equalityOptions, this.family);
 
         public override int Compare(string? x, string? y)
         {
@@ -783,20 +787,21 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
             }
             else
             {
-                const int OnStack = 96;
-                var roomForX = x.Length <= OnStack ? stackalloc char[x.Length * 6] : new char[x.Length * 6];
-                var roomForY = y.Length <= OnStack ? stackalloc char[y.Length * 6] : new char[y.Length * 6];
+                const int OnStack = 64, Room = WeightlessCharacters.RoomPerCharacter;
+                var roomForX = x.Length <= OnStack ? stackalloc char[x.Length * 2 * Room] : new char[x.Length * 2 * Room];
+                var roomForY = y.Length <= OnStack ? stackalloc char[y.Length * 2 * Room] : new char[y.Length * 2 * Room];
                 // A space with only weightless characters behind it pads.
-                var weighedX = weightless.AsWeighed(x, roomForX[(x.Length * 3)..]).TrimEnd(' ');
-                var weighedY = weightless.AsWeighed(y, roomForY[(y.Length * 3)..]).TrimEnd(' ');
+                var weighedX = weightless.AsWeighed(x, roomForX[(x.Length * Room)..]).TrimEnd(' ');
+                var weighedY = weightless.AsWeighed(y, roomForY[(y.Length * Room)..]).TrimEnd(' ');
                 var primary = this.compareInfo.Compare(weightless.StripMinimal(weighedX, roomForX), weightless.StripMinimal(weighedY, roomForY), this.equalityOptions);
                 result = primary != 0 ? primary : weightless.MinimalTiebreak(weighedX, weighedY);
             }
 
-            // An East Asian family orders its scripts and ideographs by real's
-            // own primary table; CompareInfo keeps equality and breaks the ties
-            // below the primary level.
-            if (result == 0 || this.primaryFamily is null || !(CjkPrimaryOrder.Reaches(x) || CjkPrimaryOrder.Reaches(y)))
+            // An East Asian family orders by real's own primary table, whatever
+            // the text is, or the two orders would disagree over what lies
+            // between; CompareInfo keeps equality and breaks the ties below the
+            // primary level.
+            if (result == 0 || this.primaryFamily is null || (CjkPrimaryOrder.IsPlain(x) && CjkPrimaryOrder.IsPlain(y)))
                 return result;
             if (!this.primaryResolved)
             {
@@ -804,7 +809,7 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
                 this.primaryResolved = true;
             }
 
-            var table = this.primaryOrder?.ComparePrimary(x, y, weightless) ?? 0;
+            var table = this.primaryOrder?.ComparePrimary(weightless.WithLigaturesSpelled(x), weightless.WithLigaturesSpelled(y), weightless) ?? 0;
             return table != 0 ? table : result;
         }
 
@@ -831,7 +836,7 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
         // the contract allows.
         public override int GetHashCode(string obj)
         {
-            var weighed = this.Weightless.AsWeighed(obj, obj.Length <= 256 ? stackalloc char[obj.Length * 3] : new char[obj.Length * 3]).TrimEnd(' ');
+            var weighed = this.Weightless.AsWeighed(obj, obj.Length <= 128 ? stackalloc char[obj.Length * WeightlessCharacters.RoomPerCharacter] : new char[obj.Length * WeightlessCharacters.RoomPerCharacter]).TrimEnd(' ');
             if (!this.weightsNul || !weighed.Contains('\0'))
                 return this.compareInfo.GetHashCode(weighed, this.equalityOptions);
             var hash = new HashCode();

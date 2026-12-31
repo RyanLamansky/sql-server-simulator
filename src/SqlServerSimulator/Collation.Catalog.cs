@@ -131,7 +131,7 @@ internal abstract partial class Collation
             ["Tatar"] = new("tt", "Tatar"),
             ["Thai"] = new("", "Thai"),
             ["Tibetan"] = new("bo", "Tibetan"),
-            ["Traditional_Spanish"] = new("", "Traditional-Spanish"),
+            ["Traditional_Spanish"] = new("es", "Traditional-Spanish"),
             ["Turkish"] = new("tr", "Turkish"),
             ["Turkmen"] = new("tk", "Turkmen"),
             ["Uighur"] = new("ug", "Uighur"),

@@ -163,7 +163,7 @@ internal sealed class LikeMatcher
         var s = subject.AsSpan();
         // Only the `%`-then-literal skip needs the whole subject classified;
         // every other shape asks per literal run, over that run's own window.
-        var ascii = this.jumpsOverAny && IsPrintableAscii(s);
+        var ascii = this.jumpsOverAny && this.IsPlain(s);
         var tried = this.rescansAny ? new Tried(this.segments.Length) : null;
         if (this.anchorStart)
             return this.MatchFrom(s, 0, 0, ascii, trailingSpaceSlack, tried) ? 0 : -1;
@@ -361,7 +361,7 @@ internal sealed class LikeMatcher
         // where the character-boundary rule refuses it.
         var ordinalPath = this.compareInfo is null
             || ascii
-            || (this.asciiEligible && IsPrintableAscii(rest[..Math.Min(run.Length + 1, rest.Length)]));
+            || (this.asciiEligible && this.IsPlain(rest[..Math.Min(run.Length + 1, rest.Length)]));
         return ordinalPath
             ? rest.StartsWith(run, this.caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)
                 ? run.Length
@@ -487,7 +487,7 @@ internal sealed class LikeMatcher
         // A binary collation compares code units and groups nothing, which is
         // what its `_` does too (probe-confirmed on Latin1_General_BIN2:
         // `N'e' + NCHAR(0x0301) LIKE N'__'` answers yes).
-        var letters = this.collation.JoinsAt(s, pos) ? 2 : 1;
+        var letters = this.collation.LetterLengthAt(s, pos);
         return this.compareInfo is null ? 1 : letters + this.TrailingMarks(s, pos + letters);
     }
 
@@ -518,6 +518,9 @@ internal sealed class LikeMatcher
     }
 
     private static bool IsAllSpaces(ReadOnlySpan<char> s) => s.IndexOfAnyExcept(' ') < 0;
+
+    /// <summary>Whether the ordinal path reads <paramref name="s"/> right: printable ASCII with no letter of several characters.</summary>
+    private bool IsPlain(ReadOnlySpan<char> s) => IsPrintableAscii(s) && this.collation.LettersOfSeveral?.Holds(s) != true;
 
     /// <summary>Vectorized: U+0020..U+007E, the range the ordinal path is proven over.</summary>
     private static bool IsPrintableAscii(ReadOnlySpan<char> s) => s.IndexOfAnyExceptInRange(' ', '~') < 0;

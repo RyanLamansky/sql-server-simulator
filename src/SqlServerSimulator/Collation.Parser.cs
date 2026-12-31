@@ -423,7 +423,7 @@ internal abstract partial class Collation
         var surrogateMatching = scAware ? SurrogateMatching.CodePoint
             : version is not null ? SurrogateMatching.CodeUnits
             : SurrogateMatching.Unmatchable;
-        var cultureBody = new CultureCollation(name, description, prefixInfo.CultureName, caseSensitive, accentInsensitive, kanaSensitive, widthSensitive, storageEncoding, ansiCodePage, scAware, surrogateMatching, version ?? 80, primaryFamily: prefix.StartsWith("Chinese", StringComparison.Ordinal) || prefix.StartsWith("Japanese", StringComparison.Ordinal) || prefix.StartsWith("Korean", StringComparison.Ordinal) ? prefix : null, primaryVersion: version);
+        var cultureBody = new CultureCollation(name, description, prefixInfo.CultureName, caseSensitive, accentInsensitive, kanaSensitive, widthSensitive, storageEncoding, ansiCodePage, scAware, surrogateMatching, version ?? 80, primaryFamily: prefix.StartsWith("Chinese", StringComparison.Ordinal) || prefix.StartsWith("Japanese", StringComparison.Ordinal) || prefix.StartsWith("Korean", StringComparison.Ordinal) ? prefix : null, primaryVersion: version, family: prefix);
 
         // The names sorting their Unicode data by a Latin1-General table get
         // its byte-exact body wrapping the generic culture comparer (which

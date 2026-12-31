@@ -43,10 +43,13 @@ internal abstract partial class Collation
 /// <para><b>Ligatures</b> — <c>æ</c>, <c>ß</c>, <c>œ</c> and the like weigh as
 /// their letters, <c>N'Straße' = N'Strasse'</c>, unless the name's language has
 /// the pair or the character for a letter of its own.</para>
+/// <para><b>Compatibility forms</b> — <c>①</c>, <c>º</c>, <c>℃</c> — are held
+/// apart from the plain text <see cref="CompareInfo"/> equates them with where
+/// real does (see <see cref="CompatibilityForms"/>).</para>
 /// </remarks>
 internal sealed class WeightlessCharacters
 {
-    private static readonly ConcurrentDictionary<(int Version, CompareInfo Info, CompareOptions Options), WeightlessCharacters> cache = new();
+    private static readonly ConcurrentDictionary<(int Version, CompareInfo Info, CompareOptions Options, string Family), WeightlessCharacters> cache = new();
 
     /// <summary>Everything real ignores, NUL aside.</summary>
     private readonly SearchValues<char> weightless;
@@ -62,6 +65,31 @@ internal sealed class WeightlessCharacters
 
     /// <summary>The letters each ligature weighs as.</summary>
     private readonly FrozenDictionary<char, string> ligatures;
+
+    /// <summary>What a search reads in a character's place: a ligature's letters, and a Turkish dotted capital and its marks.</summary>
+    private readonly FrozenDictionary<char, string> letters;
+
+    private readonly SearchValues<char> spelledInSearch;
+
+    /// <summary>What a comparison reads in a character's place: <see cref="letters"/>, and each form held apart as <see cref="CompareInfo"/> tells it from its plain text.</summary>
+    private readonly FrozenDictionary<char, string> spellings;
+
+    /// <summary>
+    /// The characters with a compatibility form, by what they weigh as: the
+    /// form where the two are equal, the form with marks where they differ as
+    /// accents do, and null for a character of its own.
+    /// </summary>
+    private readonly FrozenDictionary<char, string?> forms;
+
+    /// <summary>The ligatures no search finds in a text (see <see cref="UnseenLigatures"/>).</summary>
+    private readonly string unseen;
+
+    /// <summary>The letters the collation's language writes with several characters, or null.</summary>
+    internal readonly DigraphLetters? Digraphs;
+
+    private readonly bool caseSensitive;
+
+    private readonly bool accentSensitive;
 
     private readonly SearchValues<char> ligatureCharacters;
 
@@ -97,7 +125,7 @@ internal sealed class WeightlessCharacters
     /// <summary>Whether these are the characters of version 140, whose names tell variation selectors.</summary>
     internal bool IsVersion140 => this.version >= 140;
 
-    private WeightlessCharacters(int version, CompareInfo info, CompareOptions options)
+    private WeightlessCharacters(int version, CompareInfo info, CompareOptions options, string family)
     {
         this.version = version;
         var accentInsensitive = (options & CompareOptions.IgnoreNonSpace) != 0;
@@ -141,8 +169,32 @@ internal sealed class WeightlessCharacters
         var surrogates = this.WeighsPairs ? Enumerable.Range(0xD800, 0x800).Select(static c => (char)c).ToArray() : [];
         this.ligatures = LigaturesOf(info.Name, version);
         this.ligatureCharacters = SearchValues.Create(this.ligatures.Keys.AsSpan());
-        this.rewritten = SearchValues.Create([.. dropped, .. surrogates, .. this.ligatures.Keys]);
-        this.special = SearchValues.Create([.. dropped, .. minimal, .. surrogates, .. this.ligatures.Keys]);
+        this.Digraphs = DigraphLetters.Of(family, version);
+        this.unseen = UnseenLigatures(family, version);
+        (this.caseSensitive, this.accentSensitive) = ((options & CompareOptions.IgnoreCase) == 0, !accentInsensitive);
+        var letters = this.ligatures.ToDictionary();
+        if (info.Name.StartsWith("tr", StringComparison.Ordinal) || info.Name.StartsWith("az", StringComparison.Ordinal))
+        {
+            // Under a mark the capital is the dotted one's, N'Î' = N'î'
+            // (probed 2026-12-31 against SQL Server 2025).
+            foreach (var capital in "ÌÍÎÏĨĪĬĮǏȈȊḬḮỈỊ")
+                letters[capital] = string.Concat("\u0130", capital.ToString().Normalize(System.Text.NormalizationForm.FormD).AsSpan(1));
+        }
+        var (forms, spellings, heldInSearch) = SpellForms(version, info, options, weightless, letters);
+        this.forms = forms;
+        this.letters = letters.ToFrozenDictionary();
+        this.spelledInSearch = SearchValues.Create(this.letters.Keys.AsSpan());
+        Span<char> asDigraph = stackalloc char[RoomPerCharacter];
+        foreach (var (character, spelling) in letters)
+        {
+            // A ligature of two letters that are one is that one: 'Ǆ' Serbian 'DŽ'.
+            spellings[character] = this.Digraphs is { } digraphs && digraphs.TrySpell(spelling, 0, this.caseSensitive, this.accentSensitive, search: false, asDigraph, out var read, out var written) && read == spelling.Length
+                ? new string(asDigraph[..written])
+                : spelling;
+        }
+        this.spellings = spellings.ToFrozenDictionary();
+        this.rewritten = SearchValues.Create([.. dropped, .. surrogates, .. this.spellings.Keys]);
+        this.special = SearchValues.Create([.. dropped, .. minimal, .. surrogates, .. this.spellings.Keys]);
         // Hyphen and apostrophe already weigh something to CompareInfo; the
         // stand-ins come from the top of the private-use area, one apiece.
         // The no-break space and the U+2000..U+200A spaces are spaces to
@@ -152,17 +204,21 @@ internal sealed class WeightlessCharacters
         // apart the same way.
         var ignoredByCompareInfo = minimal.Where(static c => c is not ('\'' or '-')).Distinct()
             .Concat(Enumerable.Range(0x2000, 11).Select(static c => (char)c).Append('\u00A0')).Distinct().ToArray();
-        this.searchStandIns = ignoredByCompareInfo.Select(static (c, index) => (c, (char)(0xF8FF - index))).ToFrozenDictionary(static pair => pair.c, static pair => pair.Item2);
-        this.searchSpecial = SearchValues.Create([.. dropped, .. ignoredByCompareInfo, .. surrogates]);
+        var standIns = ignoredByCompareInfo.Select(static (c, index) => (c, (char)(0xF8FF - index))).ToDictionary(static pair => pair.c, static pair => pair.Item2);
+        foreach (var (character, group) in heldInSearch)
+            _ = standIns.TryAdd(character, (char)(0xF8FF - ignoredByCompareInfo.Length - group));
+        this.searchStandIns = standIns.ToFrozenDictionary();
+        this.searchSpecial = SearchValues.Create([.. dropped, .. standIns.Keys, .. surrogates]);
     }
 
     /// <summary>
     /// The shared instance for a collation version (<c>80</c> for the
-    /// unversioned names) and the comparison it pairs with. Building one reads
+    /// unversioned names), the comparison it pairs with and the name's family.
+    /// Building one reads
     /// every BMP code unit through <paramref name="info"/> once.
     /// </summary>
-    internal static WeightlessCharacters For(int version, CompareInfo info, CompareOptions options) =>
-        cache.GetOrAdd((version, info, options), static key => new WeightlessCharacters(key.Version, key.Info, key.Options));
+    internal static WeightlessCharacters For(int version, CompareInfo info, CompareOptions options, string family) =>
+        cache.GetOrAdd((version, info, options, DigraphLetters.Of(family, version) is null && UnseenLigatures(family, version).Length == 0 ? string.Empty : family), static key => new WeightlessCharacters(key.Version, key.Info, key.Options, key.Family));
 
     /// <summary>
     /// The ligatures under a culture's names, and the languages that have one
@@ -176,9 +232,7 @@ internal sealed class WeightlessCharacters
     {
         var letters = culture.Split('-')[0] switch
         {
-            "cy" => "ﬀﬃﬄ",
             "da" or "nb" or "se" => "Ææ",
-            "hu" when version == 80 => "Ǳǲǳ",
             "is" => "ÆæÞþ",
             "vi" when version == 80 => "Þþ",
             _ => string.Empty,
@@ -192,26 +246,93 @@ internal sealed class WeightlessCharacters
             "ǊNJ", "ǋNj", "ǌnj", "ǱDZ", "ǲDz", "ǳdz", "ﬀff", "ﬁfi", "ﬂfl", "ﬃffi", "ﬄffl", "ﬆst",
             "ÄAE", "äae", "ÖOE", "öoe", "ÜUE", "üue",
         ];
-        return all.Where(ligature => !letters.Contains(ligature[0], StringComparison.Ordinal)).ToFrozenDictionary(static ligature => ligature[0], static ligature => ligature[1..]);
+        // One whose letters are a digraph is the two of them and not that.
+        var apart = culture.Split('-')[0] switch
+        {
+            "cy" => "ﬀﬃﬄ",
+            "hu" when version == 80 => "Ǳǲǳ",
+            _ => string.Empty,
+        };
+        return all.Where(ligature => !letters.Contains(ligature[0], StringComparison.Ordinal))
+            .ToFrozenDictionary(static ligature => ligature[0], ligature => apart.Contains(ligature[0], StringComparison.Ordinal) ? string.Join('\u034F', ligature[1..].AsEnumerable()) : ligature[1..]);
     }
+
+    /// <summary>
+    /// The ligatures a version 100 name's searches find in no text, neither by
+    /// their letters nor by themselves, though a comparison has them equal: the
+    /// ones with a letter the language tailors, <c>ß</c> where it has <c>ş</c>
+    /// or <c>š</c> (probed 2026-12-31 against SQL Server 2025 under 141 names).
+    /// </summary>
+    private static string UnseenLigatures(string family, int version) => version != 100 ? string.Empty : family switch
+    {
+        "Albanian" => "ßǄǅǆǇǈǉǱǲǳﬆ",
+        "Azeri_Cyrillic" or "Azeri_Latin" or "Slovenian" or "Turkish" => "ßﬆ",
+        "Bosnian_Latin" or "Croatian" or "Serbian_Cyrillic" or "Serbian_Latin" => "ßǱǲǳﬆ",
+        "Czech" => "ÆæßĲĳǇǈǉﬆ",
+        "Estonian" => "Ææßﬆ",
+        "Finnish_Swedish" => "Ææ",
+        "Hungarian" => "ÞþßǄǅǆǇǈǉǊǋǌﬆ",
+        "Hungarian_Technical" => "ÆæÞþĲĳŒœǄǅǆǇǈǉǊǋǌǱǲǳﬆ",
+        "Icelandic" => "Ĳĳ",
+        "Latvian" => "ÆæßĲĳǇǈǉǊǋǌﬆ",
+        "Lithuanian" => "ÆæßĲĳﬆ",
+        "Maori" or "Mohawk" or "Vietnamese" => "ÆæĲĳŒœǊǋǌ",
+        "Mapudungan" => "ÞþǄǅǆǇǈǉǊǋǌǱǲǳ",
+        "Modern_Spanish" => "Ǌǋǌ",
+        "Polish" => "ÆæßǇǈǉﬆ",
+        "Romanian" => "ÆæÞþßĲĳﬆ",
+        "Romansh" => "ÆæĲĳŒœ",
+        "Sami_Norway" or "Sami_Sweden_Finland" => "ßŒœǊǋǌﬆ",
+        "Slovak" => "ÆæßĲĳŒœǇǈǉﬆ",
+        "Tamazight" => "ÞþßǄǅǆǱǲǳﬆ",
+        "Traditional_Spanish" => "ǇǈǉǊǋǌ",
+        "Turkmen" => "ÆæßŒœǊǋǌﬆ",
+        "Uighur" => "ßŒœǊǋǌﬆ",
+        "Upper_Sorbian" => "ßǄǅǆǱǲǳﬆ",
+        "Welsh" => "ÞǄǅǆǇǈǉǊǋǌǱǲǳﬁﬂ",
+        _ => string.Empty,
+    };
 
     /// <summary>Whether <paramref name="s"/> holds a ligature.</summary>
     internal bool HoldsLigature(ReadOnlySpan<char> s) => s.ContainsAny(this.ligatureCharacters);
 
+    /// <summary><paramref name="s"/> with its ligatures as their letters, for a table that ranks single characters.</summary>
+    internal string WithLigaturesSpelled(string s) =>
+        this.HoldsLigature(s) ? string.Concat(s.Select(c => this.ligatures.TryGetValue(c, out var spelling) ? spelling : c.ToString())) : s;
+
+    /// <summary>Whether a search has to read <paramref name="s"/> as <see cref="SpelledOut"/> has it.</summary>
+    internal bool IsSpelledInSearch(ReadOnlySpan<char> s) => s.ContainsAny(this.spelledInSearch) || this.Digraphs?.Holds(s) == true;
+
     /// <summary>
-    /// <paramref name="s"/> with each ligature as its letters, and for each code
+    /// <paramref name="s"/> with each ligature as its letters and the like, and for each code
     /// unit of that, and its end, the one of <paramref name="s"/> that begins
     /// there, -1 inside a ligature: a match neither begins nor ends in one
     /// (<c>CHARINDEX(N's', N'aß')</c> is 0 and <c>CHARINDEX(N'ss', N'aß')</c> 2).
+    /// The text searched, <paramref name="asText"/>, has <see cref="NoneSuch"/>
+    /// for what no search finds.
     /// </summary>
-    internal (char[] Text, int[] Origins) SpelledOut(ReadOnlySpan<char> s)
+    internal (char[] Text, int[] Origins) SpelledOut(ReadOnlySpan<char> s, bool asText)
     {
         var text = new List<char>(s.Length + 8);
         var origins = new List<int>(s.Length + 9);
+        Span<char> spelled = stackalloc char[RoomPerCharacter];
         for (var i = 0; i < s.Length; i++)
         {
             origins.Add(i);
-            if (!this.ligatures.TryGetValue(s[i], out var letters))
+            if (this.Digraphs is not null && this.Digraphs.TrySpell(s, i, this.caseSensitive, this.accentSensitive, search: true, spelled, out var read, out var written))
+            {
+                text.AddRange(spelled[..written]);
+                for (var inside = 1; inside < written; inside++)
+                    origins.Add(-1);
+                i += read - 1;
+                continue;
+            }
+            if (asText && this.unseen.Contains(s[i], StringComparison.Ordinal))
+            {
+                text.Add(NoneSuch);
+                continue;
+            }
+            if (!this.letters.TryGetValue(s[i], out var letters))
             {
                 text.Add(s[i]);
                 continue;
@@ -230,14 +351,96 @@ internal sealed class WeightlessCharacters
             set.AsSpan(ranges[i], ranges[i + 1]).Fill(true);
     }
 
+    /// <summary>
+    /// What each character with a compatibility form weighs as, which of them
+    /// <see cref="CompareInfo"/> has to be told apart and how, and those in
+    /// groups for a search, one capital or small; the ones it wouldn't equate
+    /// with their form join <paramref name="letters"/>.
+    /// </summary>
+    private static (FrozenDictionary<char, string?> Forms, Dictionary<char, string> Spellings, List<(char Character, int Group)> Held) SpellForms(int version, CompareInfo info, CompareOptions options, List<char> weightless, Dictionary<char, string> letters)
+    {
+        var caseSensitive = (options & CompareOptions.IgnoreCase) == 0;
+        var accentInsensitive = (options & CompareOptions.IgnoreNonSpace) != 0;
+        var equal = new bool[0x10000];
+        Mark(equal, CompatibilityForms.EqualTo(version, caseSensitive, accentInsensitive));
+        // What an accent-insensitive name has equal differs by an accent alone.
+        var alike = new bool[0x10000];
+        Mark(alike, CompatibilityForms.EqualTo(version, caseSensitive, accentInsensitive: true));
+        var none = weightless.ToHashSet();
+        // A width- or kana-sensitive name tells more of them apart, which
+        // CompareInfo knows.
+        const CompareOptions Width = CompareOptions.IgnoreWidth | CompareOptions.IgnoreKanaType;
+        var foldsWidth = (options & Width) == Width;
+        var forms = new Dictionary<char, string?>();
+        var spellings = new Dictionary<char, string>();
+        var held = new List<(char, int)>();
+        var groups = new Dictionary<(char, string), int>();
+        var ofForm = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (character, form) in CompatibilityForms.All)
+        {
+            if (none.Contains(character))
+                continue;
+            if (letters.ContainsKey(character))
+            {
+                // The ligatures and the Turkish capitals are settled already.
+                if (equal[character])
+                    forms[character] = form;
+                continue;
+            }
+            if (equal[character])
+            {
+                forms[character] = form;
+                if (foldsWidth && form.Length <= RoomPerCharacter && (form is "'" or "-" || info.Compare(character.ToString(), form, options) != 0))
+                    letters[character] = form;
+                continue;
+            }
+            var key = caseSensitive ? (character, form) : (char.ToUpperInvariant(character), form.ToUpperInvariant());
+            if (!groups.TryGetValue(key, out var group))
+            {
+                groups[key] = group = groups.Count;
+                ofForm[key.Item2] = ofForm.GetValueOrDefault(key.Item2) + 1;
+            }
+            var marks = ofForm[key.Item2];
+            var marked = alike[character] && form.Length == 1 && marks <= MostMarks ? form + new string(LowMark, marks) : null;
+            forms[character] = marked;
+            if (info.Compare(character.ToString(), form, options) != 0)
+                continue;
+            spellings[character] = marked ?? new string([form[0], (char)(FirstDigit + (group / (Digits * Digits))), (char)(FirstDigit + (group / Digits % Digits)), (char)(FirstDigit + (group % Digits))]);
+            held.Add((character, group));
+        }
+        return (forms.ToFrozenDictionary(), spellings, held);
+    }
+
+    /// <summary>A mark lighter than any letter's accent, and how many of it tell the forms of one letter apart.</summary>
+    private const char LowMark = '\u0332';
+
+    private const int MostMarks = RoomPerCharacter - 1;
+
+    /// <summary>The most characters <see cref="AsWeighed"/> writes for one.</summary>
+    internal const int RoomPerCharacter = 5;
+
+    /// <summary>The noncharacters weights are written with: U+FDD0 and U+FDD1 head contractions of <see cref="CompareInfo"/>'s own.</summary>
+    private const char FirstDigit = '\uFDD2';
+
+    private const int Digits = 30;
+
+    /// <summary>Whether <paramref name="c"/> has a compatibility form, and then what the two make of each other (see <see cref="forms"/>).</summary>
+    internal bool TryGetForm(char c, out string? form) => this.forms.TryGetValue(c, out form);
+
+    /// <summary>Whether <paramref name="c"/> has a compatibility form it doesn't equal.</summary>
+    internal bool IsHeldApart(char c) => this.forms.TryGetValue(c, out var form) && form is not [.., not LowMark];
+
     /// <summary>Whether <paramref name="s"/> holds anything <see cref="CompareInfo"/> can't be trusted with.</summary>
-    internal bool IsSpecial(ReadOnlySpan<char> s) => s.ContainsAny(this.special);
+    internal bool IsSpecial(ReadOnlySpan<char> s) => s.ContainsAny(this.special) || this.Digraphs?.Holds(s) == true;
 
     /// <summary>
     /// What stands for the lightest half in a search, which keeps positions and
     /// asks no order: ideographs of Extension A, which hardly a text holds.
     /// </summary>
     private const char FirstHalfStandIn = '\u3400';
+
+    /// <summary>What no needle holds, the next such ideograph.</summary>
+    private const char NoneSuch = '\u3900';
 
     /// <summary>
     /// What half of a supplementary character weighs among the halves, the
@@ -261,24 +464,35 @@ internal sealed class WeightlessCharacters
 
     /// <summary>
     /// <paramref name="s"/> without the characters real ignores, with each
-    /// ligature as its letters, and with each half of a supplementary character as two or three noncharacters that
+    /// ligature as its letters and each compatibility form held apart, and with
+    /// each half of a supplementary character as two or three noncharacters that
     /// spell its <see cref="HalfWeight"/>, which no text of real's holds with a
     /// weight: real orders those after every alphabet, where
     /// <see cref="CompareInfo"/> has emoji ahead of the digits and calls
-    /// <c>𝒜</c> an <c>A</c>. <paramref name="room"/>, three places to a
-    /// character, takes the result; <paramref name="s"/> itself when it holds
+    /// <c>𝒜</c> an <c>A</c>. <paramref name="room"/>,
+    /// <see cref="RoomPerCharacter"/> places to a character, takes the result; <paramref name="s"/> itself when it holds
     /// neither.
     /// </summary>
     internal ReadOnlySpan<char> AsWeighed(ReadOnlySpan<char> s, Span<char> room)
     {
-        // U+FDD0 and U+FDD1 head contractions of CompareInfo's own.
-        const char First = '\uFDD2';
-        const int Digits = 30, Short = Digits - 1;
-        if (!s.ContainsAny(this.rewritten))
+        const int Short = Digits - 1;
+        var digraphs = this.Digraphs?.Holds(s) == true ? this.Digraphs : null;
+        if (digraphs is null && !s.ContainsAny(this.rewritten))
             return s;
         var count = 0;
-        foreach (var c in s)
+        for (var i = 0; i < s.Length; i++)
         {
+            if (digraphs is null)
+            {
+                // What stays as it is goes over in one piece.
+                var rest = s[i..];
+                var kept = rest.IndexOfAny(this.rewritten);
+                rest[..(kept < 0 ? rest.Length : kept)].CopyTo(room[count..]);
+                if (kept < 0)
+                    return room[..(count + rest.Length)];
+                (i, count) = (i + kept, count + kept);
+            }
+            var c = s[i];
             if (this.WeighsPairs && char.IsSurrogate(c))
             {
                 var weight = HalfWeight(c);
@@ -286,16 +500,27 @@ internal sealed class WeightlessCharacters
                     continue;
                 if (weight >= Short * Digits)
                 {
-                    room[count++] = (char)(First + Short);
+                    room[count++] = (char)(FirstDigit + Short);
                     weight -= Short * Digits;
                 }
-                room[count++] = (char)(First + (weight / Digits));
-                room[count++] = (char)(First + (weight % Digits));
+                room[count++] = (char)(FirstDigit + (weight / Digits));
+                room[count++] = (char)(FirstDigit + (weight % Digits));
             }
-            else if (this.ligatures.TryGetValue(c, out var letters))
+            else if (digraphs is not null && digraphs.TrySpell(s, i, this.caseSensitive, this.accentSensitive, search: false, room[count..], out var read, out var written))
             {
-                letters.CopyTo(room[count..]);
-                count += letters.Length;
+                i += read - 1;
+                count += written;
+            }
+            else if (this.spellings.TryGetValue(c, out var spelling))
+            {
+                // Its letters make no digraph with those beside it.
+                var apart = this.Digraphs is not null && spelling.Length <= RoomPerCharacter - 2 && char.IsLetter(spelling[^1]);
+                if (apart)
+                    room[count++] = '\u034F';
+                spelling.CopyTo(room[count..]);
+                count += spelling.Length;
+                if (apart)
+                    room[count++] = '\u034F';
             }
             else if (!this.dropped.Contains(c))
             {
@@ -399,22 +624,28 @@ internal sealed class WeightlessCharacters
     /// </summary>
     internal bool IsStandingMark(char mark) => this.standingMarks.Contains(mark);
 
+    /// <summary>Whether <paramref name="c"/> is a mark on the character before it, an accent to a comparison.</summary>
+    internal bool IsMark(char c) =>
+        c >= '\u0300' && !this.IsStandingMark(c) && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark;
+
     /// <summary>Whether <paramref name="c"/> weighs only at the final level: hyphen, apostrophe, and what <see cref="CompareInfo"/> ignores where real weighs it.</summary>
     internal bool IsMinimal(char c) => this.minimal.Contains(c);
 
     /// <summary><paramref name="s"/> without its minimal-weight characters, for the primary comparison.</summary>
     internal ReadOnlySpan<char> StripMinimal(ReadOnlySpan<char> s, Span<char> room)
     {
-        if (!s.ContainsAny(this.minimal))
+        var kept = s.IndexOfAny(this.minimal);
+        if (kept < 0)
             return s;
         var count = 0;
-        foreach (var c in s)
+        for (; kept >= 0; kept = s.IndexOfAny(this.minimal))
         {
-            if (!this.minimal.Contains(c))
-                room[count++] = c;
+            s[..kept].CopyTo(room[count..]);
+            count += kept;
+            s = s[(kept + 1)..];
         }
-
-        return room[..count];
+        s.CopyTo(room[count..]);
+        return room[..(count + s.Length)];
     }
 
     /// <summary>

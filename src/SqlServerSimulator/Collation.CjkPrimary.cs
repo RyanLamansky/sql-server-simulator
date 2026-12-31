@@ -82,48 +82,64 @@ internal sealed class CjkPrimaryOrder
         _ => prefix,
     };
 
-    /// <summary>Whether <paramref name="s"/> holds a character past U+2E80, where the East Asian scripts and the fullwidth forms live.</summary>
-    internal static bool Reaches(ReadOnlySpan<char> s) => s.ContainsAnyInRange('⺀', '￿');
+    /// <summary>Whether <paramref name="s"/> is letters, digits and spaces alone, which <c>CompareInfo</c> orders as the table does.</summary>
+    internal static bool IsPlain(ReadOnlySpan<char> s) => !s.ContainsAnyExcept(plain);
+
+    private static readonly System.Buffers.SearchValues<char> plain = System.Buffers.SearchValues.Create(" 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
+    /// <summary>
+    /// What each character weighs at the primary level beside a name's other
+    /// rules, 0 for nothing; a character only a later version than the table's
+    /// knows is above the rest, by its code.
+    /// </summary>
+    private int[] WeightsFor(WeightlessCharacters weightless) => this.weights.GetOrAdd(weightless, static (weightless, self) =>
+    {
+        var weights = new int[0x10000];
+        for (var i = 0; i < weights.Length; i++)
+        {
+            var c = (char)i;
+            if (weightless.IsIgnored(c) || weightless.IsMinimal(c) || weightless.IsMark(c))
+                continue;
+            weights[i] = char.IsSurrogate(c)
+                ? WeightlessCharacters.HalfWeight(c) is < WeightlessCharacters.HalvesAboveIdeographs and var half ? self.belowIdeographs + half : (0x10001 << RoomForHalves) + 0x10000 + WeightlessCharacters.HalfWeight(c)
+                : self.ranks[i] is > 0 and var rank ? rank << RoomForHalves : (0x10000 << RoomForHalves) + i;
+        }
+        return weights;
+    }, this);
+
+    private readonly ConcurrentDictionary<WeightlessCharacters, int[]> weights = new();
 
     /// <summary>
     /// Compares the primary weights of two strings code unit by code unit,
-    /// skipping what weighs nothing and what <paramref name="weightless"/>
-    /// marks minimal; <c>0</c> when they tie there.
+    /// skipping what weighs nothing there and the spaces at their ends;
+    /// <c>0</c> when they tie.
     /// </summary>
-    internal int ComparePrimary(string x, string y, WeightlessCharacters weightless)
+    internal int ComparePrimary(ReadOnlySpan<char> x, ReadOnlySpan<char> y, WeightlessCharacters weightless)
     {
-        var i = 0;
-        var j = 0;
+        var weights = this.WeightsFor(weightless);
+        x = WithoutPadding(x, weights);
+        y = WithoutPadding(y, weights);
+        int i = 0, j = 0;
         while (true)
         {
-            var a = this.Next(x, ref i, weightless);
-            var b = this.Next(y, ref j, weightless);
+            int a = 0, b = 0;
+            while (a == 0 && i < x.Length)
+                a = weights[x[i++]];
+            while (b == 0 && j < y.Length)
+                b = weights[y[j++]];
             if (a != b)
                 return a < b ? -1 : 1;
             if (a == 0)
                 return 0;
         }
-    }
 
-    // The next weighted code unit's rank at or after index, or 0 at the end.
-    private int Next(string s, ref int index, WeightlessCharacters weightless)
-    {
-        while (index < s.Length)
+        static ReadOnlySpan<char> WithoutPadding(ReadOnlySpan<char> s, int[] weights)
         {
-            var c = s[index++];
-            if (char.IsSurrogate(c))
-            {
-                var half = WeightlessCharacters.HalfWeight(c);
-                if (half < 0)
-                    continue;
-                return half < WeightlessCharacters.HalvesAboveIdeographs ? this.belowIdeographs + half : (0x10000 << RoomForHalves) + half;
-            }
-            var rank = this.ranks[c];
-            if (rank != 0 && !weightless.IsMinimal(c))
-                return rank << RoomForHalves;
+            var end = s.Length;
+            while (end > 0 && (s[end - 1] == ' ' || weights[s[end - 1]] == 0))
+                end--;
+            return s[..end];
         }
-
-        return 0;
     }
 
     private static CjkPrimaryOrder? Load(string key)
