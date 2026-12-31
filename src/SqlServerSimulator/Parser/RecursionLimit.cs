@@ -9,5 +9,15 @@ namespace SqlServerSimulator.Parser;
 /// </summary>
 internal sealed class RecursionLimit
 {
+    /// <summary>What a view's body parsed for writes through it holds, being kept from one statement to the next: the limit of whichever write runs (<see cref="StatementContext.WriteRecursion"/>).</summary>
+    public static readonly RecursionLimit OfTheWrite = new();
+
     public int Levels = 100;
+
+    /// <summary>The limit of what holds <paramref name="held"/>, a CTE or a body read, as <paramref name="batch"/> runs it.</summary>
+    public static RecursionLimit? For(BatchContext batch, RecursionLimit? held)
+    {
+        var limit = batch.InheritedRecursion ?? held;
+        return ReferenceEquals(limit, OfTheWrite) ? batch.CurrentStatement.WriteRecursion ?? limit : limit;
+    }
 }

@@ -1323,4 +1323,43 @@ public sealed class QueryHintTests
     [DataRow("declare @p int = 1; select 1 a where @p = 1 option (optimize for (@p = 1))")]
     [DataRow("select 1 a option (querytraceon 17799)")]
     public void AnOptionClauseRealTakes_Runs(string statement) => AreEqual(1, new Simulation().ExecuteScalar(statement));
+
+    /// <summary>A write takes its OPTION clause whichever way it reaches the rows.</summary>
+    [TestMethod]
+    [DataRow("update vj set v = 5 option (maxdop 1); select @@rowcount", 2)]
+    [DataRow("update vj set v = 5 where n = 1 option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("update x set v = 5 from vj x where x.n = 1 option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("update x set v = 5 from vs x option (maxdop 1); select @@rowcount", 3)]
+    [DataRow("delete x from vs x where n = 1 option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("update vp set v = 5 option (maxdop 1); select @@rowcount", 2)]
+    [DataRow("update x set v = 5 from vp x where k = 11 option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("delete vp where k = 11 option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("insert vp values (12, 12) option (maxdop 1); select @@rowcount", 1)]
+    [DataRow("update vi set v = 5 option (maxdop 1)", 42)]
+    [DataRow("update x set v = 5 from vi x where n = 1 option (maxdop 1)", 42)]
+    [DataRow("delete vi where n = 1 option (maxdop 1)", 42)]
+    [DataRow("insert vi values (5, 5) option (maxdop 1)", 42)]
+    public void OptionClause_OnAWriteThroughAView(string sql, int expected)
+        => AreEqual(expected, WithWritableViews().ExecuteScalar(sql));
+
+    [TestMethod]
+    [DataRow("update vj set v = 5 option (nosuch)")]
+    [DataRow("update vp set v = 5 option (nosuch)")]
+    [DataRow("update vi set v = 5 option (nosuch)")]
+    public void OptionClause_OnAWriteThroughAView_IsRead(string sql)
+        => WithWritableViews().AssertSqlError(sql, 102, "Incorrect syntax near 'nosuch'.");
+
+    private static Simulation WithWritableViews()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table w (n int, v int); insert w values (1, 1), (2, 2), (3, 3); create table o (n int, z int); insert o values (1, 10), (2, 20)",
+            "create table p1 (k int primary key check (k between 1 and 10), v int); create table p2 (k int primary key check (k between 11 and 20), v int); insert p1 values (1, 1); insert p2 values (11, 11)",
+            "create view vs as select n, v from w",
+            "create view vj as select w.n, w.v, o.z from w join o on o.n = w.n",
+            "create view vp as select k, v from p1 union all select k, v from p2",
+            "create view vi as select n, v from w where n < 3",
+            "create trigger ti on vi instead of insert, update, delete as select 42");
+        return simulation;
+    }
 }

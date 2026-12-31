@@ -547,6 +547,9 @@ internal sealed class StatementContext
     /// </summary>
     public bool BindsDeferredSource;
 
+    /// <summary>The limit an <c>UPDATE</c>, <c>DELETE</c>, <c>INSERT</c> or <c>MERGE</c> set its recursive CTEs, for those of the view it writes through; null for the default.</summary>
+    public RecursionLimit? WriteRecursion;
+
     /// <summary>
     /// Set once the statement is known to be a <c>CREATE TABLE</c>, whose
     /// binder errors a module body binding at <c>CREATE</c> leaves for the
@@ -792,6 +795,7 @@ internal sealed class StatementContext
         this.OpensTransaction = false;
         this.BeganImplicitTransaction = false;
         this.CallsUserFunction = false;
+        this.WriteRecursion = null;
         this.TransactionMark = null;
         this.PendingDdlEvents = null;
         this.AutocommitDdlUndo = null;

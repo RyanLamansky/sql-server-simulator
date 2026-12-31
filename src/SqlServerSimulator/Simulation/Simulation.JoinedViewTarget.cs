@@ -659,6 +659,7 @@ partial class Simulation
             context.MoveNextRequired();
             where = Selection.ParseAndBindPredicate(context, tupleTypeResolver, sources, joins);
         }
+        Selection.ParseOptionalDmlOptionClause(context);
         BindJoinPredicates(context.Batch, sources, joins);
         Selection.ValidateForcedSeeks(context, sources, joins, where);
         return where;

@@ -472,6 +472,7 @@ partial class Selection
             context.SimpleParameterizationBlocked = true;
         }
         SettleStatementHints(context, clause);
+        context.Batch.CurrentStatement.WriteRecursion = context.Recursion;
     }
 
     /// <summary>

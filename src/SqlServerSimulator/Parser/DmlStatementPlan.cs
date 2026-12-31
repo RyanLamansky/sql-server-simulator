@@ -64,6 +64,9 @@ internal sealed class StatementPlanRecording(int messagesAtStart)
     /// <summary>The statement-frame state the parse settled; see <see cref="StatementPlanEntry"/>.</summary>
     public bool OpensTransaction, CallsUserFunction, ReadsPermanentObject, ReadsTemporaryObject, ReadsTableVariable;
 
+    /// <summary>The write's limit on recursion (<see cref="StatementContext.WriteRecursion"/>).</summary>
+    public RecursionLimit? WriteRecursion;
+
     /// <summary>The client-bound <c>OUTPUT</c> shape the parse noted, if any.</summary>
     public (Storage.SqlType[] Schema, string[] ColumnNames)? ClientOutputShape;
 
@@ -111,6 +114,7 @@ internal sealed class StatementPlanRecording(int messagesAtStart)
         this.ReadsTemporaryObject = statement.ReadsTemporaryObject;
         this.ReadsTableVariable = statement.ReadsTableVariable;
         this.ClientOutputShape = statement.ClientOutputShape;
+        this.WriteRecursion = statement.WriteRecursion;
         this.PseudoTables = batch.StatementPseudoTables;
         this.TempTables = batch.StatementTempTables is { Count: > 0 } temps ? [.. temps] : null;
         return true;
@@ -144,6 +148,7 @@ internal sealed class StatementPlanEntry(StatementPlanRecording recording, long 
     private readonly bool opensTransaction = recording.OpensTransaction, callsUserFunction = recording.CallsUserFunction;
     private readonly bool readsPermanentObject = recording.ReadsPermanentObject, readsTemporaryObject = recording.ReadsTemporaryObject;
     private readonly bool readsTableVariable = recording.ReadsTableVariable;
+    private readonly RecursionLimit? writeRecursion = recording.WriteRecursion;
     private readonly (Storage.SqlType[] Schema, string[] ColumnNames)? clientOutputShape = recording.ClientOutputShape;
 
     /// <summary>The <see cref="Simulation.SchemaVersion"/> the statement parsed under.</summary>
@@ -207,6 +212,7 @@ internal sealed class StatementPlanEntry(StatementPlanRecording recording, long 
         statement.ReadsPermanentObject |= this.readsPermanentObject;
         statement.ReadsTemporaryObject |= this.readsTemporaryObject;
         statement.ReadsTableVariable |= this.readsTableVariable;
+        statement.WriteRecursion = this.writeRecursion;
         if (this.clientOutputShape is { } shape)
             statement.ClientOutputShape = shape;
         // What the batch read is the session's, as the parse would have noted.

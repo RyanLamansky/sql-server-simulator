@@ -4453,8 +4453,9 @@ internal sealed partial class Selection
         {
             expression.VisitColumnReferences(_ => referencesOuterColumns = true);
             // @@TRANCOUNT counts the write of a SELECT … INTO, whose INTO may
-            // come after this.
-            expression.Walk(ref referencesOuterColumns, static (node, _, ref deferred) => !(deferred |= node is TranCountExpression));
+            // come after this, and a function may read what the OPTION clause
+            // limits.
+            expression.Walk(ref referencesOuterColumns, static (node, _, ref deferred) => !(deferred |= node is TranCountExpression or UserFunctionCall));
         }
 
         // A FROM-less SELECT holds no sources, so every name it can't hand to an

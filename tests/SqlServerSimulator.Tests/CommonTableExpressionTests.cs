@@ -746,6 +746,11 @@ public sealed class CommonTableExpressionTests
     [DataRow("declare @t table (i int); insert @t select i from v option (maxrecursion 200); select count(*) from @t", 200)]
     [DataRow("declare @t table (i int); insert @t values (150), (300); delete @t where i in (select i from v) option (maxrecursion 200); select count(*) from @t", 1)]
     [DataRow("declare @t table (i int, j int); merge @t t using v on t.i = v.i when not matched then insert (i) values (v.i) option (maxrecursion 200); select count(*) from @t", 200)]
+    [DataRow("select dbo.s() option (maxrecursion 200)", 200)]
+    [DataRow("declare @n int; select @n = dbo.s() option (maxrecursion 200); select @n", 200)]
+    [DataRow("insert few values (dbo.s()) option (maxrecursion 200); select max(i) from few", 200)]
+    [DataRow("update below set i = i + 1 option (maxrecursion 200); select sum(i) from few", 153)]
+    [DataRow("delete below option (maxrecursion 200); select count(*) from few", 0)]
     public void MaxRecursion_ReachesTheViewsAndInlineFunctionsRead(string sql, int expected)
         => AreEqual(expected, WithRecursiveBodies().ExecuteScalar(sql));
 
@@ -754,6 +759,8 @@ public sealed class CommonTableExpressionTests
     [DataRow("select count(*) from f(200)")]
     [DataRow("select count(*) from v option (maxrecursion 200); select count(*) from v")]
     [DataRow("select count(*) from m() option (maxrecursion 200)")]
+    [DataRow("select dbo.u() option (maxrecursion 200)")]
+    [DataRow("update below set i = i option (maxrecursion 200); update below set i = i")]
     public void MaxRecursion_IsOneStatementsOwn(string sql)
         => WithRecursiveBodies().AssertSqlError(sql, 530, "The statement terminated. The maximum recursion 100 has been exhausted before statement completion.");
 
@@ -790,7 +797,11 @@ public sealed class CommonTableExpressionTests
             "create view v as with n as (select 1 i union all select i + 1 from n where i < 200) select i from n",
             "create view over_v as select i from v",
             "create function f (@top int) returns table as return with n as (select 1 i union all select i + 1 from n where i < @top) select i from n",
-            "create function m () returns @r table (i int) as begin insert @r select i from v; return end");
+            "create function m () returns @r table (i int) as begin insert @r select i from v; return end",
+            "create function s () returns int as begin return (select count(*) from v) end",
+            "create function u () returns int with inline = off as begin return (select count(*) from v) end",
+            "create table few (i int); insert few values (1), (150)",
+            "create view below as select i from few where i in (select i from v)");
         return simulation;
     }
 }

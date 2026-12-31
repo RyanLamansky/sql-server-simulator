@@ -71,6 +71,8 @@ int Sweep(string side, string connectionString, string database)
     // One that left something out isn't the side's report, for diff not to take
     // what is missing for a difference.
     var path = Sweeper.ReportPath(side + (Sweeper.Omissions == 0 ? ".json" : ".partial.json"));
+    // Nor is an earlier sweep's.
+    File.Delete(Sweeper.ReportPath(side + ".json"));
     // Named alike on both sides, so that its own rows join.
     Report.Write(path, [.. sweeper.Outcomes.Select(outcome => outcome with { ObjectName = outcome.ObjectName.Replace(database, "(database)") })]);
     Console.WriteLine($"{side}: {sweeper.Outcomes.Count} read in {clock.Elapsed.TotalSeconds:F0} s by {workers}, {path}");

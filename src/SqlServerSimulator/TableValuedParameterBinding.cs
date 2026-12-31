@@ -52,7 +52,7 @@ internal static class TableValuedParameterBinding
             return;
         try
         {
-            foreach (SimulatedDbParameter parameter in command.Parameters)
+            foreach (var parameter in command.Parameters.AsSpan())
             {
                 if (!CarriesTable(parameter))
                     continue;

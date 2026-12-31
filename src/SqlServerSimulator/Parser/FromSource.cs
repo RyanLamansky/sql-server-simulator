@@ -339,7 +339,7 @@ internal sealed class FromSource(
         var names = this.ColumnNames;
         if (ordinal && names.Length >= HashedWidth && (this.nameHashes is not null || ++this.nameLookups > LookupsBeforeHashing))
         {
-            var hashes = this.nameHashes ??= Array.ConvertAll(names, column => Collation.HashOverNameCharacters(this.ColumnNaming, column));
+            var hashes = this.nameHashes ??= HashesOf(names, this.ColumnNaming);
             var hash = Collation.HashOverNameCharacters(this.ColumnNaming, name);
             for (var i = from; i < hashes.Length; i++)
             {
@@ -360,6 +360,10 @@ internal sealed class FromSource(
         return -1;
 
         bool Names(int column) => exact ? string.Equals(names[column], name, StringComparison.Ordinal) : this.IsColumn(column, name, ordinal);
+
+        // Apart, since a lambda beside the function above puts what both
+        // capture on the heap, on every call.
+        static int[] HashesOf(string[] names, Collation? naming) => Array.ConvertAll(names, column => Collation.HashOverNameCharacters(naming, column));
     }
 
     private const int HashedWidth = 12, LookupsBeforeHashing = 16;

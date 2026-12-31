@@ -1655,6 +1655,7 @@ partial class Simulation
         RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner);
         RejectRaggedValueTuples(context, tuples);
         RejectUnassignableValues(tuples, destinationColumns, context.Batch);
+        Selection.ParseOptionalDmlOptionClause(context);
         // Only bound where nothing runs: a NEXT VALUE FOR draws as it's read.
         return context.Batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, context.Batch, out _);
     }

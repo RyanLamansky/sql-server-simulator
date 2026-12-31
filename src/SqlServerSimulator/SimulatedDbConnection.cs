@@ -1458,7 +1458,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         if (this.pendingRequests.Count <= (own is null ? 0 : 1))
             return false;
         lock (this.requestsGate)
-            return this.pendingRequests.Exists(request => !ReferenceEquals(request, own) && ReferenceEquals(Volatile.Read(ref request.Scope), scope));
+        {
+            foreach (var request in this.pendingRequests)
+            {
+                if (!ReferenceEquals(request, own) && ReferenceEquals(Volatile.Read(ref request.Scope), scope))
+                    return true;
+            }
+            return false;
+        }
     }
 
     private void HoldScope(ExecutionScope scope) => Volatile.Write(ref this.executionScope, scope);
@@ -3666,7 +3673,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
-                return !call.Lent && this.calls.Contains(call) && this.calls.Exists(other => other.Thread == own);
+                return !call.Lent && this.calls.Contains(call) && this.InnermostOf(own) is not null;
         }
 
         /// <summary>
@@ -3706,7 +3713,19 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         // Whether a thread's call is part of the turn under way: its own
         // command's, or a thread's that runs a statement for the one whose turn
         // it is.
-        private bool WithinTurn(int thread) => this.calls.Exists(call => call.Thread == thread) || StatementCoroutine.OnAnyStatementThread;
+        private bool WithinTurn(int thread) => this.InnermostOf(thread) is not null || StatementCoroutine.OnAnyStatementThread;
+
+        // Looped over rather than searched with a predicate, which captures
+        // the thread: a command enters, begins its scope and leaves.
+        private Call? InnermostOf(int thread)
+        {
+            for (var i = this.calls.Count - 1; i >= 0; i--)
+            {
+                if (this.calls[i].Thread == thread)
+                    return this.calls[i];
+            }
+            return null;
+        }
 
         private bool AwaitTurn(Waiter waiter, SimulatedDbCommand? command)
         {
@@ -3869,7 +3888,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
-                if (this.calls.FindLast(call => call.Thread == own) is { } innermost)
+                if (this.InnermostOf(own) is { } innermost)
                     this.Leave(innermost);
             }
         }
@@ -3900,7 +3919,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
-                var innermost = this.calls.FindLast(call => call.Thread == own);
+                var innermost = this.InnermostOf(own);
                 if (innermost is { } noted)
                     noted.Scope = scope;
                 return this.calls.Count > (innermost is null ? 0 : 1);
@@ -3912,7 +3931,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
-                return this.calls.FindLast(call => call.Thread == own)?.Scope;
+                return this.InnermostOf(own)?.Scope;
         }
 
         /// <summary>
@@ -3934,7 +3953,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
-                return this.calls.Exists(call => call.Thread != own);
+            {
+                foreach (var call in this.calls)
+                {
+                    if (call.Thread != own)
+                        return true;
+                }
+                return false;
+            }
         }
     }
 

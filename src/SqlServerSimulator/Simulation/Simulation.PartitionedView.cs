@@ -609,6 +609,7 @@ partial class Simulation
                     RejectTooManyValueRows(tuples);
                     RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner: null);
                     RejectRaggedValueTuples(context, tuples);
+                    Selection.ParseOptionalDmlOptionClause(context);
                     sourceRows = batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, batch, out _);
                     break;
                 case ReservedKeyword { Keyword: Keyword.Select }:
@@ -983,7 +984,9 @@ partial class Simulation
             if (context.Token is not ReservedKeyword { Keyword: Keyword.Of })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
-            return (sources, joins, null, ReadCursorReference(context));
+            var positioned = ReadCursorReference(context);
+            Selection.ParseOptionalDmlOptionClause(context);
+            return (sources, joins, null, positioned);
         }
         BooleanExpression? where = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.Where })
@@ -992,6 +995,7 @@ partial class Simulation
             context.MoveNextRequired();
             where = Selection.ParseAndBindPredicate(context, Selection.ColumnTypeResolverFor(sources), sources, joins);
         }
+        Selection.ParseOptionalDmlOptionClause(context);
         return (sources, joins, where, null);
     }
 

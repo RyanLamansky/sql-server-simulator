@@ -246,14 +246,18 @@ partial class Simulation
         return positioned;
     }
 
-    /// <summary>An optional <c>WHERE</c> over a view's output columns, bound as it parses.</summary>
+    /// <summary>An optional <c>WHERE</c> over a view's output columns, bound as it parses, and the <c>OPTION</c> clause after it.</summary>
     private static BooleanExpression? ParseInsteadOfViewWhere(ParserContext context, Func<MultiPartName, SqlType> typeResolver)
     {
-        if (context.Token is not ReservedKeyword { Keyword: Keyword.Where })
-            return null;
-        context.Batch.BindErrors?.EnterClause(context.Token, BindClause.Where);
-        context.MoveNextRequired();
-        return Selection.ParseAndBindPredicate(context, typeResolver);
+        BooleanExpression? where = null;
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Where })
+        {
+            context.Batch.BindErrors?.EnterClause(context.Token, BindClause.Where);
+            context.MoveNextRequired();
+            where = Selection.ParseAndBindPredicate(context, typeResolver);
+        }
+        Selection.ParseOptionalDmlOptionClause(context);
+        return where;
     }
 
     /// <summary>

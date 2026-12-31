@@ -2286,7 +2286,7 @@ public sealed partial class Simulation
     {
         var sql = new System.Text.StringBuilder("EXEC ");
         var slots = new List<(string Name, SimulatedDbParameter Parameter, VariableSlot Slot)>();
-        foreach (SimulatedDbParameter parameter in parameters)
+        foreach (var parameter in parameters.AsSpan())
         {
             if (parameter.Direction is ParameterDirection.ReturnValue)
             {
@@ -2303,7 +2303,7 @@ public sealed partial class Simulation
         _ = sql.Append(canonicalName);
         var first = true;
         var bindsByName = !BuiltInResources.IsExtendedProcedure(canonicalName);
-        foreach (SimulatedDbParameter parameter in parameters)
+        foreach (var parameter in parameters.AsSpan())
         {
             if (parameter.Direction is ParameterDirection.ReturnValue)
                 continue;
@@ -5013,7 +5013,7 @@ public sealed partial class Simulation
                 }
             }
         }
-        foreach (SimulatedDbParameter parameter in command.Parameters)
+        foreach (var parameter in command.Parameters.AsSpan())
         {
             if (parameter.Direction == ParameterDirection.ReturnValue)
                 _ = ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(returnCode));
@@ -5033,7 +5033,7 @@ public sealed partial class Simulation
         if (error.XactAbortPromoted)
             return;
         command.ReturnCode = error.Number;
-        foreach (SimulatedDbParameter parameter in command.Parameters)
+        foreach (var parameter in command.Parameters.AsSpan())
         {
             if (parameter.Direction == ParameterDirection.ReturnValue)
             {

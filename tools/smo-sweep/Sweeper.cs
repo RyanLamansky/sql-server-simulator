@@ -521,6 +521,10 @@ sealed class Sweeper
         {
             if (e is SqlException sql)
             {
+                // From severity 20 on, the connection is gone, and with it
+                // whatever its walk would have read.
+                if (sql.Class >= 20 && Interlocked.Exchange(ref lost, 1) == 0)
+                    LeftOut($"what a lost connection had yet to read: {sql.Message}");
                 message = $"Msg {sql.Number}: {sql.Message}";
                 return true;
             }
@@ -575,7 +579,7 @@ sealed class Sweeper
         return new StreamWriter(ReportPath($"progress-{Environment.GetCommandLineArgs().ElementAtOrDefault(1)}.log"), append: false) { AutoFlush = true };
     }
 
-    private static int omissions;
+    private static int omissions, lost;
 
     /// <summary>How many parts of the walk have no answer in the report.</summary>
     internal static int Omissions => omissions;

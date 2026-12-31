@@ -289,6 +289,8 @@ partial class Simulation
             parser.BrowseFlatten = browseFlatten;
             parser.GraphIdentityPassthrough = graphIdentity;
             parser.CarriesDeferredReads = parser.InCarryingBody = carriesDeferredReads;
+            // A write runs this parse, where a read parses the body again.
+            parser.Recursion = RecursionLimit.OfTheWrite;
             var body = ParseBodyQuery(parser, position: QueryPosition.Inlined);
             // A join hint in the body warns as the referencing statement compiles.
             outerBatch.Parser.JoinOrderEnforced |= parser.JoinOrderEnforced;
@@ -351,7 +353,7 @@ partial class Simulation
         connection.AnsiNulls = view.UsesAnsiNulls;
         // Body errors attribute to the outer statement that referenced the view
         // (probe-confirmed: real reports the outer SELECT's line, no procedure).
-        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, RunsBoundBody = true, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, InheritedLockHints = lockHints, InheritedRecursion = outerBatch.InheritedRecursion ?? plan.Recursion };
+        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, RunsBoundBody = true, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, InheritedLockHints = lockHints, InheritedRecursion = RecursionLimit.For(outerBatch, plan.Recursion) };
         // The body is part of the referencing statement, not a statement of its
         // own, so its current-time calls read that statement's freeze.
         innerBatch.AdoptStatementFreezeFrom(outerBatch);

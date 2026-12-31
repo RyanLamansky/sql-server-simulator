@@ -65,6 +65,9 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
     /// </summary>
     private readonly Expression?[] arguments = arguments;
 
+    /// <summary>The limit of the statement the call stands in, which is that of an inlined body's recursive CTEs too (probed 2026-12-31 against SQL Server 2025).</summary>
+    private RecursionLimit? recursion;
+
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         // An argument takes its parameter's type as an assignment does
@@ -136,7 +139,8 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
                 this.Function,
                 values,
                 isDefault,
-                tables);
+                tables,
+                this.recursion);
             if (kept is not null && runtime.Batch.Connection.VolatileEvaluations == drawn)
                 kept.Keep(values, result);
             return result;
@@ -173,6 +177,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         var simulation = context.Batch.Connection.Simulation;
         return new(function, ParseFunctionArguments(function, context))
         {
+            recursion = context.RecursionOfStatement(),
             keepsResults = context.SecurableSink is not null || context.Batch.CurrentStatement.ReadsOrWritesRows,
             ReturnMask = simulation.TracksColumnReads ? simulation.ScalarFunctionReturnMask(context.Batch, function) : null,
         };

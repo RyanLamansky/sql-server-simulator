@@ -2379,7 +2379,7 @@ internal sealed partial class BatchContext
     private static Dictionary<string, VariableSlot> SeedVariables(SimulatedDbCommand command)
     {
         var dict = new Dictionary<string, VariableSlot>(command.Parameters.Count, BatchContext.VariableNameComparer);
-        foreach (SimulatedDbParameter parameter in command.Parameters)
+        foreach (var parameter in command.Parameters.AsSpan())
         {
             // A table goes to TableVariables (TableValuedParameterBinding), and
             // a return value is no variable of the batch's: SqlClient declares

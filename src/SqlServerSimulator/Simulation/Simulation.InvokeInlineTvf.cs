@@ -157,7 +157,7 @@ partial class Simulation
         connection.AnsiNulls = function.UsesAnsiNulls;
         // Body errors attribute to the outer invoking statement (probe-
         // confirmed: real reports the referencing SELECT's line, no procedure).
-        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, RunsBoundBody = true, ModuleSchema = function.Schema, LineOffset = function.BodyLineOffset, InheritedLockHints = lockHints, InheritedRecursion = outerBatch.InheritedRecursion ?? plan.Recursion };
+        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, RunsBoundBody = true, ModuleSchema = function.Schema, LineOffset = function.BodyLineOffset, InheritedLockHints = lockHints, InheritedRecursion = RecursionLimit.For(outerBatch, plan.Recursion) };
         SeedTableValuedParameters(innerBatch, outerBatch, function.Parameters, tableArguments);
         // Inlined into the referencing statement — same current-time freeze,
         // so a per-row APPLY reads one constant value (matching real).

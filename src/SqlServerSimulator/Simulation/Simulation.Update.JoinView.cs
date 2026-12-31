@@ -79,6 +79,7 @@ partial class Simulation
             else
                 where = Selection.ParseAndBindPredicate(context, typeResolver);
         }
+        Selection.ParseOptionalDmlOptionClause(context);
 
         CheckUpdatePermissions(context, targetName, table, view, rawAssignments, where, output);
         var readViewColumns = new List<string>();

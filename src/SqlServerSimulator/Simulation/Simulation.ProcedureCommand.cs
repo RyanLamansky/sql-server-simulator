@@ -171,7 +171,7 @@ partial class Simulation
     private static SimulatedDbParameter? ReturnValueOf(SimulatedDbCommand command)
     {
         SimulatedDbParameter? found = null;
-        foreach (SimulatedDbParameter parameter in command.Parameters)
+        foreach (var parameter in command.Parameters.AsSpan())
         {
             if (parameter.Direction is ParameterDirection.ReturnValue)
                 found = parameter;

@@ -37,7 +37,8 @@ partial class Simulation
         ScalarFunction function,
         SqlValue[] argValues,
         bool[] isDefault,
-        HeapTable?[]? tableArguments = null)
+        HeapTable?[]? tableArguments = null,
+        RecursionLimit? recursion = null)
     {
         var connection = outerBatch.Connection;
         // EXECUTE-permission check at the invocation seam: once per statement,
@@ -99,9 +100,10 @@ partial class Simulation
         // statement (probe-confirmed: real reports the SELECT's line, no
         // procedure) — so this frame leaves the exception unresolved.
         var functionOwner = Ownership.EffectiveOwnerId(function.Schema.Database, function);
-        var innerBatch = new BatchContext(bodyCommand, variables, udfFrame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, CalledWithinWrite = outerBatch.CurrentStatement.TransactedWrite || outerBatch.CalledWithinWrite, OwnershipChainOwnerId = functionOwner, ModuleObjectId = function.ObjectId, ModuleDefinitionText = function.DefinitionText, CapturesQueryStore = BodyStatementsCaptured(function), ModuleSchema = function.Schema, VariableEncryption = this.EncryptionOf(outerBatch, function) };
+        var runsUninlined = BodyRunsUninlined(function);
+        var innerBatch = new BatchContext(bodyCommand, variables, udfFrame) { InheritedRecursion = runsUninlined ? null : RecursionLimit.For(outerBatch, recursion), SuppressDiagnosticsResolution = true, CalledFunctionBody = true, CalledWithinWrite = outerBatch.CurrentStatement.TransactedWrite || outerBatch.CalledWithinWrite, OwnershipChainOwnerId = functionOwner, ModuleObjectId = function.ObjectId, ModuleDefinitionText = function.DefinitionText, CapturesQueryStore = BodyStatementsCaptured(function), ModuleSchema = function.Schema, VariableEncryption = this.EncryptionOf(outerBatch, function) };
         // A body the optimizer doesn't inline runs under a cached plan of its own.
-        var planCall = BodyRunsUninlined(function) ? BeginCachedModuleCall(outerBatch, innerBatch, function, CachedPlanKind.Proc, compiledBody: null) : null;
+        var planCall = runsUninlined ? BeginCachedModuleCall(outerBatch, innerBatch, function, CachedPlanKind.Proc, compiledBody: null) : null;
         innerBatch.InheritCallerTriggerFrame(outerBatch);
         SeedTableValuedParameters(innerBatch, outerBatch, function.Parameters, tableArguments);
         connection.NestingLevel++;
@@ -132,7 +134,7 @@ partial class Simulation
         {
             // Running a body takes back the Msg 8153 an aggregate ahead of the
             // call owes (probed 2026-12-31 against SQL Server 2025).
-            outerBatch.CurrentStatement.NullEliminated &= !BodyRunsUninlined(function);
+            outerBatch.CurrentStatement.NullEliminated &= !runsUninlined;
             EndCachedModuleCall(innerBatch, planCall);
             TeardownFrameCursors(innerBatch);
             connection.PendingMessages.PutBack(queuedAhead);

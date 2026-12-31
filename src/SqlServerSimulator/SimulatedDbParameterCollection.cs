@@ -18,6 +18,9 @@ public sealed class SimulatedDbParameterCollection : DbParameterCollection, IRea
 {
     private readonly List<SimulatedDbParameter> parameters = [];
 
+    /// <summary>The parameters, for the engine to loop over without the enumerator object the collection's own shape costs.</summary>
+    internal ReadOnlySpan<SimulatedDbParameter> AsSpan() => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(this.parameters);
+
     /// <inheritdoc/>
     public override int Count => this.parameters.Count;
 

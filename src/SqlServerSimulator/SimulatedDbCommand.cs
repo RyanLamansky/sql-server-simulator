@@ -265,7 +265,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         var counted = false;
         bool? cancelledByTimeout = null;
         var compileError = new CompileErrorCount();
-        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteNonQuery), "closed"), command: this);
+        var call = this.Connection!.EnterEngine(NonQueryWhileClosed, command: this);
         this.SentText = this.CommandText;
         // A SELECT's rows are produced and discarded as they go, as SqlClient
         // reads past them, rather than held whole.
@@ -339,7 +339,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         var haveScalar = false;
         var gathers = true;
         bool? cancelledByTimeout = null;
-        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"), command: this);
+        var call = this.Connection!.EnterEngine(ScalarWhileClosed, command: this);
         this.SentText = this.CommandText;
         // The first row is read off the first window of a statement producing
         // its rows as they go, and the rest produced and discarded, as
@@ -487,7 +487,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         if (this.CommandType == CommandType.StoredProcedure || this.Parameters.Count == 0)
             return;
         this.Validate(nameof(this.Prepare));
-        foreach (SimulatedDbParameter parameter in this.Parameters)
+        foreach (var parameter in this.Parameters.AsSpan())
         {
             if (!parameter.HasDbType)
                 throw new InvalidOperationException("SqlCommand.Prepare method requires all parameters to have an explicitly set type.");
@@ -512,7 +512,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
             UpdatedRowSource = this.UpdatedRowSource,
         };
 #pragma warning restore CA2100
-        foreach (SimulatedDbParameter parameter in this.Parameters)
+        foreach (var parameter in this.Parameters.AsSpan())
             _ = clone.Parameters.Add(parameter.Clone());
         return clone;
     }
@@ -531,7 +531,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         // can't mistake a cancelled batch for a zero-row answer.
         this.Validate(nameof(ExecuteReader));
         bool? cancelledByTimeout = null;
-        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteReader), "closed"), command: this);
+        var call = this.Connection!.EnterEngine(ReaderWhileClosed, command: this);
         this.SentText = this.TextFor(behavior);
         // A procedure's call is no text to wrap: SqlClient sends the options
         // it runs under ahead of it, and takes them back once it is read.
@@ -561,7 +561,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
             this.HoldOutputs();
             this.ExecutionScope = null;
             reader = new SimulatedDbDataReader(this.simulation.CreateResultSetsForCommand(this), connection, this, behavior);
-            foreach (SimulatedDbParameter parameter in this.Parameters)
+            foreach (var parameter in this.Parameters.AsSpan())
                 parameter.EmptyOutput();
         }
         catch (Exception raised) when (this.KeepsOutputs(raised))
@@ -620,7 +620,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     {
         if (raised is not DbException)
         {
-            foreach (SimulatedDbParameter parameter in this.Parameters)
+            foreach (var parameter in this.Parameters.AsSpan())
                 parameter.KeepOutput();
         }
         return false;
@@ -628,7 +628,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
 
     private void HoldOutputs()
     {
-        foreach (SimulatedDbParameter parameter in this.Parameters)
+        foreach (var parameter in this.Parameters.AsSpan())
             parameter.HoldOutput();
     }
 
@@ -639,7 +639,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// </summary>
     internal void DeliverOutputs()
     {
-        foreach (SimulatedDbParameter parameter in this.Parameters)
+        foreach (var parameter in this.Parameters.AsSpan())
             parameter.DeliverOutput();
     }
 
@@ -698,6 +698,11 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
 
     // Set while ExecuteNonQueryAsync runs the command.
     private bool runsAsynchronously;
+
+    // Handed over with every command, so not worded for each.
+    private static readonly string NonQueryWhileClosed = ClosedRefusal(nameof(ExecuteNonQuery), "closed");
+    private static readonly string ScalarWhileClosed = ClosedRefusal(nameof(ExecuteScalar), "closed");
+    private static readonly string ReaderWhileClosed = ClosedRefusal(nameof(ExecuteReader), "closed");
 
     private static string ClosedRefusal(string method, string state) =>
         $"{method} requires an open and available Connection. The connection's current state is {state}.";

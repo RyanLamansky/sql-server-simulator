@@ -89,7 +89,7 @@ internal sealed partial class Selection
         // the previous iteration's output, runs all recursive branches,
         // unions their outputs, yields them, and feeds them as the next
         // iteration's input. Stops when an iteration produces no rows.
-        var maxRecursion = (batch.InheritedRecursion ?? binding.Recursion).Levels;
+        var maxRecursion = RecursionLimit.For(batch, binding.Recursion)!.Levels;
         var iteration = 0;
         var current = seed;
         while (current.Count > 0)

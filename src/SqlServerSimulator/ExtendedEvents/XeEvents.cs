@@ -201,7 +201,7 @@ internal static class XeEvents
         {
             _ = builder.Append(command.SentText.Trim()).Append(' ');
             var first = true;
-            foreach (SimulatedDbParameter parameter in parameters)
+            foreach (var parameter in parameters.AsSpan())
             {
                 if (parameter.Direction == System.Data.ParameterDirection.ReturnValue)
                     continue;
@@ -212,7 +212,7 @@ internal static class XeEvents
         }
         _ = builder.Append("sp_executesql N'").Append(command.SentText.Replace("'", "''", StringComparison.Ordinal))
             .Append("',N'").Append(Declaration(parameters).Replace("'", "''", StringComparison.Ordinal)).Append('\'');
-        foreach (SimulatedDbParameter parameter in parameters)
+        foreach (var parameter in parameters.AsSpan())
             _ = builder.Append(',').Append(ParameterName(parameter)).Append('=').Append(Literal(parameter));
         return builder.ToString();
     }
