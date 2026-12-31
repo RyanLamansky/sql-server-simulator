@@ -40,6 +40,7 @@ Run the ones a change touches before pushing it, some twenty thousand questions 
 | `openjson` | first count show | documents, some malformed, under `OPENJSON` and the JSON functions; `NATIVE=1` | which error comes first over a malformed one, an unpadded `nchar` or `binary` column |
 | `for-clauses` | first count show | `FOR JSON` and `FOR XML` over three joined tables | the wording of some refusals |
 | `client` | `par` \| `get` \| `schema` \| `seq` \| `tvp` \| `bulk` first count show | the ADO.NET classes beside SqlClient's: parameters, getters, schema tables, call sequences, tables as parameters; `WIRE=1` asks SqlClient over the endpoint instead, which `bulk` needs, and `MARS=1` | SqlClient's own faults |
+| `access-paths` | [`all`] [`time`] | the 164 everyday queries of `access-paths.sql`, no random ones: pages read and time taken beside real's, for a scan where real seeks | 29, most of them a table read whole where an index of real's covers the query |
 | `shrink` | setup-file query-file [seconds] | nothing: it cuts a query down while the two still differ | |
 
 The figures are of December 2026, against 17.0.4065.4 or 17.0.5075.4.

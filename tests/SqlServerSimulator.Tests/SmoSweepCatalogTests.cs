@@ -167,7 +167,11 @@ public sealed class SmoSweepCatalogTests
             select concat_ws(',', cast(uses_ansi_nulls as int), cast(uses_quoted_identifier as int), cast(is_recompiled as int), iif(definition is null, 1, 0))
             from sys.system_sql_modules where object_id = object_id('sys.sp_help')
             """));
-        AreEqual(0, sim.ExecuteScalar("select cast(uses_quoted_identifier as int) from sys.system_sql_modules where object_id = object_id('INFORMATION_SCHEMA.TABLES')"));
+        AreEqual("1,0", sim.ExecuteScalar("select concat(cast(uses_quoted_identifier as int), ',', objectproperty(object_id, 'ExecIsQuotedIdentOn')) from sys.system_sql_modules where object_id = object_id('INFORMATION_SCHEMA.TABLES')"));
+        AreEqual("0,0,0,0,1", sim.ExecuteScalar("""
+            select string_agg(objectproperty(object_id('sys.fn_varbintohexstr'), p), ',') within group (order by n)
+            from (values (1, 'ExecIsQuotedIdentOn'), (2, 'IsAnsiNullsOn'), (3, 'IsDeterministic'), (4, 'IsPrecise'), (5, 'IsScalarFunction')) v(n, p)
+            """));
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.system_sql_modules where object_id = object_id('sys.sp_executesql')"));
         AreEqual(1, sim.ExecuteScalar("select count(*) from sys.all_sql_modules where object_id = object_id('sys.objects')"));
     }
@@ -274,4 +278,18 @@ public sealed class SmoSweepCatalogTests
         AreEqual(@"BUILTIN\Administrators", sim.ExecuteScalar("select suser_sname(sid_binary(N'S-1-5-32-544'))"));
         AreEqual(@"NT AUTHORITY\SYSTEM", sim.ExecuteScalar("select suser_sname(0x010100000000000512000000)"));
     }
+
+    [TestMethod]
+    public void AllParameters_ListTheSystemFunctions()
+        => AreEqual("0::nvarchar:1 1:@pbinin:varbinary:0", new Simulation().ExecuteScalar("""
+            select string_agg(concat(parameter_id, ':', name, ':', type_name(user_type_id), ':', is_output), ' ') within group (order by parameter_id)
+            from sys.all_parameters where object_id = object_id('sys.fn_varbintohexstr')
+            """));
+
+    [TestMethod]
+    public void LoginProperty_OfAWindowsLogin_IsNull()
+        => AreEqual(0, new Simulation().ExecuteScalar("""
+            select count(coalesce(loginproperty(name, 'IsLocked'), loginproperty(name, 'DefaultDatabase'), loginproperty(name, 'PasswordHashAlgorithm')))
+            from sys.server_principals where type in ('U', 'G')
+            """));
 }

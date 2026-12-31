@@ -1223,7 +1223,7 @@ internal static partial class BuiltInResources
     }
 
     /// <summary>
-    /// The system procedures' parameters (<see cref="SystemProcedureParameters"/>),
+    /// The system modules' parameters (<see cref="SystemProcedureParameters"/>),
     /// in object-id order.
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSystemParameters(CatalogFilter filter)
@@ -1240,13 +1240,15 @@ internal static partial class BuiltInResources
             if (!SystemProcedureParameters.TryGetValue(system.Name, out var parameters))
                 continue;
             var objectId = SqlValue.FromInt32(system.ObjectId);
+            // What a scalar function returns is its parameter 0.
+            var first = parameters is [{ Name.Length: 0 }, ..] ? 0 : 1;
             for (var i = 0; i < parameters.Length; i++)
             {
                 var parameter = parameters[i];
                 yield return [
                     objectId,
                     SqlValue.FromSystemName(parameter.Name),
-                    SqlValue.FromInt32(i + 1),
+                    SqlValue.FromInt32(i + first),
                     SqlValue.FromByte(parameter.SystemTypeId),
                     SqlValue.FromInt32(parameter.UserTypeId),
                     SqlValue.FromInt16(parameter.MaxLength),

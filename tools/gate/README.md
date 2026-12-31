@@ -90,9 +90,10 @@ On a machine with a SQL Server 2025, or beside one:
 
 1. The gate, on the commit.
 2. [EF Core's and Django's suites](../suites/README.md), and those of the others that lean on what changed.
-3. [The fuzzers](../fuzz/README.md), each from a seed never used, some twenty thousand questions of the quick ones.
-4. A long run of the race tests: `RACE_RUNS=3000` over the Debug build of `SqlServerSimulator.Tests.Internal`, three to four times what the gate's `races` takes.
-5. The captures taken anew where the server has a newer build than theirs: [parity](../parity/README.md#capturing), [the scenarios](../concurrency/README.md), [sqllogictest](../sqllogictest/README.md).
+3. [The SMO sweep](../smo-sweep/README.md), after a change to the catalog.
+4. [The fuzzers](../fuzz/README.md), each from a seed never used, some twenty thousand questions of the quick ones.
+5. A long run of the race tests: `RACE_RUNS=3000` over the Debug build of `SqlServerSimulator.Tests.Internal`, three to four times what the gate's `races` takes.
+6. The captures taken anew where the server has a newer build than theirs: [parity](../parity/README.md#capturing), [the scenarios](../concurrency/README.md), [sqllogictest](../sqllogictest/README.md).
 
 ## Running a part by hand
 

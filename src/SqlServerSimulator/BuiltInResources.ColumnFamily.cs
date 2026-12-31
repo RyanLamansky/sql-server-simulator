@@ -405,9 +405,10 @@ internal static partial class BuiltInResources
     }
 
     /// <summary>
-    /// Rows for <c>sys.system_sql_modules</c>: every system module ANSI_NULLS on,
-    /// QUOTED_IDENTIFIER per <see cref="SystemObject.UsesQuotedIdentifier"/>, and
-    /// every other flag off (probed 2026-09-30 against SQL Server 2025). The
+    /// Rows for <c>sys.system_sql_modules</c>: every system module with
+    /// ANSI_NULLS and QUOTED_IDENTIFIER on, whatever <c>OBJECTPROPERTY</c> says
+    /// of it, and every other flag off (probed 2026-12-31 against SQL Server
+    /// 2025). The
     /// definition is NULL where real's carries the module's text.
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSystemSqlModules()
@@ -425,7 +426,7 @@ internal static partial class BuiltInResources
                 SqlValue.FromInt32(system.ObjectId),
                 nullDefinition,
                 on, // uses_ansi_nulls
-                system.UsesQuotedIdentifier ? on : off,
+                on, // uses_quoted_identifier
                 off, // is_schema_bound
                 off, // uses_database_collation
                 off, // is_recompiled

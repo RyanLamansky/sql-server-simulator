@@ -1085,19 +1085,22 @@ internal static partial class BuiltInResources
         public readonly bool IsModule = type != "X ";
 
         /// <summary>
-        /// The module's QUOTED_IDENTIFIER capture: off for the
-        /// <c>INFORMATION_SCHEMA</c> views, the Query Store views,
-        /// <c>sys.spatial_reference_systems</c> and the <c>sp_MSforeach</c>
-        /// family, on for every other system module (probed 2026-09-30 against
-        /// SQL Server 2025 through <c>ExecIsQuotedIdentOn</c>); ANSI_NULLS is
-        /// on for all of them.
+        /// Whether <c>ExecIsQuotedIdentOn</c> finds QUOTED_IDENTIFIER on, which
+        /// it doesn't for the <c>INFORMATION_SCHEMA</c> views, the Query Store
+        /// views and some others by name (probed 2026-12-31 against SQL Server
+        /// 2025).
         /// </summary>
         public readonly bool UsesQuotedIdentifier = type != "X "
             && schemaId != Database.InformationSchemaId
             && !name.StartsWith("query_store_", StringComparison.OrdinalIgnoreCase)
             && !name.StartsWith("database_query_store_", StringComparison.OrdinalIgnoreCase)
-            && !name.StartsWith("sp_MSforeach", StringComparison.OrdinalIgnoreCase)
-            && name is not ("query_context_settings" or "spatial_reference_systems");
+            && !name.StartsWith("sp_MS", StringComparison.OrdinalIgnoreCase)
+            && !name.StartsWith("fn_varbintohex", StringComparison.OrdinalIgnoreCase)
+            && !name.EndsWith("_managed", StringComparison.OrdinalIgnoreCase)
+            && name is not ("dm_broker_activated_tasks" or "dm_broker_queue_monitors" or "query_context_settings" or "sp_enumerrorlogs" or "sp_readerrorlog" or "spatial_reference_systems");
+
+        /// <summary>Whether <c>ExecIsAnsiNullsOn</c> finds ANSI_NULLS on, as it does but for two functions.</summary>
+        public readonly bool UsesAnsiNulls = type != "X " && !name.StartsWith("fn_varbintohex", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

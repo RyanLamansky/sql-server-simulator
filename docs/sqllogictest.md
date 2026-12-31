@@ -89,7 +89,7 @@ Re-run the sweep after any bundle touching the parser, the expression evaluator 
 ## Other differential oracles
 
 Four more harnesses run real applications' and tools' SQL against the simulator's TDS endpoint and against SQL Server 2025 side by side: Django 5.1's ORM test suite through mssql-django, EF Core's own SQL Server functional suite, an SMO property-and-script drain, and hand-written edge-case corpora compared case by case.
-The first two have runners in [`tools/suites`](../tools/suites/README.md), which lists some thirty other projects' suites besides and how each stood; what they leave open is in the feature docs and the [backlog](backlog.md).
+The third is [`tools/smo-sweep`](../tools/smo-sweep/README.md), and the first two have runners in [`tools/suites`](../tools/suites/README.md), which lists some thirty other projects' suites besides and how each stood; what they leave open is in the feature docs and the [backlog](backlog.md).
 What carries over from them:
 
 - **The bar is parity with real, not a clean run.**
@@ -112,4 +112,4 @@ Standing results, each the last full run:
 
 - **Django** (2026-12-31): the whole suite but GIS, PostgreSQL and two apps whose migrations fail on both, 16,795 tests; every one that fails here failed on real when both were run (2026-10-05), and on real alone only the ghost-record race `get_or_create` hits there (see the no-ghost-records divergence in [`locking.md`](locking.md)).
 - **EF Core** `v10.0.2` (2026-12-31): of 51,446 results real fails none and the simulator 2, one test run both ways, which wants the rows of a left join in the order real's join hands them to its sort: it reads `Orders` first, where the simulator drives from the `DISTINCT` on the left.
-- **SMO** (2026-10-05): no simulator bug among the non-matching rows; what is unbuilt is listed in the backlog's TDS section.
+- **SMO** (2026-12-31): [the sweep](../tools/smo-sweep/README.md) finds nothing wrong in what both sides have but six system functions' result variables, unnamed here; what is unbuilt is listed in the backlog's TDS section.

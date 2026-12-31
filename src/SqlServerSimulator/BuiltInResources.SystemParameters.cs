@@ -5,14 +5,16 @@ namespace SqlServerSimulator;
 partial class BuiltInResources
 {
     /// <summary>
-    /// The parameters of each system procedure the simulator carries, as
+    /// The parameters of each system procedure and function the simulator carries, as
     /// <c>sys.system_parameters</c> lists them on SQL Server 2025 (read
     /// 2026-10-11): name, <c>user_type_id</c> (<c>sysname</c>'s 256 on a
     /// <c>system_type_id</c> of 231), <c>max_length</c>, <c>precision</c>,
     /// <c>scale</c> and <c>is_output</c>. Every other column holds the same
     /// value for all of them — no default, XML document or collection,
     /// nullable — except <c>is_cursor_ref</c>, set on the <c>@cursor_return</c>
-    /// output an <c>int</c> stands for; a procedure taking none is absent.
+    /// output an <c>int</c> stands for; a procedure taking none is absent. The
+    /// system functions' follow (read 2026-12-31), a scalar one's led by the
+    /// nameless value it returns.
     /// </summary>
     internal static readonly FrozenDictionary<string, SystemParameter[]> SystemProcedureParameters =
         new Dictionary<string, SystemParameter[]>(StringComparer.Ordinal)
@@ -229,6 +231,47 @@ partial class BuiltInResources
             ["sp_column_privileges_ex"] = [new("@table_server", 256, 256, 0, 0), new("@table_name", 256, 256, 0, 0), new("@table_schema", 256, 256, 0, 0), new("@table_catalog", 256, 256, 0, 0), new("@column_name", 256, 256, 0, 0)],
             ["sp_indexes"] = [new("@table_server", 256, 256, 0, 0), new("@table_name", 256, 256, 0, 0), new("@table_schema", 256, 256, 0, 0), new("@table_catalog", 256, 256, 0, 0), new("@index_name", 256, 256, 0, 0), new("@is_unique", 104, 1, 1, 0)],
             ["sp_primarykeys"] = [new("@table_server", 256, 256, 0, 0), new("@table_name", 256, 256, 0, 0), new("@table_schema", 256, 256, 0, 0), new("@table_catalog", 256, 256, 0, 0)],
+            ["dm_db_database_page_allocations"] = [new("@DatabaseId", 52, 2, 5, 0), new("@TableId", 56, 4, 10, 0), new("@IndexId", 56, 4, 10, 0), new("@PartitionId", 127, 8, 19, 0), new("@Mode", 231, 128, 0, 0)],
+            ["dm_db_incremental_stats_properties"] = [new("@object_id", 56, 4, 10, 0), new("@stats_id", 56, 4, 10, 0)],
+            ["dm_db_index_operational_stats"] = [new("@DatabaseId", 52, 2, 5, 0), new("@TableId", 56, 4, 10, 0), new("@IndexId", 56, 4, 10, 0), new("@PartitionNumber", 56, 4, 10, 0)],
+            ["dm_db_index_physical_stats"] = [new("@DatabaseId", 52, 2, 5, 0), new("@ObjectId", 56, 4, 10, 0), new("@IndexId", 56, 4, 10, 0), new("@PartitionNumber", 56, 4, 10, 0), new("@Mode", 231, 40, 0, 0)],
+            ["dm_db_log_info"] = [new("@DatabaseId", 56, 4, 10, 0)],
+            ["dm_db_log_stats"] = [new("@DatabaseId", 56, 4, 10, 0)],
+            ["dm_db_missing_index_columns"] = [new("@handle", 56, 4, 10, 0)],
+            ["dm_db_stats_histogram"] = [new("@object_id", 56, 4, 10, 0), new("@stats_id", 56, 4, 10, 0)],
+            ["dm_db_stats_properties"] = [new("@object_id", 56, 4, 10, 0), new("@stats_id", 56, 4, 10, 0)],
+            ["dm_exec_cursors"] = [new("@spid", 56, 4, 10, 0)],
+            ["dm_exec_describe_first_result_set"] = [new("@tsql", 231, -1, 0, 0), new("@params", 231, -1, 0, 0), new("@browse_information_mode", 48, 1, 3, 0)],
+            ["dm_exec_describe_first_result_set_for_object"] = [new("@object_id", 56, 4, 10, 0), new("@browse_information_mode", 48, 1, 3, 0)],
+            ["dm_exec_input_buffer"] = [new("@session_id", 52, 2, 5, 0), new("@request_id", 56, 4, 10, 0)],
+            ["dm_exec_plan_attributes"] = [new("@handle", 165, 64, 0, 0)],
+            ["dm_exec_query_plan"] = [new("@handle", 165, 64, 0, 0)],
+            ["dm_exec_query_statistics_xml"] = [new("@session_id", 52, 2, 5, 0)],
+            ["dm_exec_sql_text"] = [new("@handle", 165, 64, 0, 0)],
+            ["dm_exec_text_query_plan"] = [new("@handle", 165, 64, 0, 0), new("@stmt_start_offset", 56, 4, 10, 0), new("@stmt_end_offset", 56, 4, 10, 0)],
+            ["dm_fts_index_keywords"] = [new("@dbid", 56, 4, 10, 0), new("@objid", 56, 4, 10, 0)],
+            ["dm_fts_index_keywords_by_document"] = [new("@dbid", 56, 4, 10, 0), new("@objid", 56, 4, 10, 0)],
+            ["dm_fts_index_keywords_by_property"] = [new("@dbid", 56, 4, 10, 0), new("@objid", 56, 4, 10, 0)],
+            ["dm_fts_index_keywords_position_by_document"] = [new("@dbid", 56, 4, 10, 0), new("@objid", 56, 4, 10, 0)],
+            ["dm_fts_parser"] = [new("@querystring", 231, 8000, 0, 0), new("@lcid", 56, 4, 10, 0), new("@stoplistid", 56, 4, 10, 0), new("@accentsensitive", 104, 1, 1, 0)],
+            ["dm_io_virtual_file_stats"] = [new("@DatabaseId", 56, 4, 10, 0), new("@FileId", 56, 4, 10, 0)],
+            ["dm_os_file_exists"] = [new("@file_or_directory", 231, 510, 0, 0)],
+            ["dm_os_volume_stats"] = [new("@DatabaseId", 56, 4, 10, 0), new("@FileId", 56, 4, 10, 0)],
+            ["dm_sql_referenced_entities"] = [new("@name", 231, 1034, 0, 0), new("@referencing_class", 231, 120, 0, 0)],
+            ["dm_sql_referencing_entities"] = [new("@name", 231, 1034, 0, 0), new("@referenced_class", 231, 120, 0, 0)],
+            ["fn_builtin_permissions"] = [new("@level", 231, 120, 0, 0)],
+            ["fn_get_audit_file"] = [new("@file_pattern", 231, 520, 0, 0), new("@initial_file_name", 231, 520, 0, 0), new("@audit_record_offset", 127, 8, 19, 0)],
+            ["fn_get_audit_file_v2"] = [new("@file_pattern", 231, 520, 0, 0), new("@initial_file_name", 231, 520, 0, 0), new("@audit_record_offset", 127, 8, 19, 0), new("@start_time_filter", 231, 520, 0, 0), new("@end_time_filter", 231, 520, 0, 0)],
+            ["fn_listextendedproperty"] = [new("@name", 256, 256, 0, 0), new("@level0type", 167, 128, 0, 0), new("@level0name", 256, 256, 0, 0), new("@level1type", 167, 128, 0, 0), new("@level1name", 256, 256, 0, 0), new("@level2type", 167, 128, 0, 0), new("@level2name", 256, 256, 0, 0)],
+            ["fn_my_permissions"] = [new("@entity", 256, 256, 0, 0), new("@class", 231, 120, 0, 0)],
+            ["fn_trace_geteventinfo"] = [new("@handle", 56, 4, 10, 0)],
+            ["fn_trace_getfilterinfo"] = [new("@handle", 56, 4, 10, 0)],
+            ["fn_trace_getinfo"] = [new("@handle", 56, 4, 10, 0)],
+            ["fn_trace_gettable"] = [new("@filename", 231, 8000, 0, 0), new("@numfiles", 56, 4, 10, 0)],
+            ["fn_varbintohexstr"] = [new("", 231, -1, 0, 0, isOutput: true), new("@pbinin", 165, -1, 0, 0)],
+            ["fn_varbintohexsubstring"] = [new("", 231, -1, 0, 0, isOutput: true), new("@fsetprefix", 104, 1, 1, 0), new("@pbinin", 165, -1, 0, 0), new("@startoffset", 56, 4, 10, 0), new("@cbytesin", 56, 4, 10, 0)],
+            ["fn_virtualfilestats"] = [new("@DatabaseId", 56, 4, 10, 0), new("@FileId", 56, 4, 10, 0)],
+            ["fn_xe_file_target_read_file"] = [new("@path", 231, 520, 0, 0), new("@mdpath", 231, 520, 0, 0), new("@initial_file_name", 231, 520, 0, 0), new("@initial_offset", 127, 8, 19, 0)],
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>One row of <see cref="SystemProcedureParameters"/>.</summary>

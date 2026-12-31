@@ -39,6 +39,8 @@ On 2026-12-31 a change passed the whole gate and three reviews and failed six of
 
 The rest before a release, and after a change to what they lean on: Dapper's and SqlClient's for the wire and the client classes, Hangfire's, Wolverine's, NServiceBus's and MassTransit's for locking, NHibernate's, linq2db's and Django's for queries, tSQLt's for modules and errors.
 
+SMO, which SSMS is built on, has no suite to run but is asked for everything it can read: [the sweep](../smo-sweep/README.md).
+
 ## The suites
 
 | Suite | Source | To make it take a server | Tests | How it stands |

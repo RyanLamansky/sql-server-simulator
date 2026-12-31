@@ -71,7 +71,9 @@ internal sealed class LoginProperty : Expression
         // password-set stamps; every other name behaves like a nonexistent
         // login (all properties NULL).
         var registered = runtime.Batch.Connection.Simulation.Logins.TryGetValue(login, out var serverLogin);
-        if (!registered && !BuiltInToken.EqualsAny(login, PrincipalPlaceholders.CurrentLogin, "sa"))
+        // A Windows login has none of them (probed 2026-12-31 against SQL
+        // Server 2025).
+        if (registered ? serverLogin!.IsWindows : !BuiltInToken.EqualsAny(login, PrincipalPlaceholders.CurrentLogin, "sa"))
             return SqlValue.Null(SqlType.SqlVariant);
 
         var property = propertyValue.CoerceTo(SqlType.NVarchar).AsString;

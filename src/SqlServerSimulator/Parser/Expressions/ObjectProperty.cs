@@ -145,6 +145,7 @@ internal sealed class ObjectProperty : Expression
             return EvaluateShippedTableProperty(system, name);
         var isView = system.Type == "V ";
         var isTableFunction = system.Type is "IF" or "TF";
+        var isScalarFunction = system.Type == "FN";
         var module = system.IsModule;
         return name switch
         {
@@ -152,15 +153,17 @@ internal sealed class ObjectProperty : Expression
                 or "EXECISFIRSTUPDATETRIGGER" or "EXECISINSERTTRIGGER" or "EXECISINSTEADOFTRIGGER" or "EXECISLASTDELETETRIGGER"
                 or "EXECISLASTINSERTTRIGGER" or "EXECISLASTUPDATETRIGGER" or "EXECISSTARTUP" or "EXECISTRIGGERDISABLED"
                 or "EXECISTRIGGERNOTFORREPL" or "EXECISUPDATETRIGGER" or "EXECISWITHNATIVECOMPILATION" => 0,
-            "EXECISANSINULLSON" => Flag(module),
+            "EXECISANSINULLSON" => Flag(system.UsesAnsiNulls),
             "EXECISQUOTEDIDENTON" => Flag(system.UsesQuotedIdentifier),
             "HASAFTERTRIGGER" or "HASDELETETRIGGER" or "HASINSERTTRIGGER" or "HASINSTEADOFTRIGGER" or "HASUPDATETRIGGER"
                 or "ISINDEXABLE" or "ISINDEXED" => isView ? 0 : null,
-            "ISANSINULLSON" => module ? 1 : null,
+            "ISANSINULLSON" => module ? Flag(system.UsesAnsiNulls) : null,
             "ISCHECKCNST" or "ISCONSTRAINT" or "ISDEFAULT" or "ISDEFAULTCNST" or "ISFOREIGNKEY" or "ISPRIMARYKEY" or "ISQUEUE"
-                or "ISREPLPROC" or "ISRULE" or "ISSCALARFUNCTION" or "ISSYSTEMTABLE" or "ISTABLE" or "ISTRIGGER" or "ISUNIQUECNST"
+                or "ISREPLPROC" or "ISRULE" or "ISSYSTEMTABLE" or "ISTABLE" or "ISTRIGGER" or "ISUNIQUECNST"
                 or "ISUSERTABLE" => 0,
-            "ISDETERMINISTIC" or "ISSYSTEMVERIFIED" => isView || isTableFunction ? 0 : null,
+            "ISDETERMINISTIC" or "ISSYSTEMVERIFIED" => isView || isTableFunction || isScalarFunction ? 0 : null,
+            "ISPRECISE" when isScalarFunction => 0,
+            "ISSCALARFUNCTION" => Flag(isScalarFunction),
             "ISENCRYPTED" or "ISSCHEMABOUND" => module ? 0 : null,
             "ISEXECUTED" or "ISMSSHIPPED" => 1,
             "ISEXTENDEDPROC" => Flag(!module),
