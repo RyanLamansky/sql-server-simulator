@@ -78,6 +78,12 @@ public sealed class InlinedCallResultsTests
     [DataRow("insert t (n) values (dbo.ft())", 2)]
     [DataRow("insert t (n) select n from dbo.mt()", 2)]
     [DataRow("begin tran; insert t (n) select dbo.ft()", 2)]
+    [DataRow("insert t (n) select c from dbo.it()", 2)]
+    [DataRow("insert t (n) select c from vt", 2)]
+    [DataRow("insert t (n) values ((select c from vt))", 2)]
+    [DataRow("insert t (n) values (0); update t set n = c from dbo.it()", 2)]
+    [DataRow("select c into #x from vt; insert t (n) select c from #x", 2)]
+    [DataRow("declare @v table (n int); insert @v select c from vt; insert t (n) select n from @v", 0)]
     [DataRow("insert t (n) values (0); update t set n = dbo.ft2()", 2)]
     [DataRow("declare @n int = dbo.ft(); insert t (n) values (@n)", 0)]
     public void AFunctionCountsItsCallersTransaction(string statement, int expected)
@@ -87,7 +93,8 @@ public sealed class InlinedCallResultsTests
             "create table t (n int)",
             "create function ft () returns int as begin return @@trancount end",
             "create function ft2 () returns int with inline = off as begin return dbo.ft() end",
-            "create function mt () returns @r table (n int) as begin insert @r select @@trancount return end");
+            "create function mt () returns @r table (n int) as begin insert @r select @@trancount return end",
+            "create view vt as select @@trancount c", "create function it () returns table as return select c from vt");
         AreEqual(expected, sim.ExecuteScalar($"{statement}; select max(n) from t"));
     }
 

@@ -3013,6 +3013,26 @@ internal sealed partial class BatchContext
     internal List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> RowsSharingLockedKey(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey key, LockMode mode) =>
         this.WithoutOwnWrites(table, this.SettledKeysBetween(table, group, commons, key, true, key, true, mode));
 
+    /// <summary>
+    /// Whether a row of <paramref name="sharing"/> (<see cref="RowsSharingLockedKey"/>)
+    /// a walk hasn't <paramref name="seen"/> stands ahead of the one at
+    /// <paramref name="address"/>. A key's rows are read by address, so it is
+    /// read first, or a <c>TOP</c> that stops among them answers otherwise the
+    /// next time the transaction reads.
+    /// </summary>
+    internal static bool AnyAhead(List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> sharing, (int Page, int Slot) address, HashSet<(int, int)> seen)
+    {
+        foreach (var (_, rids) in sharing)
+        {
+            foreach (var rid in rids)
+            {
+                if (rid.CompareTo(address) < 0 && !seen.Contains(rid))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     // Waits on a key from `lower` up to `last`, the end of the index when null,
     // that another session's open transaction deleted or moved its row off;
     // whether there was one, so that the keys, listed as of `generation`, are
@@ -4237,7 +4257,13 @@ internal sealed partial class BatchContext
                 if (scanned is not null && key is { } locked && Volatile.Read(ref table.Heap.MutationGeneration) != orderGeneration && gathered?.Equals(locked) != true)
                 {
                     gathered = locked;
-                    _ = PushArrivals(followed, batch.RowsSharingLockedKey(table, scanned, scanned.Commons, locked, plan.SerializableRangeMode!.Value), seen);
+                    var sharing = batch.RowsSharingLockedKey(table, scanned, scanned.Commons, locked, plan.SerializableRangeMode!.Value);
+                    var ahead = AnyAhead(sharing, (pageIndex, slotIndex), seen);
+                    if (ahead)
+                        _ = seen.Remove((pageIndex, slotIndex));
+                    _ = PushArrivals(followed, sharing, seen);
+                    if (ahead)
+                        continue;
                 }
                 io?.Enter(pageIndex, ref lastPage);
                 addresses?.Record(bytes, pageIndex, slotIndex);

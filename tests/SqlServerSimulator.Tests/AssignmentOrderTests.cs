@@ -540,6 +540,108 @@ public sealed class AssignmentOrderTests
         AreEqual(expected ?? (object)DBNull.Value, sim.ExecuteScalar($"declare @a int; {query}; select @a"));
     }
 
+    // The columns TermsRealSortsBy and TermsRealComputes order by, one of each kind.
+    private const string EveryKind =
+        "create table t (id int primary key, v int, g int, gn int not null, w smallint, y tinyint, b bigint, bi bit, d5 decimal(5, 0), d decimal(9, 2), m money, sm smallmoney, f float, r real, dt datetime, sd smalldatetime, da date, "
+        + "d2 datetime2, d23 datetime2(3), ti time, dto datetimeoffset(3), s varchar(10), sw varchar(10) collate Latin1_General_CI_AS, n nvarchar(10), c char(5), vb varbinary(8)); "
+        + "insert t select value, value * 10, k, k, k, k, k, value % 2, k, k, k, k, k, k, o, o, o, o, o, dateadd(minute, k, 0), o, char(97 + k), char(97 + k), char(97 + k), char(97 + k), cast(k as binary(4)) "
+        + "from generate_series(1, 6) cross apply (select value * 3 % 7 + 1 as k) q cross apply (select dateadd(day, k, cast('20200101' as datetime)) as o) p";
+
+    private static void SortsBy(string terms, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery(EveryKind);
+        foreach (var term in terms.Split('|'))
+            AreEqual(expected, sim.ExecuteScalar($"declare @n int = 0, @x int = 2; select @n = @n + 1000 + v from t order by {term}; select iif(@n < 2000, 'last', 'all')"), term);
+    }
+
+    /// <summary>One step from a column that loses nothing leaves a sort by the column, each row's value assigned in its turn.</summary>
+    [TestMethod]
+    [DataRow("b + 1|b * 2|f + 1|f * 2|f * 1.5e0|r + 1|r * 2|m + 1|m - 1|m + $1|sm + 1|d + 1.5|d * 1.5|2 + d|dt + 1|dt + 0.5|sd + 1|g + 0|g * 1|gn + 1")]
+    [DataRow("(g)|+g|isnull(gn, 0)|isnull(gn, 0) + 1|try_cast(g as bigint)|convert(bigint, g)|convert(decimal(18, 2), g)|try_convert(bigint, g)")]
+    [DataRow("cast(g as money)|cast(g as float)|cast(g as decimal(10, 0))|cast(b as decimal(19, 0))|cast(y as int)|cast(y as real)|cast(w as smallmoney)|cast(bi as tinyint)|cast(bi as float)|cast(bi as decimal(1, 0))")]
+    [DataRow("cast(d5 as float)|cast(d5 as real)|cast(d5 as int)|cast(d as decimal(12, 4))|cast(d as money)|cast(m as decimal(19, 4))|cast(sm as money)|cast(sm as decimal(10, 4))|cast(r as float)")]
+    [DataRow("cast(da as datetime2)|cast(da as datetimeoffset)|cast(sd as datetime)|cast(sd as datetime2)|cast(d23 as datetime2(7))|cast(d2 as datetimeoffset)|cast(ti as time(7))|cast(dto as datetimeoffset(7))")]
+    [DataRow("cast(s as varchar(20))|cast(s as varchar(max))|cast(s as char(10))|convert(varchar(20), s)|cast(sw as nvarchar(10))|cast(n as nvarchar(max))|cast(c as varchar(10))|cast(vb as varbinary(20))|cast(vb as binary(8))")]
+    public void TermsRealSortsBy(string terms) => SortsBy(terms, "all");
+
+    /// <summary>A second step, a column converted by the arithmetic beside it or a cast that may lose something is computed ahead of the sort, and every value with it.</summary>
+    [TestMethod]
+    [DataRow("g + 1 + 1|(g + 1) * 2|2 * g - 1|cast(g + 1 as bigint)|cast(g as bigint) + 1|cast(g as bigint) * 1|isnull(cast(g as bigint), 0)|-g|g * -2|g / 2|g % 2|10 - g|g * 0|g + @x|g + y|b - g|w * w")]
+    [DataRow("w + 1|1 + w|w * 2|y - 1|g + 1.0|g * 2.0|b + 1.0|g + $1|m * 2|m * 1|sm * 2|m + 1.5|r + 1.5e0|d / 2|cast(1 as bigint) * g")]
+    [DataRow("cast(g as real)|cast(g as tinyint)|cast(g as smallmoney)|cast(g as decimal(9, 0))|cast(g as decimal(11, 2))|cast(g as varchar(10))|cast(b as float)|cast(b as money)|cast(b as int)|cast(d as float)|cast(d as int)|cast(d as decimal(9, 1))|cast(d as smallmoney)")]
+    [DataRow("cast(m as float)|cast(m as decimal(19, 2))|cast(sm as float)|cast(f as real)|cast(f as decimal(12, 2))")]
+    [DataRow("cast(dt as date)|convert(date, dt)|cast(dt as datetime2)|cast(da as datetime)|cast(da as smalldatetime)|cast(d2 as datetime)|cast(d2 as datetime2(3))|cast(sd as date)|cast(d23 as datetimeoffset(1))|cast(dto as datetime2)|cast(ti as time(0))|year(dt)|dateadd(day, 1, dt)")]
+    [DataRow("cast(s as varchar(5))|cast(s as nvarchar(10))|cast(n as varchar(10))|s collate Latin1_General_BIN|cast(vb as varbinary(4))|abs(g)|isnull(g, 0)|coalesce(gn, 0)|round(d, 0)|~g|g ^ 0")]
+    public void TermsRealComputes(string terms) => SortsBy(terms, "last");
+
+    /// <summary>What a query groups by is a column of its groups, however it is written, and what a derived table computes isn't one of its reader's.</summary>
+    [TestMethod]
+    [DataRow("select @s = concat(@s, year(d), ',') from t group by year(d) order by year(d)", "2020,2021,2022,2023,")]
+    [DataRow("select @s = concat(@s, year(d), ',') from t group by year(d) order by year(d) desc", "2023,2022,2021,2020,")]
+    [DataRow("select @s = @s + quotename(year(d)) from t group by year(d) order by year(d) + 1", "[2020][2021][2022][2023]")]
+    [DataRow("select @s = concat(@s, year(d), '-', month(d), ',') from t where v > 0 group by year(d), month(d) order by year(d), month(d)", "2020-8,2021-3,2021-10,2022-5,2022-12,2023-7,")]
+    [DataRow("select @s = concat(@s, left(s, 1), ',') from t group by left(s, 1) order by count(*), left(s, 1)", "b,c,d,e,f,g,")]
+    [DataRow("select @s = concat(@s, g % 5, ',') from t group by g % 5 order by g % 5 desc", "4,3,2,1,0,")]
+    [DataRow("select @s = concat(@s, k, ',') from (select cast(g as bigint) as k from t) q order by k", "2,3,4,5,6,7,")]
+    [DataRow("select @s = concat(@s, k, ',') from (select cast(g as bigint) as k from t) q order by k + 1", "7,")]
+    [DataRow("select @s = concat(@s, k, ',') from (select year(d) as k from t) q group by k order by k", "2020,2021,2022,2023,")]
+    public void AGroupsKeyIsAColumn(string query, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
+        "create table t (id int primary key, v int, g int, d datetime, s varchar(10)); "
+        + "insert t select value, value * 10, value * 3 % 7 + 1, dateadd(month, value * 3 % 7 * 7, '20200101'), char(97 + value * 3 % 7) from generate_series(1, 6); "
+        + $"declare @s varchar(max) = ''; {query}; select @s"));
+
+    /// <summary>
+    /// Behind a filter real weighs what it would carry through the sort: the
+    /// values where they are no wider than what they are made of, unless the
+    /// filter keeps every row, which it can sort ahead of.
+    /// </summary>
+    [TestMethod]
+    [DataRow("int", "v", "v > 0", "s", "last")]
+    [DataRow("int", "v", "v > 0", "v", "all")]
+    [DataRow("int", "v", "v > 0", "cast(g as bigint)", "all")]
+    [DataRow("int", "v", "g > 0", "g + 1", "last")]
+    [DataRow("int", "v", "id > 0", "v + 1", "last")]
+    [DataRow("int", "v", "id > 0", "v + 1, v", "all")]
+    [DataRow("bigint", "v", "v > 0", "s", "all")]
+    [DataRow("bigint", "v", "v > 10", "s", "last")]
+    [DataRow("bigint", "v", "v > 0", "g", "all")]
+    [DataRow("bigint", "v", "v > 50", "v", "last")]
+    [DataRow("bigint", "v", "g > 0", "s", "last")]
+    [DataRow("bigint", "v", "abs(v) > 0", "v", "last")]
+    [DataRow("bigint", "v", "id > 0", "s", "last")]
+    [DataRow("bigint", "v", "id > 0", "cast(id as bigint) desc, v", "all")]
+    [DataRow("bigint", "g", "v > 0", "s", "last")]
+    [DataRow("decimal(18, 2)", "g", "v > 0", "s", "all")]
+    [DataRow("decimal(18, 2)", "g", "id > 0", "s", "last")]
+    [DataRow("bigint", "v", "v > 0", "-id", "last")]
+    [DataRow("bigint", "row_number() over (order by id)", "v > 0", "s", "last")]
+    [DataRow("int", "rank() over (order by v)", "v > 0", "v, g", "all")]
+    [DataRow("int", "row_number() over (partition by g order by id)", "v > 0", "g, id", "all")]
+    [DataRow("int", "count(*) over (partition by g)", "v > 0", "v", "last")]
+    [DataRow("bigint", "count(*) over (partition by g)", "v > 0", "v", "all")]
+    [DataRow("int", "count(*) over ()", "v > 0", "s", "all")]
+    public void WhatASortCarriesDecides(string type, string value, string where, string orderBy, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
+        "create table t (id int primary key, v int, g int, s varchar(10)); insert t select value, value * 10, value * 3 % 7 + 1, char(97 + value * 3 % 7) from generate_series(1, 6); "
+        + $"declare @n {type} = 0; select @n = @n + 1000 + {value} from t where {where} order by {orderBy}; select iif(@n < 2000, 'last', 'all')"));
+
+    /// <summary>Groups sorted by an aggregate are weighed alike, whatever a <c>HAVING</c> keeps of them.</summary>
+    [TestMethod]
+    [DataRow("int", "sum(v)", "", "sum(v) * 2, min(id)", "all")]
+    [DataRow("int", "sum(v)", "having count(*) > 2", "sum(v) * 2", "all")]
+    [DataRow("int", "sum(v)", "having count(*) > 2", "min(id)", "last")]
+    [DataRow("int", "min(id)", "", "sum(v)", "last")]
+    [DataRow("int", "min(id)", "having min(id) > 1", "sum(v) * 2, sum(v)", "all")]
+    [DataRow("bigint", "min(id)", "having sum(v) > 0", "count(*) + 1", "all")]
+    [DataRow("int", "g", "", "sum(v)", "last")]
+    [DataRow("int", "g", "", "g", "all")]
+    [DataRow("bigint", "g", "", "sum(v)", "all")]
+    [DataRow("bigint", "g", "having count(*) > 2", "sum(v)", "last")]
+    [DataRow("int", "g", "having count(*) > 2", "cast(sum(v) as bigint)", "all")]
+    public void SoDoWhatGroupsAreSortedBy(string type, string value, string having, string orderBy, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
+        "create table t (id int primary key, v int, g int); insert t select value, value * 3 % 7 + 1, value % 4 + 1 from generate_series(1, 11); "
+        + $"declare @n {type} = 0; select @n = @n + 100000 + {value} from t group by g {having} order by {orderBy}; select iif(@n < 200000, 'last', 'all')"));
+
     /// <summary>The running total an <c>UPDATE</c> adds up in a variable follows the clustered key, a <c>FROM</c> clause or none.</summary>
     [TestMethod]
     [DataRow("update t set @r = tot = @r + amt")]

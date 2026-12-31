@@ -160,7 +160,9 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
     /// earlier row's being assigned over; no row assigns nothing. One copying
     /// another variable (<see cref="Parser.Expressions.AssignmentExpression.Copies"/>)
     /// takes what that one holds as the row is assigned, so then every row's
-    /// are made. Reports the row count.
+    /// are made. Rows a sort finds are to be assigned one by one
+    /// (<see cref="Parser.StatementContext.AssigningSort"/>) have been as they
+    /// were run. Reports the row count.
     /// </summary>
     internal int AssignLastRow(Parser.Expressions.AssignmentExpression?[] assigned, Parser.BatchContext batch)
     {
@@ -169,19 +171,21 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
             && slot.DeclaredType.Equals(assignment.DeclaredType) && slot.DeclaredMaxLength == assignment.DeclaredMaxLength ? copied : null);
         var everyRow = Array.Exists(copies, static copied => copied is not null);
         // Every row is computed before the first is assigned.
-        if (everyRow)
-            _ = this.MaterializeRows();
+        var rows = everyRow ? new List<SqlValue[]>() : null;
         var count = 0;
         SqlValue[]? last = null;
         foreach (var row in this.RowValues)
         {
             last = row;
+            rows?.Add(row);
             count++;
-            if (everyRow)
-                Assign(row);
         }
-        if (last is not null && !everyRow)
+        if (last is null || batch.CurrentStatement is { AssigningSort: not null, AssignsAtEnd: false })
+            return count;
+        if (rows is null)
             Assign(last);
+        else
+            rows.ForEach(Assign);
         return count;
 
         void Assign(SqlValue[] row)

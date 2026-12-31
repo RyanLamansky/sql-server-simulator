@@ -229,12 +229,12 @@ internal sealed partial class Selection
     internal CursorShape? CursorShape;
 
     /// <summary>
-    /// Which columns a nested query over one source computes for each row
-    /// (<see cref="IsComputedTerm"/>), a view's plan taking its body's; null
-    /// when none, and for a query whose rows real builds before its reader's
-    /// (a row limit, a <c>DISTINCT</c>, a join).
+    /// What each column of a nested query over one source is to its reader's
+    /// sort, a view's plan taking its body's; null when all are columns, and
+    /// for a query whose rows real builds before its reader's (a row limit, a
+    /// <c>DISTINCT</c>, a join).
     /// </summary>
-    internal bool[]? ComputedOutputs;
+    internal SortForm[]? OutputForms;
 
     /// <summary>Whether a nested query keeps only some of its one source's rows, by a filter or a count, a view's plan taking its body's (<see cref="FiltersBeneath"/>).</summary>
     internal bool FiltersRows;

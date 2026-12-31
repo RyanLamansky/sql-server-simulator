@@ -21,9 +21,9 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// </remarks>
 internal sealed class Cast : Expression
 {
-    private readonly Expression source;
+    public readonly Expression Source;
     private readonly SqlType targetType;
-    private readonly int? targetMaxLength;
+    public readonly int? TargetMaxLength;
     private readonly bool tryMode;
     private readonly bool targetReportsNumeric;
 
@@ -44,7 +44,7 @@ internal sealed class Cast : Expression
     {
         this.tryMode = tryMode;
         this.openToken = context.Token;
-        this.source = Parse(RequireSourceBeforeAs(context, tryMode ? "try_cast" : "cast"));
+        this.Source = Parse(RequireSourceBeforeAs(context, tryMode ? "try_cast" : "cast"));
         RequireAs(context, tryMode ? "try_cast" : "cast");
 
         context.MoveNextRequired();
@@ -53,9 +53,9 @@ internal sealed class Cast : Expression
             ?? throw SimulatedSqlException.SyntaxErrorNear(context);
         this.targetReportsNumeric = ReportsNumeric(typeName) || Simulation.IsNumericTypeWord(context);
         if (Simulation.TryParseXmlCastTarget(context, typeName) is var (collection, document))
-            (this.targetType, this.targetMaxLength, this.TargetCollection, this.targetDocument) = (SqlType.Xml, null, collection, document);
+            (this.targetType, this.TargetMaxLength, this.TargetCollection, this.targetDocument) = (SqlType.Xml, null, collection, document);
         else
-            (this.targetType, this.targetMaxLength) = ParseTargetTypeSpec(context, typeName);
+            (this.targetType, this.TargetMaxLength) = ParseTargetTypeSpec(context, typeName);
         // A CLR type opens the statement's transaction (probed 2026-09-28
         // against SQL Server 2025).
         if (this.targetType is HierarchyIdSqlType or SpatialSqlType or ClrUdtSqlType)
@@ -67,9 +67,9 @@ internal sealed class Cast : Expression
 
     private Cast(Expression source, SqlType targetType, int? targetMaxLength, bool targetReportsNumeric, Token? openToken)
     {
-        this.source = source;
+        this.Source = source;
         this.targetType = targetType;
-        this.targetMaxLength = targetMaxLength;
+        this.TargetMaxLength = targetMaxLength;
         this.targetReportsNumeric = targetReportsNumeric;
         this.openToken = openToken;
     }
@@ -178,19 +178,12 @@ internal sealed class Cast : Expression
     internal static bool ReportsNumeric(Name typeName) =>
         typeName.Span.Equals("numeric", StringComparison.OrdinalIgnoreCase);
 
-    internal override bool IsNullWith(Predicate<Reference> isNull) => this.source.IsNullWith(isNull);
+    internal override bool IsNullWith(Predicate<Reference> isNull) => this.Source.IsNullWith(isNull);
 
-    internal override bool ParallelSafe => this.source.ParallelSafe;
+    internal override bool ParallelSafe => this.Source.ParallelSafe;
 
     /// <summary>Whether the target is <c>varchar(max)</c> or another <c>MAX</c> type.</summary>
-    internal bool ToMaxLength => this.targetMaxLength == SqlType.MaxLengthSentinel || SqlType.IsMaxLength(this.targetType);
-
-    /// <summary>The value converted, when it is an integer the target holds every value of, which leaves its order; null otherwise.</summary>
-    internal Expression? WidensInteger(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
-        this.targetType.Category == SqlTypeCategory.Integer
-            && this.source.GetSqlType(batch, resolveColumnType) is { Category: SqlTypeCategory.Integer } from && from.FixedLength <= this.targetType.FixedLength
-            ? this.source
-            : null;
+    internal bool ToMaxLength => this.TargetMaxLength == SqlType.MaxLengthSentinel || SqlType.IsMaxLength(this.targetType);
 
     /// <summary>
     /// The mask of the projection column this node computes part of, set by
@@ -216,7 +209,7 @@ internal sealed class Cast : Expression
 
     private SqlValue RunUnredacted(RuntimeContext runtime)
     {
-        var sourceValue = this.source.Run(runtime);
+        var sourceValue = this.Source.Run(runtime);
         var dbCollation = runtime.Batch.CurrentDatabase.Collation;
         if (sourceValue.Type is EncryptedSqlType encrypted)
             return sourceValue.CoerceTo(encrypted.ConvertedTo(this.targetType, dbCollation));
@@ -226,7 +219,7 @@ internal sealed class Cast : Expression
             RejectRoundingUnderRoundAbort(sourceValue, this.targetType, runtime.Batch);
             coerced = this.tryMode && TryTruncationFails(sourceValue, this.targetType)
                 ? SqlValue.Null(this.targetType)
-                : ApplyCoercion(sourceValue, this.targetType, this.targetMaxLength, ResultCollation(this.targetType, sourceValue.Type, dbCollation));
+                : ApplyCoercion(sourceValue, this.targetType, this.TargetMaxLength, ResultCollation(this.targetType, sourceValue.Type, dbCollation));
         }
         catch (SimulatedSqlException ex) when (this.tryMode && TrySwallows(ex, sourceValue, this.targetType))
         {
@@ -238,7 +231,7 @@ internal sealed class Cast : Expression
         }
 
         return this.targetType is SqlVariantSqlType
-            ? SqlValue.NameVariantBase(sourceValue, coerced, this.source.ResultReportsNumeric)
+            ? SqlValue.NameVariantBase(sourceValue, coerced, this.Source.ResultReportsNumeric)
             : this.TargetCollection is not null
                 ? ValidateTypedXml(coerced, this.TargetCollection, this.targetDocument)
                 : RecollateStringResult(coerced, this.targetType, sourceValue.Type, dbCollation);
@@ -305,8 +298,8 @@ internal sealed class Cast : Expression
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
         batch.BindErrors is { } report
-            ? TypeWhileReporting(report, this.source, this.openToken, this.targetType, this.targetReportsNumeric, batch, resolveColumnType)
-            : RejectIllegalConversion(this.source, this.source.GetSqlType(batch, resolveColumnType), this.targetType, this.targetReportsNumeric, batch);
+            ? TypeWhileReporting(report, this.Source, this.openToken, this.targetType, this.targetReportsNumeric, batch, resolveColumnType)
+            : RejectIllegalConversion(this.Source, this.Source.GetSqlType(batch, resolveColumnType), this.targetType, this.targetReportsNumeric, batch);
 
     /// <summary>
     /// <see cref="GetSqlType"/> while a statement is read for its whole bind
@@ -385,9 +378,9 @@ internal sealed class Cast : Expression
     /// says it already has — a conversion that changes nothing — or null.
     /// </summary>
     internal Reference? ColumnKeptAsIs(Func<MultiPartName, SqlType?> typeOf) =>
-        this.source is Reference column && typeOf(column.ReferencedName) == this.targetType && this.targetMaxLength is null ? column : null;
+        this.Source is Reference column && typeOf(column.ReferencedName) == this.targetType && this.TargetMaxLength is null ? column : null;
 
-    internal override void Describe(NodeShape shape) => shape.Local(this.tryMode).Local(this.targetType).Local(this.targetMaxLength).Local(this.targetReportsNumeric).Child(this.source);
+    internal override void Describe(NodeShape shape) => shape.Local(this.tryMode).Local(this.targetType).Local(this.TargetMaxLength).Local(this.targetReportsNumeric).Child(this.Source);
 
     /// <summary>
     /// Collation of a CAST/CONVERT result whose target is a character type.
@@ -444,18 +437,18 @@ internal sealed class Cast : Expression
     }
 
     internal override string DebugDisplay() =>
-        $"{(this.tryMode ? "TRY_CAST" : "CAST")}({source.DebugDisplay()} AS {targetType})";
+        $"{(this.tryMode ? "TRY_CAST" : "CAST")}({this.Source.DebugDisplay()} AS {targetType})";
 
-    internal override Expression? PureConversionOperand => this.source;
+    internal override Expression? PureConversionOperand => this.Source;
 
     internal override SqlType? ConversionTarget => this.targetType;
 
     internal override Expression DescribedOperand(NullabilityContext context) =>
-        this.TargetCollection is null && NoOpConversionOperand(this.source.DescribedOperand(context), context.TypeOf(this), context) is { } column ? column : this;
+        this.TargetCollection is null && NoOpConversionOperand(this.Source.DescribedOperand(context), context.TypeOf(this), context) is { } column ? column : this;
 
-    internal override bool IsRowIndependent => this.source.IsRowIndependent;
+    internal override bool IsRowIndependent => this.Source.IsRowIndependent;
 
-    private protected override bool IsStructuralConstant => this.source.IsWrittenConstant;
+    private protected override bool IsStructuralConstant => this.Source.IsWrittenConstant;
 
     /// <summary>
     /// Parses the optional <c>(length)</c> or <c>(precision, scale)</c> spec

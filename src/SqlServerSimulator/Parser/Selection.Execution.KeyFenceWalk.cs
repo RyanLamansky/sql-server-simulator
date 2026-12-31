@@ -273,7 +273,13 @@ partial class Selection
                     if (!point && key is { } locked && Volatile.Read(ref heap.MutationGeneration) != generation && gathered?.Equals(locked) != true)
                     {
                         gathered = locked;
-                        _ = PushArrivals(batch.RowsSharingLockedKey(table, group, commons, locked, mode));
+                        var sharing = batch.RowsSharingLockedKey(table, group, commons, locked, mode);
+                        var ahead = BatchContext.AnyAhead(sharing, (page, slot), seen);
+                        if (ahead)
+                            _ = seen.Remove((page, slot));
+                        _ = PushArrivals(sharing);
+                        if (ahead)
+                            continue;
                     }
                     if (key is not null)
                     {

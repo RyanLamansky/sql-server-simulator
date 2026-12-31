@@ -745,6 +745,10 @@ partial class Selection
         if (TopNHeapCap(orderBy, distinct: false, top, offsetCount, fetchCount) is null)
             NoteSortWorktable(batch, sources, orderBy, expressions);
 
+        // A body sorted within the statement isn't what assigns.
+        if (batch.CurrentStatement.AssigningSort is { } assigning && ReferenceEquals(expressions[0], assigning.Assignments[0]))
+            batch.CurrentStatement.AssignsAtEnd = assigning.Computes(selection.Count);
+
         foreach (var entry in selection.Rank(offset, RankWindowEnd(top, offsetCount, fetchCount, selection.Count)))
         {
             if (entry.Payload.Projected is { } eager)

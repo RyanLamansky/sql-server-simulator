@@ -139,8 +139,11 @@ internal sealed partial class BatchContext
     /// <c>SYSDATETIME()</c> calls reads two values 1.2 seconds apart.
     /// </para>
     /// </summary>
-    public void AdoptStatementFreezeFrom(BatchContext outer) =>
+    public void AdoptStatementFreezeFrom(BatchContext outer)
+    {
         this.CurrentStatement.UtcNow = outer.CurrentStatement.UtcNow;
+        this.CalledWithinWrite = outer.CurrentStatement.TransactedWrite || outer.CalledWithinWrite;
+    }
 
     /// <summary>
     /// Per-execution results for the aggregate / window expressions of the
@@ -492,7 +495,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public bool CalledFunctionBody;
 
-    /// <summary>Whether a function body's caller is a statement writing a table (<see cref="StatementContext.TransactedWrite"/>), however many calls up, whose transaction <c>@@TRANCOUNT</c> counts here too (probed 2026-12-31 against SQL Server 2025).</summary>
+    /// <summary>Whether the statement a function's or a view's body runs in is one writing a table (<see cref="StatementContext.TransactedWrite"/>), however many calls up, whose transaction <c>@@TRANCOUNT</c> counts here too (probed 2026-12-31 against SQL Server 2025).</summary>
     public bool CalledWithinWrite;
 
     /// <summary>The <c>#</c> / <c>##</c> tables a create-time bind has seen a statement create.</summary>

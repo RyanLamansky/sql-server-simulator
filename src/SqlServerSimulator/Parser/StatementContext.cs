@@ -897,6 +897,9 @@ internal sealed class StatementContext
     /// <summary>Whether every row of the assigning <c>SELECT</c> under way only computes its values, the last row's being assigned (<see cref="Selection.AssignmentsAtEnd"/>).</summary>
     public bool AssignsAtEnd;
 
+    /// <summary>The sort of the assigning <c>SELECT</c> under way that settles <see cref="AssignsAtEnd"/> once it has its rows; null where that is known.</summary>
+    public Selection.AssigningSort? AssigningSort;
+
     /// <summary>Whether the statement is an <c>INSERT … VALUES</c>, whose rows reach an empty table's pages as real's insert of a row set does rather than its bulk path (<see cref="Storage.InsertGroup"/>).</summary>
     public bool InsertsTuples;
 
@@ -913,6 +916,7 @@ internal sealed class StatementContext
     {
         this.UtcNow = DateTime.UtcNow;
         this.AssignsAtEnd = false;
+        this.AssigningSort = null;
         this.StatementScopedValues = null;
         this.SubqueryResults = null;
         this.MaterializedEqualityIndexes = null;

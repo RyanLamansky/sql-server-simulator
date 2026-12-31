@@ -215,6 +215,7 @@ public sealed class ModuleInliningTests
     [DataRow("declare @q dbo.phone return len(@q)")]
     [DataRow("declare @q dbo.phone set @q = '1' return 1")]
     [DataRow("return (select count(*) from simulated.dbo.vclock)")]
+    [DataRow("return (select count(*) from simulated..vclock)")]
     [DataRow("return (select count(*) from sys.tables)")]
     [DataRow("return (select count(*) from information_schema.columns)")]
     [DataRow("return (select count(*) from vclock)")]

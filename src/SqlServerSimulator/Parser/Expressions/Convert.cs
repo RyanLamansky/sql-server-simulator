@@ -29,10 +29,10 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// </remarks>
 internal sealed class ConvertExpression : Expression
 {
-    private readonly Expression source;
-    private readonly Expression? style;
+    public readonly Expression Source;
+    public readonly Expression? Style;
     private readonly SqlType targetType;
-    private readonly int? targetMaxLength;
+    public readonly int? TargetMaxLength;
     private readonly bool tryMode;
     private readonly bool targetReportsNumeric;
 
@@ -57,9 +57,9 @@ internal sealed class ConvertExpression : Expression
             ?? throw SimulatedSqlException.SyntaxErrorNear(context);
         this.targetReportsNumeric = Cast.ReportsNumeric(typeName) || Simulation.IsNumericTypeWord(context);
         if (Simulation.TryParseXmlCastTarget(context, typeName) is var (collection, document))
-            (this.targetType, this.targetMaxLength, this.TargetCollection, this.targetDocument) = (SqlType.Xml, null, collection, document);
+            (this.targetType, this.TargetMaxLength, this.TargetCollection, this.targetDocument) = (SqlType.Xml, null, collection, document);
         else
-            (this.targetType, this.targetMaxLength) = Cast.ParseTargetTypeSpec(context, typeName);
+            (this.targetType, this.TargetMaxLength) = Cast.ParseTargetTypeSpec(context, typeName);
         // A CLR type opens the statement's transaction (probed 2026-09-28
         // against SQL Server 2025).
         if (this.targetType is HierarchyIdSqlType or SpatialSqlType or ClrUdtSqlType)
@@ -69,21 +69,21 @@ internal sealed class ConvertExpression : Expression
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
         context.MoveNextRequired();
-        this.source = Parse(context);
+        this.Source = Parse(context);
 
         if (context.Token is Operator { Character: ',' })
         {
             context.MoveNextRequired();
-            this.style = Parse(context);
+            this.Style = Parse(context);
         }
 
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
     }
 
-    internal override bool IsNullWith(Predicate<Reference> isNull) => this.source.IsNullWith(isNull);
+    internal override bool IsNullWith(Predicate<Reference> isNull) => this.Source.IsNullWith(isNull);
 
-    internal override bool ParallelSafe => this.source.ParallelSafe && this.style?.ParallelSafe != false;
+    internal override bool ParallelSafe => this.Source.ParallelSafe && this.Style?.ParallelSafe != false;
 
     /// <summary>
     /// The mask of the projection column this node computes part of, set by
@@ -110,7 +110,7 @@ internal sealed class ConvertExpression : Expression
     private SqlValue RunUnredacted(RuntimeContext runtime)
     {
         int? styleCode = null;
-        if (this.style is { } styleExpr)
+        if (this.Style is { } styleExpr)
         {
             var styleValue = styleExpr.Run(runtime);
             // SQL Server admits only the four integer families in the style
@@ -125,7 +125,7 @@ internal sealed class ConvertExpression : Expression
             styleCode = ScalarArguments.CoerceToInt(styleValue);
         }
 
-        var sourceValue = this.source.Run(runtime);
+        var sourceValue = this.Source.Run(runtime);
         var dbCollation = runtime.Batch.CurrentDatabase.Collation;
         if (sourceValue.Type is EncryptedSqlType encrypted)
             return sourceValue.CoerceTo(encrypted.ConvertedTo(this.targetType, dbCollation));
@@ -143,7 +143,7 @@ internal sealed class ConvertExpression : Expression
         // padded and cut first.
         var (renderTarget, renderLength) = styleCode is not null && Cast.VarFormOfFixedString(this.targetType) is var (varTarget, length)
             ? (varTarget, length)
-            : (this.targetType, this.targetMaxLength);
+            : (this.targetType, this.TargetMaxLength);
         SqlValue coerced;
         try
         {
@@ -175,9 +175,9 @@ internal sealed class ConvertExpression : Expression
                         => sourceValue.CoerceBinaryToStringWithStyle(renderTarget, sc),
                     ({ Category: SqlTypeCategory.String }, VarbinarySqlType or BinarySqlType)
                         => sourceValue.CoerceStringToBinaryWithStyle(this.targetType, sc),
-                    _ => Cast.ApplyCoercion(sourceValue, this.targetType, this.targetMaxLength, budgetCollation),
+                    _ => Cast.ApplyCoercion(sourceValue, this.targetType, this.TargetMaxLength, budgetCollation),
                 }
-                : Cast.ApplyCoercion(sourceValue, this.targetType, this.targetMaxLength, budgetCollation);
+                : Cast.ApplyCoercion(sourceValue, this.targetType, this.TargetMaxLength, budgetCollation);
             // A styled rendering meets the declared length as CAST's does —
             // truncated from a date, Msg 234 from money, into a char / nchar
             // as into the var form (probed 2026-09-25).
@@ -216,7 +216,7 @@ internal sealed class ConvertExpression : Expression
         }
 
         return this.targetType is SqlVariantSqlType
-            ? SqlValue.NameVariantBase(sourceValue, coerced, this.source.ResultReportsNumeric)
+            ? SqlValue.NameVariantBase(sourceValue, coerced, this.Source.ResultReportsNumeric)
             : this.TargetCollection is not null
                 ? Cast.ValidateTypedXml(coerced, this.TargetCollection, this.targetDocument)
                 : Cast.RecollateStringResult(coerced, this.targetType, sourceValue.Type, dbCollation);
@@ -430,8 +430,8 @@ internal sealed class ConvertExpression : Expression
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
         batch.BindErrors is { } report
-            ? Cast.TypeWhileReporting(report, this.source, this.openToken, this.targetType, this.targetReportsNumeric, batch, resolveColumnType)
-            : Cast.RejectIllegalConversion(this.source, this.source.GetSqlType(batch, resolveColumnType), this.targetType, this.targetReportsNumeric, batch);
+            ? Cast.TypeWhileReporting(report, this.Source, this.openToken, this.targetType, this.targetReportsNumeric, batch, resolveColumnType)
+            : Cast.RejectIllegalConversion(this.Source, this.Source.GetSqlType(batch, resolveColumnType), this.targetType, this.targetReportsNumeric, batch);
 
     internal override bool ResultReportsNumeric => this.targetReportsNumeric;
 
@@ -442,9 +442,9 @@ internal sealed class ConvertExpression : Expression
     /// callers that walk references.
     /// </summary>
     internal override string DebugDisplay() =>
-        this.style is null
-            ? $"{(this.tryMode ? "TRY_CONVERT" : "CONVERT")}({this.targetType}, {this.source.DebugDisplay()})"
-            : $"{(this.tryMode ? "TRY_CONVERT" : "CONVERT")}({this.targetType}, {this.source.DebugDisplay()}, {this.style.DebugDisplay()})";
+        this.Style is null
+            ? $"{(this.tryMode ? "TRY_CONVERT" : "CONVERT")}({this.targetType}, {this.Source.DebugDisplay()})"
+            : $"{(this.tryMode ? "TRY_CONVERT" : "CONVERT")}({this.targetType}, {this.Source.DebugDisplay()}, {this.Style.DebugDisplay()})";
 
     /// <summary>
     /// The bare column this conversion, written without a style, converts to
@@ -452,20 +452,20 @@ internal sealed class ConvertExpression : Expression
     /// that changes nothing — or null.
     /// </summary>
     internal Reference? ColumnKeptAsIs(Func<MultiPartName, SqlType?> typeOf) =>
-        this.style is null && this.source is Reference column && typeOf(column.ReferencedName) == this.targetType && this.targetMaxLength is null ? column : null;
+        this.Style is null && this.Source is Reference column && typeOf(column.ReferencedName) == this.targetType && this.TargetMaxLength is null ? column : null;
 
-    internal override void Describe(NodeShape shape) => shape.Local(this.tryMode).Local(this.targetType).Local(this.targetMaxLength).Local(this.targetReportsNumeric).Child(this.source).Child(this.style);
+    internal override void Describe(NodeShape shape) => shape.Local(this.tryMode).Local(this.targetType).Local(this.TargetMaxLength).Local(this.targetReportsNumeric).Child(this.Source).Child(this.Style);
 
     // Stability is governed by the value operand; the optional style is a
     // constant / variable and never row-varying.
-    internal override Expression? PureConversionOperand => this.source;
+    internal override Expression? PureConversionOperand => this.Source;
 
-    internal override SqlType? ConversionTarget => this.style is null ? this.targetType : null;
+    internal override SqlType? ConversionTarget => this.Style is null ? this.targetType : null;
 
     internal override Expression DescribedOperand(NullabilityContext context) =>
-        this.style is null && this.TargetCollection is null && NoOpConversionOperand(this.source.DescribedOperand(context), context.TypeOf(this), context) is { } column ? column : this;
+        this.Style is null && this.TargetCollection is null && NoOpConversionOperand(this.Source.DescribedOperand(context), context.TypeOf(this), context) is { } column ? column : this;
 
-    private protected override bool IsStructuralConstant => this.source.IsWrittenConstant;
+    private protected override bool IsStructuralConstant => this.Source.IsWrittenConstant;
 
     private static string WithoutTrailingFractionZeros(string text) =>
         text.Contains('.', StringComparison.Ordinal) ? text.TrimEnd('0').TrimEnd('.') : text;

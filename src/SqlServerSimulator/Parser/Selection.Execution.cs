@@ -2509,7 +2509,7 @@ internal sealed partial class Selection
         {
             selection.OutputKeys = DeriveOutputKeys(sources, joins, fromClause, expressions, distinct, aggregates.Count > 0, parseBatch, resolveColumnType);
             if (!distinct && !selection.HasTopOrOffsetOrFetch)
-                selection.ComputedOutputs = ComputedOutputsOf(parseBatch, sources, expressions, resolveColumnType);
+                selection.OutputForms = OutputFormsOf(parseBatch, sources, fromClause, aggregates.Count > 0, expressions, resolveColumnType);
             selection.FiltersRows = !distinct && aggregates.Count == 0 && fromClause.GroupingSets.Count == 0
                 && ((topExpression is not null && !topPercent) || FiltersBeneath(sources, fromClause, grouped: false));
         }

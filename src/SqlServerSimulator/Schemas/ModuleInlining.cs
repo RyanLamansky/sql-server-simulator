@@ -449,7 +449,13 @@ internal static partial class ModuleInlining
                     inFrom = false;
                     break;
                 case Name first when expected:
-                    if (i + 2 < tokens.Count && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Name second)
+                    if (i + 3 < tokens.Count && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Operator { Character: '.' } && tokens[i + 3] is Name omitted)
+                    {
+                        i += 3;
+                        if (schema.Database.Collation.Equals(first.Value, schema.Database.Name))
+                            names.Add((null, omitted.Value));
+                    }
+                    else if (i + 2 < tokens.Count && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Name second)
                     {
                         i += 2;
                         // The function's own database may be written out.

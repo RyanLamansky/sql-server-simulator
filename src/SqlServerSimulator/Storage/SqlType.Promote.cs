@@ -146,6 +146,44 @@ internal abstract partial class SqlType
     }
 
     /// <summary>
+    /// Whether a value of <paramref name="from"/> cast to
+    /// <paramref name="to"/>, whatever it is, stays what it was and in its
+    /// place among the others, which is when real sorts by the column instead.
+    /// Stricter than <see cref="KeepsKeyOrder"/>, the promotions of which it
+    /// doesn't all count: a <c>datetime</c> cast to <c>datetime2</c>, a
+    /// <c>date</c> to <c>datetime</c> and a number with decimal places to
+    /// <c>float</c> are computed (probed 2026-12-31 against SQL Server 2025).
+    /// Lengths are the caller's to compare.
+    /// </summary>
+    public static bool HoldsEveryValueOf(SqlType to, SqlType from)
+    {
+        if (to == from)
+            return true;
+        if (DecimalEnvelope(from) is var (digits, scale))
+        {
+            return to.Category switch
+            {
+                SqlTypeCategory.Approximate => scale == 0 && digits <= (to == Float ? 15 : 6),
+                SqlTypeCategory.Integer when from.Category == SqlTypeCategory.Integer => to != Bit && from.FixedLength <= to.FixedLength,
+                SqlTypeCategory.Integer => scale == 0 && to != Bit && digits < IntegerAsDecimalType(to).precision,
+                _ => KeepsKeyOrder(from, to),
+            };
+        }
+        return from.Category switch
+        {
+            SqlTypeCategory.Approximate => to == Float,
+            SqlTypeCategory.String => (IsNationalStringCategory(to) || !IsNationalStringCategory(from)) && KeepsKeyOrder(from, to),
+            _ => from switch
+            {
+                DateSqlType => to is DateTime2SqlType or DateTimeOffsetSqlType,
+                SmallDateTimeSqlType => to is DateTimeSqlType or DateTime2SqlType or DateTimeOffsetSqlType,
+                DateTimeSqlType => false,
+                _ => KeepsKeyOrder(from, to),
+            },
+        };
+    }
+
+    /// <summary>
     /// Whether two exact numbers, a decimal one of them, have more digits
     /// between them, on both sides of the point, than one decimal holds: a
     /// <c>bigint</c> and a <c>decimal(38, 20)</c>, say.

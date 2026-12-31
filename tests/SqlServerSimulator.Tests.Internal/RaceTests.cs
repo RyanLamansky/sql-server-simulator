@@ -919,6 +919,36 @@ public sealed class RaceTests
         }
     });
 
+    /// <summary>
+    /// A SERIALIZABLE <c>TOP</c> that stops among rows sharing a key reads the
+    /// same of them again, though others came to the key as it was being read.
+    /// </summary>
+    [TestMethod]
+    public void SerializableTies_Repeat() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, $"delete t; {world.Fill}");
+        var key = world.One("{k}");
+        var writes = Enumerable.Range(0, 2).Select(_ => world.One($"update t set g = {key} where k = {{k}}", $"update t set g = {key} where k < {{k}}", $"update t set c = 1 where k = {{k}}")).ToArray();
+        var column = world.Any(["g", "g", "c"]);
+        var read = $"select top ({world.Any(["1", "2", "3"])}) k from t order by {column}{(world.Heads() ? " desc" : "")}";
+        List<int>? first = null, second = null;
+        return ([world.Script(0, writes[0]), world.Script(1, writes[1]), ReadTwice], () =>
+            first is not null && second is not null && !first.SequenceEqual(second) ? $"{read} read [{string.Join(' ', first)}] and then [{string.Join(' ', second)}] over {world.Shape}, beside {string.Join(" | ", writes)}" : null);
+
+        void ReadTwice()
+        {
+            try
+            {
+                first = world.Ask(2, $"set transaction isolation level serializable; begin tran; {read}");
+                second = world.Ask(2, read);
+                _ = world.Ask(2, "commit");
+            }
+            catch (SimulatedSqlException victim) when (victim.Number == 1205)
+            {
+            }
+        }
+    });
+
     /// <summary>Of sessions that each add to a key's row or insert it, none fails for another's having come first, and each counts.</summary>
     [TestMethod]
     public void Upserts_AllLand() => Race(uniqueOnly: true, static world =>
