@@ -3479,6 +3479,10 @@ internal sealed partial class Selection
         return new CursorShape(sources, joins, [.. expressions], [.. fromClause.Excluders], rowLimit, fastForwardOnly: distinct || grouped);
     }
 
+    // Apart, so that a query without such a source puts nothing on the heap for the lambda.
+    private static ReplayedRows Replaying(Selection plan, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
+        new(() => plan.Execute(batch, outerResolver).RowBytes);
+
     /// <summary>
     /// Replaces every deferred source whose rows are fixed for the duration of
     /// this enumeration with a copy whose rows are already materialized into a
@@ -3581,7 +3585,7 @@ internal sealed partial class Selection
             if (plan.IsConstantProduct && i > 0 && joins[i - 1].Kind == JoinKind.Cross)
             {
                 rewritten ??= (FromSource[])sources.Clone();
-                rewritten[i] = sources[i].WithReplayedRows(new ReplayedRows(() => plan.Execute(batch, outerResolver).RowBytes));
+                rewritten[i] = sources[i].WithReplayedRows(Replaying(plan, batch, outerResolver));
                 continue;
             }
             // A whole cacheable catalog view is its cached rowset, handed over

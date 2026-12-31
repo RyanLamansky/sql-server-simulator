@@ -327,6 +327,8 @@ partial class Simulation
             TemporaryBindingDatabase = temporary ? context.CurrentDatabase : null,
             OwnerSession = temporary ? replaced?.OwnerSession ?? context.Batch.Connection.Session : null,
         };
+        if (procedure.OwnerSession is { } creator)
+            creator.OwnsTempdbObjects = true;
         if (replaced is not null)
             procedure.ModifyDate = context.Batch.CurrentStatement.UtcNow;
         context.Batch.LockDefinition(schema, procedure, created: true);

@@ -599,7 +599,7 @@ partial class Simulation
         (statement.CountsRowsSupersededOf, statement.RowsSuperseded) = (destinationTable, 0);
         var superseded = Volatile.Read(ref destinationTable.RowsSuperseded);
         var settling = new TargetSettling(destinationTable, static (_, _) => true);
-        if (readsTarget && snapshot is null && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
+        if (readsTarget && snapshot is null && destinationTable.HoldsSupersededRows)
         {
             _ = AwaitSupersededTargetRows(
                 context.Batch,
@@ -855,7 +855,7 @@ partial class Simulation
         // missed falls to NOT MATCHED and inserts a key that stands.
         if (readsTarget)
         {
-            if (snapshot is null && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
+            if (snapshot is null && destinationTable.HoldsSupersededRows)
                 _ = AwaitSupersededTargetRows(context.Batch, destinationTable, (_, prior) => hasNotMatchedBySource || PriorImageMatches(prior));
             if (snapshot is null && Volatile.Read(ref destinationTable.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(destinationTable))
             {
@@ -1015,7 +1015,7 @@ partial class Simulation
                     // One row matched says nothing of the others the key may have.
                     if (reads == MaxTargetWalks
                         || !(((streamedSource is not null || passedOver || Volatile.Read(ref destinationTable.RowsSuperseded) - statement.RowsSuperseded != superseded)
-                                && !destinationTable.SupersededKeyImages.IsEmptyLockFree()
+                                && destinationTable.HoldsSupersededRows
                                 && AwaitSupersededTargetRows(context.Batch, destinationTable, (_, image) => ImageMatches(image, [sourceValues])))
                             || Volatile.Read(ref destinationTable.KeysPutBack) != putBack))
                     {

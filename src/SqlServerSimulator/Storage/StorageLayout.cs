@@ -91,7 +91,7 @@ internal sealed class StorageLayout
     /// </summary>
     public static RowsetFigures[] Of(BatchContext? batch, HeapTable table, IndexIdentity identity, PartitionPlacement? placement)
     {
-        if (!table.SupersededKeyImages.IsEmptyLockFree() || (batch is null && identity.Index?.Filter is not null))
+        if (table.HoldsSupersededRows || (batch is null && identity.Index?.Filter is not null))
             return Compute(batch, table, identity, placement);
         if (!kept.TryGetValue(table, out var layout) || !layout.Describes(table))
         {
@@ -277,7 +277,7 @@ internal sealed class StorageLayout
 
             // The rows an open transaction deleted, which real keeps as ghosts.
             Dictionary<(int PageIndex, int SlotIndex), byte[]>? ghosts = null;
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
+            if (table.HoldsSupersededRows)
             {
                 ghosts = [];
                 foreach (var (_, images) in table.SupersededKeyImages)

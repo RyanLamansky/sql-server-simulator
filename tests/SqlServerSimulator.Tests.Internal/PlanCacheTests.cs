@@ -63,6 +63,42 @@ public sealed class PlanCacheTests
         }
     }
 
+    /// <summary>
+    /// A query without a FROM keeps its plan where a subquery or a WHERE leaves
+    /// its list to the run, EF Core's Any() among them, and answers each run
+    /// anew; one whose list the parse settles is parsed again.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select case when exists (select 1 from t where val = @p) then cast(1 as bit) else cast(0 as bit) end", true)]
+    [DataRow("select (select count(*) from t where val > @p)", true)]
+    [DataRow("select newid(), rand(), sysutcdatetime(), @@trancount, @p where exists (select 1 from t)", true)]
+    [DataRow("select o.v from t cross apply (select t.val + @p as v) o", true)]
+    [DataRow("select newid(), @p", false)]
+    [DataRow("select top (1) (select count(*) from t where val > @p)", false)]
+    public void AQueryWithoutFrom_IsCachedWhereItsListIsTheRuns(string sql, bool cached)
+    {
+        var (sim, connection) = OpenWithTable();
+        using (connection)
+        {
+            var answers = new List<string>();
+            foreach (var p in (ReadOnlySpan<int>)[10, 99, 10])
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = sql;
+                var parameter = command.CreateParameter();
+                (parameter.ParameterName, parameter.Value) = ("@p", p);
+                _ = command.Parameters.Add(parameter);
+                using var reader = command.ExecuteReader();
+                IsTrue(reader.Read());
+                answers.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{reader[0]}"));
+            }
+            AreEqual(cached ? 2 : 0, sim.PlanCacheHits);
+            AreNotEqual(answers[0], answers[1]);
+            if (!sql.Contains("newid", StringComparison.Ordinal))
+                AreEqual(answers[0], answers[2]);
+        }
+    }
+
     [TestMethod]
     public void RepeatedQuery_StaysCached_ThroughAFloodOfOtherTexts()
     {

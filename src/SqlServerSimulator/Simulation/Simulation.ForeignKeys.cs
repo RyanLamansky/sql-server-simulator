@@ -432,7 +432,7 @@ partial class Simulation
     {
         var rows = new List<((int Page, int Slot) Address, byte[] Image)>();
         // Ahead of the journal, which then has every one settled by now.
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (table.HoldsSupersededRows)
         {
             foreach (var (owner, images) in table.SupersededKeyImages)
             {

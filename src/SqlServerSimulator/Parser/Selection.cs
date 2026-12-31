@@ -3028,9 +3028,8 @@ internal sealed partial class Selection
             throw SimulatedSqlException.NextValueForNotAllowedWithDedup();
         }
 
-        // The FROM-less path bakes its projection values at parse time and
-        // never plan-caches (BuildSynthesizedSqlRow disqualifies the batch),
-        // so its counts resolve here once, exactly as its projection does.
+        // A row limit's counts resolve here once, and keep the plan out of the
+        // cache (BuildSynthesizedSqlRow).
         // The synthesized shape yields at most one row, so PERCENT collapses to
         // "1 row when pct > 0, else none".
         var containsSubquery = context.SubqueriesParsed > subqueriesBeforeProjection;
@@ -4384,13 +4383,6 @@ internal sealed partial class Selection
     /// </summary>
     private static Selection BuildSynthesizedSqlRow(BatchContext parseBatch, List<Expression> expressions, List<BooleanExpression> excluders, List<OrderBySpec> orderBy, int? topCount, int? offsetCount, int? fetchCount, bool limited, bool isAssignmentOnly, MultiPartName? intoTarget, QueryScope scope, bool containsSubquery)
     {
-        // The FROM-less SELECT path bakes projection values at parse time
-        // (see the Run-then-GetSqlType loop below) — replaying that closure
-        // across invocations would emit the same stale NEWID / GETDATE /
-        // @@TRANCOUNT / NEXT VALUE FOR result every call. Disqualify the
-        // batch from plan-cache promotion.
-        parseBatch.HasSessionScopedReference = true;
-
         // A star with no FROM clause has nothing to expand: real refuses a
         // bare one (Msg 263) and a qualified one (Msg 107), except that an
         // EXISTS body's bare star is never read (probed 2026-09-24).
@@ -4457,6 +4449,11 @@ internal sealed partial class Selection
             // limits.
             expression.Walk(ref referencesOuterColumns, static (node, _, ref deferred) => !(deferred |= node is TranCountExpression or UserFunctionCall));
         }
+        // A plan replayed would answer the values, or the row count, that this
+        // parse settled: the same NEWID, GETDATE, @@TRANCOUNT or NEXT VALUE FOR
+        // every time.
+        // A user function's inlining is settled as each parse compiles it.
+        parseBatch.HasSessionScopedReference |= !(referencesOuterColumns || scope.ProjectionUnread) || limited || intoTarget is not null || parseBatch.CurrentStatement.CallsUserFunction;
 
         // A FROM-less SELECT holds no sources, so every name it can't hand to an
         // enclosing scope is unbindable — which makes a *qualified* one Msg 4104
@@ -4575,64 +4572,8 @@ internal sealed partial class Selection
         return new Selection(schema, columnNames,
             hasOrderBy: orderBy.Count > 0,
             hasTopOrOffsetOrFetch: topCount.HasValue || offsetCount.HasValue || fetchCount.HasValue,
-            (batch, outerResolver) =>
-        {
-            if (topCount == 0)
-                return [];
-            if (offsetCount is { } offset && offset > 0)
-                return [];
-            if (fetchCount is { } fetch && fetch < 1)
-                return [];
-
-            SqlValue Resolve(MultiPartName name) =>
-                outerResolver is not null
-                    ? outerResolver(name)
-                    : throw SimulatedSqlException.InvalidColumnName(name);
-
-            try
-            {
-                foreach (var excluder in excluders)
-                {
-                    if (excluder.Run(new RuntimeContext(Resolve, batch)) != true)
-                        return [];
-                }
-            }
-            catch (SimulatedSqlException filterError)
-            {
-                filterError.RaisedInRowProjection = false;
-                throw;
-            }
-
-            if (bakeFailure is not null)
-            {
-                // The row's value is computed past an INSERT's identity draw.
-                ((SimulatedSqlException)bakeFailure.SourceException).RaisedInRowProjection = true;
-                batch.FailingRowIdentity?.Read(expressions, new RuntimeContext(Resolve, batch));
-                bakeFailure.Throw();
-            }
-            if (scope.ProjectionUnread || !referencesOuterColumns)
-                return [RowEncoder.EncodeRow(schema, values)];
-
-            // Deferred projection: evaluate against this invocation's outer row.
-            var perCall = new SqlValue[expressions.Count];
-            var runtime = new RuntimeContext(Resolve, batch);
-            try
-            {
-                for (var i = 0; i < expressions.Count; i++)
-                {
-                    var raw = expressions[i].Run(runtime);
-                    perCall[i] = raw.IsNull || raw.Type == schema[i] ? raw : raw.CoerceTo(schema[i]);
-                }
-            }
-            catch (SimulatedSqlException projectionError)
-            {
-                projectionError.RaisedInRowProjection = true;
-                batch.FailingRowIdentity?.Read(expressions, runtime);
-                throw;
-            }
-
-            return [RowEncoder.EncodeRow(schema, perCall)];
-        }, isAssignmentOnly,
+            SynthesizedRow(expressions, excluders, schema, referencesOuterColumns && !scope.ProjectionUnread ? null : values, bakeFailure,
+                never: topCount == 0 || offsetCount > 0 || fetchCount < 1), isAssignmentOnly,
         intoTarget,
         // FROM-less SELECT INTO: no source sources/joins to inspect, so the
         // analyzer routes through the empty-FROM branch and produces
@@ -4678,6 +4619,69 @@ internal sealed partial class Selection
         }.NotingSynthesizedDemand(expressions, excluders, orderBy, prunable: referencesOuterColumns && !scope.ProjectionUnread,
             yieldsOneRow: excluders.Count == 0 && topCount is null && offsetCount is null && fetchCount is null && !isAssignmentOnly && intoTarget is null);
     }
+
+    /// <summary>
+    /// What a FROM-less <c>SELECT</c> runs: its one row, of
+    /// <paramref name="values"/> where the parse settled them and otherwise of
+    /// what the expressions answer now, or none. Apart from the parse, whose
+    /// state a plan the cache keeps may not reach.
+    /// </summary>
+    private static Func<BatchContext, Func<MultiPartName, SqlValue>?, IEnumerable<byte[]>> SynthesizedRow(
+        List<Expression> expressions, List<BooleanExpression> excluders, SqlType[] schema, SqlValue[]? values, ExceptionDispatchInfo? bakeFailure, bool never) =>
+        (batch, outerResolver) =>
+        {
+            if (never)
+                return [];
+
+            SqlValue Resolve(MultiPartName name) =>
+                outerResolver is not null
+                    ? outerResolver(name)
+                    : throw SimulatedSqlException.InvalidColumnName(name);
+
+            try
+            {
+                foreach (var excluder in excluders)
+                {
+                    if (excluder.Run(new RuntimeContext(Resolve, batch)) != true)
+                        return [];
+                }
+            }
+            catch (SimulatedSqlException filterError)
+            {
+                filterError.RaisedInRowProjection = false;
+                throw;
+            }
+
+            if (bakeFailure is not null)
+            {
+                // The row's value is computed past an INSERT's identity draw.
+                ((SimulatedSqlException)bakeFailure.SourceException).RaisedInRowProjection = true;
+                batch.FailingRowIdentity?.Read(expressions, new RuntimeContext(Resolve, batch));
+                bakeFailure.Throw();
+            }
+            if (values is not null)
+                return [RowEncoder.EncodeRow(schema, values)];
+
+            // Deferred projection: evaluate against this invocation's outer row.
+            var perCall = new SqlValue[expressions.Count];
+            var runtime = new RuntimeContext(Resolve, batch);
+            try
+            {
+                for (var i = 0; i < expressions.Count; i++)
+                {
+                    var raw = expressions[i].Run(runtime);
+                    perCall[i] = raw.IsNull || raw.Type == schema[i] ? raw : raw.CoerceTo(schema[i]);
+                }
+            }
+            catch (SimulatedSqlException projectionError)
+            {
+                projectionError.RaisedInRowProjection = true;
+                batch.FailingRowIdentity?.Read(expressions, runtime);
+                throw;
+            }
+
+            return [RowEncoder.EncodeRow(schema, perCall)];
+        };
 
     /// <summary>
     /// A qualified star (<c>t.*</c>, <c>dbo.t.*</c>) as a whole projection

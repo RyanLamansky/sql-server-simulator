@@ -986,8 +986,8 @@ public sealed class SimulatedDbTransaction : DbTransaction
                 continue;
             // Under both for a moment rather than neither, and then away from
             // an index that knows them by the first.
-            table.SupersededKeyImages[to] = images;
-            _ = table.SupersededKeyImages.TryRemove(from, out _);
+            table.HandSupersededImages(to, images);
+            table.DropSupersededImages(from);
             table.SupersededKeys.Drop();
         }
         foreach (var entry in this.PendingVersionEntries)

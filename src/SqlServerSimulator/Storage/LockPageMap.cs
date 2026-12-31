@@ -127,7 +127,7 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
     // rewrite leaves a ghost the layout must place.
     private Layouts? Kept()
     {
-        if (!this.table.SupersededKeyImages.IsEmptyLockFree())
+        if (this.table.HoldsSupersededRows)
             return null;
         if (layouts.TryGetValue(this.table, out var kept) && kept.Describes(this.table))
             return kept;
@@ -183,7 +183,7 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
     private List<((int PageIndex, int SlotIndex) Address, byte[] Image)> Ghosts()
     {
         var ghosts = new List<((int, int), byte[])>();
-        if (this.table.SupersededKeyImages.IsEmptyLockFree())
+        if (!this.table.HoldsSupersededRows)
             return ghosts;
         var heap = this.table.Heap;
         foreach (var (_, images) in this.table.SupersededKeyImages)

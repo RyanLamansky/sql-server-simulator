@@ -1740,7 +1740,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public List<((int Page, int Slot) Address, byte[] PriorImage, LockResource Lock)>? SupersededTargetRows(HeapTable table)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree() || !Simulation.IsLockableTable(table) || table.IsMemoryOptimized)
+        if (!table.HoldsSupersededRows || !Simulation.IsLockableTable(table) || table.IsMemoryOptimized)
             return null;
         var session = this.Connection.LockOwner;
         List<((int Page, int Slot) Address, byte[] PriorImage, LockResource Lock)>? rows = null;
@@ -2024,10 +2024,7 @@ internal sealed partial class BatchContext
                     group.NoteLeaving(group.ReadKey(image), connection.Simulation.LockManager, connection.LockOwner);
             }
         }
-        // The owner alone writes its map, so one lock stripe serves it, where
-        // a processor's worth of stripes and their table were allocated for
-        // every transaction's first delete of a table.
-        var images = table.SupersededKeyImages.GetOrAdd(connection.LockOwner, static _ => new(concurrencyLevel: 1, capacity: 0));
+        var images = table.SupersededImagesOf(connection.LockOwner);
         var savepoints = connection.CurrentTransaction?.SavepointsSet ?? 0;
         if (!images.TryAdd((pageIndex, slotIndex), new SupersededRow(image, table.Heap.UniquifierOf((pageIndex, slotIndex)), resource, savepoints)))
         {
@@ -2056,7 +2053,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public void AwaitUncommittedDeletes(HeapTable table)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree())
+        if (!table.HoldsSupersededRows)
             return;
         var connection = this.Connection;
         List<LockResource>? holders = null;
@@ -2091,7 +2088,7 @@ internal sealed partial class BatchContext
             var first = Volatile.Read(ref table.Heap.FirstLivePage);
             if (first == 0)
                 return 0;
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
+            if (table.HoldsSupersededRows)
             {
                 foreach (var (_, images) in table.SupersededKeyImages)
                 {
@@ -2106,7 +2103,7 @@ internal sealed partial class BatchContext
 
     /// <summary>Whether another session may have a write of <paramref name="table"/>'s rows in flight.</summary>
     public static bool HasWriters(HeapTable table) =>
-        Volatile.Read(ref table.ActiveDataWriters) != 0 || !table.SupersededKeyImages.IsEmptyLockFree();
+        Volatile.Read(ref table.ActiveDataWriters) != 0 || table.HoldsSupersededRows;
 
     /// <summary>
     /// Whether another session's transaction has written the row at the
@@ -2132,7 +2129,7 @@ internal sealed partial class BatchContext
     public byte[][] ImagesInFlight(HeapTable table, (int Page, int Slot) address)
     {
         RaceSchedule.Point(table.Heap);
-        if (table.SupersededKeyImages.IsEmptyLockFree())
+        if (!table.HoldsSupersededRows)
             return [];
         List<byte[]>? found = null;
         foreach (var (owner, images) in table.SupersededKeyImages)
@@ -2182,7 +2179,7 @@ internal sealed partial class BatchContext
         while (true)
         {
             var sequence = heap.WriteSequence;
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
+            if (table.HoldsSupersededRows)
             {
                 foreach (var (owner, images) in table.SupersededKeyImages)
                 {
@@ -2253,7 +2250,7 @@ internal sealed partial class BatchContext
             // The order and its keys are the seek cache's own lists, shared
             // with every scan of this generation: placing into them would
             // change what they enumerate.
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
+            if (table.HoldsSupersededRows)
             {
                 order = [.. order];
                 keys = [.. keys];
@@ -2276,7 +2273,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public void PlaceInFlightDeletes(HeapTable table, List<(int Page, int Slot)> order, List<SqlValueKey> keys)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree() || ClusteredScan.KeyOrdinals(table) is not { } ordinals)
+        if (!table.HoldsSupersededRows || ClusteredScan.KeyOrdinals(table) is not { } ordinals)
             return;
         var schema = table.StoredColumns;
         var commons = new SqlType[ordinals.Length];
@@ -2357,7 +2354,7 @@ internal sealed partial class BatchContext
         // has committed.
         for (var reads = 1; ; reads++)
         {
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
+            if (table.HoldsSupersededRows)
             {
                 var session = this.Connection.LockOwner;
                 foreach (var (owner, images) in table.SupersededKeyImages)
@@ -2392,7 +2389,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public void NoteKeyPutBack(HeapTable table, ReadOnlySpan<byte> image)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree()
+        if (!table.HoldsSupersededRows
             || !table.SupersededKeyImages.ContainsKey(this.Connection.LockOwner)
             || RowIdentityKey(table) is not var (ordinals, commons))
         {
@@ -2456,7 +2453,7 @@ internal sealed partial class BatchContext
     /// </summary>
     private bool AwaitKeyDeleters(HeapTable table, int[] ordinals, SqlType[] commons, SqlValueKey key)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree())
+        if (!table.HoldsSupersededRows)
             return false;
         List<LockResource>? holders = null;
         foreach (var (_, superseded) in table.SupersededRows(this.Connection.LockOwner, new(ordinals, commons, key)))
@@ -2502,7 +2499,7 @@ internal sealed partial class BatchContext
     /// True when it met one, so a caller that has read the key reads it again.
     /// </summary>
     public bool AwaitSupersededKeyHolders(HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool reportedKey = false) =>
-        !table.SupersededKeyImages.IsEmptyLockFree()
+        table.HoldsSupersededRows
         && this.AwaitSupersededRows(
             table,
             image => HeapSeekCache.TryComputeKey(image, storageOrdinals, commons, table.StoredColumns, table.Heap, out var key) && key.Equals(probe),
@@ -2639,7 +2636,7 @@ internal sealed partial class BatchContext
 
     private bool AwaitRowRewriter(HeapTable table, (int PageIndex, int SlotIndex) address, LockMode mode, TargetRead? target)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree())
+        if (!table.HoldsSupersededRows)
             return false;
         var session = this.Connection.LockOwner;
         foreach (var (owner, images) in table.SupersededKeyImages)
@@ -3040,7 +3037,7 @@ internal sealed partial class BatchContext
     // the transaction moved it back there since.
     private bool AwaitKeysTakenAway(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? last, bool lastInclusive, LockMode mode, long generation, int? letsGoSince = null, List<(LockResource Resource, LockMode Mode)>? earlier = null)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree())
+        if (!table.HoldsSupersededRows)
             return false;
         var heap = table.Heap;
         var schema = table.StoredColumns;
@@ -3519,7 +3516,7 @@ internal sealed partial class BatchContext
     private bool IsAheadOfAGhost(HeapTable table, KeyLockGroup group, SqlValueKey key, SqlValueKey? next, LockResource above)
     {
         var manager = this.Connection.Simulation.LockManager;
-        if (table.SupersededKeyImages.IsEmptyLockFree() || !manager.HasIncompatibleHolderOtherThan(above, LockMode.RangeInsertNull, this.Connection.LockOwner))
+        if (!table.HoldsSupersededRows || !manager.HasIncompatibleHolderOtherThan(above, LockMode.RangeInsertNull, this.Connection.LockOwner))
             return false;
         var ahead = false;
         foreach (var (owner, images) in table.SupersededKeyImages)
@@ -3706,12 +3703,12 @@ internal sealed partial class BatchContext
         var changed = Volatile.Read(ref table.Heap.RowsChanged);
         var orderGeneration = inPlace ? table.Heap.JournaledGeneration() : Volatile.Read(ref table.Heap.MutationGeneration);
         var followKeys = !plan.NoLockReader && !plan.SkipBlockedRows
-            && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || !table.SupersededKeyImages.IsEmptyLockFree()
+            && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || table.HoldsSupersededRows
                 || plan.Fence is { LocksAsScanned: true });
         // A heap in its key's order is walked until a row is deleted or leaves
         // its place (StillWalksInKeyOrder); a key taken away before the walk
         // began is one it wouldn't meet.
-        if (inPlace && (!table.SupersededKeyImages.IsEmptyLockFree() || ClusteredScan.Order(table, out _) is not null))
+        if (inPlace && (table.HoldsSupersededRows || ClusteredScan.Order(table, out _) is not null))
         {
             foreach (var row in Selection.ReadScan(table, batch, plan))
                 yield return row;

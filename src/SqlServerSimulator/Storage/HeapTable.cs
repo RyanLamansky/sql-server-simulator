@@ -1100,6 +1100,47 @@ internal sealed class HeapTable : SchemaObject
     /// </summary>
     public readonly ConcurrentDictionary<SessionToken, ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow>> SupersededKeyImages;
 
+    /// <summary>
+    /// Whether <see cref="SupersededKeyImages"/> may hold an entry, which every
+    /// seek and scan asks: a count of its owners, raised ahead of an entry and
+    /// lowered behind it, where the map's own answer is an enumerator and a walk
+    /// of its buckets.
+    /// </summary>
+    public bool HoldsSupersededRows => Volatile.Read(ref this.supersededOwners) != 0;
+
+    private int supersededOwners;
+
+    /// <summary><paramref name="owner"/>'s part of <see cref="SupersededKeyImages"/>, made if it has none.</summary>
+    internal ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow> SupersededImagesOf(SessionToken owner)
+    {
+        if (this.SupersededKeyImages.TryGetValue(owner, out var images))
+            return images;
+        // The owner alone writes its map, so one lock stripe serves it, where
+        // a processor's worth of stripes and their table were allocated for
+        // every transaction's first delete of a table.
+        images = new(concurrencyLevel: 1, capacity: 0);
+        this.HandSupersededImages(owner, images);
+        return images;
+    }
+
+    /// <summary>Makes <paramref name="images"/> <paramref name="owner"/>'s part of <see cref="SupersededKeyImages"/>.</summary>
+    internal void HandSupersededImages(SessionToken owner, ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow> images)
+    {
+        _ = Interlocked.Increment(ref this.supersededOwners);
+        if (!this.SupersededKeyImages.TryAdd(owner, images))
+        {
+            this.SupersededKeyImages[owner] = images;
+            _ = Interlocked.Decrement(ref this.supersededOwners);
+        }
+    }
+
+    /// <summary>Takes <paramref name="owner"/>'s part out of <see cref="SupersededKeyImages"/>.</summary>
+    internal void DropSupersededImages(SessionToken owner)
+    {
+        if (this.SupersededKeyImages.TryRemove(owner, out _))
+            _ = Interlocked.Decrement(ref this.supersededOwners);
+    }
+
     /// <summary>What finds a key among <see cref="SupersededKeyImages"/> once there are many.</summary>
     public readonly SupersededKeys SupersededKeys = new();
 
@@ -1137,7 +1178,8 @@ internal sealed class HeapTable : SchemaObject
     /// <summary>Clears <see cref="SupersededKeyImages"/>, whose rows are no longer the table's.</summary>
     internal void ForgetSupersededRows()
     {
-        this.SupersededKeyImages.Clear();
+        foreach (var (owner, _) in this.SupersededKeyImages)
+            this.DropSupersededImages(owner);
         this.SupersededKeys.Drop();
     }
 
@@ -1168,14 +1210,14 @@ internal sealed class HeapTable : SchemaObject
     [MethodImpl(Tiering.OptimizeFirstCall)]
     internal void RetireSupersededKeyImage(SessionToken owner, (int PageIndex, int SlotIndex) address)
     {
-        // Every row a rollback lets go asks whether the map has emptied, and an
-        // enumeration to its first entry cost an enumerator and a walk from the
-        // start of buckets that drain as the rollback runs.
+        // Every row a rollback lets go asks whether the owner's part has
+        // emptied, and an enumeration to its first entry cost an enumerator and
+        // a walk from the start of buckets that drain as the rollback runs.
 #pragma warning disable SSS012 // IsEmpty answers yes once per map, at its last release, and sweeps its one stripe then.
         if (this.SupersededKeyImages.TryGetValue(owner, out var images) && images.TryRemove(address, out _) && images.IsEmpty)
         {
-            _ = this.SupersededKeyImages.TryRemove(owner, out _);
-            if (this.SupersededKeyImages.IsEmptyLockFree())
+            this.DropSupersededImages(owner);
+            if (!this.HoldsSupersededRows)
                 this.SupersededKeys.Drop();
         }
 #pragma warning restore SSS012

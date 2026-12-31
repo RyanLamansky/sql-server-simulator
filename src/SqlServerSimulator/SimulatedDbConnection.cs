@@ -3504,10 +3504,20 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         lock (this.OpenMasterKeys)
             this.OpenMasterKeys.Clear();
         // The open GLOBAL cursors may still hold SCROLL_LOCKS locks.
-        foreach (var (_, cursor) in this.Cursors)
-            cursor.ReleaseScrollLocks(this);
-        this.Cursors.Clear();
+        if (!this.Cursors.IsEmptyLockFree())
+        {
+            foreach (var (_, cursor) in this.Cursors)
+                cursor.ReleaseScrollLocks(this);
+            this.Cursors.Clear();
+        }
         this.FrameCursors.Clear();
+        if (this.Session.OwnsTempdbObjects)
+            this.DropTempdbObjects();
+        return wasOpen;
+    }
+
+    private void DropTempdbObjects()
+    {
         // Probe-confirmed against SQL Server 2025 (pooling disabled) that
         // owner-disconnect drops ##foo unconditionally, regardless of other
         // sessions' prior or in-flight references. Enumerating a
@@ -3530,7 +3540,6 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             if (ReferenceEquals(procedure.OwnerSession, this.Session))
                 _ = tempdbProcedures.TryRemove(new KeyValuePair<string, Schemas.Procedure>(name, procedure));
         }
-        return wasOpen;
     }
 
     // Whether the connection's session has ended, by a close or for good.

@@ -1072,7 +1072,8 @@ internal sealed partial class BatchContext
     ///   or a <c>@t</c> table variable (the resolved <see cref="HeapTable"/>
     ///   instance is meaningful only to this session / batch).</item>
     ///   <item>The FROM-less SELECT path
-    ///   (<c>BuildSynthesizedSqlRow</c>) evaluated the projection list at
+    ///   (<c>BuildSynthesizedSqlRow</c>), but for a list holding a subquery
+    ///   or an enclosing query's column, evaluated the projection list at
     ///   parse time and baked the resulting <see cref="SqlValue"/>s into the
     ///   row source — replaying the cached plan would emit those stale
     ///   values instead of fresh <c>NEWID()</c> / <c>GETDATE()</c> /

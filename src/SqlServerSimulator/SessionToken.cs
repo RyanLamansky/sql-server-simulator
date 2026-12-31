@@ -68,6 +68,9 @@ internal sealed class SessionToken(int spid)
     /// </remarks>
     public int? CurrentExecutingThreadId;
 
+    /// <summary>Set once the session makes a <c>##</c> table or a temporary procedure, which its end drops.</summary>
+    public bool OwnsTempdbObjects;
+
     /// <summary>
     /// This owner's hold entries in a mode that can keep a reader waiting,
     /// against the lock manager's count of everyone's

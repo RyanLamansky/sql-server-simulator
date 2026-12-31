@@ -150,7 +150,7 @@ partial class Simulation
             LobFilegroupId = filegroupId,
         };
         if (isGlobalTemp)
-            destTable.OwnerSession = batch.Connection.Session;
+            (destTable.OwnerSession = batch.Connection.Session).OwnsTempdbObjects = true;
         if (isLocalTemp)
             destTable.TempScopeId = batch.TempTableScopeId();
         // SELECT INTO creates a table, so it collides with every name in the

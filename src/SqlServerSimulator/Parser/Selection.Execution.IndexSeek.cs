@@ -246,12 +246,12 @@ internal sealed partial class Selection
         if (plan.RowTxScoped)
         {
             if (batch.ResolveSnapshotXidForRead(table, plan) is not null
-                || (qualifier = RowLockQualifier.For(source, conjuncts, outerResolver, where, ComparesSought)) is null)
+                || (qualifier = RowLockQualifier.For(source, conjuncts, outerResolver, where, ComparingSought(source, equalities, bounds, nulls))) is null)
             {
                 IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
                 return default;
             }
-            if (scansByHint || RowLockQualifier.For(source, conjuncts, outerResolver, sought: ComparesSought) is null)
+            if (scansByHint || RowLockQualifier.For(source, conjuncts, outerResolver, sought: ComparingSought(source, equalities, bounds, nulls)) is null)
                 return QualifiedScan(table, plan, batch, scanFences, qualifier);
         }
 
@@ -404,16 +404,19 @@ internal sealed partial class Selection
         IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
         return default;
 
-        bool ComparesSought(BooleanExpression conjunct) => ComparesSoughtColumn(source, conjunct, equalities, bounds) || nulls?.Asks(source, conjunct) == true;
-
         // Waits out the deletes others have in flight of the keys sought, one
         // after which a SERIALIZABLE UPDLOCK seek reads the row put back
         // (probed 2026-10-03 against SQL Server 2025); true when there was one.
         bool AwaitDeletes() =>
-            !plan.NoLockReader && !plan.SkipBlockedRows && !table.SupersededKeyImages.IsEmptyLockFree() && batch.ResolveSnapshotXidForRead(table, plan) is null
+            !plan.NoLockReader && !plan.SkipBlockedRows && table.HoldsSupersededRows && batch.ResolveSnapshotXidForRead(table, plan) is null
             && (equalities.Count != 0 ? AwaitUncommittedDeletesMatching(source, table, batch, outerResolver, equalities)
                 : bounds.Count != 0 && AwaitUncommittedDeletesInRange(source, table, batch, outerResolver, bounds));
     }
+
+    // Apart from its one caller, whose every seek would otherwise put on the
+    // heap what the lambda captures.
+    private static Predicate<BooleanExpression> ComparingSought(FromSource source, Dictionary<int, Expression[]> equalities, Dictionary<int, RangeBoundExprs> bounds, NullSeek? nulls) =>
+        conjunct => ComparesSoughtColumn(source, conjunct, equalities, bounds) || nulls?.Asks(source, conjunct) == true;
 
     /// <summary>
     /// The rows of <paramref name="source"/>'s scan a correlated plan reads
@@ -660,7 +663,7 @@ internal sealed partial class Selection
         if (!plan.SkipBlockedRows)
             batch.AwaitUncommittedDeletes(table);
         var addresses = batch.LockingScanOrder(table, out var keys, out _, follow: !plan.SkipBlockedRows
-            && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || !table.SupersededKeyImages.IsEmptyLockFree()));
+            && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || table.HoldsSupersededRows));
         if (addresses is null)
         {
             addresses = [];
@@ -1478,7 +1481,7 @@ internal sealed partial class Selection
     // Given the keys sought, it may leave out those that had none of them.
     private static List<(byte[] Image, LockResource Lock)>? OtherSessionsDeletedRows(HeapTable table, BatchContext batch, SoughtKeys? sought)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree())
+        if (!table.HoldsSupersededRows)
             return null;
         List<(byte[] Image, LockResource Lock)>? deleted = null;
         foreach (var (_, superseded) in table.SupersededRows(batch.Connection.LockOwner, sought))
@@ -3764,7 +3767,8 @@ internal sealed partial class Selection
     private static (FromSource[] Sources, JoinSpec[] Joins, FromSource[] From)? DriveIntoWideSeek(
         FromSource[] current, FromSource[] written, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, int[]? seekedCandidates, long writtenDriverRows, BatchContext batch)
     {
-        if (seekedCandidates is null || batch.IndexedViewReads is not null)
+        // Of one row or more, the smallest source that drives anything.
+        if (seekedCandidates is null || batch.IndexedViewReads is not null || !Array.Exists(seekedCandidates, static listed => KeySeeksBeat(1, listed)))
             return null;
         var count = CommutingPrefixLength(joins, out var hasCross);
         List<JoinEdge>? edges = null;
@@ -4777,7 +4781,7 @@ internal sealed partial class Selection
             if (waits && !this.gathered)
             {
                 this.gathered = true;
-                if (!table.SupersededKeyImages.IsEmptyLockFree())
+                if (table.HoldsSupersededRows)
                 {
                     foreach (var (address, superseded) in table.SupersededRows(batch.Connection.LockOwner, listing.Sought(batch)))
                     {
@@ -5503,7 +5507,7 @@ internal sealed partial class Selection
                 Add(index.KeyStorageOrdinals);
             if (ranged is not null)
                 others.Add(new(ranged, 0, continues: true));
-            if (NarrowestSeek(source, table, batch, outerResolver, bounds, chosen, others, ResolveComponent) is not { } narrowest)
+            if (NarrowestSeek(source, table, batch, outerResolver, bounds, chosen, others, Components(source, batch, outerResolver, equalities, resolved)) is not { } narrowest)
                 return true;
             if (narrowest.Length == 0)
                 return false;
@@ -5533,20 +5537,36 @@ internal sealed partial class Selection
         // bounding the prefix there.
         (SqlType Common, SqlValue[] Probes)? ResolveComponent(int storageOrdinal)
         {
-            if (!equalities.TryGetValue(storageOrdinal, out var valueSides))
-                return null;
-            foreach (var (ordinal, cached) in resolved)
-            {
-                if (ordinal == storageOrdinal)
-                    return cached;
-            }
-            var component = EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver, out var complete);
-            if (component is null && complete)
+            var component = ComponentOf(source, batch, outerResolver, equalities, resolved, storageOrdinal, out var soughtNull);
+            if (soughtNull)
                 nullSought = storageOrdinal;
-            resolved.Add((storageOrdinal, component));
             return component;
         }
     }
+
+    private static (SqlType Common, SqlValue[] Probes)? ComponentOf(
+        FromSource source, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]> equalities,
+        List<(int Ordinal, (SqlType Common, SqlValue[] Probes)? Component)> resolved, int storageOrdinal, out bool soughtNull)
+    {
+        soughtNull = false;
+        if (!equalities.TryGetValue(storageOrdinal, out var valueSides))
+            return null;
+        foreach (var (ordinal, cached) in resolved)
+        {
+            if (ordinal == storageOrdinal)
+                return cached;
+        }
+        var component = EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver, out var complete);
+        soughtNull = component is null && complete;
+        resolved.Add((storageOrdinal, component));
+        return component;
+    }
+
+    // Apart from its one caller for what ComparingSought is.
+    private static Func<int, (SqlType Common, SqlValue[] Probes)?> Components(
+        FromSource source, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]> equalities,
+        List<(int Ordinal, (SqlType Common, SqlValue[] Probes)? Component)> resolved) =>
+        ordinal => ComponentOf(source, batch, outerResolver, equalities, resolved, ordinal, out _);
 
     /// <summary>
     /// The storage ordinal of the column <paramref name="conjunct"/> equates
@@ -6156,7 +6176,9 @@ internal sealed partial class Selection
         LockResource? rejected = null;
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
         listed = listing.Order.Placed(listed);
-        var seen = kept is not null ? [.. kept] : listed.Count > LookBackDedupCap ? new HashSet<(int, int)>(listed.Count) : null;
+        // Made once more rows are read than are looked back over: an EXISTS or a
+        // TOP may read the first alone of a list of thousands.
+        HashSet<(int, int)>? seen = kept is null ? null : [.. kept];
         var addresses = plan.WriteTargetAddresses ?? batch.CurrentStatement.RowAddresses;
         var heap = table.Heap;
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
@@ -6193,6 +6215,8 @@ internal sealed partial class Selection
                         break;
                     address = listed[position++];
                 }
+                if (seen is null && position > LookBackDedupCap)
+                    seen = ReadAhead(listed, position - 1, capacity: listed.Count);
                 if (seen is not null ? !seen.Add(address) : ListedAhead(listed, position - 1))
                     continue;
                 var (page, slot) = address;
@@ -6327,9 +6351,9 @@ internal sealed partial class Selection
     }
 
     // The set of the addresses a pass has read: the first `count` listed.
-    private static HashSet<(int, int)> ReadAhead(List<(int Page, int Slot)> work, int count)
+    private static HashSet<(int, int)> ReadAhead(List<(int Page, int Slot)> work, int count, int capacity = 0)
     {
-        var read = new HashSet<(int, int)>(count);
+        var read = new HashSet<(int, int)>(Math.Max(count, capacity));
         for (var i = 0; i < count; i++)
             _ = read.Add(work[i]);
         return read;

@@ -859,6 +859,7 @@ public sealed class IdentityTests
             AreEqual($"{id} {id}", connection.CreateCommand("insert i values (@a); " + Read, ("@a", 1)).ExecuteScalar());
             AreEqual($"1 {id}", connection.CreateCommand(Read).ExecuteScalar());
             AreEqual($" {id}", connection.CreateCommand(Read + " where @a = 1", ("@a", 1)).ExecuteScalar());
+            AreEqual($" {id}", connection.CreateCommand(Read + " from i where id = @a", ("@a", 1)).ExecuteScalar());
         }
     }
 

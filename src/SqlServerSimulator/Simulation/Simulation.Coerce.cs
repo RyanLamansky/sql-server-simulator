@@ -1212,7 +1212,7 @@ partial class Simulation
         SqlValue[]? buffer = null;
         for (var reads = 1; ; reads++)
         {
-            if ((!table.SupersededKeyImages.IsEmptyLockFree() && batch.AwaitSupersededRows(table, Carries, LockMode.Exclusive))
+            if ((table.HoldsSupersededRows && batch.AwaitSupersededRows(table, Carries, LockMode.Exclusive))
                 || (set is not null && Volatile.Read(ref table.KeysPutBack) != set.KeysPutBack))
             {
                 set = null;
@@ -1432,7 +1432,7 @@ partial class Simulation
 
     // KeyIsGone for a key the scan looked for, its writers waited out in X.
     private static bool NothingTakenAway(HeapTable table, long putBack, Func<byte[], bool> carried, BatchContext batch) =>
-        (table.SupersededKeyImages.IsEmptyLockFree() || !batch.AwaitSupersededRows(table, carried, LockMode.Exclusive))
+        (!table.HoldsSupersededRows || !batch.AwaitSupersededRows(table, carried, LockMode.Exclusive))
         && Volatile.Read(ref table.KeysPutBack) == putBack;
 
     // The scan's comparison: SqlValue equality per key column, two NULLs equal.

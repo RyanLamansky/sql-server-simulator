@@ -527,7 +527,7 @@ partial class Simulation
         if (tableCompression.XmlPartitions is { } xmlCompressionClauses)
             ApplyTablePartitionCompression(heapTable, Array.Find(keyConstraints, static key => key.IsClustered), tableCompression.Xml == true ? (byte)1 : (byte)0, xmlCompressionClauses, xml: true);
         if (isGlobalTempTable)
-            heapTable.OwnerSession = context.Batch.Connection.Session;
+            (heapTable.OwnerSession = context.Batch.Connection.Session).OwnsTempdbObjects = true;
         if (isLocalTempTable)
             heapTable.TempScopeId = context.Batch.TempTableScopeId();
         VersionStore.NoteDefinitionChange(context.Batch, heapTable);

@@ -568,7 +568,7 @@ partial class Selection
                             Add(address);
                     }
                 }
-                if (notesFlight && !this.table.SupersededKeyImages.IsEmptyLockFree())
+                if (notesFlight && this.table.HoldsSupersededRows)
                 {
                     foreach (var (_, images) in this.table.SupersededKeyImages)
                     {
@@ -852,7 +852,7 @@ partial class Selection
         /// snapshot some have changed since.
         /// </summary>
         public bool HasOtherStates =>
-            !this.table.SupersededKeyImages.IsEmptyLockFree() || (this.Snapshot is not null && !this.table.Heap.RowVersions.IsEmptyLockFree());
+            this.table.HoldsSupersededRows || (this.Snapshot is not null && !this.table.Heap.RowVersions.IsEmptyLockFree());
 
         public void Reject()
         {

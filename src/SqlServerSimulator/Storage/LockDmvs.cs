@@ -815,7 +815,7 @@ internal static class LockDmvs
         var rows = new List<((int PageIndex, int SlotIndex) Address, LockResource Lock)>();
         foreach (var kv in table.RowLocks)
             rows.Add((kv.Key, kv.Value));
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (table.HoldsSupersededRows)
         {
             HashSet<LockResource>? seen = null;
             foreach (var (_, images) in table.SupersededKeyImages)

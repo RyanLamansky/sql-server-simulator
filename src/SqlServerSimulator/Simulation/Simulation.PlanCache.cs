@@ -447,6 +447,11 @@ public sealed partial class Simulation
             CachedPlanDatabase = command.Connection?.CurrentDatabase,
             CachedPlanMemo = entry.DmvPlan,
         };
+        // A command with parameters runs in a scope of its own, as it does parsed.
+        var adHocScope = command.ScopeTempTablesToBatch || command.Parameters.Count > 0;
+        IdentityScope? identityScope = adHocScope ? IdentityScope.Enter(batch.Connection) : null;
+        var enteredCallerLevels = batch.Connection.ExecutesqlCallerLevels;
+        batch.Connection.ExecutesqlCallerLevels = adHocScope ? 2 : 0;
         try
         {
             var connection = batch.Connection;
@@ -690,6 +695,8 @@ public sealed partial class Simulation
         }
         finally
         {
+            batch.Connection.ExecutesqlCallerLevels = enteredCallerLevels;
+            identityScope?.Exit(IdentityScopeKind.Procedure);
             batch.ReleaseStatementSchemaLocks();
             // Whatever a consumer that stopped early left unread goes with it.
             batch.Connection.PendingMessages.Clear();

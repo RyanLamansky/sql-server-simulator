@@ -1722,7 +1722,7 @@ partial class Simulation
     /// <summary><see cref="AwaitSupersededTargetRows"/> ahead of a walk that settles its rows by <paramref name="settling"/>.</summary>
     private static void AwaitHiddenTargetRows(BatchContext batch, TargetSettling settling)
     {
-        if (!settling.Table.SupersededKeyImages.IsEmptyLockFree())
+        if (settling.Table.HoldsSupersededRows)
             _ = AwaitSupersededTargetRows(batch, settling.Table, settling.Qualifies, settling.Mode);
     }
 
@@ -3008,7 +3008,7 @@ partial class Simulation
     /// makes the walk wait for nothing either way.
     /// </summary>
     private static LockMode JoinedTargetWait(HeapTable table, FromSource[] sources, int targetIndex, JoinSpec[] joins, BooleanExpression? where, Selection.DmlTopLimit? top) =>
-        (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || !table.SupersededKeyImages.IsEmptyLockFree())
+        (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || table.HoldsSupersededRows)
         && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top)
             ? LockMode.Exclusive
             : LockMode.Update;
