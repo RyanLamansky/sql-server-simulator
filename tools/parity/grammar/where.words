@@ -1,0 +1,25 @@
+begin select 1 from t where
+words 4
+statement
+1
+a
+=
+(
+)
+,
+not
+null
+is
+in
+like
+between
+and
+or
+exists
+(select 1)
+>
+all
+'x'
+-
+any
+b

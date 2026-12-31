@@ -1,0 +1,29 @@
+create or alter proc zz_q as ; insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as begin tran insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as commit insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as declare @z int insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as exec missing insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as insert missing values (1) insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) ;
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) begin tran
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) commit
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) declare @z int
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) exec missing
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) insert missing values (1)
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) l:
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) print 'x'
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) return
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) return 1
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) select * from missing
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) select 1
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) select x from c
+create or alter proc zz_q as insert missing values (1) with c as (select 1 x) with c as (select 1 x)
+create or alter proc zz_q as l: insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as print 'x' insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as return 1 insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as return insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as select * from missing insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as select 1 insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as select x from c insert missing values (1) with c as (select 1 x)
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) with c as (select 1 x)

@@ -1,0 +1,127 @@
+declare @a int, @c cursor; set @a += (select 1)
+declare @a int, @c cursor; set @a += 1
+declare @a int, @c cursor; set @a += @a
+declare @a int, @c cursor; set @a = (select 1)
+declare @a int, @c cursor; set @a = 1
+declare @a int, @c cursor; set @a = @a
+declare @a int, @c cursor; set @c = @c
+declare @a int, @c cursor; set @c = arithabort
+declare @a int, @c cursor; set @c = deadlock_priority
+declare @a int, @c cursor; set @c = language
+declare @a int, @c cursor; set @c = low
+declare @a int, @c cursor; set @c = nocount
+declare @a int, @c cursor; set @c = t
+declare @a int, @c cursor; set @c = us_english
+declare @a int, @c cursor; set @c = xact_abort
+declare @a int, @c cursor; set arithabort off
+declare @a int, @c cursor; set arithabort off (select 1)
+declare @a int, @c cursor; set arithabort off select 1
+declare @a int, @c cursor; set arithabort on
+declare @a int, @c cursor; set arithabort on (select 1)
+declare @a int, @c cursor; set arithabort on select 1
+declare @a int, @c cursor; set deadlock_priority 1
+declare @a int, @c cursor; set deadlock_priority 1 (select 1)
+declare @a int, @c cursor; set deadlock_priority 1 select 1
+declare @a int, @c cursor; set deadlock_priority @a
+declare @a int, @c cursor; set deadlock_priority @a (select 1)
+declare @a int, @c cursor; set deadlock_priority @a select 1
+declare @a int, @c cursor; set deadlock_priority @c
+declare @a int, @c cursor; set deadlock_priority @c (select 1)
+declare @a int, @c cursor; set deadlock_priority @c select 1
+declare @a int, @c cursor; set deadlock_priority arithabort
+declare @a int, @c cursor; set deadlock_priority arithabort (select 1)
+declare @a int, @c cursor; set deadlock_priority arithabort select 1
+declare @a int, @c cursor; set deadlock_priority deadlock_priority
+declare @a int, @c cursor; set deadlock_priority deadlock_priority (select 1)
+declare @a int, @c cursor; set deadlock_priority deadlock_priority select 1
+declare @a int, @c cursor; set deadlock_priority language
+declare @a int, @c cursor; set deadlock_priority language (select 1)
+declare @a int, @c cursor; set deadlock_priority language select 1
+declare @a int, @c cursor; set deadlock_priority low
+declare @a int, @c cursor; set deadlock_priority low (select 1)
+declare @a int, @c cursor; set deadlock_priority low select 1
+declare @a int, @c cursor; set deadlock_priority nocount
+declare @a int, @c cursor; set deadlock_priority nocount (select 1)
+declare @a int, @c cursor; set deadlock_priority nocount select 1
+declare @a int, @c cursor; set deadlock_priority t
+declare @a int, @c cursor; set deadlock_priority t (select 1)
+declare @a int, @c cursor; set deadlock_priority t select 1
+declare @a int, @c cursor; set deadlock_priority us_english
+declare @a int, @c cursor; set deadlock_priority us_english (select 1)
+declare @a int, @c cursor; set deadlock_priority us_english select 1
+declare @a int, @c cursor; set deadlock_priority xact_abort
+declare @a int, @c cursor; set deadlock_priority xact_abort (select 1)
+declare @a int, @c cursor; set deadlock_priority xact_abort select 1
+declare @a int, @c cursor; set identity_insert arithabort off
+declare @a int, @c cursor; set identity_insert arithabort on
+declare @a int, @c cursor; set identity_insert deadlock_priority off
+declare @a int, @c cursor; set identity_insert deadlock_priority on
+declare @a int, @c cursor; set identity_insert language off
+declare @a int, @c cursor; set identity_insert language on
+declare @a int, @c cursor; set identity_insert low off
+declare @a int, @c cursor; set identity_insert low on
+declare @a int, @c cursor; set identity_insert nocount off
+declare @a int, @c cursor; set identity_insert nocount on
+declare @a int, @c cursor; set identity_insert t off
+declare @a int, @c cursor; set identity_insert t on
+declare @a int, @c cursor; set identity_insert us_english off
+declare @a int, @c cursor; set identity_insert us_english on
+declare @a int, @c cursor; set identity_insert xact_abort off
+declare @a int, @c cursor; set identity_insert xact_abort on
+declare @a int, @c cursor; set language 1
+declare @a int, @c cursor; set language 1 (select 1)
+declare @a int, @c cursor; set language 1 select 1
+declare @a int, @c cursor; set language @a
+declare @a int, @c cursor; set language @a (select 1)
+declare @a int, @c cursor; set language @a select 1
+declare @a int, @c cursor; set language @c
+declare @a int, @c cursor; set language @c (select 1)
+declare @a int, @c cursor; set language @c select 1
+declare @a int, @c cursor; set language arithabort
+declare @a int, @c cursor; set language arithabort (select 1)
+declare @a int, @c cursor; set language arithabort select 1
+declare @a int, @c cursor; set language deadlock_priority
+declare @a int, @c cursor; set language deadlock_priority (select 1)
+declare @a int, @c cursor; set language deadlock_priority select 1
+declare @a int, @c cursor; set language language
+declare @a int, @c cursor; set language language (select 1)
+declare @a int, @c cursor; set language language select 1
+declare @a int, @c cursor; set language low
+declare @a int, @c cursor; set language low (select 1)
+declare @a int, @c cursor; set language low select 1
+declare @a int, @c cursor; set language nocount
+declare @a int, @c cursor; set language nocount (select 1)
+declare @a int, @c cursor; set language nocount select 1
+declare @a int, @c cursor; set language t
+declare @a int, @c cursor; set language t (select 1)
+declare @a int, @c cursor; set language t select 1
+declare @a int, @c cursor; set language us_english
+declare @a int, @c cursor; set language us_english (select 1)
+declare @a int, @c cursor; set language us_english select 1
+declare @a int, @c cursor; set language xact_abort
+declare @a int, @c cursor; set language xact_abort (select 1)
+declare @a int, @c cursor; set language xact_abort select 1
+declare @a int, @c cursor; set nocount off
+declare @a int, @c cursor; set nocount off (select 1)
+declare @a int, @c cursor; set nocount off select 1
+declare @a int, @c cursor; set nocount on
+declare @a int, @c cursor; set nocount on (select 1)
+declare @a int, @c cursor; set nocount on select 1
+declare @a int, @c cursor; set rowcount 1
+declare @a int, @c cursor; set rowcount 1 (select 1)
+declare @a int, @c cursor; set rowcount 1 select 1
+declare @a int, @c cursor; set rowcount @a
+declare @a int, @c cursor; set rowcount @a (select 1)
+declare @a int, @c cursor; set rowcount @a select 1
+declare @a int, @c cursor; set rowcount @c
+declare @a int, @c cursor; set rowcount @c (select 1)
+declare @a int, @c cursor; set rowcount @c select 1
+declare @a int, @c cursor; set transaction isolation level read uncommitted
+declare @a int, @c cursor; set transaction isolation level read uncommitted (select 1)
+declare @a int, @c cursor; set transaction isolation level read uncommitted select 1
+declare @a int, @c cursor; set xact_abort off
+declare @a int, @c cursor; set xact_abort off (select 1)
+declare @a int, @c cursor; set xact_abort off select 1
+declare @a int, @c cursor; set xact_abort on
+declare @a int, @c cursor; set xact_abort on (select 1)
+declare @a int, @c cursor; set xact_abort on select 1

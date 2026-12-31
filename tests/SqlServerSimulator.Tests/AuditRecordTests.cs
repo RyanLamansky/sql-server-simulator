@@ -184,4 +184,8 @@ public sealed class AuditRecordTests
             """);
         AreEqual("AUSC", sim.ExecuteScalar($"select string_agg(action_id, ',') from {Records}"));
     }
+
+    [TestMethod]
+    public void SpAuditWrite_IsAnExtendedProcedure()
+        => AreEqual("X ", new Simulation().ExecuteScalar("select type from sys.all_objects where name = 'sp_audit_write'"));
 }

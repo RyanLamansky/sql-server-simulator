@@ -1,0 +1,2576 @@
+select a, b from t
+select a, b from t , Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS ( )
+select a, b from t , Latin1_General_CI_AS (recompile)
+select a, b from t , Latin1_General_CI_AS (recompile) Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS (recompile) a
+select a, b from t , Latin1_General_CI_AS (recompile) b
+select a, b from t , Latin1_General_CI_AS (recompile) next
+select a, b from t , Latin1_General_CI_AS (recompile) offset
+select a, b from t , Latin1_General_CI_AS (recompile) only
+select a, b from t , Latin1_General_CI_AS (recompile) row
+select a, b from t , Latin1_General_CI_AS (recompile) rows
+select a, b from t , Latin1_General_CI_AS (recompile) select 1, 2
+select a, b from t , Latin1_General_CI_AS , Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS , a
+select a, b from t , Latin1_General_CI_AS , b
+select a, b from t , Latin1_General_CI_AS , next
+select a, b from t , Latin1_General_CI_AS , offset
+select a, b from t , Latin1_General_CI_AS , only
+select a, b from t , Latin1_General_CI_AS , row
+select a, b from t , Latin1_General_CI_AS , rows
+select a, b from t , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS Latin1_General_CI_AS select 1, 2
+select a, b from t , Latin1_General_CI_AS a
+select a, b from t , Latin1_General_CI_AS a select 1, 2
+select a, b from t , Latin1_General_CI_AS b
+select a, b from t , Latin1_General_CI_AS b select 1, 2
+select a, b from t , Latin1_General_CI_AS fetch Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS fetch a
+select a, b from t , Latin1_General_CI_AS fetch b
+select a, b from t , Latin1_General_CI_AS fetch next
+select a, b from t , Latin1_General_CI_AS fetch offset
+select a, b from t , Latin1_General_CI_AS fetch only
+select a, b from t , Latin1_General_CI_AS fetch row
+select a, b from t , Latin1_General_CI_AS fetch rows
+select a, b from t , Latin1_General_CI_AS next
+select a, b from t , Latin1_General_CI_AS next select 1, 2
+select a, b from t , Latin1_General_CI_AS offset
+select a, b from t , Latin1_General_CI_AS offset select 1, 2
+select a, b from t , Latin1_General_CI_AS only
+select a, b from t , Latin1_General_CI_AS only select 1, 2
+select a, b from t , Latin1_General_CI_AS option (recompile)
+select a, b from t , Latin1_General_CI_AS order by (recompile)
+select a, b from t , Latin1_General_CI_AS order by 1
+select a, b from t , Latin1_General_CI_AS order by 2
+select a, b from t , Latin1_General_CI_AS order by Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS order by a
+select a, b from t , Latin1_General_CI_AS order by b
+select a, b from t , Latin1_General_CI_AS order by next
+select a, b from t , Latin1_General_CI_AS order by offset
+select a, b from t , Latin1_General_CI_AS order by only
+select a, b from t , Latin1_General_CI_AS order by row
+select a, b from t , Latin1_General_CI_AS order by rows
+select a, b from t , Latin1_General_CI_AS row
+select a, b from t , Latin1_General_CI_AS row select 1, 2
+select a, b from t , Latin1_General_CI_AS rows
+select a, b from t , Latin1_General_CI_AS rows select 1, 2
+select a, b from t , Latin1_General_CI_AS select 1, 2
+select a, b from t , Latin1_General_CI_AS select 1, 2 Latin1_General_CI_AS
+select a, b from t , Latin1_General_CI_AS select 1, 2 a
+select a, b from t , Latin1_General_CI_AS select 1, 2 b
+select a, b from t , Latin1_General_CI_AS select 1, 2 next
+select a, b from t , Latin1_General_CI_AS select 1, 2 offset
+select a, b from t , Latin1_General_CI_AS select 1, 2 only
+select a, b from t , Latin1_General_CI_AS select 1, 2 row
+select a, b from t , Latin1_General_CI_AS select 1, 2 rows
+select a, b from t , Latin1_General_CI_AS select 1, 2 select 1, 2
+select a, b from t , Latin1_General_CI_AS union select 1, 2
+select a, b from t , a
+select a, b from t , a ( )
+select a, b from t , a (recompile)
+select a, b from t , a (recompile) Latin1_General_CI_AS
+select a, b from t , a (recompile) a
+select a, b from t , a (recompile) b
+select a, b from t , a (recompile) next
+select a, b from t , a (recompile) offset
+select a, b from t , a (recompile) only
+select a, b from t , a (recompile) row
+select a, b from t , a (recompile) rows
+select a, b from t , a (recompile) select 1, 2
+select a, b from t , a , Latin1_General_CI_AS
+select a, b from t , a , a
+select a, b from t , a , b
+select a, b from t , a , next
+select a, b from t , a , offset
+select a, b from t , a , only
+select a, b from t , a , row
+select a, b from t , a , rows
+select a, b from t , a Latin1_General_CI_AS
+select a, b from t , a Latin1_General_CI_AS select 1, 2
+select a, b from t , a a
+select a, b from t , a a select 1, 2
+select a, b from t , a b
+select a, b from t , a b select 1, 2
+select a, b from t , a fetch Latin1_General_CI_AS
+select a, b from t , a fetch a
+select a, b from t , a fetch b
+select a, b from t , a fetch next
+select a, b from t , a fetch offset
+select a, b from t , a fetch only
+select a, b from t , a fetch row
+select a, b from t , a fetch rows
+select a, b from t , a next
+select a, b from t , a next select 1, 2
+select a, b from t , a offset
+select a, b from t , a offset select 1, 2
+select a, b from t , a only
+select a, b from t , a only select 1, 2
+select a, b from t , a option (recompile)
+select a, b from t , a order by (recompile)
+select a, b from t , a order by 1
+select a, b from t , a order by 2
+select a, b from t , a order by Latin1_General_CI_AS
+select a, b from t , a order by a
+select a, b from t , a order by b
+select a, b from t , a order by next
+select a, b from t , a order by offset
+select a, b from t , a order by only
+select a, b from t , a order by row
+select a, b from t , a order by rows
+select a, b from t , a row
+select a, b from t , a row select 1, 2
+select a, b from t , a rows
+select a, b from t , a rows select 1, 2
+select a, b from t , a select 1, 2
+select a, b from t , a select 1, 2 Latin1_General_CI_AS
+select a, b from t , a select 1, 2 a
+select a, b from t , a select 1, 2 b
+select a, b from t , a select 1, 2 next
+select a, b from t , a select 1, 2 offset
+select a, b from t , a select 1, 2 only
+select a, b from t , a select 1, 2 row
+select a, b from t , a select 1, 2 rows
+select a, b from t , a select 1, 2 select 1, 2
+select a, b from t , a union select 1, 2
+select a, b from t , b
+select a, b from t , b ( )
+select a, b from t , b (recompile)
+select a, b from t , b (recompile) Latin1_General_CI_AS
+select a, b from t , b (recompile) a
+select a, b from t , b (recompile) b
+select a, b from t , b (recompile) next
+select a, b from t , b (recompile) offset
+select a, b from t , b (recompile) only
+select a, b from t , b (recompile) row
+select a, b from t , b (recompile) rows
+select a, b from t , b (recompile) select 1, 2
+select a, b from t , b , Latin1_General_CI_AS
+select a, b from t , b , a
+select a, b from t , b , b
+select a, b from t , b , next
+select a, b from t , b , offset
+select a, b from t , b , only
+select a, b from t , b , row
+select a, b from t , b , rows
+select a, b from t , b Latin1_General_CI_AS
+select a, b from t , b Latin1_General_CI_AS select 1, 2
+select a, b from t , b a
+select a, b from t , b a select 1, 2
+select a, b from t , b b
+select a, b from t , b b select 1, 2
+select a, b from t , b fetch Latin1_General_CI_AS
+select a, b from t , b fetch a
+select a, b from t , b fetch b
+select a, b from t , b fetch next
+select a, b from t , b fetch offset
+select a, b from t , b fetch only
+select a, b from t , b fetch row
+select a, b from t , b fetch rows
+select a, b from t , b next
+select a, b from t , b next select 1, 2
+select a, b from t , b offset
+select a, b from t , b offset select 1, 2
+select a, b from t , b only
+select a, b from t , b only select 1, 2
+select a, b from t , b option (recompile)
+select a, b from t , b order by (recompile)
+select a, b from t , b order by 1
+select a, b from t , b order by 2
+select a, b from t , b order by Latin1_General_CI_AS
+select a, b from t , b order by a
+select a, b from t , b order by b
+select a, b from t , b order by next
+select a, b from t , b order by offset
+select a, b from t , b order by only
+select a, b from t , b order by row
+select a, b from t , b order by rows
+select a, b from t , b row
+select a, b from t , b row select 1, 2
+select a, b from t , b rows
+select a, b from t , b rows select 1, 2
+select a, b from t , b select 1, 2
+select a, b from t , b select 1, 2 Latin1_General_CI_AS
+select a, b from t , b select 1, 2 a
+select a, b from t , b select 1, 2 b
+select a, b from t , b select 1, 2 next
+select a, b from t , b select 1, 2 offset
+select a, b from t , b select 1, 2 only
+select a, b from t , b select 1, 2 row
+select a, b from t , b select 1, 2 rows
+select a, b from t , b select 1, 2 select 1, 2
+select a, b from t , b union select 1, 2
+select a, b from t , next
+select a, b from t , next ( )
+select a, b from t , next (recompile)
+select a, b from t , next (recompile) Latin1_General_CI_AS
+select a, b from t , next (recompile) a
+select a, b from t , next (recompile) b
+select a, b from t , next (recompile) next
+select a, b from t , next (recompile) offset
+select a, b from t , next (recompile) only
+select a, b from t , next (recompile) row
+select a, b from t , next (recompile) rows
+select a, b from t , next (recompile) select 1, 2
+select a, b from t , next , Latin1_General_CI_AS
+select a, b from t , next , a
+select a, b from t , next , b
+select a, b from t , next , next
+select a, b from t , next , offset
+select a, b from t , next , only
+select a, b from t , next , row
+select a, b from t , next , rows
+select a, b from t , next Latin1_General_CI_AS
+select a, b from t , next Latin1_General_CI_AS select 1, 2
+select a, b from t , next a
+select a, b from t , next a select 1, 2
+select a, b from t , next b
+select a, b from t , next b select 1, 2
+select a, b from t , next fetch Latin1_General_CI_AS
+select a, b from t , next fetch a
+select a, b from t , next fetch b
+select a, b from t , next fetch next
+select a, b from t , next fetch offset
+select a, b from t , next fetch only
+select a, b from t , next fetch row
+select a, b from t , next fetch rows
+select a, b from t , next next
+select a, b from t , next next select 1, 2
+select a, b from t , next offset
+select a, b from t , next offset select 1, 2
+select a, b from t , next only
+select a, b from t , next only select 1, 2
+select a, b from t , next option (recompile)
+select a, b from t , next order by (recompile)
+select a, b from t , next order by 1
+select a, b from t , next order by 2
+select a, b from t , next order by Latin1_General_CI_AS
+select a, b from t , next order by a
+select a, b from t , next order by b
+select a, b from t , next order by next
+select a, b from t , next order by offset
+select a, b from t , next order by only
+select a, b from t , next order by row
+select a, b from t , next order by rows
+select a, b from t , next row
+select a, b from t , next row select 1, 2
+select a, b from t , next rows
+select a, b from t , next rows select 1, 2
+select a, b from t , next select 1, 2
+select a, b from t , next select 1, 2 Latin1_General_CI_AS
+select a, b from t , next select 1, 2 a
+select a, b from t , next select 1, 2 b
+select a, b from t , next select 1, 2 next
+select a, b from t , next select 1, 2 offset
+select a, b from t , next select 1, 2 only
+select a, b from t , next select 1, 2 row
+select a, b from t , next select 1, 2 rows
+select a, b from t , next select 1, 2 select 1, 2
+select a, b from t , next union select 1, 2
+select a, b from t , offset
+select a, b from t , offset ( )
+select a, b from t , offset (recompile)
+select a, b from t , offset (recompile) Latin1_General_CI_AS
+select a, b from t , offset (recompile) a
+select a, b from t , offset (recompile) b
+select a, b from t , offset (recompile) next
+select a, b from t , offset (recompile) offset
+select a, b from t , offset (recompile) only
+select a, b from t , offset (recompile) row
+select a, b from t , offset (recompile) rows
+select a, b from t , offset (recompile) select 1, 2
+select a, b from t , offset , Latin1_General_CI_AS
+select a, b from t , offset , a
+select a, b from t , offset , b
+select a, b from t , offset , next
+select a, b from t , offset , offset
+select a, b from t , offset , only
+select a, b from t , offset , row
+select a, b from t , offset , rows
+select a, b from t , offset Latin1_General_CI_AS
+select a, b from t , offset Latin1_General_CI_AS select 1, 2
+select a, b from t , offset a
+select a, b from t , offset a select 1, 2
+select a, b from t , offset b
+select a, b from t , offset b select 1, 2
+select a, b from t , offset fetch Latin1_General_CI_AS
+select a, b from t , offset fetch a
+select a, b from t , offset fetch b
+select a, b from t , offset fetch next
+select a, b from t , offset fetch offset
+select a, b from t , offset fetch only
+select a, b from t , offset fetch row
+select a, b from t , offset fetch rows
+select a, b from t , offset next
+select a, b from t , offset next select 1, 2
+select a, b from t , offset offset
+select a, b from t , offset offset select 1, 2
+select a, b from t , offset only
+select a, b from t , offset only select 1, 2
+select a, b from t , offset option (recompile)
+select a, b from t , offset order by (recompile)
+select a, b from t , offset order by 1
+select a, b from t , offset order by 2
+select a, b from t , offset order by Latin1_General_CI_AS
+select a, b from t , offset order by a
+select a, b from t , offset order by b
+select a, b from t , offset order by next
+select a, b from t , offset order by offset
+select a, b from t , offset order by only
+select a, b from t , offset order by row
+select a, b from t , offset order by rows
+select a, b from t , offset row
+select a, b from t , offset row select 1, 2
+select a, b from t , offset rows
+select a, b from t , offset rows select 1, 2
+select a, b from t , offset select 1, 2
+select a, b from t , offset select 1, 2 Latin1_General_CI_AS
+select a, b from t , offset select 1, 2 a
+select a, b from t , offset select 1, 2 b
+select a, b from t , offset select 1, 2 next
+select a, b from t , offset select 1, 2 offset
+select a, b from t , offset select 1, 2 only
+select a, b from t , offset select 1, 2 row
+select a, b from t , offset select 1, 2 rows
+select a, b from t , offset select 1, 2 select 1, 2
+select a, b from t , offset union select 1, 2
+select a, b from t , only
+select a, b from t , only ( )
+select a, b from t , only (recompile)
+select a, b from t , only (recompile) Latin1_General_CI_AS
+select a, b from t , only (recompile) a
+select a, b from t , only (recompile) b
+select a, b from t , only (recompile) next
+select a, b from t , only (recompile) offset
+select a, b from t , only (recompile) only
+select a, b from t , only (recompile) row
+select a, b from t , only (recompile) rows
+select a, b from t , only (recompile) select 1, 2
+select a, b from t , only , Latin1_General_CI_AS
+select a, b from t , only , a
+select a, b from t , only , b
+select a, b from t , only , next
+select a, b from t , only , offset
+select a, b from t , only , only
+select a, b from t , only , row
+select a, b from t , only , rows
+select a, b from t , only Latin1_General_CI_AS
+select a, b from t , only Latin1_General_CI_AS select 1, 2
+select a, b from t , only a
+select a, b from t , only a select 1, 2
+select a, b from t , only b
+select a, b from t , only b select 1, 2
+select a, b from t , only fetch Latin1_General_CI_AS
+select a, b from t , only fetch a
+select a, b from t , only fetch b
+select a, b from t , only fetch next
+select a, b from t , only fetch offset
+select a, b from t , only fetch only
+select a, b from t , only fetch row
+select a, b from t , only fetch rows
+select a, b from t , only next
+select a, b from t , only next select 1, 2
+select a, b from t , only offset
+select a, b from t , only offset select 1, 2
+select a, b from t , only only
+select a, b from t , only only select 1, 2
+select a, b from t , only option (recompile)
+select a, b from t , only order by (recompile)
+select a, b from t , only order by 1
+select a, b from t , only order by 2
+select a, b from t , only order by Latin1_General_CI_AS
+select a, b from t , only order by a
+select a, b from t , only order by b
+select a, b from t , only order by next
+select a, b from t , only order by offset
+select a, b from t , only order by only
+select a, b from t , only order by row
+select a, b from t , only order by rows
+select a, b from t , only row
+select a, b from t , only row select 1, 2
+select a, b from t , only rows
+select a, b from t , only rows select 1, 2
+select a, b from t , only select 1, 2
+select a, b from t , only select 1, 2 Latin1_General_CI_AS
+select a, b from t , only select 1, 2 a
+select a, b from t , only select 1, 2 b
+select a, b from t , only select 1, 2 next
+select a, b from t , only select 1, 2 offset
+select a, b from t , only select 1, 2 only
+select a, b from t , only select 1, 2 row
+select a, b from t , only select 1, 2 rows
+select a, b from t , only select 1, 2 select 1, 2
+select a, b from t , only union select 1, 2
+select a, b from t , row
+select a, b from t , row ( )
+select a, b from t , row (recompile)
+select a, b from t , row (recompile) Latin1_General_CI_AS
+select a, b from t , row (recompile) a
+select a, b from t , row (recompile) b
+select a, b from t , row (recompile) next
+select a, b from t , row (recompile) offset
+select a, b from t , row (recompile) only
+select a, b from t , row (recompile) row
+select a, b from t , row (recompile) rows
+select a, b from t , row (recompile) select 1, 2
+select a, b from t , row , Latin1_General_CI_AS
+select a, b from t , row , a
+select a, b from t , row , b
+select a, b from t , row , next
+select a, b from t , row , offset
+select a, b from t , row , only
+select a, b from t , row , row
+select a, b from t , row , rows
+select a, b from t , row Latin1_General_CI_AS
+select a, b from t , row Latin1_General_CI_AS select 1, 2
+select a, b from t , row a
+select a, b from t , row a select 1, 2
+select a, b from t , row b
+select a, b from t , row b select 1, 2
+select a, b from t , row fetch Latin1_General_CI_AS
+select a, b from t , row fetch a
+select a, b from t , row fetch b
+select a, b from t , row fetch next
+select a, b from t , row fetch offset
+select a, b from t , row fetch only
+select a, b from t , row fetch row
+select a, b from t , row fetch rows
+select a, b from t , row next
+select a, b from t , row next select 1, 2
+select a, b from t , row offset
+select a, b from t , row offset select 1, 2
+select a, b from t , row only
+select a, b from t , row only select 1, 2
+select a, b from t , row option (recompile)
+select a, b from t , row order by (recompile)
+select a, b from t , row order by 1
+select a, b from t , row order by 2
+select a, b from t , row order by Latin1_General_CI_AS
+select a, b from t , row order by a
+select a, b from t , row order by b
+select a, b from t , row order by next
+select a, b from t , row order by offset
+select a, b from t , row order by only
+select a, b from t , row order by row
+select a, b from t , row order by rows
+select a, b from t , row row
+select a, b from t , row row select 1, 2
+select a, b from t , row rows
+select a, b from t , row rows select 1, 2
+select a, b from t , row select 1, 2
+select a, b from t , row select 1, 2 Latin1_General_CI_AS
+select a, b from t , row select 1, 2 a
+select a, b from t , row select 1, 2 b
+select a, b from t , row select 1, 2 next
+select a, b from t , row select 1, 2 offset
+select a, b from t , row select 1, 2 only
+select a, b from t , row select 1, 2 row
+select a, b from t , row select 1, 2 rows
+select a, b from t , row select 1, 2 select 1, 2
+select a, b from t , row union select 1, 2
+select a, b from t , rows
+select a, b from t , rows ( )
+select a, b from t , rows (recompile)
+select a, b from t , rows (recompile) Latin1_General_CI_AS
+select a, b from t , rows (recompile) a
+select a, b from t , rows (recompile) b
+select a, b from t , rows (recompile) next
+select a, b from t , rows (recompile) offset
+select a, b from t , rows (recompile) only
+select a, b from t , rows (recompile) row
+select a, b from t , rows (recompile) rows
+select a, b from t , rows (recompile) select 1, 2
+select a, b from t , rows , Latin1_General_CI_AS
+select a, b from t , rows , a
+select a, b from t , rows , b
+select a, b from t , rows , next
+select a, b from t , rows , offset
+select a, b from t , rows , only
+select a, b from t , rows , row
+select a, b from t , rows , rows
+select a, b from t , rows Latin1_General_CI_AS
+select a, b from t , rows Latin1_General_CI_AS select 1, 2
+select a, b from t , rows a
+select a, b from t , rows a select 1, 2
+select a, b from t , rows b
+select a, b from t , rows b select 1, 2
+select a, b from t , rows fetch Latin1_General_CI_AS
+select a, b from t , rows fetch a
+select a, b from t , rows fetch b
+select a, b from t , rows fetch next
+select a, b from t , rows fetch offset
+select a, b from t , rows fetch only
+select a, b from t , rows fetch row
+select a, b from t , rows fetch rows
+select a, b from t , rows next
+select a, b from t , rows next select 1, 2
+select a, b from t , rows offset
+select a, b from t , rows offset select 1, 2
+select a, b from t , rows only
+select a, b from t , rows only select 1, 2
+select a, b from t , rows option (recompile)
+select a, b from t , rows order by (recompile)
+select a, b from t , rows order by 1
+select a, b from t , rows order by 2
+select a, b from t , rows order by Latin1_General_CI_AS
+select a, b from t , rows order by a
+select a, b from t , rows order by b
+select a, b from t , rows order by next
+select a, b from t , rows order by offset
+select a, b from t , rows order by only
+select a, b from t , rows order by row
+select a, b from t , rows order by rows
+select a, b from t , rows row
+select a, b from t , rows row select 1, 2
+select a, b from t , rows rows
+select a, b from t , rows rows select 1, 2
+select a, b from t , rows select 1, 2
+select a, b from t , rows select 1, 2 Latin1_General_CI_AS
+select a, b from t , rows select 1, 2 a
+select a, b from t , rows select 1, 2 b
+select a, b from t , rows select 1, 2 next
+select a, b from t , rows select 1, 2 offset
+select a, b from t , rows select 1, 2 only
+select a, b from t , rows select 1, 2 row
+select a, b from t , rows select 1, 2 rows
+select a, b from t , rows select 1, 2 select 1, 2
+select a, b from t , rows union select 1, 2
+select a, b from t Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS (recompile)
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS a
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS b
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS next
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS offset
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS only
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS row
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS rows
+select a, b from t Latin1_General_CI_AS , Latin1_General_CI_AS select 1, 2
+select a, b from t Latin1_General_CI_AS , a
+select a, b from t Latin1_General_CI_AS , a (recompile)
+select a, b from t Latin1_General_CI_AS , a Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , a a
+select a, b from t Latin1_General_CI_AS , a b
+select a, b from t Latin1_General_CI_AS , a next
+select a, b from t Latin1_General_CI_AS , a offset
+select a, b from t Latin1_General_CI_AS , a only
+select a, b from t Latin1_General_CI_AS , a row
+select a, b from t Latin1_General_CI_AS , a rows
+select a, b from t Latin1_General_CI_AS , a select 1, 2
+select a, b from t Latin1_General_CI_AS , b
+select a, b from t Latin1_General_CI_AS , b (recompile)
+select a, b from t Latin1_General_CI_AS , b Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , b a
+select a, b from t Latin1_General_CI_AS , b b
+select a, b from t Latin1_General_CI_AS , b next
+select a, b from t Latin1_General_CI_AS , b offset
+select a, b from t Latin1_General_CI_AS , b only
+select a, b from t Latin1_General_CI_AS , b row
+select a, b from t Latin1_General_CI_AS , b rows
+select a, b from t Latin1_General_CI_AS , b select 1, 2
+select a, b from t Latin1_General_CI_AS , next
+select a, b from t Latin1_General_CI_AS , next (recompile)
+select a, b from t Latin1_General_CI_AS , next Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , next a
+select a, b from t Latin1_General_CI_AS , next b
+select a, b from t Latin1_General_CI_AS , next next
+select a, b from t Latin1_General_CI_AS , next offset
+select a, b from t Latin1_General_CI_AS , next only
+select a, b from t Latin1_General_CI_AS , next row
+select a, b from t Latin1_General_CI_AS , next rows
+select a, b from t Latin1_General_CI_AS , next select 1, 2
+select a, b from t Latin1_General_CI_AS , offset
+select a, b from t Latin1_General_CI_AS , offset (recompile)
+select a, b from t Latin1_General_CI_AS , offset Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , offset a
+select a, b from t Latin1_General_CI_AS , offset b
+select a, b from t Latin1_General_CI_AS , offset next
+select a, b from t Latin1_General_CI_AS , offset offset
+select a, b from t Latin1_General_CI_AS , offset only
+select a, b from t Latin1_General_CI_AS , offset row
+select a, b from t Latin1_General_CI_AS , offset rows
+select a, b from t Latin1_General_CI_AS , offset select 1, 2
+select a, b from t Latin1_General_CI_AS , only
+select a, b from t Latin1_General_CI_AS , only (recompile)
+select a, b from t Latin1_General_CI_AS , only Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , only a
+select a, b from t Latin1_General_CI_AS , only b
+select a, b from t Latin1_General_CI_AS , only next
+select a, b from t Latin1_General_CI_AS , only offset
+select a, b from t Latin1_General_CI_AS , only only
+select a, b from t Latin1_General_CI_AS , only row
+select a, b from t Latin1_General_CI_AS , only rows
+select a, b from t Latin1_General_CI_AS , only select 1, 2
+select a, b from t Latin1_General_CI_AS , row
+select a, b from t Latin1_General_CI_AS , row (recompile)
+select a, b from t Latin1_General_CI_AS , row Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , row a
+select a, b from t Latin1_General_CI_AS , row b
+select a, b from t Latin1_General_CI_AS , row next
+select a, b from t Latin1_General_CI_AS , row offset
+select a, b from t Latin1_General_CI_AS , row only
+select a, b from t Latin1_General_CI_AS , row row
+select a, b from t Latin1_General_CI_AS , row rows
+select a, b from t Latin1_General_CI_AS , row select 1, 2
+select a, b from t Latin1_General_CI_AS , rows
+select a, b from t Latin1_General_CI_AS , rows (recompile)
+select a, b from t Latin1_General_CI_AS , rows Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS , rows a
+select a, b from t Latin1_General_CI_AS , rows b
+select a, b from t Latin1_General_CI_AS , rows next
+select a, b from t Latin1_General_CI_AS , rows offset
+select a, b from t Latin1_General_CI_AS , rows only
+select a, b from t Latin1_General_CI_AS , rows row
+select a, b from t Latin1_General_CI_AS , rows rows
+select a, b from t Latin1_General_CI_AS , rows select 1, 2
+select a, b from t Latin1_General_CI_AS fetch Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS fetch Latin1_General_CI_AS select 1, 2
+select a, b from t Latin1_General_CI_AS fetch a
+select a, b from t Latin1_General_CI_AS fetch a select 1, 2
+select a, b from t Latin1_General_CI_AS fetch b
+select a, b from t Latin1_General_CI_AS fetch b select 1, 2
+select a, b from t Latin1_General_CI_AS fetch next
+select a, b from t Latin1_General_CI_AS fetch next select 1, 2
+select a, b from t Latin1_General_CI_AS fetch offset
+select a, b from t Latin1_General_CI_AS fetch offset select 1, 2
+select a, b from t Latin1_General_CI_AS fetch only
+select a, b from t Latin1_General_CI_AS fetch only select 1, 2
+select a, b from t Latin1_General_CI_AS fetch row
+select a, b from t Latin1_General_CI_AS fetch row select 1, 2
+select a, b from t Latin1_General_CI_AS fetch rows
+select a, b from t Latin1_General_CI_AS fetch rows select 1, 2
+select a, b from t Latin1_General_CI_AS option (recompile)
+select a, b from t Latin1_General_CI_AS option (recompile) select 1, 2
+select a, b from t Latin1_General_CI_AS order by 1
+select a, b from t Latin1_General_CI_AS order by 1 asc
+select a, b from t Latin1_General_CI_AS order by 1 desc
+select a, b from t Latin1_General_CI_AS order by 1 select 1, 2
+select a, b from t Latin1_General_CI_AS order by 2
+select a, b from t Latin1_General_CI_AS order by 2 asc
+select a, b from t Latin1_General_CI_AS order by 2 desc
+select a, b from t Latin1_General_CI_AS order by 2 select 1, 2
+select a, b from t Latin1_General_CI_AS order by a
+select a, b from t Latin1_General_CI_AS order by a asc
+select a, b from t Latin1_General_CI_AS order by a desc
+select a, b from t Latin1_General_CI_AS order by a select 1, 2
+select a, b from t Latin1_General_CI_AS order by b
+select a, b from t Latin1_General_CI_AS order by b asc
+select a, b from t Latin1_General_CI_AS order by b desc
+select a, b from t Latin1_General_CI_AS order by b select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 , 1
+select a, b from t Latin1_General_CI_AS select 1, 2 , 2
+select a, b from t Latin1_General_CI_AS select 1, 2 Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 a
+select a, b from t Latin1_General_CI_AS select 1, 2 a select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 b
+select a, b from t Latin1_General_CI_AS select 1, 2 b select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch a
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch b
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch next
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch offset
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch only
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch row
+select a, b from t Latin1_General_CI_AS select 1, 2 fetch rows
+select a, b from t Latin1_General_CI_AS select 1, 2 next
+select a, b from t Latin1_General_CI_AS select 1, 2 next select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 offset
+select a, b from t Latin1_General_CI_AS select 1, 2 offset select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 only
+select a, b from t Latin1_General_CI_AS select 1, 2 only select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 option (recompile)
+select a, b from t Latin1_General_CI_AS select 1, 2 order by 1
+select a, b from t Latin1_General_CI_AS select 1, 2 order by 2
+select a, b from t Latin1_General_CI_AS select 1, 2 row
+select a, b from t Latin1_General_CI_AS select 1, 2 row select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 rows
+select a, b from t Latin1_General_CI_AS select 1, 2 rows select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 a
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 b
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 next
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 offset
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 only
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 row
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 rows
+select a, b from t Latin1_General_CI_AS select 1, 2 select 1, 2 select 1, 2
+select a, b from t Latin1_General_CI_AS select 1, 2 union select 1, 2
+select a, b from t Latin1_General_CI_AS union all select 1, 2
+select a, b from t Latin1_General_CI_AS union select 1, 2
+select a, b from t Latin1_General_CI_AS union select 1, 2 Latin1_General_CI_AS
+select a, b from t Latin1_General_CI_AS union select 1, 2 a
+select a, b from t Latin1_General_CI_AS union select 1, 2 b
+select a, b from t Latin1_General_CI_AS union select 1, 2 next
+select a, b from t Latin1_General_CI_AS union select 1, 2 offset
+select a, b from t Latin1_General_CI_AS union select 1, 2 only
+select a, b from t Latin1_General_CI_AS union select 1, 2 row
+select a, b from t Latin1_General_CI_AS union select 1, 2 rows
+select a, b from t Latin1_General_CI_AS union select 1, 2 select 1, 2
+select a, b from t a
+select a, b from t a , Latin1_General_CI_AS
+select a, b from t a , Latin1_General_CI_AS (recompile)
+select a, b from t a , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t a , Latin1_General_CI_AS a
+select a, b from t a , Latin1_General_CI_AS b
+select a, b from t a , Latin1_General_CI_AS next
+select a, b from t a , Latin1_General_CI_AS offset
+select a, b from t a , Latin1_General_CI_AS only
+select a, b from t a , Latin1_General_CI_AS row
+select a, b from t a , Latin1_General_CI_AS rows
+select a, b from t a , Latin1_General_CI_AS select 1, 2
+select a, b from t a , a
+select a, b from t a , a (recompile)
+select a, b from t a , a Latin1_General_CI_AS
+select a, b from t a , a a
+select a, b from t a , a b
+select a, b from t a , a next
+select a, b from t a , a offset
+select a, b from t a , a only
+select a, b from t a , a row
+select a, b from t a , a rows
+select a, b from t a , a select 1, 2
+select a, b from t a , b
+select a, b from t a , b (recompile)
+select a, b from t a , b Latin1_General_CI_AS
+select a, b from t a , b a
+select a, b from t a , b b
+select a, b from t a , b next
+select a, b from t a , b offset
+select a, b from t a , b only
+select a, b from t a , b row
+select a, b from t a , b rows
+select a, b from t a , b select 1, 2
+select a, b from t a , next
+select a, b from t a , next (recompile)
+select a, b from t a , next Latin1_General_CI_AS
+select a, b from t a , next a
+select a, b from t a , next b
+select a, b from t a , next next
+select a, b from t a , next offset
+select a, b from t a , next only
+select a, b from t a , next row
+select a, b from t a , next rows
+select a, b from t a , next select 1, 2
+select a, b from t a , offset
+select a, b from t a , offset (recompile)
+select a, b from t a , offset Latin1_General_CI_AS
+select a, b from t a , offset a
+select a, b from t a , offset b
+select a, b from t a , offset next
+select a, b from t a , offset offset
+select a, b from t a , offset only
+select a, b from t a , offset row
+select a, b from t a , offset rows
+select a, b from t a , offset select 1, 2
+select a, b from t a , only
+select a, b from t a , only (recompile)
+select a, b from t a , only Latin1_General_CI_AS
+select a, b from t a , only a
+select a, b from t a , only b
+select a, b from t a , only next
+select a, b from t a , only offset
+select a, b from t a , only only
+select a, b from t a , only row
+select a, b from t a , only rows
+select a, b from t a , only select 1, 2
+select a, b from t a , row
+select a, b from t a , row (recompile)
+select a, b from t a , row Latin1_General_CI_AS
+select a, b from t a , row a
+select a, b from t a , row b
+select a, b from t a , row next
+select a, b from t a , row offset
+select a, b from t a , row only
+select a, b from t a , row row
+select a, b from t a , row rows
+select a, b from t a , row select 1, 2
+select a, b from t a , rows
+select a, b from t a , rows (recompile)
+select a, b from t a , rows Latin1_General_CI_AS
+select a, b from t a , rows a
+select a, b from t a , rows b
+select a, b from t a , rows next
+select a, b from t a , rows offset
+select a, b from t a , rows only
+select a, b from t a , rows row
+select a, b from t a , rows rows
+select a, b from t a , rows select 1, 2
+select a, b from t a fetch Latin1_General_CI_AS
+select a, b from t a fetch Latin1_General_CI_AS select 1, 2
+select a, b from t a fetch a
+select a, b from t a fetch a select 1, 2
+select a, b from t a fetch b
+select a, b from t a fetch b select 1, 2
+select a, b from t a fetch next
+select a, b from t a fetch next select 1, 2
+select a, b from t a fetch offset
+select a, b from t a fetch offset select 1, 2
+select a, b from t a fetch only
+select a, b from t a fetch only select 1, 2
+select a, b from t a fetch row
+select a, b from t a fetch row select 1, 2
+select a, b from t a fetch rows
+select a, b from t a fetch rows select 1, 2
+select a, b from t a option (recompile)
+select a, b from t a option (recompile) select 1, 2
+select a, b from t a order by 1
+select a, b from t a order by 1 asc
+select a, b from t a order by 1 desc
+select a, b from t a order by 1 select 1, 2
+select a, b from t a order by 2
+select a, b from t a order by 2 asc
+select a, b from t a order by 2 desc
+select a, b from t a order by 2 select 1, 2
+select a, b from t a order by a
+select a, b from t a order by a asc
+select a, b from t a order by a desc
+select a, b from t a order by a select 1, 2
+select a, b from t a order by b
+select a, b from t a order by b asc
+select a, b from t a order by b desc
+select a, b from t a order by b select 1, 2
+select a, b from t a select 1, 2
+select a, b from t a select 1, 2 , 1
+select a, b from t a select 1, 2 , 2
+select a, b from t a select 1, 2 Latin1_General_CI_AS
+select a, b from t a select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t a select 1, 2 a
+select a, b from t a select 1, 2 a select 1, 2
+select a, b from t a select 1, 2 b
+select a, b from t a select 1, 2 b select 1, 2
+select a, b from t a select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t a select 1, 2 fetch a
+select a, b from t a select 1, 2 fetch b
+select a, b from t a select 1, 2 fetch next
+select a, b from t a select 1, 2 fetch offset
+select a, b from t a select 1, 2 fetch only
+select a, b from t a select 1, 2 fetch row
+select a, b from t a select 1, 2 fetch rows
+select a, b from t a select 1, 2 next
+select a, b from t a select 1, 2 next select 1, 2
+select a, b from t a select 1, 2 offset
+select a, b from t a select 1, 2 offset select 1, 2
+select a, b from t a select 1, 2 only
+select a, b from t a select 1, 2 only select 1, 2
+select a, b from t a select 1, 2 option (recompile)
+select a, b from t a select 1, 2 order by 1
+select a, b from t a select 1, 2 order by 2
+select a, b from t a select 1, 2 row
+select a, b from t a select 1, 2 row select 1, 2
+select a, b from t a select 1, 2 rows
+select a, b from t a select 1, 2 rows select 1, 2
+select a, b from t a select 1, 2 select 1, 2
+select a, b from t a select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t a select 1, 2 select 1, 2 a
+select a, b from t a select 1, 2 select 1, 2 b
+select a, b from t a select 1, 2 select 1, 2 next
+select a, b from t a select 1, 2 select 1, 2 offset
+select a, b from t a select 1, 2 select 1, 2 only
+select a, b from t a select 1, 2 select 1, 2 row
+select a, b from t a select 1, 2 select 1, 2 rows
+select a, b from t a select 1, 2 select 1, 2 select 1, 2
+select a, b from t a select 1, 2 union select 1, 2
+select a, b from t a union all select 1, 2
+select a, b from t a union select 1, 2
+select a, b from t a union select 1, 2 Latin1_General_CI_AS
+select a, b from t a union select 1, 2 a
+select a, b from t a union select 1, 2 b
+select a, b from t a union select 1, 2 next
+select a, b from t a union select 1, 2 offset
+select a, b from t a union select 1, 2 only
+select a, b from t a union select 1, 2 row
+select a, b from t a union select 1, 2 rows
+select a, b from t a union select 1, 2 select 1, 2
+select a, b from t b
+select a, b from t b , Latin1_General_CI_AS
+select a, b from t b , Latin1_General_CI_AS (recompile)
+select a, b from t b , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t b , Latin1_General_CI_AS a
+select a, b from t b , Latin1_General_CI_AS b
+select a, b from t b , Latin1_General_CI_AS next
+select a, b from t b , Latin1_General_CI_AS offset
+select a, b from t b , Latin1_General_CI_AS only
+select a, b from t b , Latin1_General_CI_AS row
+select a, b from t b , Latin1_General_CI_AS rows
+select a, b from t b , Latin1_General_CI_AS select 1, 2
+select a, b from t b , a
+select a, b from t b , a (recompile)
+select a, b from t b , a Latin1_General_CI_AS
+select a, b from t b , a a
+select a, b from t b , a b
+select a, b from t b , a next
+select a, b from t b , a offset
+select a, b from t b , a only
+select a, b from t b , a row
+select a, b from t b , a rows
+select a, b from t b , a select 1, 2
+select a, b from t b , b
+select a, b from t b , b (recompile)
+select a, b from t b , b Latin1_General_CI_AS
+select a, b from t b , b a
+select a, b from t b , b b
+select a, b from t b , b next
+select a, b from t b , b offset
+select a, b from t b , b only
+select a, b from t b , b row
+select a, b from t b , b rows
+select a, b from t b , b select 1, 2
+select a, b from t b , next
+select a, b from t b , next (recompile)
+select a, b from t b , next Latin1_General_CI_AS
+select a, b from t b , next a
+select a, b from t b , next b
+select a, b from t b , next next
+select a, b from t b , next offset
+select a, b from t b , next only
+select a, b from t b , next row
+select a, b from t b , next rows
+select a, b from t b , next select 1, 2
+select a, b from t b , offset
+select a, b from t b , offset (recompile)
+select a, b from t b , offset Latin1_General_CI_AS
+select a, b from t b , offset a
+select a, b from t b , offset b
+select a, b from t b , offset next
+select a, b from t b , offset offset
+select a, b from t b , offset only
+select a, b from t b , offset row
+select a, b from t b , offset rows
+select a, b from t b , offset select 1, 2
+select a, b from t b , only
+select a, b from t b , only (recompile)
+select a, b from t b , only Latin1_General_CI_AS
+select a, b from t b , only a
+select a, b from t b , only b
+select a, b from t b , only next
+select a, b from t b , only offset
+select a, b from t b , only only
+select a, b from t b , only row
+select a, b from t b , only rows
+select a, b from t b , only select 1, 2
+select a, b from t b , row
+select a, b from t b , row (recompile)
+select a, b from t b , row Latin1_General_CI_AS
+select a, b from t b , row a
+select a, b from t b , row b
+select a, b from t b , row next
+select a, b from t b , row offset
+select a, b from t b , row only
+select a, b from t b , row row
+select a, b from t b , row rows
+select a, b from t b , row select 1, 2
+select a, b from t b , rows
+select a, b from t b , rows (recompile)
+select a, b from t b , rows Latin1_General_CI_AS
+select a, b from t b , rows a
+select a, b from t b , rows b
+select a, b from t b , rows next
+select a, b from t b , rows offset
+select a, b from t b , rows only
+select a, b from t b , rows row
+select a, b from t b , rows rows
+select a, b from t b , rows select 1, 2
+select a, b from t b fetch Latin1_General_CI_AS
+select a, b from t b fetch Latin1_General_CI_AS select 1, 2
+select a, b from t b fetch a
+select a, b from t b fetch a select 1, 2
+select a, b from t b fetch b
+select a, b from t b fetch b select 1, 2
+select a, b from t b fetch next
+select a, b from t b fetch next select 1, 2
+select a, b from t b fetch offset
+select a, b from t b fetch offset select 1, 2
+select a, b from t b fetch only
+select a, b from t b fetch only select 1, 2
+select a, b from t b fetch row
+select a, b from t b fetch row select 1, 2
+select a, b from t b fetch rows
+select a, b from t b fetch rows select 1, 2
+select a, b from t b option (recompile)
+select a, b from t b option (recompile) select 1, 2
+select a, b from t b order by 1
+select a, b from t b order by 1 asc
+select a, b from t b order by 1 desc
+select a, b from t b order by 1 select 1, 2
+select a, b from t b order by 2
+select a, b from t b order by 2 asc
+select a, b from t b order by 2 desc
+select a, b from t b order by 2 select 1, 2
+select a, b from t b order by a
+select a, b from t b order by a asc
+select a, b from t b order by a desc
+select a, b from t b order by a select 1, 2
+select a, b from t b order by b
+select a, b from t b order by b asc
+select a, b from t b order by b desc
+select a, b from t b order by b select 1, 2
+select a, b from t b select 1, 2
+select a, b from t b select 1, 2 , 1
+select a, b from t b select 1, 2 , 2
+select a, b from t b select 1, 2 Latin1_General_CI_AS
+select a, b from t b select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t b select 1, 2 a
+select a, b from t b select 1, 2 a select 1, 2
+select a, b from t b select 1, 2 b
+select a, b from t b select 1, 2 b select 1, 2
+select a, b from t b select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t b select 1, 2 fetch a
+select a, b from t b select 1, 2 fetch b
+select a, b from t b select 1, 2 fetch next
+select a, b from t b select 1, 2 fetch offset
+select a, b from t b select 1, 2 fetch only
+select a, b from t b select 1, 2 fetch row
+select a, b from t b select 1, 2 fetch rows
+select a, b from t b select 1, 2 next
+select a, b from t b select 1, 2 next select 1, 2
+select a, b from t b select 1, 2 offset
+select a, b from t b select 1, 2 offset select 1, 2
+select a, b from t b select 1, 2 only
+select a, b from t b select 1, 2 only select 1, 2
+select a, b from t b select 1, 2 option (recompile)
+select a, b from t b select 1, 2 order by 1
+select a, b from t b select 1, 2 order by 2
+select a, b from t b select 1, 2 row
+select a, b from t b select 1, 2 row select 1, 2
+select a, b from t b select 1, 2 rows
+select a, b from t b select 1, 2 rows select 1, 2
+select a, b from t b select 1, 2 select 1, 2
+select a, b from t b select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t b select 1, 2 select 1, 2 a
+select a, b from t b select 1, 2 select 1, 2 b
+select a, b from t b select 1, 2 select 1, 2 next
+select a, b from t b select 1, 2 select 1, 2 offset
+select a, b from t b select 1, 2 select 1, 2 only
+select a, b from t b select 1, 2 select 1, 2 row
+select a, b from t b select 1, 2 select 1, 2 rows
+select a, b from t b select 1, 2 select 1, 2 select 1, 2
+select a, b from t b select 1, 2 union select 1, 2
+select a, b from t b union all select 1, 2
+select a, b from t b union select 1, 2
+select a, b from t b union select 1, 2 Latin1_General_CI_AS
+select a, b from t b union select 1, 2 a
+select a, b from t b union select 1, 2 b
+select a, b from t b union select 1, 2 next
+select a, b from t b union select 1, 2 offset
+select a, b from t b union select 1, 2 only
+select a, b from t b union select 1, 2 row
+select a, b from t b union select 1, 2 rows
+select a, b from t b union select 1, 2 select 1, 2
+select a, b from t fetch Latin1_General_CI_AS
+select a, b from t fetch Latin1_General_CI_AS fetch Latin1_General_CI_AS
+select a, b from t fetch Latin1_General_CI_AS fetch a
+select a, b from t fetch Latin1_General_CI_AS fetch b
+select a, b from t fetch Latin1_General_CI_AS fetch next
+select a, b from t fetch Latin1_General_CI_AS fetch offset
+select a, b from t fetch Latin1_General_CI_AS fetch only
+select a, b from t fetch Latin1_General_CI_AS fetch row
+select a, b from t fetch Latin1_General_CI_AS fetch rows
+select a, b from t fetch Latin1_General_CI_AS select 1, 2
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 a
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 b
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 next
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 offset
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 only
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 row
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 rows
+select a, b from t fetch Latin1_General_CI_AS select 1, 2 select 1, 2
+select a, b from t fetch a
+select a, b from t fetch a fetch Latin1_General_CI_AS
+select a, b from t fetch a fetch a
+select a, b from t fetch a fetch b
+select a, b from t fetch a fetch next
+select a, b from t fetch a fetch offset
+select a, b from t fetch a fetch only
+select a, b from t fetch a fetch row
+select a, b from t fetch a fetch rows
+select a, b from t fetch a select 1, 2
+select a, b from t fetch a select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch a select 1, 2 a
+select a, b from t fetch a select 1, 2 b
+select a, b from t fetch a select 1, 2 next
+select a, b from t fetch a select 1, 2 offset
+select a, b from t fetch a select 1, 2 only
+select a, b from t fetch a select 1, 2 row
+select a, b from t fetch a select 1, 2 rows
+select a, b from t fetch a select 1, 2 select 1, 2
+select a, b from t fetch b
+select a, b from t fetch b fetch Latin1_General_CI_AS
+select a, b from t fetch b fetch a
+select a, b from t fetch b fetch b
+select a, b from t fetch b fetch next
+select a, b from t fetch b fetch offset
+select a, b from t fetch b fetch only
+select a, b from t fetch b fetch row
+select a, b from t fetch b fetch rows
+select a, b from t fetch b select 1, 2
+select a, b from t fetch b select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch b select 1, 2 a
+select a, b from t fetch b select 1, 2 b
+select a, b from t fetch b select 1, 2 next
+select a, b from t fetch b select 1, 2 offset
+select a, b from t fetch b select 1, 2 only
+select a, b from t fetch b select 1, 2 row
+select a, b from t fetch b select 1, 2 rows
+select a, b from t fetch b select 1, 2 select 1, 2
+select a, b from t fetch next
+select a, b from t fetch next fetch Latin1_General_CI_AS
+select a, b from t fetch next fetch a
+select a, b from t fetch next fetch b
+select a, b from t fetch next fetch next
+select a, b from t fetch next fetch offset
+select a, b from t fetch next fetch only
+select a, b from t fetch next fetch row
+select a, b from t fetch next fetch rows
+select a, b from t fetch next select 1, 2
+select a, b from t fetch next select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch next select 1, 2 a
+select a, b from t fetch next select 1, 2 b
+select a, b from t fetch next select 1, 2 next
+select a, b from t fetch next select 1, 2 offset
+select a, b from t fetch next select 1, 2 only
+select a, b from t fetch next select 1, 2 row
+select a, b from t fetch next select 1, 2 rows
+select a, b from t fetch next select 1, 2 select 1, 2
+select a, b from t fetch offset
+select a, b from t fetch offset fetch Latin1_General_CI_AS
+select a, b from t fetch offset fetch a
+select a, b from t fetch offset fetch b
+select a, b from t fetch offset fetch next
+select a, b from t fetch offset fetch offset
+select a, b from t fetch offset fetch only
+select a, b from t fetch offset fetch row
+select a, b from t fetch offset fetch rows
+select a, b from t fetch offset select 1, 2
+select a, b from t fetch offset select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch offset select 1, 2 a
+select a, b from t fetch offset select 1, 2 b
+select a, b from t fetch offset select 1, 2 next
+select a, b from t fetch offset select 1, 2 offset
+select a, b from t fetch offset select 1, 2 only
+select a, b from t fetch offset select 1, 2 row
+select a, b from t fetch offset select 1, 2 rows
+select a, b from t fetch offset select 1, 2 select 1, 2
+select a, b from t fetch only
+select a, b from t fetch only fetch Latin1_General_CI_AS
+select a, b from t fetch only fetch a
+select a, b from t fetch only fetch b
+select a, b from t fetch only fetch next
+select a, b from t fetch only fetch offset
+select a, b from t fetch only fetch only
+select a, b from t fetch only fetch row
+select a, b from t fetch only fetch rows
+select a, b from t fetch only select 1, 2
+select a, b from t fetch only select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch only select 1, 2 a
+select a, b from t fetch only select 1, 2 b
+select a, b from t fetch only select 1, 2 next
+select a, b from t fetch only select 1, 2 offset
+select a, b from t fetch only select 1, 2 only
+select a, b from t fetch only select 1, 2 row
+select a, b from t fetch only select 1, 2 rows
+select a, b from t fetch only select 1, 2 select 1, 2
+select a, b from t fetch row
+select a, b from t fetch row fetch Latin1_General_CI_AS
+select a, b from t fetch row fetch a
+select a, b from t fetch row fetch b
+select a, b from t fetch row fetch next
+select a, b from t fetch row fetch offset
+select a, b from t fetch row fetch only
+select a, b from t fetch row fetch row
+select a, b from t fetch row fetch rows
+select a, b from t fetch row select 1, 2
+select a, b from t fetch row select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch row select 1, 2 a
+select a, b from t fetch row select 1, 2 b
+select a, b from t fetch row select 1, 2 next
+select a, b from t fetch row select 1, 2 offset
+select a, b from t fetch row select 1, 2 only
+select a, b from t fetch row select 1, 2 row
+select a, b from t fetch row select 1, 2 rows
+select a, b from t fetch row select 1, 2 select 1, 2
+select a, b from t fetch rows
+select a, b from t fetch rows fetch Latin1_General_CI_AS
+select a, b from t fetch rows fetch a
+select a, b from t fetch rows fetch b
+select a, b from t fetch rows fetch next
+select a, b from t fetch rows fetch offset
+select a, b from t fetch rows fetch only
+select a, b from t fetch rows fetch row
+select a, b from t fetch rows fetch rows
+select a, b from t fetch rows select 1, 2
+select a, b from t fetch rows select 1, 2 Latin1_General_CI_AS
+select a, b from t fetch rows select 1, 2 a
+select a, b from t fetch rows select 1, 2 b
+select a, b from t fetch rows select 1, 2 next
+select a, b from t fetch rows select 1, 2 offset
+select a, b from t fetch rows select 1, 2 only
+select a, b from t fetch rows select 1, 2 row
+select a, b from t fetch rows select 1, 2 rows
+select a, b from t fetch rows select 1, 2 select 1, 2
+select a, b from t next
+select a, b from t next , Latin1_General_CI_AS
+select a, b from t next , Latin1_General_CI_AS (recompile)
+select a, b from t next , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t next , Latin1_General_CI_AS a
+select a, b from t next , Latin1_General_CI_AS b
+select a, b from t next , Latin1_General_CI_AS next
+select a, b from t next , Latin1_General_CI_AS offset
+select a, b from t next , Latin1_General_CI_AS only
+select a, b from t next , Latin1_General_CI_AS row
+select a, b from t next , Latin1_General_CI_AS rows
+select a, b from t next , Latin1_General_CI_AS select 1, 2
+select a, b from t next , a
+select a, b from t next , a (recompile)
+select a, b from t next , a Latin1_General_CI_AS
+select a, b from t next , a a
+select a, b from t next , a b
+select a, b from t next , a next
+select a, b from t next , a offset
+select a, b from t next , a only
+select a, b from t next , a row
+select a, b from t next , a rows
+select a, b from t next , a select 1, 2
+select a, b from t next , b
+select a, b from t next , b (recompile)
+select a, b from t next , b Latin1_General_CI_AS
+select a, b from t next , b a
+select a, b from t next , b b
+select a, b from t next , b next
+select a, b from t next , b offset
+select a, b from t next , b only
+select a, b from t next , b row
+select a, b from t next , b rows
+select a, b from t next , b select 1, 2
+select a, b from t next , next
+select a, b from t next , next (recompile)
+select a, b from t next , next Latin1_General_CI_AS
+select a, b from t next , next a
+select a, b from t next , next b
+select a, b from t next , next next
+select a, b from t next , next offset
+select a, b from t next , next only
+select a, b from t next , next row
+select a, b from t next , next rows
+select a, b from t next , next select 1, 2
+select a, b from t next , offset
+select a, b from t next , offset (recompile)
+select a, b from t next , offset Latin1_General_CI_AS
+select a, b from t next , offset a
+select a, b from t next , offset b
+select a, b from t next , offset next
+select a, b from t next , offset offset
+select a, b from t next , offset only
+select a, b from t next , offset row
+select a, b from t next , offset rows
+select a, b from t next , offset select 1, 2
+select a, b from t next , only
+select a, b from t next , only (recompile)
+select a, b from t next , only Latin1_General_CI_AS
+select a, b from t next , only a
+select a, b from t next , only b
+select a, b from t next , only next
+select a, b from t next , only offset
+select a, b from t next , only only
+select a, b from t next , only row
+select a, b from t next , only rows
+select a, b from t next , only select 1, 2
+select a, b from t next , row
+select a, b from t next , row (recompile)
+select a, b from t next , row Latin1_General_CI_AS
+select a, b from t next , row a
+select a, b from t next , row b
+select a, b from t next , row next
+select a, b from t next , row offset
+select a, b from t next , row only
+select a, b from t next , row row
+select a, b from t next , row rows
+select a, b from t next , row select 1, 2
+select a, b from t next , rows
+select a, b from t next , rows (recompile)
+select a, b from t next , rows Latin1_General_CI_AS
+select a, b from t next , rows a
+select a, b from t next , rows b
+select a, b from t next , rows next
+select a, b from t next , rows offset
+select a, b from t next , rows only
+select a, b from t next , rows row
+select a, b from t next , rows rows
+select a, b from t next , rows select 1, 2
+select a, b from t next fetch Latin1_General_CI_AS
+select a, b from t next fetch Latin1_General_CI_AS select 1, 2
+select a, b from t next fetch a
+select a, b from t next fetch a select 1, 2
+select a, b from t next fetch b
+select a, b from t next fetch b select 1, 2
+select a, b from t next fetch next
+select a, b from t next fetch next select 1, 2
+select a, b from t next fetch offset
+select a, b from t next fetch offset select 1, 2
+select a, b from t next fetch only
+select a, b from t next fetch only select 1, 2
+select a, b from t next fetch row
+select a, b from t next fetch row select 1, 2
+select a, b from t next fetch rows
+select a, b from t next fetch rows select 1, 2
+select a, b from t next option (recompile)
+select a, b from t next option (recompile) select 1, 2
+select a, b from t next order by 1
+select a, b from t next order by 1 asc
+select a, b from t next order by 1 desc
+select a, b from t next order by 1 select 1, 2
+select a, b from t next order by 2
+select a, b from t next order by 2 asc
+select a, b from t next order by 2 desc
+select a, b from t next order by 2 select 1, 2
+select a, b from t next order by a
+select a, b from t next order by a asc
+select a, b from t next order by a desc
+select a, b from t next order by a select 1, 2
+select a, b from t next order by b
+select a, b from t next order by b asc
+select a, b from t next order by b desc
+select a, b from t next order by b select 1, 2
+select a, b from t next select 1, 2
+select a, b from t next select 1, 2 , 1
+select a, b from t next select 1, 2 , 2
+select a, b from t next select 1, 2 Latin1_General_CI_AS
+select a, b from t next select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t next select 1, 2 a
+select a, b from t next select 1, 2 a select 1, 2
+select a, b from t next select 1, 2 b
+select a, b from t next select 1, 2 b select 1, 2
+select a, b from t next select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t next select 1, 2 fetch a
+select a, b from t next select 1, 2 fetch b
+select a, b from t next select 1, 2 fetch next
+select a, b from t next select 1, 2 fetch offset
+select a, b from t next select 1, 2 fetch only
+select a, b from t next select 1, 2 fetch row
+select a, b from t next select 1, 2 fetch rows
+select a, b from t next select 1, 2 next
+select a, b from t next select 1, 2 next select 1, 2
+select a, b from t next select 1, 2 offset
+select a, b from t next select 1, 2 offset select 1, 2
+select a, b from t next select 1, 2 only
+select a, b from t next select 1, 2 only select 1, 2
+select a, b from t next select 1, 2 option (recompile)
+select a, b from t next select 1, 2 order by 1
+select a, b from t next select 1, 2 order by 2
+select a, b from t next select 1, 2 row
+select a, b from t next select 1, 2 row select 1, 2
+select a, b from t next select 1, 2 rows
+select a, b from t next select 1, 2 rows select 1, 2
+select a, b from t next select 1, 2 select 1, 2
+select a, b from t next select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t next select 1, 2 select 1, 2 a
+select a, b from t next select 1, 2 select 1, 2 b
+select a, b from t next select 1, 2 select 1, 2 next
+select a, b from t next select 1, 2 select 1, 2 offset
+select a, b from t next select 1, 2 select 1, 2 only
+select a, b from t next select 1, 2 select 1, 2 row
+select a, b from t next select 1, 2 select 1, 2 rows
+select a, b from t next select 1, 2 select 1, 2 select 1, 2
+select a, b from t next select 1, 2 union select 1, 2
+select a, b from t next union all select 1, 2
+select a, b from t next union select 1, 2
+select a, b from t next union select 1, 2 Latin1_General_CI_AS
+select a, b from t next union select 1, 2 a
+select a, b from t next union select 1, 2 b
+select a, b from t next union select 1, 2 next
+select a, b from t next union select 1, 2 offset
+select a, b from t next union select 1, 2 only
+select a, b from t next union select 1, 2 row
+select a, b from t next union select 1, 2 rows
+select a, b from t next union select 1, 2 select 1, 2
+select a, b from t offset
+select a, b from t offset , Latin1_General_CI_AS
+select a, b from t offset , Latin1_General_CI_AS (recompile)
+select a, b from t offset , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t offset , Latin1_General_CI_AS a
+select a, b from t offset , Latin1_General_CI_AS b
+select a, b from t offset , Latin1_General_CI_AS next
+select a, b from t offset , Latin1_General_CI_AS offset
+select a, b from t offset , Latin1_General_CI_AS only
+select a, b from t offset , Latin1_General_CI_AS row
+select a, b from t offset , Latin1_General_CI_AS rows
+select a, b from t offset , Latin1_General_CI_AS select 1, 2
+select a, b from t offset , a
+select a, b from t offset , a (recompile)
+select a, b from t offset , a Latin1_General_CI_AS
+select a, b from t offset , a a
+select a, b from t offset , a b
+select a, b from t offset , a next
+select a, b from t offset , a offset
+select a, b from t offset , a only
+select a, b from t offset , a row
+select a, b from t offset , a rows
+select a, b from t offset , a select 1, 2
+select a, b from t offset , b
+select a, b from t offset , b (recompile)
+select a, b from t offset , b Latin1_General_CI_AS
+select a, b from t offset , b a
+select a, b from t offset , b b
+select a, b from t offset , b next
+select a, b from t offset , b offset
+select a, b from t offset , b only
+select a, b from t offset , b row
+select a, b from t offset , b rows
+select a, b from t offset , b select 1, 2
+select a, b from t offset , next
+select a, b from t offset , next (recompile)
+select a, b from t offset , next Latin1_General_CI_AS
+select a, b from t offset , next a
+select a, b from t offset , next b
+select a, b from t offset , next next
+select a, b from t offset , next offset
+select a, b from t offset , next only
+select a, b from t offset , next row
+select a, b from t offset , next rows
+select a, b from t offset , next select 1, 2
+select a, b from t offset , offset
+select a, b from t offset , offset (recompile)
+select a, b from t offset , offset Latin1_General_CI_AS
+select a, b from t offset , offset a
+select a, b from t offset , offset b
+select a, b from t offset , offset next
+select a, b from t offset , offset offset
+select a, b from t offset , offset only
+select a, b from t offset , offset row
+select a, b from t offset , offset rows
+select a, b from t offset , offset select 1, 2
+select a, b from t offset , only
+select a, b from t offset , only (recompile)
+select a, b from t offset , only Latin1_General_CI_AS
+select a, b from t offset , only a
+select a, b from t offset , only b
+select a, b from t offset , only next
+select a, b from t offset , only offset
+select a, b from t offset , only only
+select a, b from t offset , only row
+select a, b from t offset , only rows
+select a, b from t offset , only select 1, 2
+select a, b from t offset , row
+select a, b from t offset , row (recompile)
+select a, b from t offset , row Latin1_General_CI_AS
+select a, b from t offset , row a
+select a, b from t offset , row b
+select a, b from t offset , row next
+select a, b from t offset , row offset
+select a, b from t offset , row only
+select a, b from t offset , row row
+select a, b from t offset , row rows
+select a, b from t offset , row select 1, 2
+select a, b from t offset , rows
+select a, b from t offset , rows (recompile)
+select a, b from t offset , rows Latin1_General_CI_AS
+select a, b from t offset , rows a
+select a, b from t offset , rows b
+select a, b from t offset , rows next
+select a, b from t offset , rows offset
+select a, b from t offset , rows only
+select a, b from t offset , rows row
+select a, b from t offset , rows rows
+select a, b from t offset , rows select 1, 2
+select a, b from t offset fetch Latin1_General_CI_AS
+select a, b from t offset fetch Latin1_General_CI_AS select 1, 2
+select a, b from t offset fetch a
+select a, b from t offset fetch a select 1, 2
+select a, b from t offset fetch b
+select a, b from t offset fetch b select 1, 2
+select a, b from t offset fetch next
+select a, b from t offset fetch next select 1, 2
+select a, b from t offset fetch offset
+select a, b from t offset fetch offset select 1, 2
+select a, b from t offset fetch only
+select a, b from t offset fetch only select 1, 2
+select a, b from t offset fetch row
+select a, b from t offset fetch row select 1, 2
+select a, b from t offset fetch rows
+select a, b from t offset fetch rows select 1, 2
+select a, b from t offset option (recompile)
+select a, b from t offset option (recompile) select 1, 2
+select a, b from t offset order by 1
+select a, b from t offset order by 1 asc
+select a, b from t offset order by 1 desc
+select a, b from t offset order by 1 select 1, 2
+select a, b from t offset order by 2
+select a, b from t offset order by 2 asc
+select a, b from t offset order by 2 desc
+select a, b from t offset order by 2 select 1, 2
+select a, b from t offset order by a
+select a, b from t offset order by a asc
+select a, b from t offset order by a desc
+select a, b from t offset order by a select 1, 2
+select a, b from t offset order by b
+select a, b from t offset order by b asc
+select a, b from t offset order by b desc
+select a, b from t offset order by b select 1, 2
+select a, b from t offset select 1, 2
+select a, b from t offset select 1, 2 , 1
+select a, b from t offset select 1, 2 , 2
+select a, b from t offset select 1, 2 Latin1_General_CI_AS
+select a, b from t offset select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t offset select 1, 2 a
+select a, b from t offset select 1, 2 a select 1, 2
+select a, b from t offset select 1, 2 b
+select a, b from t offset select 1, 2 b select 1, 2
+select a, b from t offset select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t offset select 1, 2 fetch a
+select a, b from t offset select 1, 2 fetch b
+select a, b from t offset select 1, 2 fetch next
+select a, b from t offset select 1, 2 fetch offset
+select a, b from t offset select 1, 2 fetch only
+select a, b from t offset select 1, 2 fetch row
+select a, b from t offset select 1, 2 fetch rows
+select a, b from t offset select 1, 2 next
+select a, b from t offset select 1, 2 next select 1, 2
+select a, b from t offset select 1, 2 offset
+select a, b from t offset select 1, 2 offset select 1, 2
+select a, b from t offset select 1, 2 only
+select a, b from t offset select 1, 2 only select 1, 2
+select a, b from t offset select 1, 2 option (recompile)
+select a, b from t offset select 1, 2 order by 1
+select a, b from t offset select 1, 2 order by 2
+select a, b from t offset select 1, 2 row
+select a, b from t offset select 1, 2 row select 1, 2
+select a, b from t offset select 1, 2 rows
+select a, b from t offset select 1, 2 rows select 1, 2
+select a, b from t offset select 1, 2 select 1, 2
+select a, b from t offset select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t offset select 1, 2 select 1, 2 a
+select a, b from t offset select 1, 2 select 1, 2 b
+select a, b from t offset select 1, 2 select 1, 2 next
+select a, b from t offset select 1, 2 select 1, 2 offset
+select a, b from t offset select 1, 2 select 1, 2 only
+select a, b from t offset select 1, 2 select 1, 2 row
+select a, b from t offset select 1, 2 select 1, 2 rows
+select a, b from t offset select 1, 2 select 1, 2 select 1, 2
+select a, b from t offset select 1, 2 union select 1, 2
+select a, b from t offset union all select 1, 2
+select a, b from t offset union select 1, 2
+select a, b from t offset union select 1, 2 Latin1_General_CI_AS
+select a, b from t offset union select 1, 2 a
+select a, b from t offset union select 1, 2 b
+select a, b from t offset union select 1, 2 next
+select a, b from t offset union select 1, 2 offset
+select a, b from t offset union select 1, 2 only
+select a, b from t offset union select 1, 2 row
+select a, b from t offset union select 1, 2 rows
+select a, b from t offset union select 1, 2 select 1, 2
+select a, b from t only
+select a, b from t only , Latin1_General_CI_AS
+select a, b from t only , Latin1_General_CI_AS (recompile)
+select a, b from t only , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t only , Latin1_General_CI_AS a
+select a, b from t only , Latin1_General_CI_AS b
+select a, b from t only , Latin1_General_CI_AS next
+select a, b from t only , Latin1_General_CI_AS offset
+select a, b from t only , Latin1_General_CI_AS only
+select a, b from t only , Latin1_General_CI_AS row
+select a, b from t only , Latin1_General_CI_AS rows
+select a, b from t only , Latin1_General_CI_AS select 1, 2
+select a, b from t only , a
+select a, b from t only , a (recompile)
+select a, b from t only , a Latin1_General_CI_AS
+select a, b from t only , a a
+select a, b from t only , a b
+select a, b from t only , a next
+select a, b from t only , a offset
+select a, b from t only , a only
+select a, b from t only , a row
+select a, b from t only , a rows
+select a, b from t only , a select 1, 2
+select a, b from t only , b
+select a, b from t only , b (recompile)
+select a, b from t only , b Latin1_General_CI_AS
+select a, b from t only , b a
+select a, b from t only , b b
+select a, b from t only , b next
+select a, b from t only , b offset
+select a, b from t only , b only
+select a, b from t only , b row
+select a, b from t only , b rows
+select a, b from t only , b select 1, 2
+select a, b from t only , next
+select a, b from t only , next (recompile)
+select a, b from t only , next Latin1_General_CI_AS
+select a, b from t only , next a
+select a, b from t only , next b
+select a, b from t only , next next
+select a, b from t only , next offset
+select a, b from t only , next only
+select a, b from t only , next row
+select a, b from t only , next rows
+select a, b from t only , next select 1, 2
+select a, b from t only , offset
+select a, b from t only , offset (recompile)
+select a, b from t only , offset Latin1_General_CI_AS
+select a, b from t only , offset a
+select a, b from t only , offset b
+select a, b from t only , offset next
+select a, b from t only , offset offset
+select a, b from t only , offset only
+select a, b from t only , offset row
+select a, b from t only , offset rows
+select a, b from t only , offset select 1, 2
+select a, b from t only , only
+select a, b from t only , only (recompile)
+select a, b from t only , only Latin1_General_CI_AS
+select a, b from t only , only a
+select a, b from t only , only b
+select a, b from t only , only next
+select a, b from t only , only offset
+select a, b from t only , only only
+select a, b from t only , only row
+select a, b from t only , only rows
+select a, b from t only , only select 1, 2
+select a, b from t only , row
+select a, b from t only , row (recompile)
+select a, b from t only , row Latin1_General_CI_AS
+select a, b from t only , row a
+select a, b from t only , row b
+select a, b from t only , row next
+select a, b from t only , row offset
+select a, b from t only , row only
+select a, b from t only , row row
+select a, b from t only , row rows
+select a, b from t only , row select 1, 2
+select a, b from t only , rows
+select a, b from t only , rows (recompile)
+select a, b from t only , rows Latin1_General_CI_AS
+select a, b from t only , rows a
+select a, b from t only , rows b
+select a, b from t only , rows next
+select a, b from t only , rows offset
+select a, b from t only , rows only
+select a, b from t only , rows row
+select a, b from t only , rows rows
+select a, b from t only , rows select 1, 2
+select a, b from t only fetch Latin1_General_CI_AS
+select a, b from t only fetch Latin1_General_CI_AS select 1, 2
+select a, b from t only fetch a
+select a, b from t only fetch a select 1, 2
+select a, b from t only fetch b
+select a, b from t only fetch b select 1, 2
+select a, b from t only fetch next
+select a, b from t only fetch next select 1, 2
+select a, b from t only fetch offset
+select a, b from t only fetch offset select 1, 2
+select a, b from t only fetch only
+select a, b from t only fetch only select 1, 2
+select a, b from t only fetch row
+select a, b from t only fetch row select 1, 2
+select a, b from t only fetch rows
+select a, b from t only fetch rows select 1, 2
+select a, b from t only option (recompile)
+select a, b from t only option (recompile) select 1, 2
+select a, b from t only order by 1
+select a, b from t only order by 1 asc
+select a, b from t only order by 1 desc
+select a, b from t only order by 1 select 1, 2
+select a, b from t only order by 2
+select a, b from t only order by 2 asc
+select a, b from t only order by 2 desc
+select a, b from t only order by 2 select 1, 2
+select a, b from t only order by a
+select a, b from t only order by a asc
+select a, b from t only order by a desc
+select a, b from t only order by a select 1, 2
+select a, b from t only order by b
+select a, b from t only order by b asc
+select a, b from t only order by b desc
+select a, b from t only order by b select 1, 2
+select a, b from t only select 1, 2
+select a, b from t only select 1, 2 , 1
+select a, b from t only select 1, 2 , 2
+select a, b from t only select 1, 2 Latin1_General_CI_AS
+select a, b from t only select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t only select 1, 2 a
+select a, b from t only select 1, 2 a select 1, 2
+select a, b from t only select 1, 2 b
+select a, b from t only select 1, 2 b select 1, 2
+select a, b from t only select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t only select 1, 2 fetch a
+select a, b from t only select 1, 2 fetch b
+select a, b from t only select 1, 2 fetch next
+select a, b from t only select 1, 2 fetch offset
+select a, b from t only select 1, 2 fetch only
+select a, b from t only select 1, 2 fetch row
+select a, b from t only select 1, 2 fetch rows
+select a, b from t only select 1, 2 next
+select a, b from t only select 1, 2 next select 1, 2
+select a, b from t only select 1, 2 offset
+select a, b from t only select 1, 2 offset select 1, 2
+select a, b from t only select 1, 2 only
+select a, b from t only select 1, 2 only select 1, 2
+select a, b from t only select 1, 2 option (recompile)
+select a, b from t only select 1, 2 order by 1
+select a, b from t only select 1, 2 order by 2
+select a, b from t only select 1, 2 row
+select a, b from t only select 1, 2 row select 1, 2
+select a, b from t only select 1, 2 rows
+select a, b from t only select 1, 2 rows select 1, 2
+select a, b from t only select 1, 2 select 1, 2
+select a, b from t only select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t only select 1, 2 select 1, 2 a
+select a, b from t only select 1, 2 select 1, 2 b
+select a, b from t only select 1, 2 select 1, 2 next
+select a, b from t only select 1, 2 select 1, 2 offset
+select a, b from t only select 1, 2 select 1, 2 only
+select a, b from t only select 1, 2 select 1, 2 row
+select a, b from t only select 1, 2 select 1, 2 rows
+select a, b from t only select 1, 2 select 1, 2 select 1, 2
+select a, b from t only select 1, 2 union select 1, 2
+select a, b from t only union all select 1, 2
+select a, b from t only union select 1, 2
+select a, b from t only union select 1, 2 Latin1_General_CI_AS
+select a, b from t only union select 1, 2 a
+select a, b from t only union select 1, 2 b
+select a, b from t only union select 1, 2 next
+select a, b from t only union select 1, 2 offset
+select a, b from t only union select 1, 2 only
+select a, b from t only union select 1, 2 row
+select a, b from t only union select 1, 2 rows
+select a, b from t only union select 1, 2 select 1, 2
+select a, b from t option (recompile)
+select a, b from t option (recompile) fetch Latin1_General_CI_AS
+select a, b from t option (recompile) fetch a
+select a, b from t option (recompile) fetch b
+select a, b from t option (recompile) fetch next
+select a, b from t option (recompile) fetch offset
+select a, b from t option (recompile) fetch only
+select a, b from t option (recompile) fetch row
+select a, b from t option (recompile) fetch rows
+select a, b from t option (recompile) select 1, 2
+select a, b from t option (recompile) select 1, 2 Latin1_General_CI_AS
+select a, b from t option (recompile) select 1, 2 a
+select a, b from t option (recompile) select 1, 2 b
+select a, b from t option (recompile) select 1, 2 next
+select a, b from t option (recompile) select 1, 2 offset
+select a, b from t option (recompile) select 1, 2 only
+select a, b from t option (recompile) select 1, 2 row
+select a, b from t option (recompile) select 1, 2 rows
+select a, b from t option (recompile) select 1, 2 select 1, 2
+select a, b from t order by ( 1 )
+select a, b from t order by ( 2 )
+select a, b from t order by ( a )
+select a, b from t order by ( b )
+select a, b from t order by 1
+select a, b from t order by 1 , 2
+select a, b from t order by 1 , b
+select a, b from t order by 1 asc
+select a, b from t order by 1 asc select 1, 2
+select a, b from t order by 1 desc
+select a, b from t order by 1 desc select 1, 2
+select a, b from t order by 1 fetch Latin1_General_CI_AS
+select a, b from t order by 1 fetch a
+select a, b from t order by 1 fetch b
+select a, b from t order by 1 fetch next
+select a, b from t order by 1 fetch offset
+select a, b from t order by 1 fetch only
+select a, b from t order by 1 fetch row
+select a, b from t order by 1 fetch rows
+select a, b from t order by 1 option (recompile)
+select a, b from t order by 1 select 1, 2
+select a, b from t order by 1 select 1, 2 Latin1_General_CI_AS
+select a, b from t order by 1 select 1, 2 a
+select a, b from t order by 1 select 1, 2 b
+select a, b from t order by 1 select 1, 2 next
+select a, b from t order by 1 select 1, 2 offset
+select a, b from t order by 1 select 1, 2 only
+select a, b from t order by 1 select 1, 2 row
+select a, b from t order by 1 select 1, 2 rows
+select a, b from t order by 1 select 1, 2 select 1, 2
+select a, b from t order by 2
+select a, b from t order by 2 , 1
+select a, b from t order by 2 , a
+select a, b from t order by 2 asc
+select a, b from t order by 2 asc select 1, 2
+select a, b from t order by 2 desc
+select a, b from t order by 2 desc select 1, 2
+select a, b from t order by 2 fetch Latin1_General_CI_AS
+select a, b from t order by 2 fetch a
+select a, b from t order by 2 fetch b
+select a, b from t order by 2 fetch next
+select a, b from t order by 2 fetch offset
+select a, b from t order by 2 fetch only
+select a, b from t order by 2 fetch row
+select a, b from t order by 2 fetch rows
+select a, b from t order by 2 option (recompile)
+select a, b from t order by 2 select 1, 2
+select a, b from t order by 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t order by 2 select 1, 2 a
+select a, b from t order by 2 select 1, 2 b
+select a, b from t order by 2 select 1, 2 next
+select a, b from t order by 2 select 1, 2 offset
+select a, b from t order by 2 select 1, 2 only
+select a, b from t order by 2 select 1, 2 row
+select a, b from t order by 2 select 1, 2 rows
+select a, b from t order by 2 select 1, 2 select 1, 2
+select a, b from t order by a
+select a, b from t order by a , 2
+select a, b from t order by a , b
+select a, b from t order by a asc
+select a, b from t order by a asc select 1, 2
+select a, b from t order by a desc
+select a, b from t order by a desc select 1, 2
+select a, b from t order by a fetch Latin1_General_CI_AS
+select a, b from t order by a fetch a
+select a, b from t order by a fetch b
+select a, b from t order by a fetch next
+select a, b from t order by a fetch offset
+select a, b from t order by a fetch only
+select a, b from t order by a fetch row
+select a, b from t order by a fetch rows
+select a, b from t order by a option (recompile)
+select a, b from t order by a select 1, 2
+select a, b from t order by a select 1, 2 Latin1_General_CI_AS
+select a, b from t order by a select 1, 2 a
+select a, b from t order by a select 1, 2 b
+select a, b from t order by a select 1, 2 next
+select a, b from t order by a select 1, 2 offset
+select a, b from t order by a select 1, 2 only
+select a, b from t order by a select 1, 2 row
+select a, b from t order by a select 1, 2 rows
+select a, b from t order by a select 1, 2 select 1, 2
+select a, b from t order by b
+select a, b from t order by b , 1
+select a, b from t order by b , a
+select a, b from t order by b asc
+select a, b from t order by b asc select 1, 2
+select a, b from t order by b desc
+select a, b from t order by b desc select 1, 2
+select a, b from t order by b fetch Latin1_General_CI_AS
+select a, b from t order by b fetch a
+select a, b from t order by b fetch b
+select a, b from t order by b fetch next
+select a, b from t order by b fetch offset
+select a, b from t order by b fetch only
+select a, b from t order by b fetch row
+select a, b from t order by b fetch rows
+select a, b from t order by b option (recompile)
+select a, b from t order by b select 1, 2
+select a, b from t order by b select 1, 2 Latin1_General_CI_AS
+select a, b from t order by b select 1, 2 a
+select a, b from t order by b select 1, 2 b
+select a, b from t order by b select 1, 2 next
+select a, b from t order by b select 1, 2 offset
+select a, b from t order by b select 1, 2 only
+select a, b from t order by b select 1, 2 row
+select a, b from t order by b select 1, 2 rows
+select a, b from t order by b select 1, 2 select 1, 2
+select a, b from t row
+select a, b from t row , Latin1_General_CI_AS
+select a, b from t row , Latin1_General_CI_AS (recompile)
+select a, b from t row , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t row , Latin1_General_CI_AS a
+select a, b from t row , Latin1_General_CI_AS b
+select a, b from t row , Latin1_General_CI_AS next
+select a, b from t row , Latin1_General_CI_AS offset
+select a, b from t row , Latin1_General_CI_AS only
+select a, b from t row , Latin1_General_CI_AS row
+select a, b from t row , Latin1_General_CI_AS rows
+select a, b from t row , Latin1_General_CI_AS select 1, 2
+select a, b from t row , a
+select a, b from t row , a (recompile)
+select a, b from t row , a Latin1_General_CI_AS
+select a, b from t row , a a
+select a, b from t row , a b
+select a, b from t row , a next
+select a, b from t row , a offset
+select a, b from t row , a only
+select a, b from t row , a row
+select a, b from t row , a rows
+select a, b from t row , a select 1, 2
+select a, b from t row , b
+select a, b from t row , b (recompile)
+select a, b from t row , b Latin1_General_CI_AS
+select a, b from t row , b a
+select a, b from t row , b b
+select a, b from t row , b next
+select a, b from t row , b offset
+select a, b from t row , b only
+select a, b from t row , b row
+select a, b from t row , b rows
+select a, b from t row , b select 1, 2
+select a, b from t row , next
+select a, b from t row , next (recompile)
+select a, b from t row , next Latin1_General_CI_AS
+select a, b from t row , next a
+select a, b from t row , next b
+select a, b from t row , next next
+select a, b from t row , next offset
+select a, b from t row , next only
+select a, b from t row , next row
+select a, b from t row , next rows
+select a, b from t row , next select 1, 2
+select a, b from t row , offset
+select a, b from t row , offset (recompile)
+select a, b from t row , offset Latin1_General_CI_AS
+select a, b from t row , offset a
+select a, b from t row , offset b
+select a, b from t row , offset next
+select a, b from t row , offset offset
+select a, b from t row , offset only
+select a, b from t row , offset row
+select a, b from t row , offset rows
+select a, b from t row , offset select 1, 2
+select a, b from t row , only
+select a, b from t row , only (recompile)
+select a, b from t row , only Latin1_General_CI_AS
+select a, b from t row , only a
+select a, b from t row , only b
+select a, b from t row , only next
+select a, b from t row , only offset
+select a, b from t row , only only
+select a, b from t row , only row
+select a, b from t row , only rows
+select a, b from t row , only select 1, 2
+select a, b from t row , row
+select a, b from t row , row (recompile)
+select a, b from t row , row Latin1_General_CI_AS
+select a, b from t row , row a
+select a, b from t row , row b
+select a, b from t row , row next
+select a, b from t row , row offset
+select a, b from t row , row only
+select a, b from t row , row row
+select a, b from t row , row rows
+select a, b from t row , row select 1, 2
+select a, b from t row , rows
+select a, b from t row , rows (recompile)
+select a, b from t row , rows Latin1_General_CI_AS
+select a, b from t row , rows a
+select a, b from t row , rows b
+select a, b from t row , rows next
+select a, b from t row , rows offset
+select a, b from t row , rows only
+select a, b from t row , rows row
+select a, b from t row , rows rows
+select a, b from t row , rows select 1, 2
+select a, b from t row fetch Latin1_General_CI_AS
+select a, b from t row fetch Latin1_General_CI_AS select 1, 2
+select a, b from t row fetch a
+select a, b from t row fetch a select 1, 2
+select a, b from t row fetch b
+select a, b from t row fetch b select 1, 2
+select a, b from t row fetch next
+select a, b from t row fetch next select 1, 2
+select a, b from t row fetch offset
+select a, b from t row fetch offset select 1, 2
+select a, b from t row fetch only
+select a, b from t row fetch only select 1, 2
+select a, b from t row fetch row
+select a, b from t row fetch row select 1, 2
+select a, b from t row fetch rows
+select a, b from t row fetch rows select 1, 2
+select a, b from t row option (recompile)
+select a, b from t row option (recompile) select 1, 2
+select a, b from t row order by 1
+select a, b from t row order by 1 asc
+select a, b from t row order by 1 desc
+select a, b from t row order by 1 select 1, 2
+select a, b from t row order by 2
+select a, b from t row order by 2 asc
+select a, b from t row order by 2 desc
+select a, b from t row order by 2 select 1, 2
+select a, b from t row order by a
+select a, b from t row order by a asc
+select a, b from t row order by a desc
+select a, b from t row order by a select 1, 2
+select a, b from t row order by b
+select a, b from t row order by b asc
+select a, b from t row order by b desc
+select a, b from t row order by b select 1, 2
+select a, b from t row select 1, 2
+select a, b from t row select 1, 2 , 1
+select a, b from t row select 1, 2 , 2
+select a, b from t row select 1, 2 Latin1_General_CI_AS
+select a, b from t row select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t row select 1, 2 a
+select a, b from t row select 1, 2 a select 1, 2
+select a, b from t row select 1, 2 b
+select a, b from t row select 1, 2 b select 1, 2
+select a, b from t row select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t row select 1, 2 fetch a
+select a, b from t row select 1, 2 fetch b
+select a, b from t row select 1, 2 fetch next
+select a, b from t row select 1, 2 fetch offset
+select a, b from t row select 1, 2 fetch only
+select a, b from t row select 1, 2 fetch row
+select a, b from t row select 1, 2 fetch rows
+select a, b from t row select 1, 2 next
+select a, b from t row select 1, 2 next select 1, 2
+select a, b from t row select 1, 2 offset
+select a, b from t row select 1, 2 offset select 1, 2
+select a, b from t row select 1, 2 only
+select a, b from t row select 1, 2 only select 1, 2
+select a, b from t row select 1, 2 option (recompile)
+select a, b from t row select 1, 2 order by 1
+select a, b from t row select 1, 2 order by 2
+select a, b from t row select 1, 2 row
+select a, b from t row select 1, 2 row select 1, 2
+select a, b from t row select 1, 2 rows
+select a, b from t row select 1, 2 rows select 1, 2
+select a, b from t row select 1, 2 select 1, 2
+select a, b from t row select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t row select 1, 2 select 1, 2 a
+select a, b from t row select 1, 2 select 1, 2 b
+select a, b from t row select 1, 2 select 1, 2 next
+select a, b from t row select 1, 2 select 1, 2 offset
+select a, b from t row select 1, 2 select 1, 2 only
+select a, b from t row select 1, 2 select 1, 2 row
+select a, b from t row select 1, 2 select 1, 2 rows
+select a, b from t row select 1, 2 select 1, 2 select 1, 2
+select a, b from t row select 1, 2 union select 1, 2
+select a, b from t row union all select 1, 2
+select a, b from t row union select 1, 2
+select a, b from t row union select 1, 2 Latin1_General_CI_AS
+select a, b from t row union select 1, 2 a
+select a, b from t row union select 1, 2 b
+select a, b from t row union select 1, 2 next
+select a, b from t row union select 1, 2 offset
+select a, b from t row union select 1, 2 only
+select a, b from t row union select 1, 2 row
+select a, b from t row union select 1, 2 rows
+select a, b from t row union select 1, 2 select 1, 2
+select a, b from t rows
+select a, b from t rows , Latin1_General_CI_AS
+select a, b from t rows , Latin1_General_CI_AS (recompile)
+select a, b from t rows , Latin1_General_CI_AS Latin1_General_CI_AS
+select a, b from t rows , Latin1_General_CI_AS a
+select a, b from t rows , Latin1_General_CI_AS b
+select a, b from t rows , Latin1_General_CI_AS next
+select a, b from t rows , Latin1_General_CI_AS offset
+select a, b from t rows , Latin1_General_CI_AS only
+select a, b from t rows , Latin1_General_CI_AS row
+select a, b from t rows , Latin1_General_CI_AS rows
+select a, b from t rows , Latin1_General_CI_AS select 1, 2
+select a, b from t rows , a
+select a, b from t rows , a (recompile)
+select a, b from t rows , a Latin1_General_CI_AS
+select a, b from t rows , a a
+select a, b from t rows , a b
+select a, b from t rows , a next
+select a, b from t rows , a offset
+select a, b from t rows , a only
+select a, b from t rows , a row
+select a, b from t rows , a rows
+select a, b from t rows , a select 1, 2
+select a, b from t rows , b
+select a, b from t rows , b (recompile)
+select a, b from t rows , b Latin1_General_CI_AS
+select a, b from t rows , b a
+select a, b from t rows , b b
+select a, b from t rows , b next
+select a, b from t rows , b offset
+select a, b from t rows , b only
+select a, b from t rows , b row
+select a, b from t rows , b rows
+select a, b from t rows , b select 1, 2
+select a, b from t rows , next
+select a, b from t rows , next (recompile)
+select a, b from t rows , next Latin1_General_CI_AS
+select a, b from t rows , next a
+select a, b from t rows , next b
+select a, b from t rows , next next
+select a, b from t rows , next offset
+select a, b from t rows , next only
+select a, b from t rows , next row
+select a, b from t rows , next rows
+select a, b from t rows , next select 1, 2
+select a, b from t rows , offset
+select a, b from t rows , offset (recompile)
+select a, b from t rows , offset Latin1_General_CI_AS
+select a, b from t rows , offset a
+select a, b from t rows , offset b
+select a, b from t rows , offset next
+select a, b from t rows , offset offset
+select a, b from t rows , offset only
+select a, b from t rows , offset row
+select a, b from t rows , offset rows
+select a, b from t rows , offset select 1, 2
+select a, b from t rows , only
+select a, b from t rows , only (recompile)
+select a, b from t rows , only Latin1_General_CI_AS
+select a, b from t rows , only a
+select a, b from t rows , only b
+select a, b from t rows , only next
+select a, b from t rows , only offset
+select a, b from t rows , only only
+select a, b from t rows , only row
+select a, b from t rows , only rows
+select a, b from t rows , only select 1, 2
+select a, b from t rows , row
+select a, b from t rows , row (recompile)
+select a, b from t rows , row Latin1_General_CI_AS
+select a, b from t rows , row a
+select a, b from t rows , row b
+select a, b from t rows , row next
+select a, b from t rows , row offset
+select a, b from t rows , row only
+select a, b from t rows , row row
+select a, b from t rows , row rows
+select a, b from t rows , row select 1, 2
+select a, b from t rows , rows
+select a, b from t rows , rows (recompile)
+select a, b from t rows , rows Latin1_General_CI_AS
+select a, b from t rows , rows a
+select a, b from t rows , rows b
+select a, b from t rows , rows next
+select a, b from t rows , rows offset
+select a, b from t rows , rows only
+select a, b from t rows , rows row
+select a, b from t rows , rows rows
+select a, b from t rows , rows select 1, 2
+select a, b from t rows fetch Latin1_General_CI_AS
+select a, b from t rows fetch Latin1_General_CI_AS select 1, 2
+select a, b from t rows fetch a
+select a, b from t rows fetch a select 1, 2
+select a, b from t rows fetch b
+select a, b from t rows fetch b select 1, 2
+select a, b from t rows fetch next
+select a, b from t rows fetch next select 1, 2
+select a, b from t rows fetch offset
+select a, b from t rows fetch offset select 1, 2
+select a, b from t rows fetch only
+select a, b from t rows fetch only select 1, 2
+select a, b from t rows fetch row
+select a, b from t rows fetch row select 1, 2
+select a, b from t rows fetch rows
+select a, b from t rows fetch rows select 1, 2
+select a, b from t rows option (recompile)
+select a, b from t rows option (recompile) select 1, 2
+select a, b from t rows order by 1
+select a, b from t rows order by 1 asc
+select a, b from t rows order by 1 desc
+select a, b from t rows order by 1 select 1, 2
+select a, b from t rows order by 2
+select a, b from t rows order by 2 asc
+select a, b from t rows order by 2 desc
+select a, b from t rows order by 2 select 1, 2
+select a, b from t rows order by a
+select a, b from t rows order by a asc
+select a, b from t rows order by a desc
+select a, b from t rows order by a select 1, 2
+select a, b from t rows order by b
+select a, b from t rows order by b asc
+select a, b from t rows order by b desc
+select a, b from t rows order by b select 1, 2
+select a, b from t rows select 1, 2
+select a, b from t rows select 1, 2 , 1
+select a, b from t rows select 1, 2 , 2
+select a, b from t rows select 1, 2 Latin1_General_CI_AS
+select a, b from t rows select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t rows select 1, 2 a
+select a, b from t rows select 1, 2 a select 1, 2
+select a, b from t rows select 1, 2 b
+select a, b from t rows select 1, 2 b select 1, 2
+select a, b from t rows select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t rows select 1, 2 fetch a
+select a, b from t rows select 1, 2 fetch b
+select a, b from t rows select 1, 2 fetch next
+select a, b from t rows select 1, 2 fetch offset
+select a, b from t rows select 1, 2 fetch only
+select a, b from t rows select 1, 2 fetch row
+select a, b from t rows select 1, 2 fetch rows
+select a, b from t rows select 1, 2 next
+select a, b from t rows select 1, 2 next select 1, 2
+select a, b from t rows select 1, 2 offset
+select a, b from t rows select 1, 2 offset select 1, 2
+select a, b from t rows select 1, 2 only
+select a, b from t rows select 1, 2 only select 1, 2
+select a, b from t rows select 1, 2 option (recompile)
+select a, b from t rows select 1, 2 order by 1
+select a, b from t rows select 1, 2 order by 2
+select a, b from t rows select 1, 2 row
+select a, b from t rows select 1, 2 row select 1, 2
+select a, b from t rows select 1, 2 rows
+select a, b from t rows select 1, 2 rows select 1, 2
+select a, b from t rows select 1, 2 select 1, 2
+select a, b from t rows select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t rows select 1, 2 select 1, 2 a
+select a, b from t rows select 1, 2 select 1, 2 b
+select a, b from t rows select 1, 2 select 1, 2 next
+select a, b from t rows select 1, 2 select 1, 2 offset
+select a, b from t rows select 1, 2 select 1, 2 only
+select a, b from t rows select 1, 2 select 1, 2 row
+select a, b from t rows select 1, 2 select 1, 2 rows
+select a, b from t rows select 1, 2 select 1, 2 select 1, 2
+select a, b from t rows select 1, 2 union select 1, 2
+select a, b from t rows union all select 1, 2
+select a, b from t rows union select 1, 2
+select a, b from t rows union select 1, 2 Latin1_General_CI_AS
+select a, b from t rows union select 1, 2 a
+select a, b from t rows union select 1, 2 b
+select a, b from t rows union select 1, 2 next
+select a, b from t rows union select 1, 2 offset
+select a, b from t rows union select 1, 2 only
+select a, b from t rows union select 1, 2 row
+select a, b from t rows union select 1, 2 rows
+select a, b from t rows union select 1, 2 select 1, 2
+select a, b from t select 1, 2
+select a, b from t select 1, 2 ( select 1, 2 )
+select a, b from t select 1, 2 , 1
+select a, b from t select 1, 2 , 1 Latin1_General_CI_AS
+select a, b from t select 1, 2 , 1 a
+select a, b from t select 1, 2 , 1 b
+select a, b from t select 1, 2 , 1 next
+select a, b from t select 1, 2 , 1 offset
+select a, b from t select 1, 2 , 1 only
+select a, b from t select 1, 2 , 1 row
+select a, b from t select 1, 2 , 1 rows
+select a, b from t select 1, 2 , 1 select 1, 2
+select a, b from t select 1, 2 , 2
+select a, b from t select 1, 2 , 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 , 2 a
+select a, b from t select 1, 2 , 2 b
+select a, b from t select 1, 2 , 2 next
+select a, b from t select 1, 2 , 2 offset
+select a, b from t select 1, 2 , 2 only
+select a, b from t select 1, 2 , 2 row
+select a, b from t select 1, 2 , 2 rows
+select a, b from t select 1, 2 , 2 select 1, 2
+select a, b from t select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 Latin1_General_CI_AS , 1
+select a, b from t select 1, 2 Latin1_General_CI_AS , 2
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch a
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch b
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch next
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch offset
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch only
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch row
+select a, b from t select 1, 2 Latin1_General_CI_AS fetch rows
+select a, b from t select 1, 2 Latin1_General_CI_AS option (recompile)
+select a, b from t select 1, 2 Latin1_General_CI_AS order by 1
+select a, b from t select 1, 2 Latin1_General_CI_AS order by 2
+select a, b from t select 1, 2 Latin1_General_CI_AS order by Latin1_General_CI_AS
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 a
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 b
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 next
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 offset
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 only
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 row
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 rows
+select a, b from t select 1, 2 Latin1_General_CI_AS select 1, 2 select 1, 2
+select a, b from t select 1, 2 Latin1_General_CI_AS union select 1, 2
+select a, b from t select 1, 2 a
+select a, b from t select 1, 2 a , 1
+select a, b from t select 1, 2 a , 2
+select a, b from t select 1, 2 a fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 a fetch a
+select a, b from t select 1, 2 a fetch b
+select a, b from t select 1, 2 a fetch next
+select a, b from t select 1, 2 a fetch offset
+select a, b from t select 1, 2 a fetch only
+select a, b from t select 1, 2 a fetch row
+select a, b from t select 1, 2 a fetch rows
+select a, b from t select 1, 2 a option (recompile)
+select a, b from t select 1, 2 a order by 1
+select a, b from t select 1, 2 a order by 2
+select a, b from t select 1, 2 a order by a
+select a, b from t select 1, 2 a select 1, 2
+select a, b from t select 1, 2 a select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 a select 1, 2 a
+select a, b from t select 1, 2 a select 1, 2 b
+select a, b from t select 1, 2 a select 1, 2 next
+select a, b from t select 1, 2 a select 1, 2 offset
+select a, b from t select 1, 2 a select 1, 2 only
+select a, b from t select 1, 2 a select 1, 2 row
+select a, b from t select 1, 2 a select 1, 2 rows
+select a, b from t select 1, 2 a select 1, 2 select 1, 2
+select a, b from t select 1, 2 a union select 1, 2
+select a, b from t select 1, 2 b
+select a, b from t select 1, 2 b , 1
+select a, b from t select 1, 2 b , 2
+select a, b from t select 1, 2 b fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 b fetch a
+select a, b from t select 1, 2 b fetch b
+select a, b from t select 1, 2 b fetch next
+select a, b from t select 1, 2 b fetch offset
+select a, b from t select 1, 2 b fetch only
+select a, b from t select 1, 2 b fetch row
+select a, b from t select 1, 2 b fetch rows
+select a, b from t select 1, 2 b option (recompile)
+select a, b from t select 1, 2 b order by 1
+select a, b from t select 1, 2 b order by 2
+select a, b from t select 1, 2 b order by b
+select a, b from t select 1, 2 b select 1, 2
+select a, b from t select 1, 2 b select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 b select 1, 2 a
+select a, b from t select 1, 2 b select 1, 2 b
+select a, b from t select 1, 2 b select 1, 2 next
+select a, b from t select 1, 2 b select 1, 2 offset
+select a, b from t select 1, 2 b select 1, 2 only
+select a, b from t select 1, 2 b select 1, 2 row
+select a, b from t select 1, 2 b select 1, 2 rows
+select a, b from t select 1, 2 b select 1, 2 select 1, 2
+select a, b from t select 1, 2 b union select 1, 2
+select a, b from t select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 fetch Latin1_General_CI_AS select 1, 2
+select a, b from t select 1, 2 fetch a
+select a, b from t select 1, 2 fetch a select 1, 2
+select a, b from t select 1, 2 fetch b
+select a, b from t select 1, 2 fetch b select 1, 2
+select a, b from t select 1, 2 fetch next
+select a, b from t select 1, 2 fetch next select 1, 2
+select a, b from t select 1, 2 fetch offset
+select a, b from t select 1, 2 fetch offset select 1, 2
+select a, b from t select 1, 2 fetch only
+select a, b from t select 1, 2 fetch only select 1, 2
+select a, b from t select 1, 2 fetch row
+select a, b from t select 1, 2 fetch row select 1, 2
+select a, b from t select 1, 2 fetch rows
+select a, b from t select 1, 2 fetch rows select 1, 2
+select a, b from t select 1, 2 next
+select a, b from t select 1, 2 next , 1
+select a, b from t select 1, 2 next , 2
+select a, b from t select 1, 2 next fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 next fetch a
+select a, b from t select 1, 2 next fetch b
+select a, b from t select 1, 2 next fetch next
+select a, b from t select 1, 2 next fetch offset
+select a, b from t select 1, 2 next fetch only
+select a, b from t select 1, 2 next fetch row
+select a, b from t select 1, 2 next fetch rows
+select a, b from t select 1, 2 next option (recompile)
+select a, b from t select 1, 2 next order by 1
+select a, b from t select 1, 2 next order by 2
+select a, b from t select 1, 2 next order by next
+select a, b from t select 1, 2 next select 1, 2
+select a, b from t select 1, 2 next select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 next select 1, 2 a
+select a, b from t select 1, 2 next select 1, 2 b
+select a, b from t select 1, 2 next select 1, 2 next
+select a, b from t select 1, 2 next select 1, 2 offset
+select a, b from t select 1, 2 next select 1, 2 only
+select a, b from t select 1, 2 next select 1, 2 row
+select a, b from t select 1, 2 next select 1, 2 rows
+select a, b from t select 1, 2 next select 1, 2 select 1, 2
+select a, b from t select 1, 2 next union select 1, 2
+select a, b from t select 1, 2 offset
+select a, b from t select 1, 2 offset , 1
+select a, b from t select 1, 2 offset , 2
+select a, b from t select 1, 2 offset fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 offset fetch a
+select a, b from t select 1, 2 offset fetch b
+select a, b from t select 1, 2 offset fetch next
+select a, b from t select 1, 2 offset fetch offset
+select a, b from t select 1, 2 offset fetch only
+select a, b from t select 1, 2 offset fetch row
+select a, b from t select 1, 2 offset fetch rows
+select a, b from t select 1, 2 offset option (recompile)
+select a, b from t select 1, 2 offset order by 1
+select a, b from t select 1, 2 offset order by 2
+select a, b from t select 1, 2 offset order by offset
+select a, b from t select 1, 2 offset select 1, 2
+select a, b from t select 1, 2 offset select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 offset select 1, 2 a
+select a, b from t select 1, 2 offset select 1, 2 b
+select a, b from t select 1, 2 offset select 1, 2 next
+select a, b from t select 1, 2 offset select 1, 2 offset
+select a, b from t select 1, 2 offset select 1, 2 only
+select a, b from t select 1, 2 offset select 1, 2 row
+select a, b from t select 1, 2 offset select 1, 2 rows
+select a, b from t select 1, 2 offset select 1, 2 select 1, 2
+select a, b from t select 1, 2 offset union select 1, 2
+select a, b from t select 1, 2 only
+select a, b from t select 1, 2 only , 1
+select a, b from t select 1, 2 only , 2
+select a, b from t select 1, 2 only fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 only fetch a
+select a, b from t select 1, 2 only fetch b
+select a, b from t select 1, 2 only fetch next
+select a, b from t select 1, 2 only fetch offset
+select a, b from t select 1, 2 only fetch only
+select a, b from t select 1, 2 only fetch row
+select a, b from t select 1, 2 only fetch rows
+select a, b from t select 1, 2 only option (recompile)
+select a, b from t select 1, 2 only order by 1
+select a, b from t select 1, 2 only order by 2
+select a, b from t select 1, 2 only order by only
+select a, b from t select 1, 2 only select 1, 2
+select a, b from t select 1, 2 only select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 only select 1, 2 a
+select a, b from t select 1, 2 only select 1, 2 b
+select a, b from t select 1, 2 only select 1, 2 next
+select a, b from t select 1, 2 only select 1, 2 offset
+select a, b from t select 1, 2 only select 1, 2 only
+select a, b from t select 1, 2 only select 1, 2 row
+select a, b from t select 1, 2 only select 1, 2 rows
+select a, b from t select 1, 2 only select 1, 2 select 1, 2
+select a, b from t select 1, 2 only union select 1, 2
+select a, b from t select 1, 2 option (recompile)
+select a, b from t select 1, 2 option (recompile) select 1, 2
+select a, b from t select 1, 2 order by 1
+select a, b from t select 1, 2 order by 1 asc
+select a, b from t select 1, 2 order by 1 desc
+select a, b from t select 1, 2 order by 1 select 1, 2
+select a, b from t select 1, 2 order by 2
+select a, b from t select 1, 2 order by 2 asc
+select a, b from t select 1, 2 order by 2 desc
+select a, b from t select 1, 2 order by 2 select 1, 2
+select a, b from t select 1, 2 row
+select a, b from t select 1, 2 row , 1
+select a, b from t select 1, 2 row , 2
+select a, b from t select 1, 2 row fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 row fetch a
+select a, b from t select 1, 2 row fetch b
+select a, b from t select 1, 2 row fetch next
+select a, b from t select 1, 2 row fetch offset
+select a, b from t select 1, 2 row fetch only
+select a, b from t select 1, 2 row fetch row
+select a, b from t select 1, 2 row fetch rows
+select a, b from t select 1, 2 row option (recompile)
+select a, b from t select 1, 2 row order by 1
+select a, b from t select 1, 2 row order by 2
+select a, b from t select 1, 2 row order by row
+select a, b from t select 1, 2 row select 1, 2
+select a, b from t select 1, 2 row select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 row select 1, 2 a
+select a, b from t select 1, 2 row select 1, 2 b
+select a, b from t select 1, 2 row select 1, 2 next
+select a, b from t select 1, 2 row select 1, 2 offset
+select a, b from t select 1, 2 row select 1, 2 only
+select a, b from t select 1, 2 row select 1, 2 row
+select a, b from t select 1, 2 row select 1, 2 rows
+select a, b from t select 1, 2 row select 1, 2 select 1, 2
+select a, b from t select 1, 2 row union select 1, 2
+select a, b from t select 1, 2 rows
+select a, b from t select 1, 2 rows , 1
+select a, b from t select 1, 2 rows , 2
+select a, b from t select 1, 2 rows fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 rows fetch a
+select a, b from t select 1, 2 rows fetch b
+select a, b from t select 1, 2 rows fetch next
+select a, b from t select 1, 2 rows fetch offset
+select a, b from t select 1, 2 rows fetch only
+select a, b from t select 1, 2 rows fetch row
+select a, b from t select 1, 2 rows fetch rows
+select a, b from t select 1, 2 rows option (recompile)
+select a, b from t select 1, 2 rows order by 1
+select a, b from t select 1, 2 rows order by 2
+select a, b from t select 1, 2 rows order by rows
+select a, b from t select 1, 2 rows select 1, 2
+select a, b from t select 1, 2 rows select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 rows select 1, 2 a
+select a, b from t select 1, 2 rows select 1, 2 b
+select a, b from t select 1, 2 rows select 1, 2 next
+select a, b from t select 1, 2 rows select 1, 2 offset
+select a, b from t select 1, 2 rows select 1, 2 only
+select a, b from t select 1, 2 rows select 1, 2 row
+select a, b from t select 1, 2 rows select 1, 2 rows
+select a, b from t select 1, 2 rows select 1, 2 select 1, 2
+select a, b from t select 1, 2 rows union select 1, 2
+select a, b from t select 1, 2 select 1, 2
+select a, b from t select 1, 2 select 1, 2 , 1
+select a, b from t select 1, 2 select 1, 2 , 2
+select a, b from t select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t select 1, 2 select 1, 2 a
+select a, b from t select 1, 2 select 1, 2 a select 1, 2
+select a, b from t select 1, 2 select 1, 2 b
+select a, b from t select 1, 2 select 1, 2 b select 1, 2
+select a, b from t select 1, 2 select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t select 1, 2 select 1, 2 fetch a
+select a, b from t select 1, 2 select 1, 2 fetch b
+select a, b from t select 1, 2 select 1, 2 fetch next
+select a, b from t select 1, 2 select 1, 2 fetch offset
+select a, b from t select 1, 2 select 1, 2 fetch only
+select a, b from t select 1, 2 select 1, 2 fetch row
+select a, b from t select 1, 2 select 1, 2 fetch rows
+select a, b from t select 1, 2 select 1, 2 next
+select a, b from t select 1, 2 select 1, 2 next select 1, 2
+select a, b from t select 1, 2 select 1, 2 offset
+select a, b from t select 1, 2 select 1, 2 offset select 1, 2
+select a, b from t select 1, 2 select 1, 2 only
+select a, b from t select 1, 2 select 1, 2 only select 1, 2
+select a, b from t select 1, 2 select 1, 2 option (recompile)
+select a, b from t select 1, 2 select 1, 2 order by 1
+select a, b from t select 1, 2 select 1, 2 order by 2
+select a, b from t select 1, 2 select 1, 2 row
+select a, b from t select 1, 2 select 1, 2 row select 1, 2
+select a, b from t select 1, 2 select 1, 2 rows
+select a, b from t select 1, 2 select 1, 2 rows select 1, 2
+select a, b from t select 1, 2 select 1, 2 select 1, 2
+select a, b from t select 1, 2 select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 select 1, 2 select 1, 2 a
+select a, b from t select 1, 2 select 1, 2 select 1, 2 b
+select a, b from t select 1, 2 select 1, 2 select 1, 2 next
+select a, b from t select 1, 2 select 1, 2 select 1, 2 offset
+select a, b from t select 1, 2 select 1, 2 select 1, 2 only
+select a, b from t select 1, 2 select 1, 2 select 1, 2 row
+select a, b from t select 1, 2 select 1, 2 select 1, 2 rows
+select a, b from t select 1, 2 select 1, 2 select 1, 2 select 1, 2
+select a, b from t select 1, 2 select 1, 2 union select 1, 2
+select a, b from t select 1, 2 union all select 1, 2
+select a, b from t select 1, 2 union select 1, 2
+select a, b from t select 1, 2 union select 1, 2 Latin1_General_CI_AS
+select a, b from t select 1, 2 union select 1, 2 a
+select a, b from t select 1, 2 union select 1, 2 b
+select a, b from t select 1, 2 union select 1, 2 next
+select a, b from t select 1, 2 union select 1, 2 offset
+select a, b from t select 1, 2 union select 1, 2 only
+select a, b from t select 1, 2 union select 1, 2 row
+select a, b from t select 1, 2 union select 1, 2 rows
+select a, b from t select 1, 2 union select 1, 2 select 1, 2
+select a, b from t union ( select 1, 2 )
+select a, b from t union all select 1, 2
+select a, b from t union all select 1, 2 Latin1_General_CI_AS
+select a, b from t union all select 1, 2 a
+select a, b from t union all select 1, 2 b
+select a, b from t union all select 1, 2 next
+select a, b from t union all select 1, 2 offset
+select a, b from t union all select 1, 2 only
+select a, b from t union all select 1, 2 row
+select a, b from t union all select 1, 2 rows
+select a, b from t union all select 1, 2 select 1, 2
+select a, b from t union select 1, 2
+select a, b from t union select 1, 2 Latin1_General_CI_AS
+select a, b from t union select 1, 2 Latin1_General_CI_AS select 1, 2
+select a, b from t union select 1, 2 a
+select a, b from t union select 1, 2 a select 1, 2
+select a, b from t union select 1, 2 b
+select a, b from t union select 1, 2 b select 1, 2
+select a, b from t union select 1, 2 fetch Latin1_General_CI_AS
+select a, b from t union select 1, 2 fetch a
+select a, b from t union select 1, 2 fetch b
+select a, b from t union select 1, 2 fetch next
+select a, b from t union select 1, 2 fetch offset
+select a, b from t union select 1, 2 fetch only
+select a, b from t union select 1, 2 fetch row
+select a, b from t union select 1, 2 fetch rows
+select a, b from t union select 1, 2 next
+select a, b from t union select 1, 2 next select 1, 2
+select a, b from t union select 1, 2 offset
+select a, b from t union select 1, 2 offset select 1, 2
+select a, b from t union select 1, 2 only
+select a, b from t union select 1, 2 only select 1, 2
+select a, b from t union select 1, 2 option (recompile)
+select a, b from t union select 1, 2 order by 1
+select a, b from t union select 1, 2 order by 2
+select a, b from t union select 1, 2 order by a
+select a, b from t union select 1, 2 order by b
+select a, b from t union select 1, 2 row
+select a, b from t union select 1, 2 row select 1, 2
+select a, b from t union select 1, 2 rows
+select a, b from t union select 1, 2 rows select 1, 2
+select a, b from t union select 1, 2 select 1, 2
+select a, b from t union select 1, 2 select 1, 2 Latin1_General_CI_AS
+select a, b from t union select 1, 2 select 1, 2 a
+select a, b from t union select 1, 2 select 1, 2 b
+select a, b from t union select 1, 2 select 1, 2 next
+select a, b from t union select 1, 2 select 1, 2 offset
+select a, b from t union select 1, 2 select 1, 2 only
+select a, b from t union select 1, 2 select 1, 2 row
+select a, b from t union select 1, 2 select 1, 2 rows
+select a, b from t union select 1, 2 select 1, 2 select 1, 2
+select a, b from t union select 1, 2 union select 1, 2

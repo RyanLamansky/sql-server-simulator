@@ -1,0 +1,344 @@
+drop function . dbo
+drop function . dbo.missing
+drop function . ix
+drop function . missing
+drop function . sequence
+drop function . synonym
+drop function . t
+drop function . t.ix
+drop function . type
+drop function dbo
+drop function dbo ;
+drop function dbo.missing
+drop function dbo.missing ;
+drop function if exists dbo
+drop function if exists dbo.missing
+drop function if exists ix
+drop function if exists missing
+drop function if exists sequence
+drop function if exists synonym
+drop function if exists t
+drop function if exists t.ix
+drop function if exists type
+drop function ix
+drop function ix ;
+drop function missing
+drop function missing ;
+drop function sequence
+drop function sequence ;
+drop function synonym
+drop function synonym ;
+drop function t
+drop function t ;
+drop function t.ix
+drop function t.ix ;
+drop function type
+drop function type ;
+drop index . dbo.missing
+drop index . t.ix
+drop index dbo.missing
+drop index dbo.missing ;
+drop index if exists dbo.missing
+drop index if exists t.ix
+drop index t.ix
+drop index t.ix ;
+drop proc . dbo
+drop proc . dbo.missing
+drop proc . ix
+drop proc . missing
+drop proc . sequence
+drop proc . synonym
+drop proc . t
+drop proc . t.ix
+drop proc . type
+drop proc dbo
+drop proc dbo ;
+drop proc dbo.missing
+drop proc dbo.missing ;
+drop proc if exists dbo
+drop proc if exists dbo.missing
+drop proc if exists ix
+drop proc if exists missing
+drop proc if exists sequence
+drop proc if exists synonym
+drop proc if exists t
+drop proc if exists t.ix
+drop proc if exists type
+drop proc ix
+drop proc ix ;
+drop proc missing
+drop proc missing ;
+drop proc sequence
+drop proc sequence ;
+drop proc synonym
+drop proc synonym ;
+drop proc t
+drop proc t ;
+drop proc t.ix
+drop proc t.ix ;
+drop proc type
+drop proc type ;
+drop procedure . dbo
+drop procedure . dbo.missing
+drop procedure . ix
+drop procedure . missing
+drop procedure . sequence
+drop procedure . synonym
+drop procedure . t
+drop procedure . t.ix
+drop procedure . type
+drop procedure dbo
+drop procedure dbo ;
+drop procedure dbo.missing
+drop procedure dbo.missing ;
+drop procedure if exists dbo
+drop procedure if exists dbo.missing
+drop procedure if exists ix
+drop procedure if exists missing
+drop procedure if exists sequence
+drop procedure if exists synonym
+drop procedure if exists t
+drop procedure if exists t.ix
+drop procedure if exists type
+drop procedure ix
+drop procedure ix ;
+drop procedure missing
+drop procedure missing ;
+drop procedure sequence
+drop procedure sequence ;
+drop procedure synonym
+drop procedure synonym ;
+drop procedure t
+drop procedure t ;
+drop procedure t.ix
+drop procedure t.ix ;
+drop procedure type
+drop procedure type ;
+drop schema dbo
+drop schema dbo ;
+drop schema if exists dbo
+drop schema if exists ix
+drop schema if exists missing
+drop schema if exists sequence
+drop schema if exists synonym
+drop schema if exists t
+drop schema if exists type
+drop schema ix
+drop schema ix ;
+drop schema missing
+drop schema missing ;
+drop schema sequence
+drop schema sequence ;
+drop schema synonym
+drop schema synonym ;
+drop schema t
+drop schema t ;
+drop schema type
+drop schema type ;
+drop sequence . dbo
+drop sequence . dbo.missing
+drop sequence . ix
+drop sequence . missing
+drop sequence . sequence
+drop sequence . synonym
+drop sequence . t
+drop sequence . t.ix
+drop sequence . type
+drop sequence dbo
+drop sequence dbo ;
+drop sequence dbo.missing
+drop sequence dbo.missing ;
+drop sequence if exists dbo
+drop sequence if exists dbo.missing
+drop sequence if exists ix
+drop sequence if exists missing
+drop sequence if exists sequence
+drop sequence if exists synonym
+drop sequence if exists t
+drop sequence if exists t.ix
+drop sequence if exists type
+drop sequence ix
+drop sequence ix ;
+drop sequence missing
+drop sequence missing ;
+drop sequence sequence
+drop sequence sequence ;
+drop sequence synonym
+drop sequence synonym ;
+drop sequence t
+drop sequence t ;
+drop sequence t.ix
+drop sequence t.ix ;
+drop sequence type
+drop sequence type ;
+drop synonym . dbo
+drop synonym . dbo.missing
+drop synonym . ix
+drop synonym . missing
+drop synonym . sequence
+drop synonym . synonym
+drop synonym . t
+drop synonym . t.ix
+drop synonym . type
+drop synonym dbo
+drop synonym dbo ;
+drop synonym dbo.missing
+drop synonym dbo.missing ;
+drop synonym if exists dbo
+drop synonym if exists dbo.missing
+drop synonym if exists ix
+drop synonym if exists missing
+drop synonym if exists sequence
+drop synonym if exists synonym
+drop synonym if exists t
+drop synonym if exists t.ix
+drop synonym if exists type
+drop synonym ix
+drop synonym ix ;
+drop synonym missing
+drop synonym missing ;
+drop synonym sequence
+drop synonym sequence ;
+drop synonym synonym
+drop synonym synonym ;
+drop synonym t
+drop synonym t ;
+drop synonym t.ix
+drop synonym t.ix ;
+drop synonym type
+drop synonym type ;
+drop table . dbo
+drop table . dbo.missing
+drop table . ix
+drop table . missing
+drop table . sequence
+drop table . synonym
+drop table . t
+drop table . t.ix
+drop table . type
+drop table dbo
+drop table dbo ;
+drop table dbo.missing
+drop table dbo.missing ;
+drop table if exists dbo
+drop table if exists dbo.missing
+drop table if exists ix
+drop table if exists missing
+drop table if exists sequence
+drop table if exists synonym
+drop table if exists t
+drop table if exists t.ix
+drop table if exists type
+drop table ix
+drop table ix ;
+drop table missing
+drop table missing ;
+drop table sequence
+drop table sequence ;
+drop table synonym
+drop table synonym ;
+drop table t
+drop table t ;
+drop table t.ix
+drop table t.ix ;
+drop table type
+drop table type ;
+drop trigger . dbo
+drop trigger . dbo.missing
+drop trigger . ix
+drop trigger . missing
+drop trigger . sequence
+drop trigger . synonym
+drop trigger . t
+drop trigger . t.ix
+drop trigger . type
+drop trigger dbo
+drop trigger dbo ;
+drop trigger dbo.missing
+drop trigger dbo.missing ;
+drop trigger if exists dbo
+drop trigger if exists dbo.missing
+drop trigger if exists ix
+drop trigger if exists missing
+drop trigger if exists sequence
+drop trigger if exists synonym
+drop trigger if exists t
+drop trigger if exists t.ix
+drop trigger if exists type
+drop trigger ix
+drop trigger ix ;
+drop trigger missing
+drop trigger missing ;
+drop trigger sequence
+drop trigger sequence ;
+drop trigger synonym
+drop trigger synonym ;
+drop trigger t
+drop trigger t ;
+drop trigger t.ix
+drop trigger t.ix ;
+drop trigger type
+drop trigger type ;
+drop type dbo
+drop type dbo ;
+drop type dbo.missing
+drop type dbo.missing ;
+drop type if exists dbo
+drop type if exists dbo.missing
+drop type if exists ix
+drop type if exists missing
+drop type if exists sequence
+drop type if exists synonym
+drop type if exists t
+drop type if exists t.ix
+drop type if exists type
+drop type ix
+drop type ix ;
+drop type missing
+drop type missing ;
+drop type sequence
+drop type sequence ;
+drop type synonym
+drop type synonym ;
+drop type t
+drop type t ;
+drop type t.ix
+drop type t.ix ;
+drop type type
+drop type type ;
+drop view . dbo
+drop view . dbo.missing
+drop view . ix
+drop view . missing
+drop view . sequence
+drop view . synonym
+drop view . t
+drop view . t.ix
+drop view . type
+drop view dbo
+drop view dbo ;
+drop view dbo.missing
+drop view dbo.missing ;
+drop view if exists dbo
+drop view if exists dbo.missing
+drop view if exists ix
+drop view if exists missing
+drop view if exists sequence
+drop view if exists synonym
+drop view if exists t
+drop view if exists t.ix
+drop view if exists type
+drop view ix
+drop view ix ;
+drop view missing
+drop view missing ;
+drop view sequence
+drop view sequence ;
+drop view synonym
+drop view synonym ;
+drop view t
+drop view t ;
+drop view t.ix
+drop view t.ix ;
+drop view type
+drop view type ;

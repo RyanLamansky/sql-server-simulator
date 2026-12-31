@@ -1,0 +1,27 @@
+begin declare @a int, @c cursor; set
+words 3
+statement
+@a
+=
+1
+,
+nocount
+on
+off
+rowcount
+transaction isolation level
+read uncommitted
+identity_insert
+t
+xact_abort
++=
+(select 1)
+@c
+cursor
+for
+select 1
+language
+us_english
+deadlock_priority
+low
+arithabort

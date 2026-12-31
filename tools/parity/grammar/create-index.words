@@ -1,0 +1,25 @@
+begin create index i on t
+words 3
+statement
+(
+a
+)
+,
+desc
+include
+(b)
+(a)
+where
+a > 1
+with
+fillfactor
+=
+80
+on
+[primary]
+drop_existing
+off
+asc
+b
+(a, b)
+online

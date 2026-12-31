@@ -1,6 +1,6 @@
 # The full gate
 
-What a commit passes before it is pushed: both configurations' builds and test suites, the sqllogictest replay, a long run of the race tests, and the concurrency runner.
+What a commit passes before it is pushed: both configurations' builds and test suites, what a real SQL Server answered to some 21,000 batches, four million sentences and the sqllogictest records, a long run of the race tests, and the concurrency runner.
 
 ```
 bash tools/gate/gate.sh                       # the checkout as it stands, uncommitted and untracked files included
@@ -27,12 +27,14 @@ The last line says how it ended, then how long it took and where the logs are:
 | the builds | The solution, in each configuration the other parts need | Analyzer and style violations, and in Release trim warnings. |
 | `debug` | Every test project | What `#if DEBUG` checks at run time, and the race tests over the seeds they always take. |
 | `release` | Every test project | The code the package ships. |
+| `transcripts` | The [parity](../parity/README.md) scripts, against real's captured answers | A changed answer, type or message number in the features one at a time, where a test pins what its author thought of. |
+| `grammar` | Every sentence of the parity vocabularies, accepted or refused as real did | A form the parser stopped taking, or began to. |
 | `replay` | The [sqllogictest](../sqllogictest/README.md) `random/` and `evidence/` slices, against real's captured answers | A wrong answer or refusal in a shape no test has: `NULLIF` broken on purpose for one value passed every test and failed 315 records (2026-12-28). |
 | `races` | Each test of [`RaceTests`](../../tests/SqlServerSimulator.Tests.Internal/RaceTests.cs) over hundreds or thousands of seeds, different ones each time | A rare interleaving that goes wrong, with the seed that finds it again. |
 | `scenarios` | The [concurrency runner](../concurrency/README.md)'s scripted sessions, against real's captured answers | Who waits for whom, and what a read returns meanwhile, differing from real. |
 | `stress` | The same runner's random sessions for 30 seconds | What takes threads that really run at once, where `races` runs one at a time: a hang, a row missed. |
 
-CI runs the builds and the test projects in both configurations on every push, on four cores; the last four parts run nowhere else.
+CI runs the builds and the test projects in both configurations on every push, on four cores; the other parts run nowhere else.
 
 ## What a machine needs
 
@@ -75,10 +77,19 @@ The first lines of each failure are printed where it happens; the whole of it is
 - **Asking a real SQL Server anything**: the gate shows that the simulator still agrees with what real answered when it was captured, not that the capture was right or that real hasn't moved.
   Those are sqllogictest's differential mode and the scenarios' `--capture`.
 - **The `index/` slice of sqllogictest**, which costs more than the two slices here: [when to run it](../sqllogictest/README.md#setting-up-on-a-new-machine).
-- **Other projects' suites** run against the simulator, such as EF Core's and Django's, which aren't in the repository: [what they are](../../docs/sqllogictest.md#other-differential-oracles).
-  Run EF Core's own too before pushing a change to the planner, to subqueries or to how names bind: it takes five minutes on ten cores, and [the steps](../../docs/sqllogictest.md#running-ef-cores-suite) need nothing but its source.
-  The `debug` and `release` parts run this repository's `Tests.EFCore`, a few hundred tests, where EF Core has 51,000.
-  One change passed every part here and failed six of those (2026-12-31): an `IN` over `OPENJSON` or `STRING_SPLIT` of the row's own column raised Msg 207 from the sixteenth row on, and no test, replay record or scenario had asked it of so many.
+- **Other projects' suites**, which aren't in the repository: [what they are, and which to run when](../suites/README.md).
+  EF Core's own belongs before every push that changes the planner, subqueries or how names bind; the `debug` and `release` parts run this repository's `Tests.EFCore`, a few hundred tests, where EF Core has 51,000.
+- **New questions**: [the fuzzers](../fuzz/README.md) ask a real server and the simulator what no captured answer holds.
+
+## Everything else a release passes
+
+On a machine with a SQL Server 2025, or beside one:
+
+1. The gate, on the commit.
+2. [EF Core's and Django's suites](../suites/README.md), and those of the others that lean on what changed.
+3. [The fuzzers](../fuzz/README.md), each from a seed never used, some twenty thousand questions or ten minutes.
+4. A long run of the race tests: `RACE_RUNS=3000` over the Debug build of `SqlServerSimulator.Tests.Internal`, 16 minutes on ten cores.
+5. The captures taken anew where the server has a newer build than theirs: [parity](../parity/README.md#capturing), [the scenarios](../concurrency/README.md), [sqllogictest](../sqllogictest/README.md).
 
 ## Running a part by hand
 

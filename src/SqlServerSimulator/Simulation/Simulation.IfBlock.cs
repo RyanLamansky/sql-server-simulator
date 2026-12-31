@@ -717,7 +717,8 @@ partial class Simulation
             // does, settled while the body binds at CREATE among the body's
             // other binder errors — and not at all once the body broke a shape
             // rule, whose Msg 443 real reports alone (probed 2026-09-24).
-            if (batch.UdfFrame is { } returnFrame && batch.FunctionBodyShape is not { Violations.Count: > 0 })
+            // A value reading a table yet to be made has no type to settle by.
+            if (batch.UdfFrame is { } returnFrame && batch.FunctionBodyShape is not { Violations.Count: > 0 } && !(batch.IsSkipping && batch.CurrentStatement.BindsDeferredSource))
             {
                 try
                 {
@@ -889,6 +890,8 @@ partial class Simulation
     {
         while (context.Token is Operator { Character: ';' })
             context.MoveNextOptional();
+        if (context.Token is null)
+            throw SimulatedSqlException.SyntaxErrorNear(context);
         if (context.Token is not ReservedKeyword { Keyword: Keyword.End } end || IsBrokerBeginOrEnd(context))
             return;
         context.MoveNextOptional();

@@ -1,0 +1,63 @@
+declare @v int; begin try select 1 end try begin catch ; return end catch
+declare @v int; begin try select 1 end try begin catch ; rollback end catch
+declare @v int; begin try select 1 end try begin catch ; throw end catch
+declare @v int; begin try select 1 end try begin catch end catch
+declare @v int; begin try select 1 end try begin catch end catch ;
+declare @v int; begin try select 1 end try begin catch end catch ; ;
+declare @v int; begin try select 1 end try begin catch end catch ; return
+declare @v int; begin try select 1 end try begin catch end catch ; rollback
+declare @v int; begin try select 1 end try begin catch end catch print 'x'
+declare @v int; begin try select 1 end try begin catch end catch print 1
+declare @v int; begin try select 1 end try begin catch end catch print 16
+declare @v int; begin try select 1 end try begin catch end catch print 50000
+declare @v int; begin try select 1 end try begin catch end catch print @v
+declare @v int; begin try select 1 end try begin catch end catch print error_message()
+declare @v int; begin try select 1 end try begin catch end catch raiserror ('x', 16, 1)
+declare @v int; begin try select 1 end try begin catch end catch return
+declare @v int; begin try select 1 end try begin catch end catch return ;
+declare @v int; begin try select 1 end try begin catch end catch return return
+declare @v int; begin try select 1 end try begin catch end catch return rollback
+declare @v int; begin try select 1 end try begin catch end catch rollback
+declare @v int; begin try select 1 end try begin catch end catch rollback ;
+declare @v int; begin try select 1 end try begin catch end catch rollback return
+declare @v int; begin try select 1 end try begin catch end catch rollback rollback
+declare @v int; begin try select 1 end try begin catch end catch select 'x'
+declare @v int; begin try select 1 end try begin catch end catch select 1
+declare @v int; begin try select 1 end try begin catch end catch select 16
+declare @v int; begin try select 1 end try begin catch end catch select 50000
+declare @v int; begin try select 1 end try begin catch end catch select @v
+declare @v int; begin try select 1 end try begin catch end catch select error_message()
+declare @v int; begin try select 1 end try begin catch print 'x' end catch
+declare @v int; begin try select 1 end try begin catch print 1 end catch
+declare @v int; begin try select 1 end try begin catch print 16 end catch
+declare @v int; begin try select 1 end try begin catch print 50000 end catch
+declare @v int; begin try select 1 end try begin catch print @v end catch
+declare @v int; begin try select 1 end try begin catch print error_message() end catch
+declare @v int; begin try select 1 end try begin catch raiserror ('x', 16, 1) end catch
+declare @v int; begin try select 1 end try begin catch return ; end catch
+declare @v int; begin try select 1 end try begin catch return end catch
+declare @v int; begin try select 1 end try begin catch return end catch ;
+declare @v int; begin try select 1 end try begin catch return end catch return
+declare @v int; begin try select 1 end try begin catch return end catch rollback
+declare @v int; begin try select 1 end try begin catch return return end catch
+declare @v int; begin try select 1 end try begin catch return rollback end catch
+declare @v int; begin try select 1 end try begin catch rollback ; end catch
+declare @v int; begin try select 1 end try begin catch rollback end catch
+declare @v int; begin try select 1 end try begin catch rollback end catch ;
+declare @v int; begin try select 1 end try begin catch rollback end catch return
+declare @v int; begin try select 1 end try begin catch rollback end catch rollback
+declare @v int; begin try select 1 end try begin catch rollback return end catch
+declare @v int; begin try select 1 end try begin catch rollback rollback end catch
+declare @v int; begin try select 1 end try begin catch select 'x' end catch
+declare @v int; begin try select 1 end try begin catch select 1 end catch
+declare @v int; begin try select 1 end try begin catch select 16 end catch
+declare @v int; begin try select 1 end try begin catch select 50000 end catch
+declare @v int; begin try select 1 end try begin catch select @v end catch
+declare @v int; begin try select 1 end try begin catch select error_message() end catch
+declare @v int; begin try select 1 end try begin catch throw ; end catch
+declare @v int; begin try select 1 end try begin catch throw end catch
+declare @v int; begin try select 1 end try begin catch throw end catch ;
+declare @v int; begin try select 1 end try begin catch throw end catch return
+declare @v int; begin try select 1 end try begin catch throw end catch rollback
+declare @v int; begin try select 1 end try begin catch throw return end catch
+declare @v int; begin try select 1 end try begin catch throw rollback end catch

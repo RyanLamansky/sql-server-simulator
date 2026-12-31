@@ -1,0 +1,22 @@
+begin create trigger tr on t
+words 3
+module
+for
+after
+instead of
+insert
+,
+update
+delete
+as
+select 1
+with
+encryption
+not for replication
+begin
+end
+;
+return
+on
+all
+declare @z int

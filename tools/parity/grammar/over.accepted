@@ -1,0 +1,12 @@
+select sum(a) over ( ) a from t
+select sum(a) over ( ) b from t
+select sum(a) over ( ) from t
+select sum(a) over ( ) from t a
+select sum(a) over ( ) from t b
+select sum(a) over ( ) from t groups
+select sum(a) over ( ) from t range
+select sum(a) over ( ) from t rows
+select sum(a) over ( ) from t select 1
+select sum(a) over ( ) groups from t
+select sum(a) over ( ) range from t
+select sum(a) over ( ) rows from t

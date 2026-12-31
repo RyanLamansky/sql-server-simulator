@@ -1,0 +1,759 @@
+select 1 from ( d(c) (values(1)) )
+select 1 from (select 1 c) apply join apply
+select 1 from (select 1 c) d(c) join d(c)
+select 1 from (select 1 c) nolock join nolock
+select 1 from (select 1 c) x join x
+select 1 from (values(1)) d(c) join d(c)
+select 1 from apply ( (values(1)) )
+select 1 from apply ( ) (values(1))
+select 1 from apply ( , )
+select 1 from apply ( 1=1 )
+select 1 from apply ( a=b )
+select 1 from apply ( as )
+select 1 from apply ( cross )
+select 1 from apply ( d(c) )
+select 1 from apply ( full )
+select 1 from apply ( inner )
+select 1 from apply ( join )
+select 1 from apply ( left )
+select 1 from apply ( on )
+select 1 from apply ( outer )
+select 1 from apply ( where )
+select 1 from apply ( with )
+select 1 from apply , (values(1)) a=b
+select 1 from apply , apply )
+select 1 from apply , apply ,
+select 1 from apply , apply 1=1
+select 1 from apply , apply cross
+select 1 from apply , apply full
+select 1 from apply , apply inner
+select 1 from apply , apply join
+select 1 from apply , apply left
+select 1 from apply , apply on
+select 1 from apply , apply outer
+select 1 from apply , apply where
+select 1 from apply , d(c) (values(1))
+select 1 from apply , t (values(1))
+select 1 from apply apply join apply
+select 1 from apply cross apply (select 1 c)
+select 1 from apply full join apply
+select 1 from apply inner join apply
+select 1 from apply join (select 1 c) apply
+select 1 from apply join (values(1)) a=b
+select 1 from apply join (values(1)) apply
+select 1 from apply join (values(1)) nolock
+select 1 from apply join (values(1)) t
+select 1 from apply join (values(1)) x
+select 1 from apply join apply
+select 1 from apply join apply )
+select 1 from apply join apply ,
+select 1 from apply join apply 1=1
+select 1 from apply join apply apply
+select 1 from apply join apply cross
+select 1 from apply join apply full
+select 1 from apply join apply inner
+select 1 from apply join apply join
+select 1 from apply join apply left
+select 1 from apply join apply on
+select 1 from apply join apply outer
+select 1 from apply join apply where
+select 1 from apply join d(c) (values(1))
+select 1 from apply join d(c) apply
+select 1 from apply join nolock apply
+select 1 from apply join t (values(1))
+select 1 from apply join t apply
+select 1 from apply join x apply
+select 1 from apply left join apply
+select 1 from apply nolock join nolock
+select 1 from apply outer apply (select 1 c)
+select 1 from apply t join t
+select 1 from apply x join x
+select 1 from d(c) ( (select 1 c) )
+select 1 from d(c) ( (values(1)) )
+select 1 from d(c) ( )
+select 1 from d(c) ( ) (select 1 c)
+select 1 from d(c) ( ) (values(1))
+select 1 from d(c) ( ) )
+select 1 from d(c) ( ) ,
+select 1 from d(c) ( ) 1=1
+select 1 from d(c) ( ) a=b
+select 1 from d(c) ( ) apply
+select 1 from d(c) ( ) as
+select 1 from d(c) ( ) cross
+select 1 from d(c) ( ) d(c)
+select 1 from d(c) ( ) full
+select 1 from d(c) ( ) inner
+select 1 from d(c) ( ) join
+select 1 from d(c) ( ) left
+select 1 from d(c) ( ) nolock
+select 1 from d(c) ( ) on
+select 1 from d(c) ( ) outer
+select 1 from d(c) ( ) t
+select 1 from d(c) ( ) where
+select 1 from d(c) ( ) with
+select 1 from d(c) ( ) x
+select 1 from d(c) ( , )
+select 1 from d(c) ( 1=1 )
+select 1 from d(c) ( a=b )
+select 1 from d(c) ( apply )
+select 1 from d(c) ( as )
+select 1 from d(c) ( cross )
+select 1 from d(c) ( d(c) )
+select 1 from d(c) ( full )
+select 1 from d(c) ( inner )
+select 1 from d(c) ( join )
+select 1 from d(c) ( left )
+select 1 from d(c) ( nolock )
+select 1 from d(c) ( on )
+select 1 from d(c) ( outer )
+select 1 from d(c) ( t )
+select 1 from d(c) ( where )
+select 1 from d(c) ( with )
+select 1 from d(c) ( x )
+select 1 from d(c) (values(1))
+select 1 from d(c) (values(1)) ( )
+select 1 from d(c) (values(1)) (select 1 c)
+select 1 from d(c) (values(1)) (select 1 c) (select 1 c)
+select 1 from d(c) (values(1)) (select 1 c) (values(1))
+select 1 from d(c) (values(1)) (select 1 c) )
+select 1 from d(c) (values(1)) (select 1 c) ,
+select 1 from d(c) (values(1)) (select 1 c) 1=1
+select 1 from d(c) (values(1)) (select 1 c) a=b
+select 1 from d(c) (values(1)) (select 1 c) apply
+select 1 from d(c) (values(1)) (select 1 c) as
+select 1 from d(c) (values(1)) (select 1 c) cross
+select 1 from d(c) (values(1)) (select 1 c) d(c)
+select 1 from d(c) (values(1)) (select 1 c) full
+select 1 from d(c) (values(1)) (select 1 c) inner
+select 1 from d(c) (values(1)) (select 1 c) join
+select 1 from d(c) (values(1)) (select 1 c) left
+select 1 from d(c) (values(1)) (select 1 c) nolock
+select 1 from d(c) (values(1)) (select 1 c) on
+select 1 from d(c) (values(1)) (select 1 c) outer
+select 1 from d(c) (values(1)) (select 1 c) t
+select 1 from d(c) (values(1)) (select 1 c) where
+select 1 from d(c) (values(1)) (select 1 c) with
+select 1 from d(c) (values(1)) (select 1 c) x
+select 1 from d(c) (values(1)) (values(1))
+select 1 from d(c) (values(1)) (values(1)) (select 1 c)
+select 1 from d(c) (values(1)) (values(1)) (values(1))
+select 1 from d(c) (values(1)) (values(1)) )
+select 1 from d(c) (values(1)) (values(1)) ,
+select 1 from d(c) (values(1)) (values(1)) 1=1
+select 1 from d(c) (values(1)) (values(1)) a=b
+select 1 from d(c) (values(1)) (values(1)) apply
+select 1 from d(c) (values(1)) (values(1)) as
+select 1 from d(c) (values(1)) (values(1)) cross
+select 1 from d(c) (values(1)) (values(1)) d(c)
+select 1 from d(c) (values(1)) (values(1)) full
+select 1 from d(c) (values(1)) (values(1)) inner
+select 1 from d(c) (values(1)) (values(1)) join
+select 1 from d(c) (values(1)) (values(1)) left
+select 1 from d(c) (values(1)) (values(1)) nolock
+select 1 from d(c) (values(1)) (values(1)) on
+select 1 from d(c) (values(1)) (values(1)) outer
+select 1 from d(c) (values(1)) (values(1)) t
+select 1 from d(c) (values(1)) (values(1)) where
+select 1 from d(c) (values(1)) (values(1)) with
+select 1 from d(c) (values(1)) (values(1)) x
+select 1 from d(c) (values(1)) )
+select 1 from d(c) (values(1)) ) (
+select 1 from d(c) (values(1)) ) (values(1))
+select 1 from d(c) (values(1)) ) )
+select 1 from d(c) (values(1)) ) ,
+select 1 from d(c) (values(1)) ) 1=1
+select 1 from d(c) (values(1)) ) a=b
+select 1 from d(c) (values(1)) ) apply
+select 1 from d(c) (values(1)) ) as
+select 1 from d(c) (values(1)) ) cross
+select 1 from d(c) (values(1)) ) d(c)
+select 1 from d(c) (values(1)) ) full
+select 1 from d(c) (values(1)) ) inner
+select 1 from d(c) (values(1)) ) join
+select 1 from d(c) (values(1)) ) left
+select 1 from d(c) (values(1)) ) nolock
+select 1 from d(c) (values(1)) ) on
+select 1 from d(c) (values(1)) ) outer
+select 1 from d(c) (values(1)) ) t
+select 1 from d(c) (values(1)) ) where
+select 1 from d(c) (values(1)) ) with
+select 1 from d(c) (values(1)) ) x
+select 1 from d(c) (values(1)) ,
+select 1 from d(c) (values(1)) , (select 1 c)
+select 1 from d(c) (values(1)) , (values(1))
+select 1 from d(c) (values(1)) , )
+select 1 from d(c) (values(1)) , ,
+select 1 from d(c) (values(1)) , 1=1
+select 1 from d(c) (values(1)) , a=b
+select 1 from d(c) (values(1)) , apply
+select 1 from d(c) (values(1)) , as
+select 1 from d(c) (values(1)) , cross
+select 1 from d(c) (values(1)) , d(c)
+select 1 from d(c) (values(1)) , full
+select 1 from d(c) (values(1)) , inner
+select 1 from d(c) (values(1)) , join
+select 1 from d(c) (values(1)) , left
+select 1 from d(c) (values(1)) , nolock
+select 1 from d(c) (values(1)) , on
+select 1 from d(c) (values(1)) , outer
+select 1 from d(c) (values(1)) , t
+select 1 from d(c) (values(1)) , where
+select 1 from d(c) (values(1)) , with
+select 1 from d(c) (values(1)) , x
+select 1 from d(c) (values(1)) 1=1
+select 1 from d(c) (values(1)) 1=1 (select 1 c)
+select 1 from d(c) (values(1)) 1=1 (values(1))
+select 1 from d(c) (values(1)) 1=1 )
+select 1 from d(c) (values(1)) 1=1 ,
+select 1 from d(c) (values(1)) 1=1 1=1
+select 1 from d(c) (values(1)) 1=1 a=b
+select 1 from d(c) (values(1)) 1=1 apply
+select 1 from d(c) (values(1)) 1=1 as
+select 1 from d(c) (values(1)) 1=1 cross
+select 1 from d(c) (values(1)) 1=1 d(c)
+select 1 from d(c) (values(1)) 1=1 full
+select 1 from d(c) (values(1)) 1=1 inner
+select 1 from d(c) (values(1)) 1=1 join
+select 1 from d(c) (values(1)) 1=1 left
+select 1 from d(c) (values(1)) 1=1 nolock
+select 1 from d(c) (values(1)) 1=1 on
+select 1 from d(c) (values(1)) 1=1 outer
+select 1 from d(c) (values(1)) 1=1 t
+select 1 from d(c) (values(1)) 1=1 where
+select 1 from d(c) (values(1)) 1=1 with
+select 1 from d(c) (values(1)) 1=1 x
+select 1 from d(c) (values(1)) a=b
+select 1 from d(c) (values(1)) a=b (select 1 c)
+select 1 from d(c) (values(1)) a=b (values(1))
+select 1 from d(c) (values(1)) a=b )
+select 1 from d(c) (values(1)) a=b ,
+select 1 from d(c) (values(1)) a=b 1=1
+select 1 from d(c) (values(1)) a=b a=b
+select 1 from d(c) (values(1)) a=b apply
+select 1 from d(c) (values(1)) a=b as
+select 1 from d(c) (values(1)) a=b cross
+select 1 from d(c) (values(1)) a=b d(c)
+select 1 from d(c) (values(1)) a=b full
+select 1 from d(c) (values(1)) a=b inner
+select 1 from d(c) (values(1)) a=b join
+select 1 from d(c) (values(1)) a=b left
+select 1 from d(c) (values(1)) a=b nolock
+select 1 from d(c) (values(1)) a=b on
+select 1 from d(c) (values(1)) a=b outer
+select 1 from d(c) (values(1)) a=b t
+select 1 from d(c) (values(1)) a=b where
+select 1 from d(c) (values(1)) a=b with
+select 1 from d(c) (values(1)) a=b x
+select 1 from d(c) (values(1)) apply
+select 1 from d(c) (values(1)) apply (select 1 c)
+select 1 from d(c) (values(1)) apply (values(1))
+select 1 from d(c) (values(1)) apply )
+select 1 from d(c) (values(1)) apply ,
+select 1 from d(c) (values(1)) apply 1=1
+select 1 from d(c) (values(1)) apply a=b
+select 1 from d(c) (values(1)) apply apply
+select 1 from d(c) (values(1)) apply as
+select 1 from d(c) (values(1)) apply cross
+select 1 from d(c) (values(1)) apply d(c)
+select 1 from d(c) (values(1)) apply full
+select 1 from d(c) (values(1)) apply inner
+select 1 from d(c) (values(1)) apply join
+select 1 from d(c) (values(1)) apply left
+select 1 from d(c) (values(1)) apply nolock
+select 1 from d(c) (values(1)) apply on
+select 1 from d(c) (values(1)) apply outer
+select 1 from d(c) (values(1)) apply t
+select 1 from d(c) (values(1)) apply where
+select 1 from d(c) (values(1)) apply with
+select 1 from d(c) (values(1)) apply x
+select 1 from d(c) (values(1)) as
+select 1 from d(c) (values(1)) as (select 1 c)
+select 1 from d(c) (values(1)) as (values(1))
+select 1 from d(c) (values(1)) as )
+select 1 from d(c) (values(1)) as ,
+select 1 from d(c) (values(1)) as 1=1
+select 1 from d(c) (values(1)) as a=b
+select 1 from d(c) (values(1)) as apply
+select 1 from d(c) (values(1)) as as
+select 1 from d(c) (values(1)) as cross
+select 1 from d(c) (values(1)) as d(c)
+select 1 from d(c) (values(1)) as full
+select 1 from d(c) (values(1)) as inner
+select 1 from d(c) (values(1)) as join
+select 1 from d(c) (values(1)) as left
+select 1 from d(c) (values(1)) as nolock
+select 1 from d(c) (values(1)) as on
+select 1 from d(c) (values(1)) as outer
+select 1 from d(c) (values(1)) as t
+select 1 from d(c) (values(1)) as where
+select 1 from d(c) (values(1)) as with
+select 1 from d(c) (values(1)) as x
+select 1 from d(c) (values(1)) cross
+select 1 from d(c) (values(1)) cross (select 1 c)
+select 1 from d(c) (values(1)) cross (values(1))
+select 1 from d(c) (values(1)) cross )
+select 1 from d(c) (values(1)) cross ,
+select 1 from d(c) (values(1)) cross 1=1
+select 1 from d(c) (values(1)) cross a=b
+select 1 from d(c) (values(1)) cross apply
+select 1 from d(c) (values(1)) cross as
+select 1 from d(c) (values(1)) cross cross
+select 1 from d(c) (values(1)) cross d(c)
+select 1 from d(c) (values(1)) cross full
+select 1 from d(c) (values(1)) cross inner
+select 1 from d(c) (values(1)) cross join
+select 1 from d(c) (values(1)) cross left
+select 1 from d(c) (values(1)) cross nolock
+select 1 from d(c) (values(1)) cross on
+select 1 from d(c) (values(1)) cross outer
+select 1 from d(c) (values(1)) cross t
+select 1 from d(c) (values(1)) cross where
+select 1 from d(c) (values(1)) cross with
+select 1 from d(c) (values(1)) cross x
+select 1 from d(c) (values(1)) d(c)
+select 1 from d(c) (values(1)) d(c) (select 1 c)
+select 1 from d(c) (values(1)) d(c) (values(1))
+select 1 from d(c) (values(1)) d(c) )
+select 1 from d(c) (values(1)) d(c) ,
+select 1 from d(c) (values(1)) d(c) 1=1
+select 1 from d(c) (values(1)) d(c) a=b
+select 1 from d(c) (values(1)) d(c) apply
+select 1 from d(c) (values(1)) d(c) as
+select 1 from d(c) (values(1)) d(c) cross
+select 1 from d(c) (values(1)) d(c) d(c)
+select 1 from d(c) (values(1)) d(c) full
+select 1 from d(c) (values(1)) d(c) inner
+select 1 from d(c) (values(1)) d(c) join
+select 1 from d(c) (values(1)) d(c) left
+select 1 from d(c) (values(1)) d(c) nolock
+select 1 from d(c) (values(1)) d(c) on
+select 1 from d(c) (values(1)) d(c) outer
+select 1 from d(c) (values(1)) d(c) t
+select 1 from d(c) (values(1)) d(c) where
+select 1 from d(c) (values(1)) d(c) with
+select 1 from d(c) (values(1)) d(c) x
+select 1 from d(c) (values(1)) full
+select 1 from d(c) (values(1)) full (select 1 c)
+select 1 from d(c) (values(1)) full (values(1))
+select 1 from d(c) (values(1)) full )
+select 1 from d(c) (values(1)) full ,
+select 1 from d(c) (values(1)) full 1=1
+select 1 from d(c) (values(1)) full a=b
+select 1 from d(c) (values(1)) full apply
+select 1 from d(c) (values(1)) full as
+select 1 from d(c) (values(1)) full cross
+select 1 from d(c) (values(1)) full d(c)
+select 1 from d(c) (values(1)) full full
+select 1 from d(c) (values(1)) full inner
+select 1 from d(c) (values(1)) full join
+select 1 from d(c) (values(1)) full left
+select 1 from d(c) (values(1)) full nolock
+select 1 from d(c) (values(1)) full on
+select 1 from d(c) (values(1)) full outer
+select 1 from d(c) (values(1)) full t
+select 1 from d(c) (values(1)) full where
+select 1 from d(c) (values(1)) full with
+select 1 from d(c) (values(1)) full x
+select 1 from d(c) (values(1)) inner
+select 1 from d(c) (values(1)) inner (select 1 c)
+select 1 from d(c) (values(1)) inner (values(1))
+select 1 from d(c) (values(1)) inner )
+select 1 from d(c) (values(1)) inner ,
+select 1 from d(c) (values(1)) inner 1=1
+select 1 from d(c) (values(1)) inner a=b
+select 1 from d(c) (values(1)) inner apply
+select 1 from d(c) (values(1)) inner as
+select 1 from d(c) (values(1)) inner cross
+select 1 from d(c) (values(1)) inner d(c)
+select 1 from d(c) (values(1)) inner full
+select 1 from d(c) (values(1)) inner inner
+select 1 from d(c) (values(1)) inner join
+select 1 from d(c) (values(1)) inner left
+select 1 from d(c) (values(1)) inner nolock
+select 1 from d(c) (values(1)) inner on
+select 1 from d(c) (values(1)) inner outer
+select 1 from d(c) (values(1)) inner t
+select 1 from d(c) (values(1)) inner where
+select 1 from d(c) (values(1)) inner with
+select 1 from d(c) (values(1)) inner x
+select 1 from d(c) (values(1)) join
+select 1 from d(c) (values(1)) join (select 1 c)
+select 1 from d(c) (values(1)) join (values(1))
+select 1 from d(c) (values(1)) join )
+select 1 from d(c) (values(1)) join ,
+select 1 from d(c) (values(1)) join 1=1
+select 1 from d(c) (values(1)) join a=b
+select 1 from d(c) (values(1)) join apply
+select 1 from d(c) (values(1)) join as
+select 1 from d(c) (values(1)) join cross
+select 1 from d(c) (values(1)) join d(c)
+select 1 from d(c) (values(1)) join full
+select 1 from d(c) (values(1)) join inner
+select 1 from d(c) (values(1)) join join
+select 1 from d(c) (values(1)) join left
+select 1 from d(c) (values(1)) join nolock
+select 1 from d(c) (values(1)) join on
+select 1 from d(c) (values(1)) join outer
+select 1 from d(c) (values(1)) join t
+select 1 from d(c) (values(1)) join where
+select 1 from d(c) (values(1)) join with
+select 1 from d(c) (values(1)) join x
+select 1 from d(c) (values(1)) left
+select 1 from d(c) (values(1)) left (select 1 c)
+select 1 from d(c) (values(1)) left (values(1))
+select 1 from d(c) (values(1)) left )
+select 1 from d(c) (values(1)) left ,
+select 1 from d(c) (values(1)) left 1=1
+select 1 from d(c) (values(1)) left a=b
+select 1 from d(c) (values(1)) left apply
+select 1 from d(c) (values(1)) left as
+select 1 from d(c) (values(1)) left cross
+select 1 from d(c) (values(1)) left d(c)
+select 1 from d(c) (values(1)) left full
+select 1 from d(c) (values(1)) left inner
+select 1 from d(c) (values(1)) left join
+select 1 from d(c) (values(1)) left left
+select 1 from d(c) (values(1)) left nolock
+select 1 from d(c) (values(1)) left on
+select 1 from d(c) (values(1)) left outer
+select 1 from d(c) (values(1)) left t
+select 1 from d(c) (values(1)) left where
+select 1 from d(c) (values(1)) left with
+select 1 from d(c) (values(1)) left x
+select 1 from d(c) (values(1)) nolock
+select 1 from d(c) (values(1)) nolock (select 1 c)
+select 1 from d(c) (values(1)) nolock (values(1))
+select 1 from d(c) (values(1)) nolock )
+select 1 from d(c) (values(1)) nolock ,
+select 1 from d(c) (values(1)) nolock 1=1
+select 1 from d(c) (values(1)) nolock a=b
+select 1 from d(c) (values(1)) nolock apply
+select 1 from d(c) (values(1)) nolock as
+select 1 from d(c) (values(1)) nolock cross
+select 1 from d(c) (values(1)) nolock d(c)
+select 1 from d(c) (values(1)) nolock full
+select 1 from d(c) (values(1)) nolock inner
+select 1 from d(c) (values(1)) nolock join
+select 1 from d(c) (values(1)) nolock left
+select 1 from d(c) (values(1)) nolock nolock
+select 1 from d(c) (values(1)) nolock on
+select 1 from d(c) (values(1)) nolock outer
+select 1 from d(c) (values(1)) nolock t
+select 1 from d(c) (values(1)) nolock where
+select 1 from d(c) (values(1)) nolock with
+select 1 from d(c) (values(1)) nolock x
+select 1 from d(c) (values(1)) on
+select 1 from d(c) (values(1)) on (select 1 c)
+select 1 from d(c) (values(1)) on (values(1))
+select 1 from d(c) (values(1)) on )
+select 1 from d(c) (values(1)) on ,
+select 1 from d(c) (values(1)) on 1=1
+select 1 from d(c) (values(1)) on a=b
+select 1 from d(c) (values(1)) on apply
+select 1 from d(c) (values(1)) on as
+select 1 from d(c) (values(1)) on cross
+select 1 from d(c) (values(1)) on d(c)
+select 1 from d(c) (values(1)) on full
+select 1 from d(c) (values(1)) on inner
+select 1 from d(c) (values(1)) on join
+select 1 from d(c) (values(1)) on left
+select 1 from d(c) (values(1)) on nolock
+select 1 from d(c) (values(1)) on on
+select 1 from d(c) (values(1)) on outer
+select 1 from d(c) (values(1)) on t
+select 1 from d(c) (values(1)) on where
+select 1 from d(c) (values(1)) on with
+select 1 from d(c) (values(1)) on x
+select 1 from d(c) (values(1)) outer
+select 1 from d(c) (values(1)) outer (select 1 c)
+select 1 from d(c) (values(1)) outer (values(1))
+select 1 from d(c) (values(1)) outer )
+select 1 from d(c) (values(1)) outer ,
+select 1 from d(c) (values(1)) outer 1=1
+select 1 from d(c) (values(1)) outer a=b
+select 1 from d(c) (values(1)) outer apply
+select 1 from d(c) (values(1)) outer as
+select 1 from d(c) (values(1)) outer cross
+select 1 from d(c) (values(1)) outer d(c)
+select 1 from d(c) (values(1)) outer full
+select 1 from d(c) (values(1)) outer inner
+select 1 from d(c) (values(1)) outer join
+select 1 from d(c) (values(1)) outer left
+select 1 from d(c) (values(1)) outer nolock
+select 1 from d(c) (values(1)) outer on
+select 1 from d(c) (values(1)) outer outer
+select 1 from d(c) (values(1)) outer t
+select 1 from d(c) (values(1)) outer where
+select 1 from d(c) (values(1)) outer with
+select 1 from d(c) (values(1)) outer x
+select 1 from d(c) (values(1)) t
+select 1 from d(c) (values(1)) t (select 1 c)
+select 1 from d(c) (values(1)) t (values(1))
+select 1 from d(c) (values(1)) t )
+select 1 from d(c) (values(1)) t ,
+select 1 from d(c) (values(1)) t 1=1
+select 1 from d(c) (values(1)) t a=b
+select 1 from d(c) (values(1)) t apply
+select 1 from d(c) (values(1)) t as
+select 1 from d(c) (values(1)) t cross
+select 1 from d(c) (values(1)) t d(c)
+select 1 from d(c) (values(1)) t full
+select 1 from d(c) (values(1)) t inner
+select 1 from d(c) (values(1)) t join
+select 1 from d(c) (values(1)) t left
+select 1 from d(c) (values(1)) t nolock
+select 1 from d(c) (values(1)) t on
+select 1 from d(c) (values(1)) t outer
+select 1 from d(c) (values(1)) t t
+select 1 from d(c) (values(1)) t where
+select 1 from d(c) (values(1)) t with
+select 1 from d(c) (values(1)) t x
+select 1 from d(c) (values(1)) where
+select 1 from d(c) (values(1)) where (select 1 c)
+select 1 from d(c) (values(1)) where (values(1))
+select 1 from d(c) (values(1)) where )
+select 1 from d(c) (values(1)) where ,
+select 1 from d(c) (values(1)) where 1=1
+select 1 from d(c) (values(1)) where a=b
+select 1 from d(c) (values(1)) where apply
+select 1 from d(c) (values(1)) where as
+select 1 from d(c) (values(1)) where cross
+select 1 from d(c) (values(1)) where d(c)
+select 1 from d(c) (values(1)) where full
+select 1 from d(c) (values(1)) where inner
+select 1 from d(c) (values(1)) where join
+select 1 from d(c) (values(1)) where left
+select 1 from d(c) (values(1)) where nolock
+select 1 from d(c) (values(1)) where on
+select 1 from d(c) (values(1)) where outer
+select 1 from d(c) (values(1)) where t
+select 1 from d(c) (values(1)) where where
+select 1 from d(c) (values(1)) where with
+select 1 from d(c) (values(1)) where x
+select 1 from d(c) (values(1)) with
+select 1 from d(c) (values(1)) with (select 1 c)
+select 1 from d(c) (values(1)) with (values(1))
+select 1 from d(c) (values(1)) with )
+select 1 from d(c) (values(1)) with ,
+select 1 from d(c) (values(1)) with 1=1
+select 1 from d(c) (values(1)) with a=b
+select 1 from d(c) (values(1)) with apply
+select 1 from d(c) (values(1)) with as
+select 1 from d(c) (values(1)) with cross
+select 1 from d(c) (values(1)) with d(c)
+select 1 from d(c) (values(1)) with full
+select 1 from d(c) (values(1)) with inner
+select 1 from d(c) (values(1)) with join
+select 1 from d(c) (values(1)) with left
+select 1 from d(c) (values(1)) with nolock
+select 1 from d(c) (values(1)) with on
+select 1 from d(c) (values(1)) with outer
+select 1 from d(c) (values(1)) with t
+select 1 from d(c) (values(1)) with where
+select 1 from d(c) (values(1)) with with
+select 1 from d(c) (values(1)) with x
+select 1 from d(c) (values(1)) x
+select 1 from d(c) (values(1)) x (select 1 c)
+select 1 from d(c) (values(1)) x (values(1))
+select 1 from d(c) (values(1)) x )
+select 1 from d(c) (values(1)) x ,
+select 1 from d(c) (values(1)) x 1=1
+select 1 from d(c) (values(1)) x a=b
+select 1 from d(c) (values(1)) x apply
+select 1 from d(c) (values(1)) x as
+select 1 from d(c) (values(1)) x cross
+select 1 from d(c) (values(1)) x d(c)
+select 1 from d(c) (values(1)) x full
+select 1 from d(c) (values(1)) x inner
+select 1 from d(c) (values(1)) x join
+select 1 from d(c) (values(1)) x left
+select 1 from d(c) (values(1)) x nolock
+select 1 from d(c) (values(1)) x on
+select 1 from d(c) (values(1)) x outer
+select 1 from d(c) (values(1)) x t
+select 1 from d(c) (values(1)) x where
+select 1 from d(c) (values(1)) x with
+select 1 from d(c) (values(1)) x x
+select 1 from d(c) , (values(1)) a=b
+select 1 from d(c) , d(c) (values(1))
+select 1 from d(c) , d(c) )
+select 1 from d(c) , d(c) ,
+select 1 from d(c) , d(c) 1=1
+select 1 from d(c) , d(c) cross
+select 1 from d(c) , d(c) full
+select 1 from d(c) , d(c) inner
+select 1 from d(c) , d(c) join
+select 1 from d(c) , d(c) left
+select 1 from d(c) , d(c) on
+select 1 from d(c) , d(c) outer
+select 1 from d(c) , d(c) where
+select 1 from d(c) , t (values(1))
+select 1 from d(c) apply join apply
+select 1 from d(c) cross apply (select 1 c)
+select 1 from d(c) full join d(c)
+select 1 from d(c) inner join d(c)
+select 1 from d(c) join (select 1 c) d(c)
+select 1 from d(c) join (values(1)) a=b
+select 1 from d(c) join (values(1)) apply
+select 1 from d(c) join (values(1)) d(c)
+select 1 from d(c) join (values(1)) nolock
+select 1 from d(c) join (values(1)) t
+select 1 from d(c) join (values(1)) x
+select 1 from d(c) join d(c)
+select 1 from d(c) join d(c) (values(1))
+select 1 from d(c) join d(c) )
+select 1 from d(c) join d(c) ,
+select 1 from d(c) join d(c) 1=1
+select 1 from d(c) join d(c) cross
+select 1 from d(c) join d(c) full
+select 1 from d(c) join d(c) inner
+select 1 from d(c) join d(c) join
+select 1 from d(c) join d(c) left
+select 1 from d(c) join d(c) on
+select 1 from d(c) join d(c) outer
+select 1 from d(c) join d(c) where
+select 1 from d(c) join t (values(1))
+select 1 from d(c) left join d(c)
+select 1 from d(c) nolock join nolock
+select 1 from d(c) outer apply (select 1 c)
+select 1 from d(c) t join t
+select 1 from d(c) x join x
+select 1 from nolock ( (values(1)) )
+select 1 from nolock ( ) (values(1))
+select 1 from nolock ( , )
+select 1 from nolock ( 1=1 )
+select 1 from nolock ( a=b )
+select 1 from nolock ( as )
+select 1 from nolock ( cross )
+select 1 from nolock ( d(c) )
+select 1 from nolock ( full )
+select 1 from nolock ( inner )
+select 1 from nolock ( join )
+select 1 from nolock ( left )
+select 1 from nolock ( on )
+select 1 from nolock ( outer )
+select 1 from nolock ( where )
+select 1 from nolock ( with )
+select 1 from nolock , (values(1)) a=b
+select 1 from nolock , d(c) (values(1))
+select 1 from nolock , nolock )
+select 1 from nolock , nolock ,
+select 1 from nolock , nolock 1=1
+select 1 from nolock , nolock cross
+select 1 from nolock , nolock full
+select 1 from nolock , nolock inner
+select 1 from nolock , nolock join
+select 1 from nolock , nolock left
+select 1 from nolock , nolock on
+select 1 from nolock , nolock outer
+select 1 from nolock , nolock where
+select 1 from nolock , t (values(1))
+select 1 from nolock apply join apply
+select 1 from nolock cross apply (select 1 c)
+select 1 from nolock full join nolock
+select 1 from nolock inner join nolock
+select 1 from nolock join (select 1 c) nolock
+select 1 from nolock join (values(1)) a=b
+select 1 from nolock join (values(1)) apply
+select 1 from nolock join (values(1)) nolock
+select 1 from nolock join (values(1)) t
+select 1 from nolock join (values(1)) x
+select 1 from nolock join apply nolock
+select 1 from nolock join d(c) (values(1))
+select 1 from nolock join d(c) nolock
+select 1 from nolock join nolock
+select 1 from nolock join nolock )
+select 1 from nolock join nolock ,
+select 1 from nolock join nolock 1=1
+select 1 from nolock join nolock cross
+select 1 from nolock join nolock full
+select 1 from nolock join nolock inner
+select 1 from nolock join nolock join
+select 1 from nolock join nolock left
+select 1 from nolock join nolock nolock
+select 1 from nolock join nolock on
+select 1 from nolock join nolock outer
+select 1 from nolock join nolock where
+select 1 from nolock join t (values(1))
+select 1 from nolock join t nolock
+select 1 from nolock join x nolock
+select 1 from nolock left join nolock
+select 1 from nolock nolock join nolock
+select 1 from nolock outer apply (select 1 c)
+select 1 from nolock t join t
+select 1 from nolock x join x
+select 1 from t , d(c) (values(1))
+select 1 from t apply join apply
+select 1 from t cross apply (select 1 c)
+select 1 from t join apply t
+select 1 from t join d(c) (values(1))
+select 1 from t join d(c) t
+select 1 from t join nolock t
+select 1 from t join x t
+select 1 from t nolock join nolock
+select 1 from t outer apply (select 1 c)
+select 1 from t x join x
+select 1 from x ( (values(1)) )
+select 1 from x ( ) (values(1))
+select 1 from x ( , )
+select 1 from x ( 1=1 )
+select 1 from x ( a=b )
+select 1 from x ( as )
+select 1 from x ( cross )
+select 1 from x ( d(c) )
+select 1 from x ( full )
+select 1 from x ( inner )
+select 1 from x ( join )
+select 1 from x ( left )
+select 1 from x ( on )
+select 1 from x ( outer )
+select 1 from x ( where )
+select 1 from x ( with )
+select 1 from x , (values(1)) a=b
+select 1 from x , d(c) (values(1))
+select 1 from x , t (values(1))
+select 1 from x , x )
+select 1 from x , x ,
+select 1 from x , x 1=1
+select 1 from x , x cross
+select 1 from x , x full
+select 1 from x , x inner
+select 1 from x , x join
+select 1 from x , x left
+select 1 from x , x on
+select 1 from x , x outer
+select 1 from x , x where
+select 1 from x apply join apply
+select 1 from x cross apply (select 1 c)
+select 1 from x full join x
+select 1 from x inner join x
+select 1 from x join (select 1 c) x
+select 1 from x join (values(1)) a=b
+select 1 from x join (values(1)) apply
+select 1 from x join (values(1)) nolock
+select 1 from x join (values(1)) t
+select 1 from x join (values(1)) x
+select 1 from x join apply x
+select 1 from x join d(c) (values(1))
+select 1 from x join d(c) x
+select 1 from x join nolock x
+select 1 from x join t (values(1))
+select 1 from x join t x
+select 1 from x join x
+select 1 from x join x )
+select 1 from x join x ,
+select 1 from x join x 1=1
+select 1 from x join x cross
+select 1 from x join x full
+select 1 from x join x inner
+select 1 from x join x join
+select 1 from x join x left
+select 1 from x join x on
+select 1 from x join x outer
+select 1 from x join x where
+select 1 from x join x x
+select 1 from x left join x
+select 1 from x nolock join nolock
+select 1 from x outer apply (select 1 c)
+select 1 from x t join t
+select 1 from x x join x

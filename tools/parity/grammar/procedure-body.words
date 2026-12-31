@@ -1,0 +1,24 @@
+begin create or alter proc zz_q as
+words 3
+module
+begin
+end
+select 1
+;
+return
+declare @z int
+set @z = 1
+if @z = 1
+else
+exec missing
+insert missing values (1)
+select * from missing
+begin tran
+commit
+print 'x'
+return 1
+goto l
+l:
+throw
+with c as (select 1 x)
+select x from c

@@ -1,0 +1,44 @@
+alter table t add a a
+alter table t add a c
+alter table t add a d
+alter table t add a int
+alter table t add a rebuild
+alter table t add a varchar(9)
+alter table t add c int
+alter table t add c varchar(9)
+alter table t add check (a>0)
+alter table t add d int
+alter table t add d varchar(9)
+alter table t add int int
+alter table t add int varchar(9)
+alter table t add rebuild int
+alter table t add rebuild varchar(9)
+alter table t add unique (a)
+alter table t check constraint a
+alter table t check constraint all
+alter table t check constraint c
+alter table t check constraint d
+alter table t check constraint int
+alter table t check constraint rebuild
+alter table t drop a
+alter table t drop c
+alter table t drop column a
+alter table t drop column c
+alter table t drop column d
+alter table t drop column int
+alter table t drop column rebuild
+alter table t drop constraint a
+alter table t drop constraint c
+alter table t drop constraint d
+alter table t drop constraint int
+alter table t drop constraint rebuild
+alter table t drop d
+alter table t drop int
+alter table t drop rebuild
+alter table t nocheck constraint a
+alter table t nocheck constraint all
+alter table t nocheck constraint c
+alter table t nocheck constraint d
+alter table t nocheck constraint int
+alter table t nocheck constraint rebuild
+alter table t rebuild

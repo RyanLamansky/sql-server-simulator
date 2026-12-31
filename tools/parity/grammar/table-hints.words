@@ -1,0 +1,25 @@
+begin select a from t with (
+words 3
+statement
+nolock
+,
+index
+(
+)
+=
+1
+0
+updlock
+rowlock
+readpast
+forceseek
+holdlock
+tablock
+where a = 1
+ix
+(1)
+(0)
+serializable
+nowait
+xlock
+order by a

@@ -4782,7 +4782,7 @@ quickstage_useplan_enabled	0	boolean	0	data	\N	0		Whether quickstage for plan fo
 useplan_successful	1	boolean	0	data	\N	0		Whether plan forcing is successful or not
 quickstage_successful	2	boolean	0	data	\N	0		Whether plan forcing completed in quickstage or not
 compilecpu_time_ms	3	uint64	0	data	\N	0		Compile CPU time when this plan was originally generated
-quickstage_time_ms	4	uint64	0	data	\N	0		CPU Time (in milliseconds) spent in quickstage of useplan
+quickstage_time_ms	4	uint64	0	data	\N	0		CPU Time (in milliseconds) spent in quickstage of useplan 
 fullopt_time_ms	5	uint64	0	data	\N	0		CPU time spent in fullopt stage of useplan (in milliseconds)
 @662
 UUID	0	guid_ptr	0	readonly	426C03C0-E345-448F-852E-00754104BB98	0	\N	Globally Unique ID
@@ -5162,7 +5162,7 @@ parameterized_values_count	17	uint64	0	data	\N	0		Number of parameters in query,
 object_id	18	uint32	0	data	\N	0		The ID of the object that contains the query.
 has_external_extraction	19	boolean	0	data	\N	0		Indicates whether this statement is using external extraction to retrieve data from an external data source.
 mgf_persistence_used_status	20	mgf_persistence_used_status_enum	3	data	\N	0		Indicates status of applying persisted memory grant feedback during compilation
-is_query_variant	21	boolean	0	data	\N	0		Indicates whether this statement is a Parameter Sensitive Plan Query Variant
+is_query_variant	21	boolean	0	data	\N	0		Indicates whether this statement is a Parameter Sensitive Plan Query Variant 
 replay_mode	22	optimization_replay_mode	3	data	\N	0		Optimization Replay mode
 is_forced	23	boolean	0	data	\N	0		Indicates whether a plan was forced using qds.
 is_pch_query	24	boolean	0	data	\N	0		PCH Enabled, which indicates whether the compilation has happened because of SCH replay or not on the secondary Databases.
@@ -14030,7 +14030,7 @@ CHANNEL	2	etw_channel	0	readonly	3	0	\N	ETW Channel
 KEYWORD	3	keyword_map	8	readonly	17	0	\N	Associated Keyword
 database_id	0	int32	0	data	\N	0		The id of the database.
 session_id	1	uint32	0	data	\N	0		Change Data Capture (CDC) Session ID
-phase_number	2	int32	0	data	\N	0		Current phase (1-Read Config., 2-Build HashTable, 3-Partial Rollback, 4-EOR, 5-P.Rollback and EOR, 6-Schema Version and 7-Last Scan) of the session
+phase_number	2	int32	0	data	\N	0		Current phase (1-Read Config., 2-Build HashTable, 3-Partial Rollback, 4-EOR, 5-P.Rollback and EOR, 6-Schema Version and 7-Last Scan) of the session 
 phase_state_name	3	logreader_phase_states	8	data	\N	0		Description of phase state
 max_trans	4	int64	0	data	\N	0		Maximum number of transactions to process in each scan cycle max_trans is int with a default of 500. If specified, the value must be a positive integer.
 command_count	5	int64	0	data	\N	0		Count of commands processed in phase 7 (last scan per session)
@@ -14704,7 +14704,7 @@ ghost_records_cleanup_skipped_low_watermark	3	uint64	0	data	\N	0		The number of 
 ghost_records_cleanup_skipped_commit_after_min_useful_transaction	4	uint64	0	data	\N	0		The number of ghost records skipped because there are transactions still interested in it.
 ghost_records_cleanup_skipped_after_oldest_snapshot	5	uint64	0	data	\N	0		The number of ghost records skipped because there are snapshots outstanding.
 ghost_records_cleanup_skipped_page	6	uint64	0	data	\N	0		The number of ghost records skipped to reflect pages being skipped entirely.
-ghost_records_cleanup_skipped_page_not_allocated	7	uint64	0	data	\N	0		The number of ghost records skipped because heap page was not allocated at the time of ghost cleanup.
+ghost_records_cleanup_skipped_page_not_allocated	7	uint64	0	data	\N	0		The number of ghost records skipped because heap page was not allocated at the time of ghost cleanup. 
 ghost_records_cleanup_skipped_record_dam	8	uint64	0	data	\N	0		The number of ghost records skipped because it is used as delete antimatter for resumable index.
 ghost_records_cleanup_skipped_transaction_not_cleaned	9	uint64	0	data	\N	0		The number of ghost records skipped because it belongs to a transaction that aborted but has not been yet cleaned.
 ghost_records_cleanup_skipped_after_oldest_active_transaction	10	uint64	0	data	\N	0		The number of ghost records skipped because it belongs to a transaction that is newer than the oldest active transaction
@@ -15932,7 +15932,7 @@ UUID	0	guid_ptr	0	readonly	A0D139F5-7B0B-4D20-B445-6C22C93796E4	0	\N	Globally Un
 VERSION	1	uint8	0	readonly	1	0	\N	Event schema version
 CHANNEL	2	etw_channel	0	readonly	3	0	\N	ETW Channel
 KEYWORD	3	keyword_map	8	readonly	27	0	\N	Associated Keyword
-database_id	0	uint32	0	data	\N	0		Database id. Also, database_id may show as 0, indicating that the event is in instance scope
+database_id	0	uint32	0	data	\N	0		Database id. Also, database_id may show as 0, indicating that the event is in instance scope 
 queue_size	1	uint64	0	data	\N	0		Task Queue Size.
 @1950
 UUID	0	guid_ptr	0	readonly	E48200A3-214D-49B3-B16D-98F44AD878C9	0	\N	Globally Unique ID
@@ -16220,7 +16220,7 @@ query_hash	1	uint64	0	data	\N	0		Query store query hash value of the query
 query_plan_hash	2	uint64	0	data	\N	0		Query store query plan hash value of the plan
 query_id	3	uint64	0	data	\N	0		Query store query id for the query being analyzed for feedback
 plan_id	4	uint64	0	data	\N	0		Plan id that has to be analyzed for feedback
-feedback_dop	5	uint16	0	data	\N	0		The feedback dop value that was reassessed for its validity
+feedback_dop	5	uint16	0	data	\N	0		The feedback dop value that was reassessed for its validity 
 default_dop	6	uint16	0	data	\N	0		Default dop value the query was supposed to execute with if there is no feedback
 prev_avg_cpu_time_ms	7	uint64	0	data	\N	0		Average cpu time of the previous query executions with feedback_dop in milliseconds.
 prev_avg_adjusted_elapsed_time_ms	8	uint64	0	data	\N	0		Average adjusted elapsed time of the previous query executions with feedback_dop in milliseconds. This removes waits that are not relevant to query parallelism.
@@ -18872,7 +18872,7 @@ memory_limit_for_current_thread	8	uint64	0	data	\N	0		The limit on memory in KB 
 memory_limit_total	9	uint64	0	data	\N	0		The limit on memory in KB this columnstore build received during memory grant estimation and acquisition for all thread.
 ideal_memory_grant_total	10	uint64	0	data	\N	0		The memory in KB that is ideal for this build for the whole index build (all threads).
 requested_memory_grant_total	11	uint64	0	data	\N	0		The memory in KB that was requested for this columnstore build for the whole index build (all threads).
-memory_grant_total	12	uint64	0	data	\N	0		The total memory granted to this columnstore build, including the normal grant memory, exchange buffers, extra buffers, and misc buffers
+memory_grant_total	12	uint64	0	data	\N	0		The total memory granted to this columnstore build, including the normal grant memory, exchange buffers, extra buffers, and misc buffers 
 load_type	13	columnstore_load_type	8	data	\N	0		The type of columnstore index load (build or bulk insert)
 effective_dop	14	uint32	0	data	\N	0		The current effective DOP this query for columnstore build used.
 max_effective_dop	15	uint32	0	data	\N	0		The max effective DOP this query for columnstore build used.
@@ -22399,7 +22399,7 @@ KEYWORD	3	keyword_map	8	readonly	5	0	\N	Associated Keyword
 database_id	0	uint64	0	data	\N	0		The database id for the object being cleaned.
 HoBt_rowset_ID	1	uint64	0	data	\N	0		Rowset ID for the OIB that is being cleaned up.
 is_ctr_transaction	2	boolean	0	data	\N	0		Does the XDES for the reclaim space operation support CTR?
-build_mode	3	uint64	0	data	\N	0		Current index build mode.
+build_mode	3	uint64	0	data	\N	0		Current index build mode. 
 @2458
 UUID	0	guid_ptr	0	readonly	51790FBD-4133-463D-A8D1-9180BC1D1157	0	\N	Globally Unique ID
 VERSION	1	uint8	0	readonly	1	0	\N	Event schema version
@@ -22408,7 +22408,7 @@ KEYWORD	3	keyword_map	8	readonly	5	0	\N	Associated Keyword
 database_id	0	uint64	0	data	\N	0		The database id for the object being cleaned.
 HoBt_rowset_ID	1	uint64	0	data	\N	0		Rowset ID for the OIB that is being cleaned up.
 is_ctr_transaction	2	boolean	0	data	\N	0		Does the XDES for the reclaim space operation support CTR?
-build_mode	3	uint64	0	data	\N	0		Current index build mode.
+build_mode	3	uint64	0	data	\N	0		Current index build mode. 
 @2459
 UUID	0	guid_ptr	0	readonly	5AB1467A-D800-4739-BC3F-D681D974C3DC	0	\N	Globally Unique ID
 VERSION	1	uint8	0	readonly	1	0	\N	Event schema version
@@ -27830,8 +27830,8 @@ database_id	1	int32	0	data	\N	0		Integer database id
 object_id	2	int32	0	data	\N	0		Integer object id
 xdes_ts	3	int64	0	data	\N	0		Database-specific transaction id
 xact_id	4	int64	0	data	\N	0		Instance-level transaction id
-append_only	5	boolean	0	data	\N	0		Boolean indicating whether flushed manifest file contains only append_only operations. Defined only for committed manifest files
-commit_sequence_id	6	uint64	0	data	\N	0		Database-specific commit sequence id. Defined only for committed manifest files
+append_only	5	boolean	0	data	\N	0		Boolean indicating whether flushed manifest file contains only append_only operations. Defined only for committed manifest files 
+commit_sequence_id	6	uint64	0	data	\N	0		Database-specific commit sequence id. Defined only for committed manifest files 
 transaction_manifest_file_xdes_flush_state	7	transaction_manifest_file_xdes_flush_state	8	data	\N	0		State of the manifest file being flushed in the Xdes commit or rollback.
 manifest_file_name	8	unicode_string	0	data	\N	0		Name of the manifest file that's created (GUID).
 manifest_root	9	unicode_string	0	data	\N	0		Path to manifest files
@@ -27973,7 +27973,7 @@ database_id	0	int32	0	data	\N	0		Integer database id
 object_id	1	int32	0	data	\N	0		Integer object id
 xact_id	2	int64	0	data	\N	0		Instance-level transaction id
 xdes_ts	3	int64	0	data	\N	0		Database-specific transaction id
-commit_sequence_id	4	uint64	0	data	\N	0		Database-specific commit sequence id. Defined only for committed manifest files
+commit_sequence_id	4	uint64	0	data	\N	0		Database-specific commit sequence id. Defined only for committed manifest files 
 sql_error_number	5	int32	0	data	\N	0		SqlException error number.
 sql_error_state	6	int32	0	data	\N	0		SqlException error state.
 transaction_create_distributed_delta_checkpoint_state	7	transaction_create_distributed_delta_checkpoint_state	8	data	\N	0		State of the delta checkpoint file generation.
@@ -31356,7 +31356,7 @@ KEYWORD	3	keyword_map	11	readonly	2	0	\N	Associated Keyword
 collect_feature_data	0	boolean	0	customizable	false	65536	flag	When set to 1, collect_feature_data enables collection of feature_data. By default the feature_data column is not generated.
 feature_id	0	uint8	0	data	\N	0		The id of the feature.
 feature_data_length	1	uint32	0	data	\N	0		The length of the feature data.
-is_failure	2	boolean	0	data	\N	0		is the data from a feature encountered parse error.
+is_failure	2	boolean	0	data	\N	0		is the data from a feature encountered parse error. 
 feature_data	3	binary_data	0	data	\N	2	optional	The content of the feature data.
 @3460
 UUID	0	guid_ptr	0	readonly	70D6E580-1E60-4CB2-AD60-6E6349E2AC8F	0	\N	Globally Unique ID
@@ -31481,7 +31481,7 @@ CHANNEL	2	etw_channel	0	readonly	2	0	\N	ETW Channel
 snapshot_time	0	filetime	0	data	\N	0		UTC time.
 dispatcher_count	1	int32	0	data	\N	0		The number of active dispatcher threads.
 dispatcher_ideal_count	2	int32	0	data	\N	0		The number of ideal dispatcher count
-dispatcher_timeout_ms	3	int32	0	data	\N	0		The time in milliseconds that a dispatcher will wait before exit
+dispatcher_timeout_ms	3	int32	0	data	\N	0		The time in milliseconds that a dispatcher will wait before exit 
 dispatcher_fading_count	4	int32	0	data	\N	0		The number of fading dispatcher threads
 queue_length	5	int32	0	data	\N	0		The number of work items waiting to be handled by the dispatcher pool
 dispatcher_node_id	6	int32	0	data	\N	0		Node ID for dispatcher pool, if restricted.to a numa node
@@ -31493,7 +31493,7 @@ CHANNEL	2	etw_channel	0	readonly	2	0	\N	ETW Channel
 snapshot_time	0	filetime	0	data	\N	0		UTC time the snapshot was taken.
 items_processed	1	uint64	0	data	\N	0		Number of items processed by this dispatcher.
 wait_duration_ms	2	uint64	0	data	\N	0		How long this dispatcher has been waiting.
-processing_duration_ms	3	uint64	0	data	\N	0		How long the dispatcher has been processing the current task
+processing_duration_ms	3	uint64	0	data	\N	0		How long the dispatcher has been processing the current task 
 is_fading	4	boolean	0	data	\N	0		Whether or not the dispatcher is fading
 fade_end_time	5	uint32	0	data	\N	0		Fade timeout. Time when the dispatcher should terminate.
 context_switches	6	uint32	0	data	\N	0		The number of context switches since the task was bound to a worker
@@ -32852,12 +32852,12 @@ KEYWORD	3	keyword_map	12	readonly	0	0	\N	Associated Keyword
 database_id	0	uint32	0	data	\N	0		ID of the database
 query_id	1	int64	0	data	\N	0		ID of the query being removed
 query_text_id	2	int64	0	data	\N	0		ID of the removing query text being removed
-query_hash	3	uint32	0	data	\N	0		Hash of the query being removed
+query_hash	3	uint32	0	data	\N	0		Hash of the query being removed 
 query_id_matched_stmt	4	int64	0	data	\N	0		ID of the query for which query text ID is matched
-query_text_id_matched_stmt	5	int64	0	data	\N	0		ID of the mathced query text
-query_hash_matched_stmt	6	uint32	0	data	\N	0		Hash of the query for which query text id is matched
-statement_sql_hash	7	binary_data	0	data	\N	0		Statement Sql Handle of the query being removed
-statement_sql_hash_matched_stmt	8	binary_data	0	data	\N	0		Statement Sql Handle of the query for which query text id is matched
+query_text_id_matched_stmt	5	int64	0	data	\N	0		ID of the mathced query text 
+query_hash_matched_stmt	6	uint32	0	data	\N	0		Hash of the query for which query text id is matched 
+statement_sql_hash	7	binary_data	0	data	\N	0		Statement Sql Handle of the query being removed 
+statement_sql_hash_matched_stmt	8	binary_data	0	data	\N	0		Statement Sql Handle of the query for which query text id is matched 
 @3582
 UUID	0	guid_ptr	0	readonly	4A0C98BA-8607-41BA-A886-00D011E6FAFC	0	\N	Globally Unique ID
 VERSION	1	uint8	0	readonly	1	0	\N	Event schema version
@@ -32866,9 +32866,9 @@ KEYWORD	3	keyword_map	12	readonly	0	0	\N	Associated Keyword
 database_id	0	uint32	0	data	\N	0		ID of the database
 query_id	1	int64	0	data	\N	0		ID of the query being removed
 query_text_id	2	int64	0	data	\N	0		ID of the removing query text being removed
-query_hash	3	uint32	0	data	\N	0		Hash of the query being removed
-matching_queries_count	4	int64	0	data	\N	0		Number of queries that reference the query text for which event is fired
-statement_sql_hash	5	binary_data	0	data	\N	0		Statement Sql Handle of the query being removed
+query_hash	3	uint32	0	data	\N	0		Hash of the query being removed 
+matching_queries_count	4	int64	0	data	\N	0		Number of queries that reference the query text for which event is fired 
+statement_sql_hash	5	binary_data	0	data	\N	0		Statement Sql Handle of the query being removed 
 @3583
 UUID	0	guid_ptr	0	readonly	BC9A840B-06FB-498E-B6F6-99B8522E621D	0	\N	Globally Unique ID
 VERSION	1	uint8	0	readonly	2	0	\N	Event schema version

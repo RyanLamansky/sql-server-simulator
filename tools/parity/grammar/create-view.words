@@ -1,0 +1,21 @@
+begin create view zz_w
+words 3
+module
+as
+select 1 a
+(a)
+(a, b)
+with
+schemabinding
+check option
+encryption
+,
+order by a
+union all
+select 2
+;
+top 1
+select top 1 a from t
+select a, b from t
+view_metadata
+with check option

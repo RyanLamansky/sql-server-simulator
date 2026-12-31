@@ -1,0 +1,42 @@
+declare @a as cursor
+declare @a as decimal(9, 2)
+declare @a as int
+declare @a as nvarchar(max)
+declare @a as varchar(9)
+declare @a cursor
+declare @a cursor ;
+declare @a cursor select 1
+declare @a decimal(9, 2)
+declare @a decimal(9, 2) ;
+declare @a decimal(9, 2) select 1
+declare @a int
+declare @a int ;
+declare @a int select 1
+declare @a nvarchar(max)
+declare @a nvarchar(max) ;
+declare @a nvarchar(max) select 1
+declare @a table (a int)
+declare @a varchar(9)
+declare @a varchar(9) ;
+declare @a varchar(9) select 1
+declare @b as cursor
+declare @b as decimal(9, 2)
+declare @b as int
+declare @b as nvarchar(max)
+declare @b as varchar(9)
+declare @b cursor
+declare @b cursor ;
+declare @b cursor select 1
+declare @b decimal(9, 2)
+declare @b decimal(9, 2) ;
+declare @b decimal(9, 2) select 1
+declare @b int
+declare @b int ;
+declare @b int select 1
+declare @b nvarchar(max)
+declare @b nvarchar(max) ;
+declare @b nvarchar(max) select 1
+declare @b table (a int)
+declare @b varchar(9)
+declare @b varchar(9) ;
+declare @b varchar(9) select 1

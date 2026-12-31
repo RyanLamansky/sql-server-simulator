@@ -1,0 +1,565 @@
+delete a
+delete a ( )
+delete a ( 1 )
+delete a (1)
+delete a (1) from a
+delete a (1) from deleted.a
+delete a (1) from output
+delete a (1) from t
+delete a (1) from x
+delete a (1) output (1)
+delete a (1) output (rowlock)
+delete a (1) output 1
+delete a (1) output a
+delete a (1) output deleted.a
+delete a (1) output output
+delete a (1) output t
+delete a (1) output x
+delete a (1) where 1=1
+delete a (1) where a=b
+delete a from a
+delete a from a (1)
+delete a from a (rowlock)
+delete a from a a
+delete a from a output
+delete a from a t
+delete a from a x
+delete a from deleted.a
+delete a from deleted.a (1)
+delete a from deleted.a (rowlock)
+delete a from deleted.a a
+delete a from deleted.a output
+delete a from deleted.a t
+delete a from deleted.a x
+delete a from output
+delete a from output (1)
+delete a from output (rowlock)
+delete a from output a
+delete a from output output
+delete a from output t
+delete a from output x
+delete a from t
+delete a from t (rowlock)
+delete a from t a
+delete a from t output
+delete a from t t
+delete a from t x
+delete a from x
+delete a from x (1)
+delete a from x (rowlock)
+delete a from x a
+delete a from x output
+delete a from x t
+delete a from x x
+delete a output (1)
+delete a output (1) a
+delete a output (1) output
+delete a output (1) t
+delete a output (1) x
+delete a output (rowlock)
+delete a output (rowlock) a
+delete a output (rowlock) output
+delete a output (rowlock) t
+delete a output (rowlock) x
+delete a output 1
+delete a output 1 a
+delete a output 1 output
+delete a output 1 t
+delete a output 1 x
+delete a output a
+delete a output a a
+delete a output a output
+delete a output a t
+delete a output a x
+delete a output deleted.a
+delete a output deleted.a (1)
+delete a output deleted.a (rowlock)
+delete a output deleted.a a
+delete a output deleted.a output
+delete a output deleted.a t
+delete a output deleted.a x
+delete a output output
+delete a output output a
+delete a output output output
+delete a output output t
+delete a output output x
+delete a output t
+delete a output t a
+delete a output t output
+delete a output t t
+delete a output t x
+delete a output x
+delete a output x a
+delete a output x output
+delete a output x t
+delete a output x x
+delete a where 1=1
+delete a where a=b
+delete a with (rowlock)
+delete deleted.a
+delete deleted.a ( )
+delete deleted.a ( 1 )
+delete deleted.a (1)
+delete deleted.a (1) from a
+delete deleted.a (1) from deleted.a
+delete deleted.a (1) from output
+delete deleted.a (1) from t
+delete deleted.a (1) from x
+delete deleted.a (1) output (1)
+delete deleted.a (1) output (rowlock)
+delete deleted.a (1) output 1
+delete deleted.a (1) output a
+delete deleted.a (1) output deleted.a
+delete deleted.a (1) output output
+delete deleted.a (1) output t
+delete deleted.a (1) output x
+delete deleted.a (1) where 1=1
+delete deleted.a (1) where a=b
+delete deleted.a from a
+delete deleted.a from a (1)
+delete deleted.a from a (rowlock)
+delete deleted.a from a a
+delete deleted.a from a output
+delete deleted.a from a t
+delete deleted.a from a x
+delete deleted.a from deleted.a
+delete deleted.a from deleted.a (1)
+delete deleted.a from deleted.a (rowlock)
+delete deleted.a from deleted.a a
+delete deleted.a from deleted.a output
+delete deleted.a from deleted.a t
+delete deleted.a from deleted.a x
+delete deleted.a from output
+delete deleted.a from output (1)
+delete deleted.a from output (rowlock)
+delete deleted.a from output a
+delete deleted.a from output output
+delete deleted.a from output t
+delete deleted.a from output x
+delete deleted.a from t
+delete deleted.a from t (rowlock)
+delete deleted.a from t a
+delete deleted.a from t output
+delete deleted.a from t t
+delete deleted.a from t x
+delete deleted.a from x
+delete deleted.a from x (1)
+delete deleted.a from x (rowlock)
+delete deleted.a from x a
+delete deleted.a from x output
+delete deleted.a from x t
+delete deleted.a from x x
+delete deleted.a output (1)
+delete deleted.a output (1) a
+delete deleted.a output (1) output
+delete deleted.a output (1) t
+delete deleted.a output (1) x
+delete deleted.a output (rowlock)
+delete deleted.a output (rowlock) a
+delete deleted.a output (rowlock) output
+delete deleted.a output (rowlock) t
+delete deleted.a output (rowlock) x
+delete deleted.a output 1
+delete deleted.a output 1 a
+delete deleted.a output 1 output
+delete deleted.a output 1 t
+delete deleted.a output 1 x
+delete deleted.a output a
+delete deleted.a output a a
+delete deleted.a output a output
+delete deleted.a output a t
+delete deleted.a output a x
+delete deleted.a output deleted.a
+delete deleted.a output deleted.a (1)
+delete deleted.a output deleted.a (rowlock)
+delete deleted.a output deleted.a a
+delete deleted.a output deleted.a output
+delete deleted.a output deleted.a t
+delete deleted.a output deleted.a x
+delete deleted.a output output
+delete deleted.a output output a
+delete deleted.a output output output
+delete deleted.a output output t
+delete deleted.a output output x
+delete deleted.a output t
+delete deleted.a output t a
+delete deleted.a output t output
+delete deleted.a output t t
+delete deleted.a output t x
+delete deleted.a output x
+delete deleted.a output x a
+delete deleted.a output x output
+delete deleted.a output x t
+delete deleted.a output x x
+delete deleted.a where 1=1
+delete deleted.a where a=b
+delete deleted.a with (rowlock)
+delete from a
+delete from a ( )
+delete from a (1)
+delete from a from a
+delete from a from deleted.a
+delete from a from output
+delete from a from t
+delete from a from x
+delete from a output (1)
+delete from a output (rowlock)
+delete from a output 1
+delete from a output a
+delete from a output deleted.a
+delete from a output output
+delete from a output t
+delete from a output x
+delete from a where 1=1
+delete from a where a=b
+delete from a with (rowlock)
+delete from deleted.a
+delete from deleted.a ( )
+delete from deleted.a (1)
+delete from deleted.a from a
+delete from deleted.a from deleted.a
+delete from deleted.a from output
+delete from deleted.a from t
+delete from deleted.a from x
+delete from deleted.a output (1)
+delete from deleted.a output (rowlock)
+delete from deleted.a output 1
+delete from deleted.a output a
+delete from deleted.a output deleted.a
+delete from deleted.a output output
+delete from deleted.a output t
+delete from deleted.a output x
+delete from deleted.a where 1=1
+delete from deleted.a where a=b
+delete from deleted.a with (rowlock)
+delete from output
+delete from output ( )
+delete from output (1)
+delete from output from a
+delete from output from deleted.a
+delete from output from output
+delete from output from t
+delete from output from x
+delete from output output (1)
+delete from output output (rowlock)
+delete from output output 1
+delete from output output a
+delete from output output deleted.a
+delete from output output output
+delete from output output t
+delete from output output x
+delete from output where 1=1
+delete from output where a=b
+delete from output with (rowlock)
+delete from t
+delete from t from a
+delete from t from deleted.a
+delete from t from output
+delete from t from t
+delete from t from x
+delete from t output (1)
+delete from t output 1
+delete from t output deleted.a
+delete from t where 1=1
+delete from t where a=b
+delete from t with (rowlock)
+delete from x
+delete from x ( )
+delete from x (1)
+delete from x from a
+delete from x from deleted.a
+delete from x from output
+delete from x from t
+delete from x from x
+delete from x output (1)
+delete from x output (rowlock)
+delete from x output 1
+delete from x output a
+delete from x output deleted.a
+delete from x output output
+delete from x output t
+delete from x output x
+delete from x where 1=1
+delete from x where a=b
+delete from x with (rowlock)
+delete output
+delete output ( )
+delete output ( 1 )
+delete output (1)
+delete output (1) from a
+delete output (1) from deleted.a
+delete output (1) from output
+delete output (1) from t
+delete output (1) from x
+delete output (1) output (1)
+delete output (1) output (rowlock)
+delete output (1) output 1
+delete output (1) output a
+delete output (1) output deleted.a
+delete output (1) output output
+delete output (1) output t
+delete output (1) output x
+delete output (1) where 1=1
+delete output (1) where a=b
+delete output from a
+delete output from a (1)
+delete output from a (rowlock)
+delete output from a a
+delete output from a output
+delete output from a t
+delete output from a x
+delete output from deleted.a
+delete output from deleted.a (1)
+delete output from deleted.a (rowlock)
+delete output from deleted.a a
+delete output from deleted.a output
+delete output from deleted.a t
+delete output from deleted.a x
+delete output from output
+delete output from output (1)
+delete output from output (rowlock)
+delete output from output a
+delete output from output output
+delete output from output t
+delete output from output x
+delete output from t
+delete output from t (rowlock)
+delete output from t a
+delete output from t output
+delete output from t t
+delete output from t x
+delete output from x
+delete output from x (1)
+delete output from x (rowlock)
+delete output from x a
+delete output from x output
+delete output from x t
+delete output from x x
+delete output output (1)
+delete output output (1) a
+delete output output (1) output
+delete output output (1) t
+delete output output (1) x
+delete output output (rowlock)
+delete output output (rowlock) a
+delete output output (rowlock) output
+delete output output (rowlock) t
+delete output output (rowlock) x
+delete output output 1
+delete output output 1 a
+delete output output 1 output
+delete output output 1 t
+delete output output 1 x
+delete output output a
+delete output output a a
+delete output output a output
+delete output output a t
+delete output output a x
+delete output output deleted.a
+delete output output deleted.a (1)
+delete output output deleted.a (rowlock)
+delete output output deleted.a a
+delete output output deleted.a output
+delete output output deleted.a t
+delete output output deleted.a x
+delete output output output
+delete output output output a
+delete output output output output
+delete output output output t
+delete output output output x
+delete output output t
+delete output output t a
+delete output output t output
+delete output output t t
+delete output output t x
+delete output output x
+delete output output x a
+delete output output x output
+delete output output x t
+delete output output x x
+delete output where 1=1
+delete output where a=b
+delete output with (rowlock)
+delete t
+delete t (1) from a
+delete t (1) from deleted.a
+delete t (1) from output
+delete t (1) from x
+delete t from a
+delete t from a (1)
+delete t from a (rowlock)
+delete t from a a
+delete t from a output
+delete t from a t
+delete t from a x
+delete t from deleted.a
+delete t from deleted.a (1)
+delete t from deleted.a (rowlock)
+delete t from deleted.a a
+delete t from deleted.a output
+delete t from deleted.a t
+delete t from deleted.a x
+delete t from output
+delete t from output (1)
+delete t from output (rowlock)
+delete t from output a
+delete t from output output
+delete t from output t
+delete t from output x
+delete t from t
+delete t from t (rowlock)
+delete t from t a
+delete t from t output
+delete t from t t
+delete t from t x
+delete t from x
+delete t from x (1)
+delete t from x (rowlock)
+delete t from x a
+delete t from x output
+delete t from x t
+delete t from x x
+delete t output (1)
+delete t output (1) a
+delete t output (1) output
+delete t output (1) t
+delete t output (1) x
+delete t output 1
+delete t output 1 a
+delete t output 1 output
+delete t output 1 t
+delete t output 1 x
+delete t output deleted.a
+delete t output deleted.a (1)
+delete t output deleted.a (rowlock)
+delete t output deleted.a a
+delete t output deleted.a output
+delete t output deleted.a t
+delete t output deleted.a x
+delete t where 1=1
+delete t where a=b
+delete t with (rowlock)
+delete top (1) a
+delete top (1) a (1)
+delete top (1) deleted.a
+delete top (1) deleted.a (1)
+delete top (1) from a
+delete top (1) from deleted.a
+delete top (1) from output
+delete top (1) from t
+delete top (1) from x
+delete top (1) output
+delete top (1) output (1)
+delete top (1) t
+delete top (1) x
+delete top (1) x (1)
+delete top (rowlock) a
+delete top (rowlock) a (1)
+delete top (rowlock) deleted.a
+delete top (rowlock) deleted.a (1)
+delete top (rowlock) from a
+delete top (rowlock) from deleted.a
+delete top (rowlock) from output
+delete top (rowlock) from x
+delete top (rowlock) output
+delete top (rowlock) output (1)
+delete top (rowlock) x
+delete top (rowlock) x (1)
+delete x
+delete x ( )
+delete x ( 1 )
+delete x (1)
+delete x (1) from a
+delete x (1) from deleted.a
+delete x (1) from output
+delete x (1) from t
+delete x (1) from x
+delete x (1) output (1)
+delete x (1) output (rowlock)
+delete x (1) output 1
+delete x (1) output a
+delete x (1) output deleted.a
+delete x (1) output output
+delete x (1) output t
+delete x (1) output x
+delete x (1) where 1=1
+delete x (1) where a=b
+delete x from a
+delete x from a (1)
+delete x from a (rowlock)
+delete x from a a
+delete x from a output
+delete x from a t
+delete x from a x
+delete x from deleted.a
+delete x from deleted.a (1)
+delete x from deleted.a (rowlock)
+delete x from deleted.a a
+delete x from deleted.a output
+delete x from deleted.a t
+delete x from deleted.a x
+delete x from output
+delete x from output (1)
+delete x from output (rowlock)
+delete x from output a
+delete x from output output
+delete x from output t
+delete x from output x
+delete x from t
+delete x from t (rowlock)
+delete x from t a
+delete x from t output
+delete x from t t
+delete x from t x
+delete x from x
+delete x from x (1)
+delete x from x (rowlock)
+delete x from x a
+delete x from x output
+delete x from x t
+delete x from x x
+delete x output (1)
+delete x output (1) a
+delete x output (1) output
+delete x output (1) t
+delete x output (1) x
+delete x output (rowlock)
+delete x output (rowlock) a
+delete x output (rowlock) output
+delete x output (rowlock) t
+delete x output (rowlock) x
+delete x output 1
+delete x output 1 a
+delete x output 1 output
+delete x output 1 t
+delete x output 1 x
+delete x output a
+delete x output a a
+delete x output a output
+delete x output a t
+delete x output a x
+delete x output deleted.a
+delete x output deleted.a (1)
+delete x output deleted.a (rowlock)
+delete x output deleted.a a
+delete x output deleted.a output
+delete x output deleted.a t
+delete x output deleted.a x
+delete x output output
+delete x output output a
+delete x output output output
+delete x output output t
+delete x output output x
+delete x output t
+delete x output t a
+delete x output t output
+delete x output t t
+delete x output t x
+delete x output x
+delete x output x a
+delete x output x output
+delete x output x t
+delete x output x x
+delete x where 1=1
+delete x where a=b
+delete x with (rowlock)

@@ -1,0 +1,29 @@
+begin alter table t
+words 3
+statement
+add
+drop
+alter
+column
+a
+int
+constraint
+c
+default 0
+for
+check
+(a>0)
+nocheck
+with
+primary key
+(a)
+unique
+null
+not null
+,
+d
+varchar(9)
+if exists
+all
+trigger
+rebuild

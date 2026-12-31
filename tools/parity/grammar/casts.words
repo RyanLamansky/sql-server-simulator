@@ -1,0 +1,26 @@
+begin select
+words 3
+statement
+cast
+(
+1
+as
+int
+)
+varchar
+9
+max
+,
+convert
+try_cast
+'x'
+decimal
+sysname
+parse
+using
+'en-us'
+float
+money
+a
+100
+null

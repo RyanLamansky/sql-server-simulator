@@ -1,0 +1,216 @@
+select 'en-us'
+select 'en-us' 'en-us'
+select 'en-us' 'x'
+select 'en-us' , 'en-us'
+select 'en-us' , 'x'
+select 'en-us' , 1
+select 'en-us' , 100
+select 'en-us' , 9
+select 'en-us' , null
+select 'en-us' a
+select 'en-us' as 'en-us'
+select 'en-us' as 'x'
+select 'en-us' as a
+select 'en-us' as cast
+select 'en-us' as decimal
+select 'en-us' as float
+select 'en-us' as int
+select 'en-us' as max
+select 'en-us' as money
+select 'en-us' as parse
+select 'en-us' as sysname
+select 'en-us' as try_cast
+select 'en-us' as using
+select 'en-us' as varchar
+select 'en-us' cast
+select 'en-us' decimal
+select 'en-us' float
+select 'en-us' int
+select 'en-us' max
+select 'en-us' money
+select 'en-us' parse
+select 'en-us' sysname
+select 'en-us' try_cast
+select 'en-us' using
+select 'en-us' varchar
+select 'x'
+select 'x' 'en-us'
+select 'x' 'x'
+select 'x' , 'en-us'
+select 'x' , 'x'
+select 'x' , 1
+select 'x' , 100
+select 'x' , 9
+select 'x' , null
+select 'x' a
+select 'x' as 'en-us'
+select 'x' as 'x'
+select 'x' as a
+select 'x' as cast
+select 'x' as decimal
+select 'x' as float
+select 'x' as int
+select 'x' as max
+select 'x' as money
+select 'x' as parse
+select 'x' as sysname
+select 'x' as try_cast
+select 'x' as using
+select 'x' as varchar
+select 'x' cast
+select 'x' decimal
+select 'x' float
+select 'x' int
+select 'x' max
+select 'x' money
+select 'x' parse
+select 'x' sysname
+select 'x' try_cast
+select 'x' using
+select 'x' varchar
+select ( 'en-us' )
+select ( 'x' )
+select ( 1 )
+select ( 100 )
+select ( 9 )
+select ( null )
+select 1
+select 1 'en-us'
+select 1 'x'
+select 1 , 'en-us'
+select 1 , 'x'
+select 1 , 1
+select 1 , 100
+select 1 , 9
+select 1 , null
+select 1 a
+select 1 as 'en-us'
+select 1 as 'x'
+select 1 as a
+select 1 as cast
+select 1 as decimal
+select 1 as float
+select 1 as int
+select 1 as max
+select 1 as money
+select 1 as parse
+select 1 as sysname
+select 1 as try_cast
+select 1 as using
+select 1 as varchar
+select 1 cast
+select 1 decimal
+select 1 float
+select 1 int
+select 1 max
+select 1 money
+select 1 parse
+select 1 sysname
+select 1 try_cast
+select 1 using
+select 1 varchar
+select 100
+select 100 'en-us'
+select 100 'x'
+select 100 , 'en-us'
+select 100 , 'x'
+select 100 , 1
+select 100 , 100
+select 100 , 9
+select 100 , null
+select 100 a
+select 100 as 'en-us'
+select 100 as 'x'
+select 100 as a
+select 100 as cast
+select 100 as decimal
+select 100 as float
+select 100 as int
+select 100 as max
+select 100 as money
+select 100 as parse
+select 100 as sysname
+select 100 as try_cast
+select 100 as using
+select 100 as varchar
+select 100 cast
+select 100 decimal
+select 100 float
+select 100 int
+select 100 max
+select 100 money
+select 100 parse
+select 100 sysname
+select 100 try_cast
+select 100 using
+select 100 varchar
+select 9
+select 9 'en-us'
+select 9 'x'
+select 9 , 'en-us'
+select 9 , 'x'
+select 9 , 1
+select 9 , 100
+select 9 , 9
+select 9 , null
+select 9 a
+select 9 as 'en-us'
+select 9 as 'x'
+select 9 as a
+select 9 as cast
+select 9 as decimal
+select 9 as float
+select 9 as int
+select 9 as max
+select 9 as money
+select 9 as parse
+select 9 as sysname
+select 9 as try_cast
+select 9 as using
+select 9 as varchar
+select 9 cast
+select 9 decimal
+select 9 float
+select 9 int
+select 9 max
+select 9 money
+select 9 parse
+select 9 sysname
+select 9 try_cast
+select 9 using
+select 9 varchar
+select null
+select null 'en-us'
+select null 'x'
+select null , 'en-us'
+select null , 'x'
+select null , 1
+select null , 100
+select null , 9
+select null , null
+select null a
+select null as 'en-us'
+select null as 'x'
+select null as a
+select null as cast
+select null as decimal
+select null as float
+select null as int
+select null as max
+select null as money
+select null as parse
+select null as sysname
+select null as try_cast
+select null as using
+select null as varchar
+select null cast
+select null decimal
+select null float
+select null int
+select null max
+select null money
+select null parse
+select null sysname
+select null try_cast
+select null using
+select null varchar

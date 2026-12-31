@@ -89,7 +89,7 @@ Re-run the sweep after any bundle touching the parser, the expression evaluator 
 ## Other differential oracles
 
 Four more harnesses run real applications' and tools' SQL against the simulator's TDS endpoint and against SQL Server 2025 side by side: Django 5.1's ORM test suite through mssql-django, EF Core's own SQL Server functional suite, an SMO property-and-script drain, and hand-written edge-case corpora compared case by case.
-Each is local-only under the gitignored `.vs/`, with its own README for running it; their open findings live in the feature docs and the [backlog](backlog.md).
+The first two have runners in [`tools/suites`](../tools/suites/README.md), which lists some thirty other projects' suites besides and how each stood; what they leave open is in the feature docs and the [backlog](backlog.md).
 What carries over from them:
 
 - **The bar is parity with real, not a clean run.**
@@ -110,15 +110,6 @@ What carries over from them:
 
 Standing results, each the last full run:
 
-- **Django** (2026-10-05): the 132-app ORM slice (9,295 tests), `schema` and 70 further apps (7,263 tests) — the whole suite but GIS, PostgreSQL and two apps whose migrations fail on both — fail identically on both engines: 0 simulator-only, and real-only only the ghost-record race `get_or_create` hits on real (see the no-ghost-records divergence in [`locking.md`](locking.md)).
+- **Django** (2026-12-31): the whole suite but GIS, PostgreSQL and two apps whose migrations fail on both, 16,795 tests; every one that fails here failed on real when both were run (2026-10-05), and on real alone only the ghost-record race `get_or_create` hits there (see the no-ghost-records divergence in [`locking.md`](locking.md)).
 - **EF Core** `v10.0.2` (2026-12-31): of 51,446 results real fails none and the simulator 2, one test run both ways, which wants the rows of a left join in the order real's join hands them to its sort: it reads `Orders` first, where the simulator drives from the `DISTINCT` on the left.
 - **SMO** (2026-10-05): no simulator bug among the non-matching rows; what is unbuilt is listed in the backlog's TDS section.
-
-### Running EF Core's suite
-
-1. Clone EF Core at the tag of the standing result and build its suite: `git clone --depth 1 --branch v10.0.2 https://github.com/dotnet/efcore`, then `dotnet build test/EFCore.SqlServer.FunctionalTests -c Release` in it.
-2. Start a listener in a process of its own, without a login registered so that any is taken: `await new Simulation().ListenLocalAsync(14330)`.
-3. Point the suite at it and run it: `Test__SqlServer__DefaultConnection="Data Source=localhost,14330;User ID=sa;Password=any;TrustServerCertificate=True;ConnectRetryCount=0" dotnet test <its dll>`, with `--filter` for a class.
-
-The whole takes about twelve minutes at once, and five in twelve batches of classes over eight listeners at a time.
-Compare the names of the tests that fail and of those not run with the standing result, not their number.

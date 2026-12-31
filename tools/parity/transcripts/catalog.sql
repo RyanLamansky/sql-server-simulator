@@ -1,0 +1,278 @@
+-- ## catalog 1
+create table base (i int)
+go
+create table w0 (a rowversion, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w0') and is_computed = 1 order by column_id
+go
+create table w1 (a decimal(9, 2), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w1') and is_computed = 1 order by column_id
+go
+create table w2 (a date, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w2') and is_computed = 1 order by column_id
+go
+create table w3 (a uniqueidentifier, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w3') and is_computed = 1 order by column_id
+go
+create table w4 (a varbinary(16), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w4') and is_computed = 1 order by column_id
+go
+create table w5 (a money, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w5') and is_computed = 1 order by column_id
+go
+create table w6 (a float, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w6') and is_computed = 1 order by column_id
+go
+create table w7 (a bit, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w7') and is_computed = 1 order by column_id
+go
+create table w8 (a binary(5), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w8') and is_computed = 1 order by column_id
+go
+create table w9 (a decimal(38, 0), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w9') and is_computed = 1 order by column_id
+go
+create table w10 (a time(2), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w10') and is_computed = 1 order by column_id
+go
+create table w11 (a datetimeoffset, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w11') and is_computed = 1 order by column_id
+go
+create table w12 (a smalldatetime, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w12') and is_computed = 1 order by column_id
+go
+create table w13 (a real, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w13') and is_computed = 1 order by column_id
+go
+create table w14 (a tinyint, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w14') and is_computed = 1 order by column_id
+go
+create table w15 (a bigint, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w15') and is_computed = 1 order by column_id
+go
+create table w16 (a smallmoney, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w16') and is_computed = 1 order by column_id
+go
+create table w17 (a numeric(5, 5), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w17') and is_computed = 1 order by column_id
+go
+create table w18 (a datetime, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w18') and is_computed = 1 order by column_id
+go
+create table w19 (a datetime2(3), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w19') and is_computed = 1 order by column_id
+go
+create table w20 (a smallint, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w20') and is_computed = 1 order by column_id
+go
+create table w21 (a char(5), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w21') and is_computed = 1 order by column_id
+go
+create table w22 (a nchar(5), c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w22') and is_computed = 1 order by column_id
+go
+create table w23 (a sysname, c as concat(a, 'x'), n as concat(a, N'x'), p as concat_ws('-', a, 'xy')); select name, type_name(user_type_id), max_length from sys.columns where object_id = object_id('w23') and is_computed = 1 order by column_id
+go
+select concat(cast(0x0000000000000A41 as rowversion), 'x'), datalength(concat(cast(0x4142434400000A41 as rowversion), 'x'))
+go
+select concat(cast(0x0000000000000A41 as rowversion), N'x')
+go
+create table s1 (a int null sparse)
+go
+create table s2 (a int default 1 sparse)
+go
+create table s3 (a int not null sparse)
+go
+create table s4 (a int constraint q check (a > 1) sparse)
+go
+create table s5 (a varchar(5) collate Latin1_General_CI_AS sparse null)
+go
+create table s6 (a varchar(5) sparse collate Latin1_General_CI_AS null)
+go
+create table s7 (a int unique sparse)
+go
+create table s8 (a varchar(5) null collate Latin1_General_CI_AS)
+go
+create table s9 (a varchar(5) not null collate Latin1_General_CI_AS)
+go
+create table t1 (a varchar(5) default 'x' collate Latin1_General_CI_AS)
+go
+create table t2 (a int null identity)
+go
+create table t3 (a int not null identity)
+go
+create table t4 (a int default 1 identity)
+go
+create table t5 (a int primary key identity)
+go
+create table t6 (a uniqueidentifier not null rowguidcol)
+go
+create table t9 (a int identity not null primary key)
+go
+create table u1 (a int check (a > 1) identity)
+go
+create table u2 (a varchar(5) unique collate Latin1_General_CI_AS)
+go
+create table u3 (a int identity not null not for replication)
+go
+create table u4 (a uniqueidentifier rowguidcol not null)
+go
+create table u5 (a uniqueidentifier primary key rowguidcol)
+go
+
+-- ## catalog 2
+create table t (a int, b varchar(9)); create table p (id int primary key, x int unique, y int); create table h (Id int, Val int, check (id > 0), constraint c2 check (VAL > id))
+go
+exec sp_describe_first_result_set N'select * from t', null, 1
+go
+exec sp_describe_first_result_set N'select * from p', null, 1
+go
+exec sp_describe_first_result_set N'select t.a, p.y, t.a + 1 z from t join p on p.id = t.a', null, 1
+go
+exec sp_describe_first_result_set N'select a as q from t', null, 2
+go
+alter table h add check (VAL <> 5); alter table h add x int check (X > VAL)
+go
+select left(name, 12), parent_column_id, definition from sys.check_constraints where parent_object_id = object_id('h') order by definition
+go
+select left(constraint_name, 12), column_name from information_schema.constraint_column_usage where table_name = 'h' order by 1, 2
+go
+create table t1395 (c0y int null unique nonclustered, c1 as (convert(varchar(10), c0y)) persisted not null, c2y sysname not null)
+go
+exec sp_describe_first_result_set N'select * from t1395'
+go
+select name, is_nullable from sys.columns where object_id = object_id('t1395')
+go
+
+-- ## catalog 3
+create schema s2
+go
+create table t (a int, b varchar(9)); create table p (id int primary key, x int unique, y int); create table s2.k (k1 int not null, k2 int not null, v int, primary key (k1, k2)); create table un (u int not null unique, w int)
+go
+create view v as select id, y, x + 1 z from p
+go
+declare @q nvarchar(max) = N'select y from p'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select id, y as q, y + 1, 5 as five from p'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select v, k2 from s2.k'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select y, z from v'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select t.a, p.y from t join p on p.id = t.a'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select u, w from un'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select count(*) c, y from p group by y'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select 1 a, ''x'' b'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select q.y from (select y from p) q'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+declare @q nvarchar(max) = N'select y from p union all select a from t'; select 1 m, column_ordinal o, is_hidden h, name, source_database d, source_schema s, source_table t, source_column c, is_part_of_unique_key k from sys.dm_exec_describe_first_result_set(@q, null, 1) union all select 2, column_ordinal, is_hidden, name, source_database, source_schema, source_table, source_column, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(@q, null, 2) order by 1, 2
+go
+
+-- ## catalog 4
+create table t (a int null, n int not null, c as a + 1 persisted not null, d as n + 1 persisted not null, e as isnull(a, 0) persisted not null, f as n * 2 persisted, g as concat(a, 'x') persisted not null, h as n); insert t (a, n) values (1, 1)
+go
+select * into x from t; select name, is_nullable from sys.columns where object_id = object_id('x') order by column_id
+go
+select name, is_nullable from sys.columns where object_id = object_id('t') order by column_id
+go
+create view v as select a, c, d, e, f, g, h from t
+go
+select name, is_nullable from sys.columns where object_id = object_id('v') order by column_id
+go
+select name, is_nullable from sys.dm_exec_describe_first_result_set(N'select * from t', null, 0) order by column_ordinal
+go
+select name, is_nullable from sys.dm_exec_describe_first_result_set(N'select c + 1 q, isnull(c, 0) r, coalesce(c, a) s, d + 1 t, case when n = 1 then c else 0 end u from t', null, 0) order by column_ordinal
+go
+select isnull(c, 0) i, c, c + 1 p into y from t; select name, is_nullable from sys.columns where object_id = object_id('y') order by column_id
+go
+create table pk (a int not null, c as a + 1 persisted primary key); select name, is_nullable from sys.dm_exec_describe_first_result_set(N'select * from pk', null, 0) order by column_ordinal
+go
+alter table t add z as a * 5 persisted not null
+go
+select a, 1 from t where 1 = 0; alter table t add z as n * 5 persisted not null; select name, is_nullable from sys.dm_exec_describe_first_result_set(N'select z from t', null, 0) order by column_ordinal
+go
+
+-- ## catalog 5
+create table a (x int null unique, y int not null unique, z int); create table b (x int null unique, z int); create table c (x int not null, y int null, z int, unique (x, y)); create table d (x int null, y int not null, primary key nonclustered (y), unique clustered (x)); create table e (x int null, y int null unique, z as concat(x, 'a') unique); create table f (x int, y int not null, z int not null, unique (y), unique (z))
+go
+select 'a', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select * from a', null, 1) order by column_ordinal
+go
+select 'b', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select * from b', null, 1) order by column_ordinal
+go
+select 'c', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select * from c', null, 1) order by column_ordinal
+go
+select 'd', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select * from d', null, 1) order by column_ordinal
+go
+select 'e', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select * from e', null, 1) order by column_ordinal
+go
+select 'f', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select * from f', null, 1) order by column_ordinal
+go
+select 'b2', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select z from b', null, 1) order by column_ordinal
+go
+select 'a2', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select z from a', null, 1) order by column_ordinal
+go
+select 'e2', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select x from e', null, 1) order by column_ordinal
+go
+create table q (m int, n int, check (q.m > 1), check ([q].[n] > m), constraint k check (dbo.q.n > 5), w as (n + 1), v as (q.m * 2))
+go
+create table q (m int, n int, check (q.m > 1), check ([q].[n] > m), w as (n + 1))
+go
+select object_name(referencing_id) n, referencing_minor_id, referenced_minor_id, referenced_entity_name from sys.sql_expression_dependencies where referenced_entity_name = 'q' order by referencing_minor_id, referenced_minor_id
+go
+
+-- ## catalog 6
+create table p (id int primary key, y int)
+go
+create procedure q as select y from p
+go
+select name, is_hidden, source_table, is_part_of_unique_key from sys.dm_exec_describe_first_result_set_for_object(object_id('q'), 1) order by column_ordinal
+go
+select name, is_hidden, source_table, is_part_of_unique_key from sys.dm_exec_describe_first_result_set_for_object(object_id('q'), 0) order by column_ordinal
+go
+create table #t (id int primary key, y int); select name, is_hidden, source_schema, left(source_table, 5), is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select y from #t', null, 1) order by column_ordinal
+go
+
+-- ## catalog 7
+create table m (a int not null, b int not null, c int not null, v int); create unique index i1 on m (a); create unique index i2 on m (b); alter index i1 on m disable
+go
+create table n (a int not null, b int not null, v int); create unique index j1 on n (a); create unique index j2 on n (b)
+go
+create table o (a int not null constraint pk_o primary key nonclustered, b int not null, v int); create unique index o2 on o (b); alter index pk_o on o disable
+go
+select 'm', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select v from m', null, 1)
+go
+select 'n', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select v from n', null, 1)
+go
+select 'o', name, is_hidden, is_part_of_unique_key from sys.dm_exec_describe_first_result_set(N'select v from o', null, 1)
+go
+
+-- ## catalog 8
+create table #b (id int, v varbinary(9)); create table b (id int, v varbinary(9))
+go
+exec sp_describe_undeclared_parameters N'insert into #b (v) values (@p)'
+go
+exec sp_describe_undeclared_parameters N'select * from #b where id = @p'
+go
+exec sp_describe_undeclared_parameters N'insert into b (v) values (@p)'
+go
+exec sp_describe_undeclared_parameters N'select id into #z from b where id = @p'
+go
+exec sp_describe_undeclared_parameters N'select * from b where id = @p and exists (select 1 from #b)'
+go
+exec sp_describe_first_result_set N'select * from #b'
+go
+exec sp_describe_undeclared_parameters N'create table #q (i int); insert #q values (@p)'
+go
+declare @p varchar(1); insert b (v) values (@p)
+go
+declare @t table (i int); exec sp_describe_undeclared_parameters N'declare @t table (i int); insert @t values (@p)'
+go
+
+-- ## catalog 9
+select 1; exec nodb.dbo.x; select 2
+go
+if 1 = 0 exec nodb.dbo.x; select 2
+go
+create proc p as select 1; exec nodb.dbo.x; select 2
+go
+exec p
+go
+begin try exec nodb.dbo.x end try begin catch select error_number(), error_state(), error_line(), error_procedure() end catch
+go
+select 1; exec nodb..x @a = 1; select 2
+go
+declare @p sysname = 'nodb.dbo.x'; select 1; exec @p; select 2
+go
+begin tran; exec nodb.dbo.x; select @@trancount
+go
+select @@trancount
+go
+exec('select 1; exec nodb.dbo.x'); select 3
+go
+exec nodb.sys.sp_who
+go
+exec nodb..sp_help
+go
+exec nodb.dbo.sp_executesql N'select 1'
+go
+

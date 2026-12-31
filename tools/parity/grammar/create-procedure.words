@@ -1,0 +1,26 @@
+begin create proc zz_q
+words 3
+module
+@a
+int
+=
+1
+,
+as
+select 1
+@b
+output
+(
+)
+with
+recompile
+begin
+end
+varchar(9)
+null
+out
+readonly
+default
+return
+encryption
+;

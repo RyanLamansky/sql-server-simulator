@@ -1,0 +1,25 @@
+begin insert
+words 4
+statement
+into
+t
+(
+)
+a
+b
+,
+values
+(1,2)
+(1)
+select 1,2
+default
+exec
+output
+inserted.a
+top
+(a,b)
+(a)
+null
+with
+(tablock)
+default values

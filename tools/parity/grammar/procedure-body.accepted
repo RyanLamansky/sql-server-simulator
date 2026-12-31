@@ -1,0 +1,2628 @@
+create or alter proc zz_q as
+create or alter proc zz_q as ;
+create or alter proc zz_q as ; ;
+create or alter proc zz_q as ; ; ;
+create or alter proc zz_q as ; ; begin tran
+create or alter proc zz_q as ; ; commit
+create or alter proc zz_q as ; ; declare @z int
+create or alter proc zz_q as ; ; exec missing
+create or alter proc zz_q as ; ; insert missing values (1)
+create or alter proc zz_q as ; ; l:
+create or alter proc zz_q as ; ; print 'x'
+create or alter proc zz_q as ; ; return
+create or alter proc zz_q as ; ; return 1
+create or alter proc zz_q as ; ; select * from missing
+create or alter proc zz_q as ; ; select 1
+create or alter proc zz_q as ; ; select x from c
+create or alter proc zz_q as ; begin tran
+create or alter proc zz_q as ; begin tran ;
+create or alter proc zz_q as ; begin tran begin tran
+create or alter proc zz_q as ; begin tran commit
+create or alter proc zz_q as ; begin tran declare @z int
+create or alter proc zz_q as ; begin tran exec missing
+create or alter proc zz_q as ; begin tran insert missing values (1)
+create or alter proc zz_q as ; begin tran l:
+create or alter proc zz_q as ; begin tran print 'x'
+create or alter proc zz_q as ; begin tran return
+create or alter proc zz_q as ; begin tran return 1
+create or alter proc zz_q as ; begin tran select * from missing
+create or alter proc zz_q as ; begin tran select 1
+create or alter proc zz_q as ; begin tran select x from c
+create or alter proc zz_q as ; begin tran throw
+create or alter proc zz_q as ; commit
+create or alter proc zz_q as ; commit ;
+create or alter proc zz_q as ; commit begin tran
+create or alter proc zz_q as ; commit commit
+create or alter proc zz_q as ; commit declare @z int
+create or alter proc zz_q as ; commit exec missing
+create or alter proc zz_q as ; commit insert missing values (1)
+create or alter proc zz_q as ; commit l:
+create or alter proc zz_q as ; commit print 'x'
+create or alter proc zz_q as ; commit return
+create or alter proc zz_q as ; commit return 1
+create or alter proc zz_q as ; commit select * from missing
+create or alter proc zz_q as ; commit select 1
+create or alter proc zz_q as ; commit select x from c
+create or alter proc zz_q as ; declare @z int
+create or alter proc zz_q as ; declare @z int ;
+create or alter proc zz_q as ; declare @z int begin tran
+create or alter proc zz_q as ; declare @z int commit
+create or alter proc zz_q as ; declare @z int exec missing
+create or alter proc zz_q as ; declare @z int insert missing values (1)
+create or alter proc zz_q as ; declare @z int l:
+create or alter proc zz_q as ; declare @z int print 'x'
+create or alter proc zz_q as ; declare @z int return
+create or alter proc zz_q as ; declare @z int return 1
+create or alter proc zz_q as ; declare @z int select * from missing
+create or alter proc zz_q as ; declare @z int select 1
+create or alter proc zz_q as ; declare @z int select x from c
+create or alter proc zz_q as ; declare @z int set @z = 1
+create or alter proc zz_q as ; exec missing
+create or alter proc zz_q as ; exec missing ;
+create or alter proc zz_q as ; exec missing begin tran
+create or alter proc zz_q as ; exec missing commit
+create or alter proc zz_q as ; exec missing declare @z int
+create or alter proc zz_q as ; exec missing exec missing
+create or alter proc zz_q as ; exec missing insert missing values (1)
+create or alter proc zz_q as ; exec missing l:
+create or alter proc zz_q as ; exec missing print 'x'
+create or alter proc zz_q as ; exec missing return
+create or alter proc zz_q as ; exec missing return 1
+create or alter proc zz_q as ; exec missing select * from missing
+create or alter proc zz_q as ; exec missing select 1
+create or alter proc zz_q as ; exec missing select x from c
+create or alter proc zz_q as ; exec missing throw
+create or alter proc zz_q as ; goto l l:
+create or alter proc zz_q as ; insert missing values (1)
+create or alter proc zz_q as ; insert missing values (1) ;
+create or alter proc zz_q as ; insert missing values (1) begin tran
+create or alter proc zz_q as ; insert missing values (1) commit
+create or alter proc zz_q as ; insert missing values (1) declare @z int
+create or alter proc zz_q as ; insert missing values (1) exec missing
+create or alter proc zz_q as ; insert missing values (1) insert missing values (1)
+create or alter proc zz_q as ; insert missing values (1) l:
+create or alter proc zz_q as ; insert missing values (1) print 'x'
+create or alter proc zz_q as ; insert missing values (1) return
+create or alter proc zz_q as ; insert missing values (1) return 1
+create or alter proc zz_q as ; insert missing values (1) select * from missing
+create or alter proc zz_q as ; insert missing values (1) select 1
+create or alter proc zz_q as ; insert missing values (1) select x from c
+create or alter proc zz_q as ; l:
+create or alter proc zz_q as ; l: ;
+create or alter proc zz_q as ; l: begin tran
+create or alter proc zz_q as ; l: commit
+create or alter proc zz_q as ; l: declare @z int
+create or alter proc zz_q as ; l: exec missing
+create or alter proc zz_q as ; l: goto l
+create or alter proc zz_q as ; l: insert missing values (1)
+create or alter proc zz_q as ; l: print 'x'
+create or alter proc zz_q as ; l: return
+create or alter proc zz_q as ; l: return 1
+create or alter proc zz_q as ; l: select * from missing
+create or alter proc zz_q as ; l: select 1
+create or alter proc zz_q as ; l: select x from c
+create or alter proc zz_q as ; print 'x'
+create or alter proc zz_q as ; print 'x' ;
+create or alter proc zz_q as ; print 'x' begin tran
+create or alter proc zz_q as ; print 'x' commit
+create or alter proc zz_q as ; print 'x' declare @z int
+create or alter proc zz_q as ; print 'x' exec missing
+create or alter proc zz_q as ; print 'x' insert missing values (1)
+create or alter proc zz_q as ; print 'x' l:
+create or alter proc zz_q as ; print 'x' print 'x'
+create or alter proc zz_q as ; print 'x' return
+create or alter proc zz_q as ; print 'x' return 1
+create or alter proc zz_q as ; print 'x' select * from missing
+create or alter proc zz_q as ; print 'x' select 1
+create or alter proc zz_q as ; print 'x' select x from c
+create or alter proc zz_q as ; return
+create or alter proc zz_q as ; return 1
+create or alter proc zz_q as ; return 1 ;
+create or alter proc zz_q as ; return 1 begin tran
+create or alter proc zz_q as ; return 1 commit
+create or alter proc zz_q as ; return 1 declare @z int
+create or alter proc zz_q as ; return 1 exec missing
+create or alter proc zz_q as ; return 1 insert missing values (1)
+create or alter proc zz_q as ; return 1 l:
+create or alter proc zz_q as ; return 1 print 'x'
+create or alter proc zz_q as ; return 1 return
+create or alter proc zz_q as ; return 1 return 1
+create or alter proc zz_q as ; return 1 select * from missing
+create or alter proc zz_q as ; return 1 select 1
+create or alter proc zz_q as ; return 1 select x from c
+create or alter proc zz_q as ; return ;
+create or alter proc zz_q as ; return begin tran
+create or alter proc zz_q as ; return commit
+create or alter proc zz_q as ; return declare @z int
+create or alter proc zz_q as ; return exec missing
+create or alter proc zz_q as ; return insert missing values (1)
+create or alter proc zz_q as ; return l:
+create or alter proc zz_q as ; return print 'x'
+create or alter proc zz_q as ; return return
+create or alter proc zz_q as ; return return 1
+create or alter proc zz_q as ; return select * from missing
+create or alter proc zz_q as ; return select 1
+create or alter proc zz_q as ; return select x from c
+create or alter proc zz_q as ; select * from missing
+create or alter proc zz_q as ; select * from missing ;
+create or alter proc zz_q as ; select * from missing begin tran
+create or alter proc zz_q as ; select * from missing commit
+create or alter proc zz_q as ; select * from missing declare @z int
+create or alter proc zz_q as ; select * from missing exec missing
+create or alter proc zz_q as ; select * from missing insert missing values (1)
+create or alter proc zz_q as ; select * from missing l:
+create or alter proc zz_q as ; select * from missing print 'x'
+create or alter proc zz_q as ; select * from missing return
+create or alter proc zz_q as ; select * from missing return 1
+create or alter proc zz_q as ; select * from missing select * from missing
+create or alter proc zz_q as ; select * from missing select 1
+create or alter proc zz_q as ; select * from missing select x from c
+create or alter proc zz_q as ; select * from missing throw
+create or alter proc zz_q as ; select 1
+create or alter proc zz_q as ; select 1 ;
+create or alter proc zz_q as ; select 1 begin tran
+create or alter proc zz_q as ; select 1 commit
+create or alter proc zz_q as ; select 1 declare @z int
+create or alter proc zz_q as ; select 1 exec missing
+create or alter proc zz_q as ; select 1 insert missing values (1)
+create or alter proc zz_q as ; select 1 l:
+create or alter proc zz_q as ; select 1 print 'x'
+create or alter proc zz_q as ; select 1 return
+create or alter proc zz_q as ; select 1 return 1
+create or alter proc zz_q as ; select 1 select * from missing
+create or alter proc zz_q as ; select 1 select 1
+create or alter proc zz_q as ; select 1 select x from c
+create or alter proc zz_q as ; select 1 throw
+create or alter proc zz_q as ; select x from c
+create or alter proc zz_q as ; select x from c ;
+create or alter proc zz_q as ; select x from c begin tran
+create or alter proc zz_q as ; select x from c commit
+create or alter proc zz_q as ; select x from c declare @z int
+create or alter proc zz_q as ; select x from c exec missing
+create or alter proc zz_q as ; select x from c insert missing values (1)
+create or alter proc zz_q as ; select x from c l:
+create or alter proc zz_q as ; select x from c print 'x'
+create or alter proc zz_q as ; select x from c return
+create or alter proc zz_q as ; select x from c return 1
+create or alter proc zz_q as ; select x from c select * from missing
+create or alter proc zz_q as ; select x from c select 1
+create or alter proc zz_q as ; select x from c select x from c
+create or alter proc zz_q as ; select x from c throw
+create or alter proc zz_q as ; with c as (select 1 x) insert missing values (1)
+create or alter proc zz_q as ; with c as (select 1 x) select * from missing
+create or alter proc zz_q as ; with c as (select 1 x) select x from c
+create or alter proc zz_q as begin begin tran end
+create or alter proc zz_q as begin commit end
+create or alter proc zz_q as begin declare @z int end
+create or alter proc zz_q as begin exec missing end
+create or alter proc zz_q as begin insert missing values (1) end
+create or alter proc zz_q as begin l: end
+create or alter proc zz_q as begin print 'x' end
+create or alter proc zz_q as begin return 1 end
+create or alter proc zz_q as begin return end
+create or alter proc zz_q as begin select * from missing end
+create or alter proc zz_q as begin select 1 end
+create or alter proc zz_q as begin select x from c end
+create or alter proc zz_q as begin tran
+create or alter proc zz_q as begin tran ;
+create or alter proc zz_q as begin tran ; ;
+create or alter proc zz_q as begin tran ; begin tran
+create or alter proc zz_q as begin tran ; commit
+create or alter proc zz_q as begin tran ; declare @z int
+create or alter proc zz_q as begin tran ; exec missing
+create or alter proc zz_q as begin tran ; insert missing values (1)
+create or alter proc zz_q as begin tran ; l:
+create or alter proc zz_q as begin tran ; print 'x'
+create or alter proc zz_q as begin tran ; return
+create or alter proc zz_q as begin tran ; return 1
+create or alter proc zz_q as begin tran ; select * from missing
+create or alter proc zz_q as begin tran ; select 1
+create or alter proc zz_q as begin tran ; select x from c
+create or alter proc zz_q as begin tran begin tran
+create or alter proc zz_q as begin tran begin tran ;
+create or alter proc zz_q as begin tran begin tran begin tran
+create or alter proc zz_q as begin tran begin tran commit
+create or alter proc zz_q as begin tran begin tran declare @z int
+create or alter proc zz_q as begin tran begin tran exec missing
+create or alter proc zz_q as begin tran begin tran insert missing values (1)
+create or alter proc zz_q as begin tran begin tran l:
+create or alter proc zz_q as begin tran begin tran print 'x'
+create or alter proc zz_q as begin tran begin tran return
+create or alter proc zz_q as begin tran begin tran return 1
+create or alter proc zz_q as begin tran begin tran select * from missing
+create or alter proc zz_q as begin tran begin tran select 1
+create or alter proc zz_q as begin tran begin tran select x from c
+create or alter proc zz_q as begin tran begin tran throw
+create or alter proc zz_q as begin tran commit
+create or alter proc zz_q as begin tran commit ;
+create or alter proc zz_q as begin tran commit begin tran
+create or alter proc zz_q as begin tran commit commit
+create or alter proc zz_q as begin tran commit declare @z int
+create or alter proc zz_q as begin tran commit exec missing
+create or alter proc zz_q as begin tran commit insert missing values (1)
+create or alter proc zz_q as begin tran commit l:
+create or alter proc zz_q as begin tran commit print 'x'
+create or alter proc zz_q as begin tran commit return
+create or alter proc zz_q as begin tran commit return 1
+create or alter proc zz_q as begin tran commit select * from missing
+create or alter proc zz_q as begin tran commit select 1
+create or alter proc zz_q as begin tran commit select x from c
+create or alter proc zz_q as begin tran declare @z int
+create or alter proc zz_q as begin tran declare @z int ;
+create or alter proc zz_q as begin tran declare @z int begin tran
+create or alter proc zz_q as begin tran declare @z int commit
+create or alter proc zz_q as begin tran declare @z int exec missing
+create or alter proc zz_q as begin tran declare @z int insert missing values (1)
+create or alter proc zz_q as begin tran declare @z int l:
+create or alter proc zz_q as begin tran declare @z int print 'x'
+create or alter proc zz_q as begin tran declare @z int return
+create or alter proc zz_q as begin tran declare @z int return 1
+create or alter proc zz_q as begin tran declare @z int select * from missing
+create or alter proc zz_q as begin tran declare @z int select 1
+create or alter proc zz_q as begin tran declare @z int select x from c
+create or alter proc zz_q as begin tran declare @z int set @z = 1
+create or alter proc zz_q as begin tran exec missing
+create or alter proc zz_q as begin tran exec missing ;
+create or alter proc zz_q as begin tran exec missing begin tran
+create or alter proc zz_q as begin tran exec missing commit
+create or alter proc zz_q as begin tran exec missing declare @z int
+create or alter proc zz_q as begin tran exec missing exec missing
+create or alter proc zz_q as begin tran exec missing insert missing values (1)
+create or alter proc zz_q as begin tran exec missing l:
+create or alter proc zz_q as begin tran exec missing print 'x'
+create or alter proc zz_q as begin tran exec missing return
+create or alter proc zz_q as begin tran exec missing return 1
+create or alter proc zz_q as begin tran exec missing select * from missing
+create or alter proc zz_q as begin tran exec missing select 1
+create or alter proc zz_q as begin tran exec missing select x from c
+create or alter proc zz_q as begin tran exec missing throw
+create or alter proc zz_q as begin tran goto l l:
+create or alter proc zz_q as begin tran insert missing values (1)
+create or alter proc zz_q as begin tran insert missing values (1) ;
+create or alter proc zz_q as begin tran insert missing values (1) begin tran
+create or alter proc zz_q as begin tran insert missing values (1) commit
+create or alter proc zz_q as begin tran insert missing values (1) declare @z int
+create or alter proc zz_q as begin tran insert missing values (1) exec missing
+create or alter proc zz_q as begin tran insert missing values (1) insert missing values (1)
+create or alter proc zz_q as begin tran insert missing values (1) l:
+create or alter proc zz_q as begin tran insert missing values (1) print 'x'
+create or alter proc zz_q as begin tran insert missing values (1) return
+create or alter proc zz_q as begin tran insert missing values (1) return 1
+create or alter proc zz_q as begin tran insert missing values (1) select * from missing
+create or alter proc zz_q as begin tran insert missing values (1) select 1
+create or alter proc zz_q as begin tran insert missing values (1) select x from c
+create or alter proc zz_q as begin tran l:
+create or alter proc zz_q as begin tran l: ;
+create or alter proc zz_q as begin tran l: begin tran
+create or alter proc zz_q as begin tran l: commit
+create or alter proc zz_q as begin tran l: declare @z int
+create or alter proc zz_q as begin tran l: exec missing
+create or alter proc zz_q as begin tran l: goto l
+create or alter proc zz_q as begin tran l: insert missing values (1)
+create or alter proc zz_q as begin tran l: print 'x'
+create or alter proc zz_q as begin tran l: return
+create or alter proc zz_q as begin tran l: return 1
+create or alter proc zz_q as begin tran l: select * from missing
+create or alter proc zz_q as begin tran l: select 1
+create or alter proc zz_q as begin tran l: select x from c
+create or alter proc zz_q as begin tran print 'x'
+create or alter proc zz_q as begin tran print 'x' ;
+create or alter proc zz_q as begin tran print 'x' begin tran
+create or alter proc zz_q as begin tran print 'x' commit
+create or alter proc zz_q as begin tran print 'x' declare @z int
+create or alter proc zz_q as begin tran print 'x' exec missing
+create or alter proc zz_q as begin tran print 'x' insert missing values (1)
+create or alter proc zz_q as begin tran print 'x' l:
+create or alter proc zz_q as begin tran print 'x' print 'x'
+create or alter proc zz_q as begin tran print 'x' return
+create or alter proc zz_q as begin tran print 'x' return 1
+create or alter proc zz_q as begin tran print 'x' select * from missing
+create or alter proc zz_q as begin tran print 'x' select 1
+create or alter proc zz_q as begin tran print 'x' select x from c
+create or alter proc zz_q as begin tran return
+create or alter proc zz_q as begin tran return 1
+create or alter proc zz_q as begin tran return 1 ;
+create or alter proc zz_q as begin tran return 1 begin tran
+create or alter proc zz_q as begin tran return 1 commit
+create or alter proc zz_q as begin tran return 1 declare @z int
+create or alter proc zz_q as begin tran return 1 exec missing
+create or alter proc zz_q as begin tran return 1 insert missing values (1)
+create or alter proc zz_q as begin tran return 1 l:
+create or alter proc zz_q as begin tran return 1 print 'x'
+create or alter proc zz_q as begin tran return 1 return
+create or alter proc zz_q as begin tran return 1 return 1
+create or alter proc zz_q as begin tran return 1 select * from missing
+create or alter proc zz_q as begin tran return 1 select 1
+create or alter proc zz_q as begin tran return 1 select x from c
+create or alter proc zz_q as begin tran return ;
+create or alter proc zz_q as begin tran return begin tran
+create or alter proc zz_q as begin tran return commit
+create or alter proc zz_q as begin tran return declare @z int
+create or alter proc zz_q as begin tran return exec missing
+create or alter proc zz_q as begin tran return insert missing values (1)
+create or alter proc zz_q as begin tran return l:
+create or alter proc zz_q as begin tran return print 'x'
+create or alter proc zz_q as begin tran return return
+create or alter proc zz_q as begin tran return return 1
+create or alter proc zz_q as begin tran return select * from missing
+create or alter proc zz_q as begin tran return select 1
+create or alter proc zz_q as begin tran return select x from c
+create or alter proc zz_q as begin tran select * from missing
+create or alter proc zz_q as begin tran select * from missing ;
+create or alter proc zz_q as begin tran select * from missing begin tran
+create or alter proc zz_q as begin tran select * from missing commit
+create or alter proc zz_q as begin tran select * from missing declare @z int
+create or alter proc zz_q as begin tran select * from missing exec missing
+create or alter proc zz_q as begin tran select * from missing insert missing values (1)
+create or alter proc zz_q as begin tran select * from missing l:
+create or alter proc zz_q as begin tran select * from missing print 'x'
+create or alter proc zz_q as begin tran select * from missing return
+create or alter proc zz_q as begin tran select * from missing return 1
+create or alter proc zz_q as begin tran select * from missing select * from missing
+create or alter proc zz_q as begin tran select * from missing select 1
+create or alter proc zz_q as begin tran select * from missing select x from c
+create or alter proc zz_q as begin tran select * from missing throw
+create or alter proc zz_q as begin tran select 1
+create or alter proc zz_q as begin tran select 1 ;
+create or alter proc zz_q as begin tran select 1 begin tran
+create or alter proc zz_q as begin tran select 1 commit
+create or alter proc zz_q as begin tran select 1 declare @z int
+create or alter proc zz_q as begin tran select 1 exec missing
+create or alter proc zz_q as begin tran select 1 insert missing values (1)
+create or alter proc zz_q as begin tran select 1 l:
+create or alter proc zz_q as begin tran select 1 print 'x'
+create or alter proc zz_q as begin tran select 1 return
+create or alter proc zz_q as begin tran select 1 return 1
+create or alter proc zz_q as begin tran select 1 select * from missing
+create or alter proc zz_q as begin tran select 1 select 1
+create or alter proc zz_q as begin tran select 1 select x from c
+create or alter proc zz_q as begin tran select 1 throw
+create or alter proc zz_q as begin tran select x from c
+create or alter proc zz_q as begin tran select x from c ;
+create or alter proc zz_q as begin tran select x from c begin tran
+create or alter proc zz_q as begin tran select x from c commit
+create or alter proc zz_q as begin tran select x from c declare @z int
+create or alter proc zz_q as begin tran select x from c exec missing
+create or alter proc zz_q as begin tran select x from c insert missing values (1)
+create or alter proc zz_q as begin tran select x from c l:
+create or alter proc zz_q as begin tran select x from c print 'x'
+create or alter proc zz_q as begin tran select x from c return
+create or alter proc zz_q as begin tran select x from c return 1
+create or alter proc zz_q as begin tran select x from c select * from missing
+create or alter proc zz_q as begin tran select x from c select 1
+create or alter proc zz_q as begin tran select x from c select x from c
+create or alter proc zz_q as begin tran select x from c throw
+create or alter proc zz_q as begin tran throw
+create or alter proc zz_q as begin tran throw ;
+create or alter proc zz_q as begin tran throw begin tran
+create or alter proc zz_q as begin tran throw commit
+create or alter proc zz_q as begin tran throw declare @z int
+create or alter proc zz_q as begin tran throw exec missing
+create or alter proc zz_q as begin tran throw insert missing values (1)
+create or alter proc zz_q as begin tran throw l:
+create or alter proc zz_q as begin tran throw print 'x'
+create or alter proc zz_q as begin tran throw return
+create or alter proc zz_q as begin tran throw return 1
+create or alter proc zz_q as begin tran throw select * from missing
+create or alter proc zz_q as begin tran throw select 1
+create or alter proc zz_q as begin tran throw select x from c
+create or alter proc zz_q as commit
+create or alter proc zz_q as commit ;
+create or alter proc zz_q as commit ; ;
+create or alter proc zz_q as commit ; begin tran
+create or alter proc zz_q as commit ; commit
+create or alter proc zz_q as commit ; declare @z int
+create or alter proc zz_q as commit ; exec missing
+create or alter proc zz_q as commit ; insert missing values (1)
+create or alter proc zz_q as commit ; l:
+create or alter proc zz_q as commit ; print 'x'
+create or alter proc zz_q as commit ; return
+create or alter proc zz_q as commit ; return 1
+create or alter proc zz_q as commit ; select * from missing
+create or alter proc zz_q as commit ; select 1
+create or alter proc zz_q as commit ; select x from c
+create or alter proc zz_q as commit begin tran
+create or alter proc zz_q as commit begin tran ;
+create or alter proc zz_q as commit begin tran begin tran
+create or alter proc zz_q as commit begin tran commit
+create or alter proc zz_q as commit begin tran declare @z int
+create or alter proc zz_q as commit begin tran exec missing
+create or alter proc zz_q as commit begin tran insert missing values (1)
+create or alter proc zz_q as commit begin tran l:
+create or alter proc zz_q as commit begin tran print 'x'
+create or alter proc zz_q as commit begin tran return
+create or alter proc zz_q as commit begin tran return 1
+create or alter proc zz_q as commit begin tran select * from missing
+create or alter proc zz_q as commit begin tran select 1
+create or alter proc zz_q as commit begin tran select x from c
+create or alter proc zz_q as commit begin tran throw
+create or alter proc zz_q as commit commit
+create or alter proc zz_q as commit commit ;
+create or alter proc zz_q as commit commit begin tran
+create or alter proc zz_q as commit commit commit
+create or alter proc zz_q as commit commit declare @z int
+create or alter proc zz_q as commit commit exec missing
+create or alter proc zz_q as commit commit insert missing values (1)
+create or alter proc zz_q as commit commit l:
+create or alter proc zz_q as commit commit print 'x'
+create or alter proc zz_q as commit commit return
+create or alter proc zz_q as commit commit return 1
+create or alter proc zz_q as commit commit select * from missing
+create or alter proc zz_q as commit commit select 1
+create or alter proc zz_q as commit commit select x from c
+create or alter proc zz_q as commit declare @z int
+create or alter proc zz_q as commit declare @z int ;
+create or alter proc zz_q as commit declare @z int begin tran
+create or alter proc zz_q as commit declare @z int commit
+create or alter proc zz_q as commit declare @z int exec missing
+create or alter proc zz_q as commit declare @z int insert missing values (1)
+create or alter proc zz_q as commit declare @z int l:
+create or alter proc zz_q as commit declare @z int print 'x'
+create or alter proc zz_q as commit declare @z int return
+create or alter proc zz_q as commit declare @z int return 1
+create or alter proc zz_q as commit declare @z int select * from missing
+create or alter proc zz_q as commit declare @z int select 1
+create or alter proc zz_q as commit declare @z int select x from c
+create or alter proc zz_q as commit declare @z int set @z = 1
+create or alter proc zz_q as commit exec missing
+create or alter proc zz_q as commit exec missing ;
+create or alter proc zz_q as commit exec missing begin tran
+create or alter proc zz_q as commit exec missing commit
+create or alter proc zz_q as commit exec missing declare @z int
+create or alter proc zz_q as commit exec missing exec missing
+create or alter proc zz_q as commit exec missing insert missing values (1)
+create or alter proc zz_q as commit exec missing l:
+create or alter proc zz_q as commit exec missing print 'x'
+create or alter proc zz_q as commit exec missing return
+create or alter proc zz_q as commit exec missing return 1
+create or alter proc zz_q as commit exec missing select * from missing
+create or alter proc zz_q as commit exec missing select 1
+create or alter proc zz_q as commit exec missing select x from c
+create or alter proc zz_q as commit exec missing throw
+create or alter proc zz_q as commit goto l l:
+create or alter proc zz_q as commit insert missing values (1)
+create or alter proc zz_q as commit insert missing values (1) ;
+create or alter proc zz_q as commit insert missing values (1) begin tran
+create or alter proc zz_q as commit insert missing values (1) commit
+create or alter proc zz_q as commit insert missing values (1) declare @z int
+create or alter proc zz_q as commit insert missing values (1) exec missing
+create or alter proc zz_q as commit insert missing values (1) insert missing values (1)
+create or alter proc zz_q as commit insert missing values (1) l:
+create or alter proc zz_q as commit insert missing values (1) print 'x'
+create or alter proc zz_q as commit insert missing values (1) return
+create or alter proc zz_q as commit insert missing values (1) return 1
+create or alter proc zz_q as commit insert missing values (1) select * from missing
+create or alter proc zz_q as commit insert missing values (1) select 1
+create or alter proc zz_q as commit insert missing values (1) select x from c
+create or alter proc zz_q as commit l:
+create or alter proc zz_q as commit l: ;
+create or alter proc zz_q as commit l: begin tran
+create or alter proc zz_q as commit l: commit
+create or alter proc zz_q as commit l: declare @z int
+create or alter proc zz_q as commit l: exec missing
+create or alter proc zz_q as commit l: goto l
+create or alter proc zz_q as commit l: insert missing values (1)
+create or alter proc zz_q as commit l: print 'x'
+create or alter proc zz_q as commit l: return
+create or alter proc zz_q as commit l: return 1
+create or alter proc zz_q as commit l: select * from missing
+create or alter proc zz_q as commit l: select 1
+create or alter proc zz_q as commit l: select x from c
+create or alter proc zz_q as commit print 'x'
+create or alter proc zz_q as commit print 'x' ;
+create or alter proc zz_q as commit print 'x' begin tran
+create or alter proc zz_q as commit print 'x' commit
+create or alter proc zz_q as commit print 'x' declare @z int
+create or alter proc zz_q as commit print 'x' exec missing
+create or alter proc zz_q as commit print 'x' insert missing values (1)
+create or alter proc zz_q as commit print 'x' l:
+create or alter proc zz_q as commit print 'x' print 'x'
+create or alter proc zz_q as commit print 'x' return
+create or alter proc zz_q as commit print 'x' return 1
+create or alter proc zz_q as commit print 'x' select * from missing
+create or alter proc zz_q as commit print 'x' select 1
+create or alter proc zz_q as commit print 'x' select x from c
+create or alter proc zz_q as commit return
+create or alter proc zz_q as commit return 1
+create or alter proc zz_q as commit return 1 ;
+create or alter proc zz_q as commit return 1 begin tran
+create or alter proc zz_q as commit return 1 commit
+create or alter proc zz_q as commit return 1 declare @z int
+create or alter proc zz_q as commit return 1 exec missing
+create or alter proc zz_q as commit return 1 insert missing values (1)
+create or alter proc zz_q as commit return 1 l:
+create or alter proc zz_q as commit return 1 print 'x'
+create or alter proc zz_q as commit return 1 return
+create or alter proc zz_q as commit return 1 return 1
+create or alter proc zz_q as commit return 1 select * from missing
+create or alter proc zz_q as commit return 1 select 1
+create or alter proc zz_q as commit return 1 select x from c
+create or alter proc zz_q as commit return ;
+create or alter proc zz_q as commit return begin tran
+create or alter proc zz_q as commit return commit
+create or alter proc zz_q as commit return declare @z int
+create or alter proc zz_q as commit return exec missing
+create or alter proc zz_q as commit return insert missing values (1)
+create or alter proc zz_q as commit return l:
+create or alter proc zz_q as commit return print 'x'
+create or alter proc zz_q as commit return return
+create or alter proc zz_q as commit return return 1
+create or alter proc zz_q as commit return select * from missing
+create or alter proc zz_q as commit return select 1
+create or alter proc zz_q as commit return select x from c
+create or alter proc zz_q as commit select * from missing
+create or alter proc zz_q as commit select * from missing ;
+create or alter proc zz_q as commit select * from missing begin tran
+create or alter proc zz_q as commit select * from missing commit
+create or alter proc zz_q as commit select * from missing declare @z int
+create or alter proc zz_q as commit select * from missing exec missing
+create or alter proc zz_q as commit select * from missing insert missing values (1)
+create or alter proc zz_q as commit select * from missing l:
+create or alter proc zz_q as commit select * from missing print 'x'
+create or alter proc zz_q as commit select * from missing return
+create or alter proc zz_q as commit select * from missing return 1
+create or alter proc zz_q as commit select * from missing select * from missing
+create or alter proc zz_q as commit select * from missing select 1
+create or alter proc zz_q as commit select * from missing select x from c
+create or alter proc zz_q as commit select * from missing throw
+create or alter proc zz_q as commit select 1
+create or alter proc zz_q as commit select 1 ;
+create or alter proc zz_q as commit select 1 begin tran
+create or alter proc zz_q as commit select 1 commit
+create or alter proc zz_q as commit select 1 declare @z int
+create or alter proc zz_q as commit select 1 exec missing
+create or alter proc zz_q as commit select 1 insert missing values (1)
+create or alter proc zz_q as commit select 1 l:
+create or alter proc zz_q as commit select 1 print 'x'
+create or alter proc zz_q as commit select 1 return
+create or alter proc zz_q as commit select 1 return 1
+create or alter proc zz_q as commit select 1 select * from missing
+create or alter proc zz_q as commit select 1 select 1
+create or alter proc zz_q as commit select 1 select x from c
+create or alter proc zz_q as commit select 1 throw
+create or alter proc zz_q as commit select x from c
+create or alter proc zz_q as commit select x from c ;
+create or alter proc zz_q as commit select x from c begin tran
+create or alter proc zz_q as commit select x from c commit
+create or alter proc zz_q as commit select x from c declare @z int
+create or alter proc zz_q as commit select x from c exec missing
+create or alter proc zz_q as commit select x from c insert missing values (1)
+create or alter proc zz_q as commit select x from c l:
+create or alter proc zz_q as commit select x from c print 'x'
+create or alter proc zz_q as commit select x from c return
+create or alter proc zz_q as commit select x from c return 1
+create or alter proc zz_q as commit select x from c select * from missing
+create or alter proc zz_q as commit select x from c select 1
+create or alter proc zz_q as commit select x from c select x from c
+create or alter proc zz_q as commit select x from c throw
+create or alter proc zz_q as declare @z int
+create or alter proc zz_q as declare @z int ;
+create or alter proc zz_q as declare @z int ; ;
+create or alter proc zz_q as declare @z int ; begin tran
+create or alter proc zz_q as declare @z int ; commit
+create or alter proc zz_q as declare @z int ; exec missing
+create or alter proc zz_q as declare @z int ; insert missing values (1)
+create or alter proc zz_q as declare @z int ; l:
+create or alter proc zz_q as declare @z int ; print 'x'
+create or alter proc zz_q as declare @z int ; return
+create or alter proc zz_q as declare @z int ; return 1
+create or alter proc zz_q as declare @z int ; select * from missing
+create or alter proc zz_q as declare @z int ; select 1
+create or alter proc zz_q as declare @z int ; select x from c
+create or alter proc zz_q as declare @z int ; set @z = 1
+create or alter proc zz_q as declare @z int begin tran
+create or alter proc zz_q as declare @z int begin tran ;
+create or alter proc zz_q as declare @z int begin tran begin tran
+create or alter proc zz_q as declare @z int begin tran commit
+create or alter proc zz_q as declare @z int begin tran exec missing
+create or alter proc zz_q as declare @z int begin tran insert missing values (1)
+create or alter proc zz_q as declare @z int begin tran l:
+create or alter proc zz_q as declare @z int begin tran print 'x'
+create or alter proc zz_q as declare @z int begin tran return
+create or alter proc zz_q as declare @z int begin tran return 1
+create or alter proc zz_q as declare @z int begin tran select * from missing
+create or alter proc zz_q as declare @z int begin tran select 1
+create or alter proc zz_q as declare @z int begin tran select x from c
+create or alter proc zz_q as declare @z int begin tran set @z = 1
+create or alter proc zz_q as declare @z int begin tran throw
+create or alter proc zz_q as declare @z int commit
+create or alter proc zz_q as declare @z int commit ;
+create or alter proc zz_q as declare @z int commit begin tran
+create or alter proc zz_q as declare @z int commit commit
+create or alter proc zz_q as declare @z int commit exec missing
+create or alter proc zz_q as declare @z int commit insert missing values (1)
+create or alter proc zz_q as declare @z int commit l:
+create or alter proc zz_q as declare @z int commit print 'x'
+create or alter proc zz_q as declare @z int commit return
+create or alter proc zz_q as declare @z int commit return 1
+create or alter proc zz_q as declare @z int commit select * from missing
+create or alter proc zz_q as declare @z int commit select 1
+create or alter proc zz_q as declare @z int commit select x from c
+create or alter proc zz_q as declare @z int commit set @z = 1
+create or alter proc zz_q as declare @z int exec missing
+create or alter proc zz_q as declare @z int exec missing ;
+create or alter proc zz_q as declare @z int exec missing begin tran
+create or alter proc zz_q as declare @z int exec missing commit
+create or alter proc zz_q as declare @z int exec missing exec missing
+create or alter proc zz_q as declare @z int exec missing insert missing values (1)
+create or alter proc zz_q as declare @z int exec missing l:
+create or alter proc zz_q as declare @z int exec missing print 'x'
+create or alter proc zz_q as declare @z int exec missing return
+create or alter proc zz_q as declare @z int exec missing return 1
+create or alter proc zz_q as declare @z int exec missing select * from missing
+create or alter proc zz_q as declare @z int exec missing select 1
+create or alter proc zz_q as declare @z int exec missing select x from c
+create or alter proc zz_q as declare @z int exec missing set @z = 1
+create or alter proc zz_q as declare @z int exec missing throw
+create or alter proc zz_q as declare @z int goto l l:
+create or alter proc zz_q as declare @z int if @z = 1 begin tran
+create or alter proc zz_q as declare @z int if @z = 1 commit
+create or alter proc zz_q as declare @z int if @z = 1 exec missing
+create or alter proc zz_q as declare @z int if @z = 1 insert missing values (1)
+create or alter proc zz_q as declare @z int if @z = 1 l:
+create or alter proc zz_q as declare @z int if @z = 1 print 'x'
+create or alter proc zz_q as declare @z int if @z = 1 return
+create or alter proc zz_q as declare @z int if @z = 1 return 1
+create or alter proc zz_q as declare @z int if @z = 1 select * from missing
+create or alter proc zz_q as declare @z int if @z = 1 select 1
+create or alter proc zz_q as declare @z int if @z = 1 select x from c
+create or alter proc zz_q as declare @z int if @z = 1 set @z = 1
+create or alter proc zz_q as declare @z int insert missing values (1)
+create or alter proc zz_q as declare @z int insert missing values (1) ;
+create or alter proc zz_q as declare @z int insert missing values (1) begin tran
+create or alter proc zz_q as declare @z int insert missing values (1) commit
+create or alter proc zz_q as declare @z int insert missing values (1) exec missing
+create or alter proc zz_q as declare @z int insert missing values (1) insert missing values (1)
+create or alter proc zz_q as declare @z int insert missing values (1) l:
+create or alter proc zz_q as declare @z int insert missing values (1) print 'x'
+create or alter proc zz_q as declare @z int insert missing values (1) return
+create or alter proc zz_q as declare @z int insert missing values (1) return 1
+create or alter proc zz_q as declare @z int insert missing values (1) select * from missing
+create or alter proc zz_q as declare @z int insert missing values (1) select 1
+create or alter proc zz_q as declare @z int insert missing values (1) select x from c
+create or alter proc zz_q as declare @z int insert missing values (1) set @z = 1
+create or alter proc zz_q as declare @z int l:
+create or alter proc zz_q as declare @z int l: ;
+create or alter proc zz_q as declare @z int l: begin tran
+create or alter proc zz_q as declare @z int l: commit
+create or alter proc zz_q as declare @z int l: exec missing
+create or alter proc zz_q as declare @z int l: goto l
+create or alter proc zz_q as declare @z int l: insert missing values (1)
+create or alter proc zz_q as declare @z int l: print 'x'
+create or alter proc zz_q as declare @z int l: return
+create or alter proc zz_q as declare @z int l: return 1
+create or alter proc zz_q as declare @z int l: select * from missing
+create or alter proc zz_q as declare @z int l: select 1
+create or alter proc zz_q as declare @z int l: select x from c
+create or alter proc zz_q as declare @z int l: set @z = 1
+create or alter proc zz_q as declare @z int print 'x'
+create or alter proc zz_q as declare @z int print 'x' ;
+create or alter proc zz_q as declare @z int print 'x' begin tran
+create or alter proc zz_q as declare @z int print 'x' commit
+create or alter proc zz_q as declare @z int print 'x' exec missing
+create or alter proc zz_q as declare @z int print 'x' insert missing values (1)
+create or alter proc zz_q as declare @z int print 'x' l:
+create or alter proc zz_q as declare @z int print 'x' print 'x'
+create or alter proc zz_q as declare @z int print 'x' return
+create or alter proc zz_q as declare @z int print 'x' return 1
+create or alter proc zz_q as declare @z int print 'x' select * from missing
+create or alter proc zz_q as declare @z int print 'x' select 1
+create or alter proc zz_q as declare @z int print 'x' select x from c
+create or alter proc zz_q as declare @z int print 'x' set @z = 1
+create or alter proc zz_q as declare @z int return
+create or alter proc zz_q as declare @z int return 1
+create or alter proc zz_q as declare @z int return 1 ;
+create or alter proc zz_q as declare @z int return 1 begin tran
+create or alter proc zz_q as declare @z int return 1 commit
+create or alter proc zz_q as declare @z int return 1 exec missing
+create or alter proc zz_q as declare @z int return 1 insert missing values (1)
+create or alter proc zz_q as declare @z int return 1 l:
+create or alter proc zz_q as declare @z int return 1 print 'x'
+create or alter proc zz_q as declare @z int return 1 return
+create or alter proc zz_q as declare @z int return 1 return 1
+create or alter proc zz_q as declare @z int return 1 select * from missing
+create or alter proc zz_q as declare @z int return 1 select 1
+create or alter proc zz_q as declare @z int return 1 select x from c
+create or alter proc zz_q as declare @z int return 1 set @z = 1
+create or alter proc zz_q as declare @z int return ;
+create or alter proc zz_q as declare @z int return begin tran
+create or alter proc zz_q as declare @z int return commit
+create or alter proc zz_q as declare @z int return exec missing
+create or alter proc zz_q as declare @z int return insert missing values (1)
+create or alter proc zz_q as declare @z int return l:
+create or alter proc zz_q as declare @z int return print 'x'
+create or alter proc zz_q as declare @z int return return
+create or alter proc zz_q as declare @z int return return 1
+create or alter proc zz_q as declare @z int return select * from missing
+create or alter proc zz_q as declare @z int return select 1
+create or alter proc zz_q as declare @z int return select x from c
+create or alter proc zz_q as declare @z int return set @z = 1
+create or alter proc zz_q as declare @z int select * from missing
+create or alter proc zz_q as declare @z int select * from missing ;
+create or alter proc zz_q as declare @z int select * from missing begin tran
+create or alter proc zz_q as declare @z int select * from missing commit
+create or alter proc zz_q as declare @z int select * from missing exec missing
+create or alter proc zz_q as declare @z int select * from missing insert missing values (1)
+create or alter proc zz_q as declare @z int select * from missing l:
+create or alter proc zz_q as declare @z int select * from missing print 'x'
+create or alter proc zz_q as declare @z int select * from missing return
+create or alter proc zz_q as declare @z int select * from missing return 1
+create or alter proc zz_q as declare @z int select * from missing select * from missing
+create or alter proc zz_q as declare @z int select * from missing select 1
+create or alter proc zz_q as declare @z int select * from missing select x from c
+create or alter proc zz_q as declare @z int select * from missing set @z = 1
+create or alter proc zz_q as declare @z int select * from missing throw
+create or alter proc zz_q as declare @z int select 1
+create or alter proc zz_q as declare @z int select 1 ;
+create or alter proc zz_q as declare @z int select 1 begin tran
+create or alter proc zz_q as declare @z int select 1 commit
+create or alter proc zz_q as declare @z int select 1 exec missing
+create or alter proc zz_q as declare @z int select 1 insert missing values (1)
+create or alter proc zz_q as declare @z int select 1 l:
+create or alter proc zz_q as declare @z int select 1 print 'x'
+create or alter proc zz_q as declare @z int select 1 return
+create or alter proc zz_q as declare @z int select 1 return 1
+create or alter proc zz_q as declare @z int select 1 select * from missing
+create or alter proc zz_q as declare @z int select 1 select 1
+create or alter proc zz_q as declare @z int select 1 select x from c
+create or alter proc zz_q as declare @z int select 1 set @z = 1
+create or alter proc zz_q as declare @z int select 1 throw
+create or alter proc zz_q as declare @z int select x from c
+create or alter proc zz_q as declare @z int select x from c ;
+create or alter proc zz_q as declare @z int select x from c begin tran
+create or alter proc zz_q as declare @z int select x from c commit
+create or alter proc zz_q as declare @z int select x from c exec missing
+create or alter proc zz_q as declare @z int select x from c insert missing values (1)
+create or alter proc zz_q as declare @z int select x from c l:
+create or alter proc zz_q as declare @z int select x from c print 'x'
+create or alter proc zz_q as declare @z int select x from c return
+create or alter proc zz_q as declare @z int select x from c return 1
+create or alter proc zz_q as declare @z int select x from c select * from missing
+create or alter proc zz_q as declare @z int select x from c select 1
+create or alter proc zz_q as declare @z int select x from c select x from c
+create or alter proc zz_q as declare @z int select x from c set @z = 1
+create or alter proc zz_q as declare @z int select x from c throw
+create or alter proc zz_q as declare @z int set @z = 1
+create or alter proc zz_q as declare @z int set @z = 1 ;
+create or alter proc zz_q as declare @z int set @z = 1 begin tran
+create or alter proc zz_q as declare @z int set @z = 1 commit
+create or alter proc zz_q as declare @z int set @z = 1 exec missing
+create or alter proc zz_q as declare @z int set @z = 1 insert missing values (1)
+create or alter proc zz_q as declare @z int set @z = 1 l:
+create or alter proc zz_q as declare @z int set @z = 1 print 'x'
+create or alter proc zz_q as declare @z int set @z = 1 return
+create or alter proc zz_q as declare @z int set @z = 1 return 1
+create or alter proc zz_q as declare @z int set @z = 1 select * from missing
+create or alter proc zz_q as declare @z int set @z = 1 select 1
+create or alter proc zz_q as declare @z int set @z = 1 select x from c
+create or alter proc zz_q as declare @z int set @z = 1 set @z = 1
+create or alter proc zz_q as exec missing
+create or alter proc zz_q as exec missing ;
+create or alter proc zz_q as exec missing ; ;
+create or alter proc zz_q as exec missing ; begin tran
+create or alter proc zz_q as exec missing ; commit
+create or alter proc zz_q as exec missing ; declare @z int
+create or alter proc zz_q as exec missing ; exec missing
+create or alter proc zz_q as exec missing ; insert missing values (1)
+create or alter proc zz_q as exec missing ; l:
+create or alter proc zz_q as exec missing ; print 'x'
+create or alter proc zz_q as exec missing ; return
+create or alter proc zz_q as exec missing ; return 1
+create or alter proc zz_q as exec missing ; select * from missing
+create or alter proc zz_q as exec missing ; select 1
+create or alter proc zz_q as exec missing ; select x from c
+create or alter proc zz_q as exec missing begin tran
+create or alter proc zz_q as exec missing begin tran ;
+create or alter proc zz_q as exec missing begin tran begin tran
+create or alter proc zz_q as exec missing begin tran commit
+create or alter proc zz_q as exec missing begin tran declare @z int
+create or alter proc zz_q as exec missing begin tran exec missing
+create or alter proc zz_q as exec missing begin tran insert missing values (1)
+create or alter proc zz_q as exec missing begin tran l:
+create or alter proc zz_q as exec missing begin tran print 'x'
+create or alter proc zz_q as exec missing begin tran return
+create or alter proc zz_q as exec missing begin tran return 1
+create or alter proc zz_q as exec missing begin tran select * from missing
+create or alter proc zz_q as exec missing begin tran select 1
+create or alter proc zz_q as exec missing begin tran select x from c
+create or alter proc zz_q as exec missing begin tran throw
+create or alter proc zz_q as exec missing commit
+create or alter proc zz_q as exec missing commit ;
+create or alter proc zz_q as exec missing commit begin tran
+create or alter proc zz_q as exec missing commit commit
+create or alter proc zz_q as exec missing commit declare @z int
+create or alter proc zz_q as exec missing commit exec missing
+create or alter proc zz_q as exec missing commit insert missing values (1)
+create or alter proc zz_q as exec missing commit l:
+create or alter proc zz_q as exec missing commit print 'x'
+create or alter proc zz_q as exec missing commit return
+create or alter proc zz_q as exec missing commit return 1
+create or alter proc zz_q as exec missing commit select * from missing
+create or alter proc zz_q as exec missing commit select 1
+create or alter proc zz_q as exec missing commit select x from c
+create or alter proc zz_q as exec missing declare @z int
+create or alter proc zz_q as exec missing declare @z int ;
+create or alter proc zz_q as exec missing declare @z int begin tran
+create or alter proc zz_q as exec missing declare @z int commit
+create or alter proc zz_q as exec missing declare @z int exec missing
+create or alter proc zz_q as exec missing declare @z int insert missing values (1)
+create or alter proc zz_q as exec missing declare @z int l:
+create or alter proc zz_q as exec missing declare @z int print 'x'
+create or alter proc zz_q as exec missing declare @z int return
+create or alter proc zz_q as exec missing declare @z int return 1
+create or alter proc zz_q as exec missing declare @z int select * from missing
+create or alter proc zz_q as exec missing declare @z int select 1
+create or alter proc zz_q as exec missing declare @z int select x from c
+create or alter proc zz_q as exec missing declare @z int set @z = 1
+create or alter proc zz_q as exec missing exec missing
+create or alter proc zz_q as exec missing exec missing ;
+create or alter proc zz_q as exec missing exec missing begin tran
+create or alter proc zz_q as exec missing exec missing commit
+create or alter proc zz_q as exec missing exec missing declare @z int
+create or alter proc zz_q as exec missing exec missing exec missing
+create or alter proc zz_q as exec missing exec missing insert missing values (1)
+create or alter proc zz_q as exec missing exec missing l:
+create or alter proc zz_q as exec missing exec missing print 'x'
+create or alter proc zz_q as exec missing exec missing return
+create or alter proc zz_q as exec missing exec missing return 1
+create or alter proc zz_q as exec missing exec missing select * from missing
+create or alter proc zz_q as exec missing exec missing select 1
+create or alter proc zz_q as exec missing exec missing select x from c
+create or alter proc zz_q as exec missing exec missing throw
+create or alter proc zz_q as exec missing goto l l:
+create or alter proc zz_q as exec missing insert missing values (1)
+create or alter proc zz_q as exec missing insert missing values (1) ;
+create or alter proc zz_q as exec missing insert missing values (1) begin tran
+create or alter proc zz_q as exec missing insert missing values (1) commit
+create or alter proc zz_q as exec missing insert missing values (1) declare @z int
+create or alter proc zz_q as exec missing insert missing values (1) exec missing
+create or alter proc zz_q as exec missing insert missing values (1) insert missing values (1)
+create or alter proc zz_q as exec missing insert missing values (1) l:
+create or alter proc zz_q as exec missing insert missing values (1) print 'x'
+create or alter proc zz_q as exec missing insert missing values (1) return
+create or alter proc zz_q as exec missing insert missing values (1) return 1
+create or alter proc zz_q as exec missing insert missing values (1) select * from missing
+create or alter proc zz_q as exec missing insert missing values (1) select 1
+create or alter proc zz_q as exec missing insert missing values (1) select x from c
+create or alter proc zz_q as exec missing l:
+create or alter proc zz_q as exec missing l: ;
+create or alter proc zz_q as exec missing l: begin tran
+create or alter proc zz_q as exec missing l: commit
+create or alter proc zz_q as exec missing l: declare @z int
+create or alter proc zz_q as exec missing l: exec missing
+create or alter proc zz_q as exec missing l: goto l
+create or alter proc zz_q as exec missing l: insert missing values (1)
+create or alter proc zz_q as exec missing l: print 'x'
+create or alter proc zz_q as exec missing l: return
+create or alter proc zz_q as exec missing l: return 1
+create or alter proc zz_q as exec missing l: select * from missing
+create or alter proc zz_q as exec missing l: select 1
+create or alter proc zz_q as exec missing l: select x from c
+create or alter proc zz_q as exec missing print 'x'
+create or alter proc zz_q as exec missing print 'x' ;
+create or alter proc zz_q as exec missing print 'x' begin tran
+create or alter proc zz_q as exec missing print 'x' commit
+create or alter proc zz_q as exec missing print 'x' declare @z int
+create or alter proc zz_q as exec missing print 'x' exec missing
+create or alter proc zz_q as exec missing print 'x' insert missing values (1)
+create or alter proc zz_q as exec missing print 'x' l:
+create or alter proc zz_q as exec missing print 'x' print 'x'
+create or alter proc zz_q as exec missing print 'x' return
+create or alter proc zz_q as exec missing print 'x' return 1
+create or alter proc zz_q as exec missing print 'x' select * from missing
+create or alter proc zz_q as exec missing print 'x' select 1
+create or alter proc zz_q as exec missing print 'x' select x from c
+create or alter proc zz_q as exec missing return
+create or alter proc zz_q as exec missing return 1
+create or alter proc zz_q as exec missing return 1 ;
+create or alter proc zz_q as exec missing return 1 begin tran
+create or alter proc zz_q as exec missing return 1 commit
+create or alter proc zz_q as exec missing return 1 declare @z int
+create or alter proc zz_q as exec missing return 1 exec missing
+create or alter proc zz_q as exec missing return 1 insert missing values (1)
+create or alter proc zz_q as exec missing return 1 l:
+create or alter proc zz_q as exec missing return 1 print 'x'
+create or alter proc zz_q as exec missing return 1 return
+create or alter proc zz_q as exec missing return 1 return 1
+create or alter proc zz_q as exec missing return 1 select * from missing
+create or alter proc zz_q as exec missing return 1 select 1
+create or alter proc zz_q as exec missing return 1 select x from c
+create or alter proc zz_q as exec missing return ;
+create or alter proc zz_q as exec missing return begin tran
+create or alter proc zz_q as exec missing return commit
+create or alter proc zz_q as exec missing return declare @z int
+create or alter proc zz_q as exec missing return exec missing
+create or alter proc zz_q as exec missing return insert missing values (1)
+create or alter proc zz_q as exec missing return l:
+create or alter proc zz_q as exec missing return print 'x'
+create or alter proc zz_q as exec missing return return
+create or alter proc zz_q as exec missing return return 1
+create or alter proc zz_q as exec missing return select * from missing
+create or alter proc zz_q as exec missing return select 1
+create or alter proc zz_q as exec missing return select x from c
+create or alter proc zz_q as exec missing select * from missing
+create or alter proc zz_q as exec missing select * from missing ;
+create or alter proc zz_q as exec missing select * from missing begin tran
+create or alter proc zz_q as exec missing select * from missing commit
+create or alter proc zz_q as exec missing select * from missing declare @z int
+create or alter proc zz_q as exec missing select * from missing exec missing
+create or alter proc zz_q as exec missing select * from missing insert missing values (1)
+create or alter proc zz_q as exec missing select * from missing l:
+create or alter proc zz_q as exec missing select * from missing print 'x'
+create or alter proc zz_q as exec missing select * from missing return
+create or alter proc zz_q as exec missing select * from missing return 1
+create or alter proc zz_q as exec missing select * from missing select * from missing
+create or alter proc zz_q as exec missing select * from missing select 1
+create or alter proc zz_q as exec missing select * from missing select x from c
+create or alter proc zz_q as exec missing select * from missing throw
+create or alter proc zz_q as exec missing select 1
+create or alter proc zz_q as exec missing select 1 ;
+create or alter proc zz_q as exec missing select 1 begin tran
+create or alter proc zz_q as exec missing select 1 commit
+create or alter proc zz_q as exec missing select 1 declare @z int
+create or alter proc zz_q as exec missing select 1 exec missing
+create or alter proc zz_q as exec missing select 1 insert missing values (1)
+create or alter proc zz_q as exec missing select 1 l:
+create or alter proc zz_q as exec missing select 1 print 'x'
+create or alter proc zz_q as exec missing select 1 return
+create or alter proc zz_q as exec missing select 1 return 1
+create or alter proc zz_q as exec missing select 1 select * from missing
+create or alter proc zz_q as exec missing select 1 select 1
+create or alter proc zz_q as exec missing select 1 select x from c
+create or alter proc zz_q as exec missing select 1 throw
+create or alter proc zz_q as exec missing select x from c
+create or alter proc zz_q as exec missing select x from c ;
+create or alter proc zz_q as exec missing select x from c begin tran
+create or alter proc zz_q as exec missing select x from c commit
+create or alter proc zz_q as exec missing select x from c declare @z int
+create or alter proc zz_q as exec missing select x from c exec missing
+create or alter proc zz_q as exec missing select x from c insert missing values (1)
+create or alter proc zz_q as exec missing select x from c l:
+create or alter proc zz_q as exec missing select x from c print 'x'
+create or alter proc zz_q as exec missing select x from c return
+create or alter proc zz_q as exec missing select x from c return 1
+create or alter proc zz_q as exec missing select x from c select * from missing
+create or alter proc zz_q as exec missing select x from c select 1
+create or alter proc zz_q as exec missing select x from c select x from c
+create or alter proc zz_q as exec missing select x from c throw
+create or alter proc zz_q as exec missing throw
+create or alter proc zz_q as exec missing throw ;
+create or alter proc zz_q as exec missing throw begin tran
+create or alter proc zz_q as exec missing throw commit
+create or alter proc zz_q as exec missing throw declare @z int
+create or alter proc zz_q as exec missing throw exec missing
+create or alter proc zz_q as exec missing throw insert missing values (1)
+create or alter proc zz_q as exec missing throw l:
+create or alter proc zz_q as exec missing throw print 'x'
+create or alter proc zz_q as exec missing throw return
+create or alter proc zz_q as exec missing throw return 1
+create or alter proc zz_q as exec missing throw select * from missing
+create or alter proc zz_q as exec missing throw select 1
+create or alter proc zz_q as exec missing throw select x from c
+create or alter proc zz_q as goto l ; l:
+create or alter proc zz_q as goto l begin tran l:
+create or alter proc zz_q as goto l commit l:
+create or alter proc zz_q as goto l declare @z int l:
+create or alter proc zz_q as goto l exec missing l:
+create or alter proc zz_q as goto l goto l l:
+create or alter proc zz_q as goto l insert missing values (1) l:
+create or alter proc zz_q as goto l l:
+create or alter proc zz_q as goto l l: ;
+create or alter proc zz_q as goto l l: begin tran
+create or alter proc zz_q as goto l l: commit
+create or alter proc zz_q as goto l l: declare @z int
+create or alter proc zz_q as goto l l: exec missing
+create or alter proc zz_q as goto l l: goto l
+create or alter proc zz_q as goto l l: insert missing values (1)
+create or alter proc zz_q as goto l l: print 'x'
+create or alter proc zz_q as goto l l: return
+create or alter proc zz_q as goto l l: return 1
+create or alter proc zz_q as goto l l: select * from missing
+create or alter proc zz_q as goto l l: select 1
+create or alter proc zz_q as goto l l: select x from c
+create or alter proc zz_q as goto l print 'x' l:
+create or alter proc zz_q as goto l return 1 l:
+create or alter proc zz_q as goto l return l:
+create or alter proc zz_q as goto l select * from missing l:
+create or alter proc zz_q as goto l select 1 l:
+create or alter proc zz_q as goto l select x from c l:
+create or alter proc zz_q as insert missing values (1)
+create or alter proc zz_q as insert missing values (1) ;
+create or alter proc zz_q as insert missing values (1) ; ;
+create or alter proc zz_q as insert missing values (1) ; begin tran
+create or alter proc zz_q as insert missing values (1) ; commit
+create or alter proc zz_q as insert missing values (1) ; declare @z int
+create or alter proc zz_q as insert missing values (1) ; exec missing
+create or alter proc zz_q as insert missing values (1) ; insert missing values (1)
+create or alter proc zz_q as insert missing values (1) ; l:
+create or alter proc zz_q as insert missing values (1) ; print 'x'
+create or alter proc zz_q as insert missing values (1) ; return
+create or alter proc zz_q as insert missing values (1) ; return 1
+create or alter proc zz_q as insert missing values (1) ; select * from missing
+create or alter proc zz_q as insert missing values (1) ; select 1
+create or alter proc zz_q as insert missing values (1) ; select x from c
+create or alter proc zz_q as insert missing values (1) begin tran
+create or alter proc zz_q as insert missing values (1) begin tran ;
+create or alter proc zz_q as insert missing values (1) begin tran begin tran
+create or alter proc zz_q as insert missing values (1) begin tran commit
+create or alter proc zz_q as insert missing values (1) begin tran declare @z int
+create or alter proc zz_q as insert missing values (1) begin tran exec missing
+create or alter proc zz_q as insert missing values (1) begin tran insert missing values (1)
+create or alter proc zz_q as insert missing values (1) begin tran l:
+create or alter proc zz_q as insert missing values (1) begin tran print 'x'
+create or alter proc zz_q as insert missing values (1) begin tran return
+create or alter proc zz_q as insert missing values (1) begin tran return 1
+create or alter proc zz_q as insert missing values (1) begin tran select * from missing
+create or alter proc zz_q as insert missing values (1) begin tran select 1
+create or alter proc zz_q as insert missing values (1) begin tran select x from c
+create or alter proc zz_q as insert missing values (1) begin tran throw
+create or alter proc zz_q as insert missing values (1) commit
+create or alter proc zz_q as insert missing values (1) commit ;
+create or alter proc zz_q as insert missing values (1) commit begin tran
+create or alter proc zz_q as insert missing values (1) commit commit
+create or alter proc zz_q as insert missing values (1) commit declare @z int
+create or alter proc zz_q as insert missing values (1) commit exec missing
+create or alter proc zz_q as insert missing values (1) commit insert missing values (1)
+create or alter proc zz_q as insert missing values (1) commit l:
+create or alter proc zz_q as insert missing values (1) commit print 'x'
+create or alter proc zz_q as insert missing values (1) commit return
+create or alter proc zz_q as insert missing values (1) commit return 1
+create or alter proc zz_q as insert missing values (1) commit select * from missing
+create or alter proc zz_q as insert missing values (1) commit select 1
+create or alter proc zz_q as insert missing values (1) commit select x from c
+create or alter proc zz_q as insert missing values (1) declare @z int
+create or alter proc zz_q as insert missing values (1) declare @z int ;
+create or alter proc zz_q as insert missing values (1) declare @z int begin tran
+create or alter proc zz_q as insert missing values (1) declare @z int commit
+create or alter proc zz_q as insert missing values (1) declare @z int exec missing
+create or alter proc zz_q as insert missing values (1) declare @z int insert missing values (1)
+create or alter proc zz_q as insert missing values (1) declare @z int l:
+create or alter proc zz_q as insert missing values (1) declare @z int print 'x'
+create or alter proc zz_q as insert missing values (1) declare @z int return
+create or alter proc zz_q as insert missing values (1) declare @z int return 1
+create or alter proc zz_q as insert missing values (1) declare @z int select * from missing
+create or alter proc zz_q as insert missing values (1) declare @z int select 1
+create or alter proc zz_q as insert missing values (1) declare @z int select x from c
+create or alter proc zz_q as insert missing values (1) declare @z int set @z = 1
+create or alter proc zz_q as insert missing values (1) exec missing
+create or alter proc zz_q as insert missing values (1) exec missing ;
+create or alter proc zz_q as insert missing values (1) exec missing begin tran
+create or alter proc zz_q as insert missing values (1) exec missing commit
+create or alter proc zz_q as insert missing values (1) exec missing declare @z int
+create or alter proc zz_q as insert missing values (1) exec missing exec missing
+create or alter proc zz_q as insert missing values (1) exec missing insert missing values (1)
+create or alter proc zz_q as insert missing values (1) exec missing l:
+create or alter proc zz_q as insert missing values (1) exec missing print 'x'
+create or alter proc zz_q as insert missing values (1) exec missing return
+create or alter proc zz_q as insert missing values (1) exec missing return 1
+create or alter proc zz_q as insert missing values (1) exec missing select * from missing
+create or alter proc zz_q as insert missing values (1) exec missing select 1
+create or alter proc zz_q as insert missing values (1) exec missing select x from c
+create or alter proc zz_q as insert missing values (1) exec missing throw
+create or alter proc zz_q as insert missing values (1) goto l l:
+create or alter proc zz_q as insert missing values (1) insert missing values (1)
+create or alter proc zz_q as insert missing values (1) insert missing values (1) ;
+create or alter proc zz_q as insert missing values (1) insert missing values (1) begin tran
+create or alter proc zz_q as insert missing values (1) insert missing values (1) commit
+create or alter proc zz_q as insert missing values (1) insert missing values (1) declare @z int
+create or alter proc zz_q as insert missing values (1) insert missing values (1) exec missing
+create or alter proc zz_q as insert missing values (1) insert missing values (1) insert missing values (1)
+create or alter proc zz_q as insert missing values (1) insert missing values (1) l:
+create or alter proc zz_q as insert missing values (1) insert missing values (1) print 'x'
+create or alter proc zz_q as insert missing values (1) insert missing values (1) return
+create or alter proc zz_q as insert missing values (1) insert missing values (1) return 1
+create or alter proc zz_q as insert missing values (1) insert missing values (1) select * from missing
+create or alter proc zz_q as insert missing values (1) insert missing values (1) select 1
+create or alter proc zz_q as insert missing values (1) insert missing values (1) select x from c
+create or alter proc zz_q as insert missing values (1) l:
+create or alter proc zz_q as insert missing values (1) l: ;
+create or alter proc zz_q as insert missing values (1) l: begin tran
+create or alter proc zz_q as insert missing values (1) l: commit
+create or alter proc zz_q as insert missing values (1) l: declare @z int
+create or alter proc zz_q as insert missing values (1) l: exec missing
+create or alter proc zz_q as insert missing values (1) l: goto l
+create or alter proc zz_q as insert missing values (1) l: insert missing values (1)
+create or alter proc zz_q as insert missing values (1) l: print 'x'
+create or alter proc zz_q as insert missing values (1) l: return
+create or alter proc zz_q as insert missing values (1) l: return 1
+create or alter proc zz_q as insert missing values (1) l: select * from missing
+create or alter proc zz_q as insert missing values (1) l: select 1
+create or alter proc zz_q as insert missing values (1) l: select x from c
+create or alter proc zz_q as insert missing values (1) print 'x'
+create or alter proc zz_q as insert missing values (1) print 'x' ;
+create or alter proc zz_q as insert missing values (1) print 'x' begin tran
+create or alter proc zz_q as insert missing values (1) print 'x' commit
+create or alter proc zz_q as insert missing values (1) print 'x' declare @z int
+create or alter proc zz_q as insert missing values (1) print 'x' exec missing
+create or alter proc zz_q as insert missing values (1) print 'x' insert missing values (1)
+create or alter proc zz_q as insert missing values (1) print 'x' l:
+create or alter proc zz_q as insert missing values (1) print 'x' print 'x'
+create or alter proc zz_q as insert missing values (1) print 'x' return
+create or alter proc zz_q as insert missing values (1) print 'x' return 1
+create or alter proc zz_q as insert missing values (1) print 'x' select * from missing
+create or alter proc zz_q as insert missing values (1) print 'x' select 1
+create or alter proc zz_q as insert missing values (1) print 'x' select x from c
+create or alter proc zz_q as insert missing values (1) return
+create or alter proc zz_q as insert missing values (1) return 1
+create or alter proc zz_q as insert missing values (1) return 1 ;
+create or alter proc zz_q as insert missing values (1) return 1 begin tran
+create or alter proc zz_q as insert missing values (1) return 1 commit
+create or alter proc zz_q as insert missing values (1) return 1 declare @z int
+create or alter proc zz_q as insert missing values (1) return 1 exec missing
+create or alter proc zz_q as insert missing values (1) return 1 insert missing values (1)
+create or alter proc zz_q as insert missing values (1) return 1 l:
+create or alter proc zz_q as insert missing values (1) return 1 print 'x'
+create or alter proc zz_q as insert missing values (1) return 1 return
+create or alter proc zz_q as insert missing values (1) return 1 return 1
+create or alter proc zz_q as insert missing values (1) return 1 select * from missing
+create or alter proc zz_q as insert missing values (1) return 1 select 1
+create or alter proc zz_q as insert missing values (1) return 1 select x from c
+create or alter proc zz_q as insert missing values (1) return ;
+create or alter proc zz_q as insert missing values (1) return begin tran
+create or alter proc zz_q as insert missing values (1) return commit
+create or alter proc zz_q as insert missing values (1) return declare @z int
+create or alter proc zz_q as insert missing values (1) return exec missing
+create or alter proc zz_q as insert missing values (1) return insert missing values (1)
+create or alter proc zz_q as insert missing values (1) return l:
+create or alter proc zz_q as insert missing values (1) return print 'x'
+create or alter proc zz_q as insert missing values (1) return return
+create or alter proc zz_q as insert missing values (1) return return 1
+create or alter proc zz_q as insert missing values (1) return select * from missing
+create or alter proc zz_q as insert missing values (1) return select 1
+create or alter proc zz_q as insert missing values (1) return select x from c
+create or alter proc zz_q as insert missing values (1) select * from missing
+create or alter proc zz_q as insert missing values (1) select * from missing ;
+create or alter proc zz_q as insert missing values (1) select * from missing begin tran
+create or alter proc zz_q as insert missing values (1) select * from missing commit
+create or alter proc zz_q as insert missing values (1) select * from missing declare @z int
+create or alter proc zz_q as insert missing values (1) select * from missing exec missing
+create or alter proc zz_q as insert missing values (1) select * from missing insert missing values (1)
+create or alter proc zz_q as insert missing values (1) select * from missing l:
+create or alter proc zz_q as insert missing values (1) select * from missing print 'x'
+create or alter proc zz_q as insert missing values (1) select * from missing return
+create or alter proc zz_q as insert missing values (1) select * from missing return 1
+create or alter proc zz_q as insert missing values (1) select * from missing select * from missing
+create or alter proc zz_q as insert missing values (1) select * from missing select 1
+create or alter proc zz_q as insert missing values (1) select * from missing select x from c
+create or alter proc zz_q as insert missing values (1) select * from missing throw
+create or alter proc zz_q as insert missing values (1) select 1
+create or alter proc zz_q as insert missing values (1) select 1 ;
+create or alter proc zz_q as insert missing values (1) select 1 begin tran
+create or alter proc zz_q as insert missing values (1) select 1 commit
+create or alter proc zz_q as insert missing values (1) select 1 declare @z int
+create or alter proc zz_q as insert missing values (1) select 1 exec missing
+create or alter proc zz_q as insert missing values (1) select 1 insert missing values (1)
+create or alter proc zz_q as insert missing values (1) select 1 l:
+create or alter proc zz_q as insert missing values (1) select 1 print 'x'
+create or alter proc zz_q as insert missing values (1) select 1 return
+create or alter proc zz_q as insert missing values (1) select 1 return 1
+create or alter proc zz_q as insert missing values (1) select 1 select * from missing
+create or alter proc zz_q as insert missing values (1) select 1 select 1
+create or alter proc zz_q as insert missing values (1) select 1 select x from c
+create or alter proc zz_q as insert missing values (1) select 1 throw
+create or alter proc zz_q as insert missing values (1) select x from c
+create or alter proc zz_q as insert missing values (1) select x from c ;
+create or alter proc zz_q as insert missing values (1) select x from c begin tran
+create or alter proc zz_q as insert missing values (1) select x from c commit
+create or alter proc zz_q as insert missing values (1) select x from c declare @z int
+create or alter proc zz_q as insert missing values (1) select x from c exec missing
+create or alter proc zz_q as insert missing values (1) select x from c insert missing values (1)
+create or alter proc zz_q as insert missing values (1) select x from c l:
+create or alter proc zz_q as insert missing values (1) select x from c print 'x'
+create or alter proc zz_q as insert missing values (1) select x from c return
+create or alter proc zz_q as insert missing values (1) select x from c return 1
+create or alter proc zz_q as insert missing values (1) select x from c select * from missing
+create or alter proc zz_q as insert missing values (1) select x from c select 1
+create or alter proc zz_q as insert missing values (1) select x from c select x from c
+create or alter proc zz_q as insert missing values (1) select x from c throw
+create or alter proc zz_q as l:
+create or alter proc zz_q as l: ;
+create or alter proc zz_q as l: ; ;
+create or alter proc zz_q as l: ; begin tran
+create or alter proc zz_q as l: ; commit
+create or alter proc zz_q as l: ; declare @z int
+create or alter proc zz_q as l: ; exec missing
+create or alter proc zz_q as l: ; goto l
+create or alter proc zz_q as l: ; insert missing values (1)
+create or alter proc zz_q as l: ; print 'x'
+create or alter proc zz_q as l: ; return
+create or alter proc zz_q as l: ; return 1
+create or alter proc zz_q as l: ; select * from missing
+create or alter proc zz_q as l: ; select 1
+create or alter proc zz_q as l: ; select x from c
+create or alter proc zz_q as l: begin tran
+create or alter proc zz_q as l: begin tran ;
+create or alter proc zz_q as l: begin tran begin tran
+create or alter proc zz_q as l: begin tran commit
+create or alter proc zz_q as l: begin tran declare @z int
+create or alter proc zz_q as l: begin tran exec missing
+create or alter proc zz_q as l: begin tran goto l
+create or alter proc zz_q as l: begin tran insert missing values (1)
+create or alter proc zz_q as l: begin tran print 'x'
+create or alter proc zz_q as l: begin tran return
+create or alter proc zz_q as l: begin tran return 1
+create or alter proc zz_q as l: begin tran select * from missing
+create or alter proc zz_q as l: begin tran select 1
+create or alter proc zz_q as l: begin tran select x from c
+create or alter proc zz_q as l: begin tran throw
+create or alter proc zz_q as l: commit
+create or alter proc zz_q as l: commit ;
+create or alter proc zz_q as l: commit begin tran
+create or alter proc zz_q as l: commit commit
+create or alter proc zz_q as l: commit declare @z int
+create or alter proc zz_q as l: commit exec missing
+create or alter proc zz_q as l: commit goto l
+create or alter proc zz_q as l: commit insert missing values (1)
+create or alter proc zz_q as l: commit print 'x'
+create or alter proc zz_q as l: commit return
+create or alter proc zz_q as l: commit return 1
+create or alter proc zz_q as l: commit select * from missing
+create or alter proc zz_q as l: commit select 1
+create or alter proc zz_q as l: commit select x from c
+create or alter proc zz_q as l: declare @z int
+create or alter proc zz_q as l: declare @z int ;
+create or alter proc zz_q as l: declare @z int begin tran
+create or alter proc zz_q as l: declare @z int commit
+create or alter proc zz_q as l: declare @z int exec missing
+create or alter proc zz_q as l: declare @z int goto l
+create or alter proc zz_q as l: declare @z int insert missing values (1)
+create or alter proc zz_q as l: declare @z int print 'x'
+create or alter proc zz_q as l: declare @z int return
+create or alter proc zz_q as l: declare @z int return 1
+create or alter proc zz_q as l: declare @z int select * from missing
+create or alter proc zz_q as l: declare @z int select 1
+create or alter proc zz_q as l: declare @z int select x from c
+create or alter proc zz_q as l: declare @z int set @z = 1
+create or alter proc zz_q as l: exec missing
+create or alter proc zz_q as l: exec missing ;
+create or alter proc zz_q as l: exec missing begin tran
+create or alter proc zz_q as l: exec missing commit
+create or alter proc zz_q as l: exec missing declare @z int
+create or alter proc zz_q as l: exec missing exec missing
+create or alter proc zz_q as l: exec missing goto l
+create or alter proc zz_q as l: exec missing insert missing values (1)
+create or alter proc zz_q as l: exec missing print 'x'
+create or alter proc zz_q as l: exec missing return
+create or alter proc zz_q as l: exec missing return 1
+create or alter proc zz_q as l: exec missing select * from missing
+create or alter proc zz_q as l: exec missing select 1
+create or alter proc zz_q as l: exec missing select x from c
+create or alter proc zz_q as l: exec missing throw
+create or alter proc zz_q as l: goto l
+create or alter proc zz_q as l: goto l ;
+create or alter proc zz_q as l: goto l begin tran
+create or alter proc zz_q as l: goto l commit
+create or alter proc zz_q as l: goto l declare @z int
+create or alter proc zz_q as l: goto l exec missing
+create or alter proc zz_q as l: goto l goto l
+create or alter proc zz_q as l: goto l insert missing values (1)
+create or alter proc zz_q as l: goto l print 'x'
+create or alter proc zz_q as l: goto l return
+create or alter proc zz_q as l: goto l return 1
+create or alter proc zz_q as l: goto l select * from missing
+create or alter proc zz_q as l: goto l select 1
+create or alter proc zz_q as l: goto l select x from c
+create or alter proc zz_q as l: insert missing values (1)
+create or alter proc zz_q as l: insert missing values (1) ;
+create or alter proc zz_q as l: insert missing values (1) begin tran
+create or alter proc zz_q as l: insert missing values (1) commit
+create or alter proc zz_q as l: insert missing values (1) declare @z int
+create or alter proc zz_q as l: insert missing values (1) exec missing
+create or alter proc zz_q as l: insert missing values (1) goto l
+create or alter proc zz_q as l: insert missing values (1) insert missing values (1)
+create or alter proc zz_q as l: insert missing values (1) print 'x'
+create or alter proc zz_q as l: insert missing values (1) return
+create or alter proc zz_q as l: insert missing values (1) return 1
+create or alter proc zz_q as l: insert missing values (1) select * from missing
+create or alter proc zz_q as l: insert missing values (1) select 1
+create or alter proc zz_q as l: insert missing values (1) select x from c
+create or alter proc zz_q as l: print 'x'
+create or alter proc zz_q as l: print 'x' ;
+create or alter proc zz_q as l: print 'x' begin tran
+create or alter proc zz_q as l: print 'x' commit
+create or alter proc zz_q as l: print 'x' declare @z int
+create or alter proc zz_q as l: print 'x' exec missing
+create or alter proc zz_q as l: print 'x' goto l
+create or alter proc zz_q as l: print 'x' insert missing values (1)
+create or alter proc zz_q as l: print 'x' print 'x'
+create or alter proc zz_q as l: print 'x' return
+create or alter proc zz_q as l: print 'x' return 1
+create or alter proc zz_q as l: print 'x' select * from missing
+create or alter proc zz_q as l: print 'x' select 1
+create or alter proc zz_q as l: print 'x' select x from c
+create or alter proc zz_q as l: return
+create or alter proc zz_q as l: return 1
+create or alter proc zz_q as l: return 1 ;
+create or alter proc zz_q as l: return 1 begin tran
+create or alter proc zz_q as l: return 1 commit
+create or alter proc zz_q as l: return 1 declare @z int
+create or alter proc zz_q as l: return 1 exec missing
+create or alter proc zz_q as l: return 1 goto l
+create or alter proc zz_q as l: return 1 insert missing values (1)
+create or alter proc zz_q as l: return 1 print 'x'
+create or alter proc zz_q as l: return 1 return
+create or alter proc zz_q as l: return 1 return 1
+create or alter proc zz_q as l: return 1 select * from missing
+create or alter proc zz_q as l: return 1 select 1
+create or alter proc zz_q as l: return 1 select x from c
+create or alter proc zz_q as l: return ;
+create or alter proc zz_q as l: return begin tran
+create or alter proc zz_q as l: return commit
+create or alter proc zz_q as l: return declare @z int
+create or alter proc zz_q as l: return exec missing
+create or alter proc zz_q as l: return goto l
+create or alter proc zz_q as l: return insert missing values (1)
+create or alter proc zz_q as l: return print 'x'
+create or alter proc zz_q as l: return return
+create or alter proc zz_q as l: return return 1
+create or alter proc zz_q as l: return select * from missing
+create or alter proc zz_q as l: return select 1
+create or alter proc zz_q as l: return select x from c
+create or alter proc zz_q as l: select * from missing
+create or alter proc zz_q as l: select * from missing ;
+create or alter proc zz_q as l: select * from missing begin tran
+create or alter proc zz_q as l: select * from missing commit
+create or alter proc zz_q as l: select * from missing declare @z int
+create or alter proc zz_q as l: select * from missing exec missing
+create or alter proc zz_q as l: select * from missing goto l
+create or alter proc zz_q as l: select * from missing insert missing values (1)
+create or alter proc zz_q as l: select * from missing print 'x'
+create or alter proc zz_q as l: select * from missing return
+create or alter proc zz_q as l: select * from missing return 1
+create or alter proc zz_q as l: select * from missing select * from missing
+create or alter proc zz_q as l: select * from missing select 1
+create or alter proc zz_q as l: select * from missing select x from c
+create or alter proc zz_q as l: select * from missing throw
+create or alter proc zz_q as l: select 1
+create or alter proc zz_q as l: select 1 ;
+create or alter proc zz_q as l: select 1 begin tran
+create or alter proc zz_q as l: select 1 commit
+create or alter proc zz_q as l: select 1 declare @z int
+create or alter proc zz_q as l: select 1 exec missing
+create or alter proc zz_q as l: select 1 goto l
+create or alter proc zz_q as l: select 1 insert missing values (1)
+create or alter proc zz_q as l: select 1 print 'x'
+create or alter proc zz_q as l: select 1 return
+create or alter proc zz_q as l: select 1 return 1
+create or alter proc zz_q as l: select 1 select * from missing
+create or alter proc zz_q as l: select 1 select 1
+create or alter proc zz_q as l: select 1 select x from c
+create or alter proc zz_q as l: select 1 throw
+create or alter proc zz_q as l: select x from c
+create or alter proc zz_q as l: select x from c ;
+create or alter proc zz_q as l: select x from c begin tran
+create or alter proc zz_q as l: select x from c commit
+create or alter proc zz_q as l: select x from c declare @z int
+create or alter proc zz_q as l: select x from c exec missing
+create or alter proc zz_q as l: select x from c goto l
+create or alter proc zz_q as l: select x from c insert missing values (1)
+create or alter proc zz_q as l: select x from c print 'x'
+create or alter proc zz_q as l: select x from c return
+create or alter proc zz_q as l: select x from c return 1
+create or alter proc zz_q as l: select x from c select * from missing
+create or alter proc zz_q as l: select x from c select 1
+create or alter proc zz_q as l: select x from c select x from c
+create or alter proc zz_q as l: select x from c throw
+create or alter proc zz_q as l: with c as (select 1 x) insert missing values (1)
+create or alter proc zz_q as l: with c as (select 1 x) select * from missing
+create or alter proc zz_q as l: with c as (select 1 x) select x from c
+create or alter proc zz_q as print 'x'
+create or alter proc zz_q as print 'x' ;
+create or alter proc zz_q as print 'x' ; ;
+create or alter proc zz_q as print 'x' ; begin tran
+create or alter proc zz_q as print 'x' ; commit
+create or alter proc zz_q as print 'x' ; declare @z int
+create or alter proc zz_q as print 'x' ; exec missing
+create or alter proc zz_q as print 'x' ; insert missing values (1)
+create or alter proc zz_q as print 'x' ; l:
+create or alter proc zz_q as print 'x' ; print 'x'
+create or alter proc zz_q as print 'x' ; return
+create or alter proc zz_q as print 'x' ; return 1
+create or alter proc zz_q as print 'x' ; select * from missing
+create or alter proc zz_q as print 'x' ; select 1
+create or alter proc zz_q as print 'x' ; select x from c
+create or alter proc zz_q as print 'x' begin tran
+create or alter proc zz_q as print 'x' begin tran ;
+create or alter proc zz_q as print 'x' begin tran begin tran
+create or alter proc zz_q as print 'x' begin tran commit
+create or alter proc zz_q as print 'x' begin tran declare @z int
+create or alter proc zz_q as print 'x' begin tran exec missing
+create or alter proc zz_q as print 'x' begin tran insert missing values (1)
+create or alter proc zz_q as print 'x' begin tran l:
+create or alter proc zz_q as print 'x' begin tran print 'x'
+create or alter proc zz_q as print 'x' begin tran return
+create or alter proc zz_q as print 'x' begin tran return 1
+create or alter proc zz_q as print 'x' begin tran select * from missing
+create or alter proc zz_q as print 'x' begin tran select 1
+create or alter proc zz_q as print 'x' begin tran select x from c
+create or alter proc zz_q as print 'x' begin tran throw
+create or alter proc zz_q as print 'x' commit
+create or alter proc zz_q as print 'x' commit ;
+create or alter proc zz_q as print 'x' commit begin tran
+create or alter proc zz_q as print 'x' commit commit
+create or alter proc zz_q as print 'x' commit declare @z int
+create or alter proc zz_q as print 'x' commit exec missing
+create or alter proc zz_q as print 'x' commit insert missing values (1)
+create or alter proc zz_q as print 'x' commit l:
+create or alter proc zz_q as print 'x' commit print 'x'
+create or alter proc zz_q as print 'x' commit return
+create or alter proc zz_q as print 'x' commit return 1
+create or alter proc zz_q as print 'x' commit select * from missing
+create or alter proc zz_q as print 'x' commit select 1
+create or alter proc zz_q as print 'x' commit select x from c
+create or alter proc zz_q as print 'x' declare @z int
+create or alter proc zz_q as print 'x' declare @z int ;
+create or alter proc zz_q as print 'x' declare @z int begin tran
+create or alter proc zz_q as print 'x' declare @z int commit
+create or alter proc zz_q as print 'x' declare @z int exec missing
+create or alter proc zz_q as print 'x' declare @z int insert missing values (1)
+create or alter proc zz_q as print 'x' declare @z int l:
+create or alter proc zz_q as print 'x' declare @z int print 'x'
+create or alter proc zz_q as print 'x' declare @z int return
+create or alter proc zz_q as print 'x' declare @z int return 1
+create or alter proc zz_q as print 'x' declare @z int select * from missing
+create or alter proc zz_q as print 'x' declare @z int select 1
+create or alter proc zz_q as print 'x' declare @z int select x from c
+create or alter proc zz_q as print 'x' declare @z int set @z = 1
+create or alter proc zz_q as print 'x' exec missing
+create or alter proc zz_q as print 'x' exec missing ;
+create or alter proc zz_q as print 'x' exec missing begin tran
+create or alter proc zz_q as print 'x' exec missing commit
+create or alter proc zz_q as print 'x' exec missing declare @z int
+create or alter proc zz_q as print 'x' exec missing exec missing
+create or alter proc zz_q as print 'x' exec missing insert missing values (1)
+create or alter proc zz_q as print 'x' exec missing l:
+create or alter proc zz_q as print 'x' exec missing print 'x'
+create or alter proc zz_q as print 'x' exec missing return
+create or alter proc zz_q as print 'x' exec missing return 1
+create or alter proc zz_q as print 'x' exec missing select * from missing
+create or alter proc zz_q as print 'x' exec missing select 1
+create or alter proc zz_q as print 'x' exec missing select x from c
+create or alter proc zz_q as print 'x' exec missing throw
+create or alter proc zz_q as print 'x' goto l l:
+create or alter proc zz_q as print 'x' insert missing values (1)
+create or alter proc zz_q as print 'x' insert missing values (1) ;
+create or alter proc zz_q as print 'x' insert missing values (1) begin tran
+create or alter proc zz_q as print 'x' insert missing values (1) commit
+create or alter proc zz_q as print 'x' insert missing values (1) declare @z int
+create or alter proc zz_q as print 'x' insert missing values (1) exec missing
+create or alter proc zz_q as print 'x' insert missing values (1) insert missing values (1)
+create or alter proc zz_q as print 'x' insert missing values (1) l:
+create or alter proc zz_q as print 'x' insert missing values (1) print 'x'
+create or alter proc zz_q as print 'x' insert missing values (1) return
+create or alter proc zz_q as print 'x' insert missing values (1) return 1
+create or alter proc zz_q as print 'x' insert missing values (1) select * from missing
+create or alter proc zz_q as print 'x' insert missing values (1) select 1
+create or alter proc zz_q as print 'x' insert missing values (1) select x from c
+create or alter proc zz_q as print 'x' l:
+create or alter proc zz_q as print 'x' l: ;
+create or alter proc zz_q as print 'x' l: begin tran
+create or alter proc zz_q as print 'x' l: commit
+create or alter proc zz_q as print 'x' l: declare @z int
+create or alter proc zz_q as print 'x' l: exec missing
+create or alter proc zz_q as print 'x' l: goto l
+create or alter proc zz_q as print 'x' l: insert missing values (1)
+create or alter proc zz_q as print 'x' l: print 'x'
+create or alter proc zz_q as print 'x' l: return
+create or alter proc zz_q as print 'x' l: return 1
+create or alter proc zz_q as print 'x' l: select * from missing
+create or alter proc zz_q as print 'x' l: select 1
+create or alter proc zz_q as print 'x' l: select x from c
+create or alter proc zz_q as print 'x' print 'x'
+create or alter proc zz_q as print 'x' print 'x' ;
+create or alter proc zz_q as print 'x' print 'x' begin tran
+create or alter proc zz_q as print 'x' print 'x' commit
+create or alter proc zz_q as print 'x' print 'x' declare @z int
+create or alter proc zz_q as print 'x' print 'x' exec missing
+create or alter proc zz_q as print 'x' print 'x' insert missing values (1)
+create or alter proc zz_q as print 'x' print 'x' l:
+create or alter proc zz_q as print 'x' print 'x' print 'x'
+create or alter proc zz_q as print 'x' print 'x' return
+create or alter proc zz_q as print 'x' print 'x' return 1
+create or alter proc zz_q as print 'x' print 'x' select * from missing
+create or alter proc zz_q as print 'x' print 'x' select 1
+create or alter proc zz_q as print 'x' print 'x' select x from c
+create or alter proc zz_q as print 'x' return
+create or alter proc zz_q as print 'x' return 1
+create or alter proc zz_q as print 'x' return 1 ;
+create or alter proc zz_q as print 'x' return 1 begin tran
+create or alter proc zz_q as print 'x' return 1 commit
+create or alter proc zz_q as print 'x' return 1 declare @z int
+create or alter proc zz_q as print 'x' return 1 exec missing
+create or alter proc zz_q as print 'x' return 1 insert missing values (1)
+create or alter proc zz_q as print 'x' return 1 l:
+create or alter proc zz_q as print 'x' return 1 print 'x'
+create or alter proc zz_q as print 'x' return 1 return
+create or alter proc zz_q as print 'x' return 1 return 1
+create or alter proc zz_q as print 'x' return 1 select * from missing
+create or alter proc zz_q as print 'x' return 1 select 1
+create or alter proc zz_q as print 'x' return 1 select x from c
+create or alter proc zz_q as print 'x' return ;
+create or alter proc zz_q as print 'x' return begin tran
+create or alter proc zz_q as print 'x' return commit
+create or alter proc zz_q as print 'x' return declare @z int
+create or alter proc zz_q as print 'x' return exec missing
+create or alter proc zz_q as print 'x' return insert missing values (1)
+create or alter proc zz_q as print 'x' return l:
+create or alter proc zz_q as print 'x' return print 'x'
+create or alter proc zz_q as print 'x' return return
+create or alter proc zz_q as print 'x' return return 1
+create or alter proc zz_q as print 'x' return select * from missing
+create or alter proc zz_q as print 'x' return select 1
+create or alter proc zz_q as print 'x' return select x from c
+create or alter proc zz_q as print 'x' select * from missing
+create or alter proc zz_q as print 'x' select * from missing ;
+create or alter proc zz_q as print 'x' select * from missing begin tran
+create or alter proc zz_q as print 'x' select * from missing commit
+create or alter proc zz_q as print 'x' select * from missing declare @z int
+create or alter proc zz_q as print 'x' select * from missing exec missing
+create or alter proc zz_q as print 'x' select * from missing insert missing values (1)
+create or alter proc zz_q as print 'x' select * from missing l:
+create or alter proc zz_q as print 'x' select * from missing print 'x'
+create or alter proc zz_q as print 'x' select * from missing return
+create or alter proc zz_q as print 'x' select * from missing return 1
+create or alter proc zz_q as print 'x' select * from missing select * from missing
+create or alter proc zz_q as print 'x' select * from missing select 1
+create or alter proc zz_q as print 'x' select * from missing select x from c
+create or alter proc zz_q as print 'x' select * from missing throw
+create or alter proc zz_q as print 'x' select 1
+create or alter proc zz_q as print 'x' select 1 ;
+create or alter proc zz_q as print 'x' select 1 begin tran
+create or alter proc zz_q as print 'x' select 1 commit
+create or alter proc zz_q as print 'x' select 1 declare @z int
+create or alter proc zz_q as print 'x' select 1 exec missing
+create or alter proc zz_q as print 'x' select 1 insert missing values (1)
+create or alter proc zz_q as print 'x' select 1 l:
+create or alter proc zz_q as print 'x' select 1 print 'x'
+create or alter proc zz_q as print 'x' select 1 return
+create or alter proc zz_q as print 'x' select 1 return 1
+create or alter proc zz_q as print 'x' select 1 select * from missing
+create or alter proc zz_q as print 'x' select 1 select 1
+create or alter proc zz_q as print 'x' select 1 select x from c
+create or alter proc zz_q as print 'x' select 1 throw
+create or alter proc zz_q as print 'x' select x from c
+create or alter proc zz_q as print 'x' select x from c ;
+create or alter proc zz_q as print 'x' select x from c begin tran
+create or alter proc zz_q as print 'x' select x from c commit
+create or alter proc zz_q as print 'x' select x from c declare @z int
+create or alter proc zz_q as print 'x' select x from c exec missing
+create or alter proc zz_q as print 'x' select x from c insert missing values (1)
+create or alter proc zz_q as print 'x' select x from c l:
+create or alter proc zz_q as print 'x' select x from c print 'x'
+create or alter proc zz_q as print 'x' select x from c return
+create or alter proc zz_q as print 'x' select x from c return 1
+create or alter proc zz_q as print 'x' select x from c select * from missing
+create or alter proc zz_q as print 'x' select x from c select 1
+create or alter proc zz_q as print 'x' select x from c select x from c
+create or alter proc zz_q as print 'x' select x from c throw
+create or alter proc zz_q as return
+create or alter proc zz_q as return 1
+create or alter proc zz_q as return 1 ;
+create or alter proc zz_q as return 1 ; ;
+create or alter proc zz_q as return 1 ; begin tran
+create or alter proc zz_q as return 1 ; commit
+create or alter proc zz_q as return 1 ; declare @z int
+create or alter proc zz_q as return 1 ; exec missing
+create or alter proc zz_q as return 1 ; insert missing values (1)
+create or alter proc zz_q as return 1 ; l:
+create or alter proc zz_q as return 1 ; print 'x'
+create or alter proc zz_q as return 1 ; return
+create or alter proc zz_q as return 1 ; return 1
+create or alter proc zz_q as return 1 ; select * from missing
+create or alter proc zz_q as return 1 ; select 1
+create or alter proc zz_q as return 1 ; select x from c
+create or alter proc zz_q as return 1 begin tran
+create or alter proc zz_q as return 1 begin tran ;
+create or alter proc zz_q as return 1 begin tran begin tran
+create or alter proc zz_q as return 1 begin tran commit
+create or alter proc zz_q as return 1 begin tran declare @z int
+create or alter proc zz_q as return 1 begin tran exec missing
+create or alter proc zz_q as return 1 begin tran insert missing values (1)
+create or alter proc zz_q as return 1 begin tran l:
+create or alter proc zz_q as return 1 begin tran print 'x'
+create or alter proc zz_q as return 1 begin tran return
+create or alter proc zz_q as return 1 begin tran return 1
+create or alter proc zz_q as return 1 begin tran select * from missing
+create or alter proc zz_q as return 1 begin tran select 1
+create or alter proc zz_q as return 1 begin tran select x from c
+create or alter proc zz_q as return 1 begin tran throw
+create or alter proc zz_q as return 1 commit
+create or alter proc zz_q as return 1 commit ;
+create or alter proc zz_q as return 1 commit begin tran
+create or alter proc zz_q as return 1 commit commit
+create or alter proc zz_q as return 1 commit declare @z int
+create or alter proc zz_q as return 1 commit exec missing
+create or alter proc zz_q as return 1 commit insert missing values (1)
+create or alter proc zz_q as return 1 commit l:
+create or alter proc zz_q as return 1 commit print 'x'
+create or alter proc zz_q as return 1 commit return
+create or alter proc zz_q as return 1 commit return 1
+create or alter proc zz_q as return 1 commit select * from missing
+create or alter proc zz_q as return 1 commit select 1
+create or alter proc zz_q as return 1 commit select x from c
+create or alter proc zz_q as return 1 declare @z int
+create or alter proc zz_q as return 1 declare @z int ;
+create or alter proc zz_q as return 1 declare @z int begin tran
+create or alter proc zz_q as return 1 declare @z int commit
+create or alter proc zz_q as return 1 declare @z int exec missing
+create or alter proc zz_q as return 1 declare @z int insert missing values (1)
+create or alter proc zz_q as return 1 declare @z int l:
+create or alter proc zz_q as return 1 declare @z int print 'x'
+create or alter proc zz_q as return 1 declare @z int return
+create or alter proc zz_q as return 1 declare @z int return 1
+create or alter proc zz_q as return 1 declare @z int select * from missing
+create or alter proc zz_q as return 1 declare @z int select 1
+create or alter proc zz_q as return 1 declare @z int select x from c
+create or alter proc zz_q as return 1 declare @z int set @z = 1
+create or alter proc zz_q as return 1 exec missing
+create or alter proc zz_q as return 1 exec missing ;
+create or alter proc zz_q as return 1 exec missing begin tran
+create or alter proc zz_q as return 1 exec missing commit
+create or alter proc zz_q as return 1 exec missing declare @z int
+create or alter proc zz_q as return 1 exec missing exec missing
+create or alter proc zz_q as return 1 exec missing insert missing values (1)
+create or alter proc zz_q as return 1 exec missing l:
+create or alter proc zz_q as return 1 exec missing print 'x'
+create or alter proc zz_q as return 1 exec missing return
+create or alter proc zz_q as return 1 exec missing return 1
+create or alter proc zz_q as return 1 exec missing select * from missing
+create or alter proc zz_q as return 1 exec missing select 1
+create or alter proc zz_q as return 1 exec missing select x from c
+create or alter proc zz_q as return 1 exec missing throw
+create or alter proc zz_q as return 1 goto l l:
+create or alter proc zz_q as return 1 insert missing values (1)
+create or alter proc zz_q as return 1 insert missing values (1) ;
+create or alter proc zz_q as return 1 insert missing values (1) begin tran
+create or alter proc zz_q as return 1 insert missing values (1) commit
+create or alter proc zz_q as return 1 insert missing values (1) declare @z int
+create or alter proc zz_q as return 1 insert missing values (1) exec missing
+create or alter proc zz_q as return 1 insert missing values (1) insert missing values (1)
+create or alter proc zz_q as return 1 insert missing values (1) l:
+create or alter proc zz_q as return 1 insert missing values (1) print 'x'
+create or alter proc zz_q as return 1 insert missing values (1) return
+create or alter proc zz_q as return 1 insert missing values (1) return 1
+create or alter proc zz_q as return 1 insert missing values (1) select * from missing
+create or alter proc zz_q as return 1 insert missing values (1) select 1
+create or alter proc zz_q as return 1 insert missing values (1) select x from c
+create or alter proc zz_q as return 1 l:
+create or alter proc zz_q as return 1 l: ;
+create or alter proc zz_q as return 1 l: begin tran
+create or alter proc zz_q as return 1 l: commit
+create or alter proc zz_q as return 1 l: declare @z int
+create or alter proc zz_q as return 1 l: exec missing
+create or alter proc zz_q as return 1 l: goto l
+create or alter proc zz_q as return 1 l: insert missing values (1)
+create or alter proc zz_q as return 1 l: print 'x'
+create or alter proc zz_q as return 1 l: return
+create or alter proc zz_q as return 1 l: return 1
+create or alter proc zz_q as return 1 l: select * from missing
+create or alter proc zz_q as return 1 l: select 1
+create or alter proc zz_q as return 1 l: select x from c
+create or alter proc zz_q as return 1 print 'x'
+create or alter proc zz_q as return 1 print 'x' ;
+create or alter proc zz_q as return 1 print 'x' begin tran
+create or alter proc zz_q as return 1 print 'x' commit
+create or alter proc zz_q as return 1 print 'x' declare @z int
+create or alter proc zz_q as return 1 print 'x' exec missing
+create or alter proc zz_q as return 1 print 'x' insert missing values (1)
+create or alter proc zz_q as return 1 print 'x' l:
+create or alter proc zz_q as return 1 print 'x' print 'x'
+create or alter proc zz_q as return 1 print 'x' return
+create or alter proc zz_q as return 1 print 'x' return 1
+create or alter proc zz_q as return 1 print 'x' select * from missing
+create or alter proc zz_q as return 1 print 'x' select 1
+create or alter proc zz_q as return 1 print 'x' select x from c
+create or alter proc zz_q as return 1 return
+create or alter proc zz_q as return 1 return 1
+create or alter proc zz_q as return 1 return 1 ;
+create or alter proc zz_q as return 1 return 1 begin tran
+create or alter proc zz_q as return 1 return 1 commit
+create or alter proc zz_q as return 1 return 1 declare @z int
+create or alter proc zz_q as return 1 return 1 exec missing
+create or alter proc zz_q as return 1 return 1 insert missing values (1)
+create or alter proc zz_q as return 1 return 1 l:
+create or alter proc zz_q as return 1 return 1 print 'x'
+create or alter proc zz_q as return 1 return 1 return
+create or alter proc zz_q as return 1 return 1 return 1
+create or alter proc zz_q as return 1 return 1 select * from missing
+create or alter proc zz_q as return 1 return 1 select 1
+create or alter proc zz_q as return 1 return 1 select x from c
+create or alter proc zz_q as return 1 return ;
+create or alter proc zz_q as return 1 return begin tran
+create or alter proc zz_q as return 1 return commit
+create or alter proc zz_q as return 1 return declare @z int
+create or alter proc zz_q as return 1 return exec missing
+create or alter proc zz_q as return 1 return insert missing values (1)
+create or alter proc zz_q as return 1 return l:
+create or alter proc zz_q as return 1 return print 'x'
+create or alter proc zz_q as return 1 return return
+create or alter proc zz_q as return 1 return return 1
+create or alter proc zz_q as return 1 return select * from missing
+create or alter proc zz_q as return 1 return select 1
+create or alter proc zz_q as return 1 return select x from c
+create or alter proc zz_q as return 1 select * from missing
+create or alter proc zz_q as return 1 select * from missing ;
+create or alter proc zz_q as return 1 select * from missing begin tran
+create or alter proc zz_q as return 1 select * from missing commit
+create or alter proc zz_q as return 1 select * from missing declare @z int
+create or alter proc zz_q as return 1 select * from missing exec missing
+create or alter proc zz_q as return 1 select * from missing insert missing values (1)
+create or alter proc zz_q as return 1 select * from missing l:
+create or alter proc zz_q as return 1 select * from missing print 'x'
+create or alter proc zz_q as return 1 select * from missing return
+create or alter proc zz_q as return 1 select * from missing return 1
+create or alter proc zz_q as return 1 select * from missing select * from missing
+create or alter proc zz_q as return 1 select * from missing select 1
+create or alter proc zz_q as return 1 select * from missing select x from c
+create or alter proc zz_q as return 1 select * from missing throw
+create or alter proc zz_q as return 1 select 1
+create or alter proc zz_q as return 1 select 1 ;
+create or alter proc zz_q as return 1 select 1 begin tran
+create or alter proc zz_q as return 1 select 1 commit
+create or alter proc zz_q as return 1 select 1 declare @z int
+create or alter proc zz_q as return 1 select 1 exec missing
+create or alter proc zz_q as return 1 select 1 insert missing values (1)
+create or alter proc zz_q as return 1 select 1 l:
+create or alter proc zz_q as return 1 select 1 print 'x'
+create or alter proc zz_q as return 1 select 1 return
+create or alter proc zz_q as return 1 select 1 return 1
+create or alter proc zz_q as return 1 select 1 select * from missing
+create or alter proc zz_q as return 1 select 1 select 1
+create or alter proc zz_q as return 1 select 1 select x from c
+create or alter proc zz_q as return 1 select 1 throw
+create or alter proc zz_q as return 1 select x from c
+create or alter proc zz_q as return 1 select x from c ;
+create or alter proc zz_q as return 1 select x from c begin tran
+create or alter proc zz_q as return 1 select x from c commit
+create or alter proc zz_q as return 1 select x from c declare @z int
+create or alter proc zz_q as return 1 select x from c exec missing
+create or alter proc zz_q as return 1 select x from c insert missing values (1)
+create or alter proc zz_q as return 1 select x from c l:
+create or alter proc zz_q as return 1 select x from c print 'x'
+create or alter proc zz_q as return 1 select x from c return
+create or alter proc zz_q as return 1 select x from c return 1
+create or alter proc zz_q as return 1 select x from c select * from missing
+create or alter proc zz_q as return 1 select x from c select 1
+create or alter proc zz_q as return 1 select x from c select x from c
+create or alter proc zz_q as return 1 select x from c throw
+create or alter proc zz_q as return ;
+create or alter proc zz_q as return ; ;
+create or alter proc zz_q as return ; begin tran
+create or alter proc zz_q as return ; commit
+create or alter proc zz_q as return ; declare @z int
+create or alter proc zz_q as return ; exec missing
+create or alter proc zz_q as return ; insert missing values (1)
+create or alter proc zz_q as return ; l:
+create or alter proc zz_q as return ; print 'x'
+create or alter proc zz_q as return ; return
+create or alter proc zz_q as return ; return 1
+create or alter proc zz_q as return ; select * from missing
+create or alter proc zz_q as return ; select 1
+create or alter proc zz_q as return ; select x from c
+create or alter proc zz_q as return begin tran
+create or alter proc zz_q as return begin tran ;
+create or alter proc zz_q as return begin tran begin tran
+create or alter proc zz_q as return begin tran commit
+create or alter proc zz_q as return begin tran declare @z int
+create or alter proc zz_q as return begin tran exec missing
+create or alter proc zz_q as return begin tran insert missing values (1)
+create or alter proc zz_q as return begin tran l:
+create or alter proc zz_q as return begin tran print 'x'
+create or alter proc zz_q as return begin tran return
+create or alter proc zz_q as return begin tran return 1
+create or alter proc zz_q as return begin tran select * from missing
+create or alter proc zz_q as return begin tran select 1
+create or alter proc zz_q as return begin tran select x from c
+create or alter proc zz_q as return begin tran throw
+create or alter proc zz_q as return commit
+create or alter proc zz_q as return commit ;
+create or alter proc zz_q as return commit begin tran
+create or alter proc zz_q as return commit commit
+create or alter proc zz_q as return commit declare @z int
+create or alter proc zz_q as return commit exec missing
+create or alter proc zz_q as return commit insert missing values (1)
+create or alter proc zz_q as return commit l:
+create or alter proc zz_q as return commit print 'x'
+create or alter proc zz_q as return commit return
+create or alter proc zz_q as return commit return 1
+create or alter proc zz_q as return commit select * from missing
+create or alter proc zz_q as return commit select 1
+create or alter proc zz_q as return commit select x from c
+create or alter proc zz_q as return declare @z int
+create or alter proc zz_q as return declare @z int ;
+create or alter proc zz_q as return declare @z int begin tran
+create or alter proc zz_q as return declare @z int commit
+create or alter proc zz_q as return declare @z int exec missing
+create or alter proc zz_q as return declare @z int insert missing values (1)
+create or alter proc zz_q as return declare @z int l:
+create or alter proc zz_q as return declare @z int print 'x'
+create or alter proc zz_q as return declare @z int return
+create or alter proc zz_q as return declare @z int return 1
+create or alter proc zz_q as return declare @z int select * from missing
+create or alter proc zz_q as return declare @z int select 1
+create or alter proc zz_q as return declare @z int select x from c
+create or alter proc zz_q as return declare @z int set @z = 1
+create or alter proc zz_q as return exec missing
+create or alter proc zz_q as return exec missing ;
+create or alter proc zz_q as return exec missing begin tran
+create or alter proc zz_q as return exec missing commit
+create or alter proc zz_q as return exec missing declare @z int
+create or alter proc zz_q as return exec missing exec missing
+create or alter proc zz_q as return exec missing insert missing values (1)
+create or alter proc zz_q as return exec missing l:
+create or alter proc zz_q as return exec missing print 'x'
+create or alter proc zz_q as return exec missing return
+create or alter proc zz_q as return exec missing return 1
+create or alter proc zz_q as return exec missing select * from missing
+create or alter proc zz_q as return exec missing select 1
+create or alter proc zz_q as return exec missing select x from c
+create or alter proc zz_q as return exec missing throw
+create or alter proc zz_q as return goto l l:
+create or alter proc zz_q as return insert missing values (1)
+create or alter proc zz_q as return insert missing values (1) ;
+create or alter proc zz_q as return insert missing values (1) begin tran
+create or alter proc zz_q as return insert missing values (1) commit
+create or alter proc zz_q as return insert missing values (1) declare @z int
+create or alter proc zz_q as return insert missing values (1) exec missing
+create or alter proc zz_q as return insert missing values (1) insert missing values (1)
+create or alter proc zz_q as return insert missing values (1) l:
+create or alter proc zz_q as return insert missing values (1) print 'x'
+create or alter proc zz_q as return insert missing values (1) return
+create or alter proc zz_q as return insert missing values (1) return 1
+create or alter proc zz_q as return insert missing values (1) select * from missing
+create or alter proc zz_q as return insert missing values (1) select 1
+create or alter proc zz_q as return insert missing values (1) select x from c
+create or alter proc zz_q as return l:
+create or alter proc zz_q as return l: ;
+create or alter proc zz_q as return l: begin tran
+create or alter proc zz_q as return l: commit
+create or alter proc zz_q as return l: declare @z int
+create or alter proc zz_q as return l: exec missing
+create or alter proc zz_q as return l: goto l
+create or alter proc zz_q as return l: insert missing values (1)
+create or alter proc zz_q as return l: print 'x'
+create or alter proc zz_q as return l: return
+create or alter proc zz_q as return l: return 1
+create or alter proc zz_q as return l: select * from missing
+create or alter proc zz_q as return l: select 1
+create or alter proc zz_q as return l: select x from c
+create or alter proc zz_q as return print 'x'
+create or alter proc zz_q as return print 'x' ;
+create or alter proc zz_q as return print 'x' begin tran
+create or alter proc zz_q as return print 'x' commit
+create or alter proc zz_q as return print 'x' declare @z int
+create or alter proc zz_q as return print 'x' exec missing
+create or alter proc zz_q as return print 'x' insert missing values (1)
+create or alter proc zz_q as return print 'x' l:
+create or alter proc zz_q as return print 'x' print 'x'
+create or alter proc zz_q as return print 'x' return
+create or alter proc zz_q as return print 'x' return 1
+create or alter proc zz_q as return print 'x' select * from missing
+create or alter proc zz_q as return print 'x' select 1
+create or alter proc zz_q as return print 'x' select x from c
+create or alter proc zz_q as return return
+create or alter proc zz_q as return return 1
+create or alter proc zz_q as return return 1 ;
+create or alter proc zz_q as return return 1 begin tran
+create or alter proc zz_q as return return 1 commit
+create or alter proc zz_q as return return 1 declare @z int
+create or alter proc zz_q as return return 1 exec missing
+create or alter proc zz_q as return return 1 insert missing values (1)
+create or alter proc zz_q as return return 1 l:
+create or alter proc zz_q as return return 1 print 'x'
+create or alter proc zz_q as return return 1 return
+create or alter proc zz_q as return return 1 return 1
+create or alter proc zz_q as return return 1 select * from missing
+create or alter proc zz_q as return return 1 select 1
+create or alter proc zz_q as return return 1 select x from c
+create or alter proc zz_q as return return ;
+create or alter proc zz_q as return return begin tran
+create or alter proc zz_q as return return commit
+create or alter proc zz_q as return return declare @z int
+create or alter proc zz_q as return return exec missing
+create or alter proc zz_q as return return insert missing values (1)
+create or alter proc zz_q as return return l:
+create or alter proc zz_q as return return print 'x'
+create or alter proc zz_q as return return return
+create or alter proc zz_q as return return return 1
+create or alter proc zz_q as return return select * from missing
+create or alter proc zz_q as return return select 1
+create or alter proc zz_q as return return select x from c
+create or alter proc zz_q as return select * from missing
+create or alter proc zz_q as return select * from missing ;
+create or alter proc zz_q as return select * from missing begin tran
+create or alter proc zz_q as return select * from missing commit
+create or alter proc zz_q as return select * from missing declare @z int
+create or alter proc zz_q as return select * from missing exec missing
+create or alter proc zz_q as return select * from missing insert missing values (1)
+create or alter proc zz_q as return select * from missing l:
+create or alter proc zz_q as return select * from missing print 'x'
+create or alter proc zz_q as return select * from missing return
+create or alter proc zz_q as return select * from missing return 1
+create or alter proc zz_q as return select * from missing select * from missing
+create or alter proc zz_q as return select * from missing select 1
+create or alter proc zz_q as return select * from missing select x from c
+create or alter proc zz_q as return select * from missing throw
+create or alter proc zz_q as return select 1
+create or alter proc zz_q as return select 1 ;
+create or alter proc zz_q as return select 1 begin tran
+create or alter proc zz_q as return select 1 commit
+create or alter proc zz_q as return select 1 declare @z int
+create or alter proc zz_q as return select 1 exec missing
+create or alter proc zz_q as return select 1 insert missing values (1)
+create or alter proc zz_q as return select 1 l:
+create or alter proc zz_q as return select 1 print 'x'
+create or alter proc zz_q as return select 1 return
+create or alter proc zz_q as return select 1 return 1
+create or alter proc zz_q as return select 1 select * from missing
+create or alter proc zz_q as return select 1 select 1
+create or alter proc zz_q as return select 1 select x from c
+create or alter proc zz_q as return select 1 throw
+create or alter proc zz_q as return select x from c
+create or alter proc zz_q as return select x from c ;
+create or alter proc zz_q as return select x from c begin tran
+create or alter proc zz_q as return select x from c commit
+create or alter proc zz_q as return select x from c declare @z int
+create or alter proc zz_q as return select x from c exec missing
+create or alter proc zz_q as return select x from c insert missing values (1)
+create or alter proc zz_q as return select x from c l:
+create or alter proc zz_q as return select x from c print 'x'
+create or alter proc zz_q as return select x from c return
+create or alter proc zz_q as return select x from c return 1
+create or alter proc zz_q as return select x from c select * from missing
+create or alter proc zz_q as return select x from c select 1
+create or alter proc zz_q as return select x from c select x from c
+create or alter proc zz_q as return select x from c throw
+create or alter proc zz_q as select * from missing
+create or alter proc zz_q as select * from missing ;
+create or alter proc zz_q as select * from missing ; ;
+create or alter proc zz_q as select * from missing ; begin tran
+create or alter proc zz_q as select * from missing ; commit
+create or alter proc zz_q as select * from missing ; declare @z int
+create or alter proc zz_q as select * from missing ; exec missing
+create or alter proc zz_q as select * from missing ; insert missing values (1)
+create or alter proc zz_q as select * from missing ; l:
+create or alter proc zz_q as select * from missing ; print 'x'
+create or alter proc zz_q as select * from missing ; return
+create or alter proc zz_q as select * from missing ; return 1
+create or alter proc zz_q as select * from missing ; select * from missing
+create or alter proc zz_q as select * from missing ; select 1
+create or alter proc zz_q as select * from missing ; select x from c
+create or alter proc zz_q as select * from missing begin tran
+create or alter proc zz_q as select * from missing begin tran ;
+create or alter proc zz_q as select * from missing begin tran begin tran
+create or alter proc zz_q as select * from missing begin tran commit
+create or alter proc zz_q as select * from missing begin tran declare @z int
+create or alter proc zz_q as select * from missing begin tran exec missing
+create or alter proc zz_q as select * from missing begin tran insert missing values (1)
+create or alter proc zz_q as select * from missing begin tran l:
+create or alter proc zz_q as select * from missing begin tran print 'x'
+create or alter proc zz_q as select * from missing begin tran return
+create or alter proc zz_q as select * from missing begin tran return 1
+create or alter proc zz_q as select * from missing begin tran select * from missing
+create or alter proc zz_q as select * from missing begin tran select 1
+create or alter proc zz_q as select * from missing begin tran select x from c
+create or alter proc zz_q as select * from missing begin tran throw
+create or alter proc zz_q as select * from missing commit
+create or alter proc zz_q as select * from missing commit ;
+create or alter proc zz_q as select * from missing commit begin tran
+create or alter proc zz_q as select * from missing commit commit
+create or alter proc zz_q as select * from missing commit declare @z int
+create or alter proc zz_q as select * from missing commit exec missing
+create or alter proc zz_q as select * from missing commit insert missing values (1)
+create or alter proc zz_q as select * from missing commit l:
+create or alter proc zz_q as select * from missing commit print 'x'
+create or alter proc zz_q as select * from missing commit return
+create or alter proc zz_q as select * from missing commit return 1
+create or alter proc zz_q as select * from missing commit select * from missing
+create or alter proc zz_q as select * from missing commit select 1
+create or alter proc zz_q as select * from missing commit select x from c
+create or alter proc zz_q as select * from missing declare @z int
+create or alter proc zz_q as select * from missing declare @z int ;
+create or alter proc zz_q as select * from missing declare @z int begin tran
+create or alter proc zz_q as select * from missing declare @z int commit
+create or alter proc zz_q as select * from missing declare @z int exec missing
+create or alter proc zz_q as select * from missing declare @z int insert missing values (1)
+create or alter proc zz_q as select * from missing declare @z int l:
+create or alter proc zz_q as select * from missing declare @z int print 'x'
+create or alter proc zz_q as select * from missing declare @z int return
+create or alter proc zz_q as select * from missing declare @z int return 1
+create or alter proc zz_q as select * from missing declare @z int select * from missing
+create or alter proc zz_q as select * from missing declare @z int select 1
+create or alter proc zz_q as select * from missing declare @z int select x from c
+create or alter proc zz_q as select * from missing declare @z int set @z = 1
+create or alter proc zz_q as select * from missing exec missing
+create or alter proc zz_q as select * from missing exec missing ;
+create or alter proc zz_q as select * from missing exec missing begin tran
+create or alter proc zz_q as select * from missing exec missing commit
+create or alter proc zz_q as select * from missing exec missing declare @z int
+create or alter proc zz_q as select * from missing exec missing exec missing
+create or alter proc zz_q as select * from missing exec missing insert missing values (1)
+create or alter proc zz_q as select * from missing exec missing l:
+create or alter proc zz_q as select * from missing exec missing print 'x'
+create or alter proc zz_q as select * from missing exec missing return
+create or alter proc zz_q as select * from missing exec missing return 1
+create or alter proc zz_q as select * from missing exec missing select * from missing
+create or alter proc zz_q as select * from missing exec missing select 1
+create or alter proc zz_q as select * from missing exec missing select x from c
+create or alter proc zz_q as select * from missing exec missing throw
+create or alter proc zz_q as select * from missing goto l l:
+create or alter proc zz_q as select * from missing insert missing values (1)
+create or alter proc zz_q as select * from missing insert missing values (1) ;
+create or alter proc zz_q as select * from missing insert missing values (1) begin tran
+create or alter proc zz_q as select * from missing insert missing values (1) commit
+create or alter proc zz_q as select * from missing insert missing values (1) declare @z int
+create or alter proc zz_q as select * from missing insert missing values (1) exec missing
+create or alter proc zz_q as select * from missing insert missing values (1) insert missing values (1)
+create or alter proc zz_q as select * from missing insert missing values (1) l:
+create or alter proc zz_q as select * from missing insert missing values (1) print 'x'
+create or alter proc zz_q as select * from missing insert missing values (1) return
+create or alter proc zz_q as select * from missing insert missing values (1) return 1
+create or alter proc zz_q as select * from missing insert missing values (1) select * from missing
+create or alter proc zz_q as select * from missing insert missing values (1) select 1
+create or alter proc zz_q as select * from missing insert missing values (1) select x from c
+create or alter proc zz_q as select * from missing l:
+create or alter proc zz_q as select * from missing l: ;
+create or alter proc zz_q as select * from missing l: begin tran
+create or alter proc zz_q as select * from missing l: commit
+create or alter proc zz_q as select * from missing l: declare @z int
+create or alter proc zz_q as select * from missing l: exec missing
+create or alter proc zz_q as select * from missing l: goto l
+create or alter proc zz_q as select * from missing l: insert missing values (1)
+create or alter proc zz_q as select * from missing l: print 'x'
+create or alter proc zz_q as select * from missing l: return
+create or alter proc zz_q as select * from missing l: return 1
+create or alter proc zz_q as select * from missing l: select * from missing
+create or alter proc zz_q as select * from missing l: select 1
+create or alter proc zz_q as select * from missing l: select x from c
+create or alter proc zz_q as select * from missing print 'x'
+create or alter proc zz_q as select * from missing print 'x' ;
+create or alter proc zz_q as select * from missing print 'x' begin tran
+create or alter proc zz_q as select * from missing print 'x' commit
+create or alter proc zz_q as select * from missing print 'x' declare @z int
+create or alter proc zz_q as select * from missing print 'x' exec missing
+create or alter proc zz_q as select * from missing print 'x' insert missing values (1)
+create or alter proc zz_q as select * from missing print 'x' l:
+create or alter proc zz_q as select * from missing print 'x' print 'x'
+create or alter proc zz_q as select * from missing print 'x' return
+create or alter proc zz_q as select * from missing print 'x' return 1
+create or alter proc zz_q as select * from missing print 'x' select * from missing
+create or alter proc zz_q as select * from missing print 'x' select 1
+create or alter proc zz_q as select * from missing print 'x' select x from c
+create or alter proc zz_q as select * from missing return
+create or alter proc zz_q as select * from missing return 1
+create or alter proc zz_q as select * from missing return 1 ;
+create or alter proc zz_q as select * from missing return 1 begin tran
+create or alter proc zz_q as select * from missing return 1 commit
+create or alter proc zz_q as select * from missing return 1 declare @z int
+create or alter proc zz_q as select * from missing return 1 exec missing
+create or alter proc zz_q as select * from missing return 1 insert missing values (1)
+create or alter proc zz_q as select * from missing return 1 l:
+create or alter proc zz_q as select * from missing return 1 print 'x'
+create or alter proc zz_q as select * from missing return 1 return
+create or alter proc zz_q as select * from missing return 1 return 1
+create or alter proc zz_q as select * from missing return 1 select * from missing
+create or alter proc zz_q as select * from missing return 1 select 1
+create or alter proc zz_q as select * from missing return 1 select x from c
+create or alter proc zz_q as select * from missing return ;
+create or alter proc zz_q as select * from missing return begin tran
+create or alter proc zz_q as select * from missing return commit
+create or alter proc zz_q as select * from missing return declare @z int
+create or alter proc zz_q as select * from missing return exec missing
+create or alter proc zz_q as select * from missing return insert missing values (1)
+create or alter proc zz_q as select * from missing return l:
+create or alter proc zz_q as select * from missing return print 'x'
+create or alter proc zz_q as select * from missing return return
+create or alter proc zz_q as select * from missing return return 1
+create or alter proc zz_q as select * from missing return select * from missing
+create or alter proc zz_q as select * from missing return select 1
+create or alter proc zz_q as select * from missing return select x from c
+create or alter proc zz_q as select * from missing select * from missing
+create or alter proc zz_q as select * from missing select * from missing ;
+create or alter proc zz_q as select * from missing select * from missing begin tran
+create or alter proc zz_q as select * from missing select * from missing commit
+create or alter proc zz_q as select * from missing select * from missing declare @z int
+create or alter proc zz_q as select * from missing select * from missing exec missing
+create or alter proc zz_q as select * from missing select * from missing insert missing values (1)
+create or alter proc zz_q as select * from missing select * from missing l:
+create or alter proc zz_q as select * from missing select * from missing print 'x'
+create or alter proc zz_q as select * from missing select * from missing return
+create or alter proc zz_q as select * from missing select * from missing return 1
+create or alter proc zz_q as select * from missing select * from missing select * from missing
+create or alter proc zz_q as select * from missing select * from missing select 1
+create or alter proc zz_q as select * from missing select * from missing select x from c
+create or alter proc zz_q as select * from missing select * from missing throw
+create or alter proc zz_q as select * from missing select 1
+create or alter proc zz_q as select * from missing select 1 ;
+create or alter proc zz_q as select * from missing select 1 begin tran
+create or alter proc zz_q as select * from missing select 1 commit
+create or alter proc zz_q as select * from missing select 1 declare @z int
+create or alter proc zz_q as select * from missing select 1 exec missing
+create or alter proc zz_q as select * from missing select 1 insert missing values (1)
+create or alter proc zz_q as select * from missing select 1 l:
+create or alter proc zz_q as select * from missing select 1 print 'x'
+create or alter proc zz_q as select * from missing select 1 return
+create or alter proc zz_q as select * from missing select 1 return 1
+create or alter proc zz_q as select * from missing select 1 select * from missing
+create or alter proc zz_q as select * from missing select 1 select 1
+create or alter proc zz_q as select * from missing select 1 select x from c
+create or alter proc zz_q as select * from missing select 1 throw
+create or alter proc zz_q as select * from missing select x from c
+create or alter proc zz_q as select * from missing select x from c ;
+create or alter proc zz_q as select * from missing select x from c begin tran
+create or alter proc zz_q as select * from missing select x from c commit
+create or alter proc zz_q as select * from missing select x from c declare @z int
+create or alter proc zz_q as select * from missing select x from c exec missing
+create or alter proc zz_q as select * from missing select x from c insert missing values (1)
+create or alter proc zz_q as select * from missing select x from c l:
+create or alter proc zz_q as select * from missing select x from c print 'x'
+create or alter proc zz_q as select * from missing select x from c return
+create or alter proc zz_q as select * from missing select x from c return 1
+create or alter proc zz_q as select * from missing select x from c select * from missing
+create or alter proc zz_q as select * from missing select x from c select 1
+create or alter proc zz_q as select * from missing select x from c select x from c
+create or alter proc zz_q as select * from missing select x from c throw
+create or alter proc zz_q as select * from missing throw
+create or alter proc zz_q as select * from missing throw ;
+create or alter proc zz_q as select * from missing throw begin tran
+create or alter proc zz_q as select * from missing throw commit
+create or alter proc zz_q as select * from missing throw declare @z int
+create or alter proc zz_q as select * from missing throw exec missing
+create or alter proc zz_q as select * from missing throw insert missing values (1)
+create or alter proc zz_q as select * from missing throw l:
+create or alter proc zz_q as select * from missing throw print 'x'
+create or alter proc zz_q as select * from missing throw return
+create or alter proc zz_q as select * from missing throw return 1
+create or alter proc zz_q as select * from missing throw select * from missing
+create or alter proc zz_q as select * from missing throw select 1
+create or alter proc zz_q as select * from missing throw select x from c
+create or alter proc zz_q as select 1
+create or alter proc zz_q as select 1 ;
+create or alter proc zz_q as select 1 ; ;
+create or alter proc zz_q as select 1 ; begin tran
+create or alter proc zz_q as select 1 ; commit
+create or alter proc zz_q as select 1 ; declare @z int
+create or alter proc zz_q as select 1 ; exec missing
+create or alter proc zz_q as select 1 ; insert missing values (1)
+create or alter proc zz_q as select 1 ; l:
+create or alter proc zz_q as select 1 ; print 'x'
+create or alter proc zz_q as select 1 ; return
+create or alter proc zz_q as select 1 ; return 1
+create or alter proc zz_q as select 1 ; select * from missing
+create or alter proc zz_q as select 1 ; select 1
+create or alter proc zz_q as select 1 ; select x from c
+create or alter proc zz_q as select 1 begin tran
+create or alter proc zz_q as select 1 begin tran ;
+create or alter proc zz_q as select 1 begin tran begin tran
+create or alter proc zz_q as select 1 begin tran commit
+create or alter proc zz_q as select 1 begin tran declare @z int
+create or alter proc zz_q as select 1 begin tran exec missing
+create or alter proc zz_q as select 1 begin tran insert missing values (1)
+create or alter proc zz_q as select 1 begin tran l:
+create or alter proc zz_q as select 1 begin tran print 'x'
+create or alter proc zz_q as select 1 begin tran return
+create or alter proc zz_q as select 1 begin tran return 1
+create or alter proc zz_q as select 1 begin tran select * from missing
+create or alter proc zz_q as select 1 begin tran select 1
+create or alter proc zz_q as select 1 begin tran select x from c
+create or alter proc zz_q as select 1 begin tran throw
+create or alter proc zz_q as select 1 commit
+create or alter proc zz_q as select 1 commit ;
+create or alter proc zz_q as select 1 commit begin tran
+create or alter proc zz_q as select 1 commit commit
+create or alter proc zz_q as select 1 commit declare @z int
+create or alter proc zz_q as select 1 commit exec missing
+create or alter proc zz_q as select 1 commit insert missing values (1)
+create or alter proc zz_q as select 1 commit l:
+create or alter proc zz_q as select 1 commit print 'x'
+create or alter proc zz_q as select 1 commit return
+create or alter proc zz_q as select 1 commit return 1
+create or alter proc zz_q as select 1 commit select * from missing
+create or alter proc zz_q as select 1 commit select 1
+create or alter proc zz_q as select 1 commit select x from c
+create or alter proc zz_q as select 1 declare @z int
+create or alter proc zz_q as select 1 declare @z int ;
+create or alter proc zz_q as select 1 declare @z int begin tran
+create or alter proc zz_q as select 1 declare @z int commit
+create or alter proc zz_q as select 1 declare @z int exec missing
+create or alter proc zz_q as select 1 declare @z int insert missing values (1)
+create or alter proc zz_q as select 1 declare @z int l:
+create or alter proc zz_q as select 1 declare @z int print 'x'
+create or alter proc zz_q as select 1 declare @z int return
+create or alter proc zz_q as select 1 declare @z int return 1
+create or alter proc zz_q as select 1 declare @z int select * from missing
+create or alter proc zz_q as select 1 declare @z int select 1
+create or alter proc zz_q as select 1 declare @z int select x from c
+create or alter proc zz_q as select 1 declare @z int set @z = 1
+create or alter proc zz_q as select 1 exec missing
+create or alter proc zz_q as select 1 exec missing ;
+create or alter proc zz_q as select 1 exec missing begin tran
+create or alter proc zz_q as select 1 exec missing commit
+create or alter proc zz_q as select 1 exec missing declare @z int
+create or alter proc zz_q as select 1 exec missing exec missing
+create or alter proc zz_q as select 1 exec missing insert missing values (1)
+create or alter proc zz_q as select 1 exec missing l:
+create or alter proc zz_q as select 1 exec missing print 'x'
+create or alter proc zz_q as select 1 exec missing return
+create or alter proc zz_q as select 1 exec missing return 1
+create or alter proc zz_q as select 1 exec missing select * from missing
+create or alter proc zz_q as select 1 exec missing select 1
+create or alter proc zz_q as select 1 exec missing select x from c
+create or alter proc zz_q as select 1 exec missing throw
+create or alter proc zz_q as select 1 goto l l:
+create or alter proc zz_q as select 1 insert missing values (1)
+create or alter proc zz_q as select 1 insert missing values (1) ;
+create or alter proc zz_q as select 1 insert missing values (1) begin tran
+create or alter proc zz_q as select 1 insert missing values (1) commit
+create or alter proc zz_q as select 1 insert missing values (1) declare @z int
+create or alter proc zz_q as select 1 insert missing values (1) exec missing
+create or alter proc zz_q as select 1 insert missing values (1) insert missing values (1)
+create or alter proc zz_q as select 1 insert missing values (1) l:
+create or alter proc zz_q as select 1 insert missing values (1) print 'x'
+create or alter proc zz_q as select 1 insert missing values (1) return
+create or alter proc zz_q as select 1 insert missing values (1) return 1
+create or alter proc zz_q as select 1 insert missing values (1) select * from missing
+create or alter proc zz_q as select 1 insert missing values (1) select 1
+create or alter proc zz_q as select 1 insert missing values (1) select x from c
+create or alter proc zz_q as select 1 l:
+create or alter proc zz_q as select 1 l: ;
+create or alter proc zz_q as select 1 l: begin tran
+create or alter proc zz_q as select 1 l: commit
+create or alter proc zz_q as select 1 l: declare @z int
+create or alter proc zz_q as select 1 l: exec missing
+create or alter proc zz_q as select 1 l: goto l
+create or alter proc zz_q as select 1 l: insert missing values (1)
+create or alter proc zz_q as select 1 l: print 'x'
+create or alter proc zz_q as select 1 l: return
+create or alter proc zz_q as select 1 l: return 1
+create or alter proc zz_q as select 1 l: select * from missing
+create or alter proc zz_q as select 1 l: select 1
+create or alter proc zz_q as select 1 l: select x from c
+create or alter proc zz_q as select 1 print 'x'
+create or alter proc zz_q as select 1 print 'x' ;
+create or alter proc zz_q as select 1 print 'x' begin tran
+create or alter proc zz_q as select 1 print 'x' commit
+create or alter proc zz_q as select 1 print 'x' declare @z int
+create or alter proc zz_q as select 1 print 'x' exec missing
+create or alter proc zz_q as select 1 print 'x' insert missing values (1)
+create or alter proc zz_q as select 1 print 'x' l:
+create or alter proc zz_q as select 1 print 'x' print 'x'
+create or alter proc zz_q as select 1 print 'x' return
+create or alter proc zz_q as select 1 print 'x' return 1
+create or alter proc zz_q as select 1 print 'x' select * from missing
+create or alter proc zz_q as select 1 print 'x' select 1
+create or alter proc zz_q as select 1 print 'x' select x from c
+create or alter proc zz_q as select 1 return
+create or alter proc zz_q as select 1 return 1
+create or alter proc zz_q as select 1 return 1 ;
+create or alter proc zz_q as select 1 return 1 begin tran
+create or alter proc zz_q as select 1 return 1 commit
+create or alter proc zz_q as select 1 return 1 declare @z int
+create or alter proc zz_q as select 1 return 1 exec missing
+create or alter proc zz_q as select 1 return 1 insert missing values (1)
+create or alter proc zz_q as select 1 return 1 l:
+create or alter proc zz_q as select 1 return 1 print 'x'
+create or alter proc zz_q as select 1 return 1 return
+create or alter proc zz_q as select 1 return 1 return 1
+create or alter proc zz_q as select 1 return 1 select * from missing
+create or alter proc zz_q as select 1 return 1 select 1
+create or alter proc zz_q as select 1 return 1 select x from c
+create or alter proc zz_q as select 1 return ;
+create or alter proc zz_q as select 1 return begin tran
+create or alter proc zz_q as select 1 return commit
+create or alter proc zz_q as select 1 return declare @z int
+create or alter proc zz_q as select 1 return exec missing
+create or alter proc zz_q as select 1 return insert missing values (1)
+create or alter proc zz_q as select 1 return l:
+create or alter proc zz_q as select 1 return print 'x'
+create or alter proc zz_q as select 1 return return
+create or alter proc zz_q as select 1 return return 1
+create or alter proc zz_q as select 1 return select * from missing
+create or alter proc zz_q as select 1 return select 1
+create or alter proc zz_q as select 1 return select x from c
+create or alter proc zz_q as select 1 select * from missing
+create or alter proc zz_q as select 1 select * from missing ;
+create or alter proc zz_q as select 1 select * from missing begin tran
+create or alter proc zz_q as select 1 select * from missing commit
+create or alter proc zz_q as select 1 select * from missing declare @z int
+create or alter proc zz_q as select 1 select * from missing exec missing
+create or alter proc zz_q as select 1 select * from missing insert missing values (1)
+create or alter proc zz_q as select 1 select * from missing l:
+create or alter proc zz_q as select 1 select * from missing print 'x'
+create or alter proc zz_q as select 1 select * from missing return
+create or alter proc zz_q as select 1 select * from missing return 1
+create or alter proc zz_q as select 1 select * from missing select * from missing
+create or alter proc zz_q as select 1 select * from missing select 1
+create or alter proc zz_q as select 1 select * from missing select x from c
+create or alter proc zz_q as select 1 select * from missing throw
+create or alter proc zz_q as select 1 select 1
+create or alter proc zz_q as select 1 select 1 ;
+create or alter proc zz_q as select 1 select 1 begin tran
+create or alter proc zz_q as select 1 select 1 commit
+create or alter proc zz_q as select 1 select 1 declare @z int
+create or alter proc zz_q as select 1 select 1 exec missing
+create or alter proc zz_q as select 1 select 1 insert missing values (1)
+create or alter proc zz_q as select 1 select 1 l:
+create or alter proc zz_q as select 1 select 1 print 'x'
+create or alter proc zz_q as select 1 select 1 return
+create or alter proc zz_q as select 1 select 1 return 1
+create or alter proc zz_q as select 1 select 1 select * from missing
+create or alter proc zz_q as select 1 select 1 select 1
+create or alter proc zz_q as select 1 select 1 select x from c
+create or alter proc zz_q as select 1 select 1 throw
+create or alter proc zz_q as select 1 select x from c
+create or alter proc zz_q as select 1 select x from c ;
+create or alter proc zz_q as select 1 select x from c begin tran
+create or alter proc zz_q as select 1 select x from c commit
+create or alter proc zz_q as select 1 select x from c declare @z int
+create or alter proc zz_q as select 1 select x from c exec missing
+create or alter proc zz_q as select 1 select x from c insert missing values (1)
+create or alter proc zz_q as select 1 select x from c l:
+create or alter proc zz_q as select 1 select x from c print 'x'
+create or alter proc zz_q as select 1 select x from c return
+create or alter proc zz_q as select 1 select x from c return 1
+create or alter proc zz_q as select 1 select x from c select * from missing
+create or alter proc zz_q as select 1 select x from c select 1
+create or alter proc zz_q as select 1 select x from c select x from c
+create or alter proc zz_q as select 1 select x from c throw
+create or alter proc zz_q as select 1 throw
+create or alter proc zz_q as select 1 throw ;
+create or alter proc zz_q as select 1 throw begin tran
+create or alter proc zz_q as select 1 throw commit
+create or alter proc zz_q as select 1 throw declare @z int
+create or alter proc zz_q as select 1 throw exec missing
+create or alter proc zz_q as select 1 throw insert missing values (1)
+create or alter proc zz_q as select 1 throw l:
+create or alter proc zz_q as select 1 throw print 'x'
+create or alter proc zz_q as select 1 throw return
+create or alter proc zz_q as select 1 throw return 1
+create or alter proc zz_q as select 1 throw select * from missing
+create or alter proc zz_q as select 1 throw select 1
+create or alter proc zz_q as select 1 throw select x from c
+create or alter proc zz_q as select x from c
+create or alter proc zz_q as select x from c ;
+create or alter proc zz_q as select x from c ; ;
+create or alter proc zz_q as select x from c ; begin tran
+create or alter proc zz_q as select x from c ; commit
+create or alter proc zz_q as select x from c ; declare @z int
+create or alter proc zz_q as select x from c ; exec missing
+create or alter proc zz_q as select x from c ; insert missing values (1)
+create or alter proc zz_q as select x from c ; l:
+create or alter proc zz_q as select x from c ; print 'x'
+create or alter proc zz_q as select x from c ; return
+create or alter proc zz_q as select x from c ; return 1
+create or alter proc zz_q as select x from c ; select * from missing
+create or alter proc zz_q as select x from c ; select 1
+create or alter proc zz_q as select x from c ; select x from c
+create or alter proc zz_q as select x from c begin tran
+create or alter proc zz_q as select x from c begin tran ;
+create or alter proc zz_q as select x from c begin tran begin tran
+create or alter proc zz_q as select x from c begin tran commit
+create or alter proc zz_q as select x from c begin tran declare @z int
+create or alter proc zz_q as select x from c begin tran exec missing
+create or alter proc zz_q as select x from c begin tran insert missing values (1)
+create or alter proc zz_q as select x from c begin tran l:
+create or alter proc zz_q as select x from c begin tran print 'x'
+create or alter proc zz_q as select x from c begin tran return
+create or alter proc zz_q as select x from c begin tran return 1
+create or alter proc zz_q as select x from c begin tran select * from missing
+create or alter proc zz_q as select x from c begin tran select 1
+create or alter proc zz_q as select x from c begin tran select x from c
+create or alter proc zz_q as select x from c begin tran throw
+create or alter proc zz_q as select x from c commit
+create or alter proc zz_q as select x from c commit ;
+create or alter proc zz_q as select x from c commit begin tran
+create or alter proc zz_q as select x from c commit commit
+create or alter proc zz_q as select x from c commit declare @z int
+create or alter proc zz_q as select x from c commit exec missing
+create or alter proc zz_q as select x from c commit insert missing values (1)
+create or alter proc zz_q as select x from c commit l:
+create or alter proc zz_q as select x from c commit print 'x'
+create or alter proc zz_q as select x from c commit return
+create or alter proc zz_q as select x from c commit return 1
+create or alter proc zz_q as select x from c commit select * from missing
+create or alter proc zz_q as select x from c commit select 1
+create or alter proc zz_q as select x from c commit select x from c
+create or alter proc zz_q as select x from c declare @z int
+create or alter proc zz_q as select x from c declare @z int ;
+create or alter proc zz_q as select x from c declare @z int begin tran
+create or alter proc zz_q as select x from c declare @z int commit
+create or alter proc zz_q as select x from c declare @z int exec missing
+create or alter proc zz_q as select x from c declare @z int insert missing values (1)
+create or alter proc zz_q as select x from c declare @z int l:
+create or alter proc zz_q as select x from c declare @z int print 'x'
+create or alter proc zz_q as select x from c declare @z int return
+create or alter proc zz_q as select x from c declare @z int return 1
+create or alter proc zz_q as select x from c declare @z int select * from missing
+create or alter proc zz_q as select x from c declare @z int select 1
+create or alter proc zz_q as select x from c declare @z int select x from c
+create or alter proc zz_q as select x from c declare @z int set @z = 1
+create or alter proc zz_q as select x from c exec missing
+create or alter proc zz_q as select x from c exec missing ;
+create or alter proc zz_q as select x from c exec missing begin tran
+create or alter proc zz_q as select x from c exec missing commit
+create or alter proc zz_q as select x from c exec missing declare @z int
+create or alter proc zz_q as select x from c exec missing exec missing
+create or alter proc zz_q as select x from c exec missing insert missing values (1)
+create or alter proc zz_q as select x from c exec missing l:
+create or alter proc zz_q as select x from c exec missing print 'x'
+create or alter proc zz_q as select x from c exec missing return
+create or alter proc zz_q as select x from c exec missing return 1
+create or alter proc zz_q as select x from c exec missing select * from missing
+create or alter proc zz_q as select x from c exec missing select 1
+create or alter proc zz_q as select x from c exec missing select x from c
+create or alter proc zz_q as select x from c exec missing throw
+create or alter proc zz_q as select x from c goto l l:
+create or alter proc zz_q as select x from c insert missing values (1)
+create or alter proc zz_q as select x from c insert missing values (1) ;
+create or alter proc zz_q as select x from c insert missing values (1) begin tran
+create or alter proc zz_q as select x from c insert missing values (1) commit
+create or alter proc zz_q as select x from c insert missing values (1) declare @z int
+create or alter proc zz_q as select x from c insert missing values (1) exec missing
+create or alter proc zz_q as select x from c insert missing values (1) insert missing values (1)
+create or alter proc zz_q as select x from c insert missing values (1) l:
+create or alter proc zz_q as select x from c insert missing values (1) print 'x'
+create or alter proc zz_q as select x from c insert missing values (1) return
+create or alter proc zz_q as select x from c insert missing values (1) return 1
+create or alter proc zz_q as select x from c insert missing values (1) select * from missing
+create or alter proc zz_q as select x from c insert missing values (1) select 1
+create or alter proc zz_q as select x from c insert missing values (1) select x from c
+create or alter proc zz_q as select x from c l:
+create or alter proc zz_q as select x from c l: ;
+create or alter proc zz_q as select x from c l: begin tran
+create or alter proc zz_q as select x from c l: commit
+create or alter proc zz_q as select x from c l: declare @z int
+create or alter proc zz_q as select x from c l: exec missing
+create or alter proc zz_q as select x from c l: goto l
+create or alter proc zz_q as select x from c l: insert missing values (1)
+create or alter proc zz_q as select x from c l: print 'x'
+create or alter proc zz_q as select x from c l: return
+create or alter proc zz_q as select x from c l: return 1
+create or alter proc zz_q as select x from c l: select * from missing
+create or alter proc zz_q as select x from c l: select 1
+create or alter proc zz_q as select x from c l: select x from c
+create or alter proc zz_q as select x from c print 'x'
+create or alter proc zz_q as select x from c print 'x' ;
+create or alter proc zz_q as select x from c print 'x' begin tran
+create or alter proc zz_q as select x from c print 'x' commit
+create or alter proc zz_q as select x from c print 'x' declare @z int
+create or alter proc zz_q as select x from c print 'x' exec missing
+create or alter proc zz_q as select x from c print 'x' insert missing values (1)
+create or alter proc zz_q as select x from c print 'x' l:
+create or alter proc zz_q as select x from c print 'x' print 'x'
+create or alter proc zz_q as select x from c print 'x' return
+create or alter proc zz_q as select x from c print 'x' return 1
+create or alter proc zz_q as select x from c print 'x' select * from missing
+create or alter proc zz_q as select x from c print 'x' select 1
+create or alter proc zz_q as select x from c print 'x' select x from c
+create or alter proc zz_q as select x from c return
+create or alter proc zz_q as select x from c return 1
+create or alter proc zz_q as select x from c return 1 ;
+create or alter proc zz_q as select x from c return 1 begin tran
+create or alter proc zz_q as select x from c return 1 commit
+create or alter proc zz_q as select x from c return 1 declare @z int
+create or alter proc zz_q as select x from c return 1 exec missing
+create or alter proc zz_q as select x from c return 1 insert missing values (1)
+create or alter proc zz_q as select x from c return 1 l:
+create or alter proc zz_q as select x from c return 1 print 'x'
+create or alter proc zz_q as select x from c return 1 return
+create or alter proc zz_q as select x from c return 1 return 1
+create or alter proc zz_q as select x from c return 1 select * from missing
+create or alter proc zz_q as select x from c return 1 select 1
+create or alter proc zz_q as select x from c return 1 select x from c
+create or alter proc zz_q as select x from c return ;
+create or alter proc zz_q as select x from c return begin tran
+create or alter proc zz_q as select x from c return commit
+create or alter proc zz_q as select x from c return declare @z int
+create or alter proc zz_q as select x from c return exec missing
+create or alter proc zz_q as select x from c return insert missing values (1)
+create or alter proc zz_q as select x from c return l:
+create or alter proc zz_q as select x from c return print 'x'
+create or alter proc zz_q as select x from c return return
+create or alter proc zz_q as select x from c return return 1
+create or alter proc zz_q as select x from c return select * from missing
+create or alter proc zz_q as select x from c return select 1
+create or alter proc zz_q as select x from c return select x from c
+create or alter proc zz_q as select x from c select * from missing
+create or alter proc zz_q as select x from c select * from missing ;
+create or alter proc zz_q as select x from c select * from missing begin tran
+create or alter proc zz_q as select x from c select * from missing commit
+create or alter proc zz_q as select x from c select * from missing declare @z int
+create or alter proc zz_q as select x from c select * from missing exec missing
+create or alter proc zz_q as select x from c select * from missing insert missing values (1)
+create or alter proc zz_q as select x from c select * from missing l:
+create or alter proc zz_q as select x from c select * from missing print 'x'
+create or alter proc zz_q as select x from c select * from missing return
+create or alter proc zz_q as select x from c select * from missing return 1
+create or alter proc zz_q as select x from c select * from missing select * from missing
+create or alter proc zz_q as select x from c select * from missing select 1
+create or alter proc zz_q as select x from c select * from missing select x from c
+create or alter proc zz_q as select x from c select * from missing throw
+create or alter proc zz_q as select x from c select 1
+create or alter proc zz_q as select x from c select 1 ;
+create or alter proc zz_q as select x from c select 1 begin tran
+create or alter proc zz_q as select x from c select 1 commit
+create or alter proc zz_q as select x from c select 1 declare @z int
+create or alter proc zz_q as select x from c select 1 exec missing
+create or alter proc zz_q as select x from c select 1 insert missing values (1)
+create or alter proc zz_q as select x from c select 1 l:
+create or alter proc zz_q as select x from c select 1 print 'x'
+create or alter proc zz_q as select x from c select 1 return
+create or alter proc zz_q as select x from c select 1 return 1
+create or alter proc zz_q as select x from c select 1 select * from missing
+create or alter proc zz_q as select x from c select 1 select 1
+create or alter proc zz_q as select x from c select 1 select x from c
+create or alter proc zz_q as select x from c select 1 throw
+create or alter proc zz_q as select x from c select x from c
+create or alter proc zz_q as select x from c select x from c ;
+create or alter proc zz_q as select x from c select x from c begin tran
+create or alter proc zz_q as select x from c select x from c commit
+create or alter proc zz_q as select x from c select x from c declare @z int
+create or alter proc zz_q as select x from c select x from c exec missing
+create or alter proc zz_q as select x from c select x from c insert missing values (1)
+create or alter proc zz_q as select x from c select x from c l:
+create or alter proc zz_q as select x from c select x from c print 'x'
+create or alter proc zz_q as select x from c select x from c return
+create or alter proc zz_q as select x from c select x from c return 1
+create or alter proc zz_q as select x from c select x from c select * from missing
+create or alter proc zz_q as select x from c select x from c select 1
+create or alter proc zz_q as select x from c select x from c select x from c
+create or alter proc zz_q as select x from c select x from c throw
+create or alter proc zz_q as select x from c throw
+create or alter proc zz_q as select x from c throw ;
+create or alter proc zz_q as select x from c throw begin tran
+create or alter proc zz_q as select x from c throw commit
+create or alter proc zz_q as select x from c throw declare @z int
+create or alter proc zz_q as select x from c throw exec missing
+create or alter proc zz_q as select x from c throw insert missing values (1)
+create or alter proc zz_q as select x from c throw l:
+create or alter proc zz_q as select x from c throw print 'x'
+create or alter proc zz_q as select x from c throw return
+create or alter proc zz_q as select x from c throw return 1
+create or alter proc zz_q as select x from c throw select * from missing
+create or alter proc zz_q as select x from c throw select 1
+create or alter proc zz_q as select x from c throw select x from c
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1)
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) ;
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) begin tran
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) commit
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) declare @z int
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) exec missing
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) insert missing values (1)
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) l:
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) print 'x'
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) return
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) return 1
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) select * from missing
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) select 1
+create or alter proc zz_q as with c as (select 1 x) insert missing values (1) select x from c
+create or alter proc zz_q as with c as (select 1 x) select * from missing
+create or alter proc zz_q as with c as (select 1 x) select * from missing ;
+create or alter proc zz_q as with c as (select 1 x) select * from missing begin tran
+create or alter proc zz_q as with c as (select 1 x) select * from missing commit
+create or alter proc zz_q as with c as (select 1 x) select * from missing declare @z int
+create or alter proc zz_q as with c as (select 1 x) select * from missing exec missing
+create or alter proc zz_q as with c as (select 1 x) select * from missing insert missing values (1)
+create or alter proc zz_q as with c as (select 1 x) select * from missing l:
+create or alter proc zz_q as with c as (select 1 x) select * from missing print 'x'
+create or alter proc zz_q as with c as (select 1 x) select * from missing return
+create or alter proc zz_q as with c as (select 1 x) select * from missing return 1
+create or alter proc zz_q as with c as (select 1 x) select * from missing select * from missing
+create or alter proc zz_q as with c as (select 1 x) select * from missing select 1
+create or alter proc zz_q as with c as (select 1 x) select * from missing select x from c
+create or alter proc zz_q as with c as (select 1 x) select * from missing throw
+create or alter proc zz_q as with c as (select 1 x) select x from c
+create or alter proc zz_q as with c as (select 1 x) select x from c ;
+create or alter proc zz_q as with c as (select 1 x) select x from c begin tran
+create or alter proc zz_q as with c as (select 1 x) select x from c commit
+create or alter proc zz_q as with c as (select 1 x) select x from c declare @z int
+create or alter proc zz_q as with c as (select 1 x) select x from c exec missing
+create or alter proc zz_q as with c as (select 1 x) select x from c insert missing values (1)
+create or alter proc zz_q as with c as (select 1 x) select x from c l:
+create or alter proc zz_q as with c as (select 1 x) select x from c print 'x'
+create or alter proc zz_q as with c as (select 1 x) select x from c return
+create or alter proc zz_q as with c as (select 1 x) select x from c return 1
+create or alter proc zz_q as with c as (select 1 x) select x from c select * from missing
+create or alter proc zz_q as with c as (select 1 x) select x from c select 1
+create or alter proc zz_q as with c as (select 1 x) select x from c select x from c
+create or alter proc zz_q as with c as (select 1 x) select x from c throw

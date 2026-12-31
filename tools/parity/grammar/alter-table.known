@@ -1,0 +1,4 @@
+alter table t add a a
+alter table t add a c
+alter table t add a d
+alter table t add a rebuild

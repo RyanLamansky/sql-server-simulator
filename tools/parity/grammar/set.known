@@ -1,0 +1,4 @@
+declare @a int, @c cursor; set @c = @a
+declare @a int, @c cursor; set rowcount @c
+declare @a int, @c cursor; set rowcount @c (select 1)
+declare @a int, @c cursor; set rowcount @c select 1

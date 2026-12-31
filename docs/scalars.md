@@ -957,7 +957,11 @@ The columns, argument rules and what counts as a character are on the file's cla
 - Each piece opens with the last `overlap` percent of the one before, a fraction of a character rounded down, and the piece that reaches the text's end is the last.
 - `chunk_set_id` numbers the texts an `APPLY` hands over in one statement, a NULL one not counted and an empty one counted though it gives no row.
 
-**Divergence:** a scalar subquery run for each outer row goes on counting its `chunk_set_id` from row to row, where real begins each at 1.
+**Divergences:**
+
+- A scalar subquery run for each outer row goes on counting its `chunk_set_id` from row to row, where real begins each at 1.
+- A text an `APPLY` hands over twice may be cut once and count once, where real counts each: after `''`, `'ab'`, NULL and `''` again, `'cd'` is set 3 here and 4 there.
+- Under a UTF-8 or supplementary-character-aware collation real counts a variation selector with the character before it, and this apart.
 
 ## SUSER_SID / SID_BINARY
 

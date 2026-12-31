@@ -1,0 +1,4 @@
+with c as (select 1) select * from d
+with d as (select 1) delete c
+with d as (select 1) select * from c
+with d as (select 1) update c set x = 1

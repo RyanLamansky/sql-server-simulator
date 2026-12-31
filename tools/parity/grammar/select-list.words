@@ -1,0 +1,26 @@
+begin declare @v int; select
+words 4
+statement
+1
+a
+b
+'x'
+*
+(
+)
+,
+as
+from t
+where
+=
+not
+null
+-
+in
+distinct
+top
+order by
+t.a
+@v
+and
+c

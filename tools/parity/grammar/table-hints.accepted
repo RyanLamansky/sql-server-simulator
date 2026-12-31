@@ -1,0 +1,96 @@
+select a from t with ( 0 )
+select a from t with ( 0 ) order by a
+select a from t with ( 0 ) where a = 1
+select a from t with ( holdlock )
+select a from t with ( holdlock ) order by a
+select a from t with ( holdlock ) where a = 1
+select a from t with ( holdlock holdlock )
+select a from t with ( holdlock nowait )
+select a from t with ( holdlock readpast )
+select a from t with ( holdlock rowlock )
+select a from t with ( holdlock serializable )
+select a from t with ( holdlock tablock )
+select a from t with ( holdlock updlock )
+select a from t with ( holdlock xlock )
+select a from t with ( index (0) )
+select a from t with ( nolock )
+select a from t with ( nolock ) order by a
+select a from t with ( nolock ) where a = 1
+select a from t with ( nolock nolock )
+select a from t with ( nolock nowait )
+select a from t with ( nolock readpast )
+select a from t with ( nowait )
+select a from t with ( nowait ) order by a
+select a from t with ( nowait ) where a = 1
+select a from t with ( nowait holdlock )
+select a from t with ( nowait nolock )
+select a from t with ( nowait nowait )
+select a from t with ( nowait readpast )
+select a from t with ( nowait rowlock )
+select a from t with ( nowait serializable )
+select a from t with ( nowait tablock )
+select a from t with ( nowait updlock )
+select a from t with ( nowait xlock )
+select a from t with ( readpast )
+select a from t with ( readpast ) order by a
+select a from t with ( readpast ) where a = 1
+select a from t with ( readpast holdlock )
+select a from t with ( readpast nolock )
+select a from t with ( readpast nowait )
+select a from t with ( readpast readpast )
+select a from t with ( readpast rowlock )
+select a from t with ( readpast serializable )
+select a from t with ( readpast tablock )
+select a from t with ( readpast updlock )
+select a from t with ( readpast xlock )
+select a from t with ( rowlock )
+select a from t with ( rowlock ) order by a
+select a from t with ( rowlock ) where a = 1
+select a from t with ( rowlock holdlock )
+select a from t with ( rowlock nowait )
+select a from t with ( rowlock readpast )
+select a from t with ( rowlock rowlock )
+select a from t with ( rowlock serializable )
+select a from t with ( rowlock updlock )
+select a from t with ( rowlock xlock )
+select a from t with ( serializable )
+select a from t with ( serializable ) order by a
+select a from t with ( serializable ) where a = 1
+select a from t with ( serializable holdlock )
+select a from t with ( serializable nowait )
+select a from t with ( serializable readpast )
+select a from t with ( serializable rowlock )
+select a from t with ( serializable serializable )
+select a from t with ( serializable tablock )
+select a from t with ( serializable updlock )
+select a from t with ( serializable xlock )
+select a from t with ( tablock )
+select a from t with ( tablock ) order by a
+select a from t with ( tablock ) where a = 1
+select a from t with ( tablock holdlock )
+select a from t with ( tablock nowait )
+select a from t with ( tablock readpast )
+select a from t with ( tablock serializable )
+select a from t with ( tablock tablock )
+select a from t with ( tablock updlock )
+select a from t with ( tablock xlock )
+select a from t with ( updlock )
+select a from t with ( updlock ) order by a
+select a from t with ( updlock ) where a = 1
+select a from t with ( updlock holdlock )
+select a from t with ( updlock nowait )
+select a from t with ( updlock readpast )
+select a from t with ( updlock rowlock )
+select a from t with ( updlock serializable )
+select a from t with ( updlock tablock )
+select a from t with ( updlock updlock )
+select a from t with ( xlock )
+select a from t with ( xlock ) order by a
+select a from t with ( xlock ) where a = 1
+select a from t with ( xlock holdlock )
+select a from t with ( xlock nowait )
+select a from t with ( xlock readpast )
+select a from t with ( xlock rowlock )
+select a from t with ( xlock serializable )
+select a from t with ( xlock tablock )
+select a from t with ( xlock xlock )

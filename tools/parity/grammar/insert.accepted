@@ -1,0 +1,944 @@
+insert a ( ) default values
+insert a ( ) select 1,2
+insert a (1) (a) default values
+insert a (1) (a,b) default values
+insert a (1) (a,b) select 1,2
+insert a (1) (tablock) default values
+insert a (1) default values
+insert a (1) default values
+insert a (1) default values select 1,2
+insert a (1) exec a
+insert a (1) exec b
+insert a (1) exec inserted.a
+insert a (1) exec output
+insert a (1) exec t
+insert a (1) select 1,2
+insert a (1) select 1,2 a
+insert a (1) select 1,2 b
+insert a (1) select 1,2 output
+insert a (1) select 1,2 select 1,2
+insert a (1) select 1,2 t
+insert a (1) values (1)
+insert a (1) values (1,2)
+insert a (1,2) (a) default values
+insert a (1,2) (a,b) default values
+insert a (1,2) (a,b) select 1,2
+insert a (1,2) (tablock) default values
+insert a (1,2) default values
+insert a (1,2) default values
+insert a (1,2) default values select 1,2
+insert a (1,2) exec a
+insert a (1,2) exec b
+insert a (1,2) exec inserted.a
+insert a (1,2) exec output
+insert a (1,2) exec t
+insert a (1,2) select 1,2
+insert a (1,2) select 1,2 a
+insert a (1,2) select 1,2 b
+insert a (1,2) select 1,2 output
+insert a (1,2) select 1,2 select 1,2
+insert a (1,2) select 1,2 t
+insert a (1,2) values (1)
+insert a (1,2) values (1,2)
+insert a (a) default values
+insert a (a) default values
+insert a (a) default values select 1,2
+insert a (a) exec a
+insert a (a) exec b
+insert a (a) exec inserted.a
+insert a (a) exec output
+insert a (a) exec t
+insert a (a) values (1)
+insert a (a) values (1,2)
+insert a (a,b) default values
+insert a (a,b) default values
+insert a (a,b) default values select 1,2
+insert a (a,b) exec a
+insert a (a,b) exec b
+insert a (a,b) exec inserted.a
+insert a (a,b) exec output
+insert a (a,b) exec t
+insert a (a,b) select 1,2
+insert a (a,b) select 1,2 a
+insert a (a,b) select 1,2 b
+insert a (a,b) select 1,2 output
+insert a (a,b) select 1,2 select 1,2
+insert a (a,b) select 1,2 t
+insert a (a,b) values (1)
+insert a (a,b) values (1,2)
+insert a (tablock) default values
+insert a (tablock) default values
+insert a (tablock) default values select 1,2
+insert a (tablock) exec a
+insert a (tablock) exec b
+insert a (tablock) exec inserted.a
+insert a (tablock) exec output
+insert a (tablock) exec t
+insert a (tablock) values (1)
+insert a (tablock) values (1,2)
+insert a default values
+insert a default values
+insert a default values exec a
+insert a default values exec b
+insert a default values exec inserted.a
+insert a default values exec output
+insert a default values exec t
+insert a default values select 1,2
+insert a default values select 1,2
+insert a default values select 1,2 a
+insert a default values select 1,2 b
+insert a default values select 1,2 output
+insert a default values select 1,2 select 1,2
+insert a default values select 1,2 t
+insert a exec a
+insert a exec a a
+insert a exec a b
+insert a exec a default
+insert a exec a null
+insert a exec a output
+insert a exec a select 1,2
+insert a exec a t
+insert a exec b
+insert a exec b a
+insert a exec b b
+insert a exec b default
+insert a exec b null
+insert a exec b output
+insert a exec b select 1,2
+insert a exec b t
+insert a exec inserted.a
+insert a exec inserted.a a
+insert a exec inserted.a b
+insert a exec inserted.a default
+insert a exec inserted.a null
+insert a exec inserted.a output
+insert a exec inserted.a select 1,2
+insert a exec inserted.a t
+insert a exec output
+insert a exec output a
+insert a exec output b
+insert a exec output default
+insert a exec output null
+insert a exec output output
+insert a exec output select 1,2
+insert a exec output t
+insert a exec t
+insert a exec t a
+insert a exec t b
+insert a exec t default
+insert a exec t null
+insert a exec t output
+insert a exec t select 1,2
+insert a exec t t
+insert a output (1) default values
+insert a output (1) select 1,2
+insert a output (a) default values
+insert a output (a) select 1,2
+insert a output (tablock) default values
+insert a output (tablock) select 1,2
+insert a output a default values
+insert a output a select 1,2
+insert a output b default values
+insert a output b select 1,2
+insert a output inserted.a default values
+insert a output inserted.a select 1,2
+insert a output null default values
+insert a output null select 1,2
+insert a output output default values
+insert a output output select 1,2
+insert a output t default values
+insert a output t select 1,2
+insert a select 1,2
+insert a select 1,2 , (1)
+insert a select 1,2 , null
+insert a select 1,2 a
+insert a select 1,2 a select 1,2
+insert a select 1,2 b
+insert a select 1,2 b select 1,2
+insert a select 1,2 exec a
+insert a select 1,2 exec b
+insert a select 1,2 exec inserted.a
+insert a select 1,2 exec output
+insert a select 1,2 exec t
+insert a select 1,2 output
+insert a select 1,2 output select 1,2
+insert a select 1,2 select 1,2
+insert a select 1,2 select 1,2 a
+insert a select 1,2 select 1,2 b
+insert a select 1,2 select 1,2 output
+insert a select 1,2 select 1,2 select 1,2
+insert a select 1,2 select 1,2 t
+insert a select 1,2 t
+insert a select 1,2 t select 1,2
+insert a values (1)
+insert a values (1) select 1,2
+insert a values (1,2)
+insert a values (1,2) select 1,2
+insert a with (tablock) default values
+insert a with (tablock) select 1,2
+insert b ( ) default values
+insert b ( ) select 1,2
+insert b (1) (a) default values
+insert b (1) (a,b) default values
+insert b (1) (a,b) select 1,2
+insert b (1) (tablock) default values
+insert b (1) default values
+insert b (1) default values
+insert b (1) default values select 1,2
+insert b (1) exec a
+insert b (1) exec b
+insert b (1) exec inserted.a
+insert b (1) exec output
+insert b (1) exec t
+insert b (1) select 1,2
+insert b (1) select 1,2 a
+insert b (1) select 1,2 b
+insert b (1) select 1,2 output
+insert b (1) select 1,2 select 1,2
+insert b (1) select 1,2 t
+insert b (1) values (1)
+insert b (1) values (1,2)
+insert b (1,2) (a) default values
+insert b (1,2) (a,b) default values
+insert b (1,2) (a,b) select 1,2
+insert b (1,2) (tablock) default values
+insert b (1,2) default values
+insert b (1,2) default values
+insert b (1,2) default values select 1,2
+insert b (1,2) exec a
+insert b (1,2) exec b
+insert b (1,2) exec inserted.a
+insert b (1,2) exec output
+insert b (1,2) exec t
+insert b (1,2) select 1,2
+insert b (1,2) select 1,2 a
+insert b (1,2) select 1,2 b
+insert b (1,2) select 1,2 output
+insert b (1,2) select 1,2 select 1,2
+insert b (1,2) select 1,2 t
+insert b (1,2) values (1)
+insert b (1,2) values (1,2)
+insert b (a) default values
+insert b (a) default values
+insert b (a) default values select 1,2
+insert b (a) exec a
+insert b (a) exec b
+insert b (a) exec inserted.a
+insert b (a) exec output
+insert b (a) exec t
+insert b (a) values (1)
+insert b (a) values (1,2)
+insert b (a,b) default values
+insert b (a,b) default values
+insert b (a,b) default values select 1,2
+insert b (a,b) exec a
+insert b (a,b) exec b
+insert b (a,b) exec inserted.a
+insert b (a,b) exec output
+insert b (a,b) exec t
+insert b (a,b) select 1,2
+insert b (a,b) select 1,2 a
+insert b (a,b) select 1,2 b
+insert b (a,b) select 1,2 output
+insert b (a,b) select 1,2 select 1,2
+insert b (a,b) select 1,2 t
+insert b (a,b) values (1)
+insert b (a,b) values (1,2)
+insert b (tablock) default values
+insert b (tablock) default values
+insert b (tablock) default values select 1,2
+insert b (tablock) exec a
+insert b (tablock) exec b
+insert b (tablock) exec inserted.a
+insert b (tablock) exec output
+insert b (tablock) exec t
+insert b (tablock) values (1)
+insert b (tablock) values (1,2)
+insert b default values
+insert b default values
+insert b default values exec a
+insert b default values exec b
+insert b default values exec inserted.a
+insert b default values exec output
+insert b default values exec t
+insert b default values select 1,2
+insert b default values select 1,2
+insert b default values select 1,2 a
+insert b default values select 1,2 b
+insert b default values select 1,2 output
+insert b default values select 1,2 select 1,2
+insert b default values select 1,2 t
+insert b exec a
+insert b exec a a
+insert b exec a b
+insert b exec a default
+insert b exec a null
+insert b exec a output
+insert b exec a select 1,2
+insert b exec a t
+insert b exec b
+insert b exec b a
+insert b exec b b
+insert b exec b default
+insert b exec b null
+insert b exec b output
+insert b exec b select 1,2
+insert b exec b t
+insert b exec inserted.a
+insert b exec inserted.a a
+insert b exec inserted.a b
+insert b exec inserted.a default
+insert b exec inserted.a null
+insert b exec inserted.a output
+insert b exec inserted.a select 1,2
+insert b exec inserted.a t
+insert b exec output
+insert b exec output a
+insert b exec output b
+insert b exec output default
+insert b exec output null
+insert b exec output output
+insert b exec output select 1,2
+insert b exec output t
+insert b exec t
+insert b exec t a
+insert b exec t b
+insert b exec t default
+insert b exec t null
+insert b exec t output
+insert b exec t select 1,2
+insert b exec t t
+insert b output (1) default values
+insert b output (1) select 1,2
+insert b output (a) default values
+insert b output (a) select 1,2
+insert b output (tablock) default values
+insert b output (tablock) select 1,2
+insert b output a default values
+insert b output a select 1,2
+insert b output b default values
+insert b output b select 1,2
+insert b output inserted.a default values
+insert b output inserted.a select 1,2
+insert b output null default values
+insert b output null select 1,2
+insert b output output default values
+insert b output output select 1,2
+insert b output t default values
+insert b output t select 1,2
+insert b select 1,2
+insert b select 1,2 , (1)
+insert b select 1,2 , null
+insert b select 1,2 a
+insert b select 1,2 a select 1,2
+insert b select 1,2 b
+insert b select 1,2 b select 1,2
+insert b select 1,2 exec a
+insert b select 1,2 exec b
+insert b select 1,2 exec inserted.a
+insert b select 1,2 exec output
+insert b select 1,2 exec t
+insert b select 1,2 output
+insert b select 1,2 output select 1,2
+insert b select 1,2 select 1,2
+insert b select 1,2 select 1,2 a
+insert b select 1,2 select 1,2 b
+insert b select 1,2 select 1,2 output
+insert b select 1,2 select 1,2 select 1,2
+insert b select 1,2 select 1,2 t
+insert b select 1,2 t
+insert b select 1,2 t select 1,2
+insert b values (1)
+insert b values (1) select 1,2
+insert b values (1,2)
+insert b values (1,2) select 1,2
+insert b with (tablock) default values
+insert b with (tablock) select 1,2
+insert inserted.a ( ) default values
+insert inserted.a ( ) select 1,2
+insert inserted.a (1) (a) default values
+insert inserted.a (1) (a,b) default values
+insert inserted.a (1) (a,b) select 1,2
+insert inserted.a (1) (tablock) default values
+insert inserted.a (1) default values
+insert inserted.a (1) default values
+insert inserted.a (1) default values select 1,2
+insert inserted.a (1) exec a
+insert inserted.a (1) exec b
+insert inserted.a (1) exec inserted.a
+insert inserted.a (1) exec output
+insert inserted.a (1) exec t
+insert inserted.a (1) select 1,2
+insert inserted.a (1) select 1,2 a
+insert inserted.a (1) select 1,2 b
+insert inserted.a (1) select 1,2 output
+insert inserted.a (1) select 1,2 select 1,2
+insert inserted.a (1) select 1,2 t
+insert inserted.a (1) values (1)
+insert inserted.a (1) values (1,2)
+insert inserted.a (1,2) (a) default values
+insert inserted.a (1,2) (a,b) default values
+insert inserted.a (1,2) (a,b) select 1,2
+insert inserted.a (1,2) (tablock) default values
+insert inserted.a (1,2) default values
+insert inserted.a (1,2) default values
+insert inserted.a (1,2) default values select 1,2
+insert inserted.a (1,2) exec a
+insert inserted.a (1,2) exec b
+insert inserted.a (1,2) exec inserted.a
+insert inserted.a (1,2) exec output
+insert inserted.a (1,2) exec t
+insert inserted.a (1,2) select 1,2
+insert inserted.a (1,2) select 1,2 a
+insert inserted.a (1,2) select 1,2 b
+insert inserted.a (1,2) select 1,2 output
+insert inserted.a (1,2) select 1,2 select 1,2
+insert inserted.a (1,2) select 1,2 t
+insert inserted.a (1,2) values (1)
+insert inserted.a (1,2) values (1,2)
+insert inserted.a (a) default values
+insert inserted.a (a) default values
+insert inserted.a (a) default values select 1,2
+insert inserted.a (a) exec a
+insert inserted.a (a) exec b
+insert inserted.a (a) exec inserted.a
+insert inserted.a (a) exec output
+insert inserted.a (a) exec t
+insert inserted.a (a) values (1)
+insert inserted.a (a) values (1,2)
+insert inserted.a (a,b) default values
+insert inserted.a (a,b) default values
+insert inserted.a (a,b) default values select 1,2
+insert inserted.a (a,b) exec a
+insert inserted.a (a,b) exec b
+insert inserted.a (a,b) exec inserted.a
+insert inserted.a (a,b) exec output
+insert inserted.a (a,b) exec t
+insert inserted.a (a,b) select 1,2
+insert inserted.a (a,b) select 1,2 a
+insert inserted.a (a,b) select 1,2 b
+insert inserted.a (a,b) select 1,2 output
+insert inserted.a (a,b) select 1,2 select 1,2
+insert inserted.a (a,b) select 1,2 t
+insert inserted.a (a,b) values (1)
+insert inserted.a (a,b) values (1,2)
+insert inserted.a (tablock) default values
+insert inserted.a (tablock) default values
+insert inserted.a (tablock) default values select 1,2
+insert inserted.a (tablock) exec a
+insert inserted.a (tablock) exec b
+insert inserted.a (tablock) exec inserted.a
+insert inserted.a (tablock) exec output
+insert inserted.a (tablock) exec t
+insert inserted.a (tablock) values (1)
+insert inserted.a (tablock) values (1,2)
+insert inserted.a default values
+insert inserted.a default values
+insert inserted.a default values exec a
+insert inserted.a default values exec b
+insert inserted.a default values exec inserted.a
+insert inserted.a default values exec output
+insert inserted.a default values exec t
+insert inserted.a default values select 1,2
+insert inserted.a default values select 1,2
+insert inserted.a default values select 1,2 a
+insert inserted.a default values select 1,2 b
+insert inserted.a default values select 1,2 output
+insert inserted.a default values select 1,2 select 1,2
+insert inserted.a default values select 1,2 t
+insert inserted.a exec a
+insert inserted.a exec a a
+insert inserted.a exec a b
+insert inserted.a exec a default
+insert inserted.a exec a null
+insert inserted.a exec a output
+insert inserted.a exec a select 1,2
+insert inserted.a exec a t
+insert inserted.a exec b
+insert inserted.a exec b a
+insert inserted.a exec b b
+insert inserted.a exec b default
+insert inserted.a exec b null
+insert inserted.a exec b output
+insert inserted.a exec b select 1,2
+insert inserted.a exec b t
+insert inserted.a exec inserted.a
+insert inserted.a exec inserted.a a
+insert inserted.a exec inserted.a b
+insert inserted.a exec inserted.a default
+insert inserted.a exec inserted.a null
+insert inserted.a exec inserted.a output
+insert inserted.a exec inserted.a select 1,2
+insert inserted.a exec inserted.a t
+insert inserted.a exec output
+insert inserted.a exec output a
+insert inserted.a exec output b
+insert inserted.a exec output default
+insert inserted.a exec output null
+insert inserted.a exec output output
+insert inserted.a exec output select 1,2
+insert inserted.a exec output t
+insert inserted.a exec t
+insert inserted.a exec t a
+insert inserted.a exec t b
+insert inserted.a exec t default
+insert inserted.a exec t null
+insert inserted.a exec t output
+insert inserted.a exec t select 1,2
+insert inserted.a exec t t
+insert inserted.a output (1) default values
+insert inserted.a output (1) select 1,2
+insert inserted.a output (a) default values
+insert inserted.a output (a) select 1,2
+insert inserted.a output (tablock) default values
+insert inserted.a output (tablock) select 1,2
+insert inserted.a output a default values
+insert inserted.a output a select 1,2
+insert inserted.a output b default values
+insert inserted.a output b select 1,2
+insert inserted.a output inserted.a default values
+insert inserted.a output inserted.a select 1,2
+insert inserted.a output null default values
+insert inserted.a output null select 1,2
+insert inserted.a output output default values
+insert inserted.a output output select 1,2
+insert inserted.a output t default values
+insert inserted.a output t select 1,2
+insert inserted.a select 1,2
+insert inserted.a select 1,2 , (1)
+insert inserted.a select 1,2 , null
+insert inserted.a select 1,2 a
+insert inserted.a select 1,2 a select 1,2
+insert inserted.a select 1,2 b
+insert inserted.a select 1,2 b select 1,2
+insert inserted.a select 1,2 exec a
+insert inserted.a select 1,2 exec b
+insert inserted.a select 1,2 exec inserted.a
+insert inserted.a select 1,2 exec output
+insert inserted.a select 1,2 exec t
+insert inserted.a select 1,2 output
+insert inserted.a select 1,2 output select 1,2
+insert inserted.a select 1,2 select 1,2
+insert inserted.a select 1,2 select 1,2 a
+insert inserted.a select 1,2 select 1,2 b
+insert inserted.a select 1,2 select 1,2 output
+insert inserted.a select 1,2 select 1,2 select 1,2
+insert inserted.a select 1,2 select 1,2 t
+insert inserted.a select 1,2 t
+insert inserted.a select 1,2 t select 1,2
+insert inserted.a values (1)
+insert inserted.a values (1) select 1,2
+insert inserted.a values (1,2)
+insert inserted.a values (1,2) select 1,2
+insert inserted.a with (tablock) default values
+insert inserted.a with (tablock) select 1,2
+insert into a (1) default values
+insert into a (1) select 1,2
+insert into a (1,2) default values
+insert into a (1,2) select 1,2
+insert into a (a) default values
+insert into a (a,b) default values
+insert into a (a,b) select 1,2
+insert into a (tablock) default values
+insert into a default values
+insert into a default values
+insert into a default values select 1,2
+insert into a exec a
+insert into a exec b
+insert into a exec inserted.a
+insert into a exec output
+insert into a exec t
+insert into a select 1,2
+insert into a select 1,2 a
+insert into a select 1,2 b
+insert into a select 1,2 output
+insert into a select 1,2 select 1,2
+insert into a select 1,2 t
+insert into a values (1)
+insert into a values (1,2)
+insert into b (1) default values
+insert into b (1) select 1,2
+insert into b (1,2) default values
+insert into b (1,2) select 1,2
+insert into b (a) default values
+insert into b (a,b) default values
+insert into b (a,b) select 1,2
+insert into b (tablock) default values
+insert into b default values
+insert into b default values
+insert into b default values select 1,2
+insert into b exec a
+insert into b exec b
+insert into b exec inserted.a
+insert into b exec output
+insert into b exec t
+insert into b select 1,2
+insert into b select 1,2 a
+insert into b select 1,2 b
+insert into b select 1,2 output
+insert into b select 1,2 select 1,2
+insert into b select 1,2 t
+insert into b values (1)
+insert into b values (1,2)
+insert into inserted.a (1) default values
+insert into inserted.a (1) select 1,2
+insert into inserted.a (1,2) default values
+insert into inserted.a (1,2) select 1,2
+insert into inserted.a (a) default values
+insert into inserted.a (a,b) default values
+insert into inserted.a (a,b) select 1,2
+insert into inserted.a (tablock) default values
+insert into inserted.a default values
+insert into inserted.a default values
+insert into inserted.a default values select 1,2
+insert into inserted.a exec a
+insert into inserted.a exec b
+insert into inserted.a exec inserted.a
+insert into inserted.a exec output
+insert into inserted.a exec t
+insert into inserted.a select 1,2
+insert into inserted.a select 1,2 a
+insert into inserted.a select 1,2 b
+insert into inserted.a select 1,2 output
+insert into inserted.a select 1,2 select 1,2
+insert into inserted.a select 1,2 t
+insert into inserted.a values (1)
+insert into inserted.a values (1,2)
+insert into output (1) default values
+insert into output (1) select 1,2
+insert into output (1,2) default values
+insert into output (1,2) select 1,2
+insert into output (a) default values
+insert into output (a,b) default values
+insert into output (a,b) select 1,2
+insert into output (tablock) default values
+insert into output default values
+insert into output default values
+insert into output default values select 1,2
+insert into output exec a
+insert into output exec b
+insert into output exec inserted.a
+insert into output exec output
+insert into output exec t
+insert into output select 1,2
+insert into output select 1,2 a
+insert into output select 1,2 b
+insert into output select 1,2 output
+insert into output select 1,2 select 1,2
+insert into output select 1,2 t
+insert into output values (1)
+insert into output values (1,2)
+insert into t (a) default values
+insert into t (a,b) default values
+insert into t (a,b) select 1,2
+insert into t default values
+insert into t default values
+insert into t default values select 1,2
+insert into t exec a
+insert into t exec b
+insert into t exec inserted.a
+insert into t exec output
+insert into t exec t
+insert into t select 1,2
+insert into t select 1,2 a
+insert into t select 1,2 b
+insert into t select 1,2 output
+insert into t select 1,2 select 1,2
+insert into t select 1,2 t
+insert into t values (1,2)
+insert output ( ) default values
+insert output ( ) select 1,2
+insert output (1) (a) default values
+insert output (1) (a,b) default values
+insert output (1) (a,b) select 1,2
+insert output (1) (tablock) default values
+insert output (1) default values
+insert output (1) default values
+insert output (1) default values select 1,2
+insert output (1) exec a
+insert output (1) exec b
+insert output (1) exec inserted.a
+insert output (1) exec output
+insert output (1) exec t
+insert output (1) select 1,2
+insert output (1) select 1,2 a
+insert output (1) select 1,2 b
+insert output (1) select 1,2 output
+insert output (1) select 1,2 select 1,2
+insert output (1) select 1,2 t
+insert output (1) values (1)
+insert output (1) values (1,2)
+insert output (1,2) (a) default values
+insert output (1,2) (a,b) default values
+insert output (1,2) (a,b) select 1,2
+insert output (1,2) (tablock) default values
+insert output (1,2) default values
+insert output (1,2) default values
+insert output (1,2) default values select 1,2
+insert output (1,2) exec a
+insert output (1,2) exec b
+insert output (1,2) exec inserted.a
+insert output (1,2) exec output
+insert output (1,2) exec t
+insert output (1,2) select 1,2
+insert output (1,2) select 1,2 a
+insert output (1,2) select 1,2 b
+insert output (1,2) select 1,2 output
+insert output (1,2) select 1,2 select 1,2
+insert output (1,2) select 1,2 t
+insert output (1,2) values (1)
+insert output (1,2) values (1,2)
+insert output (a) default values
+insert output (a) default values
+insert output (a) default values select 1,2
+insert output (a) exec a
+insert output (a) exec b
+insert output (a) exec inserted.a
+insert output (a) exec output
+insert output (a) exec t
+insert output (a) values (1)
+insert output (a) values (1,2)
+insert output (a,b) default values
+insert output (a,b) default values
+insert output (a,b) default values select 1,2
+insert output (a,b) exec a
+insert output (a,b) exec b
+insert output (a,b) exec inserted.a
+insert output (a,b) exec output
+insert output (a,b) exec t
+insert output (a,b) select 1,2
+insert output (a,b) select 1,2 a
+insert output (a,b) select 1,2 b
+insert output (a,b) select 1,2 output
+insert output (a,b) select 1,2 select 1,2
+insert output (a,b) select 1,2 t
+insert output (a,b) values (1)
+insert output (a,b) values (1,2)
+insert output (tablock) default values
+insert output (tablock) default values
+insert output (tablock) default values select 1,2
+insert output (tablock) exec a
+insert output (tablock) exec b
+insert output (tablock) exec inserted.a
+insert output (tablock) exec output
+insert output (tablock) exec t
+insert output (tablock) values (1)
+insert output (tablock) values (1,2)
+insert output default values
+insert output default values
+insert output default values exec a
+insert output default values exec b
+insert output default values exec inserted.a
+insert output default values exec output
+insert output default values exec t
+insert output default values select 1,2
+insert output default values select 1,2
+insert output default values select 1,2 a
+insert output default values select 1,2 b
+insert output default values select 1,2 output
+insert output default values select 1,2 select 1,2
+insert output default values select 1,2 t
+insert output exec a
+insert output exec a a
+insert output exec a b
+insert output exec a default
+insert output exec a null
+insert output exec a output
+insert output exec a select 1,2
+insert output exec a t
+insert output exec b
+insert output exec b a
+insert output exec b b
+insert output exec b default
+insert output exec b null
+insert output exec b output
+insert output exec b select 1,2
+insert output exec b t
+insert output exec inserted.a
+insert output exec inserted.a a
+insert output exec inserted.a b
+insert output exec inserted.a default
+insert output exec inserted.a null
+insert output exec inserted.a output
+insert output exec inserted.a select 1,2
+insert output exec inserted.a t
+insert output exec output
+insert output exec output a
+insert output exec output b
+insert output exec output default
+insert output exec output null
+insert output exec output output
+insert output exec output select 1,2
+insert output exec output t
+insert output exec t
+insert output exec t a
+insert output exec t b
+insert output exec t default
+insert output exec t null
+insert output exec t output
+insert output exec t select 1,2
+insert output exec t t
+insert output output (1) default values
+insert output output (1) select 1,2
+insert output output (a) default values
+insert output output (a) select 1,2
+insert output output (tablock) default values
+insert output output (tablock) select 1,2
+insert output output a default values
+insert output output a select 1,2
+insert output output b default values
+insert output output b select 1,2
+insert output output inserted.a default values
+insert output output inserted.a select 1,2
+insert output output null default values
+insert output output null select 1,2
+insert output output output default values
+insert output output output select 1,2
+insert output output t default values
+insert output output t select 1,2
+insert output select 1,2
+insert output select 1,2 , (1)
+insert output select 1,2 , null
+insert output select 1,2 a
+insert output select 1,2 a select 1,2
+insert output select 1,2 b
+insert output select 1,2 b select 1,2
+insert output select 1,2 exec a
+insert output select 1,2 exec b
+insert output select 1,2 exec inserted.a
+insert output select 1,2 exec output
+insert output select 1,2 exec t
+insert output select 1,2 output
+insert output select 1,2 output select 1,2
+insert output select 1,2 select 1,2
+insert output select 1,2 select 1,2 a
+insert output select 1,2 select 1,2 b
+insert output select 1,2 select 1,2 output
+insert output select 1,2 select 1,2 select 1,2
+insert output select 1,2 select 1,2 t
+insert output select 1,2 t
+insert output select 1,2 t select 1,2
+insert output values (1)
+insert output values (1) select 1,2
+insert output values (1,2)
+insert output values (1,2) select 1,2
+insert output with (tablock) default values
+insert output with (tablock) select 1,2
+insert t (a) default values
+insert t (a) default values
+insert t (a) default values select 1,2
+insert t (a) exec a
+insert t (a) exec b
+insert t (a) exec inserted.a
+insert t (a) exec output
+insert t (a) exec t
+insert t (a) values (1)
+insert t (a,b) default values
+insert t (a,b) default values
+insert t (a,b) default values select 1,2
+insert t (a,b) exec a
+insert t (a,b) exec b
+insert t (a,b) exec inserted.a
+insert t (a,b) exec output
+insert t (a,b) exec t
+insert t (a,b) select 1,2
+insert t (a,b) select 1,2 a
+insert t (a,b) select 1,2 b
+insert t (a,b) select 1,2 output
+insert t (a,b) select 1,2 select 1,2
+insert t (a,b) select 1,2 t
+insert t (a,b) values (1,2)
+insert t default values
+insert t default values
+insert t default values exec a
+insert t default values exec b
+insert t default values exec inserted.a
+insert t default values exec output
+insert t default values exec t
+insert t default values select 1,2
+insert t default values select 1,2
+insert t default values select 1,2 a
+insert t default values select 1,2 b
+insert t default values select 1,2 output
+insert t default values select 1,2 select 1,2
+insert t default values select 1,2 t
+insert t exec a
+insert t exec a a
+insert t exec a b
+insert t exec a default
+insert t exec a null
+insert t exec a output
+insert t exec a select 1,2
+insert t exec a t
+insert t exec b
+insert t exec b a
+insert t exec b b
+insert t exec b default
+insert t exec b null
+insert t exec b output
+insert t exec b select 1,2
+insert t exec b t
+insert t exec inserted.a
+insert t exec inserted.a a
+insert t exec inserted.a b
+insert t exec inserted.a default
+insert t exec inserted.a null
+insert t exec inserted.a output
+insert t exec inserted.a select 1,2
+insert t exec inserted.a t
+insert t exec output
+insert t exec output a
+insert t exec output b
+insert t exec output default
+insert t exec output null
+insert t exec output output
+insert t exec output select 1,2
+insert t exec output t
+insert t exec t
+insert t exec t a
+insert t exec t b
+insert t exec t default
+insert t exec t null
+insert t exec t output
+insert t exec t select 1,2
+insert t exec t t
+insert t output (1) default values
+insert t output (1) select 1,2
+insert t output inserted.a default values
+insert t output inserted.a select 1,2
+insert t output null default values
+insert t output null select 1,2
+insert t select 1,2
+insert t select 1,2 a
+insert t select 1,2 a select 1,2
+insert t select 1,2 b
+insert t select 1,2 b select 1,2
+insert t select 1,2 exec a
+insert t select 1,2 exec b
+insert t select 1,2 exec inserted.a
+insert t select 1,2 exec output
+insert t select 1,2 exec t
+insert t select 1,2 output
+insert t select 1,2 output select 1,2
+insert t select 1,2 select 1,2
+insert t select 1,2 select 1,2 a
+insert t select 1,2 select 1,2 b
+insert t select 1,2 select 1,2 output
+insert t select 1,2 select 1,2 select 1,2
+insert t select 1,2 select 1,2 t
+insert t select 1,2 t
+insert t select 1,2 t select 1,2
+insert t values (1,2)
+insert t values (1,2) select 1,2
+insert t with (tablock) default values
+insert t with (tablock) select 1,2
+insert top (1) a default values
+insert top (1) a select 1,2
+insert top (1) b default values
+insert top (1) b select 1,2
+insert top (1) inserted.a default values
+insert top (1) inserted.a select 1,2
+insert top (1) output default values
+insert top (1) output select 1,2
+insert top (1) t default values
+insert top (1) t select 1,2

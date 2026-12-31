@@ -1,0 +1,26 @@
+begin 
+words 3
+statement
+if
+1=1
+exists
+(select 1)
+select 1
+else
+begin
+end
+while
+not
+(
+)
+1=0
+or
+and
+print 'x'
+;
+break
+declare @q int
+return
+in
+1
+set nocount on

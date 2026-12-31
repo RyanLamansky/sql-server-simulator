@@ -1,0 +1,533 @@
+; ; ; return
+; ; ; select 1
+; ; print 'x'
+; ; print 1
+; ; return
+; ; return ;
+; ; return return
+; ; return select 1
+; ; select 1
+; ; select 1 'x'
+; ; select 1 ;
+; ; select 1 catch
+; ; select 1 int
+; ; select 1 l
+; ; select 1 return
+; ; select 1 select 1
+; ; select 1 try
+; begin return end
+; begin select 1 end
+; declare @v int
+; declare @w int
+; if 1=1 return
+; if 1=1 select 1
+; print 'x'
+; print 'x' ;
+; print 'x' return
+; print 'x' select 1
+; print 1
+; print 1 ;
+; print 1 return
+; print 1 select 1
+; return
+; return ;
+; return ; ;
+; return ; return
+; return ; select 1
+; return print 'x'
+; return print 1
+; return return
+; return return ;
+; return return return
+; return return select 1
+; return select 1
+; return select 1 'x'
+; return select 1 ;
+; return select 1 catch
+; return select 1 int
+; return select 1 l
+; return select 1 return
+; return select 1 select 1
+; return select 1 try
+; select 1
+; select 1 'x'
+; select 1 'x' ;
+; select 1 'x' return
+; select 1 'x' select 1
+; select 1 , 'x'
+; select 1 , 1
+; select 1 ;
+; select 1 ; ;
+; select 1 ; return
+; select 1 ; select 1
+; select 1 catch
+; select 1 catch ;
+; select 1 catch return
+; select 1 catch select 1
+; select 1 int
+; select 1 int ;
+; select 1 int return
+; select 1 int select 1
+; select 1 l
+; select 1 l ;
+; select 1 l return
+; select 1 l select 1
+; select 1 print 'x'
+; select 1 print 1
+; select 1 return
+; select 1 return ;
+; select 1 return return
+; select 1 return select 1
+; select 1 select 1
+; select 1 select 1 'x'
+; select 1 select 1 ;
+; select 1 select 1 catch
+; select 1 select 1 int
+; select 1 select 1 l
+; select 1 select 1 return
+; select 1 select 1 select 1
+; select 1 select 1 try
+; select 1 try
+; select 1 try ;
+; select 1 try return
+; select 1 try select 1
+; while 1=1 break
+; while 1=1 return
+; while 1=1 select 1
+begin ; return end
+begin ; select 1 end
+begin print 'x' end
+begin print 1 end
+begin return ; end
+begin return end
+begin return end ;
+begin return end return
+begin return end select 1
+begin return return end
+begin return select 1 end
+begin select 1 'x' end
+begin select 1 ; end
+begin select 1 catch end
+begin select 1 end
+begin select 1 end ;
+begin select 1 end return
+begin select 1 end select 1
+begin select 1 int end
+begin select 1 l end
+begin select 1 return end
+begin select 1 select 1 end
+begin select 1 try end
+declare @v int
+declare @v int ;
+declare @v int return
+declare @v int select 1
+declare @w int
+declare @w int ;
+declare @w int return
+declare @w int select 1
+if 1=1 print 'x'
+if 1=1 print 1
+if 1=1 return
+if 1=1 return ;
+if 1=1 return return
+if 1=1 return select 1
+if 1=1 select 1
+if 1=1 select 1 'x'
+if 1=1 select 1 ;
+if 1=1 select 1 catch
+if 1=1 select 1 int
+if 1=1 select 1 l
+if 1=1 select 1 return
+if 1=1 select 1 select 1
+if 1=1 select 1 try
+print 'x'
+print 'x' ;
+print 'x' ; ;
+print 'x' ; return
+print 'x' ; select 1
+print 'x' print 'x'
+print 'x' print 1
+print 'x' return
+print 'x' return ;
+print 'x' return return
+print 'x' return select 1
+print 'x' select 1
+print 'x' select 1 'x'
+print 'x' select 1 ;
+print 'x' select 1 catch
+print 'x' select 1 int
+print 'x' select 1 l
+print 'x' select 1 return
+print 'x' select 1 select 1
+print 'x' select 1 try
+print 1
+print 1 ;
+print 1 ; ;
+print 1 ; return
+print 1 ; select 1
+print 1 print 'x'
+print 1 print 1
+print 1 return
+print 1 return ;
+print 1 return return
+print 1 return select 1
+print 1 select 1
+print 1 select 1 'x'
+print 1 select 1 ;
+print 1 select 1 catch
+print 1 select 1 int
+print 1 select 1 l
+print 1 select 1 return
+print 1 select 1 select 1
+print 1 select 1 try
+return
+return ;
+return ; ;
+return ; ; ;
+return ; ; return
+return ; ; select 1
+return ; print 'x'
+return ; print 1
+return ; return
+return ; return ;
+return ; return return
+return ; return select 1
+return ; select 1
+return ; select 1 'x'
+return ; select 1 ;
+return ; select 1 catch
+return ; select 1 int
+return ; select 1 l
+return ; select 1 return
+return ; select 1 select 1
+return ; select 1 try
+return begin return end
+return begin select 1 end
+return declare @v int
+return declare @w int
+return end begin return
+return end begin select 1
+return if 1=1 return
+return if 1=1 select 1
+return print 'x'
+return print 'x' ;
+return print 'x' return
+return print 'x' select 1
+return print 1
+return print 1 ;
+return print 1 return
+return print 1 select 1
+return return
+return return ;
+return return ; ;
+return return ; return
+return return ; select 1
+return return print 'x'
+return return print 1
+return return return
+return return return ;
+return return return return
+return return return select 1
+return return select 1
+return return select 1 'x'
+return return select 1 ;
+return return select 1 catch
+return return select 1 int
+return return select 1 l
+return return select 1 return
+return return select 1 select 1
+return return select 1 try
+return select 1
+return select 1 'x'
+return select 1 'x' ;
+return select 1 'x' return
+return select 1 'x' select 1
+return select 1 , 'x'
+return select 1 , 1
+return select 1 ;
+return select 1 ; ;
+return select 1 ; return
+return select 1 ; select 1
+return select 1 catch
+return select 1 catch ;
+return select 1 catch return
+return select 1 catch select 1
+return select 1 int
+return select 1 int ;
+return select 1 int return
+return select 1 int select 1
+return select 1 l
+return select 1 l ;
+return select 1 l return
+return select 1 l select 1
+return select 1 print 'x'
+return select 1 print 1
+return select 1 return
+return select 1 return ;
+return select 1 return return
+return select 1 return select 1
+return select 1 select 1
+return select 1 select 1 'x'
+return select 1 select 1 ;
+return select 1 select 1 catch
+return select 1 select 1 int
+return select 1 select 1 l
+return select 1 select 1 return
+return select 1 select 1 select 1
+return select 1 select 1 try
+return select 1 try
+return select 1 try ;
+return select 1 try return
+return select 1 try select 1
+return while 1=1 break
+return while 1=1 return
+return while 1=1 select 1
+select 1
+select 1 'x'
+select 1 'x' , 'x'
+select 1 'x' , 1
+select 1 'x' ;
+select 1 'x' ; ;
+select 1 'x' ; return
+select 1 'x' ; select 1
+select 1 'x' print 'x'
+select 1 'x' print 1
+select 1 'x' return
+select 1 'x' return ;
+select 1 'x' return return
+select 1 'x' return select 1
+select 1 'x' select 1
+select 1 'x' select 1 'x'
+select 1 'x' select 1 ;
+select 1 'x' select 1 catch
+select 1 'x' select 1 int
+select 1 'x' select 1 l
+select 1 'x' select 1 return
+select 1 'x' select 1 select 1
+select 1 'x' select 1 try
+select 1 , 'x'
+select 1 , 'x' 'x'
+select 1 , 'x' ;
+select 1 , 'x' catch
+select 1 , 'x' int
+select 1 , 'x' l
+select 1 , 'x' return
+select 1 , 'x' select 1
+select 1 , 'x' try
+select 1 , 1
+select 1 , 1 'x'
+select 1 , 1 ;
+select 1 , 1 catch
+select 1 , 1 int
+select 1 , 1 l
+select 1 , 1 return
+select 1 , 1 select 1
+select 1 , 1 try
+select 1 ;
+select 1 ; ;
+select 1 ; ; ;
+select 1 ; ; return
+select 1 ; ; select 1
+select 1 ; print 'x'
+select 1 ; print 1
+select 1 ; return
+select 1 ; return ;
+select 1 ; return return
+select 1 ; return select 1
+select 1 ; select 1
+select 1 ; select 1 'x'
+select 1 ; select 1 ;
+select 1 ; select 1 catch
+select 1 ; select 1 int
+select 1 ; select 1 l
+select 1 ; select 1 return
+select 1 ; select 1 select 1
+select 1 ; select 1 try
+select 1 begin return end
+select 1 begin select 1 end
+select 1 catch
+select 1 catch , 'x'
+select 1 catch , 1
+select 1 catch ;
+select 1 catch ; ;
+select 1 catch ; return
+select 1 catch ; select 1
+select 1 catch print 'x'
+select 1 catch print 1
+select 1 catch return
+select 1 catch return ;
+select 1 catch return return
+select 1 catch return select 1
+select 1 catch select 1
+select 1 catch select 1 'x'
+select 1 catch select 1 ;
+select 1 catch select 1 catch
+select 1 catch select 1 int
+select 1 catch select 1 l
+select 1 catch select 1 return
+select 1 catch select 1 select 1
+select 1 catch select 1 try
+select 1 declare @v int
+select 1 declare @w int
+select 1 end begin return
+select 1 end begin select 1
+select 1 if 1=1 return
+select 1 if 1=1 select 1
+select 1 int
+select 1 int , 'x'
+select 1 int , 1
+select 1 int ;
+select 1 int ; ;
+select 1 int ; return
+select 1 int ; select 1
+select 1 int print 'x'
+select 1 int print 1
+select 1 int return
+select 1 int return ;
+select 1 int return return
+select 1 int return select 1
+select 1 int select 1
+select 1 int select 1 'x'
+select 1 int select 1 ;
+select 1 int select 1 catch
+select 1 int select 1 int
+select 1 int select 1 l
+select 1 int select 1 return
+select 1 int select 1 select 1
+select 1 int select 1 try
+select 1 l
+select 1 l , 'x'
+select 1 l , 1
+select 1 l ;
+select 1 l ; ;
+select 1 l ; return
+select 1 l ; select 1
+select 1 l print 'x'
+select 1 l print 1
+select 1 l return
+select 1 l return ;
+select 1 l return return
+select 1 l return select 1
+select 1 l select 1
+select 1 l select 1 'x'
+select 1 l select 1 ;
+select 1 l select 1 catch
+select 1 l select 1 int
+select 1 l select 1 l
+select 1 l select 1 return
+select 1 l select 1 select 1
+select 1 l select 1 try
+select 1 print 'x'
+select 1 print 'x' ;
+select 1 print 'x' return
+select 1 print 'x' select 1
+select 1 print 1
+select 1 print 1 ;
+select 1 print 1 return
+select 1 print 1 select 1
+select 1 return
+select 1 return ;
+select 1 return ; ;
+select 1 return ; return
+select 1 return ; select 1
+select 1 return print 'x'
+select 1 return print 1
+select 1 return return
+select 1 return return ;
+select 1 return return return
+select 1 return return select 1
+select 1 return select 1
+select 1 return select 1 'x'
+select 1 return select 1 ;
+select 1 return select 1 catch
+select 1 return select 1 int
+select 1 return select 1 l
+select 1 return select 1 return
+select 1 return select 1 select 1
+select 1 return select 1 try
+select 1 select 1
+select 1 select 1 'x'
+select 1 select 1 'x' ;
+select 1 select 1 'x' return
+select 1 select 1 'x' select 1
+select 1 select 1 , 'x'
+select 1 select 1 , 1
+select 1 select 1 ;
+select 1 select 1 ; ;
+select 1 select 1 ; return
+select 1 select 1 ; select 1
+select 1 select 1 catch
+select 1 select 1 catch ;
+select 1 select 1 catch return
+select 1 select 1 catch select 1
+select 1 select 1 int
+select 1 select 1 int ;
+select 1 select 1 int return
+select 1 select 1 int select 1
+select 1 select 1 l
+select 1 select 1 l ;
+select 1 select 1 l return
+select 1 select 1 l select 1
+select 1 select 1 print 'x'
+select 1 select 1 print 1
+select 1 select 1 return
+select 1 select 1 return ;
+select 1 select 1 return return
+select 1 select 1 return select 1
+select 1 select 1 select 1
+select 1 select 1 select 1 'x'
+select 1 select 1 select 1 ;
+select 1 select 1 select 1 catch
+select 1 select 1 select 1 int
+select 1 select 1 select 1 l
+select 1 select 1 select 1 return
+select 1 select 1 select 1 select 1
+select 1 select 1 select 1 try
+select 1 select 1 try
+select 1 select 1 try ;
+select 1 select 1 try return
+select 1 select 1 try select 1
+select 1 try
+select 1 try , 'x'
+select 1 try , 1
+select 1 try ;
+select 1 try ; ;
+select 1 try ; return
+select 1 try ; select 1
+select 1 try print 'x'
+select 1 try print 1
+select 1 try return
+select 1 try return ;
+select 1 try return return
+select 1 try return select 1
+select 1 try select 1
+select 1 try select 1 'x'
+select 1 try select 1 ;
+select 1 try select 1 catch
+select 1 try select 1 int
+select 1 try select 1 l
+select 1 try select 1 return
+select 1 try select 1 select 1
+select 1 try select 1 try
+select 1 while 1=1 break
+select 1 while 1=1 return
+select 1 while 1=1 select 1
+while 1=1 break
+while 1=1 break ;
+while 1=1 break return
+while 1=1 break select 1
+while 1=1 print 'x'
+while 1=1 print 1
+while 1=1 return
+while 1=1 return ;
+while 1=1 return return
+while 1=1 return select 1
+while 1=1 select 1
+while 1=1 select 1 'x'
+while 1=1 select 1 ;
+while 1=1 select 1 catch
+while 1=1 select 1 int
+while 1=1 select 1 l
+while 1=1 select 1 return
+while 1=1 select 1 select 1
+while 1=1 select 1 try

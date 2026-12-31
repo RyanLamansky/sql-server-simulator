@@ -1,0 +1,26 @@
+begin declare
+words 3
+statement
+@a
+@b
+int
+=
+1
+,
+varchar(9)
+table
+(a int)
+cursor
+for
+select 1
+as
+decimal(9, 2)
+local
+not null
+default
+;
+set
+'x'
+nvarchar(max)
+fast_forward
+@@rowcount

@@ -1,0 +1,24 @@
+begin select sum(a) over (
+words 3
+statement
+order by
+a
+partition by
+rows
+range
+between
+unbounded preceding
+and
+current row
+1 following
+)
+from t
+,
+desc
+b
+1 preceding
+unbounded following
+groups
+0
+asc
+select 1

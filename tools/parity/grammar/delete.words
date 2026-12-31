@@ -1,0 +1,25 @@
+begin delete
+words 4
+statement
+from
+t
+where
+1=1
+x
+as
+top
+(1)
+output
+deleted.a
+,
+(
+)
+join
+on
+a=b
+with
+(rowlock)
+a
+=
+1
+*

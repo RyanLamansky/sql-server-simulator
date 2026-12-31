@@ -675,6 +675,10 @@ public sealed class ModuleBodyBindingTests
     [DataRow("create function f() returns int as begin end", 102)]
     [DataRow("create function f() returns @r table (a int) as begin ; end", 102)]
     [DataRow("create procedure p () as select 1", 102)]
+    [DataRow("create function f() returns int as begin ;", 102)]
+    [DataRow("create function f() returns @r table (a int) as begin", 102)]
+    [DataRow("begin ;", 102)]
+    [DataRow("begin try select 1 end try begin catch ;", 102)]
     [DataRow("begin try select 1 end try begin catch ; end catch", 102)]
     [DataRow("drop schema if exists dbo.s", 102)]
     [DataRow("create procedure p as", 0)]
@@ -689,6 +693,19 @@ public sealed class ModuleBodyBindingTests
             _ = simulation.ExecuteNonQuery(sql);
         else
             _ = simulation.AssertSqlError(sql, number);
+    }
+
+    /// <summary>A function may read a table yet to be made, whatever it returns (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("uniqueidentifier", "newid()", 36)]
+    [DataRow("varbinary(9)", "0x0102", 2)]
+    [DataRow("date", "getdate()", 10)]
+    public void AFunctionsReturn_OverAMissingTable(string type, string value, int length)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand($"create function f() returns {type} as begin return (select n from dbo.v) end").ExecuteNonQuery();
+        _ = connection.CreateCommand($"create view v as select {value} n").ExecuteNonQuery();
+        AreEqual(length, connection.CreateCommand("select len(dbo.f())").ExecuteScalar());
     }
 
     /// <summary>

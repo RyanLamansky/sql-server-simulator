@@ -1,0 +1,630 @@
+select 1 from t where 'x' = 'x'
+select 1 from t where 'x' = 'x' (select 1)
+select 1 from t where 'x' = (select 1)
+select 1 from t where 'x' = (select 1) (select 1)
+select 1 from t where 'x' = - (select 1)
+select 1 from t where 'x' = - 1
+select 1 from t where 'x' = - a
+select 1 from t where 'x' = - b
+select 1 from t where 'x' = - null
+select 1 from t where 'x' = 1
+select 1 from t where 'x' = 1 (select 1)
+select 1 from t where 'x' = a
+select 1 from t where 'x' = all (select 1)
+select 1 from t where 'x' = any (select 1)
+select 1 from t where 'x' = b
+select 1 from t where 'x' = null
+select 1 from t where 'x' = null (select 1)
+select 1 from t where 'x' > 'x'
+select 1 from t where 'x' > 'x' (select 1)
+select 1 from t where 'x' > (select 1)
+select 1 from t where 'x' > (select 1) (select 1)
+select 1 from t where 'x' > - (select 1)
+select 1 from t where 'x' > - 1
+select 1 from t where 'x' > - a
+select 1 from t where 'x' > - b
+select 1 from t where 'x' > - null
+select 1 from t where 'x' > 1
+select 1 from t where 'x' > 1 (select 1)
+select 1 from t where 'x' > = 'x'
+select 1 from t where 'x' > = (select 1)
+select 1 from t where 'x' > = 1
+select 1 from t where 'x' > = a
+select 1 from t where 'x' > = b
+select 1 from t where 'x' > = null
+select 1 from t where 'x' > a
+select 1 from t where 'x' > all (select 1)
+select 1 from t where 'x' > any (select 1)
+select 1 from t where 'x' > b
+select 1 from t where 'x' > null
+select 1 from t where 'x' > null (select 1)
+select 1 from t where 'x' in (select 1)
+select 1 from t where 'x' in (select 1) (select 1)
+select 1 from t where 'x' is not null
+select 1 from t where 'x' is null
+select 1 from t where 'x' is null (select 1)
+select 1 from t where 'x' like 'x'
+select 1 from t where 'x' like 'x' (select 1)
+select 1 from t where 'x' like (select 1)
+select 1 from t where 'x' like (select 1) (select 1)
+select 1 from t where 'x' like - (select 1)
+select 1 from t where 'x' like - 1
+select 1 from t where 'x' like - a
+select 1 from t where 'x' like - b
+select 1 from t where 'x' like - null
+select 1 from t where 'x' like 1
+select 1 from t where 'x' like 1 (select 1)
+select 1 from t where 'x' like a
+select 1 from t where 'x' like b
+select 1 from t where 'x' like null
+select 1 from t where 'x' like null (select 1)
+select 1 from t where 'x' not in (select 1)
+select 1 from t where 'x' not like 'x'
+select 1 from t where 'x' not like (select 1)
+select 1 from t where 'x' not like 1
+select 1 from t where 'x' not like a
+select 1 from t where 'x' not like b
+select 1 from t where 'x' not like null
+select 1 from t where ( exists (select 1) )
+select 1 from t where (select 1) = 'x'
+select 1 from t where (select 1) = 'x' (select 1)
+select 1 from t where (select 1) = (select 1)
+select 1 from t where (select 1) = (select 1) (select 1)
+select 1 from t where (select 1) = - (select 1)
+select 1 from t where (select 1) = - 1
+select 1 from t where (select 1) = - a
+select 1 from t where (select 1) = - b
+select 1 from t where (select 1) = - null
+select 1 from t where (select 1) = 1
+select 1 from t where (select 1) = 1 (select 1)
+select 1 from t where (select 1) = a
+select 1 from t where (select 1) = all (select 1)
+select 1 from t where (select 1) = any (select 1)
+select 1 from t where (select 1) = b
+select 1 from t where (select 1) = null
+select 1 from t where (select 1) = null (select 1)
+select 1 from t where (select 1) > 'x'
+select 1 from t where (select 1) > 'x' (select 1)
+select 1 from t where (select 1) > (select 1)
+select 1 from t where (select 1) > (select 1) (select 1)
+select 1 from t where (select 1) > - (select 1)
+select 1 from t where (select 1) > - 1
+select 1 from t where (select 1) > - a
+select 1 from t where (select 1) > - b
+select 1 from t where (select 1) > - null
+select 1 from t where (select 1) > 1
+select 1 from t where (select 1) > 1 (select 1)
+select 1 from t where (select 1) > = 'x'
+select 1 from t where (select 1) > = (select 1)
+select 1 from t where (select 1) > = 1
+select 1 from t where (select 1) > = a
+select 1 from t where (select 1) > = b
+select 1 from t where (select 1) > = null
+select 1 from t where (select 1) > a
+select 1 from t where (select 1) > all (select 1)
+select 1 from t where (select 1) > any (select 1)
+select 1 from t where (select 1) > b
+select 1 from t where (select 1) > null
+select 1 from t where (select 1) > null (select 1)
+select 1 from t where (select 1) in (select 1)
+select 1 from t where (select 1) in (select 1) (select 1)
+select 1 from t where (select 1) is not null
+select 1 from t where (select 1) is null
+select 1 from t where (select 1) is null (select 1)
+select 1 from t where (select 1) like 'x'
+select 1 from t where (select 1) like 'x' (select 1)
+select 1 from t where (select 1) like (select 1)
+select 1 from t where (select 1) like (select 1) (select 1)
+select 1 from t where (select 1) like - (select 1)
+select 1 from t where (select 1) like - 1
+select 1 from t where (select 1) like - a
+select 1 from t where (select 1) like - b
+select 1 from t where (select 1) like - null
+select 1 from t where (select 1) like 1
+select 1 from t where (select 1) like 1 (select 1)
+select 1 from t where (select 1) like a
+select 1 from t where (select 1) like b
+select 1 from t where (select 1) like null
+select 1 from t where (select 1) like null (select 1)
+select 1 from t where (select 1) not in (select 1)
+select 1 from t where (select 1) not like 'x'
+select 1 from t where (select 1) not like (select 1)
+select 1 from t where (select 1) not like 1
+select 1 from t where (select 1) not like a
+select 1 from t where (select 1) not like b
+select 1 from t where (select 1) not like null
+select 1 from t where - (select 1) = 'x'
+select 1 from t where - (select 1) = (select 1)
+select 1 from t where - (select 1) = 1
+select 1 from t where - (select 1) = a
+select 1 from t where - (select 1) = b
+select 1 from t where - (select 1) = null
+select 1 from t where - (select 1) > 'x'
+select 1 from t where - (select 1) > (select 1)
+select 1 from t where - (select 1) > 1
+select 1 from t where - (select 1) > a
+select 1 from t where - (select 1) > b
+select 1 from t where - (select 1) > null
+select 1 from t where - (select 1) in (select 1)
+select 1 from t where - (select 1) is null
+select 1 from t where - (select 1) like 'x'
+select 1 from t where - (select 1) like (select 1)
+select 1 from t where - (select 1) like 1
+select 1 from t where - (select 1) like a
+select 1 from t where - (select 1) like b
+select 1 from t where - (select 1) like null
+select 1 from t where - 1 = 'x'
+select 1 from t where - 1 = (select 1)
+select 1 from t where - 1 = 1
+select 1 from t where - 1 = a
+select 1 from t where - 1 = b
+select 1 from t where - 1 = null
+select 1 from t where - 1 > 'x'
+select 1 from t where - 1 > (select 1)
+select 1 from t where - 1 > 1
+select 1 from t where - 1 > a
+select 1 from t where - 1 > b
+select 1 from t where - 1 > null
+select 1 from t where - 1 in (select 1)
+select 1 from t where - 1 is null
+select 1 from t where - 1 like 'x'
+select 1 from t where - 1 like (select 1)
+select 1 from t where - 1 like 1
+select 1 from t where - 1 like a
+select 1 from t where - 1 like b
+select 1 from t where - 1 like null
+select 1 from t where - a = 'x'
+select 1 from t where - a = (select 1)
+select 1 from t where - a = 1
+select 1 from t where - a = a
+select 1 from t where - a = b
+select 1 from t where - a = null
+select 1 from t where - a > 'x'
+select 1 from t where - a > (select 1)
+select 1 from t where - a > 1
+select 1 from t where - a > a
+select 1 from t where - a > b
+select 1 from t where - a > null
+select 1 from t where - a in (select 1)
+select 1 from t where - a is null
+select 1 from t where - a like 'x'
+select 1 from t where - a like (select 1)
+select 1 from t where - a like 1
+select 1 from t where - a like a
+select 1 from t where - a like b
+select 1 from t where - a like null
+select 1 from t where - b = 'x'
+select 1 from t where - b = (select 1)
+select 1 from t where - b = 1
+select 1 from t where - b = a
+select 1 from t where - b = b
+select 1 from t where - b = null
+select 1 from t where - b > 'x'
+select 1 from t where - b > (select 1)
+select 1 from t where - b > 1
+select 1 from t where - b > a
+select 1 from t where - b > b
+select 1 from t where - b > null
+select 1 from t where - b in (select 1)
+select 1 from t where - b is null
+select 1 from t where - b like 'x'
+select 1 from t where - b like (select 1)
+select 1 from t where - b like 1
+select 1 from t where - b like a
+select 1 from t where - b like b
+select 1 from t where - b like null
+select 1 from t where - null = 'x'
+select 1 from t where - null = (select 1)
+select 1 from t where - null = 1
+select 1 from t where - null = a
+select 1 from t where - null = b
+select 1 from t where - null = null
+select 1 from t where - null > 'x'
+select 1 from t where - null > (select 1)
+select 1 from t where - null > 1
+select 1 from t where - null > a
+select 1 from t where - null > b
+select 1 from t where - null > null
+select 1 from t where - null in (select 1)
+select 1 from t where - null is null
+select 1 from t where - null like 'x'
+select 1 from t where - null like (select 1)
+select 1 from t where - null like 1
+select 1 from t where - null like a
+select 1 from t where - null like b
+select 1 from t where - null like null
+select 1 from t where 1 = 'x'
+select 1 from t where 1 = 'x' (select 1)
+select 1 from t where 1 = (select 1)
+select 1 from t where 1 = (select 1) (select 1)
+select 1 from t where 1 = - (select 1)
+select 1 from t where 1 = - 1
+select 1 from t where 1 = - a
+select 1 from t where 1 = - b
+select 1 from t where 1 = - null
+select 1 from t where 1 = 1
+select 1 from t where 1 = 1 (select 1)
+select 1 from t where 1 = a
+select 1 from t where 1 = all (select 1)
+select 1 from t where 1 = any (select 1)
+select 1 from t where 1 = b
+select 1 from t where 1 = null
+select 1 from t where 1 = null (select 1)
+select 1 from t where 1 > 'x'
+select 1 from t where 1 > 'x' (select 1)
+select 1 from t where 1 > (select 1)
+select 1 from t where 1 > (select 1) (select 1)
+select 1 from t where 1 > - (select 1)
+select 1 from t where 1 > - 1
+select 1 from t where 1 > - a
+select 1 from t where 1 > - b
+select 1 from t where 1 > - null
+select 1 from t where 1 > 1
+select 1 from t where 1 > 1 (select 1)
+select 1 from t where 1 > = 'x'
+select 1 from t where 1 > = (select 1)
+select 1 from t where 1 > = 1
+select 1 from t where 1 > = a
+select 1 from t where 1 > = b
+select 1 from t where 1 > = null
+select 1 from t where 1 > a
+select 1 from t where 1 > all (select 1)
+select 1 from t where 1 > any (select 1)
+select 1 from t where 1 > b
+select 1 from t where 1 > null
+select 1 from t where 1 > null (select 1)
+select 1 from t where 1 in (select 1)
+select 1 from t where 1 in (select 1) (select 1)
+select 1 from t where 1 is not null
+select 1 from t where 1 is null
+select 1 from t where 1 is null (select 1)
+select 1 from t where 1 like 'x'
+select 1 from t where 1 like 'x' (select 1)
+select 1 from t where 1 like (select 1)
+select 1 from t where 1 like (select 1) (select 1)
+select 1 from t where 1 like - (select 1)
+select 1 from t where 1 like - 1
+select 1 from t where 1 like - a
+select 1 from t where 1 like - b
+select 1 from t where 1 like - null
+select 1 from t where 1 like 1
+select 1 from t where 1 like 1 (select 1)
+select 1 from t where 1 like a
+select 1 from t where 1 like b
+select 1 from t where 1 like null
+select 1 from t where 1 like null (select 1)
+select 1 from t where 1 not in (select 1)
+select 1 from t where 1 not like 'x'
+select 1 from t where 1 not like (select 1)
+select 1 from t where 1 not like 1
+select 1 from t where 1 not like a
+select 1 from t where 1 not like b
+select 1 from t where 1 not like null
+select 1 from t where a = 'x'
+select 1 from t where a = 'x' (select 1)
+select 1 from t where a = (select 1)
+select 1 from t where a = (select 1) (select 1)
+select 1 from t where a = - (select 1)
+select 1 from t where a = - 1
+select 1 from t where a = - a
+select 1 from t where a = - b
+select 1 from t where a = - null
+select 1 from t where a = 1
+select 1 from t where a = 1 (select 1)
+select 1 from t where a = a
+select 1 from t where a = all (select 1)
+select 1 from t where a = any (select 1)
+select 1 from t where a = b
+select 1 from t where a = null
+select 1 from t where a = null (select 1)
+select 1 from t where a > 'x'
+select 1 from t where a > 'x' (select 1)
+select 1 from t where a > (select 1)
+select 1 from t where a > (select 1) (select 1)
+select 1 from t where a > - (select 1)
+select 1 from t where a > - 1
+select 1 from t where a > - a
+select 1 from t where a > - b
+select 1 from t where a > - null
+select 1 from t where a > 1
+select 1 from t where a > 1 (select 1)
+select 1 from t where a > = 'x'
+select 1 from t where a > = (select 1)
+select 1 from t where a > = 1
+select 1 from t where a > = a
+select 1 from t where a > = b
+select 1 from t where a > = null
+select 1 from t where a > a
+select 1 from t where a > all (select 1)
+select 1 from t where a > any (select 1)
+select 1 from t where a > b
+select 1 from t where a > null
+select 1 from t where a > null (select 1)
+select 1 from t where a in (select 1)
+select 1 from t where a in (select 1) (select 1)
+select 1 from t where a is not null
+select 1 from t where a is null
+select 1 from t where a is null (select 1)
+select 1 from t where a like 'x'
+select 1 from t where a like 'x' (select 1)
+select 1 from t where a like (select 1)
+select 1 from t where a like (select 1) (select 1)
+select 1 from t where a like - (select 1)
+select 1 from t where a like - 1
+select 1 from t where a like - a
+select 1 from t where a like - b
+select 1 from t where a like - null
+select 1 from t where a like 1
+select 1 from t where a like 1 (select 1)
+select 1 from t where a like a
+select 1 from t where a like b
+select 1 from t where a like null
+select 1 from t where a like null (select 1)
+select 1 from t where a not in (select 1)
+select 1 from t where a not like 'x'
+select 1 from t where a not like (select 1)
+select 1 from t where a not like 1
+select 1 from t where a not like a
+select 1 from t where a not like b
+select 1 from t where a not like null
+select 1 from t where b = 'x'
+select 1 from t where b = 'x' (select 1)
+select 1 from t where b = (select 1)
+select 1 from t where b = (select 1) (select 1)
+select 1 from t where b = - (select 1)
+select 1 from t where b = - 1
+select 1 from t where b = - a
+select 1 from t where b = - b
+select 1 from t where b = - null
+select 1 from t where b = 1
+select 1 from t where b = 1 (select 1)
+select 1 from t where b = a
+select 1 from t where b = all (select 1)
+select 1 from t where b = any (select 1)
+select 1 from t where b = b
+select 1 from t where b = null
+select 1 from t where b = null (select 1)
+select 1 from t where b > 'x'
+select 1 from t where b > 'x' (select 1)
+select 1 from t where b > (select 1)
+select 1 from t where b > (select 1) (select 1)
+select 1 from t where b > - (select 1)
+select 1 from t where b > - 1
+select 1 from t where b > - a
+select 1 from t where b > - b
+select 1 from t where b > - null
+select 1 from t where b > 1
+select 1 from t where b > 1 (select 1)
+select 1 from t where b > = 'x'
+select 1 from t where b > = (select 1)
+select 1 from t where b > = 1
+select 1 from t where b > = a
+select 1 from t where b > = b
+select 1 from t where b > = null
+select 1 from t where b > a
+select 1 from t where b > all (select 1)
+select 1 from t where b > any (select 1)
+select 1 from t where b > b
+select 1 from t where b > null
+select 1 from t where b > null (select 1)
+select 1 from t where b in (select 1)
+select 1 from t where b in (select 1) (select 1)
+select 1 from t where b is not null
+select 1 from t where b is null
+select 1 from t where b is null (select 1)
+select 1 from t where b like 'x'
+select 1 from t where b like 'x' (select 1)
+select 1 from t where b like (select 1)
+select 1 from t where b like (select 1) (select 1)
+select 1 from t where b like - (select 1)
+select 1 from t where b like - 1
+select 1 from t where b like - a
+select 1 from t where b like - b
+select 1 from t where b like - null
+select 1 from t where b like 1
+select 1 from t where b like 1 (select 1)
+select 1 from t where b like a
+select 1 from t where b like b
+select 1 from t where b like null
+select 1 from t where b like null (select 1)
+select 1 from t where b not in (select 1)
+select 1 from t where b not like 'x'
+select 1 from t where b not like (select 1)
+select 1 from t where b not like 1
+select 1 from t where b not like a
+select 1 from t where b not like b
+select 1 from t where b not like null
+select 1 from t where exists ( (select 1) )
+select 1 from t where exists (select 1)
+select 1 from t where exists (select 1) (select 1)
+select 1 from t where exists (select 1) (select 1) (select 1)
+select 1 from t where not 'x' = 'x'
+select 1 from t where not 'x' = (select 1)
+select 1 from t where not 'x' = 1
+select 1 from t where not 'x' = a
+select 1 from t where not 'x' = b
+select 1 from t where not 'x' = null
+select 1 from t where not 'x' > 'x'
+select 1 from t where not 'x' > (select 1)
+select 1 from t where not 'x' > 1
+select 1 from t where not 'x' > a
+select 1 from t where not 'x' > b
+select 1 from t where not 'x' > null
+select 1 from t where not 'x' in (select 1)
+select 1 from t where not 'x' is null
+select 1 from t where not 'x' like 'x'
+select 1 from t where not 'x' like (select 1)
+select 1 from t where not 'x' like 1
+select 1 from t where not 'x' like a
+select 1 from t where not 'x' like b
+select 1 from t where not 'x' like null
+select 1 from t where not (select 1) = 'x'
+select 1 from t where not (select 1) = (select 1)
+select 1 from t where not (select 1) = 1
+select 1 from t where not (select 1) = a
+select 1 from t where not (select 1) = b
+select 1 from t where not (select 1) = null
+select 1 from t where not (select 1) > 'x'
+select 1 from t where not (select 1) > (select 1)
+select 1 from t where not (select 1) > 1
+select 1 from t where not (select 1) > a
+select 1 from t where not (select 1) > b
+select 1 from t where not (select 1) > null
+select 1 from t where not (select 1) in (select 1)
+select 1 from t where not (select 1) is null
+select 1 from t where not (select 1) like 'x'
+select 1 from t where not (select 1) like (select 1)
+select 1 from t where not (select 1) like 1
+select 1 from t where not (select 1) like a
+select 1 from t where not (select 1) like b
+select 1 from t where not (select 1) like null
+select 1 from t where not 1 = 'x'
+select 1 from t where not 1 = (select 1)
+select 1 from t where not 1 = 1
+select 1 from t where not 1 = a
+select 1 from t where not 1 = b
+select 1 from t where not 1 = null
+select 1 from t where not 1 > 'x'
+select 1 from t where not 1 > (select 1)
+select 1 from t where not 1 > 1
+select 1 from t where not 1 > a
+select 1 from t where not 1 > b
+select 1 from t where not 1 > null
+select 1 from t where not 1 in (select 1)
+select 1 from t where not 1 is null
+select 1 from t where not 1 like 'x'
+select 1 from t where not 1 like (select 1)
+select 1 from t where not 1 like 1
+select 1 from t where not 1 like a
+select 1 from t where not 1 like b
+select 1 from t where not 1 like null
+select 1 from t where not a = 'x'
+select 1 from t where not a = (select 1)
+select 1 from t where not a = 1
+select 1 from t where not a = a
+select 1 from t where not a = b
+select 1 from t where not a = null
+select 1 from t where not a > 'x'
+select 1 from t where not a > (select 1)
+select 1 from t where not a > 1
+select 1 from t where not a > a
+select 1 from t where not a > b
+select 1 from t where not a > null
+select 1 from t where not a in (select 1)
+select 1 from t where not a is null
+select 1 from t where not a like 'x'
+select 1 from t where not a like (select 1)
+select 1 from t where not a like 1
+select 1 from t where not a like a
+select 1 from t where not a like b
+select 1 from t where not a like null
+select 1 from t where not b = 'x'
+select 1 from t where not b = (select 1)
+select 1 from t where not b = 1
+select 1 from t where not b = a
+select 1 from t where not b = b
+select 1 from t where not b = null
+select 1 from t where not b > 'x'
+select 1 from t where not b > (select 1)
+select 1 from t where not b > 1
+select 1 from t where not b > a
+select 1 from t where not b > b
+select 1 from t where not b > null
+select 1 from t where not b in (select 1)
+select 1 from t where not b is null
+select 1 from t where not b like 'x'
+select 1 from t where not b like (select 1)
+select 1 from t where not b like 1
+select 1 from t where not b like a
+select 1 from t where not b like b
+select 1 from t where not b like null
+select 1 from t where not exists (select 1)
+select 1 from t where not exists (select 1) (select 1)
+select 1 from t where not not exists (select 1)
+select 1 from t where not null = 'x'
+select 1 from t where not null = (select 1)
+select 1 from t where not null = 1
+select 1 from t where not null = a
+select 1 from t where not null = b
+select 1 from t where not null = null
+select 1 from t where not null > 'x'
+select 1 from t where not null > (select 1)
+select 1 from t where not null > 1
+select 1 from t where not null > a
+select 1 from t where not null > b
+select 1 from t where not null > null
+select 1 from t where not null in (select 1)
+select 1 from t where not null is null
+select 1 from t where not null like 'x'
+select 1 from t where not null like (select 1)
+select 1 from t where not null like 1
+select 1 from t where not null like a
+select 1 from t where not null like b
+select 1 from t where not null like null
+select 1 from t where null = 'x'
+select 1 from t where null = 'x' (select 1)
+select 1 from t where null = (select 1)
+select 1 from t where null = (select 1) (select 1)
+select 1 from t where null = - (select 1)
+select 1 from t where null = - 1
+select 1 from t where null = - a
+select 1 from t where null = - b
+select 1 from t where null = - null
+select 1 from t where null = 1
+select 1 from t where null = 1 (select 1)
+select 1 from t where null = a
+select 1 from t where null = all (select 1)
+select 1 from t where null = any (select 1)
+select 1 from t where null = b
+select 1 from t where null = null
+select 1 from t where null = null (select 1)
+select 1 from t where null > 'x'
+select 1 from t where null > 'x' (select 1)
+select 1 from t where null > (select 1)
+select 1 from t where null > (select 1) (select 1)
+select 1 from t where null > - (select 1)
+select 1 from t where null > - 1
+select 1 from t where null > - a
+select 1 from t where null > - b
+select 1 from t where null > - null
+select 1 from t where null > 1
+select 1 from t where null > 1 (select 1)
+select 1 from t where null > = 'x'
+select 1 from t where null > = (select 1)
+select 1 from t where null > = 1
+select 1 from t where null > = a
+select 1 from t where null > = b
+select 1 from t where null > = null
+select 1 from t where null > a
+select 1 from t where null > all (select 1)
+select 1 from t where null > any (select 1)
+select 1 from t where null > b
+select 1 from t where null > null
+select 1 from t where null > null (select 1)
+select 1 from t where null in (select 1)
+select 1 from t where null in (select 1) (select 1)
+select 1 from t where null is not null
+select 1 from t where null is null
+select 1 from t where null is null (select 1)
+select 1 from t where null like 'x'
+select 1 from t where null like 'x' (select 1)
+select 1 from t where null like (select 1)
+select 1 from t where null like (select 1) (select 1)
+select 1 from t where null like - (select 1)
+select 1 from t where null like - 1
+select 1 from t where null like - a
+select 1 from t where null like - b
+select 1 from t where null like - null
+select 1 from t where null like 1
+select 1 from t where null like 1 (select 1)
+select 1 from t where null like a
+select 1 from t where null like b
+select 1 from t where null like null
+select 1 from t where null like null (select 1)
+select 1 from t where null not in (select 1)
+select 1 from t where null not like 'x'
+select 1 from t where null not like (select 1)
+select 1 from t where null not like 1
+select 1 from t where null not like a
+select 1 from t where null not like b
+select 1 from t where null not like null

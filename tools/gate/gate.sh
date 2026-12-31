@@ -6,7 +6,8 @@
 # Without a commit it takes the checkout as it stands, uncommitted and untracked
 # files included. Either way it builds and runs in worktrees of its own under
 # $TMPDIR, removed at the end unless --keep is given, so the checkout can be
-# edited meanwhile. The parts: debug release replay races scenarios stress.
+# edited meanwhile. The parts: debug release transcripts grammar replay races
+# scenarios stress.
 #
 # The last line says how it ended, and the exit status with it:
 #   0  GATE COMPLETE, or GATE PARTS PASSED under --only
@@ -26,7 +27,7 @@ declare -A SEEDS=(
     [RowsPutBack_AreFoundByEveryWrite]=600 [WritesOfARange_MeetEveryRowMovedOn]=600
     [KeysMovedAndBack_AreMetOnce]=500 [RowsOutOfRangeAndBack_AreMetOnce]=500 [Writes_MeetAMovedRowOnce]=500
 )
-PARTS=(debug release replay races scenarios stress)
+PARTS=(debug release transcripts grammar replay races scenarios stress)
 
 usage() { echo "usage: gate.sh [--only <part>[,<part>…]] [--keep] [<commit>]    parts: ${PARTS[*]}" >&2; exit 1; }
 tell() { tee -a "$logs/gate.log"; }
@@ -109,6 +110,17 @@ suites() { # <worktree>
         [ "$project" = SqlServerSimulator.Tests ] || suite "$1" "$project"
     done
     wait
+}
+
+parity() { # <mode>
+    local log="$logs/$1.log" status
+    timeout -k 10 900 dotnet "$work/release/tools/parity/bin/Release/net10.0/ParityRunner.dll" "$1" > "$log" 2>&1
+    status=$?
+    say "$1: $(grep -aE '^[a-z-]+: [0-9]+ ' "$log" | awk '{ n++; for (i = 2; i < NF; i++) { if ($(i + 1) ~ /^(batches|sentences)/) all += $i; if ($(i + 1) == "known") known += $i; if ($(i + 1) == "unexpected") not += $i } } END { print all + 0 " in " n + 0 " files, " known + 0 " known to differ, " not + 0 " unexpected" }')"
+    if [ $status != 0 ] || ! grep -qa ' unexpected$' "$log"; then
+        { grep -aE 'DIFFERS|NOW AGREES|here alone|NOT CAPTURED' "$log" || tail -5 "$log"; } | head | cut -c1-240 | tell
+        fail "$1"
+    fi
 }
 
 # The exit status tells of stale references only, not of findings.
@@ -220,7 +232,7 @@ main() {
     say "$what, seed $seed, $cores processors, .NET SDK $(dotnet --version)"
 
     ! wanted debug races || trees+=(debug)
-    ! wanted release replay scenarios stress || trees+=(release)
+    ! wanted release transcripts grammar replay scenarios stress || trees+=(release)
     for tree in "${trees[@]}"; do
         git worktree add -q --detach "$work/$tree" "$commit" || verdict 1 "GATE FAILED: no worktree"
     done
@@ -229,6 +241,8 @@ main() {
 
     ! wanted debug || stage suites debug
     ! wanted release || stage suites release
+    ! wanted transcripts || stage parity transcripts
+    ! wanted grammar || stage parity grammar
     ! wanted replay || { stage replay random; stage replay evidence; }
     ! wanted races || stage races
     ! wanted scenarios || stage scenarios

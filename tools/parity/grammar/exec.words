@@ -1,0 +1,24 @@
+begin declare @a int, @r int, @s nvarchar(9); exec
+words 3
+statement
+zz_p
+@r
+=
+@a
+1
+,
+'x'
+output
+default
+with recompile
+null
+(
+)
+N'select 1'
+dbo.zz_p
+-1
+@s
+;
+1.5
+out
+@p

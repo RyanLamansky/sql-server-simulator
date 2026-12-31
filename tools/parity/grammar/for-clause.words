@@ -1,0 +1,25 @@
+begin select a, b from t for
+words 3
+statement
+xml
+json
+path
+auto
+raw
+('x')
+,
+root
+type
+elements
+('')
+include_null_values
+without_array_wrapper
+xsinil
+browse
+explicit
+binary base64
+xmlschema
+absent
+;
+(
+)

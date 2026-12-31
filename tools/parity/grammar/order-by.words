@@ -1,0 +1,27 @@
+begin select a, b from t
+words 4
+statement
+order by
+a
+b
+,
+1
+desc
+asc
+offset
+rows
+fetch
+next
+only
+2
+row
+collate
+Latin1_General_CI_AS
+(
+)
+union
+all
+select 1, 2
+option
+(recompile)
+for

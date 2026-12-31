@@ -1,0 +1,288 @@
+select ( 1 )
+select ( 1 ) a
+select ( 1 ) c
+select ( 1 ) cast
+select ( 1 ) from t
+select ( 1 ) iif
+select ( 1 ) int
+select ( a ) from t
+select ( null )
+select ( null ) a
+select ( null ) c
+select ( null ) cast
+select ( null ) from t
+select ( null ) iif
+select ( null ) int
+select 1
+select 1 , 1
+select 1 , 1 a
+select 1 , 1 c
+select 1 , 1 cast
+select 1 , 1 from t
+select 1 , 1 iif
+select 1 , 1 int
+select 1 , a from t
+select 1 , null
+select 1 , null a
+select 1 , null c
+select 1 , null cast
+select 1 , null from t
+select 1 , null iif
+select 1 , null int
+select 1 a
+select 1 a , 1
+select 1 a , null
+select 1 a from t
+select 1 a from t a
+select 1 a from t c
+select 1 a from t cast
+select 1 a from t iif
+select 1 a from t int
+select 1 as a
+select 1 as a from t
+select 1 as c
+select 1 as c from t
+select 1 as cast
+select 1 as cast from t
+select 1 as iif
+select 1 as iif from t
+select 1 as int
+select 1 as int from t
+select 1 c
+select 1 c , 1
+select 1 c , null
+select 1 c from t
+select 1 c from t a
+select 1 c from t c
+select 1 c from t cast
+select 1 c from t iif
+select 1 c from t int
+select 1 cast
+select 1 cast , 1
+select 1 cast , null
+select 1 cast from t
+select 1 cast from t a
+select 1 cast from t c
+select 1 cast from t cast
+select 1 cast from t iif
+select 1 cast from t int
+select 1 from t
+select 1 from t , a
+select 1 from t , c
+select 1 from t , cast
+select 1 from t , iif
+select 1 from t , int
+select 1 from t a
+select 1 from t as a
+select 1 from t as c
+select 1 from t as cast
+select 1 from t as iif
+select 1 from t as int
+select 1 from t c
+select 1 from t cast
+select 1 from t iif
+select 1 from t int
+select 1 iif
+select 1 iif , 1
+select 1 iif , null
+select 1 iif from t
+select 1 iif from t a
+select 1 iif from t c
+select 1 iif from t cast
+select 1 iif from t iif
+select 1 iif from t int
+select 1 int
+select 1 int , 1
+select 1 int , null
+select 1 int from t
+select 1 int from t a
+select 1 int from t c
+select 1 int from t cast
+select 1 int from t iif
+select 1 int from t int
+select a , 1 from t
+select a , a from t
+select a , null from t
+select a = 1
+select a = 1 from t
+select a = a from t
+select a = null
+select a = null from t
+select a a from t
+select a a from t a
+select a a from t c
+select a a from t cast
+select a a from t iif
+select a a from t int
+select a as a from t
+select a as c from t
+select a as cast from t
+select a as iif from t
+select a as int from t
+select a c from t
+select a c from t a
+select a c from t c
+select a c from t cast
+select a c from t iif
+select a c from t int
+select a cast from t
+select a cast from t a
+select a cast from t c
+select a cast from t cast
+select a cast from t iif
+select a cast from t int
+select a from t
+select a from t , a
+select a from t , c
+select a from t , cast
+select a from t , iif
+select a from t , int
+select a from t a
+select a from t as a
+select a from t as c
+select a from t as cast
+select a from t as iif
+select a from t as int
+select a from t c
+select a from t cast
+select a from t iif
+select a from t int
+select a iif from t
+select a iif from t a
+select a iif from t c
+select a iif from t cast
+select a iif from t iif
+select a iif from t int
+select a int from t
+select a int from t a
+select a int from t c
+select a int from t cast
+select a int from t iif
+select a int from t int
+select c = 1
+select c = 1 from t
+select c = a from t
+select c = null
+select c = null from t
+select c from t , a
+select c from t , c
+select c from t , cast
+select c from t , iif
+select c from t , int
+select cast = 1
+select cast = 1 from t
+select cast = a from t
+select cast = null
+select cast = null from t
+select cast from t , a
+select cast from t , c
+select cast from t , cast
+select cast from t , iif
+select cast from t , int
+select iif = 1
+select iif = 1 from t
+select iif = a from t
+select iif = null
+select iif = null from t
+select iif from t , a
+select iif from t , c
+select iif from t , cast
+select iif from t , iif
+select iif from t , int
+select int = 1
+select int = 1 from t
+select int = a from t
+select int = null
+select int = null from t
+select int from t , a
+select int from t , c
+select int from t , cast
+select int from t , iif
+select int from t , int
+select null
+select null , 1
+select null , 1 a
+select null , 1 c
+select null , 1 cast
+select null , 1 from t
+select null , 1 iif
+select null , 1 int
+select null , a from t
+select null , null
+select null , null a
+select null , null c
+select null , null cast
+select null , null from t
+select null , null iif
+select null , null int
+select null a
+select null a , 1
+select null a , null
+select null a from t
+select null a from t a
+select null a from t c
+select null a from t cast
+select null a from t iif
+select null a from t int
+select null as a
+select null as a from t
+select null as c
+select null as c from t
+select null as cast
+select null as cast from t
+select null as iif
+select null as iif from t
+select null as int
+select null as int from t
+select null c
+select null c , 1
+select null c , null
+select null c from t
+select null c from t a
+select null c from t c
+select null c from t cast
+select null c from t iif
+select null c from t int
+select null cast
+select null cast , 1
+select null cast , null
+select null cast from t
+select null cast from t a
+select null cast from t c
+select null cast from t cast
+select null cast from t iif
+select null cast from t int
+select null from t
+select null from t , a
+select null from t , c
+select null from t , cast
+select null from t , iif
+select null from t , int
+select null from t a
+select null from t as a
+select null from t as c
+select null from t as cast
+select null from t as iif
+select null from t as int
+select null from t c
+select null from t cast
+select null from t iif
+select null from t int
+select null iif
+select null iif , 1
+select null iif , null
+select null iif from t
+select null iif from t a
+select null iif from t c
+select null iif from t cast
+select null iif from t iif
+select null iif from t int
+select null int
+select null int , 1
+select null int , null
+select null int from t
+select null int from t a
+select null int from t c
+select null int from t cast
+select null int from t iif
+select null int from t int

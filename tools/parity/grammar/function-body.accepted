@@ -1,0 +1,7 @@
+create function zz_f(@p int) returns int begin return @p end
+create function zz_f(@p int) returns table as return (select @p a)
+create function zz_f(@p int) returns table as return select @p a
+create function zz_f(@p int) returns table return (select @p a)
+create function zz_f(@p int) returns table return (select @p a) ;
+create function zz_f(@p int) returns table return select @p a
+create function zz_f(@p int) returns table return select @p a ;

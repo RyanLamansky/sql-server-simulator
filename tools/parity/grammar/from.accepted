@@ -1,0 +1,528 @@
+select 1 from ( (select 1 c) ) apply
+select 1 from ( (select 1 c) ) d(c)
+select 1 from ( (select 1 c) ) nolock
+select 1 from ( (select 1 c) ) t
+select 1 from ( (select 1 c) ) x
+select 1 from (select 1 c) apply
+select 1 from (select 1 c) apply , apply
+select 1 from (select 1 c) apply , d(c)
+select 1 from (select 1 c) apply , nolock
+select 1 from (select 1 c) apply , t
+select 1 from (select 1 c) apply , x
+select 1 from (select 1 c) apply where 1=1
+select 1 from (select 1 c) as apply
+select 1 from (select 1 c) as d(c)
+select 1 from (select 1 c) as d(c) (select 1 c)
+select 1 from (select 1 c) as nolock
+select 1 from (select 1 c) as t
+select 1 from (select 1 c) as x
+select 1 from (select 1 c) d(c)
+select 1 from (select 1 c) d(c) (select 1 c)
+select 1 from (select 1 c) d(c) (select 1 c) (select 1 c)
+select 1 from (select 1 c) d(c) , apply
+select 1 from (select 1 c) d(c) , d(c)
+select 1 from (select 1 c) d(c) , nolock
+select 1 from (select 1 c) d(c) , t
+select 1 from (select 1 c) d(c) , x
+select 1 from (select 1 c) d(c) where 1=1
+select 1 from (select 1 c) nolock
+select 1 from (select 1 c) nolock , apply
+select 1 from (select 1 c) nolock , d(c)
+select 1 from (select 1 c) nolock , nolock
+select 1 from (select 1 c) nolock , t
+select 1 from (select 1 c) nolock , x
+select 1 from (select 1 c) nolock where 1=1
+select 1 from (select 1 c) t
+select 1 from (select 1 c) t , apply
+select 1 from (select 1 c) t , d(c)
+select 1 from (select 1 c) t , nolock
+select 1 from (select 1 c) t , x
+select 1 from (select 1 c) t where 1=1
+select 1 from (select 1 c) x
+select 1 from (select 1 c) x , apply
+select 1 from (select 1 c) x , d(c)
+select 1 from (select 1 c) x , nolock
+select 1 from (select 1 c) x , t
+select 1 from (select 1 c) x , x
+select 1 from (select 1 c) x where 1=1
+select 1 from (values(1)) as d(c)
+select 1 from (values(1)) as d(c) (select 1 c)
+select 1 from (values(1)) d(c)
+select 1 from (values(1)) d(c) (select 1 c)
+select 1 from (values(1)) d(c) (select 1 c) (select 1 c)
+select 1 from (values(1)) d(c) , apply
+select 1 from (values(1)) d(c) , d(c)
+select 1 from (values(1)) d(c) , nolock
+select 1 from (values(1)) d(c) , t
+select 1 from (values(1)) d(c) , x
+select 1 from (values(1)) d(c) where 1=1
+select 1 from apply
+select 1 from apply ( (select 1 c) )
+select 1 from apply ( )
+select 1 from apply ( ) apply
+select 1 from apply ( ) nolock
+select 1 from apply ( ) t
+select 1 from apply ( ) x
+select 1 from apply ( apply )
+select 1 from apply ( nolock )
+select 1 from apply ( t )
+select 1 from apply ( x )
+select 1 from apply , (select 1 c) apply
+select 1 from apply , (select 1 c) d(c)
+select 1 from apply , (select 1 c) nolock
+select 1 from apply , (select 1 c) t
+select 1 from apply , (select 1 c) x
+select 1 from apply , (values(1)) apply
+select 1 from apply , (values(1)) d(c)
+select 1 from apply , (values(1)) nolock
+select 1 from apply , (values(1)) t
+select 1 from apply , (values(1)) x
+select 1 from apply , apply
+select 1 from apply , apply apply
+select 1 from apply , apply nolock
+select 1 from apply , apply t
+select 1 from apply , apply x
+select 1 from apply , d(c)
+select 1 from apply , d(c) apply
+select 1 from apply , d(c) nolock
+select 1 from apply , d(c) t
+select 1 from apply , d(c) x
+select 1 from apply , nolock
+select 1 from apply , nolock apply
+select 1 from apply , nolock nolock
+select 1 from apply , nolock t
+select 1 from apply , nolock x
+select 1 from apply , t
+select 1 from apply , t apply
+select 1 from apply , t nolock
+select 1 from apply , t t
+select 1 from apply , t x
+select 1 from apply , x
+select 1 from apply , x apply
+select 1 from apply , x nolock
+select 1 from apply , x t
+select 1 from apply , x x
+select 1 from apply apply
+select 1 from apply apply , apply
+select 1 from apply apply , d(c)
+select 1 from apply apply , nolock
+select 1 from apply apply , t
+select 1 from apply apply , x
+select 1 from apply apply where 1=1
+select 1 from apply apply where a=b
+select 1 from apply as apply
+select 1 from apply as nolock
+select 1 from apply as t
+select 1 from apply as x
+select 1 from apply cross apply apply
+select 1 from apply cross apply d(c)
+select 1 from apply cross apply nolock
+select 1 from apply cross apply t
+select 1 from apply cross apply x
+select 1 from apply cross join apply
+select 1 from apply cross join d(c)
+select 1 from apply cross join nolock
+select 1 from apply cross join t
+select 1 from apply cross join x
+select 1 from apply nolock
+select 1 from apply nolock , apply
+select 1 from apply nolock , d(c)
+select 1 from apply nolock , nolock
+select 1 from apply nolock , t
+select 1 from apply nolock , x
+select 1 from apply nolock where 1=1
+select 1 from apply nolock where a=b
+select 1 from apply outer apply apply
+select 1 from apply outer apply d(c)
+select 1 from apply outer apply nolock
+select 1 from apply outer apply t
+select 1 from apply outer apply x
+select 1 from apply t
+select 1 from apply t , apply
+select 1 from apply t , d(c)
+select 1 from apply t , nolock
+select 1 from apply t , t
+select 1 from apply t , x
+select 1 from apply t where 1=1
+select 1 from apply t where a=b
+select 1 from apply where 1=1
+select 1 from apply where 1=1 (select 1 c)
+select 1 from apply where a=b
+select 1 from apply x
+select 1 from apply x , apply
+select 1 from apply x , d(c)
+select 1 from apply x , nolock
+select 1 from apply x , t
+select 1 from apply x , x
+select 1 from apply x where 1=1
+select 1 from apply x where a=b
+select 1 from d(c)
+select 1 from d(c) , (select 1 c) apply
+select 1 from d(c) , (select 1 c) d(c)
+select 1 from d(c) , (select 1 c) nolock
+select 1 from d(c) , (select 1 c) t
+select 1 from d(c) , (select 1 c) x
+select 1 from d(c) , (values(1)) apply
+select 1 from d(c) , (values(1)) d(c)
+select 1 from d(c) , (values(1)) nolock
+select 1 from d(c) , (values(1)) t
+select 1 from d(c) , (values(1)) x
+select 1 from d(c) , apply
+select 1 from d(c) , apply apply
+select 1 from d(c) , apply nolock
+select 1 from d(c) , apply t
+select 1 from d(c) , apply x
+select 1 from d(c) , d(c)
+select 1 from d(c) , d(c) apply
+select 1 from d(c) , d(c) nolock
+select 1 from d(c) , d(c) t
+select 1 from d(c) , d(c) x
+select 1 from d(c) , nolock
+select 1 from d(c) , nolock apply
+select 1 from d(c) , nolock nolock
+select 1 from d(c) , nolock t
+select 1 from d(c) , nolock x
+select 1 from d(c) , t
+select 1 from d(c) , t apply
+select 1 from d(c) , t nolock
+select 1 from d(c) , t t
+select 1 from d(c) , t x
+select 1 from d(c) , x
+select 1 from d(c) , x apply
+select 1 from d(c) , x nolock
+select 1 from d(c) , x t
+select 1 from d(c) , x x
+select 1 from d(c) apply
+select 1 from d(c) apply , apply
+select 1 from d(c) apply , d(c)
+select 1 from d(c) apply , nolock
+select 1 from d(c) apply , t
+select 1 from d(c) apply , x
+select 1 from d(c) apply where 1=1
+select 1 from d(c) apply where a=b
+select 1 from d(c) as apply
+select 1 from d(c) as nolock
+select 1 from d(c) as t
+select 1 from d(c) as x
+select 1 from d(c) cross apply apply
+select 1 from d(c) cross apply d(c)
+select 1 from d(c) cross apply nolock
+select 1 from d(c) cross apply t
+select 1 from d(c) cross apply x
+select 1 from d(c) cross join apply
+select 1 from d(c) cross join d(c)
+select 1 from d(c) cross join nolock
+select 1 from d(c) cross join t
+select 1 from d(c) cross join x
+select 1 from d(c) nolock
+select 1 from d(c) nolock , apply
+select 1 from d(c) nolock , d(c)
+select 1 from d(c) nolock , nolock
+select 1 from d(c) nolock , t
+select 1 from d(c) nolock , x
+select 1 from d(c) nolock where 1=1
+select 1 from d(c) nolock where a=b
+select 1 from d(c) outer apply apply
+select 1 from d(c) outer apply d(c)
+select 1 from d(c) outer apply nolock
+select 1 from d(c) outer apply t
+select 1 from d(c) outer apply x
+select 1 from d(c) t
+select 1 from d(c) t , apply
+select 1 from d(c) t , d(c)
+select 1 from d(c) t , nolock
+select 1 from d(c) t , t
+select 1 from d(c) t , x
+select 1 from d(c) t where 1=1
+select 1 from d(c) t where a=b
+select 1 from d(c) where 1=1
+select 1 from d(c) where 1=1 (select 1 c)
+select 1 from d(c) where a=b
+select 1 from d(c) x
+select 1 from d(c) x , apply
+select 1 from d(c) x , d(c)
+select 1 from d(c) x , nolock
+select 1 from d(c) x , t
+select 1 from d(c) x , x
+select 1 from d(c) x where 1=1
+select 1 from d(c) x where a=b
+select 1 from nolock
+select 1 from nolock ( (select 1 c) )
+select 1 from nolock ( )
+select 1 from nolock ( ) apply
+select 1 from nolock ( ) nolock
+select 1 from nolock ( ) t
+select 1 from nolock ( ) x
+select 1 from nolock ( apply )
+select 1 from nolock ( nolock )
+select 1 from nolock ( t )
+select 1 from nolock ( x )
+select 1 from nolock , (select 1 c) apply
+select 1 from nolock , (select 1 c) d(c)
+select 1 from nolock , (select 1 c) nolock
+select 1 from nolock , (select 1 c) t
+select 1 from nolock , (select 1 c) x
+select 1 from nolock , (values(1)) apply
+select 1 from nolock , (values(1)) d(c)
+select 1 from nolock , (values(1)) nolock
+select 1 from nolock , (values(1)) t
+select 1 from nolock , (values(1)) x
+select 1 from nolock , apply
+select 1 from nolock , apply apply
+select 1 from nolock , apply nolock
+select 1 from nolock , apply t
+select 1 from nolock , apply x
+select 1 from nolock , d(c)
+select 1 from nolock , d(c) apply
+select 1 from nolock , d(c) nolock
+select 1 from nolock , d(c) t
+select 1 from nolock , d(c) x
+select 1 from nolock , nolock
+select 1 from nolock , nolock apply
+select 1 from nolock , nolock nolock
+select 1 from nolock , nolock t
+select 1 from nolock , nolock x
+select 1 from nolock , t
+select 1 from nolock , t apply
+select 1 from nolock , t nolock
+select 1 from nolock , t t
+select 1 from nolock , t x
+select 1 from nolock , x
+select 1 from nolock , x apply
+select 1 from nolock , x nolock
+select 1 from nolock , x t
+select 1 from nolock , x x
+select 1 from nolock apply
+select 1 from nolock apply , apply
+select 1 from nolock apply , d(c)
+select 1 from nolock apply , nolock
+select 1 from nolock apply , t
+select 1 from nolock apply , x
+select 1 from nolock apply where 1=1
+select 1 from nolock apply where a=b
+select 1 from nolock as apply
+select 1 from nolock as nolock
+select 1 from nolock as t
+select 1 from nolock as x
+select 1 from nolock cross apply apply
+select 1 from nolock cross apply d(c)
+select 1 from nolock cross apply nolock
+select 1 from nolock cross apply t
+select 1 from nolock cross apply x
+select 1 from nolock cross join apply
+select 1 from nolock cross join d(c)
+select 1 from nolock cross join nolock
+select 1 from nolock cross join t
+select 1 from nolock cross join x
+select 1 from nolock nolock
+select 1 from nolock nolock , apply
+select 1 from nolock nolock , d(c)
+select 1 from nolock nolock , nolock
+select 1 from nolock nolock , t
+select 1 from nolock nolock , x
+select 1 from nolock nolock where 1=1
+select 1 from nolock nolock where a=b
+select 1 from nolock outer apply apply
+select 1 from nolock outer apply d(c)
+select 1 from nolock outer apply nolock
+select 1 from nolock outer apply t
+select 1 from nolock outer apply x
+select 1 from nolock t
+select 1 from nolock t , apply
+select 1 from nolock t , d(c)
+select 1 from nolock t , nolock
+select 1 from nolock t , t
+select 1 from nolock t , x
+select 1 from nolock t where 1=1
+select 1 from nolock t where a=b
+select 1 from nolock where 1=1
+select 1 from nolock where 1=1 (select 1 c)
+select 1 from nolock where a=b
+select 1 from nolock x
+select 1 from nolock x , apply
+select 1 from nolock x , d(c)
+select 1 from nolock x , nolock
+select 1 from nolock x , t
+select 1 from nolock x , x
+select 1 from nolock x where 1=1
+select 1 from nolock x where a=b
+select 1 from t
+select 1 from t ( nolock )
+select 1 from t , (select 1 c) apply
+select 1 from t , (select 1 c) d(c)
+select 1 from t , (select 1 c) nolock
+select 1 from t , (select 1 c) x
+select 1 from t , (values(1)) d(c)
+select 1 from t , apply
+select 1 from t , apply apply
+select 1 from t , apply nolock
+select 1 from t , apply t
+select 1 from t , apply x
+select 1 from t , d(c)
+select 1 from t , d(c) apply
+select 1 from t , d(c) nolock
+select 1 from t , d(c) t
+select 1 from t , d(c) x
+select 1 from t , nolock
+select 1 from t , nolock apply
+select 1 from t , nolock nolock
+select 1 from t , nolock t
+select 1 from t , nolock x
+select 1 from t , t apply
+select 1 from t , t nolock
+select 1 from t , t x
+select 1 from t , x
+select 1 from t , x apply
+select 1 from t , x nolock
+select 1 from t , x t
+select 1 from t , x x
+select 1 from t apply
+select 1 from t apply , apply
+select 1 from t apply , d(c)
+select 1 from t apply , nolock
+select 1 from t apply , t
+select 1 from t apply , x
+select 1 from t apply where 1=1
+select 1 from t apply where a=b
+select 1 from t as apply
+select 1 from t as nolock
+select 1 from t as t
+select 1 from t as x
+select 1 from t cross apply apply
+select 1 from t cross apply d(c)
+select 1 from t cross apply nolock
+select 1 from t cross apply x
+select 1 from t cross join apply
+select 1 from t cross join d(c)
+select 1 from t cross join nolock
+select 1 from t cross join x
+select 1 from t nolock
+select 1 from t nolock , apply
+select 1 from t nolock , d(c)
+select 1 from t nolock , nolock
+select 1 from t nolock , t
+select 1 from t nolock , x
+select 1 from t nolock where 1=1
+select 1 from t nolock where a=b
+select 1 from t outer apply apply
+select 1 from t outer apply d(c)
+select 1 from t outer apply nolock
+select 1 from t outer apply x
+select 1 from t t
+select 1 from t t , apply
+select 1 from t t , d(c)
+select 1 from t t , nolock
+select 1 from t t , x
+select 1 from t t where 1=1
+select 1 from t t where a=b
+select 1 from t where 1=1
+select 1 from t where 1=1 (select 1 c)
+select 1 from t where a=b
+select 1 from t x
+select 1 from t x , apply
+select 1 from t x , d(c)
+select 1 from t x , nolock
+select 1 from t x , t
+select 1 from t x , x
+select 1 from t x where 1=1
+select 1 from t x where a=b
+select 1 from x
+select 1 from x ( (select 1 c) )
+select 1 from x ( )
+select 1 from x ( ) apply
+select 1 from x ( ) nolock
+select 1 from x ( ) t
+select 1 from x ( ) x
+select 1 from x ( apply )
+select 1 from x ( nolock )
+select 1 from x ( t )
+select 1 from x ( x )
+select 1 from x , (select 1 c) apply
+select 1 from x , (select 1 c) d(c)
+select 1 from x , (select 1 c) nolock
+select 1 from x , (select 1 c) t
+select 1 from x , (select 1 c) x
+select 1 from x , (values(1)) apply
+select 1 from x , (values(1)) d(c)
+select 1 from x , (values(1)) nolock
+select 1 from x , (values(1)) t
+select 1 from x , (values(1)) x
+select 1 from x , apply
+select 1 from x , apply apply
+select 1 from x , apply nolock
+select 1 from x , apply t
+select 1 from x , apply x
+select 1 from x , d(c)
+select 1 from x , d(c) apply
+select 1 from x , d(c) nolock
+select 1 from x , d(c) t
+select 1 from x , d(c) x
+select 1 from x , nolock
+select 1 from x , nolock apply
+select 1 from x , nolock nolock
+select 1 from x , nolock t
+select 1 from x , nolock x
+select 1 from x , t
+select 1 from x , t apply
+select 1 from x , t nolock
+select 1 from x , t t
+select 1 from x , t x
+select 1 from x , x
+select 1 from x , x apply
+select 1 from x , x nolock
+select 1 from x , x t
+select 1 from x , x x
+select 1 from x apply
+select 1 from x apply , apply
+select 1 from x apply , d(c)
+select 1 from x apply , nolock
+select 1 from x apply , t
+select 1 from x apply , x
+select 1 from x apply where 1=1
+select 1 from x apply where a=b
+select 1 from x as apply
+select 1 from x as nolock
+select 1 from x as t
+select 1 from x as x
+select 1 from x cross apply apply
+select 1 from x cross apply d(c)
+select 1 from x cross apply nolock
+select 1 from x cross apply t
+select 1 from x cross apply x
+select 1 from x cross join apply
+select 1 from x cross join d(c)
+select 1 from x cross join nolock
+select 1 from x cross join t
+select 1 from x cross join x
+select 1 from x nolock
+select 1 from x nolock , apply
+select 1 from x nolock , d(c)
+select 1 from x nolock , nolock
+select 1 from x nolock , t
+select 1 from x nolock , x
+select 1 from x nolock where 1=1
+select 1 from x nolock where a=b
+select 1 from x outer apply apply
+select 1 from x outer apply d(c)
+select 1 from x outer apply nolock
+select 1 from x outer apply t
+select 1 from x outer apply x
+select 1 from x t
+select 1 from x t , apply
+select 1 from x t , d(c)
+select 1 from x t , nolock
+select 1 from x t , t
+select 1 from x t , x
+select 1 from x t where 1=1
+select 1 from x t where a=b
+select 1 from x where 1=1
+select 1 from x where 1=1 (select 1 c)
+select 1 from x where a=b
+select 1 from x x
+select 1 from x x , apply
+select 1 from x x , d(c)
+select 1 from x x , nolock
+select 1 from x x , t
+select 1 from x x , x
+select 1 from x x where 1=1
+select 1 from x x where a=b

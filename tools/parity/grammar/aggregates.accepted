@@ -1,0 +1,521 @@
+select ( 1 )
+select ( 1 ) a
+select ( 1 ) b
+select ( 1 ) c
+select ( 1 ) count
+select ( 1 ) from t
+select ( 1 ) max
+select ( 1 ) rows
+select ( 1 ) sum
+select ( a ) from t
+select ( b ) from t
+select * , * from t
+select * , 1 from t
+select * , a from t
+select * , b from t
+select * from t
+select * from t , a
+select * from t , b
+select * from t , c
+select * from t , count
+select * from t , max
+select * from t , rows
+select * from t , sum
+select * from t , unbounded preceding
+select * from t a
+select * from t as a
+select * from t as b
+select * from t as c
+select * from t as count
+select * from t as max
+select * from t as rows
+select * from t as sum
+select * from t b
+select * from t c
+select * from t count
+select * from t max
+select * from t order by 1
+select * from t order by a
+select * from t order by b
+select * from t rows
+select * from t sum
+select 1
+select 1 * 1
+select 1 * 1 a
+select 1 * 1 b
+select 1 * 1 c
+select 1 * 1 count
+select 1 * 1 from t
+select 1 * 1 max
+select 1 * 1 rows
+select 1 * 1 sum
+select 1 * a from t
+select 1 * b from t
+select 1 , * from t
+select 1 , 1
+select 1 , 1 a
+select 1 , 1 b
+select 1 , 1 c
+select 1 , 1 count
+select 1 , 1 from t
+select 1 , 1 max
+select 1 , 1 rows
+select 1 , 1 sum
+select 1 , a from t
+select 1 , b from t
+select 1 a
+select 1 a , 1
+select 1 a from t
+select 1 a from t a
+select 1 a from t b
+select 1 a from t c
+select 1 a from t count
+select 1 a from t max
+select 1 a from t rows
+select 1 a from t sum
+select 1 a having 1=1
+select 1 a order by 1
+select 1 a order by a
+select 1 as a
+select 1 as a from t
+select 1 as b
+select 1 as b from t
+select 1 as c
+select 1 as c from t
+select 1 as count
+select 1 as count from t
+select 1 as max
+select 1 as max from t
+select 1 as rows
+select 1 as rows from t
+select 1 as sum
+select 1 as sum from t
+select 1 b
+select 1 b , 1
+select 1 b from t
+select 1 b from t a
+select 1 b from t b
+select 1 b from t c
+select 1 b from t count
+select 1 b from t max
+select 1 b from t rows
+select 1 b from t sum
+select 1 b having 1=1
+select 1 b order by 1
+select 1 b order by b
+select 1 c
+select 1 c , 1
+select 1 c from t
+select 1 c from t a
+select 1 c from t b
+select 1 c from t c
+select 1 c from t count
+select 1 c from t max
+select 1 c from t rows
+select 1 c from t sum
+select 1 c having 1=1
+select 1 c order by 1
+select 1 c order by c
+select 1 count
+select 1 count , 1
+select 1 count from t
+select 1 count from t a
+select 1 count from t b
+select 1 count from t c
+select 1 count from t count
+select 1 count from t max
+select 1 count from t rows
+select 1 count from t sum
+select 1 count having 1=1
+select 1 count order by 1
+select 1 count order by count
+select 1 from t
+select 1 from t , a
+select 1 from t , b
+select 1 from t , c
+select 1 from t , count
+select 1 from t , max
+select 1 from t , rows
+select 1 from t , sum
+select 1 from t , unbounded preceding
+select 1 from t a
+select 1 from t as a
+select 1 from t as b
+select 1 from t as c
+select 1 from t as count
+select 1 from t as max
+select 1 from t as rows
+select 1 from t as sum
+select 1 from t b
+select 1 from t c
+select 1 from t count
+select 1 from t group by a
+select 1 from t group by b
+select 1 from t having 1=1
+select 1 from t max
+select 1 from t order by 1
+select 1 from t order by a
+select 1 from t order by b
+select 1 from t rows
+select 1 from t sum
+select 1 group by ( )
+select 1 having 1=1
+select 1 max
+select 1 max , 1
+select 1 max from t
+select 1 max from t a
+select 1 max from t b
+select 1 max from t c
+select 1 max from t count
+select 1 max from t max
+select 1 max from t rows
+select 1 max from t sum
+select 1 max having 1=1
+select 1 max order by 1
+select 1 max order by max
+select 1 order by 1
+select 1 rows
+select 1 rows , 1
+select 1 rows from t
+select 1 rows from t a
+select 1 rows from t b
+select 1 rows from t c
+select 1 rows from t count
+select 1 rows from t max
+select 1 rows from t rows
+select 1 rows from t sum
+select 1 rows having 1=1
+select 1 rows order by 1
+select 1 rows order by rows
+select 1 sum
+select 1 sum , 1
+select 1 sum from t
+select 1 sum from t a
+select 1 sum from t b
+select 1 sum from t c
+select 1 sum from t count
+select 1 sum from t max
+select 1 sum from t rows
+select 1 sum from t sum
+select 1 sum having 1=1
+select 1 sum order by 1
+select 1 sum order by sum
+select a * 1 from t
+select a * a from t
+select a * b from t
+select a , * from t
+select a , 1 from t
+select a , a from t
+select a , b from t
+select a a from t
+select a a from t a
+select a a from t b
+select a a from t c
+select a a from t count
+select a a from t max
+select a a from t rows
+select a a from t sum
+select a as a from t
+select a as b from t
+select a as c from t
+select a as count from t
+select a as max from t
+select a as rows from t
+select a as sum from t
+select a b from t
+select a b from t a
+select a b from t b
+select a b from t c
+select a b from t count
+select a b from t max
+select a b from t rows
+select a b from t sum
+select a c from t
+select a c from t a
+select a c from t b
+select a c from t c
+select a c from t count
+select a c from t max
+select a c from t rows
+select a c from t sum
+select a count from t
+select a count from t a
+select a count from t b
+select a count from t c
+select a count from t count
+select a count from t max
+select a count from t rows
+select a count from t sum
+select a from t
+select a from t , a
+select a from t , b
+select a from t , c
+select a from t , count
+select a from t , max
+select a from t , rows
+select a from t , sum
+select a from t , unbounded preceding
+select a from t a
+select a from t as a
+select a from t as b
+select a from t as c
+select a from t as count
+select a from t as max
+select a from t as rows
+select a from t as sum
+select a from t b
+select a from t c
+select a from t count
+select a from t group by a
+select a from t max
+select a from t order by 1
+select a from t order by a
+select a from t order by b
+select a from t rows
+select a from t sum
+select a max from t
+select a max from t a
+select a max from t b
+select a max from t c
+select a max from t count
+select a max from t max
+select a max from t rows
+select a max from t sum
+select a rows from t
+select a rows from t a
+select a rows from t b
+select a rows from t c
+select a rows from t count
+select a rows from t max
+select a rows from t rows
+select a rows from t sum
+select a sum from t
+select a sum from t a
+select a sum from t b
+select a sum from t c
+select a sum from t count
+select a sum from t max
+select a sum from t rows
+select a sum from t sum
+select b * 1 from t
+select b * a from t
+select b * b from t
+select b , * from t
+select b , 1 from t
+select b , a from t
+select b , b from t
+select b a from t
+select b a from t a
+select b a from t b
+select b a from t c
+select b a from t count
+select b a from t max
+select b a from t rows
+select b a from t sum
+select b as a from t
+select b as b from t
+select b as c from t
+select b as count from t
+select b as max from t
+select b as rows from t
+select b as sum from t
+select b b from t
+select b b from t a
+select b b from t b
+select b b from t c
+select b b from t count
+select b b from t max
+select b b from t rows
+select b b from t sum
+select b c from t
+select b c from t a
+select b c from t b
+select b c from t c
+select b c from t count
+select b c from t max
+select b c from t rows
+select b c from t sum
+select b count from t
+select b count from t a
+select b count from t b
+select b count from t c
+select b count from t count
+select b count from t max
+select b count from t rows
+select b count from t sum
+select b from t
+select b from t , a
+select b from t , b
+select b from t , c
+select b from t , count
+select b from t , max
+select b from t , rows
+select b from t , sum
+select b from t , unbounded preceding
+select b from t a
+select b from t as a
+select b from t as b
+select b from t as c
+select b from t as count
+select b from t as max
+select b from t as rows
+select b from t as sum
+select b from t b
+select b from t c
+select b from t count
+select b from t group by b
+select b from t max
+select b from t order by 1
+select b from t order by a
+select b from t order by b
+select b from t rows
+select b from t sum
+select b max from t
+select b max from t a
+select b max from t b
+select b max from t c
+select b max from t count
+select b max from t max
+select b max from t rows
+select b max from t sum
+select b rows from t
+select b rows from t a
+select b rows from t b
+select b rows from t c
+select b rows from t count
+select b rows from t max
+select b rows from t rows
+select b rows from t sum
+select b sum from t
+select b sum from t a
+select b sum from t b
+select b sum from t c
+select b sum from t count
+select b sum from t max
+select b sum from t rows
+select b sum from t sum
+select c from t , a
+select c from t , b
+select c from t , c
+select c from t , count
+select c from t , max
+select c from t , rows
+select c from t , sum
+select c from t , unbounded preceding
+select count ( * )
+select count ( 1 )
+select count from t , a
+select count from t , b
+select count from t , c
+select count from t , count
+select count from t , max
+select count from t , rows
+select count from t , sum
+select count from t , unbounded preceding
+select distinct ( 1 )
+select distinct * from t
+select distinct * from t a
+select distinct * from t b
+select distinct * from t c
+select distinct * from t count
+select distinct * from t max
+select distinct * from t rows
+select distinct * from t sum
+select distinct 1
+select distinct 1 * 1
+select distinct 1 , 1
+select distinct 1 a
+select distinct 1 a from t
+select distinct 1 as a
+select distinct 1 as b
+select distinct 1 as c
+select distinct 1 as count
+select distinct 1 as max
+select distinct 1 as rows
+select distinct 1 as sum
+select distinct 1 b
+select distinct 1 b from t
+select distinct 1 c
+select distinct 1 c from t
+select distinct 1 count
+select distinct 1 count from t
+select distinct 1 from t
+select distinct 1 from t a
+select distinct 1 from t b
+select distinct 1 from t c
+select distinct 1 from t count
+select distinct 1 from t max
+select distinct 1 from t rows
+select distinct 1 from t sum
+select distinct 1 having 1=1
+select distinct 1 max
+select distinct 1 max from t
+select distinct 1 order by 1
+select distinct 1 rows
+select distinct 1 rows from t
+select distinct 1 sum
+select distinct 1 sum from t
+select distinct a a from t
+select distinct a b from t
+select distinct a c from t
+select distinct a count from t
+select distinct a from t
+select distinct a from t a
+select distinct a from t b
+select distinct a from t c
+select distinct a from t count
+select distinct a from t max
+select distinct a from t rows
+select distinct a from t sum
+select distinct a max from t
+select distinct a rows from t
+select distinct a sum from t
+select distinct b a from t
+select distinct b b from t
+select distinct b c from t
+select distinct b count from t
+select distinct b from t
+select distinct b from t a
+select distinct b from t b
+select distinct b from t c
+select distinct b from t count
+select distinct b from t max
+select distinct b from t rows
+select distinct b from t sum
+select distinct b max from t
+select distinct b rows from t
+select distinct b sum from t
+select max ( 1 )
+select max from t , a
+select max from t , b
+select max from t , c
+select max from t , count
+select max from t , max
+select max from t , rows
+select max from t , sum
+select max from t , unbounded preceding
+select rows from t , a
+select rows from t , b
+select rows from t , c
+select rows from t , count
+select rows from t , max
+select rows from t , rows
+select rows from t , sum
+select rows from t , unbounded preceding
+select sum ( 1 )
+select sum from t , a
+select sum from t , b
+select sum from t , c
+select sum from t , count
+select sum from t , max
+select sum from t , rows
+select sum from t , sum
+select sum from t , unbounded preceding
+select unbounded preceding from t , a
+select unbounded preceding from t , b
+select unbounded preceding from t , c
+select unbounded preceding from t , count
+select unbounded preceding from t , max
+select unbounded preceding from t , rows
+select unbounded preceding from t , sum
+select unbounded preceding from t , unbounded preceding

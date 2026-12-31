@@ -78,4 +78,8 @@ public sealed class ExtendedEventsMetadataTests
         var ex = sim.AssertSqlError($"execute as login = 'lo'; select count(*) from {view}", 300);
         AreEqual(297, ex.Errors[1].Number);
     }
+
+    [TestMethod]
+    public void ADescriptionsTrailingSpace_IsKept()
+        => AreEqual(1, new Simulation().ExecuteScalar("select count(*) from sys.dm_xe_object_columns where name = 'phase_number' and description like '% of the session '"));
 }

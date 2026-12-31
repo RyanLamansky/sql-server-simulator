@@ -1,0 +1,26 @@
+begin create table #q
+words 4
+statement
+(
+)
+a
+int
+,
+not
+null
+primary key
+unique
+identity
+default
+1
+b
+as
+constraint
+c
+check
+(a>0)
+(1)
+varchar
+references
+(a)
+clustered

@@ -1,0 +1,3 @@
+select a from t with ( 0 )
+select a from t with ( 0 ) order by a
+select a from t with ( 0 ) where a = 1

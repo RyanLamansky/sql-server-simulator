@@ -1,0 +1,26 @@
+begin update t
+words 4
+statement
+set
+a
+=
+1
+,
+b
+where
+from
+t
+x
+top
+(
+)
+1=1
+default
+output
+inserted.a
+deleted.b
+null
++=
+t.a
+with
+(rowlock)

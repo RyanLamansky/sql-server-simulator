@@ -1,0 +1,21 @@
+begin with
+words 4
+statement
+c
+as
+(select 1 x)
+,
+select * from c
+(x)
+d
+update c set x = 1
+delete c
+insert t
+;
+union all
+select 1
+(select 1)
+select * from d
+order by 1
+option (maxrecursion 5)
+delete t

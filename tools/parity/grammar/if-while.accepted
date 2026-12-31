@@ -1,0 +1,382 @@
+( (select 1) )
+( select 1 )
+(select 1)
+(select 1) (select 1)
+(select 1) (select 1) (select 1)
+(select 1) (select 1) ;
+(select 1) (select 1) declare @q int
+(select 1) (select 1) print 'x'
+(select 1) (select 1) return
+(select 1) (select 1) select 1
+(select 1) (select 1) set nocount on
+(select 1) ;
+(select 1) ; (select 1)
+(select 1) ; ;
+(select 1) ; declare @q int
+(select 1) ; print 'x'
+(select 1) ; return
+(select 1) ; select 1
+(select 1) ; set nocount on
+(select 1) declare @q int
+(select 1) declare @q int ;
+(select 1) declare @q int print 'x'
+(select 1) declare @q int return
+(select 1) declare @q int select 1
+(select 1) declare @q int set nocount on
+(select 1) print 'x'
+(select 1) print 'x' (select 1)
+(select 1) print 'x' ;
+(select 1) print 'x' declare @q int
+(select 1) print 'x' print 'x'
+(select 1) print 'x' return
+(select 1) print 'x' select 1
+(select 1) print 'x' set nocount on
+(select 1) return
+(select 1) return ;
+(select 1) return declare @q int
+(select 1) return print 'x'
+(select 1) return return
+(select 1) return select 1
+(select 1) return set nocount on
+(select 1) select 1
+(select 1) select 1 (select 1)
+(select 1) select 1 ;
+(select 1) select 1 declare @q int
+(select 1) select 1 print 'x'
+(select 1) select 1 return
+(select 1) select 1 select 1
+(select 1) select 1 set nocount on
+(select 1) set nocount on
+(select 1) set nocount on (select 1)
+(select 1) set nocount on ;
+(select 1) set nocount on declare @q int
+(select 1) set nocount on print 'x'
+(select 1) set nocount on return
+(select 1) set nocount on select 1
+(select 1) set nocount on set nocount on
+; (select 1)
+; (select 1) (select 1)
+; (select 1) ;
+; (select 1) declare @q int
+; (select 1) print 'x'
+; (select 1) return
+; (select 1) select 1
+; (select 1) set nocount on
+; ; (select 1)
+; ; declare @q int
+; ; print 'x'
+; ; return
+; ; select 1
+; ; set nocount on
+; declare @q int
+; declare @q int ;
+; declare @q int print 'x'
+; declare @q int return
+; declare @q int select 1
+; declare @q int set nocount on
+; print 'x'
+; print 'x' (select 1)
+; print 'x' ;
+; print 'x' declare @q int
+; print 'x' print 'x'
+; print 'x' return
+; print 'x' select 1
+; print 'x' set nocount on
+; return
+; return ;
+; return declare @q int
+; return print 'x'
+; return return
+; return select 1
+; return set nocount on
+; select 1
+; select 1 (select 1)
+; select 1 ;
+; select 1 declare @q int
+; select 1 print 'x'
+; select 1 return
+; select 1 select 1
+; select 1 set nocount on
+; set nocount on
+; set nocount on (select 1)
+; set nocount on ;
+; set nocount on declare @q int
+; set nocount on print 'x'
+; set nocount on return
+; set nocount on select 1
+; set nocount on set nocount on
+begin (select 1) end
+begin declare @q int end
+begin print 'x' end
+begin return end
+begin select 1 end
+begin set nocount on end
+declare @q int
+declare @q int ;
+declare @q int ; (select 1)
+declare @q int ; ;
+declare @q int ; print 'x'
+declare @q int ; return
+declare @q int ; select 1
+declare @q int ; set nocount on
+declare @q int print 'x'
+declare @q int print 'x' (select 1)
+declare @q int print 'x' ;
+declare @q int print 'x' print 'x'
+declare @q int print 'x' return
+declare @q int print 'x' select 1
+declare @q int print 'x' set nocount on
+declare @q int return
+declare @q int return ;
+declare @q int return print 'x'
+declare @q int return return
+declare @q int return select 1
+declare @q int return set nocount on
+declare @q int select 1
+declare @q int select 1 (select 1)
+declare @q int select 1 ;
+declare @q int select 1 print 'x'
+declare @q int select 1 return
+declare @q int select 1 select 1
+declare @q int select 1 set nocount on
+declare @q int set nocount on
+declare @q int set nocount on (select 1)
+declare @q int set nocount on ;
+declare @q int set nocount on print 'x'
+declare @q int set nocount on return
+declare @q int set nocount on select 1
+declare @q int set nocount on set nocount on
+if 1=0 (select 1)
+if 1=0 declare @q int
+if 1=0 print 'x'
+if 1=0 return
+if 1=0 select 1
+if 1=0 set nocount on
+if 1=1 (select 1)
+if 1=1 declare @q int
+if 1=1 print 'x'
+if 1=1 return
+if 1=1 select 1
+if 1=1 set nocount on
+print 'x'
+print 'x' (select 1)
+print 'x' (select 1) (select 1)
+print 'x' (select 1) ;
+print 'x' (select 1) declare @q int
+print 'x' (select 1) print 'x'
+print 'x' (select 1) return
+print 'x' (select 1) select 1
+print 'x' (select 1) set nocount on
+print 'x' ;
+print 'x' ; (select 1)
+print 'x' ; ;
+print 'x' ; declare @q int
+print 'x' ; print 'x'
+print 'x' ; return
+print 'x' ; select 1
+print 'x' ; set nocount on
+print 'x' declare @q int
+print 'x' declare @q int ;
+print 'x' declare @q int print 'x'
+print 'x' declare @q int return
+print 'x' declare @q int select 1
+print 'x' declare @q int set nocount on
+print 'x' print 'x'
+print 'x' print 'x' (select 1)
+print 'x' print 'x' ;
+print 'x' print 'x' declare @q int
+print 'x' print 'x' print 'x'
+print 'x' print 'x' return
+print 'x' print 'x' select 1
+print 'x' print 'x' set nocount on
+print 'x' return
+print 'x' return ;
+print 'x' return declare @q int
+print 'x' return print 'x'
+print 'x' return return
+print 'x' return select 1
+print 'x' return set nocount on
+print 'x' select 1
+print 'x' select 1 (select 1)
+print 'x' select 1 ;
+print 'x' select 1 declare @q int
+print 'x' select 1 print 'x'
+print 'x' select 1 return
+print 'x' select 1 select 1
+print 'x' select 1 set nocount on
+print 'x' set nocount on
+print 'x' set nocount on (select 1)
+print 'x' set nocount on ;
+print 'x' set nocount on declare @q int
+print 'x' set nocount on print 'x'
+print 'x' set nocount on return
+print 'x' set nocount on select 1
+print 'x' set nocount on set nocount on
+return
+return ;
+return ; (select 1)
+return ; ;
+return ; declare @q int
+return ; print 'x'
+return ; return
+return ; select 1
+return ; set nocount on
+return declare @q int
+return declare @q int ;
+return declare @q int print 'x'
+return declare @q int return
+return declare @q int select 1
+return declare @q int set nocount on
+return print 'x'
+return print 'x' (select 1)
+return print 'x' ;
+return print 'x' declare @q int
+return print 'x' print 'x'
+return print 'x' return
+return print 'x' select 1
+return print 'x' set nocount on
+return return
+return return ;
+return return declare @q int
+return return print 'x'
+return return return
+return return select 1
+return return set nocount on
+return select 1
+return select 1 (select 1)
+return select 1 ;
+return select 1 declare @q int
+return select 1 print 'x'
+return select 1 return
+return select 1 select 1
+return select 1 set nocount on
+return set nocount on
+return set nocount on (select 1)
+return set nocount on ;
+return set nocount on declare @q int
+return set nocount on print 'x'
+return set nocount on return
+return set nocount on select 1
+return set nocount on set nocount on
+select 1
+select 1 (select 1)
+select 1 (select 1) (select 1)
+select 1 (select 1) ;
+select 1 (select 1) declare @q int
+select 1 (select 1) print 'x'
+select 1 (select 1) return
+select 1 (select 1) select 1
+select 1 (select 1) set nocount on
+select 1 ;
+select 1 ; (select 1)
+select 1 ; ;
+select 1 ; declare @q int
+select 1 ; print 'x'
+select 1 ; return
+select 1 ; select 1
+select 1 ; set nocount on
+select 1 declare @q int
+select 1 declare @q int ;
+select 1 declare @q int print 'x'
+select 1 declare @q int return
+select 1 declare @q int select 1
+select 1 declare @q int set nocount on
+select 1 print 'x'
+select 1 print 'x' (select 1)
+select 1 print 'x' ;
+select 1 print 'x' declare @q int
+select 1 print 'x' print 'x'
+select 1 print 'x' return
+select 1 print 'x' select 1
+select 1 print 'x' set nocount on
+select 1 return
+select 1 return ;
+select 1 return declare @q int
+select 1 return print 'x'
+select 1 return return
+select 1 return select 1
+select 1 return set nocount on
+select 1 select 1
+select 1 select 1 (select 1)
+select 1 select 1 ;
+select 1 select 1 declare @q int
+select 1 select 1 print 'x'
+select 1 select 1 return
+select 1 select 1 select 1
+select 1 select 1 set nocount on
+select 1 set nocount on
+select 1 set nocount on (select 1)
+select 1 set nocount on ;
+select 1 set nocount on declare @q int
+select 1 set nocount on print 'x'
+select 1 set nocount on return
+select 1 set nocount on select 1
+select 1 set nocount on set nocount on
+set nocount on
+set nocount on (select 1)
+set nocount on (select 1) (select 1)
+set nocount on (select 1) ;
+set nocount on (select 1) declare @q int
+set nocount on (select 1) print 'x'
+set nocount on (select 1) return
+set nocount on (select 1) select 1
+set nocount on (select 1) set nocount on
+set nocount on ;
+set nocount on ; (select 1)
+set nocount on ; ;
+set nocount on ; declare @q int
+set nocount on ; print 'x'
+set nocount on ; return
+set nocount on ; select 1
+set nocount on ; set nocount on
+set nocount on declare @q int
+set nocount on declare @q int ;
+set nocount on declare @q int print 'x'
+set nocount on declare @q int return
+set nocount on declare @q int select 1
+set nocount on declare @q int set nocount on
+set nocount on print 'x'
+set nocount on print 'x' (select 1)
+set nocount on print 'x' ;
+set nocount on print 'x' declare @q int
+set nocount on print 'x' print 'x'
+set nocount on print 'x' return
+set nocount on print 'x' select 1
+set nocount on print 'x' set nocount on
+set nocount on return
+set nocount on return ;
+set nocount on return declare @q int
+set nocount on return print 'x'
+set nocount on return return
+set nocount on return select 1
+set nocount on return set nocount on
+set nocount on select 1
+set nocount on select 1 (select 1)
+set nocount on select 1 ;
+set nocount on select 1 declare @q int
+set nocount on select 1 print 'x'
+set nocount on select 1 return
+set nocount on select 1 select 1
+set nocount on select 1 set nocount on
+set nocount on set nocount on
+set nocount on set nocount on (select 1)
+set nocount on set nocount on ;
+set nocount on set nocount on declare @q int
+set nocount on set nocount on print 'x'
+set nocount on set nocount on return
+set nocount on set nocount on select 1
+set nocount on set nocount on set nocount on
+while 1=0 (select 1)
+while 1=0 break
+while 1=0 declare @q int
+while 1=0 print 'x'
+while 1=0 return
+while 1=0 select 1
+while 1=0 set nocount on
+while 1=1 (select 1)
+while 1=1 break
+while 1=1 declare @q int
+while 1=1 print 'x'
+while 1=1 return
+while 1=1 select 1
+while 1=1 set nocount on

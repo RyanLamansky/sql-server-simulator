@@ -1,0 +1,23 @@
+begin declare @v int; begin try select 1 end try begin catch
+words 3
+statement
+throw
+;
+50000
+,
+'x'
+1
+end catch
+raiserror
+('x', 16, 1)
+with nowait
+return
+rollback
+print
+error_message()
+with log
+(
+)
+16
+@v
+select

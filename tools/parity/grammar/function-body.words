@@ -1,0 +1,25 @@
+begin create function zz_f(@p int) returns
+words 4
+module
+int
+as
+begin
+return @p
+return
+end
+table
+(select @p a)
+@t
+table (a int)
+with
+schemabinding
+;
+insert @t values (@p)
+select @p a
+declare @z int
+set @z = @p
+if @p = 1
+else
+exec missing
+(
+)

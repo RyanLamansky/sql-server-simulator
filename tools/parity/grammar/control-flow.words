@@ -1,0 +1,28 @@
+begin 
+words 4
+statement
+if
+1=1
+select 1
+else
+begin
+end
+while
+break
+;
+return
+print
+'x'
+try
+catch
+declare
+@w
+int
+=
+1
+,
+set
+@v
+goto
+l
+:

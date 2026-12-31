@@ -1,0 +1,1262 @@
+declare @v int; select 'x'
+declare @v int; select 'x' 'x'
+declare @v int; select 'x' 'x' , 'x'
+declare @v int; select 'x' 'x' , 1
+declare @v int; select 'x' 'x' , @v
+declare @v int; select 'x' 'x' , null
+declare @v int; select 'x' 'x' from t
+declare @v int; select 'x' 'x' from t a
+declare @v int; select 'x' 'x' from t b
+declare @v int; select 'x' 'x' from t c
+declare @v int; select 'x' 'x' order by 'x'
+declare @v int; select 'x' 'x' order by 1
+declare @v int; select 'x' * - 1
+declare @v int; select 'x' * - @v
+declare @v int; select 'x' * 1
+declare @v int; select 'x' * 1 'x'
+declare @v int; select 'x' * 1 a
+declare @v int; select 'x' * 1 b
+declare @v int; select 'x' * 1 c
+declare @v int; select 'x' * 1 from t
+declare @v int; select 'x' * @v
+declare @v int; select 'x' * @v 'x'
+declare @v int; select 'x' * @v a
+declare @v int; select 'x' * @v b
+declare @v int; select 'x' * @v c
+declare @v int; select 'x' * @v from t
+declare @v int; select 'x' * a from t
+declare @v int; select 'x' * b from t
+declare @v int; select 'x' * t.a from t
+declare @v int; select 'x' , 'x'
+declare @v int; select 'x' , 'x' 'x'
+declare @v int; select 'x' , 'x' a
+declare @v int; select 'x' , 'x' b
+declare @v int; select 'x' , 'x' c
+declare @v int; select 'x' , 'x' from t
+declare @v int; select 'x' , * from t
+declare @v int; select 'x' , - 1
+declare @v int; select 'x' , - @v
+declare @v int; select 'x' , - null
+declare @v int; select 'x' , 1
+declare @v int; select 'x' , 1 'x'
+declare @v int; select 'x' , 1 a
+declare @v int; select 'x' , 1 b
+declare @v int; select 'x' , 1 c
+declare @v int; select 'x' , 1 from t
+declare @v int; select 'x' , @v
+declare @v int; select 'x' , @v 'x'
+declare @v int; select 'x' , @v a
+declare @v int; select 'x' , @v b
+declare @v int; select 'x' , @v c
+declare @v int; select 'x' , @v from t
+declare @v int; select 'x' , a from t
+declare @v int; select 'x' , b from t
+declare @v int; select 'x' , null
+declare @v int; select 'x' , null 'x'
+declare @v int; select 'x' , null a
+declare @v int; select 'x' , null b
+declare @v int; select 'x' , null c
+declare @v int; select 'x' , null from t
+declare @v int; select 'x' , t.a from t
+declare @v int; select 'x' - - 1
+declare @v int; select 'x' - - @v
+declare @v int; select 'x' - 1
+declare @v int; select 'x' - 1 'x'
+declare @v int; select 'x' - 1 a
+declare @v int; select 'x' - 1 b
+declare @v int; select 'x' - 1 c
+declare @v int; select 'x' - 1 from t
+declare @v int; select 'x' - @v
+declare @v int; select 'x' - @v 'x'
+declare @v int; select 'x' - @v a
+declare @v int; select 'x' - @v b
+declare @v int; select 'x' - @v c
+declare @v int; select 'x' - @v from t
+declare @v int; select 'x' - a from t
+declare @v int; select 'x' - b from t
+declare @v int; select 'x' - t.a from t
+declare @v int; select 'x' = 'x'
+declare @v int; select 'x' = 'x' from t
+declare @v int; select 'x' = - 1
+declare @v int; select 'x' = - @v
+declare @v int; select 'x' = - null
+declare @v int; select 'x' = 1
+declare @v int; select 'x' = 1 from t
+declare @v int; select 'x' = @v
+declare @v int; select 'x' = @v from t
+declare @v int; select 'x' = a from t
+declare @v int; select 'x' = b from t
+declare @v int; select 'x' = null
+declare @v int; select 'x' = null from t
+declare @v int; select 'x' = t.a from t
+declare @v int; select 'x' a
+declare @v int; select 'x' a , 'x'
+declare @v int; select 'x' a , 1
+declare @v int; select 'x' a , @v
+declare @v int; select 'x' a , null
+declare @v int; select 'x' a from t
+declare @v int; select 'x' a from t a
+declare @v int; select 'x' a from t b
+declare @v int; select 'x' a from t c
+declare @v int; select 'x' a order by 1
+declare @v int; select 'x' a order by a
+declare @v int; select 'x' as 'x'
+declare @v int; select 'x' as 'x' from t
+declare @v int; select 'x' as a
+declare @v int; select 'x' as a from t
+declare @v int; select 'x' as b
+declare @v int; select 'x' as b from t
+declare @v int; select 'x' as c
+declare @v int; select 'x' as c from t
+declare @v int; select 'x' b
+declare @v int; select 'x' b , 'x'
+declare @v int; select 'x' b , 1
+declare @v int; select 'x' b , @v
+declare @v int; select 'x' b , null
+declare @v int; select 'x' b from t
+declare @v int; select 'x' b from t a
+declare @v int; select 'x' b from t b
+declare @v int; select 'x' b from t c
+declare @v int; select 'x' b order by 1
+declare @v int; select 'x' b order by b
+declare @v int; select 'x' c
+declare @v int; select 'x' c , 'x'
+declare @v int; select 'x' c , 1
+declare @v int; select 'x' c , @v
+declare @v int; select 'x' c , null
+declare @v int; select 'x' c from t
+declare @v int; select 'x' c from t a
+declare @v int; select 'x' c from t b
+declare @v int; select 'x' c from t c
+declare @v int; select 'x' c order by 1
+declare @v int; select 'x' c order by c
+declare @v int; select 'x' from t
+declare @v int; select 'x' from t , a
+declare @v int; select 'x' from t , b
+declare @v int; select 'x' from t , c
+declare @v int; select 'x' from t , t.a
+declare @v int; select 'x' from t a
+declare @v int; select 'x' from t as a
+declare @v int; select 'x' from t as b
+declare @v int; select 'x' from t as c
+declare @v int; select 'x' from t b
+declare @v int; select 'x' from t c
+declare @v int; select 'x' from t order by 1
+declare @v int; select 'x' from t order by a
+declare @v int; select 'x' from t order by b
+declare @v int; select 'x' from t order by t.a
+declare @v int; select 'x' order by - @v
+declare @v int; select 'x' order by 1
+declare @v int; select ( 'x' )
+declare @v int; select ( 'x' ) 'x'
+declare @v int; select ( 'x' ) a
+declare @v int; select ( 'x' ) b
+declare @v int; select ( 'x' ) c
+declare @v int; select ( 'x' ) from t
+declare @v int; select ( - 1 )
+declare @v int; select ( - @v )
+declare @v int; select ( - null )
+declare @v int; select ( 1 )
+declare @v int; select ( 1 ) 'x'
+declare @v int; select ( 1 ) a
+declare @v int; select ( 1 ) b
+declare @v int; select ( 1 ) c
+declare @v int; select ( 1 ) from t
+declare @v int; select ( @v )
+declare @v int; select ( @v ) 'x'
+declare @v int; select ( @v ) a
+declare @v int; select ( @v ) b
+declare @v int; select ( @v ) c
+declare @v int; select ( @v ) from t
+declare @v int; select ( a ) from t
+declare @v int; select ( b ) from t
+declare @v int; select ( null )
+declare @v int; select ( null ) 'x'
+declare @v int; select ( null ) a
+declare @v int; select ( null ) b
+declare @v int; select ( null ) c
+declare @v int; select ( null ) from t
+declare @v int; select ( t.a ) from t
+declare @v int; select * , 'x' from t
+declare @v int; select * , * from t
+declare @v int; select * , 1 from t
+declare @v int; select * , @v from t
+declare @v int; select * , a from t
+declare @v int; select * , b from t
+declare @v int; select * , null from t
+declare @v int; select * , t.a from t
+declare @v int; select * from t
+declare @v int; select * from t , a
+declare @v int; select * from t , b
+declare @v int; select * from t , c
+declare @v int; select * from t , t.a
+declare @v int; select * from t a
+declare @v int; select * from t as a
+declare @v int; select * from t as b
+declare @v int; select * from t as c
+declare @v int; select * from t b
+declare @v int; select * from t c
+declare @v int; select * from t order by 1
+declare @v int; select * from t order by a
+declare @v int; select * from t order by b
+declare @v int; select * from t order by t.a
+declare @v int; select - 'x' * 1
+declare @v int; select - 'x' * @v
+declare @v int; select - ( 1 )
+declare @v int; select - ( @v )
+declare @v int; select - ( null )
+declare @v int; select - - - 1
+declare @v int; select - - - @v
+declare @v int; select - - - null
+declare @v int; select - - 1
+declare @v int; select - - 1 'x'
+declare @v int; select - - 1 a
+declare @v int; select - - 1 b
+declare @v int; select - - 1 c
+declare @v int; select - - 1 from t
+declare @v int; select - - @v
+declare @v int; select - - @v 'x'
+declare @v int; select - - @v a
+declare @v int; select - - @v b
+declare @v int; select - - @v c
+declare @v int; select - - @v from t
+declare @v int; select - - a from t
+declare @v int; select - - b from t
+declare @v int; select - - null
+declare @v int; select - - null 'x'
+declare @v int; select - - null a
+declare @v int; select - - null b
+declare @v int; select - - null c
+declare @v int; select - - null from t
+declare @v int; select - - t.a from t
+declare @v int; select - 1
+declare @v int; select - 1 'x'
+declare @v int; select - 1 'x' from t
+declare @v int; select - 1 * 'x'
+declare @v int; select - 1 * 1
+declare @v int; select - 1 * @v
+declare @v int; select - 1 * null
+declare @v int; select - 1 , 'x'
+declare @v int; select - 1 , 1
+declare @v int; select - 1 , @v
+declare @v int; select - 1 , null
+declare @v int; select - 1 - 'x'
+declare @v int; select - 1 - 1
+declare @v int; select - 1 - @v
+declare @v int; select - 1 - null
+declare @v int; select - 1 a
+declare @v int; select - 1 a from t
+declare @v int; select - 1 as 'x'
+declare @v int; select - 1 as a
+declare @v int; select - 1 as b
+declare @v int; select - 1 as c
+declare @v int; select - 1 b
+declare @v int; select - 1 b from t
+declare @v int; select - 1 c
+declare @v int; select - 1 c from t
+declare @v int; select - 1 from t
+declare @v int; select - 1 from t a
+declare @v int; select - 1 from t b
+declare @v int; select - 1 from t c
+declare @v int; select - 1 order by 1
+declare @v int; select - @v
+declare @v int; select - @v 'x'
+declare @v int; select - @v 'x' from t
+declare @v int; select - @v * 'x'
+declare @v int; select - @v * 1
+declare @v int; select - @v * @v
+declare @v int; select - @v * null
+declare @v int; select - @v , 'x'
+declare @v int; select - @v , 1
+declare @v int; select - @v , @v
+declare @v int; select - @v , null
+declare @v int; select - @v - 'x'
+declare @v int; select - @v - 1
+declare @v int; select - @v - @v
+declare @v int; select - @v - null
+declare @v int; select - @v a
+declare @v int; select - @v a from t
+declare @v int; select - @v as 'x'
+declare @v int; select - @v as a
+declare @v int; select - @v as b
+declare @v int; select - @v as c
+declare @v int; select - @v b
+declare @v int; select - @v b from t
+declare @v int; select - @v c
+declare @v int; select - @v c from t
+declare @v int; select - @v from t
+declare @v int; select - @v from t a
+declare @v int; select - @v from t b
+declare @v int; select - @v from t c
+declare @v int; select - @v order by 1
+declare @v int; select - a 'x' from t
+declare @v int; select - a a from t
+declare @v int; select - a b from t
+declare @v int; select - a c from t
+declare @v int; select - a from t
+declare @v int; select - a from t a
+declare @v int; select - a from t b
+declare @v int; select - a from t c
+declare @v int; select - b 'x' from t
+declare @v int; select - b a from t
+declare @v int; select - b b from t
+declare @v int; select - b c from t
+declare @v int; select - b from t
+declare @v int; select - b from t a
+declare @v int; select - b from t b
+declare @v int; select - b from t c
+declare @v int; select - null
+declare @v int; select - null 'x'
+declare @v int; select - null 'x' from t
+declare @v int; select - null * 1
+declare @v int; select - null * @v
+declare @v int; select - null * null
+declare @v int; select - null , 'x'
+declare @v int; select - null , 1
+declare @v int; select - null , @v
+declare @v int; select - null , null
+declare @v int; select - null - 1
+declare @v int; select - null - @v
+declare @v int; select - null - null
+declare @v int; select - null a
+declare @v int; select - null a from t
+declare @v int; select - null as 'x'
+declare @v int; select - null as a
+declare @v int; select - null as b
+declare @v int; select - null as c
+declare @v int; select - null b
+declare @v int; select - null b from t
+declare @v int; select - null c
+declare @v int; select - null c from t
+declare @v int; select - null from t
+declare @v int; select - null from t a
+declare @v int; select - null from t b
+declare @v int; select - null from t c
+declare @v int; select - null order by 1
+declare @v int; select - t.a 'x' from t
+declare @v int; select - t.a ( )
+declare @v int; select - t.a a from t
+declare @v int; select - t.a b from t
+declare @v int; select - t.a c from t
+declare @v int; select - t.a from t
+declare @v int; select 1
+declare @v int; select 1 'x'
+declare @v int; select 1 'x' , 'x'
+declare @v int; select 1 'x' , 1
+declare @v int; select 1 'x' , @v
+declare @v int; select 1 'x' , null
+declare @v int; select 1 'x' from t
+declare @v int; select 1 'x' from t a
+declare @v int; select 1 'x' from t b
+declare @v int; select 1 'x' from t c
+declare @v int; select 1 'x' order by 'x'
+declare @v int; select 1 'x' order by 1
+declare @v int; select 1 * 'x'
+declare @v int; select 1 * 'x' 'x'
+declare @v int; select 1 * 'x' a
+declare @v int; select 1 * 'x' b
+declare @v int; select 1 * 'x' c
+declare @v int; select 1 * 'x' from t
+declare @v int; select 1 * - 1
+declare @v int; select 1 * - @v
+declare @v int; select 1 * - null
+declare @v int; select 1 * 1
+declare @v int; select 1 * 1 'x'
+declare @v int; select 1 * 1 a
+declare @v int; select 1 * 1 b
+declare @v int; select 1 * 1 c
+declare @v int; select 1 * 1 from t
+declare @v int; select 1 * @v
+declare @v int; select 1 * @v 'x'
+declare @v int; select 1 * @v a
+declare @v int; select 1 * @v b
+declare @v int; select 1 * @v c
+declare @v int; select 1 * @v from t
+declare @v int; select 1 * a from t
+declare @v int; select 1 * b from t
+declare @v int; select 1 * null
+declare @v int; select 1 * null 'x'
+declare @v int; select 1 * null a
+declare @v int; select 1 * null b
+declare @v int; select 1 * null c
+declare @v int; select 1 * null from t
+declare @v int; select 1 * t.a from t
+declare @v int; select 1 , 'x'
+declare @v int; select 1 , 'x' 'x'
+declare @v int; select 1 , 'x' a
+declare @v int; select 1 , 'x' b
+declare @v int; select 1 , 'x' c
+declare @v int; select 1 , 'x' from t
+declare @v int; select 1 , * from t
+declare @v int; select 1 , - 1
+declare @v int; select 1 , - @v
+declare @v int; select 1 , - null
+declare @v int; select 1 , 1
+declare @v int; select 1 , 1 'x'
+declare @v int; select 1 , 1 a
+declare @v int; select 1 , 1 b
+declare @v int; select 1 , 1 c
+declare @v int; select 1 , 1 from t
+declare @v int; select 1 , @v
+declare @v int; select 1 , @v 'x'
+declare @v int; select 1 , @v a
+declare @v int; select 1 , @v b
+declare @v int; select 1 , @v c
+declare @v int; select 1 , @v from t
+declare @v int; select 1 , a from t
+declare @v int; select 1 , b from t
+declare @v int; select 1 , null
+declare @v int; select 1 , null 'x'
+declare @v int; select 1 , null a
+declare @v int; select 1 , null b
+declare @v int; select 1 , null c
+declare @v int; select 1 , null from t
+declare @v int; select 1 , t.a from t
+declare @v int; select 1 - 'x'
+declare @v int; select 1 - 'x' 'x'
+declare @v int; select 1 - 'x' a
+declare @v int; select 1 - 'x' b
+declare @v int; select 1 - 'x' c
+declare @v int; select 1 - 'x' from t
+declare @v int; select 1 - - 1
+declare @v int; select 1 - - @v
+declare @v int; select 1 - - null
+declare @v int; select 1 - 1
+declare @v int; select 1 - 1 'x'
+declare @v int; select 1 - 1 a
+declare @v int; select 1 - 1 b
+declare @v int; select 1 - 1 c
+declare @v int; select 1 - 1 from t
+declare @v int; select 1 - @v
+declare @v int; select 1 - @v 'x'
+declare @v int; select 1 - @v a
+declare @v int; select 1 - @v b
+declare @v int; select 1 - @v c
+declare @v int; select 1 - @v from t
+declare @v int; select 1 - a from t
+declare @v int; select 1 - b from t
+declare @v int; select 1 - null
+declare @v int; select 1 - null 'x'
+declare @v int; select 1 - null a
+declare @v int; select 1 - null b
+declare @v int; select 1 - null c
+declare @v int; select 1 - null from t
+declare @v int; select 1 - t.a from t
+declare @v int; select 1 a
+declare @v int; select 1 a , 'x'
+declare @v int; select 1 a , 1
+declare @v int; select 1 a , @v
+declare @v int; select 1 a , null
+declare @v int; select 1 a from t
+declare @v int; select 1 a from t a
+declare @v int; select 1 a from t b
+declare @v int; select 1 a from t c
+declare @v int; select 1 a order by 1
+declare @v int; select 1 a order by a
+declare @v int; select 1 as 'x'
+declare @v int; select 1 as 'x' from t
+declare @v int; select 1 as a
+declare @v int; select 1 as a from t
+declare @v int; select 1 as b
+declare @v int; select 1 as b from t
+declare @v int; select 1 as c
+declare @v int; select 1 as c from t
+declare @v int; select 1 b
+declare @v int; select 1 b , 'x'
+declare @v int; select 1 b , 1
+declare @v int; select 1 b , @v
+declare @v int; select 1 b , null
+declare @v int; select 1 b from t
+declare @v int; select 1 b from t a
+declare @v int; select 1 b from t b
+declare @v int; select 1 b from t c
+declare @v int; select 1 b order by 1
+declare @v int; select 1 b order by b
+declare @v int; select 1 c
+declare @v int; select 1 c , 'x'
+declare @v int; select 1 c , 1
+declare @v int; select 1 c , @v
+declare @v int; select 1 c , null
+declare @v int; select 1 c from t
+declare @v int; select 1 c from t a
+declare @v int; select 1 c from t b
+declare @v int; select 1 c from t c
+declare @v int; select 1 c order by 1
+declare @v int; select 1 c order by c
+declare @v int; select 1 from t
+declare @v int; select 1 from t , a
+declare @v int; select 1 from t , b
+declare @v int; select 1 from t , c
+declare @v int; select 1 from t , t.a
+declare @v int; select 1 from t a
+declare @v int; select 1 from t as a
+declare @v int; select 1 from t as b
+declare @v int; select 1 from t as c
+declare @v int; select 1 from t b
+declare @v int; select 1 from t c
+declare @v int; select 1 from t order by 1
+declare @v int; select 1 from t order by a
+declare @v int; select 1 from t order by b
+declare @v int; select 1 from t order by t.a
+declare @v int; select 1 order by - @v
+declare @v int; select 1 order by 1
+declare @v int; select @v
+declare @v int; select @v 'x'
+declare @v int; select @v 'x' , 'x'
+declare @v int; select @v 'x' , 1
+declare @v int; select @v 'x' , @v
+declare @v int; select @v 'x' , null
+declare @v int; select @v 'x' from t
+declare @v int; select @v 'x' from t a
+declare @v int; select @v 'x' from t b
+declare @v int; select @v 'x' from t c
+declare @v int; select @v 'x' order by 'x'
+declare @v int; select @v 'x' order by 1
+declare @v int; select @v * 'x'
+declare @v int; select @v * 'x' 'x'
+declare @v int; select @v * 'x' a
+declare @v int; select @v * 'x' b
+declare @v int; select @v * 'x' c
+declare @v int; select @v * 'x' from t
+declare @v int; select @v * - 1
+declare @v int; select @v * - @v
+declare @v int; select @v * - null
+declare @v int; select @v * 1
+declare @v int; select @v * 1 'x'
+declare @v int; select @v * 1 a
+declare @v int; select @v * 1 b
+declare @v int; select @v * 1 c
+declare @v int; select @v * 1 from t
+declare @v int; select @v * @v
+declare @v int; select @v * @v 'x'
+declare @v int; select @v * @v a
+declare @v int; select @v * @v b
+declare @v int; select @v * @v c
+declare @v int; select @v * @v from t
+declare @v int; select @v * a from t
+declare @v int; select @v * b from t
+declare @v int; select @v * null
+declare @v int; select @v * null 'x'
+declare @v int; select @v * null a
+declare @v int; select @v * null b
+declare @v int; select @v * null c
+declare @v int; select @v * null from t
+declare @v int; select @v * t.a from t
+declare @v int; select @v , 'x'
+declare @v int; select @v , 'x' 'x'
+declare @v int; select @v , 'x' a
+declare @v int; select @v , 'x' b
+declare @v int; select @v , 'x' c
+declare @v int; select @v , 'x' from t
+declare @v int; select @v , * from t
+declare @v int; select @v , - 1
+declare @v int; select @v , - @v
+declare @v int; select @v , - null
+declare @v int; select @v , 1
+declare @v int; select @v , 1 'x'
+declare @v int; select @v , 1 a
+declare @v int; select @v , 1 b
+declare @v int; select @v , 1 c
+declare @v int; select @v , 1 from t
+declare @v int; select @v , @v
+declare @v int; select @v , @v 'x'
+declare @v int; select @v , @v a
+declare @v int; select @v , @v b
+declare @v int; select @v , @v c
+declare @v int; select @v , @v from t
+declare @v int; select @v , a from t
+declare @v int; select @v , b from t
+declare @v int; select @v , null
+declare @v int; select @v , null 'x'
+declare @v int; select @v , null a
+declare @v int; select @v , null b
+declare @v int; select @v , null c
+declare @v int; select @v , null from t
+declare @v int; select @v , t.a from t
+declare @v int; select @v - 'x'
+declare @v int; select @v - 'x' 'x'
+declare @v int; select @v - 'x' a
+declare @v int; select @v - 'x' b
+declare @v int; select @v - 'x' c
+declare @v int; select @v - 'x' from t
+declare @v int; select @v - - 1
+declare @v int; select @v - - @v
+declare @v int; select @v - - null
+declare @v int; select @v - 1
+declare @v int; select @v - 1 'x'
+declare @v int; select @v - 1 a
+declare @v int; select @v - 1 b
+declare @v int; select @v - 1 c
+declare @v int; select @v - 1 from t
+declare @v int; select @v - @v
+declare @v int; select @v - @v 'x'
+declare @v int; select @v - @v a
+declare @v int; select @v - @v b
+declare @v int; select @v - @v c
+declare @v int; select @v - @v from t
+declare @v int; select @v - a from t
+declare @v int; select @v - b from t
+declare @v int; select @v - null
+declare @v int; select @v - null 'x'
+declare @v int; select @v - null a
+declare @v int; select @v - null b
+declare @v int; select @v - null c
+declare @v int; select @v - null from t
+declare @v int; select @v - t.a from t
+declare @v int; select @v = 'x'
+declare @v int; select @v = 'x' from t
+declare @v int; select @v = - 1
+declare @v int; select @v = - @v
+declare @v int; select @v = - null
+declare @v int; select @v = 1
+declare @v int; select @v = 1 from t
+declare @v int; select @v = @v
+declare @v int; select @v = @v from t
+declare @v int; select @v = a from t
+declare @v int; select @v = b from t
+declare @v int; select @v = null
+declare @v int; select @v = null from t
+declare @v int; select @v = t.a from t
+declare @v int; select @v a
+declare @v int; select @v a , 'x'
+declare @v int; select @v a , 1
+declare @v int; select @v a , @v
+declare @v int; select @v a , null
+declare @v int; select @v a from t
+declare @v int; select @v a from t a
+declare @v int; select @v a from t b
+declare @v int; select @v a from t c
+declare @v int; select @v a order by 1
+declare @v int; select @v a order by a
+declare @v int; select @v as 'x'
+declare @v int; select @v as 'x' from t
+declare @v int; select @v as a
+declare @v int; select @v as a from t
+declare @v int; select @v as b
+declare @v int; select @v as b from t
+declare @v int; select @v as c
+declare @v int; select @v as c from t
+declare @v int; select @v b
+declare @v int; select @v b , 'x'
+declare @v int; select @v b , 1
+declare @v int; select @v b , @v
+declare @v int; select @v b , null
+declare @v int; select @v b from t
+declare @v int; select @v b from t a
+declare @v int; select @v b from t b
+declare @v int; select @v b from t c
+declare @v int; select @v b order by 1
+declare @v int; select @v b order by b
+declare @v int; select @v c
+declare @v int; select @v c , 'x'
+declare @v int; select @v c , 1
+declare @v int; select @v c , @v
+declare @v int; select @v c , null
+declare @v int; select @v c from t
+declare @v int; select @v c from t a
+declare @v int; select @v c from t b
+declare @v int; select @v c from t c
+declare @v int; select @v c order by 1
+declare @v int; select @v c order by c
+declare @v int; select @v from t
+declare @v int; select @v from t , a
+declare @v int; select @v from t , b
+declare @v int; select @v from t , c
+declare @v int; select @v from t , t.a
+declare @v int; select @v from t a
+declare @v int; select @v from t as a
+declare @v int; select @v from t as b
+declare @v int; select @v from t as c
+declare @v int; select @v from t b
+declare @v int; select @v from t c
+declare @v int; select @v from t order by 1
+declare @v int; select @v from t order by a
+declare @v int; select @v from t order by b
+declare @v int; select @v from t order by t.a
+declare @v int; select @v order by - @v
+declare @v int; select @v order by 1
+declare @v int; select a 'x' from t
+declare @v int; select a 'x' from t a
+declare @v int; select a 'x' from t b
+declare @v int; select a 'x' from t c
+declare @v int; select a * 'x' from t
+declare @v int; select a * 1 from t
+declare @v int; select a * @v from t
+declare @v int; select a * a from t
+declare @v int; select a * b from t
+declare @v int; select a * null from t
+declare @v int; select a * t.a from t
+declare @v int; select a , 'x' from t
+declare @v int; select a , * from t
+declare @v int; select a , 1 from t
+declare @v int; select a , @v from t
+declare @v int; select a , a from t
+declare @v int; select a , b from t
+declare @v int; select a , null from t
+declare @v int; select a , t.a from t
+declare @v int; select a - 'x' from t
+declare @v int; select a - 1 from t
+declare @v int; select a - @v from t
+declare @v int; select a - a from t
+declare @v int; select a - b from t
+declare @v int; select a - null from t
+declare @v int; select a - t.a from t
+declare @v int; select a = 'x'
+declare @v int; select a = 'x' from t
+declare @v int; select a = - 1
+declare @v int; select a = - @v
+declare @v int; select a = - null
+declare @v int; select a = 1
+declare @v int; select a = 1 from t
+declare @v int; select a = @v
+declare @v int; select a = @v from t
+declare @v int; select a = a from t
+declare @v int; select a = b from t
+declare @v int; select a = null
+declare @v int; select a = null from t
+declare @v int; select a = t.a from t
+declare @v int; select a a from t
+declare @v int; select a a from t a
+declare @v int; select a a from t b
+declare @v int; select a a from t c
+declare @v int; select a as 'x' from t
+declare @v int; select a as a from t
+declare @v int; select a as b from t
+declare @v int; select a as c from t
+declare @v int; select a b from t
+declare @v int; select a b from t a
+declare @v int; select a b from t b
+declare @v int; select a b from t c
+declare @v int; select a c from t
+declare @v int; select a c from t a
+declare @v int; select a c from t b
+declare @v int; select a c from t c
+declare @v int; select a from t
+declare @v int; select a from t , a
+declare @v int; select a from t , b
+declare @v int; select a from t , c
+declare @v int; select a from t , t.a
+declare @v int; select a from t a
+declare @v int; select a from t as a
+declare @v int; select a from t as b
+declare @v int; select a from t as c
+declare @v int; select a from t b
+declare @v int; select a from t c
+declare @v int; select a from t order by 1
+declare @v int; select a from t order by a
+declare @v int; select a from t order by b
+declare @v int; select a from t order by t.a
+declare @v int; select b 'x' from t
+declare @v int; select b 'x' from t a
+declare @v int; select b 'x' from t b
+declare @v int; select b 'x' from t c
+declare @v int; select b * 'x' from t
+declare @v int; select b * 1 from t
+declare @v int; select b * @v from t
+declare @v int; select b * a from t
+declare @v int; select b * b from t
+declare @v int; select b * null from t
+declare @v int; select b * t.a from t
+declare @v int; select b , 'x' from t
+declare @v int; select b , * from t
+declare @v int; select b , 1 from t
+declare @v int; select b , @v from t
+declare @v int; select b , a from t
+declare @v int; select b , b from t
+declare @v int; select b , null from t
+declare @v int; select b , t.a from t
+declare @v int; select b - 'x' from t
+declare @v int; select b - 1 from t
+declare @v int; select b - @v from t
+declare @v int; select b - a from t
+declare @v int; select b - b from t
+declare @v int; select b - null from t
+declare @v int; select b - t.a from t
+declare @v int; select b = 'x'
+declare @v int; select b = 'x' from t
+declare @v int; select b = - 1
+declare @v int; select b = - @v
+declare @v int; select b = - null
+declare @v int; select b = 1
+declare @v int; select b = 1 from t
+declare @v int; select b = @v
+declare @v int; select b = @v from t
+declare @v int; select b = a from t
+declare @v int; select b = b from t
+declare @v int; select b = null
+declare @v int; select b = null from t
+declare @v int; select b = t.a from t
+declare @v int; select b a from t
+declare @v int; select b a from t a
+declare @v int; select b a from t b
+declare @v int; select b a from t c
+declare @v int; select b as 'x' from t
+declare @v int; select b as a from t
+declare @v int; select b as b from t
+declare @v int; select b as c from t
+declare @v int; select b b from t
+declare @v int; select b b from t a
+declare @v int; select b b from t b
+declare @v int; select b b from t c
+declare @v int; select b c from t
+declare @v int; select b c from t a
+declare @v int; select b c from t b
+declare @v int; select b c from t c
+declare @v int; select b from t
+declare @v int; select b from t , a
+declare @v int; select b from t , b
+declare @v int; select b from t , c
+declare @v int; select b from t , t.a
+declare @v int; select b from t a
+declare @v int; select b from t as a
+declare @v int; select b from t as b
+declare @v int; select b from t as c
+declare @v int; select b from t b
+declare @v int; select b from t c
+declare @v int; select b from t order by 1
+declare @v int; select b from t order by a
+declare @v int; select b from t order by b
+declare @v int; select b from t order by t.a
+declare @v int; select c = 'x'
+declare @v int; select c = 'x' from t
+declare @v int; select c = - 1
+declare @v int; select c = - @v
+declare @v int; select c = - null
+declare @v int; select c = 1
+declare @v int; select c = 1 from t
+declare @v int; select c = @v
+declare @v int; select c = @v from t
+declare @v int; select c = a from t
+declare @v int; select c = b from t
+declare @v int; select c = null
+declare @v int; select c = null from t
+declare @v int; select c = t.a from t
+declare @v int; select c from t , a
+declare @v int; select c from t , b
+declare @v int; select c from t , c
+declare @v int; select c from t , t.a
+declare @v int; select distinct 'x'
+declare @v int; select distinct 'x' 'x'
+declare @v int; select distinct 'x' 'x' from t
+declare @v int; select distinct 'x' * 1
+declare @v int; select distinct 'x' * @v
+declare @v int; select distinct 'x' , 'x'
+declare @v int; select distinct 'x' , 1
+declare @v int; select distinct 'x' , @v
+declare @v int; select distinct 'x' , null
+declare @v int; select distinct 'x' - 1
+declare @v int; select distinct 'x' - @v
+declare @v int; select distinct 'x' = 'x'
+declare @v int; select distinct 'x' = 1
+declare @v int; select distinct 'x' = @v
+declare @v int; select distinct 'x' = null
+declare @v int; select distinct 'x' a
+declare @v int; select distinct 'x' a from t
+declare @v int; select distinct 'x' as 'x'
+declare @v int; select distinct 'x' as a
+declare @v int; select distinct 'x' as b
+declare @v int; select distinct 'x' as c
+declare @v int; select distinct 'x' b
+declare @v int; select distinct 'x' b from t
+declare @v int; select distinct 'x' c
+declare @v int; select distinct 'x' c from t
+declare @v int; select distinct 'x' from t
+declare @v int; select distinct 'x' from t a
+declare @v int; select distinct 'x' from t b
+declare @v int; select distinct 'x' from t c
+declare @v int; select distinct 'x' order by 1
+declare @v int; select distinct ( 'x' )
+declare @v int; select distinct ( 1 )
+declare @v int; select distinct ( @v )
+declare @v int; select distinct ( null )
+declare @v int; select distinct * from t
+declare @v int; select distinct * from t a
+declare @v int; select distinct * from t b
+declare @v int; select distinct * from t c
+declare @v int; select distinct - - 1
+declare @v int; select distinct - - @v
+declare @v int; select distinct - - null
+declare @v int; select distinct - 1
+declare @v int; select distinct - 1 'x'
+declare @v int; select distinct - 1 a
+declare @v int; select distinct - 1 b
+declare @v int; select distinct - 1 c
+declare @v int; select distinct - 1 from t
+declare @v int; select distinct - @v
+declare @v int; select distinct - @v 'x'
+declare @v int; select distinct - @v a
+declare @v int; select distinct - @v b
+declare @v int; select distinct - @v c
+declare @v int; select distinct - @v from t
+declare @v int; select distinct - a from t
+declare @v int; select distinct - b from t
+declare @v int; select distinct - null
+declare @v int; select distinct - null 'x'
+declare @v int; select distinct - null a
+declare @v int; select distinct - null b
+declare @v int; select distinct - null c
+declare @v int; select distinct - null from t
+declare @v int; select distinct - t.a from t
+declare @v int; select distinct 1
+declare @v int; select distinct 1 'x'
+declare @v int; select distinct 1 'x' from t
+declare @v int; select distinct 1 * 'x'
+declare @v int; select distinct 1 * 1
+declare @v int; select distinct 1 * @v
+declare @v int; select distinct 1 * null
+declare @v int; select distinct 1 , 'x'
+declare @v int; select distinct 1 , 1
+declare @v int; select distinct 1 , @v
+declare @v int; select distinct 1 , null
+declare @v int; select distinct 1 - 'x'
+declare @v int; select distinct 1 - 1
+declare @v int; select distinct 1 - @v
+declare @v int; select distinct 1 - null
+declare @v int; select distinct 1 a
+declare @v int; select distinct 1 a from t
+declare @v int; select distinct 1 as 'x'
+declare @v int; select distinct 1 as a
+declare @v int; select distinct 1 as b
+declare @v int; select distinct 1 as c
+declare @v int; select distinct 1 b
+declare @v int; select distinct 1 b from t
+declare @v int; select distinct 1 c
+declare @v int; select distinct 1 c from t
+declare @v int; select distinct 1 from t
+declare @v int; select distinct 1 from t a
+declare @v int; select distinct 1 from t b
+declare @v int; select distinct 1 from t c
+declare @v int; select distinct 1 order by 1
+declare @v int; select distinct @v
+declare @v int; select distinct @v 'x'
+declare @v int; select distinct @v 'x' from t
+declare @v int; select distinct @v * 'x'
+declare @v int; select distinct @v * 1
+declare @v int; select distinct @v * @v
+declare @v int; select distinct @v * null
+declare @v int; select distinct @v , 'x'
+declare @v int; select distinct @v , 1
+declare @v int; select distinct @v , @v
+declare @v int; select distinct @v , null
+declare @v int; select distinct @v - 'x'
+declare @v int; select distinct @v - 1
+declare @v int; select distinct @v - @v
+declare @v int; select distinct @v - null
+declare @v int; select distinct @v = 'x'
+declare @v int; select distinct @v = 1
+declare @v int; select distinct @v = @v
+declare @v int; select distinct @v = null
+declare @v int; select distinct @v a
+declare @v int; select distinct @v a from t
+declare @v int; select distinct @v as 'x'
+declare @v int; select distinct @v as a
+declare @v int; select distinct @v as b
+declare @v int; select distinct @v as c
+declare @v int; select distinct @v b
+declare @v int; select distinct @v b from t
+declare @v int; select distinct @v c
+declare @v int; select distinct @v c from t
+declare @v int; select distinct @v from t
+declare @v int; select distinct @v from t a
+declare @v int; select distinct @v from t b
+declare @v int; select distinct @v from t c
+declare @v int; select distinct @v order by 1
+declare @v int; select distinct a 'x' from t
+declare @v int; select distinct a = 'x'
+declare @v int; select distinct a = 1
+declare @v int; select distinct a = @v
+declare @v int; select distinct a = null
+declare @v int; select distinct a a from t
+declare @v int; select distinct a b from t
+declare @v int; select distinct a c from t
+declare @v int; select distinct a from t
+declare @v int; select distinct a from t a
+declare @v int; select distinct a from t b
+declare @v int; select distinct a from t c
+declare @v int; select distinct b 'x' from t
+declare @v int; select distinct b = 'x'
+declare @v int; select distinct b = 1
+declare @v int; select distinct b = @v
+declare @v int; select distinct b = null
+declare @v int; select distinct b a from t
+declare @v int; select distinct b b from t
+declare @v int; select distinct b c from t
+declare @v int; select distinct b from t
+declare @v int; select distinct b from t a
+declare @v int; select distinct b from t b
+declare @v int; select distinct b from t c
+declare @v int; select distinct c = 'x'
+declare @v int; select distinct c = 1
+declare @v int; select distinct c = @v
+declare @v int; select distinct c = null
+declare @v int; select distinct null
+declare @v int; select distinct null 'x'
+declare @v int; select distinct null 'x' from t
+declare @v int; select distinct null * 1
+declare @v int; select distinct null * @v
+declare @v int; select distinct null * null
+declare @v int; select distinct null , 'x'
+declare @v int; select distinct null , 1
+declare @v int; select distinct null , @v
+declare @v int; select distinct null , null
+declare @v int; select distinct null - 1
+declare @v int; select distinct null - @v
+declare @v int; select distinct null - null
+declare @v int; select distinct null a
+declare @v int; select distinct null a from t
+declare @v int; select distinct null as 'x'
+declare @v int; select distinct null as a
+declare @v int; select distinct null as b
+declare @v int; select distinct null as c
+declare @v int; select distinct null b
+declare @v int; select distinct null b from t
+declare @v int; select distinct null c
+declare @v int; select distinct null c from t
+declare @v int; select distinct null from t
+declare @v int; select distinct null from t a
+declare @v int; select distinct null from t b
+declare @v int; select distinct null from t c
+declare @v int; select distinct null order by 1
+declare @v int; select distinct t.a 'x' from t
+declare @v int; select distinct t.a ( )
+declare @v int; select distinct t.a a from t
+declare @v int; select distinct t.a b from t
+declare @v int; select distinct t.a c from t
+declare @v int; select distinct t.a from t
+declare @v int; select distinct top 1 'x'
+declare @v int; select distinct top 1 1
+declare @v int; select distinct top 1 @v
+declare @v int; select distinct top 1 null
+declare @v int; select null
+declare @v int; select null 'x'
+declare @v int; select null 'x' , 'x'
+declare @v int; select null 'x' , 1
+declare @v int; select null 'x' , @v
+declare @v int; select null 'x' , null
+declare @v int; select null 'x' from t
+declare @v int; select null 'x' from t a
+declare @v int; select null 'x' from t b
+declare @v int; select null 'x' from t c
+declare @v int; select null 'x' order by 'x'
+declare @v int; select null 'x' order by 1
+declare @v int; select null * - 1
+declare @v int; select null * - @v
+declare @v int; select null * - null
+declare @v int; select null * 1
+declare @v int; select null * 1 'x'
+declare @v int; select null * 1 a
+declare @v int; select null * 1 b
+declare @v int; select null * 1 c
+declare @v int; select null * 1 from t
+declare @v int; select null * @v
+declare @v int; select null * @v 'x'
+declare @v int; select null * @v a
+declare @v int; select null * @v b
+declare @v int; select null * @v c
+declare @v int; select null * @v from t
+declare @v int; select null * a from t
+declare @v int; select null * b from t
+declare @v int; select null * null
+declare @v int; select null * null 'x'
+declare @v int; select null * null a
+declare @v int; select null * null b
+declare @v int; select null * null c
+declare @v int; select null * null from t
+declare @v int; select null * t.a from t
+declare @v int; select null , 'x'
+declare @v int; select null , 'x' 'x'
+declare @v int; select null , 'x' a
+declare @v int; select null , 'x' b
+declare @v int; select null , 'x' c
+declare @v int; select null , 'x' from t
+declare @v int; select null , * from t
+declare @v int; select null , - 1
+declare @v int; select null , - @v
+declare @v int; select null , - null
+declare @v int; select null , 1
+declare @v int; select null , 1 'x'
+declare @v int; select null , 1 a
+declare @v int; select null , 1 b
+declare @v int; select null , 1 c
+declare @v int; select null , 1 from t
+declare @v int; select null , @v
+declare @v int; select null , @v 'x'
+declare @v int; select null , @v a
+declare @v int; select null , @v b
+declare @v int; select null , @v c
+declare @v int; select null , @v from t
+declare @v int; select null , a from t
+declare @v int; select null , b from t
+declare @v int; select null , null
+declare @v int; select null , null 'x'
+declare @v int; select null , null a
+declare @v int; select null , null b
+declare @v int; select null , null c
+declare @v int; select null , null from t
+declare @v int; select null , t.a from t
+declare @v int; select null - - 1
+declare @v int; select null - - @v
+declare @v int; select null - - null
+declare @v int; select null - 1
+declare @v int; select null - 1 'x'
+declare @v int; select null - 1 a
+declare @v int; select null - 1 b
+declare @v int; select null - 1 c
+declare @v int; select null - 1 from t
+declare @v int; select null - @v
+declare @v int; select null - @v 'x'
+declare @v int; select null - @v a
+declare @v int; select null - @v b
+declare @v int; select null - @v c
+declare @v int; select null - @v from t
+declare @v int; select null - a from t
+declare @v int; select null - b from t
+declare @v int; select null - null
+declare @v int; select null - null 'x'
+declare @v int; select null - null a
+declare @v int; select null - null b
+declare @v int; select null - null c
+declare @v int; select null - null from t
+declare @v int; select null - t.a from t
+declare @v int; select null a
+declare @v int; select null a , 'x'
+declare @v int; select null a , 1
+declare @v int; select null a , @v
+declare @v int; select null a , null
+declare @v int; select null a from t
+declare @v int; select null a from t a
+declare @v int; select null a from t b
+declare @v int; select null a from t c
+declare @v int; select null a order by 1
+declare @v int; select null a order by a
+declare @v int; select null as 'x'
+declare @v int; select null as 'x' from t
+declare @v int; select null as a
+declare @v int; select null as a from t
+declare @v int; select null as b
+declare @v int; select null as b from t
+declare @v int; select null as c
+declare @v int; select null as c from t
+declare @v int; select null b
+declare @v int; select null b , 'x'
+declare @v int; select null b , 1
+declare @v int; select null b , @v
+declare @v int; select null b , null
+declare @v int; select null b from t
+declare @v int; select null b from t a
+declare @v int; select null b from t b
+declare @v int; select null b from t c
+declare @v int; select null b order by 1
+declare @v int; select null b order by b
+declare @v int; select null c
+declare @v int; select null c , 'x'
+declare @v int; select null c , 1
+declare @v int; select null c , @v
+declare @v int; select null c , null
+declare @v int; select null c from t
+declare @v int; select null c from t a
+declare @v int; select null c from t b
+declare @v int; select null c from t c
+declare @v int; select null c order by 1
+declare @v int; select null c order by c
+declare @v int; select null from t
+declare @v int; select null from t , a
+declare @v int; select null from t , b
+declare @v int; select null from t , c
+declare @v int; select null from t , t.a
+declare @v int; select null from t a
+declare @v int; select null from t as a
+declare @v int; select null from t as b
+declare @v int; select null from t as c
+declare @v int; select null from t b
+declare @v int; select null from t c
+declare @v int; select null from t order by 1
+declare @v int; select null from t order by a
+declare @v int; select null from t order by b
+declare @v int; select null from t order by t.a
+declare @v int; select null order by - @v
+declare @v int; select null order by 1
+declare @v int; select t.a 'x' from t
+declare @v int; select t.a ( 'x' )
+declare @v int; select t.a ( )
+declare @v int; select t.a ( ) 'x'
+declare @v int; select t.a ( ) a
+declare @v int; select t.a ( ) b
+declare @v int; select t.a ( ) c
+declare @v int; select t.a ( ) from t
+declare @v int; select t.a ( 1 )
+declare @v int; select t.a ( @v )
+declare @v int; select t.a ( a )
+declare @v int; select t.a ( b )
+declare @v int; select t.a ( c )
+declare @v int; select t.a ( null )
+declare @v int; select t.a ( t.a )
+declare @v int; select t.a * 'x' from t
+declare @v int; select t.a * 1 from t
+declare @v int; select t.a * @v from t
+declare @v int; select t.a * a from t
+declare @v int; select t.a * b from t
+declare @v int; select t.a * null from t
+declare @v int; select t.a * t.a from t
+declare @v int; select t.a , 'x' from t
+declare @v int; select t.a , * from t
+declare @v int; select t.a , 1 from t
+declare @v int; select t.a , @v from t
+declare @v int; select t.a , a from t
+declare @v int; select t.a , b from t
+declare @v int; select t.a , null from t
+declare @v int; select t.a , t.a from t
+declare @v int; select t.a - 'x' from t
+declare @v int; select t.a - 1 from t
+declare @v int; select t.a - @v from t
+declare @v int; select t.a - a from t
+declare @v int; select t.a - b from t
+declare @v int; select t.a - null from t
+declare @v int; select t.a - t.a from t
+declare @v int; select t.a a from t
+declare @v int; select t.a as 'x' from t
+declare @v int; select t.a as a from t
+declare @v int; select t.a as b from t
+declare @v int; select t.a as c from t
+declare @v int; select t.a b from t
+declare @v int; select t.a c from t
+declare @v int; select t.a from t
+declare @v int; select t.a from t , a
+declare @v int; select t.a from t , b
+declare @v int; select t.a from t , c
+declare @v int; select t.a from t , t.a
+declare @v int; select t.a from t order by 1
+declare @v int; select t.a from t order by a
+declare @v int; select t.a from t order by b
+declare @v int; select t.a from t order by t.a
+declare @v int; select top 1 'x'
+declare @v int; select top 1 'x' 'x'
+declare @v int; select top 1 'x' a
+declare @v int; select top 1 'x' b
+declare @v int; select top 1 'x' c
+declare @v int; select top 1 'x' from t
+declare @v int; select top 1 * from t
+declare @v int; select top 1 - 1
+declare @v int; select top 1 - @v
+declare @v int; select top 1 - null
+declare @v int; select top 1 1
+declare @v int; select top 1 1 'x'
+declare @v int; select top 1 1 a
+declare @v int; select top 1 1 b
+declare @v int; select top 1 1 c
+declare @v int; select top 1 1 from t
+declare @v int; select top 1 @v
+declare @v int; select top 1 @v 'x'
+declare @v int; select top 1 @v a
+declare @v int; select top 1 @v b
+declare @v int; select top 1 @v c
+declare @v int; select top 1 @v from t
+declare @v int; select top 1 a from t
+declare @v int; select top 1 b from t
+declare @v int; select top 1 null
+declare @v int; select top 1 null 'x'
+declare @v int; select top 1 null a
+declare @v int; select top 1 null b
+declare @v int; select top 1 null c
+declare @v int; select top 1 null from t
+declare @v int; select top 1 t.a from t

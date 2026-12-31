@@ -1,0 +1,1998 @@
+declare @v int; 
+declare @v int;  ;
+declare @v int;  ; ;
+declare @v int;  ; ; ;
+declare @v int;  ; ; begin distributed tran
+declare @v int;  ; ; begin tran
+declare @v int;  ; ; begin transaction
+declare @v int;  ; ; commit
+declare @v int;  ; ; commit tran
+declare @v int;  ; ; rollback
+declare @v int;  ; ; rollback tran
+declare @v int;  ; ; rollback work
+declare @v int;  ; ; select 1
+declare @v int;  ; begin distributed tran
+declare @v int;  ; begin distributed tran ;
+declare @v int;  ; begin distributed tran @v
+declare @v int;  ; begin distributed tran begin distributed tran
+declare @v int;  ; begin distributed tran begin tran
+declare @v int;  ; begin distributed tran begin transaction
+declare @v int;  ; begin distributed tran commit
+declare @v int;  ; begin distributed tran commit tran
+declare @v int;  ; begin distributed tran rollback
+declare @v int;  ; begin distributed tran rollback tran
+declare @v int;  ; begin distributed tran rollback work
+declare @v int;  ; begin distributed tran select 1
+declare @v int;  ; begin distributed tran t
+declare @v int;  ; begin distributed tran with mark
+declare @v int;  ; begin distributed tran work
+declare @v int;  ; begin tran
+declare @v int;  ; begin tran ;
+declare @v int;  ; begin tran @v
+declare @v int;  ; begin tran begin distributed tran
+declare @v int;  ; begin tran begin tran
+declare @v int;  ; begin tran begin transaction
+declare @v int;  ; begin tran commit
+declare @v int;  ; begin tran commit tran
+declare @v int;  ; begin tran rollback
+declare @v int;  ; begin tran rollback tran
+declare @v int;  ; begin tran rollback work
+declare @v int;  ; begin tran select 1
+declare @v int;  ; begin tran t
+declare @v int;  ; begin tran with mark
+declare @v int;  ; begin tran work
+declare @v int;  ; begin transaction
+declare @v int;  ; begin transaction ;
+declare @v int;  ; begin transaction @v
+declare @v int;  ; begin transaction begin distributed tran
+declare @v int;  ; begin transaction begin tran
+declare @v int;  ; begin transaction begin transaction
+declare @v int;  ; begin transaction commit
+declare @v int;  ; begin transaction commit tran
+declare @v int;  ; begin transaction rollback
+declare @v int;  ; begin transaction rollback tran
+declare @v int;  ; begin transaction rollback work
+declare @v int;  ; begin transaction select 1
+declare @v int;  ; begin transaction t
+declare @v int;  ; begin transaction with mark
+declare @v int;  ; begin transaction work
+declare @v int;  ; commit
+declare @v int;  ; commit ;
+declare @v int;  ; commit begin distributed tran
+declare @v int;  ; commit begin tran
+declare @v int;  ; commit begin transaction
+declare @v int;  ; commit commit
+declare @v int;  ; commit commit tran
+declare @v int;  ; commit rollback
+declare @v int;  ; commit rollback tran
+declare @v int;  ; commit rollback work
+declare @v int;  ; commit select 1
+declare @v int;  ; commit tran
+declare @v int;  ; commit tran
+declare @v int;  ; commit tran ;
+declare @v int;  ; commit tran @v
+declare @v int;  ; commit tran begin distributed tran
+declare @v int;  ; commit tran begin tran
+declare @v int;  ; commit tran begin transaction
+declare @v int;  ; commit tran commit
+declare @v int;  ; commit tran commit tran
+declare @v int;  ; commit tran rollback
+declare @v int;  ; commit tran rollback tran
+declare @v int;  ; commit tran rollback work
+declare @v int;  ; commit tran select 1
+declare @v int;  ; commit tran t
+declare @v int;  ; commit tran work
+declare @v int;  ; commit transaction
+declare @v int;  ; commit work
+declare @v int;  ; if @@trancount > 0 begin distributed tran
+declare @v int;  ; if @@trancount > 0 begin tran
+declare @v int;  ; if @@trancount > 0 begin transaction
+declare @v int;  ; if @@trancount > 0 commit
+declare @v int;  ; if @@trancount > 0 commit tran
+declare @v int;  ; if @@trancount > 0 rollback
+declare @v int;  ; if @@trancount > 0 rollback tran
+declare @v int;  ; if @@trancount > 0 rollback work
+declare @v int;  ; if @@trancount > 0 select 1
+declare @v int;  ; rollback
+declare @v int;  ; rollback ;
+declare @v int;  ; rollback begin distributed tran
+declare @v int;  ; rollback begin tran
+declare @v int;  ; rollback begin transaction
+declare @v int;  ; rollback commit
+declare @v int;  ; rollback commit tran
+declare @v int;  ; rollback rollback
+declare @v int;  ; rollback rollback tran
+declare @v int;  ; rollback rollback work
+declare @v int;  ; rollback select 1
+declare @v int;  ; rollback tran
+declare @v int;  ; rollback tran
+declare @v int;  ; rollback tran ;
+declare @v int;  ; rollback tran @v
+declare @v int;  ; rollback tran begin distributed tran
+declare @v int;  ; rollback tran begin tran
+declare @v int;  ; rollback tran begin transaction
+declare @v int;  ; rollback tran commit
+declare @v int;  ; rollback tran commit tran
+declare @v int;  ; rollback tran rollback
+declare @v int;  ; rollback tran rollback tran
+declare @v int;  ; rollback tran rollback work
+declare @v int;  ; rollback tran select 1
+declare @v int;  ; rollback tran t
+declare @v int;  ; rollback tran work
+declare @v int;  ; rollback transaction
+declare @v int;  ; rollback work
+declare @v int;  ; rollback work
+declare @v int;  ; rollback work ;
+declare @v int;  ; rollback work begin distributed tran
+declare @v int;  ; rollback work begin tran
+declare @v int;  ; rollback work begin transaction
+declare @v int;  ; rollback work commit
+declare @v int;  ; rollback work commit tran
+declare @v int;  ; rollback work rollback
+declare @v int;  ; rollback work rollback tran
+declare @v int;  ; rollback work rollback work
+declare @v int;  ; rollback work select 1
+declare @v int;  ; save tran @v
+declare @v int;  ; save tran t
+declare @v int;  ; save tran work
+declare @v int;  ; select 1
+declare @v int;  ; select 1 'x'
+declare @v int;  ; select 1 ;
+declare @v int;  ; select 1 begin distributed tran
+declare @v int;  ; select 1 begin tran
+declare @v int;  ; select 1 begin transaction
+declare @v int;  ; select 1 commit
+declare @v int;  ; select 1 commit tran
+declare @v int;  ; select 1 rollback
+declare @v int;  ; select 1 rollback tran
+declare @v int;  ; select 1 rollback work
+declare @v int;  ; select 1 select 1
+declare @v int;  ; select 1 t
+declare @v int;  ; select 1 work
+declare @v int;  begin distributed tran
+declare @v int;  begin distributed tran ;
+declare @v int;  begin distributed tran ; ;
+declare @v int;  begin distributed tran ; begin distributed tran
+declare @v int;  begin distributed tran ; begin tran
+declare @v int;  begin distributed tran ; begin transaction
+declare @v int;  begin distributed tran ; commit
+declare @v int;  begin distributed tran ; commit tran
+declare @v int;  begin distributed tran ; rollback
+declare @v int;  begin distributed tran ; rollback tran
+declare @v int;  begin distributed tran ; rollback work
+declare @v int;  begin distributed tran ; select 1
+declare @v int;  begin distributed tran @v
+declare @v int;  begin distributed tran @v ;
+declare @v int;  begin distributed tran @v begin distributed tran
+declare @v int;  begin distributed tran @v begin tran
+declare @v int;  begin distributed tran @v begin transaction
+declare @v int;  begin distributed tran @v commit
+declare @v int;  begin distributed tran @v commit tran
+declare @v int;  begin distributed tran @v rollback
+declare @v int;  begin distributed tran @v rollback tran
+declare @v int;  begin distributed tran @v rollback work
+declare @v int;  begin distributed tran @v select 1
+declare @v int;  begin distributed tran @v with mark
+declare @v int;  begin distributed tran begin distributed tran
+declare @v int;  begin distributed tran begin distributed tran ;
+declare @v int;  begin distributed tran begin distributed tran @v
+declare @v int;  begin distributed tran begin distributed tran begin distributed tran
+declare @v int;  begin distributed tran begin distributed tran begin tran
+declare @v int;  begin distributed tran begin distributed tran begin transaction
+declare @v int;  begin distributed tran begin distributed tran commit
+declare @v int;  begin distributed tran begin distributed tran commit tran
+declare @v int;  begin distributed tran begin distributed tran rollback
+declare @v int;  begin distributed tran begin distributed tran rollback tran
+declare @v int;  begin distributed tran begin distributed tran rollback work
+declare @v int;  begin distributed tran begin distributed tran select 1
+declare @v int;  begin distributed tran begin distributed tran t
+declare @v int;  begin distributed tran begin distributed tran with mark
+declare @v int;  begin distributed tran begin distributed tran work
+declare @v int;  begin distributed tran begin tran
+declare @v int;  begin distributed tran begin tran ;
+declare @v int;  begin distributed tran begin tran @v
+declare @v int;  begin distributed tran begin tran begin distributed tran
+declare @v int;  begin distributed tran begin tran begin tran
+declare @v int;  begin distributed tran begin tran begin transaction
+declare @v int;  begin distributed tran begin tran commit
+declare @v int;  begin distributed tran begin tran commit tran
+declare @v int;  begin distributed tran begin tran rollback
+declare @v int;  begin distributed tran begin tran rollback tran
+declare @v int;  begin distributed tran begin tran rollback work
+declare @v int;  begin distributed tran begin tran select 1
+declare @v int;  begin distributed tran begin tran t
+declare @v int;  begin distributed tran begin tran with mark
+declare @v int;  begin distributed tran begin tran work
+declare @v int;  begin distributed tran begin transaction
+declare @v int;  begin distributed tran begin transaction ;
+declare @v int;  begin distributed tran begin transaction @v
+declare @v int;  begin distributed tran begin transaction begin distributed tran
+declare @v int;  begin distributed tran begin transaction begin tran
+declare @v int;  begin distributed tran begin transaction begin transaction
+declare @v int;  begin distributed tran begin transaction commit
+declare @v int;  begin distributed tran begin transaction commit tran
+declare @v int;  begin distributed tran begin transaction rollback
+declare @v int;  begin distributed tran begin transaction rollback tran
+declare @v int;  begin distributed tran begin transaction rollback work
+declare @v int;  begin distributed tran begin transaction select 1
+declare @v int;  begin distributed tran begin transaction t
+declare @v int;  begin distributed tran begin transaction with mark
+declare @v int;  begin distributed tran begin transaction work
+declare @v int;  begin distributed tran commit
+declare @v int;  begin distributed tran commit ;
+declare @v int;  begin distributed tran commit begin distributed tran
+declare @v int;  begin distributed tran commit begin tran
+declare @v int;  begin distributed tran commit begin transaction
+declare @v int;  begin distributed tran commit commit
+declare @v int;  begin distributed tran commit commit tran
+declare @v int;  begin distributed tran commit rollback
+declare @v int;  begin distributed tran commit rollback tran
+declare @v int;  begin distributed tran commit rollback work
+declare @v int;  begin distributed tran commit select 1
+declare @v int;  begin distributed tran commit tran
+declare @v int;  begin distributed tran commit tran
+declare @v int;  begin distributed tran commit tran ;
+declare @v int;  begin distributed tran commit tran @v
+declare @v int;  begin distributed tran commit tran begin distributed tran
+declare @v int;  begin distributed tran commit tran begin tran
+declare @v int;  begin distributed tran commit tran begin transaction
+declare @v int;  begin distributed tran commit tran commit
+declare @v int;  begin distributed tran commit tran commit tran
+declare @v int;  begin distributed tran commit tran rollback
+declare @v int;  begin distributed tran commit tran rollback tran
+declare @v int;  begin distributed tran commit tran rollback work
+declare @v int;  begin distributed tran commit tran select 1
+declare @v int;  begin distributed tran commit tran t
+declare @v int;  begin distributed tran commit tran work
+declare @v int;  begin distributed tran commit transaction
+declare @v int;  begin distributed tran commit work
+declare @v int;  begin distributed tran if @@trancount > 0 begin distributed tran
+declare @v int;  begin distributed tran if @@trancount > 0 begin tran
+declare @v int;  begin distributed tran if @@trancount > 0 begin transaction
+declare @v int;  begin distributed tran if @@trancount > 0 commit
+declare @v int;  begin distributed tran if @@trancount > 0 commit tran
+declare @v int;  begin distributed tran if @@trancount > 0 rollback
+declare @v int;  begin distributed tran if @@trancount > 0 rollback tran
+declare @v int;  begin distributed tran if @@trancount > 0 rollback work
+declare @v int;  begin distributed tran if @@trancount > 0 select 1
+declare @v int;  begin distributed tran rollback
+declare @v int;  begin distributed tran rollback ;
+declare @v int;  begin distributed tran rollback begin distributed tran
+declare @v int;  begin distributed tran rollback begin tran
+declare @v int;  begin distributed tran rollback begin transaction
+declare @v int;  begin distributed tran rollback commit
+declare @v int;  begin distributed tran rollback commit tran
+declare @v int;  begin distributed tran rollback rollback
+declare @v int;  begin distributed tran rollback rollback tran
+declare @v int;  begin distributed tran rollback rollback work
+declare @v int;  begin distributed tran rollback select 1
+declare @v int;  begin distributed tran rollback tran
+declare @v int;  begin distributed tran rollback tran
+declare @v int;  begin distributed tran rollback tran ;
+declare @v int;  begin distributed tran rollback tran @v
+declare @v int;  begin distributed tran rollback tran begin distributed tran
+declare @v int;  begin distributed tran rollback tran begin tran
+declare @v int;  begin distributed tran rollback tran begin transaction
+declare @v int;  begin distributed tran rollback tran commit
+declare @v int;  begin distributed tran rollback tran commit tran
+declare @v int;  begin distributed tran rollback tran rollback
+declare @v int;  begin distributed tran rollback tran rollback tran
+declare @v int;  begin distributed tran rollback tran rollback work
+declare @v int;  begin distributed tran rollback tran select 1
+declare @v int;  begin distributed tran rollback tran t
+declare @v int;  begin distributed tran rollback tran work
+declare @v int;  begin distributed tran rollback transaction
+declare @v int;  begin distributed tran rollback work
+declare @v int;  begin distributed tran rollback work
+declare @v int;  begin distributed tran rollback work ;
+declare @v int;  begin distributed tran rollback work begin distributed tran
+declare @v int;  begin distributed tran rollback work begin tran
+declare @v int;  begin distributed tran rollback work begin transaction
+declare @v int;  begin distributed tran rollback work commit
+declare @v int;  begin distributed tran rollback work commit tran
+declare @v int;  begin distributed tran rollback work rollback
+declare @v int;  begin distributed tran rollback work rollback tran
+declare @v int;  begin distributed tran rollback work rollback work
+declare @v int;  begin distributed tran rollback work select 1
+declare @v int;  begin distributed tran save tran @v
+declare @v int;  begin distributed tran save tran t
+declare @v int;  begin distributed tran save tran work
+declare @v int;  begin distributed tran select 1
+declare @v int;  begin distributed tran select 1 'x'
+declare @v int;  begin distributed tran select 1 ;
+declare @v int;  begin distributed tran select 1 begin distributed tran
+declare @v int;  begin distributed tran select 1 begin tran
+declare @v int;  begin distributed tran select 1 begin transaction
+declare @v int;  begin distributed tran select 1 commit
+declare @v int;  begin distributed tran select 1 commit tran
+declare @v int;  begin distributed tran select 1 rollback
+declare @v int;  begin distributed tran select 1 rollback tran
+declare @v int;  begin distributed tran select 1 rollback work
+declare @v int;  begin distributed tran select 1 select 1
+declare @v int;  begin distributed tran select 1 t
+declare @v int;  begin distributed tran select 1 work
+declare @v int;  begin distributed tran t
+declare @v int;  begin distributed tran t ;
+declare @v int;  begin distributed tran t begin distributed tran
+declare @v int;  begin distributed tran t begin tran
+declare @v int;  begin distributed tran t begin transaction
+declare @v int;  begin distributed tran t commit
+declare @v int;  begin distributed tran t commit tran
+declare @v int;  begin distributed tran t rollback
+declare @v int;  begin distributed tran t rollback tran
+declare @v int;  begin distributed tran t rollback work
+declare @v int;  begin distributed tran t select 1
+declare @v int;  begin distributed tran t with mark
+declare @v int;  begin distributed tran with mark
+declare @v int;  begin distributed tran with mark 'x'
+declare @v int;  begin distributed tran with mark ;
+declare @v int;  begin distributed tran with mark @v
+declare @v int;  begin distributed tran with mark begin distributed tran
+declare @v int;  begin distributed tran with mark begin tran
+declare @v int;  begin distributed tran with mark begin transaction
+declare @v int;  begin distributed tran with mark commit
+declare @v int;  begin distributed tran with mark commit tran
+declare @v int;  begin distributed tran with mark rollback
+declare @v int;  begin distributed tran with mark rollback tran
+declare @v int;  begin distributed tran with mark rollback work
+declare @v int;  begin distributed tran with mark select 1
+declare @v int;  begin distributed tran work
+declare @v int;  begin distributed tran work ;
+declare @v int;  begin distributed tran work begin distributed tran
+declare @v int;  begin distributed tran work begin tran
+declare @v int;  begin distributed tran work begin transaction
+declare @v int;  begin distributed tran work commit
+declare @v int;  begin distributed tran work commit tran
+declare @v int;  begin distributed tran work rollback
+declare @v int;  begin distributed tran work rollback tran
+declare @v int;  begin distributed tran work rollback work
+declare @v int;  begin distributed tran work select 1
+declare @v int;  begin distributed tran work with mark
+declare @v int;  begin tran
+declare @v int;  begin tran ;
+declare @v int;  begin tran ; ;
+declare @v int;  begin tran ; begin distributed tran
+declare @v int;  begin tran ; begin tran
+declare @v int;  begin tran ; begin transaction
+declare @v int;  begin tran ; commit
+declare @v int;  begin tran ; commit tran
+declare @v int;  begin tran ; rollback
+declare @v int;  begin tran ; rollback tran
+declare @v int;  begin tran ; rollback work
+declare @v int;  begin tran ; select 1
+declare @v int;  begin tran @v
+declare @v int;  begin tran @v ;
+declare @v int;  begin tran @v begin distributed tran
+declare @v int;  begin tran @v begin tran
+declare @v int;  begin tran @v begin transaction
+declare @v int;  begin tran @v commit
+declare @v int;  begin tran @v commit tran
+declare @v int;  begin tran @v rollback
+declare @v int;  begin tran @v rollback tran
+declare @v int;  begin tran @v rollback work
+declare @v int;  begin tran @v select 1
+declare @v int;  begin tran @v with mark
+declare @v int;  begin tran begin distributed tran
+declare @v int;  begin tran begin distributed tran ;
+declare @v int;  begin tran begin distributed tran @v
+declare @v int;  begin tran begin distributed tran begin distributed tran
+declare @v int;  begin tran begin distributed tran begin tran
+declare @v int;  begin tran begin distributed tran begin transaction
+declare @v int;  begin tran begin distributed tran commit
+declare @v int;  begin tran begin distributed tran commit tran
+declare @v int;  begin tran begin distributed tran rollback
+declare @v int;  begin tran begin distributed tran rollback tran
+declare @v int;  begin tran begin distributed tran rollback work
+declare @v int;  begin tran begin distributed tran select 1
+declare @v int;  begin tran begin distributed tran t
+declare @v int;  begin tran begin distributed tran with mark
+declare @v int;  begin tran begin distributed tran work
+declare @v int;  begin tran begin tran
+declare @v int;  begin tran begin tran ;
+declare @v int;  begin tran begin tran @v
+declare @v int;  begin tran begin tran begin distributed tran
+declare @v int;  begin tran begin tran begin tran
+declare @v int;  begin tran begin tran begin transaction
+declare @v int;  begin tran begin tran commit
+declare @v int;  begin tran begin tran commit tran
+declare @v int;  begin tran begin tran rollback
+declare @v int;  begin tran begin tran rollback tran
+declare @v int;  begin tran begin tran rollback work
+declare @v int;  begin tran begin tran select 1
+declare @v int;  begin tran begin tran t
+declare @v int;  begin tran begin tran with mark
+declare @v int;  begin tran begin tran work
+declare @v int;  begin tran begin transaction
+declare @v int;  begin tran begin transaction ;
+declare @v int;  begin tran begin transaction @v
+declare @v int;  begin tran begin transaction begin distributed tran
+declare @v int;  begin tran begin transaction begin tran
+declare @v int;  begin tran begin transaction begin transaction
+declare @v int;  begin tran begin transaction commit
+declare @v int;  begin tran begin transaction commit tran
+declare @v int;  begin tran begin transaction rollback
+declare @v int;  begin tran begin transaction rollback tran
+declare @v int;  begin tran begin transaction rollback work
+declare @v int;  begin tran begin transaction select 1
+declare @v int;  begin tran begin transaction t
+declare @v int;  begin tran begin transaction with mark
+declare @v int;  begin tran begin transaction work
+declare @v int;  begin tran commit
+declare @v int;  begin tran commit ;
+declare @v int;  begin tran commit begin distributed tran
+declare @v int;  begin tran commit begin tran
+declare @v int;  begin tran commit begin transaction
+declare @v int;  begin tran commit commit
+declare @v int;  begin tran commit commit tran
+declare @v int;  begin tran commit rollback
+declare @v int;  begin tran commit rollback tran
+declare @v int;  begin tran commit rollback work
+declare @v int;  begin tran commit select 1
+declare @v int;  begin tran commit tran
+declare @v int;  begin tran commit tran
+declare @v int;  begin tran commit tran ;
+declare @v int;  begin tran commit tran @v
+declare @v int;  begin tran commit tran begin distributed tran
+declare @v int;  begin tran commit tran begin tran
+declare @v int;  begin tran commit tran begin transaction
+declare @v int;  begin tran commit tran commit
+declare @v int;  begin tran commit tran commit tran
+declare @v int;  begin tran commit tran rollback
+declare @v int;  begin tran commit tran rollback tran
+declare @v int;  begin tran commit tran rollback work
+declare @v int;  begin tran commit tran select 1
+declare @v int;  begin tran commit tran t
+declare @v int;  begin tran commit tran work
+declare @v int;  begin tran commit transaction
+declare @v int;  begin tran commit work
+declare @v int;  begin tran if @@trancount > 0 begin distributed tran
+declare @v int;  begin tran if @@trancount > 0 begin tran
+declare @v int;  begin tran if @@trancount > 0 begin transaction
+declare @v int;  begin tran if @@trancount > 0 commit
+declare @v int;  begin tran if @@trancount > 0 commit tran
+declare @v int;  begin tran if @@trancount > 0 rollback
+declare @v int;  begin tran if @@trancount > 0 rollback tran
+declare @v int;  begin tran if @@trancount > 0 rollback work
+declare @v int;  begin tran if @@trancount > 0 select 1
+declare @v int;  begin tran rollback
+declare @v int;  begin tran rollback ;
+declare @v int;  begin tran rollback begin distributed tran
+declare @v int;  begin tran rollback begin tran
+declare @v int;  begin tran rollback begin transaction
+declare @v int;  begin tran rollback commit
+declare @v int;  begin tran rollback commit tran
+declare @v int;  begin tran rollback rollback
+declare @v int;  begin tran rollback rollback tran
+declare @v int;  begin tran rollback rollback work
+declare @v int;  begin tran rollback select 1
+declare @v int;  begin tran rollback tran
+declare @v int;  begin tran rollback tran
+declare @v int;  begin tran rollback tran ;
+declare @v int;  begin tran rollback tran @v
+declare @v int;  begin tran rollback tran begin distributed tran
+declare @v int;  begin tran rollback tran begin tran
+declare @v int;  begin tran rollback tran begin transaction
+declare @v int;  begin tran rollback tran commit
+declare @v int;  begin tran rollback tran commit tran
+declare @v int;  begin tran rollback tran rollback
+declare @v int;  begin tran rollback tran rollback tran
+declare @v int;  begin tran rollback tran rollback work
+declare @v int;  begin tran rollback tran select 1
+declare @v int;  begin tran rollback tran t
+declare @v int;  begin tran rollback tran work
+declare @v int;  begin tran rollback transaction
+declare @v int;  begin tran rollback work
+declare @v int;  begin tran rollback work
+declare @v int;  begin tran rollback work ;
+declare @v int;  begin tran rollback work begin distributed tran
+declare @v int;  begin tran rollback work begin tran
+declare @v int;  begin tran rollback work begin transaction
+declare @v int;  begin tran rollback work commit
+declare @v int;  begin tran rollback work commit tran
+declare @v int;  begin tran rollback work rollback
+declare @v int;  begin tran rollback work rollback tran
+declare @v int;  begin tran rollback work rollback work
+declare @v int;  begin tran rollback work select 1
+declare @v int;  begin tran save tran @v
+declare @v int;  begin tran save tran t
+declare @v int;  begin tran save tran work
+declare @v int;  begin tran select 1
+declare @v int;  begin tran select 1 'x'
+declare @v int;  begin tran select 1 ;
+declare @v int;  begin tran select 1 begin distributed tran
+declare @v int;  begin tran select 1 begin tran
+declare @v int;  begin tran select 1 begin transaction
+declare @v int;  begin tran select 1 commit
+declare @v int;  begin tran select 1 commit tran
+declare @v int;  begin tran select 1 rollback
+declare @v int;  begin tran select 1 rollback tran
+declare @v int;  begin tran select 1 rollback work
+declare @v int;  begin tran select 1 select 1
+declare @v int;  begin tran select 1 t
+declare @v int;  begin tran select 1 work
+declare @v int;  begin tran t
+declare @v int;  begin tran t ;
+declare @v int;  begin tran t begin distributed tran
+declare @v int;  begin tran t begin tran
+declare @v int;  begin tran t begin transaction
+declare @v int;  begin tran t commit
+declare @v int;  begin tran t commit tran
+declare @v int;  begin tran t rollback
+declare @v int;  begin tran t rollback tran
+declare @v int;  begin tran t rollback work
+declare @v int;  begin tran t select 1
+declare @v int;  begin tran t with mark
+declare @v int;  begin tran with mark
+declare @v int;  begin tran with mark 'x'
+declare @v int;  begin tran with mark ;
+declare @v int;  begin tran with mark @v
+declare @v int;  begin tran with mark begin distributed tran
+declare @v int;  begin tran with mark begin tran
+declare @v int;  begin tran with mark begin transaction
+declare @v int;  begin tran with mark commit
+declare @v int;  begin tran with mark commit tran
+declare @v int;  begin tran with mark rollback
+declare @v int;  begin tran with mark rollback tran
+declare @v int;  begin tran with mark rollback work
+declare @v int;  begin tran with mark select 1
+declare @v int;  begin tran work
+declare @v int;  begin tran work ;
+declare @v int;  begin tran work begin distributed tran
+declare @v int;  begin tran work begin tran
+declare @v int;  begin tran work begin transaction
+declare @v int;  begin tran work commit
+declare @v int;  begin tran work commit tran
+declare @v int;  begin tran work rollback
+declare @v int;  begin tran work rollback tran
+declare @v int;  begin tran work rollback work
+declare @v int;  begin tran work select 1
+declare @v int;  begin tran work with mark
+declare @v int;  begin transaction
+declare @v int;  begin transaction ;
+declare @v int;  begin transaction ; ;
+declare @v int;  begin transaction ; begin distributed tran
+declare @v int;  begin transaction ; begin tran
+declare @v int;  begin transaction ; begin transaction
+declare @v int;  begin transaction ; commit
+declare @v int;  begin transaction ; commit tran
+declare @v int;  begin transaction ; rollback
+declare @v int;  begin transaction ; rollback tran
+declare @v int;  begin transaction ; rollback work
+declare @v int;  begin transaction ; select 1
+declare @v int;  begin transaction @v
+declare @v int;  begin transaction @v ;
+declare @v int;  begin transaction @v begin distributed tran
+declare @v int;  begin transaction @v begin tran
+declare @v int;  begin transaction @v begin transaction
+declare @v int;  begin transaction @v commit
+declare @v int;  begin transaction @v commit tran
+declare @v int;  begin transaction @v rollback
+declare @v int;  begin transaction @v rollback tran
+declare @v int;  begin transaction @v rollback work
+declare @v int;  begin transaction @v select 1
+declare @v int;  begin transaction @v with mark
+declare @v int;  begin transaction begin distributed tran
+declare @v int;  begin transaction begin distributed tran ;
+declare @v int;  begin transaction begin distributed tran @v
+declare @v int;  begin transaction begin distributed tran begin distributed tran
+declare @v int;  begin transaction begin distributed tran begin tran
+declare @v int;  begin transaction begin distributed tran begin transaction
+declare @v int;  begin transaction begin distributed tran commit
+declare @v int;  begin transaction begin distributed tran commit tran
+declare @v int;  begin transaction begin distributed tran rollback
+declare @v int;  begin transaction begin distributed tran rollback tran
+declare @v int;  begin transaction begin distributed tran rollback work
+declare @v int;  begin transaction begin distributed tran select 1
+declare @v int;  begin transaction begin distributed tran t
+declare @v int;  begin transaction begin distributed tran with mark
+declare @v int;  begin transaction begin distributed tran work
+declare @v int;  begin transaction begin tran
+declare @v int;  begin transaction begin tran ;
+declare @v int;  begin transaction begin tran @v
+declare @v int;  begin transaction begin tran begin distributed tran
+declare @v int;  begin transaction begin tran begin tran
+declare @v int;  begin transaction begin tran begin transaction
+declare @v int;  begin transaction begin tran commit
+declare @v int;  begin transaction begin tran commit tran
+declare @v int;  begin transaction begin tran rollback
+declare @v int;  begin transaction begin tran rollback tran
+declare @v int;  begin transaction begin tran rollback work
+declare @v int;  begin transaction begin tran select 1
+declare @v int;  begin transaction begin tran t
+declare @v int;  begin transaction begin tran with mark
+declare @v int;  begin transaction begin tran work
+declare @v int;  begin transaction begin transaction
+declare @v int;  begin transaction begin transaction ;
+declare @v int;  begin transaction begin transaction @v
+declare @v int;  begin transaction begin transaction begin distributed tran
+declare @v int;  begin transaction begin transaction begin tran
+declare @v int;  begin transaction begin transaction begin transaction
+declare @v int;  begin transaction begin transaction commit
+declare @v int;  begin transaction begin transaction commit tran
+declare @v int;  begin transaction begin transaction rollback
+declare @v int;  begin transaction begin transaction rollback tran
+declare @v int;  begin transaction begin transaction rollback work
+declare @v int;  begin transaction begin transaction select 1
+declare @v int;  begin transaction begin transaction t
+declare @v int;  begin transaction begin transaction with mark
+declare @v int;  begin transaction begin transaction work
+declare @v int;  begin transaction commit
+declare @v int;  begin transaction commit ;
+declare @v int;  begin transaction commit begin distributed tran
+declare @v int;  begin transaction commit begin tran
+declare @v int;  begin transaction commit begin transaction
+declare @v int;  begin transaction commit commit
+declare @v int;  begin transaction commit commit tran
+declare @v int;  begin transaction commit rollback
+declare @v int;  begin transaction commit rollback tran
+declare @v int;  begin transaction commit rollback work
+declare @v int;  begin transaction commit select 1
+declare @v int;  begin transaction commit tran
+declare @v int;  begin transaction commit tran
+declare @v int;  begin transaction commit tran ;
+declare @v int;  begin transaction commit tran @v
+declare @v int;  begin transaction commit tran begin distributed tran
+declare @v int;  begin transaction commit tran begin tran
+declare @v int;  begin transaction commit tran begin transaction
+declare @v int;  begin transaction commit tran commit
+declare @v int;  begin transaction commit tran commit tran
+declare @v int;  begin transaction commit tran rollback
+declare @v int;  begin transaction commit tran rollback tran
+declare @v int;  begin transaction commit tran rollback work
+declare @v int;  begin transaction commit tran select 1
+declare @v int;  begin transaction commit tran t
+declare @v int;  begin transaction commit tran work
+declare @v int;  begin transaction commit transaction
+declare @v int;  begin transaction commit work
+declare @v int;  begin transaction if @@trancount > 0 begin distributed tran
+declare @v int;  begin transaction if @@trancount > 0 begin tran
+declare @v int;  begin transaction if @@trancount > 0 begin transaction
+declare @v int;  begin transaction if @@trancount > 0 commit
+declare @v int;  begin transaction if @@trancount > 0 commit tran
+declare @v int;  begin transaction if @@trancount > 0 rollback
+declare @v int;  begin transaction if @@trancount > 0 rollback tran
+declare @v int;  begin transaction if @@trancount > 0 rollback work
+declare @v int;  begin transaction if @@trancount > 0 select 1
+declare @v int;  begin transaction rollback
+declare @v int;  begin transaction rollback ;
+declare @v int;  begin transaction rollback begin distributed tran
+declare @v int;  begin transaction rollback begin tran
+declare @v int;  begin transaction rollback begin transaction
+declare @v int;  begin transaction rollback commit
+declare @v int;  begin transaction rollback commit tran
+declare @v int;  begin transaction rollback rollback
+declare @v int;  begin transaction rollback rollback tran
+declare @v int;  begin transaction rollback rollback work
+declare @v int;  begin transaction rollback select 1
+declare @v int;  begin transaction rollback tran
+declare @v int;  begin transaction rollback tran
+declare @v int;  begin transaction rollback tran ;
+declare @v int;  begin transaction rollback tran @v
+declare @v int;  begin transaction rollback tran begin distributed tran
+declare @v int;  begin transaction rollback tran begin tran
+declare @v int;  begin transaction rollback tran begin transaction
+declare @v int;  begin transaction rollback tran commit
+declare @v int;  begin transaction rollback tran commit tran
+declare @v int;  begin transaction rollback tran rollback
+declare @v int;  begin transaction rollback tran rollback tran
+declare @v int;  begin transaction rollback tran rollback work
+declare @v int;  begin transaction rollback tran select 1
+declare @v int;  begin transaction rollback tran t
+declare @v int;  begin transaction rollback tran work
+declare @v int;  begin transaction rollback transaction
+declare @v int;  begin transaction rollback work
+declare @v int;  begin transaction rollback work
+declare @v int;  begin transaction rollback work ;
+declare @v int;  begin transaction rollback work begin distributed tran
+declare @v int;  begin transaction rollback work begin tran
+declare @v int;  begin transaction rollback work begin transaction
+declare @v int;  begin transaction rollback work commit
+declare @v int;  begin transaction rollback work commit tran
+declare @v int;  begin transaction rollback work rollback
+declare @v int;  begin transaction rollback work rollback tran
+declare @v int;  begin transaction rollback work rollback work
+declare @v int;  begin transaction rollback work select 1
+declare @v int;  begin transaction save tran @v
+declare @v int;  begin transaction save tran t
+declare @v int;  begin transaction save tran work
+declare @v int;  begin transaction select 1
+declare @v int;  begin transaction select 1 'x'
+declare @v int;  begin transaction select 1 ;
+declare @v int;  begin transaction select 1 begin distributed tran
+declare @v int;  begin transaction select 1 begin tran
+declare @v int;  begin transaction select 1 begin transaction
+declare @v int;  begin transaction select 1 commit
+declare @v int;  begin transaction select 1 commit tran
+declare @v int;  begin transaction select 1 rollback
+declare @v int;  begin transaction select 1 rollback tran
+declare @v int;  begin transaction select 1 rollback work
+declare @v int;  begin transaction select 1 select 1
+declare @v int;  begin transaction select 1 t
+declare @v int;  begin transaction select 1 work
+declare @v int;  begin transaction t
+declare @v int;  begin transaction t ;
+declare @v int;  begin transaction t begin distributed tran
+declare @v int;  begin transaction t begin tran
+declare @v int;  begin transaction t begin transaction
+declare @v int;  begin transaction t commit
+declare @v int;  begin transaction t commit tran
+declare @v int;  begin transaction t rollback
+declare @v int;  begin transaction t rollback tran
+declare @v int;  begin transaction t rollback work
+declare @v int;  begin transaction t select 1
+declare @v int;  begin transaction t with mark
+declare @v int;  begin transaction with mark
+declare @v int;  begin transaction with mark 'x'
+declare @v int;  begin transaction with mark ;
+declare @v int;  begin transaction with mark @v
+declare @v int;  begin transaction with mark begin distributed tran
+declare @v int;  begin transaction with mark begin tran
+declare @v int;  begin transaction with mark begin transaction
+declare @v int;  begin transaction with mark commit
+declare @v int;  begin transaction with mark commit tran
+declare @v int;  begin transaction with mark rollback
+declare @v int;  begin transaction with mark rollback tran
+declare @v int;  begin transaction with mark rollback work
+declare @v int;  begin transaction with mark select 1
+declare @v int;  begin transaction work
+declare @v int;  begin transaction work ;
+declare @v int;  begin transaction work begin distributed tran
+declare @v int;  begin transaction work begin tran
+declare @v int;  begin transaction work begin transaction
+declare @v int;  begin transaction work commit
+declare @v int;  begin transaction work commit tran
+declare @v int;  begin transaction work rollback
+declare @v int;  begin transaction work rollback tran
+declare @v int;  begin transaction work rollback work
+declare @v int;  begin transaction work select 1
+declare @v int;  begin transaction work with mark
+declare @v int;  commit
+declare @v int;  commit ;
+declare @v int;  commit ; ;
+declare @v int;  commit ; begin distributed tran
+declare @v int;  commit ; begin tran
+declare @v int;  commit ; begin transaction
+declare @v int;  commit ; commit
+declare @v int;  commit ; commit tran
+declare @v int;  commit ; rollback
+declare @v int;  commit ; rollback tran
+declare @v int;  commit ; rollback work
+declare @v int;  commit ; select 1
+declare @v int;  commit begin distributed tran
+declare @v int;  commit begin distributed tran ;
+declare @v int;  commit begin distributed tran @v
+declare @v int;  commit begin distributed tran begin distributed tran
+declare @v int;  commit begin distributed tran begin tran
+declare @v int;  commit begin distributed tran begin transaction
+declare @v int;  commit begin distributed tran commit
+declare @v int;  commit begin distributed tran commit tran
+declare @v int;  commit begin distributed tran rollback
+declare @v int;  commit begin distributed tran rollback tran
+declare @v int;  commit begin distributed tran rollback work
+declare @v int;  commit begin distributed tran select 1
+declare @v int;  commit begin distributed tran t
+declare @v int;  commit begin distributed tran with mark
+declare @v int;  commit begin distributed tran work
+declare @v int;  commit begin tran
+declare @v int;  commit begin tran ;
+declare @v int;  commit begin tran @v
+declare @v int;  commit begin tran begin distributed tran
+declare @v int;  commit begin tran begin tran
+declare @v int;  commit begin tran begin transaction
+declare @v int;  commit begin tran commit
+declare @v int;  commit begin tran commit tran
+declare @v int;  commit begin tran rollback
+declare @v int;  commit begin tran rollback tran
+declare @v int;  commit begin tran rollback work
+declare @v int;  commit begin tran select 1
+declare @v int;  commit begin tran t
+declare @v int;  commit begin tran with mark
+declare @v int;  commit begin tran work
+declare @v int;  commit begin transaction
+declare @v int;  commit begin transaction ;
+declare @v int;  commit begin transaction @v
+declare @v int;  commit begin transaction begin distributed tran
+declare @v int;  commit begin transaction begin tran
+declare @v int;  commit begin transaction begin transaction
+declare @v int;  commit begin transaction commit
+declare @v int;  commit begin transaction commit tran
+declare @v int;  commit begin transaction rollback
+declare @v int;  commit begin transaction rollback tran
+declare @v int;  commit begin transaction rollback work
+declare @v int;  commit begin transaction select 1
+declare @v int;  commit begin transaction t
+declare @v int;  commit begin transaction with mark
+declare @v int;  commit begin transaction work
+declare @v int;  commit commit
+declare @v int;  commit commit ;
+declare @v int;  commit commit begin distributed tran
+declare @v int;  commit commit begin tran
+declare @v int;  commit commit begin transaction
+declare @v int;  commit commit commit
+declare @v int;  commit commit commit tran
+declare @v int;  commit commit rollback
+declare @v int;  commit commit rollback tran
+declare @v int;  commit commit rollback work
+declare @v int;  commit commit select 1
+declare @v int;  commit commit tran
+declare @v int;  commit commit tran
+declare @v int;  commit commit tran ;
+declare @v int;  commit commit tran @v
+declare @v int;  commit commit tran begin distributed tran
+declare @v int;  commit commit tran begin tran
+declare @v int;  commit commit tran begin transaction
+declare @v int;  commit commit tran commit
+declare @v int;  commit commit tran commit tran
+declare @v int;  commit commit tran rollback
+declare @v int;  commit commit tran rollback tran
+declare @v int;  commit commit tran rollback work
+declare @v int;  commit commit tran select 1
+declare @v int;  commit commit tran t
+declare @v int;  commit commit tran work
+declare @v int;  commit commit transaction
+declare @v int;  commit commit work
+declare @v int;  commit if @@trancount > 0 begin distributed tran
+declare @v int;  commit if @@trancount > 0 begin tran
+declare @v int;  commit if @@trancount > 0 begin transaction
+declare @v int;  commit if @@trancount > 0 commit
+declare @v int;  commit if @@trancount > 0 commit tran
+declare @v int;  commit if @@trancount > 0 rollback
+declare @v int;  commit if @@trancount > 0 rollback tran
+declare @v int;  commit if @@trancount > 0 rollback work
+declare @v int;  commit if @@trancount > 0 select 1
+declare @v int;  commit rollback
+declare @v int;  commit rollback ;
+declare @v int;  commit rollback begin distributed tran
+declare @v int;  commit rollback begin tran
+declare @v int;  commit rollback begin transaction
+declare @v int;  commit rollback commit
+declare @v int;  commit rollback commit tran
+declare @v int;  commit rollback rollback
+declare @v int;  commit rollback rollback tran
+declare @v int;  commit rollback rollback work
+declare @v int;  commit rollback select 1
+declare @v int;  commit rollback tran
+declare @v int;  commit rollback tran
+declare @v int;  commit rollback tran ;
+declare @v int;  commit rollback tran @v
+declare @v int;  commit rollback tran begin distributed tran
+declare @v int;  commit rollback tran begin tran
+declare @v int;  commit rollback tran begin transaction
+declare @v int;  commit rollback tran commit
+declare @v int;  commit rollback tran commit tran
+declare @v int;  commit rollback tran rollback
+declare @v int;  commit rollback tran rollback tran
+declare @v int;  commit rollback tran rollback work
+declare @v int;  commit rollback tran select 1
+declare @v int;  commit rollback tran t
+declare @v int;  commit rollback tran work
+declare @v int;  commit rollback transaction
+declare @v int;  commit rollback work
+declare @v int;  commit rollback work
+declare @v int;  commit rollback work ;
+declare @v int;  commit rollback work begin distributed tran
+declare @v int;  commit rollback work begin tran
+declare @v int;  commit rollback work begin transaction
+declare @v int;  commit rollback work commit
+declare @v int;  commit rollback work commit tran
+declare @v int;  commit rollback work rollback
+declare @v int;  commit rollback work rollback tran
+declare @v int;  commit rollback work rollback work
+declare @v int;  commit rollback work select 1
+declare @v int;  commit save tran @v
+declare @v int;  commit save tran t
+declare @v int;  commit save tran work
+declare @v int;  commit select 1
+declare @v int;  commit select 1 'x'
+declare @v int;  commit select 1 ;
+declare @v int;  commit select 1 begin distributed tran
+declare @v int;  commit select 1 begin tran
+declare @v int;  commit select 1 begin transaction
+declare @v int;  commit select 1 commit
+declare @v int;  commit select 1 commit tran
+declare @v int;  commit select 1 rollback
+declare @v int;  commit select 1 rollback tran
+declare @v int;  commit select 1 rollback work
+declare @v int;  commit select 1 select 1
+declare @v int;  commit select 1 t
+declare @v int;  commit select 1 work
+declare @v int;  commit tran
+declare @v int;  commit tran
+declare @v int;  commit tran ;
+declare @v int;  commit tran ;
+declare @v int;  commit tran ; ;
+declare @v int;  commit tran ; begin distributed tran
+declare @v int;  commit tran ; begin tran
+declare @v int;  commit tran ; begin transaction
+declare @v int;  commit tran ; commit
+declare @v int;  commit tran ; commit tran
+declare @v int;  commit tran ; rollback
+declare @v int;  commit tran ; rollback tran
+declare @v int;  commit tran ; rollback work
+declare @v int;  commit tran ; select 1
+declare @v int;  commit tran @v
+declare @v int;  commit tran @v
+declare @v int;  commit tran @v ;
+declare @v int;  commit tran @v begin distributed tran
+declare @v int;  commit tran @v begin tran
+declare @v int;  commit tran @v begin transaction
+declare @v int;  commit tran @v commit
+declare @v int;  commit tran @v commit tran
+declare @v int;  commit tran @v rollback
+declare @v int;  commit tran @v rollback tran
+declare @v int;  commit tran @v rollback work
+declare @v int;  commit tran @v select 1
+declare @v int;  commit tran begin distributed tran
+declare @v int;  commit tran begin distributed tran
+declare @v int;  commit tran begin distributed tran ;
+declare @v int;  commit tran begin distributed tran @v
+declare @v int;  commit tran begin distributed tran begin distributed tran
+declare @v int;  commit tran begin distributed tran begin tran
+declare @v int;  commit tran begin distributed tran begin transaction
+declare @v int;  commit tran begin distributed tran commit
+declare @v int;  commit tran begin distributed tran commit tran
+declare @v int;  commit tran begin distributed tran rollback
+declare @v int;  commit tran begin distributed tran rollback tran
+declare @v int;  commit tran begin distributed tran rollback work
+declare @v int;  commit tran begin distributed tran select 1
+declare @v int;  commit tran begin distributed tran t
+declare @v int;  commit tran begin distributed tran with mark
+declare @v int;  commit tran begin distributed tran work
+declare @v int;  commit tran begin tran
+declare @v int;  commit tran begin tran
+declare @v int;  commit tran begin tran ;
+declare @v int;  commit tran begin tran @v
+declare @v int;  commit tran begin tran begin distributed tran
+declare @v int;  commit tran begin tran begin tran
+declare @v int;  commit tran begin tran begin transaction
+declare @v int;  commit tran begin tran commit
+declare @v int;  commit tran begin tran commit tran
+declare @v int;  commit tran begin tran rollback
+declare @v int;  commit tran begin tran rollback tran
+declare @v int;  commit tran begin tran rollback work
+declare @v int;  commit tran begin tran select 1
+declare @v int;  commit tran begin tran t
+declare @v int;  commit tran begin tran with mark
+declare @v int;  commit tran begin tran work
+declare @v int;  commit tran begin transaction
+declare @v int;  commit tran begin transaction
+declare @v int;  commit tran begin transaction ;
+declare @v int;  commit tran begin transaction @v
+declare @v int;  commit tran begin transaction begin distributed tran
+declare @v int;  commit tran begin transaction begin tran
+declare @v int;  commit tran begin transaction begin transaction
+declare @v int;  commit tran begin transaction commit
+declare @v int;  commit tran begin transaction commit tran
+declare @v int;  commit tran begin transaction rollback
+declare @v int;  commit tran begin transaction rollback tran
+declare @v int;  commit tran begin transaction rollback work
+declare @v int;  commit tran begin transaction select 1
+declare @v int;  commit tran begin transaction t
+declare @v int;  commit tran begin transaction with mark
+declare @v int;  commit tran begin transaction work
+declare @v int;  commit tran commit
+declare @v int;  commit tran commit
+declare @v int;  commit tran commit ;
+declare @v int;  commit tran commit begin distributed tran
+declare @v int;  commit tran commit begin tran
+declare @v int;  commit tran commit begin transaction
+declare @v int;  commit tran commit commit
+declare @v int;  commit tran commit commit tran
+declare @v int;  commit tran commit rollback
+declare @v int;  commit tran commit rollback tran
+declare @v int;  commit tran commit rollback work
+declare @v int;  commit tran commit select 1
+declare @v int;  commit tran commit tran
+declare @v int;  commit tran commit tran
+declare @v int;  commit tran commit tran
+declare @v int;  commit tran commit tran ;
+declare @v int;  commit tran commit tran @v
+declare @v int;  commit tran commit tran begin distributed tran
+declare @v int;  commit tran commit tran begin tran
+declare @v int;  commit tran commit tran begin transaction
+declare @v int;  commit tran commit tran commit
+declare @v int;  commit tran commit tran commit tran
+declare @v int;  commit tran commit tran rollback
+declare @v int;  commit tran commit tran rollback tran
+declare @v int;  commit tran commit tran rollback work
+declare @v int;  commit tran commit tran select 1
+declare @v int;  commit tran commit tran t
+declare @v int;  commit tran commit tran work
+declare @v int;  commit tran commit transaction
+declare @v int;  commit tran commit work
+declare @v int;  commit tran if @@trancount > 0 begin distributed tran
+declare @v int;  commit tran if @@trancount > 0 begin tran
+declare @v int;  commit tran if @@trancount > 0 begin transaction
+declare @v int;  commit tran if @@trancount > 0 commit
+declare @v int;  commit tran if @@trancount > 0 commit tran
+declare @v int;  commit tran if @@trancount > 0 rollback
+declare @v int;  commit tran if @@trancount > 0 rollback tran
+declare @v int;  commit tran if @@trancount > 0 rollback work
+declare @v int;  commit tran if @@trancount > 0 select 1
+declare @v int;  commit tran rollback
+declare @v int;  commit tran rollback
+declare @v int;  commit tran rollback ;
+declare @v int;  commit tran rollback begin distributed tran
+declare @v int;  commit tran rollback begin tran
+declare @v int;  commit tran rollback begin transaction
+declare @v int;  commit tran rollback commit
+declare @v int;  commit tran rollback commit tran
+declare @v int;  commit tran rollback rollback
+declare @v int;  commit tran rollback rollback tran
+declare @v int;  commit tran rollback rollback work
+declare @v int;  commit tran rollback select 1
+declare @v int;  commit tran rollback tran
+declare @v int;  commit tran rollback tran
+declare @v int;  commit tran rollback tran
+declare @v int;  commit tran rollback tran ;
+declare @v int;  commit tran rollback tran @v
+declare @v int;  commit tran rollback tran begin distributed tran
+declare @v int;  commit tran rollback tran begin tran
+declare @v int;  commit tran rollback tran begin transaction
+declare @v int;  commit tran rollback tran commit
+declare @v int;  commit tran rollback tran commit tran
+declare @v int;  commit tran rollback tran rollback
+declare @v int;  commit tran rollback tran rollback tran
+declare @v int;  commit tran rollback tran rollback work
+declare @v int;  commit tran rollback tran select 1
+declare @v int;  commit tran rollback tran t
+declare @v int;  commit tran rollback tran work
+declare @v int;  commit tran rollback transaction
+declare @v int;  commit tran rollback work
+declare @v int;  commit tran rollback work
+declare @v int;  commit tran rollback work
+declare @v int;  commit tran rollback work ;
+declare @v int;  commit tran rollback work begin distributed tran
+declare @v int;  commit tran rollback work begin tran
+declare @v int;  commit tran rollback work begin transaction
+declare @v int;  commit tran rollback work commit
+declare @v int;  commit tran rollback work commit tran
+declare @v int;  commit tran rollback work rollback
+declare @v int;  commit tran rollback work rollback tran
+declare @v int;  commit tran rollback work rollback work
+declare @v int;  commit tran rollback work select 1
+declare @v int;  commit tran save tran @v
+declare @v int;  commit tran save tran t
+declare @v int;  commit tran save tran work
+declare @v int;  commit tran select 1
+declare @v int;  commit tran select 1
+declare @v int;  commit tran select 1 'x'
+declare @v int;  commit tran select 1 ;
+declare @v int;  commit tran select 1 begin distributed tran
+declare @v int;  commit tran select 1 begin tran
+declare @v int;  commit tran select 1 begin transaction
+declare @v int;  commit tran select 1 commit
+declare @v int;  commit tran select 1 commit tran
+declare @v int;  commit tran select 1 rollback
+declare @v int;  commit tran select 1 rollback tran
+declare @v int;  commit tran select 1 rollback work
+declare @v int;  commit tran select 1 select 1
+declare @v int;  commit tran select 1 t
+declare @v int;  commit tran select 1 work
+declare @v int;  commit tran t
+declare @v int;  commit tran t
+declare @v int;  commit tran t ;
+declare @v int;  commit tran t begin distributed tran
+declare @v int;  commit tran t begin tran
+declare @v int;  commit tran t begin transaction
+declare @v int;  commit tran t commit
+declare @v int;  commit tran t commit tran
+declare @v int;  commit tran t rollback
+declare @v int;  commit tran t rollback tran
+declare @v int;  commit tran t rollback work
+declare @v int;  commit tran t select 1
+declare @v int;  commit tran with (delayed_durability = on)
+declare @v int;  commit tran work
+declare @v int;  commit tran work
+declare @v int;  commit tran work ;
+declare @v int;  commit tran work begin distributed tran
+declare @v int;  commit tran work begin tran
+declare @v int;  commit tran work begin transaction
+declare @v int;  commit tran work commit
+declare @v int;  commit tran work commit tran
+declare @v int;  commit tran work rollback
+declare @v int;  commit tran work rollback tran
+declare @v int;  commit tran work rollback work
+declare @v int;  commit tran work select 1
+declare @v int;  commit transaction
+declare @v int;  commit transaction ;
+declare @v int;  commit transaction @v
+declare @v int;  commit transaction begin distributed tran
+declare @v int;  commit transaction begin tran
+declare @v int;  commit transaction begin transaction
+declare @v int;  commit transaction commit
+declare @v int;  commit transaction commit tran
+declare @v int;  commit transaction rollback
+declare @v int;  commit transaction rollback tran
+declare @v int;  commit transaction rollback work
+declare @v int;  commit transaction select 1
+declare @v int;  commit transaction t
+declare @v int;  commit transaction work
+declare @v int;  commit with (delayed_durability = on)
+declare @v int;  commit work
+declare @v int;  commit work ;
+declare @v int;  commit work begin distributed tran
+declare @v int;  commit work begin tran
+declare @v int;  commit work begin transaction
+declare @v int;  commit work commit
+declare @v int;  commit work commit tran
+declare @v int;  commit work rollback
+declare @v int;  commit work rollback tran
+declare @v int;  commit work rollback work
+declare @v int;  commit work select 1
+declare @v int;  if @@trancount > 0 begin distributed tran
+declare @v int;  if @@trancount > 0 begin distributed tran ;
+declare @v int;  if @@trancount > 0 begin distributed tran @v
+declare @v int;  if @@trancount > 0 begin distributed tran begin distributed tran
+declare @v int;  if @@trancount > 0 begin distributed tran begin tran
+declare @v int;  if @@trancount > 0 begin distributed tran begin transaction
+declare @v int;  if @@trancount > 0 begin distributed tran commit
+declare @v int;  if @@trancount > 0 begin distributed tran commit tran
+declare @v int;  if @@trancount > 0 begin distributed tran rollback
+declare @v int;  if @@trancount > 0 begin distributed tran rollback tran
+declare @v int;  if @@trancount > 0 begin distributed tran rollback work
+declare @v int;  if @@trancount > 0 begin distributed tran select 1
+declare @v int;  if @@trancount > 0 begin distributed tran t
+declare @v int;  if @@trancount > 0 begin distributed tran with mark
+declare @v int;  if @@trancount > 0 begin distributed tran work
+declare @v int;  if @@trancount > 0 begin tran
+declare @v int;  if @@trancount > 0 begin tran ;
+declare @v int;  if @@trancount > 0 begin tran @v
+declare @v int;  if @@trancount > 0 begin tran begin distributed tran
+declare @v int;  if @@trancount > 0 begin tran begin tran
+declare @v int;  if @@trancount > 0 begin tran begin transaction
+declare @v int;  if @@trancount > 0 begin tran commit
+declare @v int;  if @@trancount > 0 begin tran commit tran
+declare @v int;  if @@trancount > 0 begin tran rollback
+declare @v int;  if @@trancount > 0 begin tran rollback tran
+declare @v int;  if @@trancount > 0 begin tran rollback work
+declare @v int;  if @@trancount > 0 begin tran select 1
+declare @v int;  if @@trancount > 0 begin tran t
+declare @v int;  if @@trancount > 0 begin tran with mark
+declare @v int;  if @@trancount > 0 begin tran work
+declare @v int;  if @@trancount > 0 begin transaction
+declare @v int;  if @@trancount > 0 begin transaction ;
+declare @v int;  if @@trancount > 0 begin transaction @v
+declare @v int;  if @@trancount > 0 begin transaction begin distributed tran
+declare @v int;  if @@trancount > 0 begin transaction begin tran
+declare @v int;  if @@trancount > 0 begin transaction begin transaction
+declare @v int;  if @@trancount > 0 begin transaction commit
+declare @v int;  if @@trancount > 0 begin transaction commit tran
+declare @v int;  if @@trancount > 0 begin transaction rollback
+declare @v int;  if @@trancount > 0 begin transaction rollback tran
+declare @v int;  if @@trancount > 0 begin transaction rollback work
+declare @v int;  if @@trancount > 0 begin transaction select 1
+declare @v int;  if @@trancount > 0 begin transaction t
+declare @v int;  if @@trancount > 0 begin transaction with mark
+declare @v int;  if @@trancount > 0 begin transaction work
+declare @v int;  if @@trancount > 0 commit
+declare @v int;  if @@trancount > 0 commit ;
+declare @v int;  if @@trancount > 0 commit begin distributed tran
+declare @v int;  if @@trancount > 0 commit begin tran
+declare @v int;  if @@trancount > 0 commit begin transaction
+declare @v int;  if @@trancount > 0 commit commit
+declare @v int;  if @@trancount > 0 commit commit tran
+declare @v int;  if @@trancount > 0 commit rollback
+declare @v int;  if @@trancount > 0 commit rollback tran
+declare @v int;  if @@trancount > 0 commit rollback work
+declare @v int;  if @@trancount > 0 commit select 1
+declare @v int;  if @@trancount > 0 commit tran
+declare @v int;  if @@trancount > 0 commit tran
+declare @v int;  if @@trancount > 0 commit tran ;
+declare @v int;  if @@trancount > 0 commit tran @v
+declare @v int;  if @@trancount > 0 commit tran begin distributed tran
+declare @v int;  if @@trancount > 0 commit tran begin tran
+declare @v int;  if @@trancount > 0 commit tran begin transaction
+declare @v int;  if @@trancount > 0 commit tran commit
+declare @v int;  if @@trancount > 0 commit tran commit tran
+declare @v int;  if @@trancount > 0 commit tran rollback
+declare @v int;  if @@trancount > 0 commit tran rollback tran
+declare @v int;  if @@trancount > 0 commit tran rollback work
+declare @v int;  if @@trancount > 0 commit tran select 1
+declare @v int;  if @@trancount > 0 commit tran t
+declare @v int;  if @@trancount > 0 commit tran work
+declare @v int;  if @@trancount > 0 commit transaction
+declare @v int;  if @@trancount > 0 commit work
+declare @v int;  if @@trancount > 0 if @@trancount > 0 begin distributed tran
+declare @v int;  if @@trancount > 0 if @@trancount > 0 begin tran
+declare @v int;  if @@trancount > 0 if @@trancount > 0 begin transaction
+declare @v int;  if @@trancount > 0 if @@trancount > 0 commit
+declare @v int;  if @@trancount > 0 if @@trancount > 0 commit tran
+declare @v int;  if @@trancount > 0 if @@trancount > 0 rollback
+declare @v int;  if @@trancount > 0 if @@trancount > 0 rollback tran
+declare @v int;  if @@trancount > 0 if @@trancount > 0 rollback work
+declare @v int;  if @@trancount > 0 if @@trancount > 0 select 1
+declare @v int;  if @@trancount > 0 rollback
+declare @v int;  if @@trancount > 0 rollback ;
+declare @v int;  if @@trancount > 0 rollback begin distributed tran
+declare @v int;  if @@trancount > 0 rollback begin tran
+declare @v int;  if @@trancount > 0 rollback begin transaction
+declare @v int;  if @@trancount > 0 rollback commit
+declare @v int;  if @@trancount > 0 rollback commit tran
+declare @v int;  if @@trancount > 0 rollback rollback
+declare @v int;  if @@trancount > 0 rollback rollback tran
+declare @v int;  if @@trancount > 0 rollback rollback work
+declare @v int;  if @@trancount > 0 rollback select 1
+declare @v int;  if @@trancount > 0 rollback tran
+declare @v int;  if @@trancount > 0 rollback tran
+declare @v int;  if @@trancount > 0 rollback tran ;
+declare @v int;  if @@trancount > 0 rollback tran @v
+declare @v int;  if @@trancount > 0 rollback tran begin distributed tran
+declare @v int;  if @@trancount > 0 rollback tran begin tran
+declare @v int;  if @@trancount > 0 rollback tran begin transaction
+declare @v int;  if @@trancount > 0 rollback tran commit
+declare @v int;  if @@trancount > 0 rollback tran commit tran
+declare @v int;  if @@trancount > 0 rollback tran rollback
+declare @v int;  if @@trancount > 0 rollback tran rollback tran
+declare @v int;  if @@trancount > 0 rollback tran rollback work
+declare @v int;  if @@trancount > 0 rollback tran select 1
+declare @v int;  if @@trancount > 0 rollback tran t
+declare @v int;  if @@trancount > 0 rollback tran work
+declare @v int;  if @@trancount > 0 rollback transaction
+declare @v int;  if @@trancount > 0 rollback work
+declare @v int;  if @@trancount > 0 rollback work
+declare @v int;  if @@trancount > 0 rollback work ;
+declare @v int;  if @@trancount > 0 rollback work begin distributed tran
+declare @v int;  if @@trancount > 0 rollback work begin tran
+declare @v int;  if @@trancount > 0 rollback work begin transaction
+declare @v int;  if @@trancount > 0 rollback work commit
+declare @v int;  if @@trancount > 0 rollback work commit tran
+declare @v int;  if @@trancount > 0 rollback work rollback
+declare @v int;  if @@trancount > 0 rollback work rollback tran
+declare @v int;  if @@trancount > 0 rollback work rollback work
+declare @v int;  if @@trancount > 0 rollback work select 1
+declare @v int;  if @@trancount > 0 save tran @v
+declare @v int;  if @@trancount > 0 save tran t
+declare @v int;  if @@trancount > 0 save tran work
+declare @v int;  if @@trancount > 0 select 1
+declare @v int;  if @@trancount > 0 select 1 'x'
+declare @v int;  if @@trancount > 0 select 1 ;
+declare @v int;  if @@trancount > 0 select 1 begin distributed tran
+declare @v int;  if @@trancount > 0 select 1 begin tran
+declare @v int;  if @@trancount > 0 select 1 begin transaction
+declare @v int;  if @@trancount > 0 select 1 commit
+declare @v int;  if @@trancount > 0 select 1 commit tran
+declare @v int;  if @@trancount > 0 select 1 rollback
+declare @v int;  if @@trancount > 0 select 1 rollback tran
+declare @v int;  if @@trancount > 0 select 1 rollback work
+declare @v int;  if @@trancount > 0 select 1 select 1
+declare @v int;  if @@trancount > 0 select 1 t
+declare @v int;  if @@trancount > 0 select 1 work
+declare @v int;  rollback
+declare @v int;  rollback ;
+declare @v int;  rollback ; ;
+declare @v int;  rollback ; begin distributed tran
+declare @v int;  rollback ; begin tran
+declare @v int;  rollback ; begin transaction
+declare @v int;  rollback ; commit
+declare @v int;  rollback ; commit tran
+declare @v int;  rollback ; rollback
+declare @v int;  rollback ; rollback tran
+declare @v int;  rollback ; rollback work
+declare @v int;  rollback ; select 1
+declare @v int;  rollback begin distributed tran
+declare @v int;  rollback begin distributed tran ;
+declare @v int;  rollback begin distributed tran @v
+declare @v int;  rollback begin distributed tran begin distributed tran
+declare @v int;  rollback begin distributed tran begin tran
+declare @v int;  rollback begin distributed tran begin transaction
+declare @v int;  rollback begin distributed tran commit
+declare @v int;  rollback begin distributed tran commit tran
+declare @v int;  rollback begin distributed tran rollback
+declare @v int;  rollback begin distributed tran rollback tran
+declare @v int;  rollback begin distributed tran rollback work
+declare @v int;  rollback begin distributed tran select 1
+declare @v int;  rollback begin distributed tran t
+declare @v int;  rollback begin distributed tran with mark
+declare @v int;  rollback begin distributed tran work
+declare @v int;  rollback begin tran
+declare @v int;  rollback begin tran ;
+declare @v int;  rollback begin tran @v
+declare @v int;  rollback begin tran begin distributed tran
+declare @v int;  rollback begin tran begin tran
+declare @v int;  rollback begin tran begin transaction
+declare @v int;  rollback begin tran commit
+declare @v int;  rollback begin tran commit tran
+declare @v int;  rollback begin tran rollback
+declare @v int;  rollback begin tran rollback tran
+declare @v int;  rollback begin tran rollback work
+declare @v int;  rollback begin tran select 1
+declare @v int;  rollback begin tran t
+declare @v int;  rollback begin tran with mark
+declare @v int;  rollback begin tran work
+declare @v int;  rollback begin transaction
+declare @v int;  rollback begin transaction ;
+declare @v int;  rollback begin transaction @v
+declare @v int;  rollback begin transaction begin distributed tran
+declare @v int;  rollback begin transaction begin tran
+declare @v int;  rollback begin transaction begin transaction
+declare @v int;  rollback begin transaction commit
+declare @v int;  rollback begin transaction commit tran
+declare @v int;  rollback begin transaction rollback
+declare @v int;  rollback begin transaction rollback tran
+declare @v int;  rollback begin transaction rollback work
+declare @v int;  rollback begin transaction select 1
+declare @v int;  rollback begin transaction t
+declare @v int;  rollback begin transaction with mark
+declare @v int;  rollback begin transaction work
+declare @v int;  rollback commit
+declare @v int;  rollback commit ;
+declare @v int;  rollback commit begin distributed tran
+declare @v int;  rollback commit begin tran
+declare @v int;  rollback commit begin transaction
+declare @v int;  rollback commit commit
+declare @v int;  rollback commit commit tran
+declare @v int;  rollback commit rollback
+declare @v int;  rollback commit rollback tran
+declare @v int;  rollback commit rollback work
+declare @v int;  rollback commit select 1
+declare @v int;  rollback commit tran
+declare @v int;  rollback commit tran
+declare @v int;  rollback commit tran ;
+declare @v int;  rollback commit tran @v
+declare @v int;  rollback commit tran begin distributed tran
+declare @v int;  rollback commit tran begin tran
+declare @v int;  rollback commit tran begin transaction
+declare @v int;  rollback commit tran commit
+declare @v int;  rollback commit tran commit tran
+declare @v int;  rollback commit tran rollback
+declare @v int;  rollback commit tran rollback tran
+declare @v int;  rollback commit tran rollback work
+declare @v int;  rollback commit tran select 1
+declare @v int;  rollback commit tran t
+declare @v int;  rollback commit tran work
+declare @v int;  rollback commit transaction
+declare @v int;  rollback commit work
+declare @v int;  rollback if @@trancount > 0 begin distributed tran
+declare @v int;  rollback if @@trancount > 0 begin tran
+declare @v int;  rollback if @@trancount > 0 begin transaction
+declare @v int;  rollback if @@trancount > 0 commit
+declare @v int;  rollback if @@trancount > 0 commit tran
+declare @v int;  rollback if @@trancount > 0 rollback
+declare @v int;  rollback if @@trancount > 0 rollback tran
+declare @v int;  rollback if @@trancount > 0 rollback work
+declare @v int;  rollback if @@trancount > 0 select 1
+declare @v int;  rollback rollback
+declare @v int;  rollback rollback ;
+declare @v int;  rollback rollback begin distributed tran
+declare @v int;  rollback rollback begin tran
+declare @v int;  rollback rollback begin transaction
+declare @v int;  rollback rollback commit
+declare @v int;  rollback rollback commit tran
+declare @v int;  rollback rollback rollback
+declare @v int;  rollback rollback rollback tran
+declare @v int;  rollback rollback rollback work
+declare @v int;  rollback rollback select 1
+declare @v int;  rollback rollback tran
+declare @v int;  rollback rollback tran
+declare @v int;  rollback rollback tran ;
+declare @v int;  rollback rollback tran @v
+declare @v int;  rollback rollback tran begin distributed tran
+declare @v int;  rollback rollback tran begin tran
+declare @v int;  rollback rollback tran begin transaction
+declare @v int;  rollback rollback tran commit
+declare @v int;  rollback rollback tran commit tran
+declare @v int;  rollback rollback tran rollback
+declare @v int;  rollback rollback tran rollback tran
+declare @v int;  rollback rollback tran rollback work
+declare @v int;  rollback rollback tran select 1
+declare @v int;  rollback rollback tran t
+declare @v int;  rollback rollback tran work
+declare @v int;  rollback rollback transaction
+declare @v int;  rollback rollback work
+declare @v int;  rollback rollback work
+declare @v int;  rollback rollback work ;
+declare @v int;  rollback rollback work begin distributed tran
+declare @v int;  rollback rollback work begin tran
+declare @v int;  rollback rollback work begin transaction
+declare @v int;  rollback rollback work commit
+declare @v int;  rollback rollback work commit tran
+declare @v int;  rollback rollback work rollback
+declare @v int;  rollback rollback work rollback tran
+declare @v int;  rollback rollback work rollback work
+declare @v int;  rollback rollback work select 1
+declare @v int;  rollback save tran @v
+declare @v int;  rollback save tran t
+declare @v int;  rollback save tran work
+declare @v int;  rollback select 1
+declare @v int;  rollback select 1 'x'
+declare @v int;  rollback select 1 ;
+declare @v int;  rollback select 1 begin distributed tran
+declare @v int;  rollback select 1 begin tran
+declare @v int;  rollback select 1 begin transaction
+declare @v int;  rollback select 1 commit
+declare @v int;  rollback select 1 commit tran
+declare @v int;  rollback select 1 rollback
+declare @v int;  rollback select 1 rollback tran
+declare @v int;  rollback select 1 rollback work
+declare @v int;  rollback select 1 select 1
+declare @v int;  rollback select 1 t
+declare @v int;  rollback select 1 work
+declare @v int;  rollback tran
+declare @v int;  rollback tran
+declare @v int;  rollback tran ;
+declare @v int;  rollback tran ;
+declare @v int;  rollback tran ; ;
+declare @v int;  rollback tran ; begin distributed tran
+declare @v int;  rollback tran ; begin tran
+declare @v int;  rollback tran ; begin transaction
+declare @v int;  rollback tran ; commit
+declare @v int;  rollback tran ; commit tran
+declare @v int;  rollback tran ; rollback
+declare @v int;  rollback tran ; rollback tran
+declare @v int;  rollback tran ; rollback work
+declare @v int;  rollback tran ; select 1
+declare @v int;  rollback tran @v
+declare @v int;  rollback tran @v
+declare @v int;  rollback tran @v ;
+declare @v int;  rollback tran @v begin distributed tran
+declare @v int;  rollback tran @v begin tran
+declare @v int;  rollback tran @v begin transaction
+declare @v int;  rollback tran @v commit
+declare @v int;  rollback tran @v commit tran
+declare @v int;  rollback tran @v rollback
+declare @v int;  rollback tran @v rollback tran
+declare @v int;  rollback tran @v rollback work
+declare @v int;  rollback tran @v select 1
+declare @v int;  rollback tran begin distributed tran
+declare @v int;  rollback tran begin distributed tran
+declare @v int;  rollback tran begin distributed tran ;
+declare @v int;  rollback tran begin distributed tran @v
+declare @v int;  rollback tran begin distributed tran begin distributed tran
+declare @v int;  rollback tran begin distributed tran begin tran
+declare @v int;  rollback tran begin distributed tran begin transaction
+declare @v int;  rollback tran begin distributed tran commit
+declare @v int;  rollback tran begin distributed tran commit tran
+declare @v int;  rollback tran begin distributed tran rollback
+declare @v int;  rollback tran begin distributed tran rollback tran
+declare @v int;  rollback tran begin distributed tran rollback work
+declare @v int;  rollback tran begin distributed tran select 1
+declare @v int;  rollback tran begin distributed tran t
+declare @v int;  rollback tran begin distributed tran with mark
+declare @v int;  rollback tran begin distributed tran work
+declare @v int;  rollback tran begin tran
+declare @v int;  rollback tran begin tran
+declare @v int;  rollback tran begin tran ;
+declare @v int;  rollback tran begin tran @v
+declare @v int;  rollback tran begin tran begin distributed tran
+declare @v int;  rollback tran begin tran begin tran
+declare @v int;  rollback tran begin tran begin transaction
+declare @v int;  rollback tran begin tran commit
+declare @v int;  rollback tran begin tran commit tran
+declare @v int;  rollback tran begin tran rollback
+declare @v int;  rollback tran begin tran rollback tran
+declare @v int;  rollback tran begin tran rollback work
+declare @v int;  rollback tran begin tran select 1
+declare @v int;  rollback tran begin tran t
+declare @v int;  rollback tran begin tran with mark
+declare @v int;  rollback tran begin tran work
+declare @v int;  rollback tran begin transaction
+declare @v int;  rollback tran begin transaction
+declare @v int;  rollback tran begin transaction ;
+declare @v int;  rollback tran begin transaction @v
+declare @v int;  rollback tran begin transaction begin distributed tran
+declare @v int;  rollback tran begin transaction begin tran
+declare @v int;  rollback tran begin transaction begin transaction
+declare @v int;  rollback tran begin transaction commit
+declare @v int;  rollback tran begin transaction commit tran
+declare @v int;  rollback tran begin transaction rollback
+declare @v int;  rollback tran begin transaction rollback tran
+declare @v int;  rollback tran begin transaction rollback work
+declare @v int;  rollback tran begin transaction select 1
+declare @v int;  rollback tran begin transaction t
+declare @v int;  rollback tran begin transaction with mark
+declare @v int;  rollback tran begin transaction work
+declare @v int;  rollback tran commit
+declare @v int;  rollback tran commit
+declare @v int;  rollback tran commit ;
+declare @v int;  rollback tran commit begin distributed tran
+declare @v int;  rollback tran commit begin tran
+declare @v int;  rollback tran commit begin transaction
+declare @v int;  rollback tran commit commit
+declare @v int;  rollback tran commit commit tran
+declare @v int;  rollback tran commit rollback
+declare @v int;  rollback tran commit rollback tran
+declare @v int;  rollback tran commit rollback work
+declare @v int;  rollback tran commit select 1
+declare @v int;  rollback tran commit tran
+declare @v int;  rollback tran commit tran
+declare @v int;  rollback tran commit tran
+declare @v int;  rollback tran commit tran ;
+declare @v int;  rollback tran commit tran @v
+declare @v int;  rollback tran commit tran begin distributed tran
+declare @v int;  rollback tran commit tran begin tran
+declare @v int;  rollback tran commit tran begin transaction
+declare @v int;  rollback tran commit tran commit
+declare @v int;  rollback tran commit tran commit tran
+declare @v int;  rollback tran commit tran rollback
+declare @v int;  rollback tran commit tran rollback tran
+declare @v int;  rollback tran commit tran rollback work
+declare @v int;  rollback tran commit tran select 1
+declare @v int;  rollback tran commit tran t
+declare @v int;  rollback tran commit tran work
+declare @v int;  rollback tran commit transaction
+declare @v int;  rollback tran commit work
+declare @v int;  rollback tran if @@trancount > 0 begin distributed tran
+declare @v int;  rollback tran if @@trancount > 0 begin tran
+declare @v int;  rollback tran if @@trancount > 0 begin transaction
+declare @v int;  rollback tran if @@trancount > 0 commit
+declare @v int;  rollback tran if @@trancount > 0 commit tran
+declare @v int;  rollback tran if @@trancount > 0 rollback
+declare @v int;  rollback tran if @@trancount > 0 rollback tran
+declare @v int;  rollback tran if @@trancount > 0 rollback work
+declare @v int;  rollback tran if @@trancount > 0 select 1
+declare @v int;  rollback tran rollback
+declare @v int;  rollback tran rollback
+declare @v int;  rollback tran rollback ;
+declare @v int;  rollback tran rollback begin distributed tran
+declare @v int;  rollback tran rollback begin tran
+declare @v int;  rollback tran rollback begin transaction
+declare @v int;  rollback tran rollback commit
+declare @v int;  rollback tran rollback commit tran
+declare @v int;  rollback tran rollback rollback
+declare @v int;  rollback tran rollback rollback tran
+declare @v int;  rollback tran rollback rollback work
+declare @v int;  rollback tran rollback select 1
+declare @v int;  rollback tran rollback tran
+declare @v int;  rollback tran rollback tran
+declare @v int;  rollback tran rollback tran
+declare @v int;  rollback tran rollback tran ;
+declare @v int;  rollback tran rollback tran @v
+declare @v int;  rollback tran rollback tran begin distributed tran
+declare @v int;  rollback tran rollback tran begin tran
+declare @v int;  rollback tran rollback tran begin transaction
+declare @v int;  rollback tran rollback tran commit
+declare @v int;  rollback tran rollback tran commit tran
+declare @v int;  rollback tran rollback tran rollback
+declare @v int;  rollback tran rollback tran rollback tran
+declare @v int;  rollback tran rollback tran rollback work
+declare @v int;  rollback tran rollback tran select 1
+declare @v int;  rollback tran rollback tran t
+declare @v int;  rollback tran rollback tran work
+declare @v int;  rollback tran rollback transaction
+declare @v int;  rollback tran rollback work
+declare @v int;  rollback tran rollback work
+declare @v int;  rollback tran rollback work
+declare @v int;  rollback tran rollback work ;
+declare @v int;  rollback tran rollback work begin distributed tran
+declare @v int;  rollback tran rollback work begin tran
+declare @v int;  rollback tran rollback work begin transaction
+declare @v int;  rollback tran rollback work commit
+declare @v int;  rollback tran rollback work commit tran
+declare @v int;  rollback tran rollback work rollback
+declare @v int;  rollback tran rollback work rollback tran
+declare @v int;  rollback tran rollback work rollback work
+declare @v int;  rollback tran rollback work select 1
+declare @v int;  rollback tran save tran @v
+declare @v int;  rollback tran save tran t
+declare @v int;  rollback tran save tran work
+declare @v int;  rollback tran select 1
+declare @v int;  rollback tran select 1
+declare @v int;  rollback tran select 1 'x'
+declare @v int;  rollback tran select 1 ;
+declare @v int;  rollback tran select 1 begin distributed tran
+declare @v int;  rollback tran select 1 begin tran
+declare @v int;  rollback tran select 1 begin transaction
+declare @v int;  rollback tran select 1 commit
+declare @v int;  rollback tran select 1 commit tran
+declare @v int;  rollback tran select 1 rollback
+declare @v int;  rollback tran select 1 rollback tran
+declare @v int;  rollback tran select 1 rollback work
+declare @v int;  rollback tran select 1 select 1
+declare @v int;  rollback tran select 1 t
+declare @v int;  rollback tran select 1 work
+declare @v int;  rollback tran t
+declare @v int;  rollback tran t
+declare @v int;  rollback tran t ;
+declare @v int;  rollback tran t begin distributed tran
+declare @v int;  rollback tran t begin tran
+declare @v int;  rollback tran t begin transaction
+declare @v int;  rollback tran t commit
+declare @v int;  rollback tran t commit tran
+declare @v int;  rollback tran t rollback
+declare @v int;  rollback tran t rollback tran
+declare @v int;  rollback tran t rollback work
+declare @v int;  rollback tran t select 1
+declare @v int;  rollback tran work
+declare @v int;  rollback tran work
+declare @v int;  rollback tran work ;
+declare @v int;  rollback tran work begin distributed tran
+declare @v int;  rollback tran work begin tran
+declare @v int;  rollback tran work begin transaction
+declare @v int;  rollback tran work commit
+declare @v int;  rollback tran work commit tran
+declare @v int;  rollback tran work rollback
+declare @v int;  rollback tran work rollback tran
+declare @v int;  rollback tran work rollback work
+declare @v int;  rollback tran work select 1
+declare @v int;  rollback transaction
+declare @v int;  rollback transaction ;
+declare @v int;  rollback transaction @v
+declare @v int;  rollback transaction begin distributed tran
+declare @v int;  rollback transaction begin tran
+declare @v int;  rollback transaction begin transaction
+declare @v int;  rollback transaction commit
+declare @v int;  rollback transaction commit tran
+declare @v int;  rollback transaction rollback
+declare @v int;  rollback transaction rollback tran
+declare @v int;  rollback transaction rollback work
+declare @v int;  rollback transaction select 1
+declare @v int;  rollback transaction t
+declare @v int;  rollback transaction work
+declare @v int;  rollback work
+declare @v int;  rollback work
+declare @v int;  rollback work ;
+declare @v int;  rollback work ;
+declare @v int;  rollback work ; ;
+declare @v int;  rollback work ; begin distributed tran
+declare @v int;  rollback work ; begin tran
+declare @v int;  rollback work ; begin transaction
+declare @v int;  rollback work ; commit
+declare @v int;  rollback work ; commit tran
+declare @v int;  rollback work ; rollback
+declare @v int;  rollback work ; rollback tran
+declare @v int;  rollback work ; rollback work
+declare @v int;  rollback work ; select 1
+declare @v int;  rollback work begin distributed tran
+declare @v int;  rollback work begin distributed tran
+declare @v int;  rollback work begin distributed tran ;
+declare @v int;  rollback work begin distributed tran @v
+declare @v int;  rollback work begin distributed tran begin distributed tran
+declare @v int;  rollback work begin distributed tran begin tran
+declare @v int;  rollback work begin distributed tran begin transaction
+declare @v int;  rollback work begin distributed tran commit
+declare @v int;  rollback work begin distributed tran commit tran
+declare @v int;  rollback work begin distributed tran rollback
+declare @v int;  rollback work begin distributed tran rollback tran
+declare @v int;  rollback work begin distributed tran rollback work
+declare @v int;  rollback work begin distributed tran select 1
+declare @v int;  rollback work begin distributed tran t
+declare @v int;  rollback work begin distributed tran with mark
+declare @v int;  rollback work begin distributed tran work
+declare @v int;  rollback work begin tran
+declare @v int;  rollback work begin tran
+declare @v int;  rollback work begin tran ;
+declare @v int;  rollback work begin tran @v
+declare @v int;  rollback work begin tran begin distributed tran
+declare @v int;  rollback work begin tran begin tran
+declare @v int;  rollback work begin tran begin transaction
+declare @v int;  rollback work begin tran commit
+declare @v int;  rollback work begin tran commit tran
+declare @v int;  rollback work begin tran rollback
+declare @v int;  rollback work begin tran rollback tran
+declare @v int;  rollback work begin tran rollback work
+declare @v int;  rollback work begin tran select 1
+declare @v int;  rollback work begin tran t
+declare @v int;  rollback work begin tran with mark
+declare @v int;  rollback work begin tran work
+declare @v int;  rollback work begin transaction
+declare @v int;  rollback work begin transaction
+declare @v int;  rollback work begin transaction ;
+declare @v int;  rollback work begin transaction @v
+declare @v int;  rollback work begin transaction begin distributed tran
+declare @v int;  rollback work begin transaction begin tran
+declare @v int;  rollback work begin transaction begin transaction
+declare @v int;  rollback work begin transaction commit
+declare @v int;  rollback work begin transaction commit tran
+declare @v int;  rollback work begin transaction rollback
+declare @v int;  rollback work begin transaction rollback tran
+declare @v int;  rollback work begin transaction rollback work
+declare @v int;  rollback work begin transaction select 1
+declare @v int;  rollback work begin transaction t
+declare @v int;  rollback work begin transaction with mark
+declare @v int;  rollback work begin transaction work
+declare @v int;  rollback work commit
+declare @v int;  rollback work commit
+declare @v int;  rollback work commit ;
+declare @v int;  rollback work commit begin distributed tran
+declare @v int;  rollback work commit begin tran
+declare @v int;  rollback work commit begin transaction
+declare @v int;  rollback work commit commit
+declare @v int;  rollback work commit commit tran
+declare @v int;  rollback work commit rollback
+declare @v int;  rollback work commit rollback tran
+declare @v int;  rollback work commit rollback work
+declare @v int;  rollback work commit select 1
+declare @v int;  rollback work commit tran
+declare @v int;  rollback work commit tran
+declare @v int;  rollback work commit tran
+declare @v int;  rollback work commit tran ;
+declare @v int;  rollback work commit tran @v
+declare @v int;  rollback work commit tran begin distributed tran
+declare @v int;  rollback work commit tran begin tran
+declare @v int;  rollback work commit tran begin transaction
+declare @v int;  rollback work commit tran commit
+declare @v int;  rollback work commit tran commit tran
+declare @v int;  rollback work commit tran rollback
+declare @v int;  rollback work commit tran rollback tran
+declare @v int;  rollback work commit tran rollback work
+declare @v int;  rollback work commit tran select 1
+declare @v int;  rollback work commit tran t
+declare @v int;  rollback work commit tran work
+declare @v int;  rollback work commit transaction
+declare @v int;  rollback work commit work
+declare @v int;  rollback work if @@trancount > 0 begin distributed tran
+declare @v int;  rollback work if @@trancount > 0 begin tran
+declare @v int;  rollback work if @@trancount > 0 begin transaction
+declare @v int;  rollback work if @@trancount > 0 commit
+declare @v int;  rollback work if @@trancount > 0 commit tran
+declare @v int;  rollback work if @@trancount > 0 rollback
+declare @v int;  rollback work if @@trancount > 0 rollback tran
+declare @v int;  rollback work if @@trancount > 0 rollback work
+declare @v int;  rollback work if @@trancount > 0 select 1
+declare @v int;  rollback work rollback
+declare @v int;  rollback work rollback
+declare @v int;  rollback work rollback ;
+declare @v int;  rollback work rollback begin distributed tran
+declare @v int;  rollback work rollback begin tran
+declare @v int;  rollback work rollback begin transaction
+declare @v int;  rollback work rollback commit
+declare @v int;  rollback work rollback commit tran
+declare @v int;  rollback work rollback rollback
+declare @v int;  rollback work rollback rollback tran
+declare @v int;  rollback work rollback rollback work
+declare @v int;  rollback work rollback select 1
+declare @v int;  rollback work rollback tran
+declare @v int;  rollback work rollback tran
+declare @v int;  rollback work rollback tran
+declare @v int;  rollback work rollback tran ;
+declare @v int;  rollback work rollback tran @v
+declare @v int;  rollback work rollback tran begin distributed tran
+declare @v int;  rollback work rollback tran begin tran
+declare @v int;  rollback work rollback tran begin transaction
+declare @v int;  rollback work rollback tran commit
+declare @v int;  rollback work rollback tran commit tran
+declare @v int;  rollback work rollback tran rollback
+declare @v int;  rollback work rollback tran rollback tran
+declare @v int;  rollback work rollback tran rollback work
+declare @v int;  rollback work rollback tran select 1
+declare @v int;  rollback work rollback tran t
+declare @v int;  rollback work rollback tran work
+declare @v int;  rollback work rollback transaction
+declare @v int;  rollback work rollback work
+declare @v int;  rollback work rollback work
+declare @v int;  rollback work rollback work
+declare @v int;  rollback work rollback work ;
+declare @v int;  rollback work rollback work begin distributed tran
+declare @v int;  rollback work rollback work begin tran
+declare @v int;  rollback work rollback work begin transaction
+declare @v int;  rollback work rollback work commit
+declare @v int;  rollback work rollback work commit tran
+declare @v int;  rollback work rollback work rollback
+declare @v int;  rollback work rollback work rollback tran
+declare @v int;  rollback work rollback work rollback work
+declare @v int;  rollback work rollback work select 1
+declare @v int;  rollback work save tran @v
+declare @v int;  rollback work save tran t
+declare @v int;  rollback work save tran work
+declare @v int;  rollback work select 1
+declare @v int;  rollback work select 1
+declare @v int;  rollback work select 1 'x'
+declare @v int;  rollback work select 1 ;
+declare @v int;  rollback work select 1 begin distributed tran
+declare @v int;  rollback work select 1 begin tran
+declare @v int;  rollback work select 1 begin transaction
+declare @v int;  rollback work select 1 commit
+declare @v int;  rollback work select 1 commit tran
+declare @v int;  rollback work select 1 rollback
+declare @v int;  rollback work select 1 rollback tran
+declare @v int;  rollback work select 1 rollback work
+declare @v int;  rollback work select 1 select 1
+declare @v int;  rollback work select 1 t
+declare @v int;  rollback work select 1 work
+declare @v int;  save tran @v
+declare @v int;  save tran @v ;
+declare @v int;  save tran @v begin distributed tran
+declare @v int;  save tran @v begin tran
+declare @v int;  save tran @v begin transaction
+declare @v int;  save tran @v commit
+declare @v int;  save tran @v commit tran
+declare @v int;  save tran @v rollback
+declare @v int;  save tran @v rollback tran
+declare @v int;  save tran @v rollback work
+declare @v int;  save tran @v select 1
+declare @v int;  save tran t
+declare @v int;  save tran t ;
+declare @v int;  save tran t begin distributed tran
+declare @v int;  save tran t begin tran
+declare @v int;  save tran t begin transaction
+declare @v int;  save tran t commit
+declare @v int;  save tran t commit tran
+declare @v int;  save tran t rollback
+declare @v int;  save tran t rollback tran
+declare @v int;  save tran t rollback work
+declare @v int;  save tran t select 1
+declare @v int;  save tran work
+declare @v int;  save tran work ;
+declare @v int;  save tran work begin distributed tran
+declare @v int;  save tran work begin tran
+declare @v int;  save tran work begin transaction
+declare @v int;  save tran work commit
+declare @v int;  save tran work commit tran
+declare @v int;  save tran work rollback
+declare @v int;  save tran work rollback tran
+declare @v int;  save tran work rollback work
+declare @v int;  save tran work select 1
+declare @v int;  select 1
+declare @v int;  select 1 'x'
+declare @v int;  select 1 'x' ;
+declare @v int;  select 1 'x' begin distributed tran
+declare @v int;  select 1 'x' begin tran
+declare @v int;  select 1 'x' begin transaction
+declare @v int;  select 1 'x' commit
+declare @v int;  select 1 'x' commit tran
+declare @v int;  select 1 'x' rollback
+declare @v int;  select 1 'x' rollback tran
+declare @v int;  select 1 'x' rollback work
+declare @v int;  select 1 'x' select 1
+declare @v int;  select 1 ;
+declare @v int;  select 1 ; ;
+declare @v int;  select 1 ; begin distributed tran
+declare @v int;  select 1 ; begin tran
+declare @v int;  select 1 ; begin transaction
+declare @v int;  select 1 ; commit
+declare @v int;  select 1 ; commit tran
+declare @v int;  select 1 ; rollback
+declare @v int;  select 1 ; rollback tran
+declare @v int;  select 1 ; rollback work
+declare @v int;  select 1 ; select 1
+declare @v int;  select 1 begin distributed tran
+declare @v int;  select 1 begin distributed tran ;
+declare @v int;  select 1 begin distributed tran @v
+declare @v int;  select 1 begin distributed tran begin distributed tran
+declare @v int;  select 1 begin distributed tran begin tran
+declare @v int;  select 1 begin distributed tran begin transaction
+declare @v int;  select 1 begin distributed tran commit
+declare @v int;  select 1 begin distributed tran commit tran
+declare @v int;  select 1 begin distributed tran rollback
+declare @v int;  select 1 begin distributed tran rollback tran
+declare @v int;  select 1 begin distributed tran rollback work
+declare @v int;  select 1 begin distributed tran select 1
+declare @v int;  select 1 begin distributed tran t
+declare @v int;  select 1 begin distributed tran with mark
+declare @v int;  select 1 begin distributed tran work
+declare @v int;  select 1 begin tran
+declare @v int;  select 1 begin tran ;
+declare @v int;  select 1 begin tran @v
+declare @v int;  select 1 begin tran begin distributed tran
+declare @v int;  select 1 begin tran begin tran
+declare @v int;  select 1 begin tran begin transaction
+declare @v int;  select 1 begin tran commit
+declare @v int;  select 1 begin tran commit tran
+declare @v int;  select 1 begin tran rollback
+declare @v int;  select 1 begin tran rollback tran
+declare @v int;  select 1 begin tran rollback work
+declare @v int;  select 1 begin tran select 1
+declare @v int;  select 1 begin tran t
+declare @v int;  select 1 begin tran with mark
+declare @v int;  select 1 begin tran work
+declare @v int;  select 1 begin transaction
+declare @v int;  select 1 begin transaction ;
+declare @v int;  select 1 begin transaction @v
+declare @v int;  select 1 begin transaction begin distributed tran
+declare @v int;  select 1 begin transaction begin tran
+declare @v int;  select 1 begin transaction begin transaction
+declare @v int;  select 1 begin transaction commit
+declare @v int;  select 1 begin transaction commit tran
+declare @v int;  select 1 begin transaction rollback
+declare @v int;  select 1 begin transaction rollback tran
+declare @v int;  select 1 begin transaction rollback work
+declare @v int;  select 1 begin transaction select 1
+declare @v int;  select 1 begin transaction t
+declare @v int;  select 1 begin transaction with mark
+declare @v int;  select 1 begin transaction work
+declare @v int;  select 1 commit
+declare @v int;  select 1 commit ;
+declare @v int;  select 1 commit begin distributed tran
+declare @v int;  select 1 commit begin tran
+declare @v int;  select 1 commit begin transaction
+declare @v int;  select 1 commit commit
+declare @v int;  select 1 commit commit tran
+declare @v int;  select 1 commit rollback
+declare @v int;  select 1 commit rollback tran
+declare @v int;  select 1 commit rollback work
+declare @v int;  select 1 commit select 1
+declare @v int;  select 1 commit tran
+declare @v int;  select 1 commit tran
+declare @v int;  select 1 commit tran ;
+declare @v int;  select 1 commit tran @v
+declare @v int;  select 1 commit tran begin distributed tran
+declare @v int;  select 1 commit tran begin tran
+declare @v int;  select 1 commit tran begin transaction
+declare @v int;  select 1 commit tran commit
+declare @v int;  select 1 commit tran commit tran
+declare @v int;  select 1 commit tran rollback
+declare @v int;  select 1 commit tran rollback tran
+declare @v int;  select 1 commit tran rollback work
+declare @v int;  select 1 commit tran select 1
+declare @v int;  select 1 commit tran t
+declare @v int;  select 1 commit tran work
+declare @v int;  select 1 commit transaction
+declare @v int;  select 1 commit work
+declare @v int;  select 1 if @@trancount > 0 begin distributed tran
+declare @v int;  select 1 if @@trancount > 0 begin tran
+declare @v int;  select 1 if @@trancount > 0 begin transaction
+declare @v int;  select 1 if @@trancount > 0 commit
+declare @v int;  select 1 if @@trancount > 0 commit tran
+declare @v int;  select 1 if @@trancount > 0 rollback
+declare @v int;  select 1 if @@trancount > 0 rollback tran
+declare @v int;  select 1 if @@trancount > 0 rollback work
+declare @v int;  select 1 if @@trancount > 0 select 1
+declare @v int;  select 1 rollback
+declare @v int;  select 1 rollback ;
+declare @v int;  select 1 rollback begin distributed tran
+declare @v int;  select 1 rollback begin tran
+declare @v int;  select 1 rollback begin transaction
+declare @v int;  select 1 rollback commit
+declare @v int;  select 1 rollback commit tran
+declare @v int;  select 1 rollback rollback
+declare @v int;  select 1 rollback rollback tran
+declare @v int;  select 1 rollback rollback work
+declare @v int;  select 1 rollback select 1
+declare @v int;  select 1 rollback tran
+declare @v int;  select 1 rollback tran
+declare @v int;  select 1 rollback tran ;
+declare @v int;  select 1 rollback tran @v
+declare @v int;  select 1 rollback tran begin distributed tran
+declare @v int;  select 1 rollback tran begin tran
+declare @v int;  select 1 rollback tran begin transaction
+declare @v int;  select 1 rollback tran commit
+declare @v int;  select 1 rollback tran commit tran
+declare @v int;  select 1 rollback tran rollback
+declare @v int;  select 1 rollback tran rollback tran
+declare @v int;  select 1 rollback tran rollback work
+declare @v int;  select 1 rollback tran select 1
+declare @v int;  select 1 rollback tran t
+declare @v int;  select 1 rollback tran work
+declare @v int;  select 1 rollback transaction
+declare @v int;  select 1 rollback work
+declare @v int;  select 1 rollback work
+declare @v int;  select 1 rollback work ;
+declare @v int;  select 1 rollback work begin distributed tran
+declare @v int;  select 1 rollback work begin tran
+declare @v int;  select 1 rollback work begin transaction
+declare @v int;  select 1 rollback work commit
+declare @v int;  select 1 rollback work commit tran
+declare @v int;  select 1 rollback work rollback
+declare @v int;  select 1 rollback work rollback tran
+declare @v int;  select 1 rollback work rollback work
+declare @v int;  select 1 rollback work select 1
+declare @v int;  select 1 save tran @v
+declare @v int;  select 1 save tran t
+declare @v int;  select 1 save tran work
+declare @v int;  select 1 select 1
+declare @v int;  select 1 select 1 'x'
+declare @v int;  select 1 select 1 ;
+declare @v int;  select 1 select 1 begin distributed tran
+declare @v int;  select 1 select 1 begin tran
+declare @v int;  select 1 select 1 begin transaction
+declare @v int;  select 1 select 1 commit
+declare @v int;  select 1 select 1 commit tran
+declare @v int;  select 1 select 1 rollback
+declare @v int;  select 1 select 1 rollback tran
+declare @v int;  select 1 select 1 rollback work
+declare @v int;  select 1 select 1 select 1
+declare @v int;  select 1 select 1 t
+declare @v int;  select 1 select 1 work
+declare @v int;  select 1 t
+declare @v int;  select 1 t ;
+declare @v int;  select 1 t begin distributed tran
+declare @v int;  select 1 t begin tran
+declare @v int;  select 1 t begin transaction
+declare @v int;  select 1 t commit
+declare @v int;  select 1 t commit tran
+declare @v int;  select 1 t rollback
+declare @v int;  select 1 t rollback tran
+declare @v int;  select 1 t rollback work
+declare @v int;  select 1 t select 1
+declare @v int;  select 1 work
+declare @v int;  select 1 work ;
+declare @v int;  select 1 work begin distributed tran
+declare @v int;  select 1 work begin tran
+declare @v int;  select 1 work begin transaction
+declare @v int;  select 1 work commit
+declare @v int;  select 1 work commit tran
+declare @v int;  select 1 work rollback
+declare @v int;  select 1 work rollback tran
+declare @v int;  select 1 work rollback work
+declare @v int;  select 1 work select 1

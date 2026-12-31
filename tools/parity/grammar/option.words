@@ -1,0 +1,25 @@
+begin declare @v int; select a from t option (
+words 3
+statement
+recompile
+,
+maxdop
+1
+)
+fast
+10
+optimize for
+unknown
+(@v = 1)
+hash join
+loop join
+merge join
+keepfixed plan
+('x')
+force order
+label
+=
+'x'
+querytraceon
+maxrecursion
+robust plan

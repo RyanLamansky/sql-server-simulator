@@ -1,0 +1,659 @@
+## errors 1 #55f1034e
+(208) ; (on)
+(2812) ; (on)
+(207) ; (on)
+208/16/1 L1
+
+(208) ; (on)
+208/16/1 L1
+266/16/2 L0 ; (1,1)
+(266,1,-1)
+
+266/16/2 L0 #p ; (1,1)
+266/16/2 L0 ; (0,0)
+266/16/2 L0
+(0)
+50001/16/1 L2 ; 3998/16/1 L1
+(0)
+3701/11/5 L2
+(0)
+3701/11/5 L2
+(0)
+3701/11/5 L2 ; (1,1)
+50001/16/1 L2 ; 3998/16/1 L1
+(0)
+50000/16/1 L2 x ; (0)
+50000/16/1 L2 x ; (50000)
+50000/16/5 L1 dyn ; (0)
+50000/16/5 L2 dyn ; (0)
+50000/5/1 L1 low ; (0)
+50000/5/1 L2 low ; (0)
+
+213/16/1 L1
+
+207/16/1 L1 ; 213/16/1 L2
+
+110/15/1 L1
+
+213/16/1 L1
+
+264/16/1 L1 ; 264/16/1 L2
+
+102/15/1 L2
+
+207/16/1 L2 ; 207/16/1 L3
+
+207/16/1 L3
+
+207/16/1 L2 ; 207/16/1 L3
+
+207/16/1 L2
+
+
+207/16/1 L1
+
+207/16/1 L1
+
+207/16/1 L1 ; 207/16/1 L2
+
+207/16/1 L1
+
+207/16/1 L1 ; 207/16/1 L2 ; 207/16/1 L3
+
+207/16/1 L1
+
+102/15/1 L2
+
+213/16/1 L1
+## errors 2 #be49bad3
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,572,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_int.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,577,xxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_smallint.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,576,xxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_tinyint.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,572,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_bit.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,328,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_int.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,333,xxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_smallint.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,332,xxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_tinyint.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,328,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_bit.,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value '0.1   )
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value '0.1   )
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value '0.1   )
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value '0.1   )
+(245,372,_______________________________'_to_data_type_int.,Conversion failed when converting the varchar value '0.1    )
+(245,377,__________________________'_to_data_type_smallint.,Conversion failed when converting the varchar value '0.1    )
+(245,376,___________________________'_to_data_type_tinyint.,Conversion failed when converting the varchar value '0.1    )
+(245,372,_______________________________'_to_data_type_bit.,Conversion failed when converting the varchar value '0.1    )
+(245,1073,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_int.,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,1078,xxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_smallint.,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,1077,xxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_tinyint.,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,1073,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'_to_data_type_bit.,Conversion failed when converting the nvarchar value 'xxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...,Conversion failed when converting the varchar value 'xxxxxxx)
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value 'ab    )
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value 'ab    )
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value 'ab    )
+(245,2047,_______________________________________________...,Conversion failed when converting the nvarchar value 'ab    )
+(248,564,99999999999999999999999'_overflowed_an_int_column.,The conversion of the varchar value '99999999999999999999999)
+(248,2047,99999999999999999999999999999999999999999999999...,The conversion of the varchar value '99999999999999999999999)
+(244,594,lowed_an_INT2_column._Use_a_larger_integer_column.,The conversion of the varchar value '99999999999999999999999)
+(244,594,lowed_an_INT1_column._Use_a_larger_integer_column.,The conversion of the varchar value '99999999999999999999999)
+## errors 3 #b3721494
+(8115,6,Arithmetic overflow error converting varbinary to data type numeric.) ; (8115,6,Arithmetic overflow error converting varbinary to data type numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8115,6,Arithmetic overflow error converting varbinary to data type numeric.) ; (8115,6,Arithmetic overflow error converting varbinary to data type numeric.)
+(1234.57) ; (1235)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8115,8,Arithmetic overflow error converting varbinary to data type numeric.) ; (42949673)
+(579.21) ; (579)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+(8114,5,Error converting data type varbinary to numeric.) ; (8114,5,Error converting data type varbinary to numeric.)
+## errors 4 #1fd5f594
+(248,The conversion of the varchar value '12345678901234567890.12) ; (244,The conversion of the varchar value '12345678901234567890.12) ; (244,The conversion of the varchar value '12345678901234567890.12) ; (8115,Arithmetic overflow error converting expression to data type) ; (245,Conversion failed when converting the varchar value '1234567)
+(248,The conversion of the varchar value '99999999999x' overflowe) ; (244,The conversion of the varchar value '99999999999x' overflowe) ; (244,The conversion of the varchar value '99999999999x' overflowe) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '9999999)
+(248,The conversion of the varchar value '99999999999 5' overflow) ; (244,The conversion of the varchar value '99999999999 5' overflow) ; (244,The conversion of the varchar value '99999999999 5' overflow) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '9999999)
+(248,The conversion of the varchar value '99999999999 ' overflowe) ; (244,The conversion of the varchar value '99999999999 ' overflowe) ; (244,The conversion of the varchar value '99999999999 ' overflowe) ; (99999999999) ; (True)
+(248,The conversion of the varchar value '2147483648x' overflowed) ; (244,The conversion of the varchar value '2147483648x' overflowed) ; (244,The conversion of the varchar value '2147483648x' overflowed) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '2147483)
+(245,Conversion failed when converting the varchar value '2147483) ; (245,Conversion failed when converting the varchar value '2147483) ; (245,Conversion failed when converting the varchar value '2147483) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '2147483)
+(248,The conversion of the varchar value '-99999999999x' overflow) ; (244,The conversion of the varchar value '-99999999999x' overflow) ; (244,The conversion of the varchar value '-99999999999x' overflow) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '-999999)
+(248,The conversion of the varchar value '99999999999-' overflowe) ; (244,The conversion of the varchar value '99999999999-' overflowe) ; (244,The conversion of the varchar value '99999999999-' overflowe) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '9999999)
+(245,Conversion failed when converting the varchar value '0000000) ; (245,Conversion failed when converting the varchar value '0000000) ; (245,Conversion failed when converting the varchar value '0000000) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '0000000)
+(1) ; (1) ; (1) ; (1) ; (True)
+(245,Conversion failed when converting the varchar value '99999x') ; (245,Conversion failed when converting the varchar value '99999x') ; (245,Conversion failed when converting the varchar value '99999x') ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '99999x')
+(245,Conversion failed when converting the varchar value '300x' t) ; (245,Conversion failed when converting the varchar value '300x' t) ; (245,Conversion failed when converting the varchar value '300x' t) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '300x' t)
+(245,Conversion failed when converting the varchar value '-300x' ) ; (245,Conversion failed when converting the varchar value '-300x' ) ; (245,Conversion failed when converting the varchar value '-300x' ) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '-300x' )
+(245,Conversion failed when converting the varchar value '300.5' ) ; (245,Conversion failed when converting the varchar value '300.5' ) ; (245,Conversion failed when converting the varchar value '300.5' ) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '300.5' )
+(248,The conversion of the varchar value '9999999999999999999999x) ; (244,The conversion of the varchar value '9999999999999999999999x) ; (244,The conversion of the varchar value '9999999999999999999999x) ; (8115,Arithmetic overflow error converting expression to data type) ; (245,Conversion failed when converting the varchar value '9999999)
+(248,The conversion of the varchar value '9223372036854775808x' o) ; (244,The conversion of the varchar value '9223372036854775808x' o) ; (244,The conversion of the varchar value '9223372036854775808x' o) ; (8115,Arithmetic overflow error converting expression to data type) ; (245,Conversion failed when converting the varchar value '9223372)
+(248,The conversion of the varchar value '9999999999999999999.5' ) ; (244,The conversion of the varchar value '9999999999999999999.5' ) ; (244,The conversion of the varchar value '9999999999999999999.5' ) ; (8115,Arithmetic overflow error converting expression to data type) ; (245,Conversion failed when converting the varchar value '9999999)
+(248,The conversion of the varchar value '+99999999999e5' overflo) ; (244,The conversion of the varchar value '+99999999999e5' overflo) ; (244,The conversion of the varchar value '+99999999999e5' overflo) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '+999999)
+(248,The conversion of the varchar value '  99999999999.' overflo) ; (244,The conversion of the varchar value '  99999999999.' overflo) ; (244,The conversion of the varchar value '  99999999999.' overflo) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '  99999)
+(245,Conversion failed when converting the varchar value '1e10' t) ; (245,Conversion failed when converting the varchar value '1e10' t) ; (245,Conversion failed when converting the varchar value '1e10' t) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '1e10' t)
+(248,The conversion of the varchar value '99999999999abc999999999) ; (244,The conversion of the varchar value '99999999999abc999999999) ; (244,The conversion of the varchar value '99999999999abc999999999) ; (8114,Error converting data type varchar to bigint.) ; (245,Conversion failed when converting the varchar value '9999999)
+## errors 5 #034b0557
+
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'v'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'n'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'n'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'c'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'nc'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'v'. Truncated value: ''.)
+
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'v'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'u'. Truncated value: ''.)
+(String or binary data would be truncated in table 'zz_parity.dbo.b', column 'n'. Truncated value: ''.)
+(ABCDE,NULL,NULL,NULL,5,NULL,NULL)
+
+
+
+(ABCDE,AB,ABC,AB,5,4)
+
+
+
+
+
+206/16/2 L1
+(NULL,NULL,5,4) ; (4,NULL,NULL,NULL) ; (NULL,4,NULL,NULL) ; (NULL,NULL,5,NULL)
+
+257/16/3 L1
+257/16/3 L1
+257/16/3 L1
+257/16/3 L1
+
+
+
+
+
+
+(0x00000000,0x00000000) ; (0x00003A98,0x00003A98) ; (0x3FC00000,0x00000005) ; (0xBE991A14,0xBE991A14) ; (0x01,0x00000001) ; (0x1C020001,0x22221111)
+
+
+
+(0x14020001)
+
+
+(0x14020001) ; (0x03020001)
+
+
+2627/14/1 L1 ; 3621/0/0 L1
+8114/16/5 L1
+
+(0x03020001,0x22221111,0x0C000001)
+
+(0x0A020001)
+
+(0x03020001)
+
+(ABC)
+## errors 6 #40fc3c86
+8134/16/1 L1 ; 3998/16/1 L1
+(0,3998)
+
+
+8134/16/1 L1 zz_trg
+(0,0)
+8134/16/1 L1 zz_trg
+(0,0)
+
+102/15/1 L1
+(0,0)
+8134/16/1 L2
+(0,0)
+8134/16/1 L2 ; 3998/16/1 L1
+(0,3998)
+(0,8134)
+(50001,50001)
+8134/16/1 L2
+(0)
+50001/16/1 L2
+(50001)
+2786/16/1 L2 ; (50000)
+2787/16/1 L2 ; (50000)
+(50000,2786)
+2786/16/1 L2 ; (2786)
+2747/16/1 L2
+2748/16/1 L2
+
+(0,8134)
+8134/16/1 L2 #p
+(0)
+
+
+(1,11) ; (2,20)
+(1,10) ; (2,20)
+(0)
+
+## errors 7 #82094310
+0/0/1 L1 0 8134 ; (0)
+(8134)
+(8134)
+(2) ; (8134)
+## errors 8 #c692bee7
+(0|8134)
+(0|8134)
+(0|8134|2)
+(0|8134)
+(50001|50001)
+(50000|2786)
+(50000|2787)
+
+
+## errors 9 #27e999dc
+(on,0) ; (after,0)
+(on,0) ; (after,0)
+(on,0)
+(on,0)
+(c)
+
+(on,2786)
+(on,0,1)
+2786/16/1 L2 ; (on,2786,1)
+(on,0)
+18054/16/1 L2 ; (on,18054)
+2748/16/1 L2
+50000/5/1 L2 bad (null) ; (on,0)
+(on,0)
+(2786|on)
+(0|on)
+
+(on,60001)
+
+(on,50000)
+2786/16/1 L2 ; (on,2786)
+(0)
+## errors 10 #35082b37
+
+208/16/0 L1 #q ; 0/0/1 L2 after
+0/0/1 L1 outer 208
+
+208/16/0 L2 #q
+
+208/16/0 L2 #q
+
+208/16/0 L2 #q
+208/16/0 L2
+208/16/0 L2
+208/16/0 L2
+208/16/0 L2
+
+0/0/1 L2 #q caught ; 0/0/1 L2 #q on
+
+208/16/0 L2 #q
+
+207/16/1 L1 #q
+2812/16/62 L1
+
+207/16/1 L1
+
+207/16/1 L1
+
+213/16/1 L1
+
+213/16/1 L1
+## errors 11 #9e7702fe
+
+
+(fine)
+(19308)
+(19308)
+(fine)
+
+(fine)
+(19308)
+(19308)
+(fine)
+
+(fine)
+(19308)
+(19308)
+(fine)
+
+(fine)
+(19308)
+(19308)
+(fine)
+
+(fine)
+(19308)
+(19308)
+(fine)
+
+(fine)
+(19303)
+(19303)
+(fine)
+
+(fine)
+(19303)
+(19303)
+(fine)
+
+(fine)
+(19303)
+(19303)
+(fine)
+
+(fine)
+(19301)
+(19301)
+(fine)
+19301/16/0 L1
+19301/16/0 L1
+19301/16/0 L1
+19301/16/0 L1
+19301/16/0 L1
+19301/16/1 L1
+19301/16/1 L1
+19301/16/1 L1
+19301/16/1 L1
+19301/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19308/16/1 L1
+19303/16/0 L1
+19303/16/0 L1
+19303/16/0 L1
+19303/16/0 L1
+19303/16/0 L1
+42201/16/2 L1
+42201/16/2 L1
+42201/16/2 L1
+42201/16/2 L1
+42201/16/2 L1
+
+(fine)
+(42204)
+(42204)
+(fine)
+42204/16/3 L1
+(42204)
+(42204)
+(42204)
+(fine)
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+42210/16/1 L1
+
+(fine)
+(13622)
+(13622)
+(fine)
+13622/16/1 L1
+(13622)
+(13622)
+(13622)
+(fine)
+42204/16/4 L1
+(42204)
+(42204)
+(42204)
+(fine)
+13609/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+
+(fine)
+(13607)
+(13607)
+(fine)
+13608/16/1 L1
+13608/16/1 L1
+13608/16/1 L1
+13608/16/1 L1
+13608/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+13609/16/1 L1
+13609/16/7 L1
+(13609)
+(13609)
+(13609)
+(fine)
+
+(fine)
+(0) ; (fine)
+(fine)
+(fine)
+
+(fine)
+(13607)
+(13607)
+(fine)
+9844/16/4 L1
+9844/16/4 L1
+9844/16/4 L1
+9844/16/4 L1
+9844/16/4 L1
+9803/16/20 L1
+(9803)
+(9803)
+(9803)
+(fine)
+245/16/1 L1
+(245)
+(245)
+(245)
+(fine)
+8134/16/1 L1
+(8134)
+(8134)
+(8134)
+(fine)
+234/16/2 L1
+(234)
+(234)
+(234)
+(fine)
+## errors 12 #a67caf7b
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (0,1)
+50000/16/1 L1 zz_tr z
+(0)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (0,1)
+50000/16/1 L1 zz_tr z
+(0)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/5/1 L1 zz_tr z ; (50000,1)
+50000/5/1 L1 zz_tr z
+(50000)
+50000/5/1 L1 zz_tr z ; (50000,1)
+
+
+
+2627/14/1 L1 zz_tr ; 3621/0/0 L1 zz_tr ; (2627,1)
+2627/14/1 L1 zz_tr ; 3621/0/0 L1 zz_tr
+(2627)
+0/0/1 L1 c 2627 2627
+
+
+
+8134/16/1 L1 zz_tr ; 3621/0/0 L1 zz_tr ; (8134,1)
+8134/16/1 L1 zz_tr ; 3621/0/0 L1 zz_tr
+(8134)
+0/0/1 L1 c 8134 8134
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (0,1)
+50000/16/1 L1 zz_tr z
+(0)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 z ; (50000,1)
+50000/16/1 L1 z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 z ; (1) ; (0,1)
+50000/16/1 L1 z ; (1)
+(0)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (0,1)
+50000/16/1 L1 zz_tr z
+(0)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/5/1 L1 zz_tr z ; (0,1)
+50000/5/1 L1 zz_tr z
+(0)
+50000/5/1 L1 zz_tr z ; (0,1)
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+50000/16/1 L1 zz_tr z ; (50000,1)
+50000/16/1 L1 zz_tr z
+(50000)
+0/0/1 L1 c 50000 50000
+
+
+
+
+~
+
+0/0/1 L1 zz_t2 two ; 50000/16/1 L1 zz_t1 one ; (50000)
+
+
+50000/16/1 L1 zz_t1 one ; (50000)
+2627/14/1 L1 #p ; 3621/0/0 L1 #p ; (2627,-4)
+
+50000/16/1 L1 zz_t1 one ; (0,50000)
+208/16/1 L1
+
+## errors 13 #8a5a559e
+50000/16/1 L1 x ; (50000)
+50000/16/1 L2 x ; (50000)
+(1) ; (2) ; (2)
+50000/16/1 L2 x ; (50000)
+(1) ; (2) ; (2)
+50000/16/1 L2 x ; (0)
+## errors 14 #d3ec6868
+
+547/16/0 L1 ; 3621/0/0 L1 ; 547/16/0 L2 ; 3621/0/0 L2
+~
+~
+~
+~
+
+(The INSERT statement conflicted with the CHECK constraint "CK__zz_c1__n__4BAC3F29". The conflict occurred in database "zz_parity", table "dbo.zz_c1", column 'n'.) ; (The INSERT statement conflicted w … 495 characters, 371ab767
+

@@ -1,0 +1,62 @@
+select a, b from t for browse
+select a, b from t for browse ;
+select a, b from t for browse ; ;
+select a, b from t for json auto
+select a, b from t for json auto ;
+select a, b from t for json path
+select a, b from t for json path ;
+select a, b from t for path
+select a, b from t for path , absent
+select a, b from t for path , auto
+select a, b from t for path , binary base64
+select a, b from t for path , elements
+select a, b from t for path , explicit
+select a, b from t for path , include_null_values
+select a, b from t for path , json
+select a, b from t for path , path
+select a, b from t for path , raw
+select a, b from t for path , root
+select a, b from t for path , type
+select a, b from t for path , without_array_wrapper
+select a, b from t for path , xml
+select a, b from t for path , xmlschema
+select a, b from t for path , xsinil
+select a, b from t for path ;
+select a, b from t for path ; ;
+select a, b from t for path absent
+select a, b from t for path absent ;
+select a, b from t for path auto
+select a, b from t for path auto ;
+select a, b from t for path elements
+select a, b from t for path elements ;
+select a, b from t for path explicit
+select a, b from t for path explicit ;
+select a, b from t for path include_null_values
+select a, b from t for path include_null_values ;
+select a, b from t for path json
+select a, b from t for path json ;
+select a, b from t for path path
+select a, b from t for path path ;
+select a, b from t for path raw
+select a, b from t for path raw ;
+select a, b from t for path root
+select a, b from t for path root ;
+select a, b from t for path type
+select a, b from t for path type ;
+select a, b from t for path without_array_wrapper
+select a, b from t for path without_array_wrapper ;
+select a, b from t for path xml
+select a, b from t for path xml ;
+select a, b from t for path xmlschema
+select a, b from t for path xmlschema ;
+select a, b from t for path xsinil
+select a, b from t for path xsinil ;
+select a, b from t for xml auto
+select a, b from t for xml auto ;
+select a, b from t for xml path
+select a, b from t for xml path ('')
+select a, b from t for xml path ('x')
+select a, b from t for xml path ;
+select a, b from t for xml raw
+select a, b from t for xml raw ('x')
+select a, b from t for xml raw ;

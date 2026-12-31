@@ -1,0 +1,28 @@
+create proc zz_q ; 1 as
+create proc zz_q @a int as
+create proc zz_q @a varchar(9) as
+create proc zz_q @b int as
+create proc zz_q @b varchar(9) as
+create proc zz_q as
+create proc zz_q as ;
+create proc zz_q as ; ;
+create proc zz_q as ; return
+create proc zz_q as ; select 1
+create proc zz_q as return
+create proc zz_q as return 1
+create proc zz_q as return ;
+create proc zz_q as return null
+create proc zz_q as return return
+create proc zz_q as return select 1
+create proc zz_q as select 1
+create proc zz_q as select 1 ;
+create proc zz_q as select 1 encryption
+create proc zz_q as select 1 int
+create proc zz_q as select 1 out
+create proc zz_q as select 1 output
+create proc zz_q as select 1 readonly
+create proc zz_q as select 1 recompile
+create proc zz_q as select 1 return
+create proc zz_q as select 1 select 1
+create proc zz_q with encryption as
+create proc zz_q with recompile as

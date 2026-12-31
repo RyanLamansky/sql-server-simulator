@@ -1,0 +1,199 @@
+## triggers 1 #12b38e12
+
+
+
+
+
+8153/0/1 L1 zz_td ; 0/0/1 L1 zz_td d 1 left 2 1 1 1 nl 1 ; 8153/0/1 L1 zz_tg ; 0/0/1 L1 zz_tg g 2 left 2 1 1 1 nl 1 ; 8153/0/1 L1 zz_tc ; 0/0/1 L1 zz_tc c 2 left 2 1 1 1 nl 1 ; 8153/0/1 L1 zz_tp ; 0/0/1 L1 zz_tp p 1 left 2 1 1 1 nl 1 ; (1)
+8153/0/1 L1 zz_tp ; 0/0/1 L1 zz_tp p 0 left 2 1 1 1 nl 1
+8153/0/1 L1 zz_td ; 0/0/1 L1 zz_td d 1 left 2 1 1 0 nl 1 ; 8153/0/1 L1 zz_tc ; 0/0/1 L1 zz_tc c 1 left 2 1 1 0 nl 1 ; 8153/0/1 L1 zz_tp ; 0/0/1 L1 zz_tp p 2 left 2 1 1 0 nl 1
+8153/0/1 L1 zz_tp ; 0/0/1 L1 zz_tp p 2 left 2 1 1 0 nl 1
+8153/0/1 L1 zz_tg ; 0/0/1 L1 zz_tg g 1 left 0 0 0 0 nl 1 ; 8153/0/1 L1 zz_tc ; 0/0/1 L1 zz_tc c 1 left 0 0 0 0 nl 1 ; 8153/0/1 L1 zz_tp ; 0/0/1 L1 zz_tp p 2 left 0 0 0 0 nl 1
+
+8153/0/1 L1 zz_td ; 0/0/1 L1 zz_td d 1 left 0 0 0 0 nl 1 ; 8153/0/1 L1 zz_tg ; 0/0/1 L1 zz_tg g 1 left 0 0 0 0 nl 1 ; 8153/0/1 L1 zz_tc ; 0/0/1 L1 zz_tc c 1 left 0 0 0 0 nl 1 ; 8153/0/1 L1 zz_tp ; 0/0/1 L1 zz_tp p 1 left 0 0 0 0 nl 1
+
+
+
+547/16/0 L1 ; 3621/0/0 L1 ; (NULL,NULL,0)
+547/16/0 L1 ; 3621/0/0 L1 ; (NULL,NULL,0)
+(1)
+
+
+
+
+
+0/0/1 L1 zz_tb b ; 0/0/1 L1 zz_tc c ; 0/0/1 L1 zz_tp p
+
+
+
+
+0/0/1 L1 zz_tp instead ; 0/0/1 L1 zz_tc c
+
+
+
+
+0/0/1 L1 zz_tc c ; 50000/16/1 L1 zz_tc no ; 0/0/1 L1 zz_tp p ; (0)
+
+0/0/1 L1 zz_tc c ; 3609/16/1 L1
+(1) ; (1)
+
+
+
+
+
+
+
+
+0/0/1 L1 zz_tc2 c upd 2 ; 0/0/1 L1 zz_tc c del 2 ; 0/0/1 L1 zz_td d 2 ; 0/0/1 L1 zz_tp3 p ins 3 ; 0/0/1 L1 zz_tp2 p upd 3 ; 0/0/1 L1 zz_tp1 p del 3
+208/16/1 L1
+0/0/1 L1 zz_tc c del 1 ; 0/0/1 L1 zz_td d 1 ; 0/0/1 L1 zz_tp1 p del 1 ; (50)
+0/0/1 L1 zz_tp3 p ins 1
+0/0/1 L1 zz_tc c del 2 ; 0/0/1 L1 zz_tp1 p del 1 ; 0/0/1 L1 rc 1
+
+0/0/1 L1 zz_tc c del 2 ; 0/0/1 L1 rc 1
+
+## triggers 2 #9957f4a0
+
+
+
+
+
+
+
+
+
+
+8153/0/1 L1 zz_updd ; 8153/0/1 L1 zz_delg ; 8153/0/1 L1 zz_delc ; 8153/0/1 L1 zz_delp
+(d upd 1: 2 1 1 1,g del 2: 2 1 1 1,c del 2: 2 1 1 1,p del 1: 2 1 1 1) ; (5)
+
+
+
+
+
+
+
+
+
+
+
+8153/0/1 L1 zz_updd ; 8153/0/1 L1 zz_updc ; 8153/0/1 L1 zz_updp
+(d upd 2: 3 3 3 0,c upd 3: 3 3 3 0,p upd 2: 3 3 3 0) ; (4)
+
+
+
+
+
+
+
+
+
+
+
+8153/0/1 L1 zz_updd ; 8153/0/1 L1 zz_delg ; 8153/0/1 L1 zz_updc ; 8153/0/1 L1 zz_delc ; 8153/0/1 L1 zz_updp ; 8153/0/1 L1 zz_delp
+(d upd 2: 2 1 1 0,g del 2: 2 1 1 0,c upd 3: 2 1 1 0,c del 3: 2 1 1 0,p upd 2: 2 1 1 0,p del 2: 2 1 1 0) ; (7)
+
+
+
+
+
+
+
+
+
+
+
+547/16/0 L1 ; 3621/0/0 L1
+(NULL) ; (1)
+
+
+
+
+1934/16/1 L1
+(NULL)
+
+
+
+
+1934/16/1 L1
+(NULL)
+
+
+
+
+1934/16/1 L1
+(NULL)
+
+
+
+
+1934/16/1 L1 ; 207/16/1 L1
+(NULL)
+
+
+
+
+207/16/1 L1
+(NULL)
+
+
+
+
+1934/16/1 L1 zz_pr
+(2)
+
+
+
+
+
+(1934)
+
+
+
+
+1934/16/1 L1
+(1)
+
+
+
+
+1934/16/1 L1
+(1)
+
+
+
+
+
+(1,2)
+
+
+
+
+1934/16/1 L1 zz_pr
+(NULL)
+
+
+(-6|0)
+
+(-6|0)
+
+0/0/1 L2 #p x ; (-6|0)
+
+(3|0)
+## triggers 3 #3e23ff0c
+
+5701/0/1 L1
+
+50000/16/1 L1 zz_dt ddl ; (50000)
+50000/16/1 L1 zz_dt ddl
+(50000)
+50000/16/1 L1 x ; 50000/16/1 L1 zz_dt ddl ; (50000)
+
+
+50000/16/1 L1 x ; 0/0/1 L1 zz_dt2 err 0 rc 0 ; (0)
+
+50000/16/1 L1 x ; 0/0/1 L1 zz_t err 0 rc 1 ; (0)
+
+50000/16/1 L1 x ; (0)
+0/0/1 L1 zz_t err 0 rc 1 ; (0)
+5701/0/1 L1
+

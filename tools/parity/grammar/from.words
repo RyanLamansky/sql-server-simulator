@@ -1,0 +1,25 @@
+begin select 1 from
+words 4
+statement
+t
+,
+join
+on
+a=b
+1=1
+(
+)
+as
+x
+left
+cross
+apply
+(select 1 c)
+where
+inner
+outer
+full
+d(c)
+with
+nolock
+(values(1))

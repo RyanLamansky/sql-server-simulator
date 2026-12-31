@@ -1,0 +1,35 @@
+create index i on t ( [primary] )
+create index i on t ( a )
+create index i on t ( b )
+create index i on t ( drop_existing )
+create index i on t ( include )
+create index i on t ( online )
+create index i on t (a)
+create index i on t (a) include (b)
+create index i on t (a) on [primary]
+create index i on t (a) on a
+create index i on t (a) on b
+create index i on t (a) on drop_existing
+create index i on t (a) on include
+create index i on t (a) on online
+create index i on t (a) where a > 1
+create index i on t (a) with drop_existing
+create index i on t (a, b)
+create index i on t (a, b) on [primary]
+create index i on t (a, b) on a
+create index i on t (a, b) on b
+create index i on t (a, b) on drop_existing
+create index i on t (a, b) on include
+create index i on t (a, b) on online
+create index i on t (a, b) where a > 1
+create index i on t (a, b) with drop_existing
+create index i on t (b)
+create index i on t (b) include (a)
+create index i on t (b) on [primary]
+create index i on t (b) on a
+create index i on t (b) on b
+create index i on t (b) on drop_existing
+create index i on t (b) on include
+create index i on t (b) on online
+create index i on t (b) where a > 1
+create index i on t (b) with drop_existing

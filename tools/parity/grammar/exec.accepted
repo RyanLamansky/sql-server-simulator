@@ -1,0 +1,275 @@
+declare @a int, @r int, @s nvarchar(9); exec ( 'x' )
+declare @a int, @r int, @s nvarchar(9); exec ( @a )
+declare @a int, @r int, @s nvarchar(9); exec ( @r )
+declare @a int, @r int, @s nvarchar(9); exec ( @s )
+declare @a int, @r int, @s nvarchar(9); exec ( N'select 1' )
+declare @a int, @r int, @s nvarchar(9); exec @a = @s
+declare @a int, @r int, @s nvarchar(9); exec @a = dbo.zz_p
+declare @a int, @r int, @s nvarchar(9); exec @a = out
+declare @a int, @r int, @s nvarchar(9); exec @a = output
+declare @a int, @r int, @s nvarchar(9); exec @a = zz_p
+declare @a int, @r int, @s nvarchar(9); exec @r = @s
+declare @a int, @r int, @s nvarchar(9); exec @r = dbo.zz_p
+declare @a int, @r int, @s nvarchar(9); exec @r = out
+declare @a int, @r int, @s nvarchar(9); exec @r = output
+declare @a int, @r int, @s nvarchar(9); exec @r = zz_p
+declare @a int, @r int, @s nvarchar(9); exec @s
+declare @a int, @r int, @s nvarchar(9); exec @s 'x'
+declare @a int, @r int, @s nvarchar(9); exec @s 'x' ;
+declare @a int, @r int, @s nvarchar(9); exec @s 'x' with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s -1
+declare @a int, @r int, @s nvarchar(9); exec @s -1 ;
+declare @a int, @r int, @s nvarchar(9); exec @s -1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s 1
+declare @a int, @r int, @s nvarchar(9); exec @s 1 ;
+declare @a int, @r int, @s nvarchar(9); exec @s 1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s 1.5
+declare @a int, @r int, @s nvarchar(9); exec @s 1.5 ;
+declare @a int, @r int, @s nvarchar(9); exec @s 1.5 with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s ;
+declare @a int, @r int, @s nvarchar(9); exec @s ; 1
+declare @a int, @r int, @s nvarchar(9); exec @s ; ;
+declare @a int, @r int, @s nvarchar(9); exec @s = @s
+declare @a int, @r int, @s nvarchar(9); exec @s = dbo.zz_p
+declare @a int, @r int, @s nvarchar(9); exec @s = out
+declare @a int, @r int, @s nvarchar(9); exec @s = output
+declare @a int, @r int, @s nvarchar(9); exec @s = zz_p
+declare @a int, @r int, @s nvarchar(9); exec @s @a
+declare @a int, @r int, @s nvarchar(9); exec @s @a ;
+declare @a int, @r int, @s nvarchar(9); exec @s @a out
+declare @a int, @r int, @s nvarchar(9); exec @s @a output
+declare @a int, @r int, @s nvarchar(9); exec @s @a with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s @r
+declare @a int, @r int, @s nvarchar(9); exec @s @r ;
+declare @a int, @r int, @s nvarchar(9); exec @s @r out
+declare @a int, @r int, @s nvarchar(9); exec @s @r output
+declare @a int, @r int, @s nvarchar(9); exec @s @r with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s @s
+declare @a int, @r int, @s nvarchar(9); exec @s @s ;
+declare @a int, @r int, @s nvarchar(9); exec @s @s out
+declare @a int, @r int, @s nvarchar(9); exec @s @s output
+declare @a int, @r int, @s nvarchar(9); exec @s @s with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s N'select 1'
+declare @a int, @r int, @s nvarchar(9); exec @s N'select 1' ;
+declare @a int, @r int, @s nvarchar(9); exec @s N'select 1' with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s default
+declare @a int, @r int, @s nvarchar(9); exec @s default ;
+declare @a int, @r int, @s nvarchar(9); exec @s default with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s null
+declare @a int, @r int, @s nvarchar(9); exec @s null ;
+declare @a int, @r int, @s nvarchar(9); exec @s null with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s out
+declare @a int, @r int, @s nvarchar(9); exec @s out ;
+declare @a int, @r int, @s nvarchar(9); exec @s out with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s output
+declare @a int, @r int, @s nvarchar(9); exec @s output ;
+declare @a int, @r int, @s nvarchar(9); exec @s output with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s with recompile
+declare @a int, @r int, @s nvarchar(9); exec @s with recompile ;
+declare @a int, @r int, @s nvarchar(9); exec @s zz_p
+declare @a int, @r int, @s nvarchar(9); exec @s zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec @s zz_p with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 'x'
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 'x' ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 'x' with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p -1
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p -1 ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p -1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 1
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 1 ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 1.5
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 1.5 ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p 1.5 with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p ; 1
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p ; ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @a
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @a ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @a out
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @a output
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @a with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @r
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @r ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @r out
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @r output
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @r with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @s
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @s ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @s out
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @s output
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p @s with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p N'select 1'
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p N'select 1' ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p N'select 1' with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p default
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p default ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p default with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p null
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p null ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p null with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p out
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p out ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p out with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p output
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p output ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p output with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p with recompile
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p with recompile ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p zz_p
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec dbo.zz_p zz_p with recompile
+declare @a int, @r int, @s nvarchar(9); exec out
+declare @a int, @r int, @s nvarchar(9); exec out 'x'
+declare @a int, @r int, @s nvarchar(9); exec out 'x' ;
+declare @a int, @r int, @s nvarchar(9); exec out 'x' with recompile
+declare @a int, @r int, @s nvarchar(9); exec out -1
+declare @a int, @r int, @s nvarchar(9); exec out -1 ;
+declare @a int, @r int, @s nvarchar(9); exec out -1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec out 1
+declare @a int, @r int, @s nvarchar(9); exec out 1 ;
+declare @a int, @r int, @s nvarchar(9); exec out 1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec out 1.5
+declare @a int, @r int, @s nvarchar(9); exec out 1.5 ;
+declare @a int, @r int, @s nvarchar(9); exec out 1.5 with recompile
+declare @a int, @r int, @s nvarchar(9); exec out ;
+declare @a int, @r int, @s nvarchar(9); exec out ; 1
+declare @a int, @r int, @s nvarchar(9); exec out ; ;
+declare @a int, @r int, @s nvarchar(9); exec out @a
+declare @a int, @r int, @s nvarchar(9); exec out @a ;
+declare @a int, @r int, @s nvarchar(9); exec out @a out
+declare @a int, @r int, @s nvarchar(9); exec out @a output
+declare @a int, @r int, @s nvarchar(9); exec out @a with recompile
+declare @a int, @r int, @s nvarchar(9); exec out @r
+declare @a int, @r int, @s nvarchar(9); exec out @r ;
+declare @a int, @r int, @s nvarchar(9); exec out @r out
+declare @a int, @r int, @s nvarchar(9); exec out @r output
+declare @a int, @r int, @s nvarchar(9); exec out @r with recompile
+declare @a int, @r int, @s nvarchar(9); exec out @s
+declare @a int, @r int, @s nvarchar(9); exec out @s ;
+declare @a int, @r int, @s nvarchar(9); exec out @s out
+declare @a int, @r int, @s nvarchar(9); exec out @s output
+declare @a int, @r int, @s nvarchar(9); exec out @s with recompile
+declare @a int, @r int, @s nvarchar(9); exec out N'select 1'
+declare @a int, @r int, @s nvarchar(9); exec out N'select 1' ;
+declare @a int, @r int, @s nvarchar(9); exec out N'select 1' with recompile
+declare @a int, @r int, @s nvarchar(9); exec out default
+declare @a int, @r int, @s nvarchar(9); exec out default ;
+declare @a int, @r int, @s nvarchar(9); exec out default with recompile
+declare @a int, @r int, @s nvarchar(9); exec out null
+declare @a int, @r int, @s nvarchar(9); exec out null ;
+declare @a int, @r int, @s nvarchar(9); exec out null with recompile
+declare @a int, @r int, @s nvarchar(9); exec out out
+declare @a int, @r int, @s nvarchar(9); exec out out ;
+declare @a int, @r int, @s nvarchar(9); exec out out with recompile
+declare @a int, @r int, @s nvarchar(9); exec out output
+declare @a int, @r int, @s nvarchar(9); exec out output ;
+declare @a int, @r int, @s nvarchar(9); exec out output with recompile
+declare @a int, @r int, @s nvarchar(9); exec out with recompile
+declare @a int, @r int, @s nvarchar(9); exec out with recompile ;
+declare @a int, @r int, @s nvarchar(9); exec out zz_p
+declare @a int, @r int, @s nvarchar(9); exec out zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec out zz_p with recompile
+declare @a int, @r int, @s nvarchar(9); exec output
+declare @a int, @r int, @s nvarchar(9); exec output 'x'
+declare @a int, @r int, @s nvarchar(9); exec output 'x' ;
+declare @a int, @r int, @s nvarchar(9); exec output 'x' with recompile
+declare @a int, @r int, @s nvarchar(9); exec output -1
+declare @a int, @r int, @s nvarchar(9); exec output -1 ;
+declare @a int, @r int, @s nvarchar(9); exec output -1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec output 1
+declare @a int, @r int, @s nvarchar(9); exec output 1 ;
+declare @a int, @r int, @s nvarchar(9); exec output 1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec output 1.5
+declare @a int, @r int, @s nvarchar(9); exec output 1.5 ;
+declare @a int, @r int, @s nvarchar(9); exec output 1.5 with recompile
+declare @a int, @r int, @s nvarchar(9); exec output ;
+declare @a int, @r int, @s nvarchar(9); exec output ; 1
+declare @a int, @r int, @s nvarchar(9); exec output ; ;
+declare @a int, @r int, @s nvarchar(9); exec output @a
+declare @a int, @r int, @s nvarchar(9); exec output @a ;
+declare @a int, @r int, @s nvarchar(9); exec output @a out
+declare @a int, @r int, @s nvarchar(9); exec output @a output
+declare @a int, @r int, @s nvarchar(9); exec output @a with recompile
+declare @a int, @r int, @s nvarchar(9); exec output @r
+declare @a int, @r int, @s nvarchar(9); exec output @r ;
+declare @a int, @r int, @s nvarchar(9); exec output @r out
+declare @a int, @r int, @s nvarchar(9); exec output @r output
+declare @a int, @r int, @s nvarchar(9); exec output @r with recompile
+declare @a int, @r int, @s nvarchar(9); exec output @s
+declare @a int, @r int, @s nvarchar(9); exec output @s ;
+declare @a int, @r int, @s nvarchar(9); exec output @s out
+declare @a int, @r int, @s nvarchar(9); exec output @s output
+declare @a int, @r int, @s nvarchar(9); exec output @s with recompile
+declare @a int, @r int, @s nvarchar(9); exec output N'select 1'
+declare @a int, @r int, @s nvarchar(9); exec output N'select 1' ;
+declare @a int, @r int, @s nvarchar(9); exec output N'select 1' with recompile
+declare @a int, @r int, @s nvarchar(9); exec output default
+declare @a int, @r int, @s nvarchar(9); exec output default ;
+declare @a int, @r int, @s nvarchar(9); exec output default with recompile
+declare @a int, @r int, @s nvarchar(9); exec output null
+declare @a int, @r int, @s nvarchar(9); exec output null ;
+declare @a int, @r int, @s nvarchar(9); exec output null with recompile
+declare @a int, @r int, @s nvarchar(9); exec output out
+declare @a int, @r int, @s nvarchar(9); exec output out ;
+declare @a int, @r int, @s nvarchar(9); exec output out with recompile
+declare @a int, @r int, @s nvarchar(9); exec output output
+declare @a int, @r int, @s nvarchar(9); exec output output ;
+declare @a int, @r int, @s nvarchar(9); exec output output with recompile
+declare @a int, @r int, @s nvarchar(9); exec output with recompile
+declare @a int, @r int, @s nvarchar(9); exec output with recompile ;
+declare @a int, @r int, @s nvarchar(9); exec output zz_p
+declare @a int, @r int, @s nvarchar(9); exec output zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec output zz_p with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p
+declare @a int, @r int, @s nvarchar(9); exec zz_p 'x'
+declare @a int, @r int, @s nvarchar(9); exec zz_p 'x' ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p 'x' with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p -1
+declare @a int, @r int, @s nvarchar(9); exec zz_p -1 ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p -1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p 1
+declare @a int, @r int, @s nvarchar(9); exec zz_p 1 ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p 1 with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p 1.5
+declare @a int, @r int, @s nvarchar(9); exec zz_p 1.5 ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p 1.5 with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p ; 1
+declare @a int, @r int, @s nvarchar(9); exec zz_p ; ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p @a
+declare @a int, @r int, @s nvarchar(9); exec zz_p @a ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p @a out
+declare @a int, @r int, @s nvarchar(9); exec zz_p @a output
+declare @a int, @r int, @s nvarchar(9); exec zz_p @a with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p @r
+declare @a int, @r int, @s nvarchar(9); exec zz_p @r ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p @r out
+declare @a int, @r int, @s nvarchar(9); exec zz_p @r output
+declare @a int, @r int, @s nvarchar(9); exec zz_p @r with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p @s
+declare @a int, @r int, @s nvarchar(9); exec zz_p @s ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p @s out
+declare @a int, @r int, @s nvarchar(9); exec zz_p @s output
+declare @a int, @r int, @s nvarchar(9); exec zz_p @s with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p N'select 1'
+declare @a int, @r int, @s nvarchar(9); exec zz_p N'select 1' ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p N'select 1' with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p default
+declare @a int, @r int, @s nvarchar(9); exec zz_p default ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p default with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p null
+declare @a int, @r int, @s nvarchar(9); exec zz_p null ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p null with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p out
+declare @a int, @r int, @s nvarchar(9); exec zz_p out ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p out with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p output
+declare @a int, @r int, @s nvarchar(9); exec zz_p output ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p output with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p with recompile
+declare @a int, @r int, @s nvarchar(9); exec zz_p with recompile ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p zz_p
+declare @a int, @r int, @s nvarchar(9); exec zz_p zz_p ;
+declare @a int, @r int, @s nvarchar(9); exec zz_p zz_p with recompile

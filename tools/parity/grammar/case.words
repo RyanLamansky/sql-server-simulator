@@ -1,0 +1,25 @@
+begin select
+words 4
+statement
+case
+when
+then
+else
+end
+a
+1
+=
+1=1
+null
+,
+(
+)
+from t
+as
+c
+iif
+coalesce
+nullif
+cast
+int
+convert

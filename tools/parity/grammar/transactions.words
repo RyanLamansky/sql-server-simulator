@@ -1,0 +1,24 @@
+begin declare @v int; 
+words 3
+statement
+begin tran
+begin transaction
+commit
+rollback
+t
+tran
+transaction
+save tran
+work
+with mark
+'x'
+;
+@v
+commit tran
+rollback tran
+select 1
+with
+(delayed_durability = on)
+if @@trancount > 0
+rollback work
+begin distributed tran

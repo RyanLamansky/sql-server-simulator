@@ -1,0 +1,25 @@
+begin drop
+words 3
+statement
+table
+view
+t
+missing
+if exists
+,
+procedure
+proc
+index
+on
+function
+.
+dbo
+dbo.missing
+trigger
+ix
+t.ix
+sequence
+type
+schema
+synonym
+;

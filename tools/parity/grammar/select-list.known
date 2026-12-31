@@ -1,0 +1,3 @@
+declare @v int; select 'x' * - null
+declare @v int; select 'x' - - null
+declare @v int; select - null - 'x'

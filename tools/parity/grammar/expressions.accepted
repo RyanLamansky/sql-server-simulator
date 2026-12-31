@@ -1,0 +1,2173 @@
+select $
+select $ % $
+select $ % $ 'x'
+select $ % $ +
+select $ % $ -
+select $ % $ .
+select $ % $ .5
+select $ % $ 0x1
+select $ % $ 1
+select $ % $ 1.
+select $ % $ a
+select $ % $ b
+select $ % $ e
+select $ % + $
+select $ % + .5
+select $ % + 1
+select $ % + 1.
+select $ % - $
+select $ % - .5
+select $ % - 1
+select $ % - 1.
+select $ % .5
+select $ % .5 'x'
+select $ % .5 a
+select $ % .5 b
+select $ % .5 e
+select $ % 1
+select $ % 1 'x'
+select $ % 1 a
+select $ % 1 b
+select $ % 1 e
+select $ % 1.
+select $ % 1. 'x'
+select $ % 1. a
+select $ % 1. b
+select $ % 1. e
+select $ % ~ 1
+select $ 'x'
+select $ * $
+select $ * $ 'x'
+select $ * $ +
+select $ * $ -
+select $ * $ .
+select $ * $ .5
+select $ * $ 0x1
+select $ * $ 1
+select $ * $ 1.
+select $ * $ a
+select $ * $ b
+select $ * $ e
+select $ * 'x'
+select $ * 'x' 'x'
+select $ * 'x' a
+select $ * 'x' b
+select $ * 'x' e
+select $ * + $
+select $ * + 'x'
+select $ * + .5
+select $ * + 0x1
+select $ * + 1
+select $ * + 1.
+select $ * - $
+select $ * - .5
+select $ * - 1
+select $ * - 1.
+select $ * .5
+select $ * .5 'x'
+select $ * .5 a
+select $ * .5 b
+select $ * .5 e
+select $ * 0x1
+select $ * 0x1 'x'
+select $ * 0x1 a
+select $ * 0x1 b
+select $ * 0x1 e
+select $ * 1
+select $ * 1 'x'
+select $ * 1 a
+select $ * 1 b
+select $ * 1 e
+select $ * 1.
+select $ * 1. 'x'
+select $ * 1. a
+select $ * 1. b
+select $ * 1. e
+select $ * ~ 1
+select $ +
+select $ + % $
+select $ + % .5
+select $ + % 1
+select $ + % 1.
+select $ + 'x'
+select $ + * $
+select $ + * 'x'
+select $ + * .5
+select $ + * 0x1
+select $ + * 1
+select $ + * 1.
+select $ + + $
+select $ + + 'x'
+select $ + + .5
+select $ + + 0x1
+select $ + + 1
+select $ + + 1.
+select $ + - $
+select $ + - 'x'
+select $ + - .5
+select $ + - 0x1
+select $ + - 1
+select $ + - 1.
+select $ + / $
+select $ + / 'x'
+select $ + / .5
+select $ + / 0x1
+select $ + / 1
+select $ + / 1.
+select $ + a
+select $ + b
+select $ + e
+select $ -
+select $ - % $
+select $ - % .5
+select $ - % 1
+select $ - % 1.
+select $ - 'x'
+select $ - * $
+select $ - * 'x'
+select $ - * .5
+select $ - * 0x1
+select $ - * 1
+select $ - * 1.
+select $ - + $
+select $ - + 'x'
+select $ - + .5
+select $ - + 0x1
+select $ - + 1
+select $ - + 1.
+select $ - - $
+select $ - - 'x'
+select $ - - .5
+select $ - - 0x1
+select $ - - 1
+select $ - - 1.
+select $ - / $
+select $ - / 'x'
+select $ - / .5
+select $ - / 0x1
+select $ - / 1
+select $ - / 1.
+select $ - a
+select $ - b
+select $ - e
+select $ .
+select $ . % $
+select $ . % .5
+select $ . % 1
+select $ . % 1.
+select $ . 'x'
+select $ . * $
+select $ . * 'x'
+select $ . * .5
+select $ . * 0x1
+select $ . * 1
+select $ . * 1.
+select $ . + $
+select $ . + 'x'
+select $ . + .5
+select $ . + 0x1
+select $ . + 1
+select $ . + 1.
+select $ . - $
+select $ . - 'x'
+select $ . - .5
+select $ . - 0x1
+select $ . - 1
+select $ . - 1.
+select $ . / $
+select $ . / 'x'
+select $ . / .5
+select $ . / 0x1
+select $ . / 1
+select $ . / 1.
+select $ . a
+select $ . b
+select $ . e
+select $ .5
+select $ .5 % $
+select $ .5 % .5
+select $ .5 % 1
+select $ .5 % 1.
+select $ .5 'x'
+select $ .5 * $
+select $ .5 * 'x'
+select $ .5 * .5
+select $ .5 * 0x1
+select $ .5 * 1
+select $ .5 * 1.
+select $ .5 + $
+select $ .5 + 'x'
+select $ .5 + .5
+select $ .5 + 0x1
+select $ .5 + 1
+select $ .5 + 1.
+select $ .5 - $
+select $ .5 - 'x'
+select $ .5 - .5
+select $ .5 - 0x1
+select $ .5 - 1
+select $ .5 - 1.
+select $ .5 / $
+select $ .5 / 'x'
+select $ .5 / .5
+select $ .5 / 0x1
+select $ .5 / 1
+select $ .5 / 1.
+select $ .5 a
+select $ .5 b
+select $ .5 e
+select $ / $
+select $ / $ 'x'
+select $ / $ +
+select $ / $ -
+select $ / $ .
+select $ / $ .5
+select $ / $ 0x1
+select $ / $ 1
+select $ / $ 1.
+select $ / $ a
+select $ / $ b
+select $ / $ e
+select $ / 'x'
+select $ / 'x' 'x'
+select $ / 'x' a
+select $ / 'x' b
+select $ / 'x' e
+select $ / + $
+select $ / + 'x'
+select $ / + .5
+select $ / + 0x1
+select $ / + 1
+select $ / + 1.
+select $ / - $
+select $ / - .5
+select $ / - 1
+select $ / - 1.
+select $ / .5
+select $ / .5 'x'
+select $ / .5 a
+select $ / .5 b
+select $ / .5 e
+select $ / 0x1
+select $ / 0x1 'x'
+select $ / 0x1 a
+select $ / 0x1 b
+select $ / 0x1 e
+select $ / 1
+select $ / 1 'x'
+select $ / 1 a
+select $ / 1 b
+select $ / 1 e
+select $ / 1.
+select $ / 1. 'x'
+select $ / 1. a
+select $ / 1. b
+select $ / 1. e
+select $ / ~ 1
+select $ 0x1
+select $ 1
+select $ 1 % $
+select $ 1 % .5
+select $ 1 % 1
+select $ 1 % 1.
+select $ 1 'x'
+select $ 1 * $
+select $ 1 * 'x'
+select $ 1 * .5
+select $ 1 * 0x1
+select $ 1 * 1
+select $ 1 * 1.
+select $ 1 + $
+select $ 1 + 'x'
+select $ 1 + .5
+select $ 1 + 0x1
+select $ 1 + 1
+select $ 1 + 1.
+select $ 1 - $
+select $ 1 - 'x'
+select $ 1 - .5
+select $ 1 - 0x1
+select $ 1 - 1
+select $ 1 - 1.
+select $ 1 / $
+select $ 1 / 'x'
+select $ 1 / .5
+select $ 1 / 0x1
+select $ 1 / 1
+select $ 1 / 1.
+select $ 1 a
+select $ 1 b
+select $ 1 e
+select $ 1.
+select $ 1. % $
+select $ 1. % .5
+select $ 1. % 1
+select $ 1. % 1.
+select $ 1. 'x'
+select $ 1. * $
+select $ 1. * 'x'
+select $ 1. * .5
+select $ 1. * 0x1
+select $ 1. * 1
+select $ 1. * 1.
+select $ 1. + $
+select $ 1. + 'x'
+select $ 1. + .5
+select $ 1. + 0x1
+select $ 1. + 1
+select $ 1. + 1.
+select $ 1. - $
+select $ 1. - 'x'
+select $ 1. - .5
+select $ 1. - 0x1
+select $ 1. - 1
+select $ 1. - 1.
+select $ 1. / $
+select $ 1. / 'x'
+select $ 1. / .5
+select $ 1. / 0x1
+select $ 1. / 1
+select $ 1. / 1.
+select $ 1. a
+select $ 1. b
+select $ 1. e
+select $ a
+select $ b
+select $ e
+select 'x'
+select 'x' % + 1
+select 'x' % - 1
+select 'x' % 1
+select 'x' % 1 'x'
+select 'x' % 1 a
+select 'x' % 1 b
+select 'x' % 1 e
+select 'x' % ~ 1
+select 'x' & + 1
+select 'x' & - 1
+select 'x' & 1
+select 'x' & 1 'x'
+select 'x' & 1 a
+select 'x' & 1 b
+select 'x' & 1 e
+select 'x' & ~ 1
+select 'x' 'x'
+select 'x' * $
+select 'x' * $ 'x'
+select 'x' * $ +
+select 'x' * $ -
+select 'x' * $ .
+select 'x' * $ .5
+select 'x' * $ 0x1
+select 'x' * $ 1
+select 'x' * $ 1.
+select 'x' * $ a
+select 'x' * $ b
+select 'x' * $ e
+select 'x' * + $
+select 'x' * + .5
+select 'x' * + 1
+select 'x' * + 1.
+select 'x' * - $
+select 'x' * - .5
+select 'x' * - 1
+select 'x' * - 1.
+select 'x' * .5
+select 'x' * .5 'x'
+select 'x' * .5 a
+select 'x' * .5 b
+select 'x' * .5 e
+select 'x' * 1
+select 'x' * 1 'x'
+select 'x' * 1 a
+select 'x' * 1 b
+select 'x' * 1 e
+select 'x' * 1.
+select 'x' * 1. 'x'
+select 'x' * 1. a
+select 'x' * 1. b
+select 'x' * 1. e
+select 'x' * ~ 1
+select 'x' + $
+select 'x' + $ 'x'
+select 'x' + $ +
+select 'x' + $ -
+select 'x' + $ .
+select 'x' + $ .5
+select 'x' + $ 0x1
+select 'x' + $ 1
+select 'x' + $ 1.
+select 'x' + $ a
+select 'x' + $ b
+select 'x' + $ e
+select 'x' + 'x'
+select 'x' + 'x' 'x'
+select 'x' + 'x' a
+select 'x' + 'x' b
+select 'x' + 'x' e
+select 'x' + + $
+select 'x' + + 'x'
+select 'x' + + .5
+select 'x' + + 1
+select 'x' + + 1.
+select 'x' + - $
+select 'x' + - .5
+select 'x' + - 1
+select 'x' + - 1.
+select 'x' + .5
+select 'x' + .5 'x'
+select 'x' + .5 a
+select 'x' + .5 b
+select 'x' + .5 e
+select 'x' + 1
+select 'x' + 1 'x'
+select 'x' + 1 a
+select 'x' + 1 b
+select 'x' + 1 e
+select 'x' + 1.
+select 'x' + 1. 'x'
+select 'x' + 1. a
+select 'x' + 1. b
+select 'x' + 1. e
+select 'x' + ~ 1
+select 'x' - $
+select 'x' - $ 'x'
+select 'x' - $ +
+select 'x' - $ -
+select 'x' - $ .
+select 'x' - $ .5
+select 'x' - $ 0x1
+select 'x' - $ 1
+select 'x' - $ 1.
+select 'x' - $ a
+select 'x' - $ b
+select 'x' - $ e
+select 'x' - + $
+select 'x' - + .5
+select 'x' - + 1
+select 'x' - + 1.
+select 'x' - - $
+select 'x' - - .5
+select 'x' - - 1
+select 'x' - - 1.
+select 'x' - .5
+select 'x' - .5 'x'
+select 'x' - .5 a
+select 'x' - .5 b
+select 'x' - .5 e
+select 'x' - 1
+select 'x' - 1 'x'
+select 'x' - 1 a
+select 'x' - 1 b
+select 'x' - 1 e
+select 'x' - 1.
+select 'x' - 1. 'x'
+select 'x' - 1. a
+select 'x' - 1. b
+select 'x' - 1. e
+select 'x' - ~ 1
+select 'x' / $
+select 'x' / $ 'x'
+select 'x' / $ +
+select 'x' / $ -
+select 'x' / $ .
+select 'x' / $ .5
+select 'x' / $ 0x1
+select 'x' / $ 1
+select 'x' / $ 1.
+select 'x' / $ a
+select 'x' / $ b
+select 'x' / $ e
+select 'x' / + $
+select 'x' / + .5
+select 'x' / + 1
+select 'x' / + 1.
+select 'x' / - $
+select 'x' / - .5
+select 'x' / - 1
+select 'x' / - 1.
+select 'x' / .5
+select 'x' / .5 'x'
+select 'x' / .5 a
+select 'x' / .5 b
+select 'x' / .5 e
+select 'x' / 1
+select 'x' / 1 'x'
+select 'x' / 1 a
+select 'x' / 1 b
+select 'x' / 1 e
+select 'x' / 1.
+select 'x' / 1. 'x'
+select 'x' / 1. a
+select 'x' / 1. b
+select 'x' / 1. e
+select 'x' / ~ 1
+select 'x' ^ + 1
+select 'x' ^ - 1
+select 'x' ^ 1
+select 'x' ^ 1 'x'
+select 'x' ^ 1 a
+select 'x' ^ 1 b
+select 'x' ^ 1 e
+select 'x' ^ ~ 1
+select 'x' a
+select 'x' b
+select 'x' e
+select 'x' | + 1
+select 'x' | - 1
+select 'x' | 1
+select 'x' | 1 'x'
+select 'x' | 1 a
+select 'x' | 1 b
+select 'x' | 1 e
+select 'x' | ~ 1
+select ( $ )
+select ( $ ) 'x'
+select ( $ ) a
+select ( $ ) b
+select ( $ ) e
+select ( $ + )
+select ( $ - )
+select ( $ . )
+select ( $ .5 )
+select ( $ 1 )
+select ( $ 1. )
+select ( 'x' )
+select ( 'x' ) 'x'
+select ( 'x' ) a
+select ( 'x' ) b
+select ( 'x' ) e
+select ( + $ )
+select ( + 'x' )
+select ( + .5 )
+select ( + 0x1 )
+select ( + 1 )
+select ( + 1. )
+select ( - $ )
+select ( - .5 )
+select ( - 1 )
+select ( - 1. )
+select ( .5 )
+select ( .5 ) 'x'
+select ( .5 ) a
+select ( .5 ) b
+select ( .5 ) e
+select ( 0x1 )
+select ( 0x1 ) 'x'
+select ( 0x1 ) a
+select ( 0x1 ) b
+select ( 0x1 ) e
+select ( 1 )
+select ( 1 ) 'x'
+select ( 1 ) a
+select ( 1 ) b
+select ( 1 ) e
+select ( 1. )
+select ( 1. ) 'x'
+select ( 1. ) a
+select ( 1. ) b
+select ( 1. ) e
+select ( ~ 1 )
+select + $
+select + $ % $
+select + $ % .5
+select + $ % 1
+select + $ % 1.
+select + $ 'x'
+select + $ * $
+select + $ * 'x'
+select + $ * .5
+select + $ * 0x1
+select + $ * 1
+select + $ * 1.
+select + $ +
+select + $ + 'x'
+select + $ + a
+select + $ + b
+select + $ + e
+select + $ -
+select + $ - 'x'
+select + $ - a
+select + $ - b
+select + $ - e
+select + $ .
+select + $ . 'x'
+select + $ . a
+select + $ . b
+select + $ . e
+select + $ .5
+select + $ .5 'x'
+select + $ .5 a
+select + $ .5 b
+select + $ .5 e
+select + $ / $
+select + $ / 'x'
+select + $ / .5
+select + $ / 0x1
+select + $ / 1
+select + $ / 1.
+select + $ 0x1
+select + $ 1
+select + $ 1 'x'
+select + $ 1 a
+select + $ 1 b
+select + $ 1 e
+select + $ 1.
+select + $ 1. 'x'
+select + $ 1. a
+select + $ 1. b
+select + $ 1. e
+select + $ a
+select + $ b
+select + $ e
+select + 'x'
+select + 'x' % 1
+select + 'x' & 1
+select + 'x' 'x'
+select + 'x' * $
+select + 'x' * .5
+select + 'x' * 1
+select + 'x' * 1.
+select + 'x' + $
+select + 'x' + 'x'
+select + 'x' + .5
+select + 'x' + 1
+select + 'x' + 1.
+select + 'x' - $
+select + 'x' - .5
+select + 'x' - 1
+select + 'x' - 1.
+select + 'x' / $
+select + 'x' / .5
+select + 'x' / 1
+select + 'x' / 1.
+select + 'x' ^ 1
+select + 'x' a
+select + 'x' b
+select + 'x' e
+select + 'x' | 1
+select + ( $ )
+select + ( 'x' )
+select + ( .5 )
+select + ( 0x1 )
+select + ( 1 )
+select + ( 1. )
+select + + $
+select + + $ 'x'
+select + + $ +
+select + + $ -
+select + + $ .
+select + + $ .5
+select + + $ 0x1
+select + + $ 1
+select + + $ 1.
+select + + $ a
+select + + $ b
+select + + $ e
+select + + 'x'
+select + + 'x' 'x'
+select + + 'x' a
+select + + 'x' b
+select + + 'x' e
+select + + + $
+select + + + 'x'
+select + + + .5
+select + + + 0x1
+select + + + 1
+select + + + 1.
+select + + - $
+select + + - .5
+select + + - 1
+select + + - 1.
+select + + .5
+select + + .5 'x'
+select + + .5 a
+select + + .5 b
+select + + .5 e
+select + + 0x1
+select + + 0x1 'x'
+select + + 0x1 a
+select + + 0x1 b
+select + + 0x1 e
+select + + 1
+select + + 1 'x'
+select + + 1 a
+select + + 1 b
+select + + 1 e
+select + + 1.
+select + + 1. 'x'
+select + + 1. a
+select + + 1. b
+select + + 1. e
+select + + ~ 1
+select + - $
+select + - $ 'x'
+select + - $ +
+select + - $ -
+select + - $ .
+select + - $ .5
+select + - $ 0x1
+select + - $ 1
+select + - $ 1.
+select + - $ a
+select + - $ b
+select + - $ e
+select + - + $
+select + - + .5
+select + - + 1
+select + - + 1.
+select + - - $
+select + - - .5
+select + - - 1
+select + - - 1.
+select + - .5
+select + - .5 'x'
+select + - .5 a
+select + - .5 b
+select + - .5 e
+select + - 1
+select + - 1 'x'
+select + - 1 a
+select + - 1 b
+select + - 1 e
+select + - 1.
+select + - 1. 'x'
+select + - 1. a
+select + - 1. b
+select + - 1. e
+select + - ~ 1
+select + .5
+select + .5 % $
+select + .5 % .5
+select + .5 % 1
+select + .5 % 1.
+select + .5 'x'
+select + .5 * $
+select + .5 * 'x'
+select + .5 * .5
+select + .5 * 0x1
+select + .5 * 1
+select + .5 * 1.
+select + .5 + $
+select + .5 + 'x'
+select + .5 + .5
+select + .5 + 0x1
+select + .5 + 1
+select + .5 + 1.
+select + .5 - $
+select + .5 - 'x'
+select + .5 - .5
+select + .5 - 0x1
+select + .5 - 1
+select + .5 - 1.
+select + .5 / $
+select + .5 / 'x'
+select + .5 / .5
+select + .5 / 0x1
+select + .5 / 1
+select + .5 / 1.
+select + .5 a
+select + .5 b
+select + .5 e
+select + 0x1
+select + 0x1 % 1
+select + 0x1 & 1
+select + 0x1 'x'
+select + 0x1 * $
+select + 0x1 * .5
+select + 0x1 * 1
+select + 0x1 * 1.
+select + 0x1 + $
+select + 0x1 + .5
+select + 0x1 + 0x1
+select + 0x1 + 1
+select + 0x1 + 1.
+select + 0x1 - $
+select + 0x1 - .5
+select + 0x1 - 1
+select + 0x1 - 1.
+select + 0x1 / $
+select + 0x1 / .5
+select + 0x1 / 1
+select + 0x1 / 1.
+select + 0x1 ^ 1
+select + 0x1 a
+select + 0x1 b
+select + 0x1 e
+select + 0x1 | 1
+select + 1
+select + 1 % $
+select + 1 % 'x'
+select + 1 % .5
+select + 1 % 0x1
+select + 1 % 1
+select + 1 % 1.
+select + 1 & 'x'
+select + 1 & 0x1
+select + 1 & 1
+select + 1 'x'
+select + 1 * $
+select + 1 * 'x'
+select + 1 * .5
+select + 1 * 0x1
+select + 1 * 1
+select + 1 * 1.
+select + 1 + $
+select + 1 + 'x'
+select + 1 + .5
+select + 1 + 0x1
+select + 1 + 1
+select + 1 + 1.
+select + 1 - $
+select + 1 - 'x'
+select + 1 - .5
+select + 1 - 0x1
+select + 1 - 1
+select + 1 - 1.
+select + 1 / $
+select + 1 / 'x'
+select + 1 / .5
+select + 1 / 0x1
+select + 1 / 1
+select + 1 / 1.
+select + 1 ^ 'x'
+select + 1 ^ 0x1
+select + 1 ^ 1
+select + 1 a
+select + 1 b
+select + 1 e
+select + 1 | 'x'
+select + 1 | 0x1
+select + 1 | 1
+select + 1.
+select + 1. % $
+select + 1. % .5
+select + 1. % 1
+select + 1. % 1.
+select + 1. 'x'
+select + 1. * $
+select + 1. * 'x'
+select + 1. * .5
+select + 1. * 0x1
+select + 1. * 1
+select + 1. * 1.
+select + 1. + $
+select + 1. + 'x'
+select + 1. + .5
+select + 1. + 0x1
+select + 1. + 1
+select + 1. + 1.
+select + 1. - $
+select + 1. - 'x'
+select + 1. - .5
+select + 1. - 0x1
+select + 1. - 1
+select + 1. - 1.
+select + 1. / $
+select + 1. / 'x'
+select + 1. / .5
+select + 1. / 0x1
+select + 1. / 1
+select + 1. / 1.
+select + 1. a
+select + 1. b
+select + 1. e
+select + ~ + 1
+select + ~ - 1
+select + ~ 1
+select + ~ 1 'x'
+select + ~ 1 a
+select + ~ 1 b
+select + ~ 1 e
+select + ~ ~ 1
+select - $
+select - $ % $
+select - $ % .5
+select - $ % 1
+select - $ % 1.
+select - $ 'x'
+select - $ * $
+select - $ * 'x'
+select - $ * .5
+select - $ * 0x1
+select - $ * 1
+select - $ * 1.
+select - $ +
+select - $ + 'x'
+select - $ + a
+select - $ + b
+select - $ + e
+select - $ -
+select - $ - 'x'
+select - $ - a
+select - $ - b
+select - $ - e
+select - $ .
+select - $ . 'x'
+select - $ . a
+select - $ . b
+select - $ . e
+select - $ .5
+select - $ .5 'x'
+select - $ .5 a
+select - $ .5 b
+select - $ .5 e
+select - $ / $
+select - $ / 'x'
+select - $ / .5
+select - $ / 0x1
+select - $ / 1
+select - $ / 1.
+select - $ 0x1
+select - $ 1
+select - $ 1 'x'
+select - $ 1 a
+select - $ 1 b
+select - $ 1 e
+select - $ 1.
+select - $ 1. 'x'
+select - $ 1. a
+select - $ 1. b
+select - $ 1. e
+select - $ a
+select - $ b
+select - $ e
+select - 'x' % 1
+select - 'x' * $
+select - 'x' * .5
+select - 'x' * 1
+select - 'x' * 1.
+select - 'x' / $
+select - 'x' / .5
+select - 'x' / 1
+select - 'x' / 1.
+select - ( $ )
+select - ( .5 )
+select - ( 1 )
+select - ( 1. )
+select - + $
+select - + $ 'x'
+select - + $ +
+select - + $ -
+select - + $ .
+select - + $ .5
+select - + $ 0x1
+select - + $ 1
+select - + $ 1.
+select - + $ a
+select - + $ b
+select - + $ e
+select - + + $
+select - + + .5
+select - + + 1
+select - + + 1.
+select - + - $
+select - + - .5
+select - + - 1
+select - + - 1.
+select - + .5
+select - + .5 'x'
+select - + .5 a
+select - + .5 b
+select - + .5 e
+select - + 1
+select - + 1 'x'
+select - + 1 a
+select - + 1 b
+select - + 1 e
+select - + 1.
+select - + 1. 'x'
+select - + 1. a
+select - + 1. b
+select - + 1. e
+select - + ~ 1
+select - - $
+select - - $ 'x'
+select - - $ +
+select - - $ -
+select - - $ .
+select - - $ .5
+select - - $ 0x1
+select - - $ 1
+select - - $ 1.
+select - - $ a
+select - - $ b
+select - - $ e
+select - - + $
+select - - + .5
+select - - + 1
+select - - + 1.
+select - - - $
+select - - - .5
+select - - - 1
+select - - - 1.
+select - - .5
+select - - .5 'x'
+select - - .5 a
+select - - .5 b
+select - - .5 e
+select - - 1
+select - - 1 'x'
+select - - 1 a
+select - - 1 b
+select - - 1 e
+select - - 1.
+select - - 1. 'x'
+select - - 1. a
+select - - 1. b
+select - - 1. e
+select - - ~ 1
+select - .5
+select - .5 % $
+select - .5 % .5
+select - .5 % 1
+select - .5 % 1.
+select - .5 'x'
+select - .5 * $
+select - .5 * 'x'
+select - .5 * .5
+select - .5 * 0x1
+select - .5 * 1
+select - .5 * 1.
+select - .5 + $
+select - .5 + 'x'
+select - .5 + .5
+select - .5 + 0x1
+select - .5 + 1
+select - .5 + 1.
+select - .5 - $
+select - .5 - 'x'
+select - .5 - .5
+select - .5 - 0x1
+select - .5 - 1
+select - .5 - 1.
+select - .5 / $
+select - .5 / 'x'
+select - .5 / .5
+select - .5 / 0x1
+select - .5 / 1
+select - .5 / 1.
+select - .5 a
+select - .5 b
+select - .5 e
+select - 0x1 % 1
+select - 0x1 * $
+select - 0x1 * .5
+select - 0x1 * 1
+select - 0x1 * 1.
+select - 0x1 / $
+select - 0x1 / .5
+select - 0x1 / 1
+select - 0x1 / 1.
+select - 1
+select - 1 % $
+select - 1 % 'x'
+select - 1 % .5
+select - 1 % 0x1
+select - 1 % 1
+select - 1 % 1.
+select - 1 & 'x'
+select - 1 & 0x1
+select - 1 & 1
+select - 1 'x'
+select - 1 * $
+select - 1 * 'x'
+select - 1 * .5
+select - 1 * 0x1
+select - 1 * 1
+select - 1 * 1.
+select - 1 + $
+select - 1 + 'x'
+select - 1 + .5
+select - 1 + 0x1
+select - 1 + 1
+select - 1 + 1.
+select - 1 - $
+select - 1 - 'x'
+select - 1 - .5
+select - 1 - 0x1
+select - 1 - 1
+select - 1 - 1.
+select - 1 / $
+select - 1 / 'x'
+select - 1 / .5
+select - 1 / 0x1
+select - 1 / 1
+select - 1 / 1.
+select - 1 ^ 'x'
+select - 1 ^ 0x1
+select - 1 ^ 1
+select - 1 a
+select - 1 b
+select - 1 e
+select - 1 | 'x'
+select - 1 | 0x1
+select - 1 | 1
+select - 1.
+select - 1. % $
+select - 1. % .5
+select - 1. % 1
+select - 1. % 1.
+select - 1. 'x'
+select - 1. * $
+select - 1. * 'x'
+select - 1. * .5
+select - 1. * 0x1
+select - 1. * 1
+select - 1. * 1.
+select - 1. + $
+select - 1. + 'x'
+select - 1. + .5
+select - 1. + 0x1
+select - 1. + 1
+select - 1. + 1.
+select - 1. - $
+select - 1. - 'x'
+select - 1. - .5
+select - 1. - 0x1
+select - 1. - 1
+select - 1. - 1.
+select - 1. / $
+select - 1. / 'x'
+select - 1. / .5
+select - 1. / 0x1
+select - 1. / 1
+select - 1. / 1.
+select - 1. a
+select - 1. b
+select - 1. e
+select - ~ + 1
+select - ~ - 1
+select - ~ 1
+select - ~ 1 'x'
+select - ~ 1 a
+select - ~ 1 b
+select - ~ 1 e
+select - ~ ~ 1
+select .5
+select .5 % $
+select .5 % $ 'x'
+select .5 % $ +
+select .5 % $ -
+select .5 % $ .
+select .5 % $ .5
+select .5 % $ 0x1
+select .5 % $ 1
+select .5 % $ 1.
+select .5 % $ a
+select .5 % $ b
+select .5 % $ e
+select .5 % + $
+select .5 % + .5
+select .5 % + 1
+select .5 % + 1.
+select .5 % - $
+select .5 % - .5
+select .5 % - 1
+select .5 % - 1.
+select .5 % .5
+select .5 % .5 'x'
+select .5 % .5 a
+select .5 % .5 b
+select .5 % .5 e
+select .5 % 1
+select .5 % 1 'x'
+select .5 % 1 a
+select .5 % 1 b
+select .5 % 1 e
+select .5 % 1.
+select .5 % 1. 'x'
+select .5 % 1. a
+select .5 % 1. b
+select .5 % 1. e
+select .5 % ~ 1
+select .5 'x'
+select .5 * $
+select .5 * $ 'x'
+select .5 * $ +
+select .5 * $ -
+select .5 * $ .
+select .5 * $ .5
+select .5 * $ 0x1
+select .5 * $ 1
+select .5 * $ 1.
+select .5 * $ a
+select .5 * $ b
+select .5 * $ e
+select .5 * 'x'
+select .5 * 'x' 'x'
+select .5 * 'x' a
+select .5 * 'x' b
+select .5 * 'x' e
+select .5 * + $
+select .5 * + 'x'
+select .5 * + .5
+select .5 * + 0x1
+select .5 * + 1
+select .5 * + 1.
+select .5 * - $
+select .5 * - .5
+select .5 * - 1
+select .5 * - 1.
+select .5 * .5
+select .5 * .5 'x'
+select .5 * .5 a
+select .5 * .5 b
+select .5 * .5 e
+select .5 * 0x1
+select .5 * 0x1 'x'
+select .5 * 0x1 a
+select .5 * 0x1 b
+select .5 * 0x1 e
+select .5 * 1
+select .5 * 1 'x'
+select .5 * 1 a
+select .5 * 1 b
+select .5 * 1 e
+select .5 * 1.
+select .5 * 1. 'x'
+select .5 * 1. a
+select .5 * 1. b
+select .5 * 1. e
+select .5 * ~ 1
+select .5 + $
+select .5 + $ 'x'
+select .5 + $ +
+select .5 + $ -
+select .5 + $ .
+select .5 + $ .5
+select .5 + $ 0x1
+select .5 + $ 1
+select .5 + $ 1.
+select .5 + $ a
+select .5 + $ b
+select .5 + $ e
+select .5 + 'x'
+select .5 + 'x' 'x'
+select .5 + 'x' a
+select .5 + 'x' b
+select .5 + 'x' e
+select .5 + + $
+select .5 + + 'x'
+select .5 + + .5
+select .5 + + 0x1
+select .5 + + 1
+select .5 + + 1.
+select .5 + - $
+select .5 + - .5
+select .5 + - 1
+select .5 + - 1.
+select .5 + .5
+select .5 + .5 'x'
+select .5 + .5 a
+select .5 + .5 b
+select .5 + .5 e
+select .5 + 0x1
+select .5 + 0x1 'x'
+select .5 + 0x1 a
+select .5 + 0x1 b
+select .5 + 0x1 e
+select .5 + 1
+select .5 + 1 'x'
+select .5 + 1 a
+select .5 + 1 b
+select .5 + 1 e
+select .5 + 1.
+select .5 + 1. 'x'
+select .5 + 1. a
+select .5 + 1. b
+select .5 + 1. e
+select .5 + ~ 1
+select .5 - $
+select .5 - $ 'x'
+select .5 - $ +
+select .5 - $ -
+select .5 - $ .
+select .5 - $ .5
+select .5 - $ 0x1
+select .5 - $ 1
+select .5 - $ 1.
+select .5 - $ a
+select .5 - $ b
+select .5 - $ e
+select .5 - 'x'
+select .5 - 'x' 'x'
+select .5 - 'x' a
+select .5 - 'x' b
+select .5 - 'x' e
+select .5 - + $
+select .5 - + 'x'
+select .5 - + .5
+select .5 - + 0x1
+select .5 - + 1
+select .5 - + 1.
+select .5 - - $
+select .5 - - .5
+select .5 - - 1
+select .5 - - 1.
+select .5 - .5
+select .5 - .5 'x'
+select .5 - .5 a
+select .5 - .5 b
+select .5 - .5 e
+select .5 - 0x1
+select .5 - 0x1 'x'
+select .5 - 0x1 a
+select .5 - 0x1 b
+select .5 - 0x1 e
+select .5 - 1
+select .5 - 1 'x'
+select .5 - 1 a
+select .5 - 1 b
+select .5 - 1 e
+select .5 - 1.
+select .5 - 1. 'x'
+select .5 - 1. a
+select .5 - 1. b
+select .5 - 1. e
+select .5 - ~ 1
+select .5 / $
+select .5 / $ 'x'
+select .5 / $ +
+select .5 / $ -
+select .5 / $ .
+select .5 / $ .5
+select .5 / $ 0x1
+select .5 / $ 1
+select .5 / $ 1.
+select .5 / $ a
+select .5 / $ b
+select .5 / $ e
+select .5 / 'x'
+select .5 / 'x' 'x'
+select .5 / 'x' a
+select .5 / 'x' b
+select .5 / 'x' e
+select .5 / + $
+select .5 / + 'x'
+select .5 / + .5
+select .5 / + 0x1
+select .5 / + 1
+select .5 / + 1.
+select .5 / - $
+select .5 / - .5
+select .5 / - 1
+select .5 / - 1.
+select .5 / .5
+select .5 / .5 'x'
+select .5 / .5 a
+select .5 / .5 b
+select .5 / .5 e
+select .5 / 0x1
+select .5 / 0x1 'x'
+select .5 / 0x1 a
+select .5 / 0x1 b
+select .5 / 0x1 e
+select .5 / 1
+select .5 / 1 'x'
+select .5 / 1 a
+select .5 / 1 b
+select .5 / 1 e
+select .5 / 1.
+select .5 / 1. 'x'
+select .5 / 1. a
+select .5 / 1. b
+select .5 / 1. e
+select .5 / ~ 1
+select .5 a
+select .5 b
+select .5 e
+select 0x1
+select 0x1 % + 1
+select 0x1 % - 1
+select 0x1 % 1
+select 0x1 % 1 'x'
+select 0x1 % 1 a
+select 0x1 % 1 b
+select 0x1 % 1 e
+select 0x1 % ~ 1
+select 0x1 & + 1
+select 0x1 & - 1
+select 0x1 & 1
+select 0x1 & 1 'x'
+select 0x1 & 1 a
+select 0x1 & 1 b
+select 0x1 & 1 e
+select 0x1 & ~ 1
+select 0x1 'x'
+select 0x1 * $
+select 0x1 * $ 'x'
+select 0x1 * $ +
+select 0x1 * $ -
+select 0x1 * $ .
+select 0x1 * $ .5
+select 0x1 * $ 0x1
+select 0x1 * $ 1
+select 0x1 * $ 1.
+select 0x1 * $ a
+select 0x1 * $ b
+select 0x1 * $ e
+select 0x1 * + $
+select 0x1 * + .5
+select 0x1 * + 1
+select 0x1 * + 1.
+select 0x1 * - $
+select 0x1 * - .5
+select 0x1 * - 1
+select 0x1 * - 1.
+select 0x1 * .5
+select 0x1 * .5 'x'
+select 0x1 * .5 a
+select 0x1 * .5 b
+select 0x1 * .5 e
+select 0x1 * 1
+select 0x1 * 1 'x'
+select 0x1 * 1 a
+select 0x1 * 1 b
+select 0x1 * 1 e
+select 0x1 * 1.
+select 0x1 * 1. 'x'
+select 0x1 * 1. a
+select 0x1 * 1. b
+select 0x1 * 1. e
+select 0x1 * ~ 1
+select 0x1 + $
+select 0x1 + $ 'x'
+select 0x1 + $ +
+select 0x1 + $ -
+select 0x1 + $ .
+select 0x1 + $ .5
+select 0x1 + $ 0x1
+select 0x1 + $ 1
+select 0x1 + $ 1.
+select 0x1 + $ a
+select 0x1 + $ b
+select 0x1 + $ e
+select 0x1 + + $
+select 0x1 + + .5
+select 0x1 + + 0x1
+select 0x1 + + 1
+select 0x1 + + 1.
+select 0x1 + - $
+select 0x1 + - .5
+select 0x1 + - 1
+select 0x1 + - 1.
+select 0x1 + .5
+select 0x1 + .5 'x'
+select 0x1 + .5 a
+select 0x1 + .5 b
+select 0x1 + .5 e
+select 0x1 + 0x1
+select 0x1 + 0x1 'x'
+select 0x1 + 0x1 a
+select 0x1 + 0x1 b
+select 0x1 + 0x1 e
+select 0x1 + 1
+select 0x1 + 1 'x'
+select 0x1 + 1 a
+select 0x1 + 1 b
+select 0x1 + 1 e
+select 0x1 + 1.
+select 0x1 + 1. 'x'
+select 0x1 + 1. a
+select 0x1 + 1. b
+select 0x1 + 1. e
+select 0x1 + ~ 1
+select 0x1 - $
+select 0x1 - $ 'x'
+select 0x1 - $ +
+select 0x1 - $ -
+select 0x1 - $ .
+select 0x1 - $ .5
+select 0x1 - $ 0x1
+select 0x1 - $ 1
+select 0x1 - $ 1.
+select 0x1 - $ a
+select 0x1 - $ b
+select 0x1 - $ e
+select 0x1 - + $
+select 0x1 - + .5
+select 0x1 - + 1
+select 0x1 - + 1.
+select 0x1 - - $
+select 0x1 - - .5
+select 0x1 - - 1
+select 0x1 - - 1.
+select 0x1 - .5
+select 0x1 - .5 'x'
+select 0x1 - .5 a
+select 0x1 - .5 b
+select 0x1 - .5 e
+select 0x1 - 1
+select 0x1 - 1 'x'
+select 0x1 - 1 a
+select 0x1 - 1 b
+select 0x1 - 1 e
+select 0x1 - 1.
+select 0x1 - 1. 'x'
+select 0x1 - 1. a
+select 0x1 - 1. b
+select 0x1 - 1. e
+select 0x1 - ~ 1
+select 0x1 / $
+select 0x1 / $ 'x'
+select 0x1 / $ +
+select 0x1 / $ -
+select 0x1 / $ .
+select 0x1 / $ .5
+select 0x1 / $ 0x1
+select 0x1 / $ 1
+select 0x1 / $ 1.
+select 0x1 / $ a
+select 0x1 / $ b
+select 0x1 / $ e
+select 0x1 / + $
+select 0x1 / + .5
+select 0x1 / + 1
+select 0x1 / + 1.
+select 0x1 / - $
+select 0x1 / - .5
+select 0x1 / - 1
+select 0x1 / - 1.
+select 0x1 / .5
+select 0x1 / .5 'x'
+select 0x1 / .5 a
+select 0x1 / .5 b
+select 0x1 / .5 e
+select 0x1 / 1
+select 0x1 / 1 'x'
+select 0x1 / 1 a
+select 0x1 / 1 b
+select 0x1 / 1 e
+select 0x1 / 1.
+select 0x1 / 1. 'x'
+select 0x1 / 1. a
+select 0x1 / 1. b
+select 0x1 / 1. e
+select 0x1 / ~ 1
+select 0x1 ^ + 1
+select 0x1 ^ - 1
+select 0x1 ^ 1
+select 0x1 ^ 1 'x'
+select 0x1 ^ 1 a
+select 0x1 ^ 1 b
+select 0x1 ^ 1 e
+select 0x1 ^ ~ 1
+select 0x1 a
+select 0x1 b
+select 0x1 e
+select 0x1 | + 1
+select 0x1 | - 1
+select 0x1 | 1
+select 0x1 | 1 'x'
+select 0x1 | 1 a
+select 0x1 | 1 b
+select 0x1 | 1 e
+select 0x1 | ~ 1
+select 1
+select 1 % $
+select 1 % $ 'x'
+select 1 % $ +
+select 1 % $ -
+select 1 % $ .
+select 1 % $ .5
+select 1 % $ 0x1
+select 1 % $ 1
+select 1 % $ 1.
+select 1 % $ a
+select 1 % $ b
+select 1 % $ e
+select 1 % 'x'
+select 1 % 'x' 'x'
+select 1 % 'x' a
+select 1 % 'x' b
+select 1 % 'x' e
+select 1 % + $
+select 1 % + 'x'
+select 1 % + .5
+select 1 % + 0x1
+select 1 % + 1
+select 1 % + 1.
+select 1 % - $
+select 1 % - .5
+select 1 % - 1
+select 1 % - 1.
+select 1 % .5
+select 1 % .5 'x'
+select 1 % .5 a
+select 1 % .5 b
+select 1 % .5 e
+select 1 % 0x1
+select 1 % 0x1 'x'
+select 1 % 0x1 a
+select 1 % 0x1 b
+select 1 % 0x1 e
+select 1 % 1
+select 1 % 1 'x'
+select 1 % 1 a
+select 1 % 1 b
+select 1 % 1 e
+select 1 % 1.
+select 1 % 1. 'x'
+select 1 % 1. a
+select 1 % 1. b
+select 1 % 1. e
+select 1 % ~ 1
+select 1 & 'x'
+select 1 & 'x' 'x'
+select 1 & 'x' a
+select 1 & 'x' b
+select 1 & 'x' e
+select 1 & + 'x'
+select 1 & + 0x1
+select 1 & + 1
+select 1 & - 1
+select 1 & 0x1
+select 1 & 0x1 'x'
+select 1 & 0x1 a
+select 1 & 0x1 b
+select 1 & 0x1 e
+select 1 & 1
+select 1 & 1 'x'
+select 1 & 1 a
+select 1 & 1 b
+select 1 & 1 e
+select 1 & ~ 1
+select 1 'x'
+select 1 * $
+select 1 * $ 'x'
+select 1 * $ +
+select 1 * $ -
+select 1 * $ .
+select 1 * $ .5
+select 1 * $ 0x1
+select 1 * $ 1
+select 1 * $ 1.
+select 1 * $ a
+select 1 * $ b
+select 1 * $ e
+select 1 * 'x'
+select 1 * 'x' 'x'
+select 1 * 'x' a
+select 1 * 'x' b
+select 1 * 'x' e
+select 1 * + $
+select 1 * + 'x'
+select 1 * + .5
+select 1 * + 0x1
+select 1 * + 1
+select 1 * + 1.
+select 1 * - $
+select 1 * - .5
+select 1 * - 1
+select 1 * - 1.
+select 1 * .5
+select 1 * .5 'x'
+select 1 * .5 a
+select 1 * .5 b
+select 1 * .5 e
+select 1 * 0x1
+select 1 * 0x1 'x'
+select 1 * 0x1 a
+select 1 * 0x1 b
+select 1 * 0x1 e
+select 1 * 1
+select 1 * 1 'x'
+select 1 * 1 a
+select 1 * 1 b
+select 1 * 1 e
+select 1 * 1.
+select 1 * 1. 'x'
+select 1 * 1. a
+select 1 * 1. b
+select 1 * 1. e
+select 1 * ~ 1
+select 1 + $
+select 1 + $ 'x'
+select 1 + $ +
+select 1 + $ -
+select 1 + $ .
+select 1 + $ .5
+select 1 + $ 0x1
+select 1 + $ 1
+select 1 + $ 1.
+select 1 + $ a
+select 1 + $ b
+select 1 + $ e
+select 1 + 'x'
+select 1 + 'x' 'x'
+select 1 + 'x' a
+select 1 + 'x' b
+select 1 + 'x' e
+select 1 + + $
+select 1 + + 'x'
+select 1 + + .5
+select 1 + + 0x1
+select 1 + + 1
+select 1 + + 1.
+select 1 + - $
+select 1 + - .5
+select 1 + - 1
+select 1 + - 1.
+select 1 + .5
+select 1 + .5 'x'
+select 1 + .5 a
+select 1 + .5 b
+select 1 + .5 e
+select 1 + 0x1
+select 1 + 0x1 'x'
+select 1 + 0x1 a
+select 1 + 0x1 b
+select 1 + 0x1 e
+select 1 + 1
+select 1 + 1 'x'
+select 1 + 1 a
+select 1 + 1 b
+select 1 + 1 e
+select 1 + 1.
+select 1 + 1. 'x'
+select 1 + 1. a
+select 1 + 1. b
+select 1 + 1. e
+select 1 + ~ 1
+select 1 - $
+select 1 - $ 'x'
+select 1 - $ +
+select 1 - $ -
+select 1 - $ .
+select 1 - $ .5
+select 1 - $ 0x1
+select 1 - $ 1
+select 1 - $ 1.
+select 1 - $ a
+select 1 - $ b
+select 1 - $ e
+select 1 - 'x'
+select 1 - 'x' 'x'
+select 1 - 'x' a
+select 1 - 'x' b
+select 1 - 'x' e
+select 1 - + $
+select 1 - + 'x'
+select 1 - + .5
+select 1 - + 0x1
+select 1 - + 1
+select 1 - + 1.
+select 1 - - $
+select 1 - - .5
+select 1 - - 1
+select 1 - - 1.
+select 1 - .5
+select 1 - .5 'x'
+select 1 - .5 a
+select 1 - .5 b
+select 1 - .5 e
+select 1 - 0x1
+select 1 - 0x1 'x'
+select 1 - 0x1 a
+select 1 - 0x1 b
+select 1 - 0x1 e
+select 1 - 1
+select 1 - 1 'x'
+select 1 - 1 a
+select 1 - 1 b
+select 1 - 1 e
+select 1 - 1.
+select 1 - 1. 'x'
+select 1 - 1. a
+select 1 - 1. b
+select 1 - 1. e
+select 1 - ~ 1
+select 1 / $
+select 1 / $ 'x'
+select 1 / $ +
+select 1 / $ -
+select 1 / $ .
+select 1 / $ .5
+select 1 / $ 0x1
+select 1 / $ 1
+select 1 / $ 1.
+select 1 / $ a
+select 1 / $ b
+select 1 / $ e
+select 1 / 'x'
+select 1 / 'x' 'x'
+select 1 / 'x' a
+select 1 / 'x' b
+select 1 / 'x' e
+select 1 / + $
+select 1 / + 'x'
+select 1 / + .5
+select 1 / + 0x1
+select 1 / + 1
+select 1 / + 1.
+select 1 / - $
+select 1 / - .5
+select 1 / - 1
+select 1 / - 1.
+select 1 / .5
+select 1 / .5 'x'
+select 1 / .5 a
+select 1 / .5 b
+select 1 / .5 e
+select 1 / 0x1
+select 1 / 0x1 'x'
+select 1 / 0x1 a
+select 1 / 0x1 b
+select 1 / 0x1 e
+select 1 / 1
+select 1 / 1 'x'
+select 1 / 1 a
+select 1 / 1 b
+select 1 / 1 e
+select 1 / 1.
+select 1 / 1. 'x'
+select 1 / 1. a
+select 1 / 1. b
+select 1 / 1. e
+select 1 / ~ 1
+select 1 ^ 'x'
+select 1 ^ 'x' 'x'
+select 1 ^ 'x' a
+select 1 ^ 'x' b
+select 1 ^ 'x' e
+select 1 ^ + 'x'
+select 1 ^ + 0x1
+select 1 ^ + 1
+select 1 ^ - 1
+select 1 ^ 0x1
+select 1 ^ 0x1 'x'
+select 1 ^ 0x1 a
+select 1 ^ 0x1 b
+select 1 ^ 0x1 e
+select 1 ^ 1
+select 1 ^ 1 'x'
+select 1 ^ 1 a
+select 1 ^ 1 b
+select 1 ^ 1 e
+select 1 ^ ~ 1
+select 1 a
+select 1 b
+select 1 e
+select 1 | 'x'
+select 1 | 'x' 'x'
+select 1 | 'x' a
+select 1 | 'x' b
+select 1 | 'x' e
+select 1 | + 'x'
+select 1 | + 0x1
+select 1 | + 1
+select 1 | - 1
+select 1 | 0x1
+select 1 | 0x1 'x'
+select 1 | 0x1 a
+select 1 | 0x1 b
+select 1 | 0x1 e
+select 1 | 1
+select 1 | 1 'x'
+select 1 | 1 a
+select 1 | 1 b
+select 1 | 1 e
+select 1 | ~ 1
+select 1.
+select 1. % $
+select 1. % $ 'x'
+select 1. % $ +
+select 1. % $ -
+select 1. % $ .
+select 1. % $ .5
+select 1. % $ 0x1
+select 1. % $ 1
+select 1. % $ 1.
+select 1. % $ a
+select 1. % $ b
+select 1. % $ e
+select 1. % + $
+select 1. % + .5
+select 1. % + 1
+select 1. % + 1.
+select 1. % - $
+select 1. % - .5
+select 1. % - 1
+select 1. % - 1.
+select 1. % .5
+select 1. % .5 'x'
+select 1. % .5 a
+select 1. % .5 b
+select 1. % .5 e
+select 1. % 1
+select 1. % 1 'x'
+select 1. % 1 a
+select 1. % 1 b
+select 1. % 1 e
+select 1. % 1.
+select 1. % 1. 'x'
+select 1. % 1. a
+select 1. % 1. b
+select 1. % 1. e
+select 1. % ~ 1
+select 1. 'x'
+select 1. * $
+select 1. * $ 'x'
+select 1. * $ +
+select 1. * $ -
+select 1. * $ .
+select 1. * $ .5
+select 1. * $ 0x1
+select 1. * $ 1
+select 1. * $ 1.
+select 1. * $ a
+select 1. * $ b
+select 1. * $ e
+select 1. * 'x'
+select 1. * 'x' 'x'
+select 1. * 'x' a
+select 1. * 'x' b
+select 1. * 'x' e
+select 1. * + $
+select 1. * + 'x'
+select 1. * + .5
+select 1. * + 0x1
+select 1. * + 1
+select 1. * + 1.
+select 1. * - $
+select 1. * - .5
+select 1. * - 1
+select 1. * - 1.
+select 1. * .5
+select 1. * .5 'x'
+select 1. * .5 a
+select 1. * .5 b
+select 1. * .5 e
+select 1. * 0x1
+select 1. * 0x1 'x'
+select 1. * 0x1 a
+select 1. * 0x1 b
+select 1. * 0x1 e
+select 1. * 1
+select 1. * 1 'x'
+select 1. * 1 a
+select 1. * 1 b
+select 1. * 1 e
+select 1. * 1.
+select 1. * 1. 'x'
+select 1. * 1. a
+select 1. * 1. b
+select 1. * 1. e
+select 1. * ~ 1
+select 1. + $
+select 1. + $ 'x'
+select 1. + $ +
+select 1. + $ -
+select 1. + $ .
+select 1. + $ .5
+select 1. + $ 0x1
+select 1. + $ 1
+select 1. + $ 1.
+select 1. + $ a
+select 1. + $ b
+select 1. + $ e
+select 1. + 'x'
+select 1. + 'x' 'x'
+select 1. + 'x' a
+select 1. + 'x' b
+select 1. + 'x' e
+select 1. + + $
+select 1. + + 'x'
+select 1. + + .5
+select 1. + + 0x1
+select 1. + + 1
+select 1. + + 1.
+select 1. + - $
+select 1. + - .5
+select 1. + - 1
+select 1. + - 1.
+select 1. + .5
+select 1. + .5 'x'
+select 1. + .5 a
+select 1. + .5 b
+select 1. + .5 e
+select 1. + 0x1
+select 1. + 0x1 'x'
+select 1. + 0x1 a
+select 1. + 0x1 b
+select 1. + 0x1 e
+select 1. + 1
+select 1. + 1 'x'
+select 1. + 1 a
+select 1. + 1 b
+select 1. + 1 e
+select 1. + 1.
+select 1. + 1. 'x'
+select 1. + 1. a
+select 1. + 1. b
+select 1. + 1. e
+select 1. + ~ 1
+select 1. - $
+select 1. - $ 'x'
+select 1. - $ +
+select 1. - $ -
+select 1. - $ .
+select 1. - $ .5
+select 1. - $ 0x1
+select 1. - $ 1
+select 1. - $ 1.
+select 1. - $ a
+select 1. - $ b
+select 1. - $ e
+select 1. - 'x'
+select 1. - 'x' 'x'
+select 1. - 'x' a
+select 1. - 'x' b
+select 1. - 'x' e
+select 1. - + $
+select 1. - + 'x'
+select 1. - + .5
+select 1. - + 0x1
+select 1. - + 1
+select 1. - + 1.
+select 1. - - $
+select 1. - - .5
+select 1. - - 1
+select 1. - - 1.
+select 1. - .5
+select 1. - .5 'x'
+select 1. - .5 a
+select 1. - .5 b
+select 1. - .5 e
+select 1. - 0x1
+select 1. - 0x1 'x'
+select 1. - 0x1 a
+select 1. - 0x1 b
+select 1. - 0x1 e
+select 1. - 1
+select 1. - 1 'x'
+select 1. - 1 a
+select 1. - 1 b
+select 1. - 1 e
+select 1. - 1.
+select 1. - 1. 'x'
+select 1. - 1. a
+select 1. - 1. b
+select 1. - 1. e
+select 1. - ~ 1
+select 1. / $
+select 1. / $ 'x'
+select 1. / $ +
+select 1. / $ -
+select 1. / $ .
+select 1. / $ .5
+select 1. / $ 0x1
+select 1. / $ 1
+select 1. / $ 1.
+select 1. / $ a
+select 1. / $ b
+select 1. / $ e
+select 1. / 'x'
+select 1. / 'x' 'x'
+select 1. / 'x' a
+select 1. / 'x' b
+select 1. / 'x' e
+select 1. / + $
+select 1. / + 'x'
+select 1. / + .5
+select 1. / + 0x1
+select 1. / + 1
+select 1. / + 1.
+select 1. / - $
+select 1. / - .5
+select 1. / - 1
+select 1. / - 1.
+select 1. / .5
+select 1. / .5 'x'
+select 1. / .5 a
+select 1. / .5 b
+select 1. / .5 e
+select 1. / 0x1
+select 1. / 0x1 'x'
+select 1. / 0x1 a
+select 1. / 0x1 b
+select 1. / 0x1 e
+select 1. / 1
+select 1. / 1 'x'
+select 1. / 1 a
+select 1. / 1 b
+select 1. / 1 e
+select 1. / 1.
+select 1. / 1. 'x'
+select 1. / 1. a
+select 1. / 1. b
+select 1. / 1. e
+select 1. / ~ 1
+select 1. a
+select 1. b
+select 1. e
+select ~ ( 1 )
+select ~ + + 1
+select ~ + - 1
+select ~ + 1
+select ~ + 1 'x'
+select ~ + 1 a
+select ~ + 1 b
+select ~ + 1 e
+select ~ + ~ 1
+select ~ - + 1
+select ~ - - 1
+select ~ - 1
+select ~ - 1 'x'
+select ~ - 1 a
+select ~ - 1 b
+select ~ - 1 e
+select ~ - ~ 1
+select ~ 1
+select ~ 1 % $
+select ~ 1 % 'x'
+select ~ 1 % .5
+select ~ 1 % 0x1
+select ~ 1 % 1
+select ~ 1 % 1.
+select ~ 1 & 'x'
+select ~ 1 & 0x1
+select ~ 1 & 1
+select ~ 1 'x'
+select ~ 1 * $
+select ~ 1 * 'x'
+select ~ 1 * .5
+select ~ 1 * 0x1
+select ~ 1 * 1
+select ~ 1 * 1.
+select ~ 1 + $
+select ~ 1 + 'x'
+select ~ 1 + .5
+select ~ 1 + 0x1
+select ~ 1 + 1
+select ~ 1 + 1.
+select ~ 1 - $
+select ~ 1 - 'x'
+select ~ 1 - .5
+select ~ 1 - 0x1
+select ~ 1 - 1
+select ~ 1 - 1.
+select ~ 1 / $
+select ~ 1 / 'x'
+select ~ 1 / .5
+select ~ 1 / 0x1
+select ~ 1 / 1
+select ~ 1 / 1.
+select ~ 1 ^ 'x'
+select ~ 1 ^ 0x1
+select ~ 1 ^ 1
+select ~ 1 a
+select ~ 1 b
+select ~ 1 e
+select ~ 1 | 'x'
+select ~ 1 | 0x1
+select ~ 1 | 1
+select ~ ~ + 1
+select ~ ~ - 1
+select ~ ~ 1
+select ~ ~ 1 'x'
+select ~ ~ 1 a
+select ~ ~ 1 b
+select ~ ~ 1 e
+select ~ ~ ~ 1
