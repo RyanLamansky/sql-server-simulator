@@ -262,7 +262,7 @@ internal sealed class Checksum : Expression
         var collation = value.Type.Collation ?? Collation.Baseline;
         var national = SqlType.IsNationalStringCategory(value.Type);
         var hash = 0u;
-        if (!national && (isBinary || collation is Collation.Latin1GeneralTableCollation { UsesSortOrder52: true }))
+        if (!national && (isBinary || collation is Collation.SortOrderCollation { UsesSortOrder52: true }))
         {
             foreach (var b in collation.StorageEncoding.GetBytes(text))
             {

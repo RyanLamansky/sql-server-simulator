@@ -31,7 +31,7 @@ namespace SqlServerSimulator;
 /// <strong>A zero-length match is not a match.</strong> A needle the collation
 /// gives no weight — an empty string, or a bare combining mark under an
 /// accent-insensitive collation — matches at every position with a length of
-/// zero as far as <see cref="System.Globalization.CompareInfo"/> is concerned;
+/// zero;
 /// real reports "not found" for both (<c>CHARINDEX(N'', N'abc')</c> and
 /// <c>CHARINDEX(NCHAR(0x0301), N'abc')</c> under <c>_CI_AI</c> are each 0), so
 /// the length is what the miss is keyed on rather than a special case per
@@ -41,17 +41,9 @@ namespace SqlServerSimulator;
 internal abstract partial class Collation
 {
     /// <summary>
-    /// Whether this collation matches <paramref name="text"/> through its own
-    /// weight table rather than <see cref="CompareInfo"/> — true only for a
-    /// table-driven body over text its table weighs.
-    /// </summary>
-    internal virtual bool MatchesByTable(ReadOnlySpan<char> text) => false;
-
-    /// <summary>
     /// How many code units of <paramref name="subject"/> the run matches from
-    /// its start under the weight table, or <c>-1</c>; consulted only where
-    /// <see cref="MatchesByTable"/> holds for both. A run weighing nothing
-    /// matches no code units, or, <paramref name="anchored"/> to the subject's
+    /// its start by their weights, or <c>-1</c>; a binary collation, which has
+    /// none, isn't asked. A run weighing nothing matches no code units, or, <paramref name="anchored"/> to the subject's
     /// start as a <c>LIKE</c> run is, the subject's leading ones weighing
     /// nothing.
     /// </summary>
@@ -60,8 +52,7 @@ internal abstract partial class Collation
     /// <summary>
     /// Whether a match under the weight table may begin at
     /// <paramref name="s"/>[<paramref name="index"/>]: never at a character
-    /// weighing nothing or one riding on the character before it, which
-    /// <see cref="CompareInfo"/>'s search begins past too —
+    /// weighing nothing or one riding on the character before it —
     /// <c>CHARINDEX(N'b', N'a' + NCHAR(888) + N'b')</c> is 3.
     /// </summary>
     internal virtual bool BeginsTableMatch(ReadOnlySpan<char> s, int index) => true;
@@ -78,14 +69,14 @@ internal abstract partial class Collation
     /// after it are one character to every search: a letter and a mark that
     /// make a letter of the collation's own language, Vietnamese <c>é</c> or a
     /// Hindi consonant and its anusvara (probed 2026-12-30 against SQL Server
-    /// 2025 over every BMP mark). The languages <see cref="CompareInfo"/> knows
-    /// the letters of are <see cref="IsLetterOfItsOwn"/>'s.
+    /// 2025 over every BMP mark). The letters the name's order has apart are
+    /// <see cref="IsLetterOfItsOwn"/>'s.
     /// </summary>
     internal virtual bool JoinsAt(ReadOnlySpan<char> s, int i)
     {
         if (i < 0 || i + 1 >= s.Length)
             return false;
-        if (this.LettersOfSeveral is { } digraphs && digraphs.LetterAt(s, i) is var (length, into) && into + 1 < length)
+        if (this.HasDigraphs && this.LetterOf(s, i) is var (length, into) && into + 1 < length)
             return true;
         if (s[i + 1] < '\u0300')
             return false;
@@ -105,8 +96,48 @@ internal abstract partial class Collation
         static bool IsOfOneScript(char letter, char mark) => letter >> 7 == mark >> 7;
     }
 
-    /// <summary>The letters of several characters a search takes for one, which a <c>SQL_</c> name's <c>varchar</c> data has none of.</summary>
-    internal DigraphLetters? LettersOfSeveral => !this.WeightsNul && this.Weightless?.Digraphs is { AreLetters: true } digraphs ? digraphs : null;
+    /// <summary>
+    /// Whether the name's language writes letters with two or three characters,
+    /// each one character to a search as well as to an order: Czech <c>ch</c>,
+    /// Hungarian <c>dzs</c>, Danish <c>aa</c>. <c>N'Chata' LIKE N'C%'</c> is
+    /// false under <c>Czech_CI_AS</c>, and <c>LIKE N'_ata'</c> true. They are
+    /// taken from the left, and one whose first half alone is small is two
+    /// letters, <c>cH</c> (probed 2026-12-31 against SQL Server 2025, 794 pairs
+    /// under 141 names). A <c>SQL_</c> name's <c>varchar</c> data has none.
+    /// </summary>
+    internal virtual bool HasDigraphs => false;
+
+    /// <summary>Whether <paramref name="s"/> holds one of them.</summary>
+    internal virtual bool HoldsDigraph(ReadOnlySpan<char> s) => false;
+
+    /// <summary>The code units of the letter of several characters that begins at <paramref name="i"/> where no letter reaches over it, 0 for none.</summary>
+    internal virtual int DigraphAt(ReadOnlySpan<char> s, int i) => 0;
+
+    /// <summary>
+    /// Whether <paramref name="i"/> begins such a letter written twice by
+    /// doubling its first character, Hungarian <c>ssz</c>: that character is
+    /// the letter then, and so are the others.
+    /// </summary>
+    internal virtual bool DoublesAt(ReadOnlySpan<char> s, int i) => false;
+
+    /// <summary>Whether a search takes <paramref name="text"/>, one character, for <paramref name="sought"/>, another, as it does all but those equal and a few of those.</summary>
+    internal bool Finds(string sought, string text) => this.Weightless is null ? this.Equals(sought, text) : this.TableMatch(text, sought, anchored: true) == text.Length;
+
+    // The code units of the letter s[i] is in, counted from the left, and how
+    // far into it that is; one and 0 for a character that is its own.
+    private (int Length, int Into) LetterOf(ReadOnlySpan<char> s, int i)
+    {
+        var start = i;
+        while (start > 0 && (this.DigraphAt(s, start - 1) > 1 || (start > 1 && this.DigraphAt(s, start - 2) > 2)))
+            start--;
+        while (true)
+        {
+            var length = Math.Max(1, this.DigraphAt(s, start));
+            if (i < start + length)
+                return (length, i - start);
+            start += length;
+        }
+    }
 
     /// <summary>The code units of the letter at <paramref name="i"/>, more than one where <see cref="JoinsAt"/> joins them.</summary>
     internal int LetterLengthAt(ReadOnlySpan<char> s, int i)
@@ -140,21 +171,16 @@ internal abstract partial class Collation
     /// language tells from the plain one by more than its accent — Hungarian
     /// <c>ű</c>, Spanish <c>ñ</c>, Swedish <c>å</c>.
     /// </summary>
-    internal bool IsLetterOfItsOwn(ReadOnlySpan<char> letterAndMark) =>
-        this.JoinsAt(letterAndMark, 0)
-            || (letterAndMark[1] <= '\u036F' && this.LinguisticMatching is { Info: var info } && info.Compare(letterAndMark, letterAndMark[..1], CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreCase) != 0);
+    internal virtual bool IsLetterOfItsOwn(ReadOnlySpan<char> letterAndMark) => this.JoinsAt(letterAndMark, 0);
 
     /// <summary>
     /// Whether two characters are one letter written in another case or width;
     /// <c>ß</c> is not <c>s</c> so written, nor a katakana its hiragana.
     /// </summary>
-    internal bool DiffersByCaseOrWidth(char a, char b)
-    {
-        const CompareOptions Folded = CompareOptions.IgnoreCase | CompareOptions.IgnoreWidth | CompareOptions.IgnoreKanaType;
-        return this.LinguisticMatching is { Info: var info }
-            && info.Compare([a], [b], Folded) == 0
-            && info.Compare([a], [b], CompareOptions.IgnoreKanaType) != 0;
-    }
+    internal virtual bool DiffersByCaseOrWidth(char a, char b) => false;
+
+    /// <summary>Whether the name has a letter equal to it under an accent.</summary>
+    internal virtual bool IgnoresAccents => false;
 
     /// <summary>
     /// Whether <c>LIKE N'e%'</c>, a literal and one <c>%</c>, is true of text
@@ -267,11 +293,11 @@ internal abstract partial class Collation
     /// </summary>
     private int PastWeightlessPairs(ReadOnlySpan<char> s, int end)
     {
-        if (!this.IsSupplementaryCharacterAware || this.Weightless is not { WeighsPairs: true })
+        if (!this.IsSupplementaryCharacterAware || this.Weightless is not { WeighsPairs: true } weights)
             return end;
-        if (this.SplitsCharacter(s, end) && WeightlessCharacters.HalfWeight(s[end - 1]) < 0)
+        if (this.SplitsCharacter(s, end) && weights.IsIgnored(s[end - 1]))
             end++;
-        while (end < s.Length && char.IsHighSurrogate(s[end]) && WeightlessCharacters.HalfWeight(s[end]) < 0 && (end + 1 == s.Length || char.IsLowSurrogate(s[end + 1])))
+        while (end < s.Length && char.IsHighSurrogate(s[end]) && weights.IsIgnored(s[end]) && (end + 1 == s.Length || char.IsLowSurrogate(s[end + 1])))
             end += Math.Min(2, s.Length - end);
         return end;
     }
@@ -305,7 +331,7 @@ internal abstract partial class Collation
     /// <c>_CI_AI</c> strips nothing, while the same call over
     /// <c>N'cafe' + NCHAR(0x0301)</c> strips the mark.</para>
     /// <para>Real goes further and equates a standalone mark with <em>any</em>
-    /// other standalone mark, which <c>CompareInfo</c> does not — see the
+    /// other standalone mark — see the
     /// standalone-combining-mark entry in <c>docs/collations.md</c>.</para>
     /// </remarks>
     internal int IndexOfElement(string set, ReadOnlySpan<char> element)
@@ -373,74 +399,13 @@ internal abstract partial class Collation
     internal bool IsPrefix(ReadOnlySpan<char> subject, ReadOnlySpan<char> run, out int matchLength)
     {
         matchLength = 0;
-        if (this.MatchesByTable(subject) && this.MatchesByTable(run))
-        {
-            var consumed = this.TableMatch(subject, run, anchored: true);
-            if (consumed < 0)
-                return false;
-            matchLength = this.PastWeightlessPairs(subject, consumed);
-            return !this.SplitsCharacter(subject, matchLength);
-        }
-        if (this.LinguisticMatching is not { } linguistic)
+        if (this.Weightless is null)
             return false;
-        // A run that weighs nothing is anywhere, the empty string included.
-        if (this.WeighsNothing(run))
-        {
-            matchLength = this.WeightlessFrom(subject);
-            return true;
-        }
-        if (this.Weightless is not { } ligatures || (!ligatures.IsSpelledInSearch(subject) && !ligatures.IsSpelledInSearch(run)))
-            return this.IsPrefixByCompareInfo(subject, run, linguistic, out matchLength);
-
-        var (text, origins) = ligatures.SpelledOut(subject, asText: true);
-        if (!this.IsPrefixByCompareInfo(text, ligatures.SpelledOut(run, asText: false).Text, linguistic, out var length) || origins[length] < 0)
+        var consumed = this.TableMatch(subject, run, anchored: true);
+        if (consumed < 0)
             return false;
-        matchLength = origins[length];
-        return true;
-    }
-
-    private bool IsPrefixByCompareInfo(ReadOnlySpan<char> subject, ReadOnlySpan<char> run, (CompareInfo Info, CompareOptions Options) linguistic, out int matchLength)
-    {
-        matchLength = 0;
-        // A character real gives no weight stands aside as one CompareInfo
-        // ignores too, keeping every position.
-        var weightless = this.Weightless;
-        var original = subject;
-        if (weightless is not null)
-        {
-            subject = weightless.ForSearch(subject);
-            run = weightless.ForSearch(run);
-        }
-        if (!linguistic.Info.IsPrefix(subject, run, linguistic.Options, out var length))
-            return false;
-        // What real gives no weight right after the run rides with its last
-        // character (`N'a' + NCHAR(0x0378) LIKE N'a'` is true).
-        if (weightless is not null)
-        {
-            while (length < original.Length && (original[length] != '\0' || !this.WeightsNul)
-                && (weightless.IsWeightlessAt(original, length) || (!this.IsSupplementaryCharacterAware && weightless.IsIgnored(original[length]))))
-            {
-                length++;
-            }
-            length = this.PastWeightlessPairs(original, length);
-        }
-        // CompareInfo swallows a trailing CHAR(0) it gives no weight; where the
-        // collation weights it, the run stops short of it — or, for a run that
-        // ends in NULs of its own, reaches exactly as many of them, which
-        // CompareInfo may have left outside the match.
-        if (this.WeightsNul)
-        {
-            var runNuls = run.Length - run.TrimEnd('\0').Length;
-            while (length > 0 && subject[length - 1] == '\0')
-                length--;
-            for (var taken = 0; taken < runNuls && length < subject.Length && subject[length] == '\0'; taken++)
-                length++;
-        }
-        if (!this.MatchIsExact(subject[..length], run, linguistic) || this.JoinsAt(original, length - 1))
-            return false;
-
-        matchLength = length;
-        return true;
+        matchLength = this.PastWeightlessPairs(subject, consumed);
+        return !this.SplitsCharacter(subject, matchLength);
     }
 
     /// <summary>
@@ -454,18 +419,7 @@ internal abstract partial class Collation
         if (needle.IsEmpty)
             return -1;
 
-        // A needle holding CHAR(0) where the collation weights it: CompareInfo
-        // would read the NUL as nothing, so the search goes by code units.
-        if (this.WeightsNul && needle.Contains('\0'))
-        {
-            var exact = window.IndexOf(needle, this.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
-            if (exact < 0)
-                return -1;
-            matchLength = needle.Length;
-            return exact;
-        }
-
-        if (this.LinguisticMatching is not { } linguistic)
+        if (this.Weightless is not { } weights)
         {
             var ordinal = window.IndexOf(needle, StringComparison.Ordinal);
             if (ordinal < 0)
@@ -479,7 +433,7 @@ internal abstract partial class Collation
         // all-printable-ASCII pair admits no expansion and no combining mark
         // that could reach across a match boundary — so an ordinal search gives
         // the linguistic answer with a vectorized scan.
-        if (this.PrintableAsciiFoldsCaseOnly && IsPrintableAscii(needle) && IsPrintableAscii(window) && this.LettersOfSeveral?.Holds(window) != true)
+        if (this.PrintableAsciiFoldsCaseOnly && IsPrintableAscii(needle) && IsPrintableAscii(window) && !this.HoldsDigraph(window) && !this.HoldsDigraph(needle))
         {
             // A one-character needle is the shape `TRANSLATE` and the `TRIM`
             // family ask in, once per input character; a single-value
@@ -496,123 +450,52 @@ internal abstract partial class Collation
             return fast;
         }
 
-        if (this.MatchesByTable(window) && this.MatchesByTable(needle))
-        {
-            // A needle weighing nothing matches anywhere with no length, which
-            // the callers read; one weighing something begins where a match can,
-            // at the first character of it that does (probed 2026-12-31
-            // against SQL Server 2025).
-            var first = 0;
-            while (first < needle.Length - 1 && this.Weightless is { } weights && weights.IsIgnored(needle[first]))
-                first++;
-            var weighed = this.BeginsTableMatch(needle, first);
-            for (var start = 0; start < window.Length; start++)
-            {
-                var splits = this.SplitsCharacter(window, start);
-                if ((splits && (WeightlessCharacters.HalfWeight(window[start - 1]) >= 0 || !this.SplitsCharacter(needle, first))) || (weighed && !this.BeginsTableMatch(window, start)))
-                    continue;
-                var consumed = this.TableMatch(window[start..], needle, anchored: false);
-                if (consumed > 0 && this.SplitsCharacter(window, start + consumed))
-                    consumed = WeightlessCharacters.HalfWeight(window[start + consumed - 1]) < 0 ? consumed - 1 : -1;
-                if (consumed >= 0)
-                {
-                    matchLength = splits ? consumed + 1 : consumed;
-                    return splits ? start - 1 : start;
-                }
-            }
-            return -1;
-        }
-
-        if (this.Weightless is not { } ligatures || (!ligatures.IsSpelledInSearch(window) && !ligatures.IsSpelledInSearch(needle)))
-            return this.IndexOfByCompareInfo(window, needle, linguistic, out matchLength);
-
-        var (text, origins) = ligatures.SpelledOut(window, asText: true);
-        var spelledNeedle = ligatures.SpelledOut(needle, asText: false).Text;
-        for (var from = 0; from <= text.Length;)
-        {
-            var found = this.IndexOfByCompareInfo(text.AsSpan(from), spelledNeedle, linguistic, out var length);
-            if (found < 0)
-                return -1;
-            found += from;
-            if (origins[found] >= 0 && origins[found + length] >= 0)
-            {
-                matchLength = origins[found + length] - origins[found];
-                return origins[found];
-            }
-            from = found + 1;
-        }
-        return -1;
-    }
-
-    // The first character of a needle made ready for CompareInfo that weighs.
-    private int FirstOf(ReadOnlySpan<char> needle)
-    {
+        // A needle weighing nothing matches anywhere with no length, which
+        // the callers read; one weighing something begins where a match can,
+        // at the first character of it that does (probed 2026-12-31
+        // against SQL Server 2025).
         var first = 0;
-        while (this.Weightless is { } weights && first < needle.Length && needle[first] == weights.Filler)
+        while (first < needle.Length - 1 && weights.IsIgnored(needle[first]))
             first++;
-        return first;
-    }
-
-    private int IndexOfByCompareInfo(ReadOnlySpan<char> window, ReadOnlySpan<char> needle, (CompareInfo Info, CompareOptions Options) linguistic, out int matchLength)
-    {
-        matchLength = 0;
-        var original = window;
-        var needleAsGiven = needle;
-        if (this.Weightless is { } weightless)
+        // Marks at the needle's start count for nothing before a letter. Alone
+        // they are found where the text begins, if a mark is there or on its
+        // first letter, whichever marks (probed 2026-12-31 against SQL Server
+        // 2025 under nine names).
+        var letter = first;
+        while (letter < needle.Length && (weights.IsMark(needle[letter]) || weights.IsIgnored(needle[letter])))
+            letter++;
+        if (letter == needle.Length && weights.IsMark(needle[first]))
         {
-            window = weightless.ForSearch(window);
-            needle = weightless.ForSearch(needle);
-        }
-
-        var offset = 0;
-        while (offset <= window.Length)
-        {
-            var found = linguistic.Info.IndexOf(window[offset..], needle, linguistic.Options, out var length);
-            if (found < 0)
+            if (needle.Length - first > 1 && !this.IgnoresAccents)
                 return -1;
-            found += offset;
-            // A half that weighs nothing is outside the match CompareInfo gives,
-            // and in it where the needle begins with one.
-            if (found > 0 && this.SplitsCharacter(original, found) && WeightlessCharacters.HalfWeight(original[found - 1]) < 0 && this.SplitsCharacter(needleAsGiven, FirstOf(needle)))
-                (found, length) = (found - 1, length + 1);
-            if (this.MatchIsExact(window.Slice(found, length), needle, linguistic)
-                && !this.SplitsCharacter(original, found) && !this.SplitsCharacter(original, found + length)
-                && !this.JoinsAt(original, found - 1) && !this.JoinsAt(original, found + length - 1))
-            {
-                matchLength = length;
-                return found;
-            }
-
-            offset = found + 1;
+            matchLength = 1;
+            return !window.IsEmpty && (weights.IsMark(window[0]) || (window.Length > 1 && weights.IsMark(window[1]))) ? 0 : -1;
         }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// Re-reads a hit through <c>CompareInfo.Compare</c>, which is the only one
-    /// of the three APIs that keeps every half of the options. <c>IndexOf</c>
-    /// and <c>IsPrefix</c> silently drop the case level once
-    /// <c>CompareOptions.IgnoreNonSpace</c> is set, so under a <c>_CS_AI</c>
-    /// collation they report <c>N'E'</c> as matching <c>N'é'</c> where
-    /// <c>Compare</c> — and real — hold the two apart
-    /// (<c>CHARINDEX(N'E', N'café' COLLATE Latin1_General_CS_AI)</c> is 0 on
-    /// SQL Server 2025). Only a case-sensitive collation pays the extra read.
-    /// </summary>
-    /// <remarks>
-    /// Where the collation weights <c>CHAR(0)</c> (<see cref="WeightsNul"/>),
-    /// a hit that reached across one the needle doesn't hold — or skipped one
-    /// it does — isn't a match either.
-    /// </remarks>
-    private bool MatchIsExact(ReadOnlySpan<char> matched, ReadOnlySpan<char> needle, (CompareInfo Info, CompareOptions Options) linguistic)
-    {
-        if (this.WeightsNul && (matched.Contains('\0') || needle.Contains('\0')))
+        if (letter < needle.Length && letter > first && weights.IsMark(needle[first]))
         {
-            var info = linguistic.Info;
-            var options = linguistic.Options;
-            return CompareNulWeighted(matched, needle, (a, b) => info.Compare(a, b, options)) == 0;
+            needle = needle[letter..];
+            first = 0;
         }
-        return !this.CaseSensitive || linguistic.Info.Compare(matched, needle, linguistic.Options) == 0;
+
+        var weighed = this.BeginsTableMatch(needle, first);
+        for (var start = 0; start < window.Length; start++)
+        {
+            var splits = this.SplitsCharacter(window, start);
+            if ((splits && (!weights.IsIgnored(window[start - 1]) || !this.SplitsCharacter(needle, first)))
+                || (weighed && (!this.MayMatchAt(window[start..], needle[first..]) || !this.BeginsTableMatch(window, start))))
+            {
+                continue;
+            }
+            var consumed = this.TableMatch(window[start..], needle, anchored: false);
+            if (consumed > 0 && this.SplitsCharacter(window, start + consumed))
+                consumed = weights.IsIgnored(window[start + consumed - 1]) ? consumed - 1 : -1;
+            if (consumed >= 0)
+            {
+                matchLength = splits ? consumed + 1 : consumed;
+                return splits ? start - 1 : start;
+            }
+        }
+        return -1;
     }
 
     /// <summary>Vectorized: U+0020..U+007E, the range the ordinal path is proven over.</summary>

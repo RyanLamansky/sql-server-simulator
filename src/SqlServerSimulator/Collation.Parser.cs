@@ -55,9 +55,7 @@ internal abstract partial class Collation
     /// Returns the recognized <see cref="Collation"/> for <paramref name="name"/>,
     /// or <see langword="null"/> if the name isn't grammatically valid +
     /// doesn't carry a known prefix. Subsequent calls with the same name
-    /// return the same reference (interned). The Latin1-General names are
-    /// special-cased inside <see cref="CreateInstance"/> to wrap their
-    /// comparers in the byte-exact <see cref="Latin1GeneralTableCollation"/>.
+    /// return the same reference (interned).
     /// </summary>
     internal static Collation? TryGet(string name) =>
         string.IsNullOrEmpty(name)
@@ -236,7 +234,7 @@ internal abstract partial class Collation
         if (splitAt == parts.Length) return false;
 
         var prefix = string.Join("_", parts.Take(splitAt));
-        if (!KnownPrefixes.TryGetValue(prefix, out var prefixInfo)) return false;
+        if (!KnownPrefixes.TryGetValue(prefix, out var prefixDescription)) return false;
 
         // Recognition gate: SQL_* names must be in the per-name sort-order
         // table; non-SQL_* names must be in the prefix's tail-set pattern.
@@ -262,7 +260,7 @@ internal abstract partial class Collation
 
         if (!IsCoherent(flags)) return false;
 
-        collation = CreateInstance(name, prefix, prefixInfo, version, codePage, flags);
+        collation = CreateInstance(name, prefix, prefixDescription, version, codePage, flags);
         return true;
 
         // Real reports a collation by the name it ships under, however a
@@ -374,20 +372,20 @@ internal abstract partial class Collation
     /// Constructs the concrete <see cref="Collation"/> for a fully-parsed
     /// name. Binary collations get a <see cref="BinaryCollationBody"/>
     /// instance with the matching varchar-storage substitution; non-binary
-    /// names get a <see cref="CultureCollation"/> instance pinned to the
-    /// prefix's culture with the flag-derived option set.
+    /// names get a <see cref="WindowsCollation"/> over the weights of their family
+    /// and version.
     /// </summary>
-    private static Collation CreateInstance(string name, string prefix, PrefixInfo prefixInfo, int? version, int? codePage, CollationFlags flags)
+    private static Collation CreateInstance(string name, string prefix, string prefixDescription, int? version, int? codePage, CollationFlags flags)
     {
-        var body = CreateBody(name, prefix, prefixInfo, version, codePage, flags);
+        var body = CreateBody(name, prefix, prefixDescription, version, codePage, flags);
         if (body.ForVarcharStorage() is var varcharBody && !ReferenceEquals(varcharBody, body))
             varcharBody.unicodeBody = body;
         return body;
     }
 
-    private static Collation CreateBody(string name, string prefix, PrefixInfo prefixInfo, int? version, int? codePage, CollationFlags flags)
+    private static Collation CreateBody(string name, string prefix, string prefixDescription, int? version, int? codePage, CollationFlags flags)
     {
-        var description = BuildDescription(name, prefix, prefixInfo, version, codePage, flags);
+        var description = BuildDescription(name, prefix, prefixDescription, version, codePage, flags);
         var isUtf8 = flags.HasFlag(CollationFlags.Utf8);
         var ansiCodePage = ResolveAnsiCodePage(prefix, codePage, flags);
         // A Unicode-only collation has no ANSI encoding to pin; the char-family
@@ -423,49 +421,8 @@ internal abstract partial class Collation
         var surrogateMatching = scAware ? SurrogateMatching.CodePoint
             : version is not null ? SurrogateMatching.CodeUnits
             : SurrogateMatching.Unmatchable;
-        var cultureBody = new CultureCollation(name, description, prefixInfo.CultureName, caseSensitive, accentInsensitive, kanaSensitive, widthSensitive, storageEncoding, ansiCodePage, scAware, surrogateMatching, version ?? 80, primaryFamily: prefix.StartsWith("Chinese", StringComparison.Ordinal) || prefix.StartsWith("Japanese", StringComparison.Ordinal) || prefix.StartsWith("Korean", StringComparison.Ordinal) ? prefix : null, primaryVersion: version, family: prefix);
-
-        // The names sorting their Unicode data by a Latin1-General table get
-        // its byte-exact body wrapping the generic culture comparer (which
-        // still supplies metadata + the fallback past the table's repertoire):
-        // the Windows Latin1_General names, unversioned and _100_, those of the
-        // families that order every script as they do, and the SQL ones over
-        // code pages 1, 850 and 437, which order nvarchar as the
-        // unversioned Windows names do (probed 2026-10-02 against SQL Server
-        // 2025) — save a _KS / _WS name, whose width-sensitivity splits the
-        // table's case level (a superscript '3' differs from '3' there). See
-        // Collation.Latin1GeneralSort.cs.
-        return SortsByLatin1GeneralTable(prefix, version, codePage) && !kanaSensitive && !widthSensitive
-            ? new Latin1GeneralTableCollation(cultureBody, version)
-            : cultureBody;
+        return new WindowsCollation(name, description, CollationWeights.FamilyOf(prefix, codePage), version ?? 80, new(caseSensitive, !accentInsensitive, kanaSensitive, widthSensitive), storageEncoding, ansiCodePage, scAware, surrogateMatching);
     }
-
-    /// <summary>
-    /// The Windows families whose order over Latin, Greek, Cyrillic, Hebrew,
-    /// Arabic, Thai, Georgian and Devanagari letters is Latin1_General's of the
-    /// same version (probed 2026-12-30 against SQL Server 2025, by the ranks of
-    /// every character and of letter pairs). Their neighbors tailor it: the
-    /// Ukrainian names Cyrillic, the Persian ones Arabic, French the order it
-    /// weighs accents in, and the other Latin ones their own letters.
-    /// </summary>
-    private static bool SharesLatin1GeneralOrder(string prefix, int? version)
-    {
-        Span<char> folded = stackalloc char[prefix.Length];
-        _ = prefix.AsSpan().ToUpperInvariant(folded);
-        return folded switch
-        {
-            "ALBANIAN" => version is null,
-            "ARABIC" or "CYRILLIC_GENERAL" or "GREEK" or "HEBREW" or "LATIN1_GENERAL" or "THAI" => version is null or 100,
-            "BOSNIAN_CYRILLIC" or "CORSICAN" or "INDIC_GENERAL" or "UZBEK_LATIN" => version is 100,
-            _ => false,
-        };
-    }
-
-    private static bool SortsByLatin1GeneralTable(string prefix, int? version, int? codePage) =>
-        SharesLatin1GeneralOrder(prefix, version)
-            || (version is null
-                && (prefix.Equals("SQL_Latin1_General", StringComparison.OrdinalIgnoreCase) || prefix.Equals("SQL_Latin1_General_Pref", StringComparison.OrdinalIgnoreCase))
-                && (codePage is 1252 or 850 or 437));
 
     /// <summary>
     /// Generates the human-readable description that
@@ -475,10 +432,10 @@ internal abstract partial class Collation
     /// is just the comparison clauses with optional ", supplementary
     /// characters", ", variation selector …", ", UTF8" tails.
     /// </summary>
-    private static string BuildDescription(string name, string prefix, PrefixInfo prefixInfo, int? version, int? codePage, CollationFlags flags)
+    private static string BuildDescription(string name, string prefix, string prefixDescription, int? version, int? codePage, CollationFlags flags)
     {
         var isSql = prefix.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase);
-        var humanPrefix = prefixInfo.HumanPrefix;
+        var humanPrefix = prefixDescription;
         if (isSql && SqlServerSortOrders.TryGetValue(name, out var sortOrder))
             humanPrefix = sortOrder.HumanPrefix;
 

@@ -26,12 +26,12 @@ namespace SqlServerSimulator.Parser;
 /// character boundary, which is why <c>PATINDEX(N'%e%', N'Xe' + NCHAR(0x0301) + N'Y')</c>
 /// answers 0 under an accent-sensitive collation: the base <c>e</c> alone is
 /// not a character there.</description></item>
-/// <item><description><strong>A literal run compares linguistically.</strong>
+/// <item><description><strong>A literal run compares by weight.</strong>
 /// Under <c>_CI_AI</c>, <c>N'café' LIKE N'cafe%'</c> matches; under
 /// <c>_KS_</c> / <c>_WS_</c> the kana and width halves stop folding, exactly
 /// as they do for <c>=</c>. The run is matched through
-/// <see cref="CompareInfo.IsPrefix(ReadOnlySpan{char}, ReadOnlySpan{char}, CompareOptions, out int)"/>,
-/// whose match length is how much of the subject the run consumed — the
+/// <see cref="Collation.IsPrefix"/>, whose match length is how much of the
+/// subject the run consumed — the
 /// accent-insensitive match of <c>cafe</c> against <c>cafe</c> + U+0301 eats
 /// five UTF-16 units for a four-unit run.</description></item>
 /// <item><description><strong>A character class is ordered by the
@@ -56,7 +56,7 @@ namespace SqlServerSimulator.Parser;
 /// </list>
 /// <para>
 /// Cost: an all-printable-ASCII subject matched by an all-printable-ASCII
-/// pattern takes an ordinal path that skips <see cref="CompareInfo"/>
+/// pattern takes an ordinal path that skips the weights
 /// entirely — see <see cref="Collation.PrintableAsciiFoldsCaseOnly"/> for why
 /// that gives the same answer.
 /// </para>
@@ -66,9 +66,6 @@ internal sealed class LikeMatcher
     private readonly Segment[] segments;
 
     private readonly Collation collation;
-
-    /// <summary>Non-null exactly when the collation matches linguistically rather than by code unit; the matching itself goes through <see cref="Collation.IsPrefix"/>.</summary>
-    private readonly CompareInfo? compareInfo;
 
     private readonly SurrogateMatching surrogates;
 
@@ -118,10 +115,9 @@ internal sealed class LikeMatcher
     {
         this.segments = segments;
         this.collation = collation;
-        this.compareInfo = collation.LinguisticMatching?.Info;
         this.surrogates = collation.SurrogateMatching;
         this.weightless = collation.Weightless;
-        this.ignoresAccents = collation.LinguisticMatching is { Options: var options } && (options & CompareOptions.IgnoreNonSpace) != 0;
+        this.ignoresAccents = collation.IgnoresAccents;
         this.splitsMarks = anchorStart && collation.PrefixPatternsSplitMarks
             && segments is [{ Kind: SegmentKind.Literal }, { Kind: SegmentKind.Any }] or [{ Kind: SegmentKind.Literal }]
             && (segments.Length == 2 || !anchorEnd);
@@ -356,30 +352,27 @@ internal sealed class LikeMatcher
         // The ordinal path is exact when the run and the stretch of subject it
         // could touch are printable ASCII and the collation folds nothing but
         // case there: no expansion crosses the boundary and no combining mark
-        // attaches. One extra character is classified past the run so a mark
-        // sitting right after it sends the match down the linguistic path,
-        // where the character-boundary rule refuses it.
-        var ordinalPath = this.compareInfo is null
+        // attaches. What is right after the run is looked at too, so that a mark
+        // there, or the rest of a letter of several characters, sends the match
+        // down the linguistic path, where the character-boundary rule refuses it.
+        var ordinalPath = this.weightless is null
             || ascii
-            || (this.asciiEligible && this.IsPlain(rest[..Math.Min(run.Length + 1, rest.Length)]));
+            || (this.asciiEligible && this.IsPlain(rest[..Math.Min(run.Length + 3, rest.Length)]));
         return ordinalPath
             ? rest.StartsWith(run, this.caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)
                 ? run.Length
                 : -1
             : this.collation.IsPrefix(rest, run, out var matched) && IsCharacterBoundary(s, pos + matched)
                 ? matched
-                : this.MatchAheadOfMark(rest, run, pos == 0 && this.splitsMarks);
+                : pos == 0 && this.splitsMarks ? this.MatchAheadOfMark(rest, run) : -1;
     }
 
     /// <summary>
     /// The length of the text that is the whole of <paramref name="run"/>
-    /// ahead of a mark, or <c>-1</c> for none. The mark is a character of its
-    /// own, which <see cref="CompareInfo"/> won't part from the letter before
-    /// it, the consonant behind a leading vowel, or any, for a pattern
-    /// <see cref="Collation.PrefixPatternsSplitMarks"/> describes
-    /// (<paramref name="splitsAny"/>).
+    /// ahead of a mark on its last letter, or <c>-1</c> for none, as a pattern
+    /// <see cref="Collation.PrefixPatternsSplitMarks"/> describes may end there.
     /// </summary>
-    private int MatchAheadOfMark(ReadOnlySpan<char> s, string run, bool splitsAny)
+    private int MatchAheadOfMark(ReadOnlySpan<char> s, string run)
     {
         // The run's own letters, each with a mark the text may spell apart.
         var limit = Math.Min(s.Length, (run.Length * 2) + 1);
@@ -387,9 +380,7 @@ internal sealed class LikeMatcher
             return -1;
         for (var i = 1; i < limit; i++)
         {
-            if (s[i] >= '\u0300'
-                && (this.IsStandingMark(s[i]) || (FollowsALeadingVowel(s, i) && !IsCombiningMark(s[i], this.weightless)) ? !this.collation.JoinsAt(s, i - 1)
-                    : splitsAny && IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)) && this.EndsOnLetter(run[Math.Max(0, this.LastWeighing(run))], s[i - 1]))
+            if (IsCombiningMark(s[i], this.weightless) && !this.collation.IsLetterOfItsOwn(s.Slice(i - 1, 2)) && this.EndsOnLetter(run[Math.Max(0, this.LastWeighing(run))], s[i - 1])
                 && this.collation.IsPrefix(s[..i], run, out var matched) && matched == i)
             {
                 return i;
@@ -416,13 +407,6 @@ internal sealed class LikeMatcher
     private bool EndsOnLetter(char pattern, char subject) =>
         !IsCombiningMark(subject, this.weightless) && !IsCombiningMark(pattern, this.weightless)
             && (pattern == subject || !this.collation.DiffersByCaseOrWidth(pattern, subject));
-
-    // A Thai or Lao vowel written ahead of its consonant, which CompareInfo
-    // moves behind it whatever the language, where real does for Thai alone.
-    private static bool FollowsALeadingVowel(ReadOnlySpan<char> s, int i) =>
-        s[i - 1] is (>= '\u0E40' and <= '\u0E44') or (>= '\u0EC0' and <= '\u0EC4');
-
-    private bool IsStandingMark(char c) => this.weightless?.IsStandingMark(c) == true;
 
     /// <summary>
     /// Whether the subject and the literal an anchored pattern opens with
@@ -488,7 +472,7 @@ internal sealed class LikeMatcher
         // what its `_` does too (probe-confirmed on Latin1_General_BIN2:
         // `N'e' + NCHAR(0x0301) LIKE N'__'` answers yes).
         var letters = this.collation.LetterLengthAt(s, pos);
-        return this.compareInfo is null ? 1 : letters + this.TrailingMarks(s, pos + letters);
+        return this.weightless is null ? 1 : letters + this.TrailingMarks(s, pos + letters);
     }
 
     /// <summary>
@@ -510,8 +494,8 @@ internal sealed class LikeMatcher
         if (length <= 0)
             return -1;
 
-        var element = s.Slice(pos, length);
-        var member = length == 1 && element[0] is >= ' ' and <= '~'
+        var element = this.collation.DoublesAt(s, pos) ? s.Slice(pos + 1, this.collation.DigraphAt(s, pos + 1)) : s.Slice(pos, length);
+        var member = element is [>= ' ' and <= '~']
             ? characterClass.ContainsPrintableAscii(element[0])
             : characterClass.ContainsGeneral(new string(element), this.collation);
         return member != characterClass.Negated ? length : -1;
@@ -520,7 +504,7 @@ internal sealed class LikeMatcher
     private static bool IsAllSpaces(ReadOnlySpan<char> s) => s.IndexOfAnyExcept(' ') < 0;
 
     /// <summary>Whether the ordinal path reads <paramref name="s"/> right: printable ASCII with no letter of several characters.</summary>
-    private bool IsPlain(ReadOnlySpan<char> s) => IsPrintableAscii(s) && this.collation.LettersOfSeveral?.Holds(s) != true;
+    private bool IsPlain(ReadOnlySpan<char> s) => IsPrintableAscii(s) && !this.collation.HoldsDigraph(s);
 
     /// <summary>Vectorized: U+0020..U+007E, the range the ordinal path is proven over.</summary>
     private static bool IsPrintableAscii(ReadOnlySpan<char> s) => s.IndexOfAnyExceptInRange(' ', '~') < 0;
@@ -641,7 +625,7 @@ internal sealed class LikeMatcher
             {
                 if (ligatures is not null && (ligatures.HoldsLigature(element) || ligatures.HoldsLigature(single))
                     ? string.Equals(element, single, StringComparison.Ordinal)
-                    : collation.Equals(element, single))
+                    : collation.Finds(single, element))
                 {
                     return true;
                 }
@@ -739,11 +723,7 @@ internal sealed class LikeMatcher
         }
 
         FlushLiteral(segments, literal, collation, followsAny: !anchorStart);
-        foreach (var c in body)
-        {
-            if (c is < ' ' or > '~')
-                asciiEligible = false;
-        }
+        asciiEligible &= IsPrintableAscii(body) && !collation.HoldsDigraph(body);
 
         return new LikeMatcher([.. segments], collation, asciiEligible, anchorStart, anchorEnd);
     }
@@ -805,7 +785,7 @@ internal sealed class LikeMatcher
             var length = 1;
             if (collation.SurrogateMatching != SurrogateMatching.CodeUnits && char.IsHighSurrogate(content[i]) && i + 1 < content.Length && char.IsLowSurrogate(content[i + 1]))
                 length = 2;
-            while (collation.LinguisticMatching is not null && i + length < content.Length && IsCombiningMark(content[i + length], collation.Weightless))
+            while (collation.Weightless is not null && i + length < content.Length && IsCombiningMark(content[i + length], collation.Weightless))
                 length++;
             members.Add(content.Substring(i, length));
             i += length;

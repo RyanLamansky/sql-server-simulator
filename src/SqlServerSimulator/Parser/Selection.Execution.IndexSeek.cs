@@ -1932,8 +1932,10 @@ internal sealed partial class Selection
     // The range a LIKE's literal prefix confines its matches to
     // (LikePrefixRange), read under the column's own collation. A pattern
     // matched under another (an explicit COLLATE), one offering no letter or
-    // digit to seek on, and a pattern or escape the LIKE would raise on all
-    // decline to the scan, which matches or raises as the LIKE does; a NULL
+    // digit to seek on, one compared as Unicode over a varchar column whose
+    // index is in a SQL sort order (which real scans too, probed 2026-12-31
+    // against SQL Server 2025), and a pattern or escape the LIKE would raise on
+    // all decline to the scan, which matches or raises as the LIKE does; a NULL
     // pattern matches nothing.
     private static BoundEval EvaluateLikeBounds(
         Expression patternExpr, Expression? escapeExpr, SqlType columnType, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
@@ -1959,6 +1961,7 @@ internal sealed partial class Selection
             return BoundEval.Null;
         if (pattern.Type.Category != SqlTypeCategory.String
             || Collation.Resolve(columnType, pattern.Type) is not { } resolved || !ReferenceEquals(resolved.Collation, collation)
+            || (SqlType.IsNationalStringCategory(pattern.Type) && !ReferenceEquals(collation.ForUnicodeStorage(), collation))
             || (!escape.IsNull && (escape.Type.Category != SqlTypeCategory.String || escape.AsString.Length != 1))
             || !LikePrefixRange.TryGet(pattern.AsString, escape.IsNull ? null : escape.AsString[0], collation.SortsPrintableAsciiPrefixesTogether, out var lower, out var upper))
         {

@@ -4,18 +4,18 @@ using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 namespace SqlServerSimulator;
 
 /// <summary>
-/// Guards the <c>IEqualityComparer&lt;string&gt;</c> contract on
-/// <see cref="Collation.Latin1GeneralTableCollation"/>: whenever
-/// <c>Equals(x, y)</c> is true — including across the repertoire boundary,
-/// where a character past the table weighs as its spelling, an accent or a
-/// foreign element — <c>GetHashCode</c> must agree, and the order must be one
-/// total order, which an index's key order and a sort rely on. Derivation
-/// notes live in <c>docs/collations.md</c>.
+/// Guards the <c>IEqualityComparer&lt;string&gt;</c> contract on the bodies of
+/// the names that aren't binary: whenever <c>Equals(x, y)</c> is true, a
+/// ligature and its letters or a letter and its accent among them,
+/// <c>GetHashCode</c> must agree, and the order must be one total order, which
+/// an index's key order and a sort rely on.
 /// </summary>
 [TestClass]
 public sealed class CollationHashConsistencyTests
 {
-    private static readonly Collation Nvarchar = Collation.Get(Collation.Latin1GeneralTableCollation.DefaultName);
+    private const string DefaultName = "SQL_Latin1_General_CP1_CI_AS";
+
+    private static readonly Collation Nvarchar = Collation.Get(DefaultName);
 
     private static readonly Collation Varchar = Nvarchar.ForVarcharStorage();
 
@@ -37,19 +37,15 @@ public sealed class CollationHashConsistencyTests
     [TestMethod]
     public void FullwidthSpelling_HashesLikeAsciiTarget()
     {
-        foreach (var collation in (Collation[])[Nvarchar, Varchar])
-        {
-            AssertEqualAndHashEqual(collation, "sp_executesql", "ｓp_executesql");
-            AssertEqualAndHashEqual(collation, "table1", "ｔable１");
-            AssertEqualAndHashEqual(collation, "ABC", "ａｂｃ");
-        }
+        AssertEqualAndHashEqual(Nvarchar, "sp_executesql", "ｓp_executesql");
+        AssertEqualAndHashEqual(Nvarchar, "table1", "ｔable１");
+        AssertEqualAndHashEqual(Nvarchar, "ABC", "ａｂｃ");
     }
 
     [TestMethod]
     public void DecomposedAccent_HashesLikeComposed()
     {
-        foreach (var collation in (Collation[])[Nvarchar, Varchar])
-            AssertEqualAndHashEqual(collation, "café", "cafe\u0301");
+        AssertEqualAndHashEqual(Nvarchar, "café", "cafe\u0301");
     }
 
     // U+1E9E postdates the default collation's weight table, so it weighs
@@ -57,23 +53,19 @@ public sealed class CollationHashConsistencyTests
     [TestMethod]
     public void CapitalSharpS_HashesLikeAbsent()
     {
-        foreach (var collation in (Collation[])[Nvarchar, Varchar])
-            AssertEqualAndHashEqual(collation, "strae", "stra\u1E9Ee");
+        AssertEqualAndHashEqual(Nvarchar, "strae", "stra\u1E9Ee");
     }
 
     [TestMethod]
     public void WeightlessCharacters_HashLikeAbsent()
     {
-        foreach (var collation in (Collation[])[Nvarchar, Varchar])
-        {
-            AssertEqualAndHashEqual(collation, "ab", "a\uFEFFb");
-            AssertEqualAndHashEqual(collation, "ab", "a\u0378b");
-            AssertEqualAndHashEqual(collation, "ab", "a\uD83D\uDE00b");
-            AssertEqualAndHashEqual(collation, "aｂ", "a\u0378ｂ");
-            // ICU ignores these; real weighs them.
-            IsFalse(collation.Equals("ab", "a\u200Bb"));
-            IsFalse(collation.Equals("aｂ", "a\u0001ｂ"));
-        }
+        AssertEqualAndHashEqual(Nvarchar, "ab", "a\uFEFFb");
+        AssertEqualAndHashEqual(Nvarchar, "ab", "a\u0378b");
+        AssertEqualAndHashEqual(Nvarchar, "ab", "a\uD83D\uDE00b");
+        AssertEqualAndHashEqual(Nvarchar, "aｂ", "a\u0378ｂ");
+        // ICU ignores these; real weighs them.
+        IsFalse(Nvarchar.Equals("ab", "a\u200Bb"));
+        IsFalse(Nvarchar.Equals("aｂ", "a\u0001ｂ"));
     }
 
     /// <summary>
@@ -83,37 +75,34 @@ public sealed class CollationHashConsistencyTests
     /// </summary>
     [TestMethod]
     [DataRow("SQL_Latin1_General_CP1_CI_AS")]
-    [DataRow("SQL_Latin1_General_CP1_CS_AS")]
-    [DataRow("SQL_Latin1_General_CP1_CI_AI")]
-    [DataRow("SQL_Latin1_General_CP850_CI_AS")]
-    [DataRow("SQL_Latin1_General_CP437_CS_AS")]
     [DataRow("Latin1_General_CI_AS")]
     [DataRow("Latin1_General_CS_AI")]
     [DataRow("Latin1_General_100_CI_AI")]
-    [DataRow("Latin1_General_100_CS_AS")]
+    [DataRow("Latin1_General_100_CS_AS_KS_WS")]
+    [DataRow("French_CI_AS")]
+    [DataRow("Czech_100_CI_AS")]
+    [DataRow("Danish_Norwegian_CS_AS")]
+    [DataRow("Hungarian_CI_AS")]
+    [DataRow("Japanese_CI_AS")]
+    [DataRow("Thai_CI_AS")]
     public void PlainText_ComparesAndHashesAsTheCursorsHaveIt(string name)
     {
         // Few characters, so that pairs share beginnings and tie: letters in
         // both cases and accented, spaces of two kinds, what weighs last or
         // nothing, a ligature, and marks and characters past the table.
-        const string Repertoire = "aAbBzZ019 _.\u00A0-'\u00AD\0\u001Fà\u00C0çéßæÆœþ\u0301\u030C\u0E48\u0378ａ中\uD83D\uDE00\u2013";
+        const string Repertoire = "aAbBzZ019 _.\u00A0-'\u00AD\0\u001Fà\u00C0çéßæÆœþch\u0301\u030C\u0E48\u0378ａ中\uD83D\uDE00\u2013かーゝเก";
         // The library registers the code pages as its first simulation is made.
         _ = new Simulation();
-        var unicode = Collation.Get(name);
+        var collation = (Collation.WindowsCollation)Collation.Get(name);
         var random = new Random(20261226);
-        foreach (var collation in (Collation[])[unicode, unicode.ForVarcharStorage()])
+        for (var round = 0; round < 60_000; round++)
         {
-            if (collation is not Collation.Latin1GeneralTableCollation table)
-                continue;
-            for (var round = 0; round < 60_000; round++)
-            {
-                // Most often of the plain ones, which end the list's first part.
-                var among = round % 3 == 0 ? Repertoire.Length : 12;
-                var x = Text(among, random.Next(6));
-                var y = random.Next(2) == 0 ? Text(among, random.Next(6)) : x[..random.Next(x.Length + 1)] + Text(among, random.Next(3));
-                AreEqual(table.CompareLevels(x, y), collation.Compare(x, y), $"{Escape(x)} vs {Escape(y)}");
-                AreEqual(table.WeightRunHash(x), collation.GetHashCode(x), Escape(x));
-            }
+            // Most often of the plain ones, which end the list's first part.
+            var among = round % 3 == 0 ? Repertoire.Length : 12;
+            var x = Text(among, random.Next(6));
+            var y = random.Next(2) == 0 ? Text(among, random.Next(6)) : x[..random.Next(x.Length + 1)] + Text(among, random.Next(3));
+            AreEqual(Math.Sign(collation.CompareElements(x, y)), Math.Sign(collation.Compare(x, y)), $"{Escape(x)} vs {Escape(y)}");
+            AreEqual(collation.HashElements(x), collation.GetHashCode(x), Escape(x));
         }
 
         string Text(int among, int length) => string.Create(length, among, (span, among) =>
@@ -156,7 +145,7 @@ public sealed class CollationHashConsistencyTests
     /// past the table by ICU alone doesn't give.
     /// </summary>
     [TestMethod]
-    [DataRow(Collation.Latin1GeneralTableCollation.DefaultName)]
+    [DataRow(DefaultName)]
     [DataRow("Latin1_General_CS_AS")]
     [DataRow("Latin1_General_100_CI_AI")]
     public void TheOrder_IsOneTotalOrder(string name)

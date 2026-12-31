@@ -53,9 +53,8 @@ public sealed class CollationTests
     }
 
     /// <summary>
-    /// The default collation routes through the byte-exact
-    /// <c>Latin1GeneralTableCollation</c> override, which sorts varchar and
-    /// nvarchar through different probe-extracted weight tables. The two
+    /// The default collation sorts varchar and nvarchar data by different
+    /// weights, the one a SQL sort order's and the other a Windows name's. The two
     /// storage families disagree on symbol order (varchar <c>'+'</c> &lt;
     /// <c>'/'</c>; nvarchar <c>'/'</c> &lt; <c>'+'</c>) and on ligature
     /// expansion (both expand <c>æ</c>, but only nvarchar expands <c>ß</c> to

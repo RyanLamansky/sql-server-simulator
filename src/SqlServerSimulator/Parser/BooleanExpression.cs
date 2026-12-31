@@ -4256,8 +4256,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
             // pair (probe-confirmed both ways, and through a char / nchar
             // column's own ANSI padding).
             var slack = !SqlType.IsNationalStringCategory(l.Type) && !SqlType.IsNationalStringCategory(r.Type);
-            var matched = this.patterns.Get(Expressions.StringScalars.TextUnder(r, resolved.Collation), escapeChar, resolved.Collation)
-                .IsMatch(Expressions.StringScalars.TextUnder(l, resolved.Collation), slack);
+            // It decides whether the text is compared as Unicode as well.
+            var collation = slack ? resolved.Collation : resolved.Collation.ForUnicodeStorage();
+            var matched = this.patterns.Get(Expressions.StringScalars.TextUnder(r, collation), escapeChar, collation)
+                .IsMatch(Expressions.StringScalars.TextUnder(l, collation), slack);
             return matched ^ this.Negated;
         }
 

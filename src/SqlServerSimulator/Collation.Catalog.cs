@@ -4,28 +4,15 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// Probed-and-baked metadata for SQL Server's collation catalog. The
-/// <see cref="KnownPrefixes"/> table maps each of the 124 distinct
-/// <c>sys.fn_helpcollations()</c> name-prefixes to the .NET culture +
-/// human-readable prefix used in the description column. The
+/// <see cref="KnownPrefixes"/> table maps each of the distinct
+/// <c>sys.fn_helpcollations()</c> name-prefixes to the human-readable
+/// prefix used in the description column. The
 /// <see cref="SqlServerSortOrders"/> table covers the SQL_* family —
 /// each name carries a unique "SQL Server Sort Order N on Code Page M"
 /// stamp in its description that isn't derivable from the name grammar.
 /// </summary>
 internal abstract partial class Collation
 {
-    /// <summary>
-    /// Catalog entry for a recognized collation-name prefix. <c>CultureName</c>
-    /// is the BCP-47 name passed to <see cref="System.Globalization.CultureInfo.GetCultureInfo(string)"/>;
-    /// empty string = invariant culture. <c>HumanPrefix</c> is the dashed
-    /// form that opens the <c>sys.fn_helpcollations()</c> description column
-    /// (without the version-suffix and without trailing flags).
-    /// </summary>
-    internal readonly struct PrefixInfo(string cultureName, string humanPrefix)
-    {
-        public readonly string CultureName = cultureName;
-        public readonly string HumanPrefix = humanPrefix;
-    }
-
     /// <summary>
     /// Catalog entry for a SQL_* family member: the Sort Order number and
     /// human prefix carried by <c>sys.fn_helpcollations()</c>'s description
@@ -38,151 +25,139 @@ internal abstract partial class Collation
     }
 
     /// <summary>
-    /// 124 distinct prefixes from <c>sys.fn_helpcollations()</c> on
-    /// SQL Server 2025. Each maps to the .NET culture whose
-    /// <see cref="System.Globalization.CompareInfo"/> drives comparison +
-    /// the human-readable form used in the description column. Cultures
-    /// without a clean .NET equivalent map to the invariant culture
-    /// (empty string) — comparison body still routes through that culture's
-    /// CompareInfo, equality / case-folding remain correct, but sort-key
-    /// tiebreakers may diverge (the same fidelity bar as the existing
-    /// locale-comparer collations documented in <c>collations.md</c>).
+    /// The distinct prefixes of <c>sys.fn_helpcollations()</c> on
+    /// SQL Server 2025, each with the dashed form that opens its description
+    /// column, without the version and the trailing flags.
     /// </summary>
-    internal static readonly FrozenDictionary<string, PrefixInfo> KnownPrefixes =
-        new Dictionary<string, PrefixInfo>(StringComparer.OrdinalIgnoreCase)
+    internal static readonly FrozenDictionary<string, string> KnownPrefixes =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            // Latin1_General — invariant culture, the simulator's default base
-            ["Latin1_General"] = new("", "Latin1-General"),
+            ["Latin1_General"] = "Latin1-General",
 
-            // Locales with clean .NET culture equivalents
-            ["Albanian"] = new("sq", "Albanian"),
-            ["Arabic"] = new("", "Arabic"),
-            ["Assamese"] = new("as", "Assamese"),
-            ["Azeri_Cyrillic"] = new("az-Cyrl", "Azeri-Cyrillic"),
-            ["Azeri_Latin"] = new("az-Latn", "Azeri-Latin"),
-            ["Bashkir"] = new("ba", "Bashkir"),
-            ["Bengali"] = new("bn", "Bengali"),
-            ["Bosnian_Cyrillic"] = new("", "Bosnian-Cyrillic"),
-            ["Bosnian_Latin"] = new("bs-Latn", "Bosnian-Latin"),
-            ["Breton"] = new("br", "Breton"),
-            ["Chinese_Hong_Kong_Stroke"] = new("zh-HK", "Chinese-Hong-Kong-Stroke"),
-            ["Chinese_PRC"] = new("zh-CN", "Chinese-PRC"),
-            ["Chinese_PRC_Stroke"] = new("zh-CN", "Chinese-PRC-Stroke"),
-            ["Chinese_Simplified_Pinyin"] = new("zh-CN", "Chinese-Simplified-Pinyin"),
-            ["Chinese_Simplified_Stroke_Order"] = new("zh-CN", "Chinese-Simplified-Stroke-Order"),
-            ["Chinese_Taiwan_Bopomofo"] = new("zh-TW", "Chinese-Taiwan-Bopomofo"),
-            ["Chinese_Taiwan_Stroke"] = new("zh-TW", "Chinese-Taiwan-Stroke"),
-            ["Chinese_Traditional_Bopomofo"] = new("zh-TW", "Chinese-Traditional-Bopomofo"),
-            ["Chinese_Traditional_Pinyin"] = new("zh-TW", "Chinese-Traditional-Pinyin"),
-            ["Chinese_Traditional_Stroke_Count"] = new("zh-TW", "Chinese-Traditional-Stroke-Count"),
-            ["Chinese_Traditional_Stroke_Order"] = new("zh-TW", "Chinese-Traditional-Stroke-Order"),
-            ["Corsican"] = new("", "Corsican"),
-            ["Croatian"] = new("hr", "Croatian"),
-            ["Cyrillic_General"] = new("", "Cyrillic-General"),
-            ["Czech"] = new("cs", "Czech"),
-            ["Danish_Greenlandic"] = new("da", "Danish-Greenlandic"),
-            ["Danish_Norwegian"] = new("da", "Danish-Norwegian"),
-            ["Dari"] = new("prs", "Dari"),
-            ["Divehi"] = new("dv", "Divehi"),
-            ["Estonian"] = new("et", "Estonian"),
-            ["Finnish_Swedish"] = new("fi", "Finnish-Swedish"),
-            ["French"] = new("fr", "French"),
-            ["Frisian"] = new("fy", "Frisian"),
-            ["Georgian_Modern_Sort"] = new("ka", "Georgian-Modern-Sort"),
-            ["German_PhoneBook"] = new("de", "German-PhoneBook"),
-            ["Greek"] = new("", "Greek"),
-            ["Hebrew"] = new("", "Hebrew"),
-            ["Hungarian"] = new("hu", "Hungarian"),
-            ["Hungarian_Technical"] = new("hu", "Hungarian-Technical"),
-            ["Icelandic"] = new("is", "Icelandic"),
-            ["Indic_General"] = new("", "Indic-General"),
-            ["Japanese"] = new("ja", "Japanese"),
-            ["Japanese_Bushu_Kakusu"] = new("ja", "Japanese-Bushu-Kakusu"),
-            ["Japanese_Unicode"] = new("ja", "Japanese-Unicode"),
-            ["Japanese_XJIS"] = new("ja", "Japanese-XJIS"),
-            ["Kazakh"] = new("kk", "Kazakh"),
-            ["Khmer"] = new("km", "Khmer"),
-            ["Korean"] = new("ko", "Korean"),
-            ["Korean_Wansung"] = new("ko", "Korean-Wansung"),
-            ["Lao"] = new("lo", "Lao"),
-            ["Latvian"] = new("lv", "Latvian"),
-            ["Lithuanian"] = new("lt", "Lithuanian"),
-            ["Macedonian_FYROM"] = new("mk", "Macedonian-FYROM"),
-            ["Maltese"] = new("mt", "Maltese"),
-            ["Maori"] = new("mi", "Maori"),
-            ["Mapudungan"] = new("arn", "Mapudungan"),
-            ["Modern_Spanish"] = new("es", "Modern-Spanish"),
-            ["Mohawk"] = new("moh", "Mohawk"),
-            ["Nepali"] = new("ne", "Nepali"),
-            ["Norwegian"] = new("nb", "Norwegian"),
-            ["Pashto"] = new("ps", "Pashto"),
-            ["Persian"] = new("fa", "Persian"),
-            ["Polish"] = new("pl", "Polish"),
-            ["Romanian"] = new("ro", "Romanian"),
-            ["Romansh"] = new("rm", "Romansh"),
-            ["Sami_Norway"] = new("se-NO", "Sami-Norway"),
-            ["Sami_Sweden_Finland"] = new("se-SE", "Sami-Sweden-Finland"),
-            ["Serbian_Cyrillic"] = new("sr-Cyrl", "Serbian-Cyrillic"),
-            ["Serbian_Latin"] = new("sr-Latn", "Serbian-Latin"),
-            ["Slovak"] = new("sk", "Slovak"),
-            ["Slovenian"] = new("sl", "Slovenian"),
-            ["Syriac"] = new("syr", "Syriac"),
-            ["Tamazight"] = new("", "Tamazight"),
-            ["Tatar"] = new("tt", "Tatar"),
-            ["Thai"] = new("", "Thai"),
-            ["Tibetan"] = new("bo", "Tibetan"),
-            ["Traditional_Spanish"] = new("es", "Traditional-Spanish"),
-            ["Turkish"] = new("tr", "Turkish"),
-            ["Turkmen"] = new("tk", "Turkmen"),
-            ["Uighur"] = new("ug", "Uighur"),
-            ["Ukrainian"] = new("uk", "Ukrainian"),
-            ["Upper_Sorbian"] = new("hsb", "Upper-Sorbian"),
-            ["Urdu"] = new("ur", "Urdu"),
-            ["Uzbek_Latin"] = new("", "Uzbek-Latin"),
-            ["Vietnamese"] = new("vi", "Vietnamese"),
-            ["Welsh"] = new("cy", "Welsh"),
-            ["Yakut"] = new("sah", "Yakut"),
+            ["Albanian"] = "Albanian",
+            ["Arabic"] = "Arabic",
+            ["Assamese"] = "Assamese",
+            ["Azeri_Cyrillic"] = "Azeri-Cyrillic",
+            ["Azeri_Latin"] = "Azeri-Latin",
+            ["Bashkir"] = "Bashkir",
+            ["Bengali"] = "Bengali",
+            ["Bosnian_Cyrillic"] = "Bosnian-Cyrillic",
+            ["Bosnian_Latin"] = "Bosnian-Latin",
+            ["Breton"] = "Breton",
+            ["Chinese_Hong_Kong_Stroke"] = "Chinese-Hong-Kong-Stroke",
+            ["Chinese_PRC"] = "Chinese-PRC",
+            ["Chinese_PRC_Stroke"] = "Chinese-PRC-Stroke",
+            ["Chinese_Simplified_Pinyin"] = "Chinese-Simplified-Pinyin",
+            ["Chinese_Simplified_Stroke_Order"] = "Chinese-Simplified-Stroke-Order",
+            ["Chinese_Taiwan_Bopomofo"] = "Chinese-Taiwan-Bopomofo",
+            ["Chinese_Taiwan_Stroke"] = "Chinese-Taiwan-Stroke",
+            ["Chinese_Traditional_Bopomofo"] = "Chinese-Traditional-Bopomofo",
+            ["Chinese_Traditional_Pinyin"] = "Chinese-Traditional-Pinyin",
+            ["Chinese_Traditional_Stroke_Count"] = "Chinese-Traditional-Stroke-Count",
+            ["Chinese_Traditional_Stroke_Order"] = "Chinese-Traditional-Stroke-Order",
+            ["Corsican"] = "Corsican",
+            ["Croatian"] = "Croatian",
+            ["Cyrillic_General"] = "Cyrillic-General",
+            ["Czech"] = "Czech",
+            ["Danish_Greenlandic"] = "Danish-Greenlandic",
+            ["Danish_Norwegian"] = "Danish-Norwegian",
+            ["Dari"] = "Dari",
+            ["Divehi"] = "Divehi",
+            ["Estonian"] = "Estonian",
+            ["Finnish_Swedish"] = "Finnish-Swedish",
+            ["French"] = "French",
+            ["Frisian"] = "Frisian",
+            ["Georgian_Modern_Sort"] = "Georgian-Modern-Sort",
+            ["German_PhoneBook"] = "German-PhoneBook",
+            ["Greek"] = "Greek",
+            ["Hebrew"] = "Hebrew",
+            ["Hungarian"] = "Hungarian",
+            ["Hungarian_Technical"] = "Hungarian-Technical",
+            ["Icelandic"] = "Icelandic",
+            ["Indic_General"] = "Indic-General",
+            ["Japanese"] = "Japanese",
+            ["Japanese_Bushu_Kakusu"] = "Japanese-Bushu-Kakusu",
+            ["Japanese_Unicode"] = "Japanese-Unicode",
+            ["Japanese_XJIS"] = "Japanese-XJIS",
+            ["Kazakh"] = "Kazakh",
+            ["Khmer"] = "Khmer",
+            ["Korean"] = "Korean",
+            ["Korean_Wansung"] = "Korean-Wansung",
+            ["Lao"] = "Lao",
+            ["Latvian"] = "Latvian",
+            ["Lithuanian"] = "Lithuanian",
+            ["Macedonian_FYROM"] = "Macedonian-FYROM",
+            ["Maltese"] = "Maltese",
+            ["Maori"] = "Maori",
+            ["Mapudungan"] = "Mapudungan",
+            ["Modern_Spanish"] = "Modern-Spanish",
+            ["Mohawk"] = "Mohawk",
+            ["Nepali"] = "Nepali",
+            ["Norwegian"] = "Norwegian",
+            ["Pashto"] = "Pashto",
+            ["Persian"] = "Persian",
+            ["Polish"] = "Polish",
+            ["Romanian"] = "Romanian",
+            ["Romansh"] = "Romansh",
+            ["Sami_Norway"] = "Sami-Norway",
+            ["Sami_Sweden_Finland"] = "Sami-Sweden-Finland",
+            ["Serbian_Cyrillic"] = "Serbian-Cyrillic",
+            ["Serbian_Latin"] = "Serbian-Latin",
+            ["Slovak"] = "Slovak",
+            ["Slovenian"] = "Slovenian",
+            ["Syriac"] = "Syriac",
+            ["Tamazight"] = "Tamazight",
+            ["Tatar"] = "Tatar",
+            ["Thai"] = "Thai",
+            ["Tibetan"] = "Tibetan",
+            ["Traditional_Spanish"] = "Traditional-Spanish",
+            ["Turkish"] = "Turkish",
+            ["Turkmen"] = "Turkmen",
+            ["Uighur"] = "Uighur",
+            ["Ukrainian"] = "Ukrainian",
+            ["Upper_Sorbian"] = "Upper-Sorbian",
+            ["Urdu"] = "Urdu",
+            ["Uzbek_Latin"] = "Uzbek-Latin",
+            ["Vietnamese"] = "Vietnamese",
+            ["Welsh"] = "Welsh",
+            ["Yakut"] = "Yakut",
 
-            // SQL_* family — each maps to a real .NET culture; the HumanPrefix
-            // here is the canonical locale name, NOT the description-row's
-            // human prefix (which is per-name and lives in SqlServerSortOrders).
-            // The per-name override is consulted first when generating the
-            // description; this entry's HumanPrefix is the parser's fallback
-            // for SQL_* names not in the SqlServerSortOrders table.
-            ["SQL_1xCompat"] = new("", "Latin1-General"),
-            ["SQL_AltDiction"] = new("", "Latin1-General"),
-            ["SQL_AltDiction_Pref"] = new("", "Latin1-General"),
-            ["SQL_AltDiction2"] = new("", "Latin1-General"),
-            ["SQL_Croatian"] = new("hr", "Croatian"),
-            ["SQL_Czech"] = new("cs", "Czech"),
-            ["SQL_Danish_Pref"] = new("da", "Danish-Norwegian"),
-            ["SQL_EBCDIC037"] = new("", "Latin1-General"),
-            ["SQL_EBCDIC1141"] = new("de", "German-PhoneBook"),
-            ["SQL_EBCDIC273"] = new("de", "German-PhoneBook"),
-            ["SQL_EBCDIC277"] = new("da", "Danish-Norwegian"),
-            ["SQL_EBCDIC277_2"] = new("da", "Danish-Norwegian"),
-            ["SQL_EBCDIC278"] = new("fi", "Finnish-Swedish"),
-            ["SQL_EBCDIC280"] = new("", "Latin1-General"),
-            ["SQL_EBCDIC284"] = new("es", "Modern-Spanish"),
-            ["SQL_EBCDIC285"] = new("", "Latin1-General"),
-            ["SQL_EBCDIC297"] = new("fr", "French"),
-            ["SQL_Estonian"] = new("et", "Estonian"),
-            ["SQL_Hungarian"] = new("hu", "Hungarian"),
-            ["SQL_Icelandic_Pref"] = new("is", "Icelandic"),
-            ["SQL_Latin1_General"] = new("", "Latin1-General"),
-            ["SQL_Latin1_General_Pref"] = new("", "Latin1-General"),
-            ["SQL_Latvian"] = new("lv", "Latvian"),
-            ["SQL_Lithuanian"] = new("lt", "Lithuanian"),
-            ["SQL_MixDiction"] = new("", "Latin1-General"),
-            ["SQL_Polish"] = new("pl", "Polish"),
-            ["SQL_Romanian"] = new("ro", "Romanian"),
-            ["SQL_Scandinavian"] = new("fi", "Finnish-Swedish"),
-            ["SQL_Scandinavian_Pref"] = new("fi", "Finnish-Swedish"),
-            ["SQL_Slovak"] = new("sk", "Slovak"),
-            ["SQL_Slovenian"] = new("sl", "Slovenian"),
-            ["SQL_SwedishPhone_Pref"] = new("fi", "Finnish-Swedish"),
-            ["SQL_SwedishStd_Pref"] = new("fi", "Finnish-Swedish"),
-            ["SQL_Ukrainian"] = new("uk", "Ukrainian"),
+            // SQL_* family — the canonical locale name, for a name not in the
+            // SqlServerSortOrders table, which has each name's own.
+            ["SQL_1xCompat"] = "Latin1-General",
+            ["SQL_AltDiction"] = "Latin1-General",
+            ["SQL_AltDiction_Pref"] = "Latin1-General",
+            ["SQL_AltDiction2"] = "Latin1-General",
+            ["SQL_Croatian"] = "Croatian",
+            ["SQL_Czech"] = "Czech",
+            ["SQL_Danish_Pref"] = "Danish-Norwegian",
+            ["SQL_EBCDIC037"] = "Latin1-General",
+            ["SQL_EBCDIC1141"] = "German-PhoneBook",
+            ["SQL_EBCDIC273"] = "German-PhoneBook",
+            ["SQL_EBCDIC277"] = "Danish-Norwegian",
+            ["SQL_EBCDIC277_2"] = "Danish-Norwegian",
+            ["SQL_EBCDIC278"] = "Finnish-Swedish",
+            ["SQL_EBCDIC280"] = "Latin1-General",
+            ["SQL_EBCDIC284"] = "Modern-Spanish",
+            ["SQL_EBCDIC285"] = "Latin1-General",
+            ["SQL_EBCDIC297"] = "French",
+            ["SQL_Estonian"] = "Estonian",
+            ["SQL_Hungarian"] = "Hungarian",
+            ["SQL_Icelandic_Pref"] = "Icelandic",
+            ["SQL_Latin1_General"] = "Latin1-General",
+            ["SQL_Latin1_General_Pref"] = "Latin1-General",
+            ["SQL_Latvian"] = "Latvian",
+            ["SQL_Lithuanian"] = "Lithuanian",
+            ["SQL_MixDiction"] = "Latin1-General",
+            ["SQL_Polish"] = "Polish",
+            ["SQL_Romanian"] = "Romanian",
+            ["SQL_Scandinavian"] = "Finnish-Swedish",
+            ["SQL_Scandinavian_Pref"] = "Finnish-Swedish",
+            ["SQL_Slovak"] = "Slovak",
+            ["SQL_Slovenian"] = "Slovenian",
+            ["SQL_SwedishPhone_Pref"] = "Finnish-Swedish",
+            ["SQL_SwedishStd_Pref"] = "Finnish-Swedish",
+            ["SQL_Ukrainian"] = "Ukrainian",
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

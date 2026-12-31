@@ -578,7 +578,14 @@ internal static class StringScalars
             (resolved, coercibility) = (step.Collation, step.Coercibility);
         }
 
-        return resolved ?? batch.CurrentDatabase.Collation;
+        // One national operand has all of them compared as Unicode.
+        resolved ??= batch.CurrentDatabase.Collation;
+        foreach (var operand in operands)
+        {
+            if (SqlType.IsNationalStringCategory(operand))
+                return resolved.ForUnicodeStorage();
+        }
+        return resolved;
     }
 
     /// <summary>
