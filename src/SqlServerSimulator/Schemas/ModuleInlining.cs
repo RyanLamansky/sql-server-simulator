@@ -46,7 +46,8 @@ namespace SqlServerSimulator.Schemas;
 /// where <c>SET @v = @v + 1</c> inlines;</description></item>
 /// <item><description>a <c>SELECT</c> assigning variables in an order, unless
 /// it takes one row by <c>TOP 1</c> or <c>FETCH NEXT 1 ROW</c>;</description></item>
-/// <item><description>a parameter or variable of an alias or table type, and
+/// <item><description>a parameter of an alias or table type or a variable of
+/// one the body names again, and
 /// <c>WITH EXECUTE AS</c> anyone but <c>CALLER</c>.</description></item>
 /// </list>
 /// <para>
@@ -242,7 +243,7 @@ internal static partial class ModuleInlining
                 case Operator { Character: ')' }:
                     depth--;
                     break;
-                case AtPrefixedString when depth == 0 && (i == declare + 1 || tokens[i - 1] is Operator { Character: ',' }):
+                case AtPrefixedString variable when depth == 0 && (i == declare + 1 || tokens[i - 1] is Operator { Character: ',' }):
                     var type = i + 1;
                     if (type < end && tokens[type] is ReservedKeyword { Keyword: Keyword.As })
                         type++;
@@ -250,7 +251,8 @@ internal static partial class ModuleInlining
                         break;
                     if (tokens[type] is ReservedKeyword { Keyword: Keyword.Table })
                         return true;
-                    if (tokens[type] is not Name name)
+                    // One declared and never named again counts for nothing.
+                    if (tokens[type] is not Name name || (tokens.FindAll(token => token is AtPrefixedString other && other.Span.Equals(variable.Span, StringComparison.OrdinalIgnoreCase)).Count < 2 && !IsInitialized(tokens, type, end)))
                         break;
                     if (type + 2 < end && tokens[type + 1] is Operator { Character: '.' } && tokens[type + 2] is Name leaf)
                     {
@@ -263,6 +265,19 @@ internal static partial class ModuleInlining
                     }
                     break;
             }
+        }
+        return false;
+    }
+
+    // Whether the variable whose type is at index type is given a value there.
+    private static bool IsInitialized(List<Token> tokens, int type, int end)
+    {
+        var depth = 0;
+        for (var i = type; i < end && !(depth == 0 && tokens[i] is Operator { Character: ',' }); i++)
+        {
+            if (tokens[i] is Operator { Character: '=' })
+                return true;
+            depth += tokens[i] is Operator { Character: '(' } ? 1 : tokens[i] is Operator { Character: ')' } ? -1 : 0;
         }
         return false;
     }
@@ -368,7 +383,7 @@ internal static partial class ModuleInlining
             }
         }
 
-        foreach (var (qualifier, leaf) in SourcesNamedBy(tokens))
+        foreach (var (qualifier, leaf) in SourcesNamedBy(tokens, schema))
         {
             if (qualifier is not null && BuiltInToken.Equals(qualifier, "sys") ? SystemViews.Contains(leaf)
                 : qualifier is not null && BuiltInToken.Equals(qualifier, "INFORMATION_SCHEMA") ? InformationSchemaViews.Contains(leaf)
@@ -405,11 +420,11 @@ internal static partial class ModuleInlining
         : null;
 
     /// <summary>
-    /// The names of one or two parts standing where a <c>FROM</c> clause names
+    /// The names in this database standing where a <c>FROM</c> clause names
     /// a source: past <c>FROM</c>, <c>JOIN</c>, <c>APPLY</c>, a comma of its
     /// own level or a parenthesis opened at one of those.
     /// </summary>
-    private static List<(string? Qualifier, string Leaf)> SourcesNamedBy(List<Token> tokens)
+    private static List<(string? Qualifier, string Leaf)> SourcesNamedBy(List<Token> tokens, Schema schema)
     {
         List<(string?, string)> names = [];
         var outer = new Stack<bool>();
@@ -437,8 +452,17 @@ internal static partial class ModuleInlining
                     if (i + 2 < tokens.Count && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Name second)
                     {
                         i += 2;
-                        if (i + 1 >= tokens.Count || tokens[i + 1] is not Operator { Character: '.' })
+                        // The function's own database may be written out.
+                        if (i + 2 < tokens.Count && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Name third)
+                        {
+                            i += 2;
+                            if (schema.Database.Collation.Equals(first.Value, schema.Database.Name))
+                                names.Add((second.Value, third.Value));
+                        }
+                        else
+                        {
                             names.Add((first.Value, second.Value));
+                        }
                     }
                     else
                     {

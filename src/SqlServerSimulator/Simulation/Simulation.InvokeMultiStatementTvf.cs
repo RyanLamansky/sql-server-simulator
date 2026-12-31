@@ -133,6 +133,7 @@ partial class Simulation
         {
             SuppressDiagnosticsResolution = true,
             CalledFunctionBody = true,
+            CalledWithinWrite = outerBatch.CurrentStatement.TransactedWrite || outerBatch.CalledWithinWrite,
             ModuleObjectId = function.ObjectId,
             ModuleDefinitionText = function.DefinitionText,
             ModuleSchema = function.Schema,

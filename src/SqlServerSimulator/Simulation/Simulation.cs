@@ -2822,6 +2822,11 @@ public sealed partial class Simulation
             }
         }
 
+        if (batch.CurrentStatement.OwesIgnoredDuplicateNotice)
+        {
+            batch.CurrentStatement.OwesIgnoredDuplicateNotice = false;
+            yield return IgnoredDuplicateNotice(batch);
+        }
         // Msg 8153 follows the rows of the statement whose aggregate dropped a
         // NULL. Cleared once sent, since an enclosing IF / BEGIN…END shares
         // this statement frame and would otherwise send it again.
@@ -2831,9 +2836,9 @@ public sealed partial class Simulation
             if (connection.AnsiWarnings)
                 yield return NullEliminatedWarning(batch);
         }
-        if (batch.CurrentStatement.OwesNotice)
+        if (batch.CurrentStatement.OwesArithmeticNotice)
         {
-            foreach (var notice in OwedNotices(batch))
+            foreach (var notice in ArithmeticNotices(batch))
                 yield return notice;
         }
         // A statement that turns STATISTICS TIME on or off reports no time,
@@ -2885,11 +2890,10 @@ public sealed partial class Simulation
 
     /// <summary>
     /// The Msg 3606, 3607 and 3622 an absorbed arithmetic fault owes the statement
-    /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>), then the Msg 3604
-    /// of a duplicate it ignored, after its rows. Cleared once sent, as
-    /// Msg 8153 is.
+    /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>), in the order they
+    /// occurred, after its rows. Cleared once sent, as Msg 8153 is.
     /// </summary>
-    internal static IEnumerable<SimulatedInfoOutcome> OwedNotices(BatchContext batch)
+    internal static IEnumerable<SimulatedInfoOutcome> ArithmeticNotices(BatchContext batch)
     {
         var statement = batch.CurrentStatement;
         var overflow = statement.OwesOverflowNotice;
@@ -2902,11 +2906,6 @@ public sealed partial class Simulation
             yield return new SimulatedInfoOutcome(SimulatedSqlException.DivisionByZeroOccurredMessage(batch), followsRows: true);
         if (invalid)
             yield return new SimulatedInfoOutcome(SimulatedSqlException.InvalidOperationOccurredMessage(batch), followsRows: true);
-        if (statement.OwesIgnoredDuplicateNotice)
-        {
-            statement.OwesIgnoredDuplicateNotice = false;
-            yield return new SimulatedInfoOutcome(batch.InfoMessage(@class: 0, state: 0, number: 3604, "Duplicate key was ignored."), followsRows: true);
-        }
     }
 
     /// <summary>
@@ -2966,6 +2965,10 @@ public sealed partial class Simulation
             && batch.CurrentStatement is { WritesRows: true, SentWrittenRows: false, ClientOutputShape: var (schema, names) }
             ? new SimulatedSqlResultSet(schema, names, Array.Empty<byte[]>()) { EndedByError = true }
             : null;
+
+    /// <summary>Real's Msg 3604, closing the statement whose unique key ignored a duplicate, ahead of its Msg 8153 (probed 2026-12-31 against SQL Server 2025).</summary>
+    private static SimulatedInfoOutcome IgnoredDuplicateNotice(BatchContext batch) =>
+        new(batch.InfoMessage(@class: 0, state: 0, number: 3604, "Duplicate key was ignored."), followsRows: true);
 
     /// <summary>Real's Msg 8153, closing the statement whose aggregate skipped a NULL.</summary>
     private static SimulatedInfoOutcome NullEliminatedWarning(BatchContext batch) =>

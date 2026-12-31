@@ -2157,7 +2157,7 @@ internal sealed partial class Selection
         {
             var limited = fromClause.OffsetExpression is not null
                 || (topExpression is not null && !(topPercent && Peel(topExpression) is Value { Constant: { IsNull: false } percent } && percent.CoerceTo(SqlType.Float).AsDouble == 100));
-            assignedAtEnd = SettleAssignments(parseBatch, sources, joins, fromClause, expressions, orderBy, aggregates.Count > 0, limited, resolveColumnType, ref distinct);
+            assignedAtEnd = SettleAssignments(parseBatch, sources, joins, fromClause, expressions, orderBy, aggregates.Count > 0, windows, limited, resolveColumnType, ref distinct);
         }
 
         // A grouping key is compared the same way a sort key is, and reports
@@ -2508,6 +2508,8 @@ internal sealed partial class Selection
             selection.OutputKeys = DeriveOutputKeys(sources, joins, fromClause, expressions, distinct, aggregates.Count > 0, parseBatch, resolveColumnType);
             if (!distinct && !selection.HasTopOrOffsetOrFetch)
                 selection.ComputedOutputs = ComputedOutputsOf(parseBatch, sources, expressions, resolveColumnType);
+            selection.FiltersRows = !distinct && aggregates.Count == 0 && fromClause.GroupingSets.Count == 0
+                && ((topExpression is not null && !topPercent) || FiltersBeneath(sources, fromClause, grouped: false));
         }
         selection.YieldsOneRow = scalarAggregate && !selection.HasTopOrOffsetOrFetch;
         selection.YieldsOneRowAtMost = selection.YieldsOneRow

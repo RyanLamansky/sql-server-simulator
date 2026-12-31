@@ -99,7 +99,7 @@ partial class Simulation
         // statement (probe-confirmed: real reports the SELECT's line, no
         // procedure) — so this frame leaves the exception unresolved.
         var functionOwner = Ownership.EffectiveOwnerId(function.Schema.Database, function);
-        var innerBatch = new BatchContext(bodyCommand, variables, udfFrame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, OwnershipChainOwnerId = functionOwner, ModuleObjectId = function.ObjectId, ModuleDefinitionText = function.DefinitionText, CapturesQueryStore = BodyStatementsCaptured(function), ModuleSchema = function.Schema, VariableEncryption = this.EncryptionOf(outerBatch, function) };
+        var innerBatch = new BatchContext(bodyCommand, variables, udfFrame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, CalledWithinWrite = outerBatch.CurrentStatement.TransactedWrite || outerBatch.CalledWithinWrite, OwnershipChainOwnerId = functionOwner, ModuleObjectId = function.ObjectId, ModuleDefinitionText = function.DefinitionText, CapturesQueryStore = BodyStatementsCaptured(function), ModuleSchema = function.Schema, VariableEncryption = this.EncryptionOf(outerBatch, function) };
         // A body the optimizer doesn't inline runs under a cached plan of its own.
         var planCall = BodyRunsUninlined(function) ? BeginCachedModuleCall(outerBatch, innerBatch, function, CachedPlanKind.Proc, compiledBody: null) : null;
         innerBatch.InheritCallerTriggerFrame(outerBatch);

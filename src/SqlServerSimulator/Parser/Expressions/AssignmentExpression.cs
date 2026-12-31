@@ -29,7 +29,7 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
     /// <summary>The variable's declared type, as parsing found it.</summary>
     public readonly SqlType DeclaredType = slot.DeclaredType;
 
-    private readonly int? declaredMaxLength = slot.DeclaredMaxLength;
+    public readonly int? DeclaredMaxLength = slot.DeclaredMaxLength;
 
     public readonly Expression Source = source;
 
@@ -48,6 +48,18 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
     /// <summary>Set for one assigned once every row is in (<see cref="Selection.AssignedAtEnd"/>), which a row only computes.</summary>
     internal bool OnlyComputes;
 
+    /// <summary>The variable whose value is copied as it stands, <c>@b = @a</c>, which real reads as it assigns rather than ahead of a sort; null for any other value.</summary>
+    internal string? Copies
+    {
+        get
+        {
+            var value = this.Source;
+            while (value is Parenthesized parenthesized)
+                value = parenthesized.Wrapped;
+            return (value as VariableReference)?.VariableName;
+        }
+    }
+
     public override SqlValue Run(RuntimeContext runtime)
     {
         var slot = runtime.Batch.GetVariableSlot(this.VariableName);
@@ -62,7 +74,7 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
             return SqlValue.Null(this.DeclaredType);
         var value = this.Source.Run(runtime);
         Cast.RejectRoundingUnderRoundAbort(value, this.DeclaredType, runtime.Batch);
-        var coerced = SqlValue.NameVariantBase(value, Assigned(value, this.DeclaredType, this.declaredMaxLength, runtime.Batch), this.Source.ResultReportsNumeric);
+        var coerced = SqlValue.NameVariantBase(value, Assigned(value, this.DeclaredType, this.DeclaredMaxLength, runtime.Batch), this.Source.ResultReportsNumeric);
         if (this.Mask is { } mask)
             coerced = DataMasking.ForAssignment(runtime.Batch, mask, value, coerced, this.DeclaredType);
         if (!this.OnlyComputes)

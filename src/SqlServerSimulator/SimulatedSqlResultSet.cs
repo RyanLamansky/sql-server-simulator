@@ -157,24 +157,42 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
     /// <summary>
     /// Runs the row sequence to its end and gives each variable of
     /// <paramref name="assigned"/> the last row's value at its place, an
-    /// earlier row's being assigned over; no row assigns nothing. Reports the
-    /// row count.
+    /// earlier row's being assigned over; no row assigns nothing. One copying
+    /// another variable (<see cref="Parser.Expressions.AssignmentExpression.Copies"/>)
+    /// takes what that one holds as the row is assigned, so then every row's
+    /// are made. Reports the row count.
     /// </summary>
     internal int AssignLastRow(Parser.Expressions.AssignmentExpression?[] assigned, Parser.BatchContext batch)
     {
+        // One that converts what it copies is computed as any value is.
+        var copies = Array.ConvertAll(assigned, assignment => assignment?.Copies is { } copied && batch.GetVariableSlot(copied) is var slot
+            && slot.DeclaredType.Equals(assignment.DeclaredType) && slot.DeclaredMaxLength == assignment.DeclaredMaxLength ? copied : null);
+        var everyRow = Array.Exists(copies, static copied => copied is not null);
+        // Every row is computed before the first is assigned.
+        if (everyRow)
+            _ = this.MaterializeRows();
         var count = 0;
         SqlValue[]? last = null;
         foreach (var row in this.RowValues)
         {
             last = row;
             count++;
+            if (everyRow)
+                Assign(row);
         }
-        for (var i = 0; last is not null && i < assigned.Length; i++)
-        {
-            if (assigned[i] is { } assignment)
-                batch.GetVariableSlot(assignment.VariableName).Assign(last[i]);
-        }
+        if (last is not null && !everyRow)
+            Assign(last);
         return count;
+
+        void Assign(SqlValue[] row)
+        {
+            for (var i = 0; i < assigned.Length; i++)
+            {
+                if (assigned[i] is not { } assignment)
+                    continue;
+                batch.GetVariableSlot(assignment.VariableName).Assign(copies[i] is { } copied ? batch.GetVariableSlot(copied).Value : row[i]);
+            }
+        }
     }
 
     /// <summary>

@@ -184,6 +184,7 @@ partial class Simulation
     /// </remarks>
     internal static bool TryParseCreateIndex(ParserContext context)
     {
+        var onlineBefore = context.OnlineIndexBuildsParsed;
         var isUnique = false;
         var isClustered = false;
         while (true)
@@ -324,6 +325,8 @@ partial class Simulation
                 : SimulatedSqlException.CannotFindObjectForCreateIndex(targetTableName.ToString());
         }
 
+        if (context.OnlineIndexBuildsParsed != onlineBefore && BatchContext.IsLocalTempName(table.Name))
+            throw SimulatedSqlException.TemporaryTableIndexBuiltOnline();
         RecordTableDdlUndo(context, table);
 
         var qualifiedTableName = FormatQualifiedTableName(targetTableName, table);

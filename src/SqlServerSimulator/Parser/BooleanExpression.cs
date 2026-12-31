@@ -2281,6 +2281,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override bool ParallelSafe => source.ParallelSafe;
 
+        /// <summary>What an <c>IS NOT NULL</c> tests; null for an <c>IS NULL</c>.</summary>
+        internal Expression? TestsNotNull => negated ? source : null;
+
         internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negated != negate && nullWithColumn(source, source);
 
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(source);

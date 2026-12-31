@@ -1398,7 +1398,8 @@ partial class Simulation
         if (Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top))
             snapshot = null;
         var targetAddresses = new RowAddressMap();
-        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot);
+        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot,
+            inKeyOrder: assignments.Exists(static assignment => assignment.Expr is AssignmentExpression));
         // Settled over the FROM clause as written, ahead of the reordering.
         if (context.Batch.WritesPastLocks(table) && !WritesNonclusteredIndex(table, [.. SetColumnOrdinals(assignments)])
             && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top))

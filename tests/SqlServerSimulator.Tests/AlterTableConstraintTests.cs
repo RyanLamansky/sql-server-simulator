@@ -582,6 +582,20 @@ public sealed class AlterTableConstraintTests
     }
 
     [TestMethod]
+    [DataRow("alter table #x alter column a bigint with (online = on)", 11426)]
+    [DataRow("alter table #x alter column a bigint with (online = off)", 0)]
+    [DataRow("create index ix on #x (a) with (online = on)", 1917)]
+    [DataRow("create index ix on #x (a) with (online = off)", 0)]
+    public void TemporaryTable_ChangesOffline(string statement, int number)
+    {
+        var sim = new Simulation();
+        if (number == 0)
+            AreEqual(1, sim.ExecuteScalar($"create table #x (a int); {statement}; select 1"));
+        else
+            _ = sim.AssertSqlError($"create table #x (a int); {statement}", number);
+    }
+
+    [TestMethod]
     [DataRow("alter column a bigint with (online = on)", 0)]
     [DataRow("alter column a varchar(20) collate Latin1_General_BIN2 null with (ONLINE = OFF)", 0)]
     [DataRow("alter column a add sparse with (online = on)", 0)]

@@ -868,11 +868,11 @@ internal sealed class FromSource(
     /// any base-table source does. Read at <paramref name="snapshot"/> when
     /// there is one.
     /// </summary>
-    public FromSource AsWriteTarget(RowAddressMap addresses, long? snapshot)
+    public FromSource AsWriteTarget(RowAddressMap addresses, long? snapshot, bool inKeyOrder = false)
     {
         var plan = DataLockPlan.ForWriteTarget(addresses, snapshot);
         return new(this.Qualifier, this.ColumnNames, this.Columns, this.StoredSchema,
-            this.StorageOrdinals, this.LobStore, new WriteTargetScanRows(this.BackingTable!, addresses, snapshot),
+            this.StorageOrdinals, this.LobStore, new WriteTargetScanRows(this.BackingTable!, addresses, snapshot, inKeyOrder),
             lateralPlan: this.LateralPlan, backingTable: this.BackingTable, backingView: this.BackingView,
             heapPlan: plan, materializeOnce: this.MaterializeOnce, isPlaceholder: this.IsPlaceholder,
             backingCatalogView: this.BackingCatalogView, backingCatalogDatabase: this.BackingCatalogDatabase,
@@ -1200,8 +1200,9 @@ internal sealed class UnlockedScanRows(HeapTable table) : PerExecutionRows
 
 /// <summary>
 /// A joined write's target scan (<see cref="FromSource.AsWriteTarget"/>): the
-/// live rows in heap order, past the table's filter predicate, each recorded
-/// in <paramref name="addresses"/>.
+/// live rows in heap order, or the clustered key's when
+/// <paramref name="inKeyOrder"/>, past the table's filter predicate, each
+/// recorded in <paramref name="addresses"/>.
 /// </summary>
 /// <remarks>
 /// Heap order rather than <see cref="ClusteredScan"/>'s key order: a clustered
@@ -1209,9 +1210,12 @@ internal sealed class UnlockedScanRows(HeapTable table) : PerExecutionRows
 /// a statement run again re-sorts the table every run (measured 2026-10-07:
 /// 103 ms → 170 ms for a joined UPDATE that scans 200k rows to rewrite 4k).
 /// Which target row the walk meets first matters only to the order the write
-/// applies its rows in, which real takes from its plan.
+/// applies its rows in, which real takes from its plan — unless its <c>SET</c>
+/// assigns variables: <c>SET @run = total = @run + amount FROM t</c>, the
+/// running total, adds up in the clustered key's order (probed 2026-12-31
+/// against SQL Server 2025).
 /// </remarks>
-internal sealed class WriteTargetScanRows(HeapTable table, RowAddressMap addresses, long? snapshot) : PerExecutionRows
+internal sealed class WriteTargetScanRows(HeapTable table, RowAddressMap addresses, long? snapshot, bool inKeyOrder) : PerExecutionRows
 {
     public override IEnumerable<byte[]> For(BatchContext batch)
     {
@@ -1222,7 +1226,9 @@ internal sealed class WriteTargetScanRows(HeapTable table, RowAddressMap address
         // committed too, and in line where there is none.
         var settling = addresses.Settling;
         var filtered = RowSecurity.For(batch, table) is { Filter: not null };
-        var rows = snapshot is { } at ? BatchContext.SnapshotRows(table, batch, at) : table.Heap.EnumerateRowsWithAddress();
+        var rows = snapshot is { } at
+            ? inKeyOrder ? Selection.SnapshotRowsInKeyOrder(table, batch, at, io: null) : BatchContext.SnapshotRows(table, batch, at)
+            : inKeyOrder ? ClusteredScan.RowsWithAddress(table) : table.Heap.EnumerateRowsWithAddress();
         foreach (var (page, slot, scanned) in filtered ? RowSecurity.FilterAddressedRows(table, settling is null ? rows : Settled(), batch) : rows)
         {
             var bytes = scanned;

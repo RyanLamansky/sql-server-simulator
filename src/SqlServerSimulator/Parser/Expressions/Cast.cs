@@ -182,6 +182,9 @@ internal sealed class Cast : Expression
 
     internal override bool ParallelSafe => this.source.ParallelSafe;
 
+    /// <summary>Whether the target is <c>varchar(max)</c> or another <c>MAX</c> type.</summary>
+    internal bool ToMaxLength => this.targetMaxLength == SqlType.MaxLengthSentinel || SqlType.IsMaxLength(this.targetType);
+
     /// <summary>The value converted, when it is an integer the target holds every value of, which leaves its order; null otherwise.</summary>
     internal Expression? WidensInteger(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
         this.targetType.Category == SqlTypeCategory.Integer

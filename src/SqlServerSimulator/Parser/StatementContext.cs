@@ -355,8 +355,8 @@ internal sealed class StatementContext
     /// </summary>
     public bool OwesOverflowNotice, OwesDivideByZeroNotice, OwesInvalidOperationNotice;
 
-    /// <summary>Whether any of the three, or Msg 3604, is owed.</summary>
-    public bool OwesNotice => this.OwesIgnoredDuplicateNotice || this.OwesOverflowNotice || this.OwesDivideByZeroNotice || this.OwesInvalidOperationNotice;
+    /// <summary>Whether any of the three is owed.</summary>
+    public bool OwesArithmeticNotice => this.OwesOverflowNotice || this.OwesDivideByZeroNotice || this.OwesInvalidOperationNotice;
 
     /// <summary>
     /// Set by a statement that writes rows — <c>INSERT</c>, <c>UPDATE</c>,

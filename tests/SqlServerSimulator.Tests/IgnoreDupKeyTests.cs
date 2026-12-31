@@ -487,6 +487,7 @@ public sealed class IgnoreDupKeyTests
     [TestMethod]
     [DataRow("insert t output inserted.a values (1), (1), (2)", "row 1,row 2,3604")]
     [DataRow("insert g values (1), (1), (2)", "0,3604")]
+    [DataRow("insert t values (1); insert t select max(v) from (values (1), (null)) x (v)", "3604,8153")]
     [DataRow("insert t output 10 / inserted.a values (7), (7), (0)", "row 1,8134")]
     [DataRow("begin try insert t select 5 union all select 5 union all select 1 / 0 end try begin catch print 'caught' end catch", "0")]
     public void TheNoticeEndsItsStatement(string statement, string expected)

@@ -130,6 +130,14 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException DropNonClusteredWithClusteredClause(string constraintName) =>
         FollowedByConstraintNotDropped(new($"Cannot drop non-clustered index '{constraintName}' using drop clustered index clause.", 3748, 16, 2));
 
+    /// <summary>Mimics SQL Server error 1917: <c>CREATE INDEX … WITH (ONLINE = ON)</c> on a local temporary table.</summary>
+    internal static SimulatedSqlException TemporaryTableIndexBuiltOnline() =>
+        new("Cannot create, rebuild or drop an index on a local temporary table online. Perform the index operation offline.", 1917, 16, 1);
+
+    /// <summary>Mimics SQL Server error 11426: <c>ALTER COLUMN … WITH (ONLINE = ON)</c> on a local temporary table.</summary>
+    internal static SimulatedSqlException TemporaryTableColumnAlteredOnline() =>
+        new("Cannot alter a column on a local temporary table online. Perform the alter operation offline.", 11426, 16, 1);
+
     /// <summary>Mimics SQL Server error 1758: an <c>ALTER TABLE … DROP</c> of several things, one <c>WITH (ONLINE = ON)</c>.</summary>
     internal static SimulatedSqlException OnlineChangeStandsAlone() =>
         new("Only a single constraint can be added or dropped online with no other operations in the same statement.", 1758, 16, 1);

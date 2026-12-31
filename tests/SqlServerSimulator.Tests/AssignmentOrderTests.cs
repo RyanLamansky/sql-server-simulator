@@ -149,6 +149,111 @@ public sealed class AssignmentOrderTests
         TwoTables + "; go; create view v as select -id n, s, id from t; go; create view vt as select top 5 -id n, s, id from t order by id; go; create view vd as select distinct -id n, s from t; go; create view vg as select -g n, max(s) s from t group by g; go; create view vv as select n, s from v",
         "declare @a int, @s varchar(max) = ''; ", query));
 
+    /// <summary>Reports <c>@n,@m,@k,@s</c>.</summary>
+    [TestMethod]
+    [DataRow("select @n = @n * 10 + row_number() over (order by id) from t order by s", "4,~,~,")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by id) from t order by s", "4,~,~,abcd")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by s) from t order by s", "4,~,~,abcd")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by s) from t order by id", "4,~,~,cabd")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by id) from t order by id", "4,~,~,cabd")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by id) from t order by id desc", "1,~,~,dbac")]
+    [DataRow("select @s = @s + s, @n = count(*) over () from t order by s", "4,~,~,abcd")]
+    [DataRow("select @s = @s + s, @n = sum(v) over (partition by g) from t order by s", "50,~,~,abcd")]
+    [DataRow("select @s = @s + s, @n = sum(v) over (partition by g) from t order by g, s", "50,~,~,bcad")]
+    [DataRow("select @s = @s + s, @n = sum(v) over (partition by g) from t", "50,~,~,cbda")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by s) from t", "4,~,~,abcd")]
+    [DataRow("select @s = @s + s from t order by row_number() over (order by s)", "0,~,~,abcd")]
+    [DataRow("select @s = @s + s from t order by row_number() over (order by s) desc", "0,~,~,dcba")]
+    [DataRow("select @s = @s + s from t order by sum(v) over (partition by g), s", "0,~,~,abcd")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by id) from t where id > 0 order by s", "4,~,~,abcd")]
+    [DataRow("select @n = @n * 10 + row_number() over (order by id) from t where id > 0 order by s", "4,~,~,")]
+    [DataRow("select @s = @s + s, @n = row_number() over (order by id) from t order by 2 desc", "1,~,~,dbac")]
+    [DataRow("select top 3 @s = @s + s, @n = row_number() over (order by id) from t order by s", "1,~,~,abc")]
+    [DataRow("select @s = @s + cast(row_number() over (order by id) as varchar(9)) from t order by s", "0,~,~,2314")]
+    [DataRow("select @s = @s + s from t order by id, -v", "0,~,~,cabd")]
+    [DataRow("select @s = @s + s from t order by u, -v", "0,~,~,dbac")]
+    [DataRow("select @s = @s + s from t order by g, id, -v", "0,~,~,cbad")]
+    [DataRow("select @s = @s + s from t order by g, -v", "0,~,~,a")]
+    [DataRow("select @s = @s + s from t order by g, -v, id", "0,~,~,a")]
+    [DataRow("select @s = @s + s from t order by u desc, len(s)", "0,~,~,cabd")]
+    [DataRow("select @s = @s + s from t order by -v, id", "0,~,~,a")]
+    [DataRow("select @s = @s + max(s) from t group by g order by g, -max(v)", "0,~,~,cd")]
+    [DataRow("select @s = @s + s from (select id i, s, v from t) x order by i, -v", "0,~,~,cabd")]
+    [DataRow("select @s = @s + s from t order by 1, id", "0,~,~,d")]
+    [DataRow("select @n = id, @s = @s + s from t order by 1, -v", "4,~,~,cabd")]
+    [DataRow("select @n = id, @m = @n from t order by -id", "1,1,~,")]
+    [DataRow("select @m = @n, @n = id from t order by -id", "1,2,~,")]
+    [DataRow("select @m = @n + 1, @n = id from t order by -id", "1,1,~,")]
+    [DataRow("select @n = id, @m = @n + 1 from t order by -id", "1,1,~,")]
+    [DataRow("select @m = @k, @k = @n, @n = id from t order by -id", "1,3,2,")]
+    [DataRow("select @n = id, @m = (@n) from t order by -id", "1,1,~,")]
+    [DataRow("select @n = id, @m = isnull(@n, 5) from t order by -id", "1,0,~,")]
+    [DataRow("select @n = id, @m = cast(@n as bigint) from t order by -id", "1,0,~,")]
+    [DataRow("select @n = id, @s = @n from t order by -id", "1,~,~,0")]
+    [DataRow("select @n = v, @m = @n from t order by id", "40,40,~,")]
+    [DataRow("select @m = @n, @n = v from t order by id", "40,20,~,")]
+    [DataRow("select distinct @m = @n, @n = g from t", "2,1,~,")]
+    [DataRow("select @n = id, @m = @n from t where id < 0 order by -id", "0,~,~,")]
+    [DataRow("select @n = id, @m = 5 from t order by -id", "1,5,~,")]
+    [DataRow("select @n = id, @m = @@rowcount from t order by -id", "1,1,~,")]
+    public void WindowsKeysAndCopies(string query, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int primary key, v int, s varchar(10), g int, u int not null unique, w int); insert t values (1, 30, 'c', 1, 9, 1), (2, 10, 'a', 2, 8, 2), (3, 20, 'b', 1, 7, 1), (4, 40, 'd', 2, 6, 1)");
+        AreEqual(expected, sim.ExecuteScalar($"declare @n int = 0, @m int, @k int, @s varchar(max) = ''; {query}; select concat(isnull(cast(@n as varchar(20)), '~'), ',', isnull(cast(@m as varchar(20)), '~'), ',', isnull(cast(@k as varchar(20)), '~'), ',', @s)"));
+    }
+
+    /// <summary>Reports <c>@n,@m,@s,@v</c>.</summary>
+    [TestMethod]
+    [DataRow("select @s += s, @n += id, @m = @n from t order by id * -1", "1,1,a,")]
+    [DataRow("select @s += s, @n += id from t order by id * -1", "1,0,a,")]
+    [DataRow("select @n += id, @m = @n from t order by id * -1", "1,1,,")]
+    [DataRow("select @s += s, @m = @n from t order by id * -1", "0,0,a,")]
+    [DataRow("select @s += s from t order by id * -1", "0,0,a,")]
+    [DataRow("select @s = concat(@s, s, ';') from t where id > 2 order by -id", "0,0,cc;,")]
+    [DataRow("select @s = concat(@s, s) from t where id > 2 order by -id", "0,0,cc,")]
+    [DataRow("select @s = @s + s + ';' from t where id > 2 order by -id", "0,0,dddd;ggg;eeeee;ffffff;cc;,")]
+    [DataRow("select @s = @s + s from vw where id > 2 order by -id", "0,0,ddddgggeeeeeffffffcc,")]
+    [DataRow("select @v = concat(@v, s, ';') from t where id > 2 order by -id", "0,0,,dddd;ggg;eeeee;ffffff;cc;")]
+    [DataRow("select @s = isnull(@s, '') + s from t where id > 2 order by -id", "0,0,ddddgggeeeeeffffffcc,")]
+    [DataRow("select @s = @s + max(s) from t group by g order by max(id)", "0,0,ffffffgggeeeee,")]
+    [DataRow("select @n = @n * 10 + id from t order by s", "1237546,0,,")]
+    [DataRow("select @n = @n + count(*) over () from t order by s", "49,0,,")]
+    [DataRow("select @n = @n * 10 + row_number() over (order by id) from t", "1234567,0,,")]
+    [DataRow("select @n = @n * 10 + id, @m = (select 5) from t order by -id", "1,5,,")]
+    public void FiltersGroupsAndSubqueries(string query, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t(id int primary key, v int, s varchar(10), g int); insert t values(3,30,'cc',1),(1,70,'a',2),(5,10,'eeeee',1),(2,50,'bbbbbbb',2),(7,NULL,'dddd',1),(4,20,'ffffff',NULL),(6,60,'ggg',2)",
+            "create view vw as select id, v, s, g, v * 2 as dbl, id + 1 as nx from t",
+            "create table u(g int primary key, w int); insert u values(1,100),(2,200)");
+        AreEqual(expected, sim.ExecuteScalar($"declare @n bigint = 0, @m bigint = 0, @s varchar(max) = '', @v varchar(500) = ''; {query}; select concat(@n, ',', @m, ',', @s, ',', @v)"));
+    }
+
+    /// <summary>With a filter, how wide the variable is against the column decides.</summary>
+    [TestMethod]
+    [DataRow("varchar(11)", "s", 1)]
+    [DataRow("varchar(12)", "s", 3)]
+    [DataRow("varchar(3)", "s2", 1)]
+    [DataRow("varchar(4)", "s2", 3)]
+    [DataRow("varchar(50)", "s50", 1)]
+    [DataRow("varchar(60)", "s50", 3)]
+    [DataRow("varchar(4)", "rtrim(c)", 1)]
+    [DataRow("varchar(6)", "rtrim(c)", 3)]
+    [DataRow("nvarchar(20)", "s", 3)]
+    [DataRow("varchar(500)", "replace(s, 'x', 'y')", 1)]
+    [DataRow("varchar(500)", "lower(s)", 3)]
+    [DataRow("varchar(max)", "s", 3)]
+    [DataRow("varchar(max)", "m", 1)]
+    public void WithAFilterTheWidthDecides(string type, string value, int length)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int primary key, s varchar(10), s2 varchar(2), s50 varchar(50), c char(4), m varchar(max)); insert t values (1, 'c', 'c', 'c', 'c', 'c'), (2, 'a', 'a', 'a', 'a', 'a'), (3, 'b', 'b', 'b', 'b', 'b')");
+        AreEqual(length, sim.ExecuteScalar($"declare @s {type} = ''; select @s = @s + {value} from t where id > 0 order by -id; select cast(len(@s) as int)"));
+        AreEqual("c", sim.ExecuteScalar($"declare @s {type} = ''; select @s = @s + {value} from t order by -id; select @s"));
+    }
+
     [TestMethod]
     [DataRow("select distinct @a = g from t", 4)]
     [DataRow("select distinct @a = g from t order by g desc", 0)]
@@ -166,6 +271,24 @@ public sealed class AssignmentOrderTests
         var sim = new Simulation();
         _ = sim.ExecuteNonQuery("create table t (id int primary key, g int); insert t select value, value % 5 from generate_series(1, 200)");
         AreEqual(expected ?? (object)DBNull.Value, sim.ExecuteScalar($"declare @a int; {query}; select @a"));
+    }
+
+    /// <summary>The running total an <c>UPDATE</c> adds up in a variable follows the clustered key, a <c>FROM</c> clause or none.</summary>
+    [TestMethod]
+    [DataRow("update t set @r = tot = @r + amt")]
+    [DataRow("update t set @r = tot = @r + amt from t")]
+    [DataRow("update t set @r = tot = @r + amt from t with (index(1), tablockx) option (maxdop 1)")]
+    [DataRow("update x set @r = x.tot = @r + x.amt from t x")]
+    [DataRow("update x set @r = @r + amt, tot = @r from t x")]
+    [DataRow("set transaction isolation level snapshot; begin tran; update x set @r = tot = @r + amt from t x; commit")]
+    public void ARunningTotalFollowsTheClusteredKey(string update)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "alter database simulated set allow_snapshot_isolation on",
+            "create table t (id int, acc int, amt int, tot int, primary key clustered (acc, id)); insert t (id, acc, amt) select value, value % 3, value * 10 from generate_series(6, 1, -1); create index ix on t (id)");
+        AreEqual("0-3:30 0-6:90 1-1:100 1-4:140 2-2:160 2-5:210", sim.ExecuteScalar(
+            $"declare @r int = 0; {update}; select string_agg(concat(acc, '-', id, ':', tot), ' ') within group (order by acc, id) from t"));
     }
 
     /// <summary>A plan kept for the text settles the same way each time it runs, whichever session runs it.</summary>

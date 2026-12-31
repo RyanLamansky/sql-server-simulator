@@ -1214,7 +1214,7 @@ partial class Simulation
         // A column can't become an identity column (probed 2026-10-01).
         if (context.Token is ReservedKeyword { Keyword: Keyword.Identity } identityKeyword)
             throw SimulatedSqlException.SyntaxErrorNearKeyword(identityKeyword);
-        SkipOnlineClause(context);
+        SkipOnlineClause(context, tableName);
 
         if (context.Batch.IsSkipping)
             return true;
@@ -1860,19 +1860,21 @@ partial class Simulation
     /// which changes only how long real holds its lock. It takes no other
     /// option and no second one (probed 2026-12-31 against SQL Server 2025).
     /// </summary>
-    private static void SkipOnlineClause(ParserContext context)
+    private static void SkipOnlineClause(ParserContext context, MultiPartName tableName)
     {
         if (context.Token is not ReservedKeyword { Keyword: Keyword.With })
             return;
         if (context.GetNextRequired() is not Operator { Character: '(' }
             || !IsKeyWord(context.GetNextRequired(), "ONLINE")
             || context.GetNextRequired() is not Operator { Character: '=' }
-            || context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.On or Keyword.Off }
+            || context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.On or Keyword.Off } setting
             || context.GetNextRequired() is not Operator { Character: ')' })
         {
             throw SimulatedSqlException.SyntaxErrorNear(context);
         }
         context.MoveNextOptional();
+        if (setting.Keyword == Keyword.On && !context.Batch.IsSkipping && BatchContext.IsLocalTempName(tableName.Leaf))
+            throw SimulatedSqlException.TemporaryTableColumnAlteredOnline();
     }
 
     /// <summary>
@@ -1915,7 +1917,7 @@ partial class Simulation
         else if (attribute != ColumnAttribute.NotForReplication)
             context.MoveNextOptional();
         if (attribute == ColumnAttribute.Sparse)
-            SkipOnlineClause(context);
+            SkipOnlineClause(context, tableName);
         // PERSISTED takes no NOT NULL here, unlike a column definition's.
         if (attribute == ColumnAttribute.Persisted && context.Token is ReservedKeyword { Keyword: Keyword.Not } persistedTrailer)
             throw SimulatedSqlException.SyntaxErrorNearKeyword(persistedTrailer);

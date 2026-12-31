@@ -72,6 +72,25 @@ public sealed class InlinedCallResultsTests
         IsGreaterThan(90, (int)sim.ExecuteScalar("select count(distinct dbo.inner_draw()) from generate_series(1, 100)")!);
     }
 
+    /// <summary>A function called from a statement writing a table counts the transaction real opens for it, as <c>@@TRANCOUNT</c> in the statement itself does.</summary>
+    [TestMethod]
+    [DataRow("insert t (n) select dbo.ft()", 2)]
+    [DataRow("insert t (n) values (dbo.ft())", 2)]
+    [DataRow("insert t (n) select n from dbo.mt()", 2)]
+    [DataRow("begin tran; insert t (n) select dbo.ft()", 2)]
+    [DataRow("insert t (n) values (0); update t set n = dbo.ft2()", 2)]
+    [DataRow("declare @n int = dbo.ft(); insert t (n) values (@n)", 0)]
+    public void AFunctionCountsItsCallersTransaction(string statement, int expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (n int)",
+            "create function ft () returns int as begin return @@trancount end",
+            "create function ft2 () returns int with inline = off as begin return dbo.ft() end",
+            "create function mt () returns @r table (n int) as begin insert @r select @@trancount return end");
+        AreEqual(expected, sim.ExecuteScalar($"{statement}; select max(n) from t"));
+    }
+
     /// <summary>A variable's assignment is the value <c>DISTINCT</c> looks an <c>ORDER BY</c> term up by.</summary>
     [TestMethod]
     [DataRow("select distinct top 1 @a = id from t order by id", 1)]

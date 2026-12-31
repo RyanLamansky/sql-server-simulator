@@ -233,6 +233,9 @@ internal sealed partial class Selection
     /// </summary>
     internal bool[]? ComputedOutputs;
 
+    /// <summary>Whether a nested query keeps only some of its one source's rows, by a filter or a count, a view's plan taking its body's (<see cref="FiltersBeneath"/>).</summary>
+    internal bool FiltersRows;
+
     /// <summary>
     /// Whether this plan's own query block reads a <see cref="RowLocator"/>
     /// (or a nested block correlated to it does), so its execution installs

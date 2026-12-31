@@ -1357,7 +1357,7 @@ partial class Simulation
                 yield return new SimulatedInfoOutcome(ExecutionTimes(batch, this.Clock, this.CreatedModule), followsRows: true);
             // So does what an absorbed overflow owes, a NULL a NOT NULL column
             // then refused among them (probed 2026-12-29).
-            foreach (var owed in OwedNotices(batch))
+            foreach (var owed in ArithmeticNotices(batch))
                 yield return owed;
             // Msg 3621 goes out ahead of the statement's DONE, as real sends it.
             if (IsStatementTerminationNoticed(batch, continuedError))

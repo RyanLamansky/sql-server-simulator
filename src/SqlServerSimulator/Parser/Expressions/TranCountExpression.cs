@@ -20,7 +20,7 @@ internal sealed class TranCountExpression : Expression
     public override SqlValue Run(RuntimeContext runtime)
     {
         var connection = runtime.Batch.Connection;
-        if (runtime.Batch.CurrentStatement.TransactedWrite)
+        if (runtime.Batch.CurrentStatement.TransactedWrite || runtime.Batch.CalledWithinWrite)
             return SqlValue.FromInt32((connection.CurrentTransaction?.TranCount ?? 1) + 1);
         return SqlValue.FromInt32(connection.OpenTranCount);
     }

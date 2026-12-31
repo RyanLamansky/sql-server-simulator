@@ -251,9 +251,9 @@ internal sealed partial class BatchContext
     /// </summary>
     internal void QueueConditionNotices()
     {
-        if (this.CurrentStatement.OwesNotice)
+        if (this.CurrentStatement.OwesArithmeticNotice)
         {
-            foreach (var notice in Simulation.OwedNotices(this))
+            foreach (var notice in Simulation.ArithmeticNotices(this))
                 this.Connection.PendingMessages.Enqueue(notice.Message);
         }
         if (!this.CurrentStatement.NullEliminated)
@@ -491,6 +491,9 @@ internal sealed partial class BatchContext
     /// and its error ends that batch.
     /// </summary>
     public bool CalledFunctionBody;
+
+    /// <summary>Whether a function body's caller is a statement writing a table (<see cref="StatementContext.TransactedWrite"/>), however many calls up, whose transaction <c>@@TRANCOUNT</c> counts here too (probed 2026-12-31 against SQL Server 2025).</summary>
+    public bool CalledWithinWrite;
 
     /// <summary>The <c>#</c> / <c>##</c> tables a create-time bind has seen a statement create.</summary>
     private HashSet<string>? tempTablesCreatedWhileBinding;

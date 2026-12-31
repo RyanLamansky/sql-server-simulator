@@ -671,11 +671,13 @@ public sealed partial class Simulation
                 // A statement that succeeded clears @@ERROR, as the dispatch
                 // loop's does.
                 connection.LastErrorNumber = 0;
+                if (batch.CurrentStatement.OwesIgnoredDuplicateNotice)
+                    yield return IgnoredDuplicateNotice(batch);
                 if (batch.CurrentStatement.NullEliminated && connection.AnsiWarnings)
                     yield return NullEliminatedWarning(batch);
-                if (batch.CurrentStatement.OwesNotice)
+                if (batch.CurrentStatement.OwesArithmeticNotice)
                 {
-                    foreach (var notice in OwedNotices(batch))
+                    foreach (var notice in ArithmeticNotices(batch))
                         yield return notice;
                 }
                 batch.ReleaseStatementSchemaLocks();
