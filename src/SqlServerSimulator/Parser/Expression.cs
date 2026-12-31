@@ -2704,6 +2704,7 @@ internal abstract class Expression : ExpressionNode
         "PATINDEX" => new PatIndex(context),
         "SUSER_ID" => new PrincipalIdLookup(context, PrincipalIdKind.SUserId),
         "TRY_CAST" => new Cast(context, tryMode: true),
+        "USER_SID" => new UserSid(context),
         _ => null
     };
 
@@ -2882,6 +2883,7 @@ internal abstract class Expression : ExpressionNode
         "ASSEMBLYPROPERTY" => new AssemblyProperty(context),
         "CRYPT_GEN_RANDOM" => new CryptGenRandom(context),
         "CURRENT_TIMEZONE" => new CurrentTimeZone(context, id: false),
+        "DATABASEPROPERTY" => new DatabasePropertyEx(context, old: true),
         "DECRYPTBYASYMKEY" => new CryptographicFunction(context, CryptographicFunctionKind.DecryptByAsymKey),
         "ENCRYPTBYASYMKEY" => new CryptographicFunction(context, CryptographicFunctionKind.EncryptByAsymKey),
         "IS_SRVROLEMEMBER" => new RoleMemberCheck(context, serverScope: true),

@@ -868,4 +868,46 @@ public sealed class PropertyFunctionsTests
             """));
         Assert.AreEqual(new DateTime(1900, 1, 1), sim.ExecuteScalar("select databasepropertyex(db_name(), 'LastGoodCheckDbTime')"));
     }
+
+    /// <summary>The older <c>DATABASEPROPERTY</c>: an <c>int</c>, for the properties of its day (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("", "IsAutoCreateStatistics", 1)]
+    [DataRow("", "isautoclose ", 0)]
+    [DataRow("", "Version", 998)]
+    [DataRow("", "Collation", null)]
+    [DataRow("", "IsReadCommittedSnapshotOn", null)]
+    [DataRow("", "IsDetached", null)]
+    [DataRow("", "nosuch", null)]
+    [DataRow("alter database d set recovery simple", "IsTruncLog", 1)]
+    [DataRow("alter database d set recovery full", "IsTruncLog", 0)]
+    [DataRow("alter database d set recovery bulk_logged", "IsBulkCopy", 1)]
+    [DataRow("alter database d set restricted_user", "IsDboOnly", 1)]
+    [DataRow("alter database d set single_user", "IsSingleUser", 1)]
+    [DataRow("alter database d set read_only", "IsReadOnly", 1)]
+    [DataRow("alter database d set emergency", "IsEmergencyMode", 1)]
+    [DataRow("alter database d set offline", "IsOffline", 1)]
+    [DataRow("alter database d set offline", "IsInRecovery", null)]
+    [DataRow("alter database d set offline", "Version", null)]
+    public void DatabaseProperty(string change, string property, int? expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create database d");
+        if (change.Length != 0)
+            _ = sim.ExecuteNonQuery(change);
+        AreEqual((object?)expected ?? DBNull.Value, sim.ExecuteScalar($"select databaseproperty('d', '{property}')"));
+        AreEqual("int", sim.ExecuteScalar("select databaseproperty('d', 'Version') as x into #x; select type_name(system_type_id) from tempdb.sys.columns where object_id = object_id('tempdb..#x')"));
+        AreEqual(DBNull.Value, sim.ExecuteScalar("select databaseproperty('nosuch', 'Version')"));
+    }
+
+    /// <summary>The undocumented <c>USER_SID</c> reads what <c>sys.database_principals</c> shows (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void UserSid()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create user u without login");
+        AreEqual("0x01 0x01 0x00 - - 1", sim.ExecuteScalar("""
+            select concat(convert(varchar(9), user_sid(), 1), ' ', convert(varchar(9), user_sid('1'), 1), ' ', convert(varchar(9), user_sid(2), 1), ' ', isnull(convert(varchar(9), user_sid(3), 1), '-'), ' ',
+                isnull(convert(varchar(9), user_sid(99), 1), '-'), ' ', (select count(*) from sys.database_principals where name = 'u' and sid = user_sid(principal_id)))
+            """));
+    }
 }

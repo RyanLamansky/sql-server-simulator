@@ -26,17 +26,25 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// resolves a property to its inner value; a NULL result (a null-valued
 /// property, or an unrecognized name via the default arm) becomes the NULL
 /// <c>sql_variant</c> in <see cref="Run"/>.
+/// <para>
+/// The older <c>DATABASEPROPERTY</c> is typed <c>int</c> and answers the
+/// properties of its day (<see cref="ProduceOld"/>), NULL for any other and
+/// for what an offline database doesn't tell (probed 2026-12-31 against SQL
+/// Server 2025, a database in each state).
+/// </para>
 /// </remarks>
 internal sealed class DatabasePropertyEx : Expression
 {
     private readonly Expression dbNameArg;
     private readonly Expression propertyArg;
+    private readonly bool old;
 
-    public DatabasePropertyEx(ParserContext context)
+    public DatabasePropertyEx(ParserContext context, bool old = false)
     {
+        this.old = old;
         this.dbNameArg = Parse(context);
         if (context.Token is not Tokens.Operator { Character: ',' })
-            throw SimulatedSqlException.FunctionRequiresNArguments("DATABASEPROPERTYEX", 2);
+            throw SimulatedSqlException.FunctionRequiresNArguments(old ? "databaseproperty" : "DATABASEPROPERTYEX", 2);
         this.propertyArg = Parse(context.MoveNextRequiredReturnSelf());
         if (context.Token is not Tokens.Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -47,7 +55,7 @@ internal sealed class DatabasePropertyEx : Expression
         var dbNameValue = this.dbNameArg.Run(runtime);
         var propertyValue = this.propertyArg.Run(runtime);
         if (dbNameValue.IsNull || propertyValue.IsNull)
-            return SqlValue.Null(SqlType.SqlVariant);
+            return SqlValue.Null(this.old ? SqlType.Int32 : SqlType.SqlVariant);
 
         var dbName = dbNameValue.CoerceTo(NVarcharSqlType.Get(-1, Collation.Baseline, Coercibility.CoercibleDefault)).AsString;
         var property = propertyValue.CoerceTo(NVarcharSqlType.Get(-1, Collation.Baseline, Coercibility.CoercibleDefault)).AsString;
@@ -55,7 +63,9 @@ internal sealed class DatabasePropertyEx : Expression
         // The simulator's database dictionary is keyed by name; only the
         // currently-attached databases resolve.
         if (!runtime.Batch.Connection.Simulation.Databases.TryGetValue(dbName, out var db))
-            return SqlValue.Null(SqlType.SqlVariant);
+            return SqlValue.Null(this.old ? SqlType.Int32 : SqlType.SqlVariant);
+        if (this.old)
+            return ProduceOld(property, db);
 
         var value = Produce(property, db);
         return value.IsNull ? SqlValue.Null(SqlType.SqlVariant) : SqlValue.FromVariant(value);
@@ -64,7 +74,36 @@ internal sealed class DatabasePropertyEx : Expression
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         _ = AssignmentRules.ArgumentType(this.dbNameArg, SqlType.NVarchar, batch, resolveColumnType);
-        return SqlType.SqlVariant;
+        return this.old ? SqlType.Int32 : SqlType.SqlVariant;
+    }
+
+    private static SqlValue ProduceOld(string property, Database db)
+    {
+        if (property.Length > 64)
+            return SqlValue.Null(SqlType.Int32);
+        Span<char> upper = stackalloc char[property.Length];
+        _ = property.AsSpan().ToUpperInvariant(upper);
+        var offline = db.State == DatabaseState.Offline;
+        return ((ReadOnlySpan<char>)upper).TrimEnd(' ') switch
+        {
+            "ISBULKCOPY" => Flag(db.RecoveryModel == RecoveryModel.BulkLogged),
+            "ISDBOONLY" => Flag(db.UserAccess == 2),
+            "ISEMERGENCYMODE" => Flag(db.State == DatabaseState.Emergency),
+            "ISINLOAD" => Flag(db.State == DatabaseState.Restoring),
+            "ISINRECOVERY" or "ISSHUTDOWN" => offline ? SqlValue.Null(SqlType.Int32) : Flag(false),
+            "ISOFFLINE" => Flag(offline),
+            "ISREADONLY" => Flag(db.IsReadOnly),
+            "ISSINGLEUSER" => Flag(db.UserAccess == 1),
+            "ISSUSPECT" => Flag(false),
+            "ISTRUNCLOG" => Flag(db.RecoveryModel == RecoveryModel.Simple),
+            "ISREADCOMMITTEDSNAPSHOTON" or "LCID" or "COMPARISONSTYLE" or "SNAPSHOTISOLATIONSTATE" => SqlValue.Null(SqlType.Int32),
+            "VERSION" when offline => SqlValue.Null(SqlType.Int32),
+            // What the newer function answers in another type than int came
+            // after this one.
+            _ => Produce(property.TrimEnd(' '), db) is { IsNull: false } value && value.Type == SqlType.Int32 ? value : SqlValue.Null(SqlType.Int32),
+        };
+
+        static SqlValue Flag(bool set) => SqlValue.FromInt32(set ? 1 : 0);
     }
 
     // A string property's base type is nvarchar(128), whatever the value's
@@ -155,7 +194,7 @@ internal sealed class DatabasePropertyEx : Expression
     private static byte SortIdFor(string collationName)
         => Collation.SqlServerSortOrders.TryGetValue(collationName, out var so) ? checked((byte)so.OrderNumber) : (byte)0;
 
-    internal override string DebugDisplay() => $"DATABASEPROPERTYEX({this.dbNameArg.DebugDisplay()}, {this.propertyArg.DebugDisplay()})";
+    internal override string DebugDisplay() => $"DATABASEPROPERTY{(this.old ? "" : "EX")}({this.dbNameArg.DebugDisplay()}, {this.propertyArg.DebugDisplay()})";
 
-    internal override void Describe(NodeShape shape) => shape.Child(this.dbNameArg).Child(this.propertyArg);
+    internal override void Describe(NodeShape shape) => shape.Local(this.old).Child(this.dbNameArg).Child(this.propertyArg);
 }

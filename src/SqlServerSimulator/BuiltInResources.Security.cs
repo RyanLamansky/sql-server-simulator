@@ -531,8 +531,6 @@ internal static partial class BuiltInResources
         // `USER_NAME(owning_principal_id) != N'cdc'`, and a NULL owner makes
         // that predicate UNKNOWN, silently dropping every SqlRole from the
         // export. dbo is seeded at the fixed id 1 (see Database ctor).
-        var dboSid = SqlValue.FromVarbinary(Ownership.OwnerSid(database));
-        var nullSid = SqlValue.Null(SqlType.Varbinary);
         var nullLanguageName = SqlValue.Null(SqlType.SystemName);
         var nullLanguageLcid = SqlValue.Null(SqlType.Int32);
         // char(1): a principal's discriminator is a single letter and real
@@ -560,10 +558,7 @@ internal static partial class BuiltInResources
                 createDate,
                 createDate,
                 p.TypeCode == "R" ? SqlValue.FromInt32(p.OwningPrincipalId) : nullOwningId,
-                isDbo ? dboSid
-                    : isGuest ? GuestSid
-                    : isCatalogPrincipal ? nullSid
-                    : SqlValue.FromVarbinary(DeriveDatabasePrincipalSid(p)),
+                SidOf(database, p) is { } sid ? SqlValue.FromVarbinary(sid) : SqlValue.Null(SqlType.Varbinary),
                 // public (principal_id 0) reports is_fixed_role 0 although it
                 // is a fixed role (probed 2026-09-25), as at the server level.
                 p.IsFixedRole && p.PrincipalId != 0 ? trueBit : falseBit,
@@ -575,8 +570,14 @@ internal static partial class BuiltInResources
         }
     }
 
-    /// <summary>The well-known single-byte <c>sid</c> <c>guest</c> reports.</summary>
-    private static readonly SqlValue GuestSid = SqlValue.FromVarbinary([0x00]);
+    /// <summary>What <c>sys.database_principals</c> and <c>USER_SID</c> report as a principal's <c>sid</c>: <c>guest</c>'s is the one byte zero, <c>sys</c> and <c>INFORMATION_SCHEMA</c> have none.</summary>
+    internal static byte[]? SidOf(Database database, DatabasePrincipal principal) => principal.PrincipalId switch
+    {
+        Database.DboPrincipalId => Ownership.OwnerSid(database),
+        Database.GuestPrincipalId => [0x00],
+        Database.SysPrincipalId or Database.InformationSchemaPrincipalId => null,
+        _ => DeriveDatabasePrincipalSid(principal),
+    };
 
     /// <summary>The <c>sid</c> <c>sys.database_principals</c> reports for <paramref name="principal"/>, or null for the catalog principals.</summary>
     internal static byte[]? DatabasePrincipalSid(Database database, DatabasePrincipal principal) =>

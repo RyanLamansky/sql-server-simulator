@@ -67,6 +67,56 @@ internal sealed class UserName : Expression
 }
 
 /// <summary>
+/// The undocumented <c>USER_SID([id])</c>: the <c>sid</c>
+/// <c>sys.database_principals</c> gives the principal of that
+/// <c>principal_id</c>, or the calling user; NULL for an id no principal has
+/// (probed 2026-12-31 against SQL Server 2025).
+/// </summary>
+internal sealed class UserSid : Expression
+{
+    private readonly Expression? idArg;
+
+    public UserSid(ParserContext context)
+    {
+        if (context.Token is Tokens.Operator { Character: ')' })
+            return;
+        this.idArg = Parse(context);
+        if (context.Token is not Tokens.Operator { Character: ')' })
+            throw SimulatedSqlException.SyntaxErrorNear(context);
+    }
+
+    public override SqlValue Run(RuntimeContext runtime)
+    {
+        var id = runtime.Batch.Connection.Security.Effective.DatabasePrincipalId;
+        if (this.idArg is not null)
+        {
+            var idValue = this.idArg.Run(runtime);
+            if (idValue.IsNull)
+                return SqlValue.Null(PrincipalPlaceholders.SidType);
+            id = ScalarArguments.CoerceToInt(idValue);
+        }
+        var database = runtime.Batch.CurrentDatabase;
+        foreach (var (_, principal) in database.Principals)
+        {
+            if (principal.PrincipalId == id && BuiltInResources.SidOf(database, principal) is { } sid)
+                return SqlValue.FromVarbinary(PrincipalPlaceholders.SidType, sid);
+        }
+        return SqlValue.Null(PrincipalPlaceholders.SidType);
+    }
+
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        if (this.idArg is not null)
+            _ = AssignmentRules.ArgumentType(this.idArg, SqlType.Int32, batch, resolveColumnType);
+        return PrincipalPlaceholders.SidType;
+    }
+
+    internal override string DebugDisplay() => this.idArg is null ? "USER_SID()" : $"USER_SID({this.idArg.DebugDisplay()})";
+
+    internal override void Describe(NodeShape shape) => shape.Child(this.idArg);
+}
+
+/// <summary>
 /// SQL <c>SUSER_NAME([id])</c> / <c>SUSER_SNAME([sid])</c>: returns the
 /// server-login name for the given id/sid — the <c>sys.server_principals</c>
 /// row carrying it, else NULL — or the calling login when called with no
