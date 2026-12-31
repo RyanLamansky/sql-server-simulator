@@ -535,10 +535,12 @@ public sealed partial class Simulation
                 {
                     if (refused is not null)
                         throw refused;
+                    // Groups are assigned from as the plan runs, so it has to know how.
+                    var assigned = selection.IsAssignmentOnly ? selection.AssignmentsAtEnd(batch) : null;
                     executed = DataMasking.ForClient(selection.Execute(batch), selection.ColumnMasks, batch).WithRowCountLimit(connection.RowCountLimit);
                     if (batch.StreamsResultRows && !selection.IsAssignmentOnly)
                         stream = executed.BeginStreaming(batch.CurrentStatement, batch.Connection);
-                    rowCount = stream is not null ? 0 : selection.IsAssignmentOnly && selection.AssignmentsAtEnd(batch) is { } assigned ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
+                    rowCount = stream is not null ? 0 : assigned is not null ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
                     if (selection.CountsForClauseSourceRows)
                     {
                         if (stream is null)

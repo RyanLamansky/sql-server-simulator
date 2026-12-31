@@ -510,17 +510,23 @@ public sealed class SemiJoinStrategyTests
         IsLessThan(100L, perRow);
     }
 
-    // A condition on the body's own table fails for a row none of the outer rows
-    // comes to once many ask, as real's join filters the table (probed
-    // 2026-12-31 against SQL Server 2025).
+    // An IN reads its body for a row as far as the row's match, so a bad row
+    // beyond it fails nothing, one a row comes to fails the statement, and so
+    // does any in a body that is the same for many rows (probed 2026-12-31
+    // against SQL Server 2025).
     [TestMethod]
-    [DataRow("a in (select i.a from i where i.id < o.id and 10 / i.z > 0)", 8134)]
+    [DataRow("a in (select i.a from i where i.id > o.id - 5 and 10 / i.z > 0)", 8134)]
+    [DataRow("id = 3 and a in (select i.a from i where 10 / i.z > 0)", 0)]
+    [DataRow("id = 3 and a = any (select i.a from i where i.id > o.id and cast(i.s as int) > 0)", 0)]
+    [DataRow("id = 3 and not a not in (select i.a from i where 10 / i.z > 0)", 0)]
+    [DataRow("a in (select i.a from i where cast(i.s as int) > o.id - 1000)", 0)]
+    [DataRow("a in (select i.a from i where 10 / i.z > 0)", 8134)]
+    [DataRow("a not in (select i.a from i where cast(i.s as int) > 0)", 245)]
     [DataRow("a not in (select i.a from i where i.id < o.id and 10 / i.z > 0)", 8134)]
-    [DataRow("a in (select i.a from i where i.id < o.id and cast(i.s as int) > 0)", 245)]
-    [DataRow("a = any (select j.a from j where j.id > o.id and 10 / j.z > 0)", 8134)]
-    [DataRow("exists (select 1 from i where i.a = o.a and 10 / i.z > 0)", 8134)]
-    [DataRow("exists (select 1 from i where i.a = o.a and cast(i.s as int) > 0)", 245)]
-    public void ABodysOwnBadRow_FailsTheJoin(string predicate, int number)
+    [DataRow("id = 0 or exists (select 1 from i where i.a = o.a and 10 / i.z > 0)", 0)]
+    [DataRow("exists (select 1 from k where k.a = o.a and k.z <> 0 and 10 / k.z > 0)", 0)]
+    [DataRow("a in (select k.a from k where k.a = o.a and k.z <> 0 and 10 / k.z > 0)", 0)]
+    public void ABodysOwnBadRow_FailsOnlyWhoComesToIt(string predicate, int number)
     {
         var simulation = new Simulation();
         using var connection = simulation.CreateDbConnection();
@@ -529,9 +535,14 @@ public sealed class SemiJoinStrategyTests
         command.CommandText =
             "create table o (id int primary key, a int); insert o select value, value % 9 from generate_series(1, 200); "
             + "create table i (id int primary key, a int, z int, s varchar(9)); insert i select value, value % 9, iif(value = 100, 0, 1), iif(value = 100, 'x', cast(value as varchar)) from generate_series(1, 200); "
-            + "create table j (id int primary key, a int not null, z int); insert j select value, value % 500, iif(value = 100, 0, 1) from generate_series(1, 1000); create index ja on j (a)";
+            + "create table k (id int, a int, z int); create clustered index kc on k (a); insert k select id, a, z from i";
         _ = command.ExecuteNonQuery();
         command.CommandText = $"delete o where {predicate}";
+        if (number == 0)
+        {
+            IsGreaterThan(0, command.ExecuteNonQuery());
+            return;
+        }
         AreEqual(number, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
         command.CommandText = "select count(*) from o";
         AreEqual(200, command.ExecuteScalar());

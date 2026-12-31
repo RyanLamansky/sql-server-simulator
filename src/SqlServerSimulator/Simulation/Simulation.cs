@@ -4379,6 +4379,8 @@ public sealed partial class Simulation
         ResultStream? stream = null;
         try
         {
+            // Groups are assigned from as the plan runs, so it has to know how.
+            var assigned = selection.IsAssignmentOnly ? selection.AssignmentsAtEnd(batch) : null;
             executed = DataMasking.ForClient(selection.Execute(batch), selection.ColumnMasks, batch).WithRowCountLimit(connection.RowCountLimit);
             if (resultSetClaims is not null)
                 executed = SendThroughResultSets(executed, resultSetClaims, batch.ResultSetsSink!);
@@ -4388,7 +4390,7 @@ public sealed partial class Simulation
             // one that fits is produced whole, as it would be anyway.
             if (StreamsRows(batch, selection))
                 stream = executed.BeginStreaming(batch.CurrentStatement, batch.Connection);
-            rowCount = stream is not null ? 0 : selection.IsAssignmentOnly && selection.AssignmentsAtEnd(batch) is { } assigned ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
+            rowCount = stream is not null ? 0 : assigned is not null ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
             if (selection.CountsForClauseSourceRows)
             {
                 if (stream is null)

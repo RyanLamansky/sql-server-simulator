@@ -717,6 +717,35 @@ public sealed class AssignmentOrderTests
         "create table t (id int primary key, v int, g int); insert t select value, value * 3 % 7 + 1, value % 4 + 1 from generate_series(1, 11); "
         + $"declare @n {type} = 0; select @n = @n + 100000 + {value} from t group by g {having} order by {orderBy}; select iif(@n < 200000, 'last', 'all')"));
 
+    /// <summary>
+    /// A list of a grouped query's keys sorted by an aggregate goes by whether
+    /// real expects the <c>HAVING</c> to keep every group: a <c>COUNT(*) > n</c>
+    /// while n is at most half a group's rows on average, anything else as it
+    /// turns out. <paramref name="sizes"/> are the groups' rows.
+    /// </summary>
+    [TestMethod]
+    [DataRow("3,3,3,3", "having count(*) > 1 order by count(*) desc, max(id)", "all")]
+    [DataRow("4,3,2,1", "having count(*) > 1 order by max(id)", "all")]
+    [DataRow("2,2,2,2,2,2,2,1", "having count(*) > 1 order by max(id)", "last")]
+    [DataRow("3,3,3,3", "having count(*) > 2 order by max(id)", "last")]
+    [DataRow("3,3,3,3", "having count(*) = 3 order by max(id)", "last")]
+    [DataRow("3,3,3,3", "having max(id) > 0 order by max(id)", "all")]
+    [DataRow("3,3,3,3", "having max(id) > 9 order by max(id), k", "last")]
+    [DataRow("3,3,3,3", "having count(*) > 2 order by k desc", "all")]
+    public void AListOfGroups(string sizes, string clause, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table t (id int identity primary key, k int); insert t select s.ordinal from string_split('{sizes}', ',', 1) s cross apply generate_series(1, cast(s.value as int)) g order by s.ordinal");
+        AreEqual(expected, sim.ExecuteScalar($"declare @s varchar(max) = ''; select @s = concat(@s, k, ',') from t group by k {clause}; select iif(len(@s) - len(replace(@s, ',', '')) = 1, 'last', 'all')"));
+    }
+
+    [TestMethod]
+    [DataRow("having sum(v) > 0 order by isnull(g, 0)", "3")]
+    [DataRow("having sum(v) > 0 order by g", "112333")]
+    public void ARollup_HasItsHavingWeighedPlainly(string clause, string expected) => AreEqual(expected, new Simulation().ExecuteScalar(
+        "create table t (id int primary key, v int, g int); insert t select value, value * 3 % 7 + 1, value % 4 + 1 from generate_series(1, 11); "
+        + $"declare @s varchar(max) = ''; select @s = concat(@s, count(*)) from t group by rollup(g) {clause}; select @s"));
+
     /// <summary>The running total an <c>UPDATE</c> adds up in a variable follows the clustered key, a <c>FROM</c> clause or none.</summary>
     [TestMethod]
     [DataRow("update t set @r = tot = @r + amt")]

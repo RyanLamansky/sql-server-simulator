@@ -2924,6 +2924,24 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// </remarks>
     private sealed class InSubqueryExpression(Expression source, Selection inner, bool negated, bool nullsCompare, string operatorName = "equal to") : BooleanExpression
     {
+        // What a statement files the failure of listing the body under.
+        private readonly object failedListing = new();
+
+        // The body's failure, which reading it for one row at a time may pass
+        // by, for as many rows as real would not join.
+        private sealed class FailedListing(SimulatedSqlException failure)
+        {
+            private const int RowsReadApart = 16;
+
+            private int rows;
+
+            public void CountRow()
+            {
+                if (++this.rows >= RowsReadApart)
+                    throw failure;
+            }
+        }
+
         // Set where a filter asks for TRUE alone: what a NULL among the rows
         // leaves UNKNOWN rather than FALSE is then the same.
         private bool asksForTrueAlone;
@@ -2977,9 +2995,29 @@ internal abstract partial class BooleanExpression : ExpressionNode
             if (memo.Result is { } cached)
                 return this.Test((InnerColumnValues)cached, src);
             if (memo.Probe is not { } probe)
+            {
+                if (runtime.Batch.CurrentStatement.SubqueryResults!.TryGetValue(this.failedListing, out var failed))
+                    ((FailedListing)failed).CountRow();
                 return this.ScanPerRow(runtime, src);
+            }
 
-            var values = new InnerColumnValues(inner.Execute(runtime.Batch, probe.Resolver), src.Type);
+            InnerColumnValues values;
+            try
+            {
+                values = new InnerColumnValues(inner.Execute(runtime.Batch, probe.Resolver), src.Type);
+            }
+            catch (SimulatedSqlException failure) when (failure.MayBeAskedAgain)
+            {
+                // Real reads the body for a row as far as the first value equal
+                // to it, and so fails for one that comes to the row that does,
+                // until so many rows ask that it joins the two, making the tests
+                // of the body's own rows ahead of that (probed 2026-12-31
+                // against SQL Server 2025).
+                UncorrelatedSubqueryCache.RunPerRow(runtime.Batch, this);
+                if (probe.ConsultedNothing || inner.LookupByValue()?.OwnFilterFails(runtime) != false)
+                    runtime.Batch.CurrentStatement.SubqueryResults![this.failedListing] = new FailedListing(failure);
+                return this.ScanPerRow(runtime, src);
+            }
             memo.Remember(runtime, this, values, values.Values.Length, values.RowCount);
             return this.Test(values, src);
         }

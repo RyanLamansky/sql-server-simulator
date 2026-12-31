@@ -334,6 +334,10 @@ internal sealed partial class Selection
         // An assigning query's groups are assigned from in the order the sort
         // leaves them, so what is sorted is each one's place here.
         List<(Expression[] GroupingSet, GroupState State, SqlValue[] AggregateValues, SqlValue[] WindowValues)>? assignedGroups = AssignsInOrder(expressions, orderByItems) ? [] : null;
+        // Whether that is row by row, how many of its groups the HAVING keeps may decide.
+        var settling = assignedGroups is not null && batch.CurrentStatement.AssigningSort is { OfGroups: true } assigning && ReferenceEquals(expressions[0], assigning.Assignments[0]) ? assigning : null;
+        var placeOfCount = settling?.PlaceOfCount(aggregates) ?? -1;
+        var (groupsAsked, rowsGrouped) = (0, 0L);
         var projectionScratch = topNGroups is null ? [] : new SqlValue[expressions.Count];
         var orderKeyScratch = topNGroups is null ? [] : new SqlValue[orderByItems.Count];
         var groupSequence = 0;
@@ -792,6 +796,12 @@ internal sealed partial class Selection
                 currentState = state;
                 for (var i = 0; i < aggregates.Count; i++)
                     aggregates[i].BindResult(batch, state.Aggregators[i].Result());
+                if (settling is not null)
+                {
+                    groupsAsked++;
+                    if (placeOfCount >= 0)
+                        rowsGrouped += state.Aggregators[placeOfCount].Result().CoerceTo(SqlType.BigInt).AsInt64;
+                }
 
                 // Publish current grouping-set context so GROUPING() /
                 // GROUPING_ID() in projection / HAVING expressions can read
@@ -1030,6 +1040,8 @@ internal sealed partial class Selection
         {
             if (assignedGroups is null)
                 return sorted;
+            if (settling is not null)
+                batch.CurrentStatement.AssignsAtEnd = settling.ComputesGroups(groupsAsked, assignedGroups.Count, rowsGrouped);
             var savedGrouping = batch.Grouping;
             try
             {

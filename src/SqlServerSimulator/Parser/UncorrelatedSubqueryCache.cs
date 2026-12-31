@@ -130,6 +130,10 @@ internal static class UncorrelatedSubqueryCache
             ? entry is not KeyedSite && !ReferenceEquals(entry, PerRowSite) && !ReferenceEquals(entry, UnkeyedSite)
             : null;
 
+    /// <summary>Has <paramref name="site"/> run its plan for each row from here, whatever it came to before.</summary>
+    internal static void RunPerRow(BatchContext batch, object site) =>
+        (batch.CurrentStatement.SubqueryResults ??= new Dictionary<object, object>(ReferenceEqualityComparer.Instance))[site] = PerRowSite;
+
     /// <summary>
     /// Whether <paramref name="site"/>'s plan runs again for so many of its
     /// rows, over a table of <paramref name="rows"/>, that one lookup in the

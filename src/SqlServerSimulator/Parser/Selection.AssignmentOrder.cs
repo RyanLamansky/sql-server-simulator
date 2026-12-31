@@ -124,17 +124,22 @@ partial class Selection
             if (grouped || windows.Count != 0)
             {
                 // A HAVING counts only where no aggregate is assigned, and then
-                // as a filter that drops some groups.
-                return unfiltered.Assigned + widened > unfiltered.Width && (windows.Count != 0 || !filters || assignments.Exists(static assignment => ReadsAggregate(assignment.Source)))
-                    ? null
-                    : AtEnd(assignments, static _ => true);
+                // as a filter does, which how many groups it keeps decides.
+                var filtersGroups = windows.Count == 0 && filters && !assignments.Exists(static assignment => ReadsAggregate(assignment.Source));
+                if (filtersGroups)
+                    unfiltered.AddRead(fromClause.Having!);
+                if (unfiltered.Assigned + widened <= unfiltered.Width || (filtersGroups && fromClause.GroupingSetsWritten))
+                    return AtEnd(assignments, static _ => true);
+                if (filtersGroups)
+                    sortDecides = new AssigningSort([.. assignments], fromClause.Having!);
+                return null;
             }
             // Whether there is anything to sort is known as the statement runs.
             sortDecides = new AssigningSort(sources[0], sorting, fromClause.Excluders, [.. assignments], unfiltered.Texts, unfiltered.Assigned + widened - unfiltered.Width,
                 variesInLength: assignments.Exists(static assignment => !assignment.DeclaredType.IsFixedLength) || sorting.Exists(term => !term.Term.GetSqlType(batch, resolveColumnType).IsFixedLength));
             return null;
         }
-        var rowByRow = limited || joined || (!settlesFirst && filters && WidensRows(batch, sources, assignments, written, widened: 0, resolveColumnType, asRead: grouped && assignments.Exists(static assignment => ReadsAggregate(assignment.Source))));
+        var rowByRow = limited || joined || (!settlesFirst && filters && WidensRows(batch, sources, assignments, written, widened: 0, resolveColumnType, asRead: grouped && !fromClause.GroupingSetsWritten && assignments.Exists(static assignment => ReadsAggregate(assignment.Source))));
         return AtEnd(assignments, rowByRow ? ahead.Contains : static _ => true);
     }
 
@@ -171,6 +176,47 @@ partial class Selection
 
         /// <summary>Whether the rows come of a body that sorts them so itself.</summary>
         private readonly bool givenInOrder;
+
+        // The COUNT(*) a grouped query's HAVING compares, null for none, with
+        // the most it has to be above; and whether it asks anything else.
+        private readonly AggregateExpression? counted;
+        private readonly double above;
+        private readonly bool asksMore, keepsFew;
+
+        /// <summary>Whether this is of a grouped query, which <see cref="ComputesGroups"/> settles.</summary>
+        public readonly bool OfGroups;
+
+        public AssigningSort(AssignmentExpression[] assignments, BooleanExpression having)
+        {
+            (this.Assignments, this.OfGroups, this.SortsAheadOfFilter) = (assignments, true, true);
+            foreach (var conjunct in ConjunctsOf([having]))
+            {
+                if (conjunct.TryGetRangeOperands(out var left, out var op, out var right) && left is AggregateExpression { Kind: AggregateKind.Count or AggregateKind.CountBig, Operand: null } count
+                    && op is RangeComparison.Greater or RangeComparison.GreaterOrEqual && right is Value { Constant: { IsNull: false, Type.Category: SqlTypeCategory.Integer } least })
+                {
+                    (this.counted, this.above) = (count, Math.Max(this.above, least.CoerceTo(SqlType.BigInt).AsInt64 - (op == RangeComparison.Greater ? 0 : 1)));
+                }
+                else
+                {
+                    this.asksMore = true;
+                    this.keepsFew |= conjunct.TryGetEqualityOperands(out _, out _);
+                }
+            }
+        }
+
+        /// <summary>The place of the <c>COUNT(*)</c> <see cref="ComputesGroups"/> adds up among <paramref name="aggregates"/>, -1 for none.</summary>
+        public int PlaceOfCount(List<AggregateExpression> aggregates) => this.counted is null ? -1 : aggregates.IndexOf(this.counted);
+
+        /// <summary>
+        /// <see cref="Computes"/> of a grouped query's <paramref name="kept"/>
+        /// of <paramref name="groups"/>, over <paramref name="rows"/> rows. Real
+        /// reckons that a <c>HAVING COUNT(*) > n</c> keeps every group while n is
+        /// at most half a group's rows on average, whatever it does keep (probed
+        /// 2026-12-31 against SQL Server 2025, six tables under fourteen
+        /// conditions).
+        /// </summary>
+        public bool ComputesGroups(int groups, int kept, long rows) =>
+            this.keepsFew || (this.counted is not null && this.above * 2 * groups > rows) || (this.asksMore && kept != groups);
 
         // `texts` are the columns of variable length the filter reads, and
         // `room` the bytes they may take of a row before sorting ahead of the

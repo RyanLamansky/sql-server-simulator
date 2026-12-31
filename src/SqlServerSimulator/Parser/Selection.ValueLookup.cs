@@ -30,9 +30,8 @@ partial class Selection
             excluder.RejectsNull((operand, _) => operand is Reference read && FindSourceColumn(shape.Sources, read.ReferencedName) == (0, index), negate: false));
         return this.valueLookup = new ValueLookup(
             table, ordinals[index], shape.Excluders.Count != 0, NamesIndex(source, out _), locks,
-            // Real filters the table as it joins it, and so meets the rows this
-            // would never read.
-            mayRaiseApart: ConjunctsOf(shape.Excluders).Exists(conjunct => conjunct.MayRaise && ReadsOnlyLocalColumns(conjunct, shape.Sources)),
+            ConjunctsOf(shape.Excluders).FindAll(conjunct => ReadsOnlyLocalColumns(conjunct, shape.Sources)) is var own && own.Exists(static conjunct => conjunct.MayRaise)
+                ? BuildNarrowedProjection(shape.WithoutFilter(), own, pushdown: null) : null,
             BuildNarrowedProjection(shape, [BooleanExpression.Equality(column, new Reference(ValueLookup.Sought))], pushdown: null),
             nullable ? BuildNarrowedProjection(shape.WithoutFilter(), [new BooleanExpression.IsNullExpression(column, negated: false)], pushdown: null) : null);
     }
@@ -46,16 +45,13 @@ partial class Selection
     /// other than by an equality (<c>WHERE v IN (SELECT u.v FROM u WHERE u.id &lt; t.id)</c>),
     /// which real joins by the value.
     /// </summary>
-    internal sealed class ValueLookup(HeapTable table, int ordinal, bool filters, bool namesIndex, DataLockPlan locks, bool mayRaiseApart, Selection plan, Selection? nulls)
+    internal sealed class ValueLookup(HeapTable table, int ordinal, bool filters, bool namesIndex, DataLockPlan locks, Selection? ownFilter, Selection plan, Selection? nulls)
     {
         /// <summary>What the plan's <c>WHERE</c> calls the value, a name no column can have.</summary>
         public static readonly MultiPartName Sought = new("\0sought");
 
         /// <summary>The most rows a body lists sooner than it is asked of twice.</summary>
         private const int FewRows = 256;
-
-        /// <summary>How many rows ask before the body is listed where its filter may raise for a row none of them asks for.</summary>
-        private const int FewestAsked = 16;
 
         /// <summary>How many of the body's rows are listed in about the time one lookup takes, thinly counted.</summary>
         private const int RowsPerLookup = 64;
@@ -75,7 +71,8 @@ partial class Selection
             var keepsLocks = runtime.Batch.PlanForRead(table, locks) is { RowTxScoped: true } or { SerializableRangeMode: not null } or { SkipBlockedRows: true };
             if (!(UncorrelatedSubqueryCache.HasRun(runtime.Batch, site) is null
                     ? !(keepsLocks && nullsMatter && nulls is not null) && this.AsksFew(runtime, column, value)
-                    : !keepsLocks && !mayRaiseApart && UncorrelatedSubqueryCache.ListsAnew(runtime.Batch, site, table.Heap.RowCount) && TryPromoteComparableKeyTypes(column, value.Type, out _)))
+                    : !keepsLocks && UncorrelatedSubqueryCache.ListsAnew(runtime.Batch, site, table.Heap.RowCount) && TryPromoteComparableKeyTypes(column, value.Type, out _)
+                        && !this.OwnFilterFails(runtime)))
             {
                 return null;
             }
@@ -90,13 +87,39 @@ partial class Selection
             var rows = table.Heap.RowCount;
             return rows > FewRows && !namesIndex && LeadsSomeKeyOrIndex(table, ordinal)
                 && TryPromoteComparableKeyTypes(column, value.Type, out var common) && SqlType.KeepsKeyOrder(column, common)
-                && ++this.SiteOf(runtime).Asked <= (mayRaiseApart ? FewestAsked : Math.Max(SemiJoinProbe.PerRowEvaluationsBeforeBuild, rows / RowsPerLookup));
+                && ++this.SiteOf(runtime).Asked <= Math.Max(SemiJoinProbe.PerRowEvaluationsBeforeBuild, rows / RowsPerLookup);
         }
 
         // Whether the column holds a NULL in any row, which the body's own filter
         // may yet drop: listing its values tells.
         private bool HoldsNull(RuntimeContext runtime) =>
             this.SiteOf(runtime).HoldsNull ??= nulls!.HasAnyRow(runtime.Batch, runtime.ResolveColumn);
+
+        /// <summary>
+        /// Whether what the filter asks of the table alone fails for some row of
+        /// it, which listing the body meets, as real does where it filters the
+        /// table to join it, and a lookup would pass over.
+        /// </summary>
+        public bool OwnFilterFails(RuntimeContext runtime)
+        {
+            if (ownFilter is null)
+                return false;
+            var site = this.SiteOf(runtime);
+            if (site.OwnFilterFails is { } known)
+                return known;
+            try
+            {
+                foreach (var _ in ownFilter.Execute(runtime.Batch, runtime.ResolveColumn).RowBytes)
+                {
+                }
+                site.OwnFilterFails = false;
+            }
+            catch (SimulatedSqlException failure) when (failure.MayBeAskedAgain)
+            {
+                site.OwnFilterFails = true;
+            }
+            return site.OwnFilterFails.Value;
+        }
 
         private Site SiteOf(RuntimeContext runtime)
         {
@@ -118,7 +141,7 @@ partial class Selection
         private sealed class Site
         {
             public int Asked;
-            public bool? HoldsNull;
+            public bool? HoldsNull, OwnFilterFails;
         }
     }
 }
