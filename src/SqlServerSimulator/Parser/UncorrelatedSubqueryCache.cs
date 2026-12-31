@@ -51,8 +51,8 @@ namespace SqlServerSimulator.Parser;
 /// it read (<see cref="KeyedSite"/>): a correlated aggregate over a handful of
 /// groups runs once per group rather than once per row. A later execution that
 /// reads a name outside the key starts the memo over under the wider key.
-/// An <c>EXISTS</c> or <c>IN</c> whose body a hash semi-join can answer keeps
-/// its per-row runs for the switch to one, which counts them
+/// An <c>EXISTS</c> or <c>IN</c> whose body a hash semi-join can answer and an
+/// index can seek keeps its per-row seeks until the switch to one
 /// (<c>SemiJoinProbe</c>), and replays by key once that has declined. An <c>APPLY</c>'s right side replays its rows the
 /// same way, within one enumeration of its join (<c>Selection.AppliedRows</c>).
 /// </para>

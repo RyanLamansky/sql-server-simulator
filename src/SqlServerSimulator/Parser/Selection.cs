@@ -130,6 +130,9 @@ internal sealed partial class Selection
     /// </summary>
     internal AssignmentExpression?[]? AssignedAtEnd;
 
+    /// <summary>The sort that decides, as the statement runs, whether all are assigned so; null where nothing is left to decide.</summary>
+    internal AssigningSort? SortDecidesAssignments;
+
     /// <summary>
     /// Target table name for a <c>SELECT … INTO target …</c> statement; null
     /// for a regular SELECT. Captured at parse time when an <c>INTO</c>

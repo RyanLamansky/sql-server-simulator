@@ -2153,11 +2153,12 @@ internal sealed partial class Selection
         }
 
         AssignmentExpression?[]? assignedAtEnd = null;
+        AssigningSort? sortDecides = null;
         if (isAssignmentOnly && (distinct || orderBy.Count > 0) && parseBatch.BindErrors is null)
         {
             var limited = fromClause.OffsetExpression is not null
                 || (topExpression is not null && !(topPercent && Peel(topExpression) is Value { Constant: { IsNull: false } percent } && percent.CoerceTo(SqlType.Float).AsDouble == 100));
-            assignedAtEnd = SettleAssignments(parseBatch, sources, joins, fromClause, expressions, orderBy, aggregates.Count > 0, windows, limited, resolveColumnType, ref distinct);
+            assignedAtEnd = SettleAssignments(parseBatch, sources, joins, fromClause, expressions, orderBy, aggregates.Count > 0, windows, limited, resolveColumnType, ref distinct, out sortDecides);
         }
 
         // A grouping key is compared the same way a sort key is, and reports
@@ -2494,6 +2495,7 @@ internal sealed partial class Selection
         if (selection.CursorShape is not null)
             selection.CursorOrderBy = orderBy;
         selection.AssignedAtEnd = assignedAtEnd;
+        selection.SortDecidesAssignments = sortDecides;
         self = selection;
         // Only a source's plan is asked for its keys (a derived table, a view's
         // body), so a statement's own query skips deriving them where that

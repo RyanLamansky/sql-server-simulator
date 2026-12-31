@@ -958,7 +958,7 @@ Divergences:
 
 - **Where `READPAST` passes a row follows real's plan**, which the simulator doesn't have: real waits, where the write here passes the row, when it reads a nonclustered index whose entry nobody holds and then writes the row — a scan of an index narrower than the table, a nonclustered key over a heap — or when a CTE's own `WHERE` is the seek of the clustered key (probed 2026-12-25 against SQL Server 2025);
 - **`READPAST` through a join view or a partitioned view**, in its body or on its name, waits as a write without the hint does — not modeled yet;
-- **`READPAST` on the name of a view or CTE** passes locked rows of the table written alone, where real's reaches every table the body reads, its subqueries' included (probed 2026-12-25 against SQL Server 2025) — not modeled yet;
+- **`READPAST` on the name of a view or CTE** passes locked rows of the table written, wherever the body reads it, and of no other, where real's reaches every table the body reads, its subqueries' included (probed 2026-12-25 against SQL Server 2025) — not modeled yet;
 - **A joined write naming its target twice**, with a level hint on the other name, locks the target's range under `SERIALIZABLE`, where real reads through the hinted name and locks none (probed 2026-12-28 against SQL Server 2025);
 - **`READPAST` under `SERIALIZABLE` or `SNAPSHOT`** is refused with Msg 650 on a write wholly through a seek of the clustered key too, where real, which reads nothing there to refuse, writes the row or waits for it (probed 2026-12-28 against SQL Server 2025);
 - **`READPAST` under `READ UNCOMMITTED`** is taken on a write's own target, and refused with Msg 650 on its source in a `FROM` or CTE, where real, reading a write's target at `READ COMMITTED`, takes both;

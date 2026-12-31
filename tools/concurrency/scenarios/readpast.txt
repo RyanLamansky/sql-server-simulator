@@ -143,14 +143,19 @@ C: set lock_timeout 0; begin tran; {big}
 C: if @@trancount > 0 rollback
 B: rollback
 
-@sub: a subquery over the same table = with n as (select top (1) * from q where not exists (select 1 from q x where x.s = q.s and x.v = 5) order by id) update n with (readpast) set v = 1
-@sub: a subquery over another = with n as (select top (1) * from q where not exists (select 1 from o where o.id = q.id) order by id) update n with (readpast) set v = 1
+## a hint on the name beside a subquery over the same table
+S: create table q (id int not null primary key, v int not null, s int not null); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 1); create table o (id int primary key); insert o values (1), (9)
+A: begin tran; update q set v = 5 where id = 3; update o set id = 2 where id = 9
+B: begin tran; with n as (select top (1) * from q where not exists (select 1 from q x where x.s = q.s and x.v = 5) order by id) update n with (readpast) set v = 1
+A: rollback
+B?
+B: rollback
 
-## a hint on the name beside {sub}
+## a hint on the name beside a subquery over another
 known: the hint reaches the table written alone (docs/locking.md, A writer's target read)
 S: create table q (id int not null primary key, v int not null, s int not null); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 1); create table o (id int primary key); insert o values (1), (9)
 A: begin tran; update q set v = 5 where id = 3; update o set id = 2 where id = 9
-B: begin tran; {sub}
+B: begin tran; with n as (select top (1) * from q where not exists (select 1 from o where o.id = q.id) order by id) update n with (readpast) set v = 1
 A: rollback
 B?
 B: rollback

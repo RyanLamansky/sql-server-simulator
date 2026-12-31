@@ -4388,7 +4388,7 @@ public sealed partial class Simulation
             // one that fits is produced whole, as it would be anyway.
             if (StreamsRows(batch, selection))
                 stream = executed.BeginStreaming(batch.CurrentStatement, batch.Connection);
-            rowCount = stream is not null ? 0 : selection.AssignedAtEnd is { } assigned ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
+            rowCount = stream is not null ? 0 : selection.IsAssignmentOnly && selection.AssignmentsAtEnd(batch) is { } assigned ? executed.AssignLastRow(assigned, batch) : selection.IsAssignmentOnly ? executed.DrainRows() : executed.MaterializeRows();
             if (selection.CountsForClauseSourceRows)
             {
                 if (stream is null)

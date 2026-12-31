@@ -894,6 +894,9 @@ internal sealed class StatementContext
     /// <summary>Whether the statement is a <c>SELECT</c> or DML statement, a <c>WITH</c> ahead of it or not, rather than one that defines something or runs others.</summary>
     public bool ReadsOrWritesRows;
 
+    /// <summary>Whether every row of the assigning <c>SELECT</c> under way only computes its values, the last row's being assigned (<see cref="Selection.AssignmentsAtEnd"/>).</summary>
+    public bool AssignsAtEnd;
+
     /// <summary>Whether the statement is an <c>INSERT … VALUES</c>, whose rows reach an empty table's pages as real's insert of a row set does rather than its bulk path (<see cref="Storage.InsertGroup"/>).</summary>
     public bool InsertsTuples;
 
@@ -909,6 +912,7 @@ internal sealed class StatementContext
     public void BeginExecution()
     {
         this.UtcNow = DateTime.UtcNow;
+        this.AssignsAtEnd = false;
         this.StatementScopedValues = null;
         this.SubqueryResults = null;
         this.MaterializedEqualityIndexes = null;

@@ -1398,8 +1398,8 @@ partial class Simulation
         if (Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top))
             snapshot = null;
         var targetAddresses = new RowAddressMap();
-        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot,
-            inKeyOrder: assignments.Exists(static assignment => assignment.Expr is AssignmentExpression));
+        var assignsVariables = assignments.Exists(static assignment => assignment.Expr is AssignmentExpression);
+        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot, inKeyOrder: assignsVariables);
         // Settled over the FROM clause as written, ahead of the reordering.
         if (context.Batch.WritesPastLocks(table) && !WritesNonclusteredIndex(table, [.. SetColumnOrdinals(assignments)])
             && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top))
@@ -1430,8 +1430,9 @@ partial class Simulation
             AwaitHiddenTargetRows(context.Batch, targetAddresses.Settling);
         }
         // Locking each row it reaches, a READPAST walk stops where TOP does, so
-        // that the rows past it stay free.
-        var lockedCap = context.Batch.WritesPastLocks(table) ? DmlWalkCap(top, context.Batch) : int.MaxValue;
+        // that the rows past it stay free, and so does one assigning variables,
+        // which only the rows it writes add to.
+        var lockedCap = assignsVariables || context.Batch.WritesPastLocks(table) ? DmlWalkCap(top, context.Batch) : int.MaxValue;
         foreach (var tuple in Selection.EnumerateJoinedRows(sources, joins, context.Batch, outerResolver: null))
         {
             if (affected.Count >= lockedCap)

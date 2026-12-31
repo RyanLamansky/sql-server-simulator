@@ -2707,7 +2707,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return !keyHasNull && index.ContainsKey(key);
             }
 
-            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.MayAnswer(runtime, inner));
+            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.SeeksUntilBuilt(runtime, inner));
             if (memo.Result is { } cached)
                 return (bool)cached;
 
@@ -2960,7 +2960,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return listed != negated;
             }
 
-            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.MayAnswer(runtime, inner));
+            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.SeeksUntilBuilt(runtime, inner));
             if (memo.Result is { } cached)
                 return this.Test((InnerColumnValues)cached, src);
             if (memo.Probe is not { } probe)
@@ -3118,7 +3118,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 return false;
 
             var runtime = new RuntimeContext(outerResolver, batch);
-            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.MayAnswer(runtime, inner));
+            var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: !SemiJoinProbe.SeeksUntilBuilt(runtime, inner));
             InnerColumnValues values;
             if (memo.Result is { } cached)
             {

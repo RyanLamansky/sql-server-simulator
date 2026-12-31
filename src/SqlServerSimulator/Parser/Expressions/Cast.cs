@@ -742,7 +742,7 @@ internal sealed class Cast : Expression
     /// to, as a <c>CAST</c> to that type would be given it — null where the
     /// type carries none (MAX, unspecified, or not a string / binary type).
     /// </summary>
-    private static int? DeclaredLength(SqlType type) => type switch
+    internal static int? DeclaredLength(SqlType type) => type switch
     {
         VarcharSqlType { length: > 0 } t => t.length,
         NVarcharSqlType { length: > 0 } t => t.length,

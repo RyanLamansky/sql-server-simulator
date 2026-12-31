@@ -36,17 +36,21 @@ partial class Selection
     /// tell every row apart order nothing, so aren't computed.
     /// </para>
     /// <para>
-    /// With a filter just beneath the sort, or no computed term, real chooses what it sorts by cost, and leaves values
-    /// wider than the columns they read to the rows sorted
-    /// (<see cref="WidensRows"/>): <c>… WHERE id > 0 ORDER BY LEN(name)</c>
-    /// joins every name again. It never does where a term reads a variable or
-    /// draws a <c>NEWID()</c>.
+    /// With a filter just beneath the sort real weighs what it would carry
+    /// through it, and leaves values wider than what they are made of to the
+    /// rows sorted (<see cref="WidensRows"/>): <c>… WHERE id > 0 ORDER BY
+    /// LEN(name)</c> joins every name again. The same weighing has a narrow
+    /// one computed ahead of a sort by plain columns, <c>SELECT @n = @n + v …
+    /// WHERE v > 0 ORDER BY name</c>, where there is one
+    /// (<see cref="AssigningSort"/>). It never leaves them where a term reads
+    /// a variable or draws a <c>NEWID()</c>.
     /// </para>
     /// </remarks>
     private static AssignmentExpression?[]? SettleAssignments(
         BatchContext batch, FromSource[] sources, JoinSpec[] joins, FromClause fromClause, List<Expression> expressions,
-        List<OrderBySpec> orderBy, bool aggregates, List<WindowExpression> windows, bool limited, Func<MultiPartName, SqlType> resolveColumnType, ref bool distinct)
+        List<OrderBySpec> orderBy, bool aggregates, List<WindowExpression> windows, bool limited, Func<MultiPartName, SqlType> resolveColumnType, ref bool distinct, out AssigningSort? sortDecides)
     {
+        sortDecides = null;
         var assignments = expressions.ConvertAll(static expression => (AssignmentExpression)expression);
         if (distinct)
         {
@@ -74,8 +78,12 @@ partial class Selection
             var term = orderBy[i].Expr!;
             if (Varies(term))
                 sorting.Add(orderBy[i]);
-            if (Peel(term) is Reference reference && FindSourceColumnOfAnyKind(sources, reference.ReferencedName) is ( >= 0, >= 0) column)
+            // A group is told apart by what increases with its key too.
+            if ((grouped ? IncreasingPart(batch, term, resolveColumnType) : Peel(term)) is Reference reference
+                && FindSourceColumnOfAnyKind(sources, reference.ReferencedName) is ( >= 0, >= 0) column)
+            {
                 _ = ordered.Add(column);
+            }
             if (!IsComputedTerm(batch, sources, term, resolveColumnType))
                 continue;
             hasComputedTerm = true;
@@ -87,20 +95,121 @@ partial class Selection
                     _ = ahead.Add(assignment);
             }
         }
-        // A ranking function, or an aggregate assigned, has the query computed
-        // ahead of any sort but its own.
-        if (!hasComputedTerm && !(grouped
-            ? sorting.Exists(term => IncreasingPart(batch, term.Expr!, resolveColumnType) is not Reference) && assignments.Exists(static assignment => ReadsAggregate(assignment.Source))
-            : sorting.Count > 0 && windows.Exists(static window => window.Kind is WindowKind.RowNumber or WindowKind.Rank or WindowKind.DenseRank or WindowKind.NTile)
-                && !SortsAsAWindow(batch, sources, windows, sorting, resolveColumnType)))
-        {
-            return null;
-        }
         // A subquery over rows makes the query a join to real.
         var joined = sources is not [{ BackingCatalogView: null }] || expressions.Exists(ReadsRows) || orderBy.Exists(static term => ReadsRows(term.Expr!));
-        var rowByRow = limited || joined
-            || (!settlesFirst && (!hasComputedTerm || FiltersBeneath(sources, fromClause, grouped)) && WidensRows(sources, assignments));
+        var filters = FiltersBeneath(sources, fromClause, grouped);
+        if (!hasComputedTerm)
+        {
+            if (limited || joined || sorting.Count == 0)
+                return null;
+            var ranks = windows.Exists(static window => window.Kind is WindowKind.RowNumber or WindowKind.Rank or WindowKind.DenseRank or WindowKind.NTile);
+            var weighs = grouped
+                ? (filters || assignments.Exists(static assignment => ReadsAggregate(assignment.Source)))
+                    && sorting.Exists(term => IncreasingPart(batch, term.Expr!, resolveColumnType) is not Reference)
+                : ranks ? !SortsAsAWindow(batch, sources, windows, sorting, resolveColumnType)
+                : filters && windows.Count == 0;
+            if (!weighs || WidensRows(batch, sources, assignments, sorting, resolveColumnType))
+                return null;
+            if (grouped || ranks)
+                return AtEnd(assignments, static _ => true);
+            // Whether there is anything to sort is known as the statement runs.
+            sortDecides = new(sources[0], sorting.ConvertAll(term => (IncreasingPart(batch, term.Expr!, resolveColumnType), term.Descending)), fromClause.Excluders, [.. assignments]);
+            return null;
+        }
+        var rowByRow = limited || joined || (!settlesFirst && filters && WidensRows(batch, sources, assignments, sorting, resolveColumnType));
         return AtEnd(assignments, rowByRow ? ahead.Contains : static _ => true);
+    }
+
+    /// <summary>
+    /// A filtered assigning query sorted by plain columns, whose assignments
+    /// are made from the last row alone if real sorts the rows, which how many
+    /// there are and which index gives their order decide as it runs.
+    /// </summary>
+    internal sealed class AssigningSort
+    {
+        public readonly AssignmentExpression[] Assignments;
+
+        // The table the sorted columns come from, null where no index can give
+        // their order; the source that tells which columns are read, null
+        // through a view; and the columns, less those an equality leaves one
+        // value, which an index may lead with.
+        private readonly HeapTable? table;
+        private readonly FromSource? source;
+        private readonly List<int> ordinals = [];
+        private readonly List<bool> descending = [];
+        private readonly List<int> pinned = [];
+
+        public AssigningSort(FromSource source, List<(Expression Term, bool Descending)> terms, List<BooleanExpression> filters, AssignmentExpression[] assignments)
+        {
+            this.Assignments = assignments;
+            var columns = terms.ConvertAll(static term => term.Term as Reference);
+            var throughView = false;
+            while (source.LateralPlan is { } plan)
+            {
+                if ((plan.SeekShape ?? source.BodySeekShape) is not { PassesRowsOn: true, Sources: [var beneath], Joins: [] } body)
+                    return;
+                throughView |= plan.SeekShape is null;
+                for (var i = 0; i < columns.Count; i++)
+                {
+                    if (columns[i] is not { } outer || FindSourceColumnOfAnyKind([source], outer.ReferencedName) is not (0, >= 0 and var column)
+                        || column >= body.Projections.Length || body.Projections[column] is not { } projected || Peel(projected) is not Reference read)
+                    {
+                        return;
+                    }
+                    columns[i] = read;
+                }
+                (source, filters) = (beneath, body.Filters);
+            }
+            if (source.BackingTable is null)
+                return;
+            var conjuncts = new List<BooleanExpression>();
+            foreach (var filter in filters)
+                filter.CollectConjuncts(conjuncts);
+            this.pinned.AddRange(CollectSingleValuePins(source, conjuncts).Keys);
+            for (var i = 0; i < columns.Count; i++)
+            {
+                if (columns[i] is not { } read || !TryIdentifyIndexableColumn(source, read, out var ordinal))
+                    return;
+                if (this.pinned.Contains(ordinal))
+                    continue;
+                this.ordinals.Add(ordinal);
+                this.descending.Add(terms[i].Descending);
+            }
+            (this.table, this.source) = (source.BackingTable, throughView ? null : source);
+        }
+
+        /// <summary>
+        /// Whether real sorts the rows and weighs what to sort: not over a heap
+        /// without an index, and not where an index gives the order (probed
+        /// 2026-12-31 against SQL Server 2025).
+        /// </summary>
+        public bool Sorts()
+        {
+            if (this.table is null)
+                return true;
+            if ((this.table.KeyConstraints.IsEmpty && this.table.Indexes.IsEmpty) || this.ordinals.Count == 0 || InOrder([], []))
+                return false;
+            foreach (var ordinal in this.pinned)
+            {
+                if (InOrder([ordinal], [false]) || InOrder([ordinal], [true]))
+                    return false;
+            }
+            return true;
+
+            bool InOrder(int[] leading, bool[] leadingDescending) =>
+                IndexInOrder(this.table, this.source?.ReadColumns, [.. leading, .. this.ordinals], [.. leadingDescending, .. this.descending], this.table.Heap.RowCount).Direction != 0;
+        }
+    }
+
+    /// <summary>The assignments <paramref name="batch"/>'s statement makes from the last row alone (<see cref="AssignedAtEnd"/>), once it is known whether the rows are sorted.</summary>
+    internal AssignmentExpression?[]? AssignmentsAtEnd(BatchContext batch)
+    {
+        if (this.AssignedAtEnd is { } settled)
+            return settled;
+        if (this.SortDecidesAssignments is not { } sort || !sort.Sorts())
+            return null;
+        batch.CurrentStatement.AssignsAtEnd = true;
+        return sort.Assignments;
     }
 
     /// <summary>Whether <paramref name="orderBy"/> sorts by a window function or by what one of <paramref name="windows"/> is ordered by, whose own sort then serves.</summary>
@@ -167,47 +276,122 @@ partial class Selection
     }
 
     /// <summary>
-    /// Whether <paramref name="assignments"/> come to more than the columns they
-    /// read, as real estimates a row it sorts: a string two bytes and half its
-    /// declared length, <c>MAX</c> 4,000, any other type what it is stored in,
-    /// but that an assigned number, date or <c>uniqueidentifier</c> counts only
-    /// from the 13 bytes of a <c>decimal(20)</c>. A function returning very
-    /// long text (<c>REPLACE</c>, <c>FORMAT</c>, <c>JSON_VALUE</c> …), or a cast
-    /// or <c>CONCAT</c> to <c>MAX</c>, keeps the value ahead of the sort whatever its width.
+    /// Whether <paramref name="assignments"/> come to more bytes than what they
+    /// are made of, which real then carries through the sort instead: each part
+    /// that reads no assigned variable, at the width of its own type (so
+    /// <c>LEFT(b, 2)</c> is 3 and <c>REPLACE(s, 'x', 'y')</c> 4,002, whatever
+    /// column it reads), a number in the type the arithmetic beside it converts
+    /// it to, and nothing for what <paramref name="sorting"/> carries anyway.
+    /// Drawn from what some 400 queries assigned (probed 2026-12-31 against SQL
+    /// Server 2025).
     /// </summary>
-    private static bool WidensRows(FromSource[] sources, List<AssignmentExpression> assignments)
+    private static bool WidensRows(
+        BatchContext batch, FromSource[] sources, List<AssignmentExpression> assignments, List<OrderBySpec> sorting, Func<MultiPartName, SqlType> resolveColumnType)
     {
         var assigned = 0;
-        var state = (Sources: sources, Columns: new HashSet<(int Source, int Column)>(), ToMax: false, ReturnsLongText: false);
+        var parts = new SortedParts(batch, sources, assignments, sorting, resolveColumnType);
         foreach (var assignment in assignments)
         {
-            var width = SortedWidth(assignment.DeclaredType, assignment.DeclaredMaxLength);
-            state.ToMax = assignment.DeclaredMaxLength == SqlType.MaxLengthSentinel || SqlType.IsMaxLength(assignment.DeclaredType);
-            if (assignment.DeclaredType.Category == SqlTypeCategory.String || width >= 13)
-                assigned += width;
-            assignment.Source.Walk(ref state, static (node, shape, ref state) =>
-            {
-                if (node is Reference reference && FindSourceColumnOfAnyKind(state.Sources, reference.ReferencedName) is ( >= 0, >= 0) column)
-                    _ = state.Columns.Add(column);
-                state.ReturnsLongText |= node is Replace or QuoteName or Format or Translate or StringEscape or JsonValue or Cast { ToMaxLength: true }
-                    || (state.ToMax && node is StringConcat);
-                return !state.ReturnsLongText;
-            });
+            assigned += SortedWidth(assignment.DeclaredType, assignment.DeclaredMaxLength);
+            parts.Add(assignment.Source, convertedTo: null);
         }
-        var read = 0;
-        foreach (var (source, column) in state.Columns)
-            read += SortedWidth(sources[source].Columns[column].Type, sources[source].Columns[column].MaxLength);
-        return !state.ReturnsLongText && assigned > read;
+        return assigned > parts.Width;
     }
 
-    // A derived source's string column has no length to go by, and counts for
-    // little.
+    /// <summary>The parts of a query's assignments a sort would carry for them, each once (<see cref="WidensRows"/>).</summary>
+    private sealed class SortedParts
+    {
+        private readonly BatchContext batch;
+        private readonly FromSource[] sources;
+        private readonly Func<MultiPartName, SqlType> resolveColumnType;
+        private readonly HashSet<string> assigned = new(BatchContext.VariableNameComparer);
+        private readonly HashSet<ShapeKey> carried = [];
+
+        public int Width;
+
+        public SortedParts(BatchContext batch, FromSource[] sources, List<AssignmentExpression> assignments, List<OrderBySpec> sorting, Func<MultiPartName, SqlType> resolveColumnType)
+        {
+            (this.batch, this.sources, this.resolveColumnType) = (batch, sources, resolveColumnType);
+            foreach (var assignment in assignments)
+                _ = this.assigned.Add(assignment.VariableName);
+            foreach (var term in sorting)
+                _ = this.carried.Add(GroupingKey(sources, Peel(term.Expr!)));
+        }
+
+        public void Add(ExpressionNode node, int? convertedTo)
+        {
+            if (node is Expression expression)
+                node = Peel(expression);
+            if (!Varies(node))
+                return;
+            var state = (Assigned: this.assigned, Reads: false);
+            node.Walk(ref state, static (node, _, ref state) => !(state.Reads |= node is VariableReference variable && state.Assigned.Contains(variable.VariableName)));
+            if (!state.Reads && node is Expression part)
+            {
+                if (!this.IsCarried(part) && this.carried.Add(GroupingKey(this.sources, part)))
+                {
+                    this.Width += convertedTo ?? SortedWidth(part.GetSqlType(this.batch, this.resolveColumnType),
+                        part is Reference reference && FindSourceColumnOfAnyKind(this.sources, reference.ReferencedName) is ( >= 0 and var source, >= 0 and var column)
+                            ? this.sources[source].Columns[column].MaxLength : null);
+                }
+                return;
+            }
+            var shape = new NodeShape();
+            node.Describe(shape);
+            var types = node is TwoSidedExpression or StringConcat
+                ? shape.ChildNodes.ConvertAll(child => ((Expression)child!).GetSqlType(this.batch, this.resolveColumnType))
+                : null;
+            for (var i = 0; i < shape.ChildNodes.Count; i++)
+            {
+                if (shape.ChildNodes[i] is { } child)
+                {
+                    this.Add(child, node switch
+                    {
+                        TwoSidedExpression => ConvertedWidth(types![i], types[1 - i]),
+                        // CONCAT to MAX makes each argument one.
+                        StringConcat when types!.Exists(SqlType.IsMaxLength) => MaxWidth,
+                        DateAdd when i == 0 => 8,
+                        _ => null,
+                    });
+                }
+            }
+        }
+
+        // Whether every column a part reads is one the sort carries anyway.
+        private bool IsCarried(Expression part)
+        {
+            var state = (this.sources, this.carried, Apart: false);
+            part.Walk(ref state, static (node, shape, ref state) =>
+                !(state.Apart |= node is AggregateExpression or WindowExpression || shape.Locals.Exists(static local => local is Selection)
+                    || (node is Reference reference && !state.carried.Contains(GroupingKey(state.sources, reference)))));
+            return !state.Apart;
+        }
+
+        // What arithmetic makes of a number beside one of another type, null
+        // where it takes it as it is.
+        private static int? ConvertedWidth(SqlType type, SqlType other) => (type.Category, other.Category) switch
+        {
+            (SqlTypeCategory.Integer, SqlTypeCategory.Integer) when other.FixedLength > type.FixedLength => other.FixedLength,
+            (SqlTypeCategory.Integer, SqlTypeCategory.Decimal) => type.FixedLength > 2 ? 9 : 5,
+            (SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money, SqlTypeCategory.Approximate) => other.FixedLength,
+            (SqlTypeCategory.Integer, SqlTypeCategory.Money) => other.FixedLength,
+            (SqlTypeCategory.Money, SqlTypeCategory.Decimal) => 9,
+            _ => null,
+        };
+    }
+
+    // What real reckons a MAX value to take in a row it sorts.
+    private const int MaxWidth = 4037;
+
+    /// <summary>What a value of <paramref name="type"/> is reckoned to take in a row real sorts: one of variable length two bytes and half of what it may hold.</summary>
     private static int SortedWidth(SqlType type, int? maxLength)
     {
-        var bytes = SqlType.IsMaxLength(type) || maxLength == SqlType.MaxLengthSentinel ? 8000
-            : type.IsFixedLength ? type.FixedLength
-            : (maxLength ?? 1) * (SqlType.IsNationalStringCategory(type) ? 2 : 1);
-        return type.IsFixedLength ? bytes : 2 + (bytes / 2);
+        if (type.IsFixedLength)
+            return type.FixedLength;
+        if (SqlType.IsMaxLength(type) || maxLength == SqlType.MaxLengthSentinel)
+            return MaxWidth;
+        var characters = Cast.DeclaredLength(type) ?? maxLength ?? 8000;
+        return 2 + (Math.Min(SqlType.IsNationalStringCategory(type) ? characters * 2 : characters, 8000) / 2);
     }
 
     /// <summary>Whether <paramref name="expressions"/> assign row by row in the order <paramref name="orderBy"/> puts the rows, so they are to run once the rows are sorted.</summary>
@@ -262,7 +446,7 @@ partial class Selection
     }
 
     /// <summary>Whether <paramref name="term"/> may differ from row to row.</summary>
-    private static bool Varies(Expression term)
+    private static bool Varies(ExpressionNode term)
     {
         var varies = false;
         term.Walk(ref varies, static (node, shape, ref varies) =>

@@ -201,7 +201,7 @@ public sealed class SemiJoinStrategyTests
         {
             var (trace, executions, _) = Run(connection, $"select id from outer_rows o where {string.Format(System.Globalization.CultureInfo.InvariantCulture, predicate, "")}");
             IsTrue(trace.Exists(static entry => entry.StartsWith("SemiJoin:Build(keys=1,", StringComparison.Ordinal)), predicate);
-            AreEqual(SemiJoinProbe.PerRowEvaluationsBeforeBuild, executions, predicate);
+            IsLessThanOrEqualTo(SemiJoinProbe.PerRowEvaluationsBeforeBuild, executions, predicate);
         }
     }
 
@@ -297,6 +297,17 @@ public sealed class SemiJoinStrategyTests
         using var connection = OpenWithRows(1600);
         var (_, executions, _) = Run(connection, query);
         IsLessThanOrEqualTo((2 * SemiJoinProbe.PerRowEvaluationsBeforeBuild) + (4 * DistinctKeys), executions);
+    }
+
+    /// <summary>A body no index seeks replays by what it read from the first row, not once a build was tried and declined.</summary>
+    [TestMethod]
+    [DataRow("select id from outer_rows o where exists (select 1 from inner_rows i where i.v = o.v and i.tag in (select x.tag from inner_rows x where x.v <> o.v))", 7)]
+    [DataRow("select id from outer_rows o where o.v in (select i.v from inner_rows i where i.tag < o.v)", 7)]
+    public void AnUnseekableBody_RunsPerKeyFromTheStart(string query, int keys)
+    {
+        using var connection = OpenWithRows(100);
+        var (_, executions, _) = Run(connection, query);
+        IsLessThanOrEqualTo(3 * keys, executions);
     }
 
     [TestMethod]
