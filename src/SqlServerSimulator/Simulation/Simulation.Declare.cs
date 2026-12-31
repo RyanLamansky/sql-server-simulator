@@ -32,6 +32,7 @@ partial class Simulation
         // read: real still declares the variable, so a later reference to it
         // doesn't add a Msg 137 (probed 2026-10-02 against SQL Server 2025).
         SimulatedSqlException? legacyLobRefusal = null;
+        var assignedSequences = new List<Sequence>();
 
         do
         {
@@ -188,7 +189,10 @@ partial class Simulation
                 Expression initExpression;
                 try
                 {
-                    initExpression = ParseBodyExpression(context, Expression.Parse);
+                    using (ParserScope.Enter(ref context.SequenceCollector, assignedSequences))
+                    using (ParserScope.Enter(ref context.InSkippedInitializer, context.Batch.IsSkipping))
+                        initExpression = ParseBodyExpression(context, Expression.Parse);
+                    ParserContext.RejectSequenceDrawnTwice(assignedSequences);
                 }
                 catch (SimulatedSqlException failure) when (!reExecution && (!context.Batch.IsSkipping || failure.Class != 15))
                 {
@@ -678,6 +682,7 @@ partial class Simulation
         // inferred.
         SqlType ResolveComputedReference(MultiPartName reference)
         {
+            RejectOtherQualifier(context.Batch.CurrentDatabase, reference, "");
             for (var i = 0; i < heapColumns.Count; i++)
             {
                 if (heapColumns[i] is { } existing && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
@@ -702,6 +707,9 @@ partial class Simulation
         {
             if (Parser.Expressions.XmlMethodCall.AppearsIn(pending.Expression))
                 throw SimulatedSqlException.XmlMethodInComputedColumn(pending.Name, fullName, "CREATE TABLE", tableVariable: true);
+            RejectNullComputedColumn(pending.Expression, pending.Definition, pending.Index + 1);
+            if (pending.Persisted)
+                RejectNondeterministicPersisted(context, heapColumns, pending.Name, fullName, pending.Definition);
             var resolvedType = pending.Expression.GetSqlType(context.Batch, ResolveComputedReference);
             int? computedMaxLength = resolvedType switch
             {

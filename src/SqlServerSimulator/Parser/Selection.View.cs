@@ -75,6 +75,7 @@ partial class Selection
     /// </param>
     /// <param name="lockHints">The lock hints of the reference and of those it is itself read through, for the tables the body reads.</param>
     /// <param name="body">Where the reference keeps the body it parsed, when this plan is another of the same reference's.</param>
+    /// <param name="recursion">The limit of the statement the reference stands in, for the recursive CTEs of the body.</param>
     internal static Selection ForView(
         View view,
         HeapColumn[]? columns = null,
@@ -84,9 +85,10 @@ partial class Selection
         List<RowNumberBound>? rowNumberBounds = null,
         bool graphIdentity = false,
         TableHintInfo lockHints = default,
-        InlinedBodyPlan? body = null)
+        InlinedBodyPlan? body = null,
+        RecursionLimit? recursion = null)
     {
-        body ??= new InlinedBodyPlan();
+        body ??= new InlinedBodyPlan(recursion);
         columns ??= view.OutputColumns;
         // Hidden columns past the recorded ones, of neither kind above, are
         // the ones the body carries for its reader (see ParserContext.CarriesDeferredReads).

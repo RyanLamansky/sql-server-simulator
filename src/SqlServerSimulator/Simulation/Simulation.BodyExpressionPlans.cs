@@ -115,6 +115,7 @@ partial class Simulation
         try
         {
             var parsed = parse(context);
+            context.ReleaseViewBodies();
             // One whose parse has no effects a function keeps by itself, at no
             // replay's cost.
             if (batch.UdfFrame is not null && BooleanExpression.ParsesWithoutEffects(parsed))

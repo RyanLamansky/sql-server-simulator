@@ -1091,10 +1091,11 @@ partial class SimulatedSqlException
     /// Mimics SQL Server error 530: the recursive CTE's iteration count
     /// exceeded MAXRECURSION. The literal <paramref name="limit"/> appears
     /// in the message — overrides via <c>OPTION (MAXRECURSION N)</c> are
-    /// reflected. <c>MAXRECURSION 0</c> disables the check.
+    /// reflected. <c>MAXRECURSION 0</c> disables the check. It ends the batch
+    /// and the transaction (probed 2026-12-31 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException MaxRecursionExceeded(int limit) =>
-        new($"The statement terminated. The maximum recursion {limit} has been exhausted before statement completion.", 530, 16, 1);
+        new($"The statement terminated. The maximum recursion {limit} has been exhausted before statement completion.", 530, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 1033: <c>ORDER BY</c> appears inside a CTE
@@ -1742,10 +1743,12 @@ partial class SimulatedSqlException
     /// Mimics SQL Server's Msg 4199 — fired by <c>GENERATE_SERIES</c> when the
     /// optional third argument (<c>step</c>) is zero. Same Msg-number as
     /// <see cref="StringSplitInvalidEnableOrdinal"/>; only the function name in
-    /// the message differs (<c>generate_series</c> here).
+    /// the message differs (<c>generate_series</c> here). A constant one is
+    /// refused as the batch compiles, at state 1
+    /// (<paramref name="compiling"/>; probed 2026-12-31 against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException GenerateSeriesStepZero() =>
-        new("Argument value 0 is invalid for argument 3 of generate_series function.", 4199, 16, 2) { AbortsAsUnderXactAbort = true };
+    internal static SimulatedSqlException GenerateSeriesStepZero(bool compiling = false) =>
+        new("Argument value 0 is invalid for argument 3 of generate_series function.", 4199, 16, compiling ? (byte)1 : (byte)2) { AbortsAsUnderXactAbort = !compiling };
 
     /// <summary>Msg 43202: an <c>AI_GENERATE_CHUNKS</c> size below 1, a NULL one being 0 (probed 2026-12-31 against SQL Server 2025 CU11).</summary>
     internal static SimulatedSqlException GenerateChunksInvalidSize(long size) =>

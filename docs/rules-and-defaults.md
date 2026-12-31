@@ -11,7 +11,7 @@ Each stores its whole batch as its definition, as a module does, so it answers `
 
 Either statement must lead its batch (Msg 111, state 13 for DEFAULT and 12 for RULE), runs to the end of it (a trailing statement is Msg 156), and names itself as the procedure of every error it raises.
 Neither expression has a column scope (Msg 128 for a name, 1046 for a subquery).
-A rule's predicate reads exactly one variable (Msg 160 for none, 161 for more), which stands for the value being written; a schema-qualified function call in it is Msg 4105 whether or not the function exists.
+A rule's predicate reads exactly one variable (Msg 160 for none, 161 for more), which stands for the value being written; a schema-qualified function call in it, or in a default, is Msg 4105 whether or not the function exists.
 The parser reads that variable as a `Reference` (`ParserContext.RuleVariables`), so enforcement answers it through the resolver the way a CHECK constraint reads its columns.
 
 `DROP DEFAULT` / `DROP RULE` take `IF EXISTS` and a comma list.

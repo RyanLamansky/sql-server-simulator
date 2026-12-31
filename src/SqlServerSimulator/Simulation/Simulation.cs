@@ -3358,7 +3358,7 @@ public sealed partial class Simulation
     /// </summary>
     internal static bool IsDeferredCompileError(SimulatedSqlException ex)
         // The width INSERT … EXEC refuses (Msg 213 state 7) is the run's.
-        => !ex.RaisedBindingArguments && !ex.Reraised && ex is not { Number: 213, State: 7 } && (IsBatchAbortingNameResolution(ex) || IsBulkRefusal(ex) || ex.RefusedRecompilingDeferred || ex.Number is 4902 or 2705
+        => !ex.RaisedBindingArguments && !ex.SystemProcedureBindingError && !ex.Reraised && ex is not { Number: 213, State: 7 } && (IsBatchAbortingNameResolution(ex) || IsBulkRefusal(ex) || ex.RefusedRecompilingDeferred || ex.Number is 4902 or 2705
             || ex.Number is 107 or 108 or 120 or 121 or 130 or 145 or 147 or 157 or 164 or 174 or 205 or 206 or 213 or 243 or 264 or 271 or 272 or 273 or 321 or 330 or 331 or 332 or 333 or 425 or 426 or 447 or 448 or 529
                 or 8158 or 1011 or 1012 or 1013 or 11739 or 3032 or 4108 or 4115 or 4187 or 5318 or 5324 or 1779 or 1781 or 8102 or 8111 or 8117 or 8120 or 8121 or 8124 or 8155 or 8622 or 8655 or 10709
             // A table hint's index and granularity refusals (probed 2026-10-16
@@ -3607,6 +3607,7 @@ public sealed partial class Simulation
         // statement. Clear at the top of every iteration; a WITH prefix below
         // repopulates.
         context.CteBindings = null;
+        context.Recursion = null;
         context.CtePrefixLeadsSelectStatement = false;
         DisarmCtePrefixPlan(context, TakeCtePrefixPlan(context));
         context.XmlNamespaces = null;

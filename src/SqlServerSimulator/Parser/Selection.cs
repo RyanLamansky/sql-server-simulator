@@ -2618,11 +2618,7 @@ internal sealed partial class Selection
                                 rhs = Expression.Parse(context);
                             if (slot is null)
                                 throw UndeclaredAssignmentTarget(context, atPrefixed.Value);
-                            // One sequence drawn twice across a variable-assigning
-                            // SELECT is refused as the statement runs, ending the
-                            // batch (probed 2026-10-04 against SQL Server 2025).
-                            if (!context.Batch.IsSkipping && assignedSequences.Count != assignedSequences.Distinct().Count())
-                                throw SimulatedSqlException.NextValueForTwiceInAssignment();
+                            ParserContext.RejectSequenceDrawnTwice(assignedSequences);
                             expressions.Add(new AssignmentExpression(atPrefixed.Value, slot, rhs));
                         }
                         // The compound forms, `@v += expr` and its siblings, read

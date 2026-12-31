@@ -1491,4 +1491,16 @@ public sealed class PartitioningTests
             sim.AssertSqlError("alter table s switch to t partition 2", refused, "ALTER TABLE SWITCH statement failed. Table 'simulated.dbo.t' is partitioned, but index 'ux' on indexed view 'tv' is not partitioned.");
         AreEqual(refused == 0 ? 2 : 1, sim.ExecuteScalar("select count(*) from t"));
     }
+
+    /// <summary>A temporary table switches only with another of tempdb's.</summary>
+    [TestMethod]
+    [DataRow("alter table t switch to #t", 608)]
+    [DataRow("alter table #t switch to t", 1088)]
+    public void Switch_WithATemporaryTable_IsRefused(string sql, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table t (a int); insert t values (1); create table #t (a int); create table #u (a int)").ExecuteNonQuery();
+        AreEqual(number, Throws<SimulatedSqlException>(() => connection.CreateCommand(sql).ExecuteNonQuery()).Number);
+        AreEqual(1, connection.CreateCommand("insert #u values (2); alter table #u switch to #t; select count(*) from #t where a = 2").ExecuteScalar());
+    }
 }

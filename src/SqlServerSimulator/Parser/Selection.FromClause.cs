@@ -1963,7 +1963,7 @@ internal sealed partial class Selection
                     }
                     ValidateViewIndexHints(context, resolvedView, viewHints, objectName.ToString(), objectNameLine);
                     var viewSynonym = RecordSecurableRead(context, resolvedView, objectName, viewBody);
-                    var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints).DeferringAs(viewBody);
+                    var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints, recursion: context.RecursionOfStatement()).DeferringAs(viewBody);
                     // Its tables' history repeats their keys.
                     viewPlan.OutputKeys = viewSystemTime is null ? viewBody?.OutputKeys : null;
                     viewPlan.OutputForms = viewBody?.OutputForms;
@@ -2096,8 +2096,8 @@ internal sealed partial class Selection
                         }
                         var lateralPlan = function switch
                         {
-                            InlineTableValuedFunction inlineTvf when inlineBrowseBody is not null => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, browseFlatten: true, lockHints: context.Batch.InheritedLockHints),
-                            InlineTableValuedFunction inlineTvf => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, lockHints: context.Batch.InheritedLockHints).DeferringAs(Simulation.InlineTvfOfferBody(context.Batch, inlineTvf, tvfArgs, objectName)),
+                            InlineTableValuedFunction inlineTvf when inlineBrowseBody is not null => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, browseFlatten: true, lockHints: context.Batch.InheritedLockHints, recursion: context.RecursionOfStatement()),
+                            InlineTableValuedFunction inlineTvf => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, lockHints: context.Batch.InheritedLockHints, recursion: context.RecursionOfStatement()).DeferringAs(Simulation.InlineTvfOfferBody(context.Batch, inlineTvf, tvfArgs, objectName)),
                             ClrTableValuedFunction clrTvf => Selection.ForClrTvf(context.Batch, clrTvf, tvfArgs),
                             _ => Selection.ForMultiStatementTvf((MultiStatementTableValuedFunction)function, tvfArgs),
                         };

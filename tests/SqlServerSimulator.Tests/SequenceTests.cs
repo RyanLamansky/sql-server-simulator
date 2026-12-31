@@ -825,12 +825,37 @@ public sealed class SequenceTests
         AreEqual(2, simulation.ExecuteScalar<int>("select count(distinct a) from t"));
     }
 
+    /// <summary>Refused compiling the statement: ahead of the batch, in a branch not taken and past a TRY; a batch called is ended alone.</summary>
     [TestMethod]
-    public void AssigningSelect_RefusesTwoDrawsOfOneSequence()
+    [DataRow("select @a = next value for s, @b = next value for s")]
+    [DataRow("declare @c int = next value for s, @d int = next value for s")]
+    [DataRow("set @a = next value for s + next value for s")]
+    public void AssigningTwoDrawsOfOneSequence_IsMsg11736(string assignment)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create sequence s as bigint start with 1 no cache; create table ran (i int)");
+        _ = simulation.AssertSqlError($"insert ran values (1); declare @a bigint, @b bigint; {assignment}", 11736);
+        _ = simulation.AssertSqlError($"insert ran values (1); declare @a bigint, @b bigint; if 1 = 0 begin {assignment} end", 11736);
+        _ = simulation.AssertSqlError($"insert ran values (1); declare @a bigint, @b bigint; begin try {assignment} end try begin catch end catch", 11736);
+        _ = simulation.AssertSqlError($"create procedure p as declare @a bigint, @b bigint; {assignment}", 11736);
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from ran"));
+        AreEqual(1L, simulation.ExecuteScalar("select next value for s"));
+        _ = simulation.AssertSqlError($"exec ('declare @a bigint, @b bigint; {assignment}'); insert ran values (1)", 11736);
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from ran"));
+    }
+
+    /// <summary>A DECLARE reading a sequence its batch creates declares its other variables all the same.</summary>
+    [TestMethod]
+    public void ADeclare_ReadsASequenceTheBatchCreates()
+        => AreEqual(12, new Simulation().ExecuteScalar("create sequence s as int start with 5 no cache; declare @a int = next value for s, @b int; set @b = 7; select @a + @b"));
+
+    /// <summary>An argument sp_sequence_get_range doesn't take is the call's error, after which the batch goes on.</summary>
+    [TestMethod]
+    public void SpSequenceGetRange_ArgumentRefusal_IsCaught()
     {
         var simulation = new Simulation();
         _ = simulation.ExecuteNonQuery("create sequence s as int no cache");
-        _ = simulation.AssertSqlError("declare @a int, @b int; select @a = next value for s, @b = next value for s", 11736);
+        AreEqual(257, simulation.ExecuteScalar("declare @f int; begin try exec sp_sequence_get_range 's', 3, @f output end try begin catch select error_number() end catch"));
     }
 
     [TestMethod]

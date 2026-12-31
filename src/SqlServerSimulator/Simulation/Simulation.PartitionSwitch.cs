@@ -76,6 +76,19 @@ partial class Simulation
                 ? SimulatedSqlException.SwitchTargetNotATable(targetName.ToString())
                 : SimulatedSqlException.SwitchTargetNotFound(targetName.ToString());
         }
+        // A temporary table switches with another of tempdb's alone: as the
+        // target it is looked for by its partition's id in the source's
+        // database, and as the source it looks for the target in tempdb
+        // (probed 2026-12-31 against SQL Server 2025).
+        var sourceDatabase = TableDatabaseFor(batch, source.Name, source.OwningDatabase ?? batch.CurrentDatabase);
+        var targetDatabase = TableDatabaseFor(batch, target.Name, target.OwningDatabase ?? batch.CurrentDatabase);
+        if (!ReferenceEquals(sourceDatabase, targetDatabase))
+        {
+            if (sourceDatabase.Name == TempdbDatabaseName)
+                throw SimulatedSqlException.SwitchTargetNotFound(targetName.ToString());
+            if (targetDatabase.Name == TempdbDatabaseName)
+                throw SimulatedSqlException.SwitchTargetPartitionUnknown(PartitionCensus.UnpartitionedId(target, target.HasClusteredIndex() ? 1 : 0), sourceDatabase.Id);
+        }
         RejectOnMemoryOptimized(source, "The operation 'ALTER TABLE SWITCH'", 125);
         RejectOnMemoryOptimized(target, "The operation 'ALTER TABLE SWITCH'", 125);
         if (ReferenceEquals(source, target))

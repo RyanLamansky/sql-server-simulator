@@ -1,3 +1,5 @@
+using SqlServerSimulator.Parser;
+
 namespace SqlServerSimulator;
 
 // The legacy CREATE DEFAULT / CREATE RULE surface: the two statements, their
@@ -17,11 +19,30 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server's Msg 4105 — a schema-qualified function call in a
-    /// <c>CREATE RULE</c> predicate, refused by its shape whether or not the
-    /// function exists.
+    /// <c>CREATE RULE</c> predicate, a <c>CREATE DEFAULT</c> or a table
+    /// variable's or table type's <c>DEFAULT</c>, refused by its shape whether
+    /// or not the function exists, and a <c>$PARTITION</c> call at state 1 in
+    /// its computed columns too (probed 2026-12-31 against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException UserFunctionNotAllowedInThisContext() =>
-        new("User-defined functions, partition functions, and column references are not allowed in expressions in this context.", 4105, 16, 3);
+    internal static SimulatedSqlException UserFunctionNotAllowedInThisContext(byte state = 3) =>
+        new("User-defined functions, partition functions, and column references are not allowed in expressions in this context.", 4105, 16, state);
+
+    /// <summary>
+    /// Mimics SQL Server's Msg 2785 — a check or computed column of a table
+    /// variable, table type or function's return table that calls a user's
+    /// function, or a method of a CLR type at state 16, a default's included
+    /// (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException FunctionNotAllowedInTableVariable(byte state = 1) =>
+        new("User-defined functions, user-defined aggregates, CLR types, and methods on CLR types are not allowed in expressions in this context.", 2785, 16, state);
+
+    /// <summary>Mimics SQL Server's Msg 4120 — a check or computed column of a table that writes a function's database (probed 2026-12-31 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException FunctionPrefixedWithDatabase() =>
+        new("A user-defined function name cannot be prefixed with a database name in this context.", 4120, 16, 1);
+
+    /// <summary>Mimics SQL Server's Msg 342 — a table's <c>DEFAULT</c> calling a function that doesn't exist (probed 2026-12-31 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException CannotFindFunctionInDefault(MultiPartName name) =>
+        new SimulatedSqlException($"Column \"{name[0]}\" is not allowed in this context, and the user-defined function or aggregate \"{name}\" could not be found.", 342, 16, 1).RefusedCompiling();
 
     /// <summary>
     /// Mimics SQL Server's Msg 513 — a value written to a rule-bound column

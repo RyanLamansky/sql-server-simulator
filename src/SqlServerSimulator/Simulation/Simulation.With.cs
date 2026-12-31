@@ -218,7 +218,7 @@ partial class Simulation
             // reference in the first branch resolves to a null-Plan
             // binding without IsRecursivePartParse set, raising Msg 252
             // (no top-level UNION ALL with a valid anchor).
-            var binding = new CteBinding(cteName.Value, [], context.CurrentDatabase);
+            var binding = new CteBinding(cteName.Value, [], context.CurrentDatabase) { Recursion = context.RecursionOfStatement() };
             bindings[cteName.Value] = binding;
             binding.Body = (context.SaveCheckpoint(), renameList);
             binding.LockHints = context.Batch.InheritedLockHints;
@@ -256,7 +256,7 @@ partial class Simulation
             // The same binding instance stays in the dictionary so
             // self-reference FromSources built during the recursive parse
             // (which captured the binding by reference) keep reading from
-            // the same MaxRecursion / CurrentIterationRows slots. The
+            // the same CurrentIterationRows slot. The
             // rename list updates the column names in-place.
             binding.Plan = body;
             binding.ColumnNames = columnNames;
@@ -336,7 +336,7 @@ partial class Simulation
                 break;
             visible[name] = sibling;
         }
-        var again = new CteBinding(binding.Name, binding.ColumnNames, binding.Database) { Original = binding, Body = binding.Body, LockHints = lockHints, TakesReaderDemand = binding.TakesReaderDemand };
+        var again = new CteBinding(binding.Name, binding.ColumnNames, binding.Database) { Original = binding, Body = binding.Body, LockHints = lockHints, TakesReaderDemand = binding.TakesReaderDemand, Recursion = binding.Recursion };
         var reference = context.SaveCheckpoint();
         using var bindings = ParserScope.Enter(ref context.CteBindings, visible);
         using var beneath = ParserScope.Enter(ref context.Batch.InheritedLockHints, lockHints);

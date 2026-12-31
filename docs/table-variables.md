@@ -41,7 +41,8 @@ Coverage:
 - **Inline `UNIQUE`** and **table-level `UNIQUE (col_list)`** — violations raise Msg 2627.
 - **Inline `CHECK (predicate)`** and **table-level `CHECK (predicate)`** — violations raise Msg 547.
   Inline-CHECK peer-column refs raise Msg 8141 (same structural walk as CREATE TABLE).
-- **Computed columns (`col AS expr [PERSISTED [NOT NULL]]`)** — non-persisted columns evaluate per-read; the PERSISTED keyword is accepted but functionally a no-op for table variables (no on-disk store, so the storage distinction doesn't matter).
+- **Computed columns (`col AS expr [PERSISTED [NOT NULL]]`)** — non-persisted columns evaluate per-read; PERSISTED is checked as a table's is and otherwise changes nothing.
+- **No user-defined function and no CLR method** in a default, check or computed column → [`constraints.md`](constraints.md#the-functions-a-default-check-or-computed-column-may-call).
 - **`rowversion` / `timestamp`** — backed by the database-scoped 8-byte counter, same as regular tables.
   Two rowversion columns in one `@t` raise Msg 2738.
 - **Inline `INDEX`** in both forms, with CREATE TABLE's grammar and enforcement (see [`indexes.md`](indexes.md)) — a unique one raises Msg 2601 naming `dbo.@t` (probed 2026-09-25).

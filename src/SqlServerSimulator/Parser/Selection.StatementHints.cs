@@ -177,11 +177,7 @@ partial class Selection
                 if (limit > 32_767)
                     throw SimulatedSqlException.MaxRecursionOutOfRange(context.Token.Source.ToString());
                 clause.MaxRecursion = Repeated(clause.MaxRecursion, limit, "maxrecursion");
-                if (context.CteBindings is { } bindings)
-                {
-                    foreach (var binding in bindings.Values)
-                        binding.MaxRecursion = limit;
-                }
+                context.RecursionOfStatement().Levels = limit;
                 context.MoveNextRequired();
                 return;
             case "MAX_GRANT_PERCENT":
@@ -495,14 +491,7 @@ partial class Selection
         context.JoinHintSites = null;
         var groupsClrAggregate = context.GroupsClrAggregate;
         context.GroupsClrAggregate = false;
-        // A view body binding inside the statement settles its own query
-        // first; what its holders keep is the enclosing statement's to judge.
-        if (context.BodySeekShapeHolders is { } holders && !context.Batch.BindsModuleDefinition)
-        {
-            foreach (var holder in holders)
-                holder.BodySeekShape = null;
-            context.BodySeekShapeHolders = null;
-        }
+        context.ReleaseViewBodies();
         var enforced = context.JoinOrderEnforced;
         context.JoinOrderEnforced = false;
         if (Simulation.QueryStoreHintFor(context.Batch) is { } storeHint)
@@ -569,11 +558,8 @@ partial class Selection
             }
         }
 
-        if (hinted.MaxRecursion is { } limit && context.CteBindings is { } bindings)
-        {
-            foreach (var binding in bindings.Values)
-                binding.MaxRecursion = limit;
-        }
+        if (hinted.MaxRecursion is { } limit)
+            context.RecursionOfStatement().Levels = limit;
         if (hint.Recompiles)
             context.Batch.CurrentStatement.Recompiles = true;
         var merged = clause ?? new OptionClause();

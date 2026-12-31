@@ -15,8 +15,11 @@ namespace SqlServerSimulator.Parser;
 /// Held by the reference's plan, which several commands may run at once, so
 /// what it keeps is replaced whole and never changed.
 /// </remarks>
-internal sealed class InlinedBodyPlan
+internal sealed class InlinedBodyPlan(RecursionLimit? recursion = null)
 {
+    /// <summary>The limit of the statement the reference stands in; null for one no statement wrote.</summary>
+    public readonly RecursionLimit? Recursion = recursion;
+
     private Kept? kept;
 
     /// <summary>The body kept for a reader of <paramref name="demand"/> under the session's settings, or null; the caller judges whether the schema still holds.</summary>

@@ -361,15 +361,9 @@ partial class Simulation
         context.MoveNextRequired();
         var predicateStart = context.Token.StartIndex;
         BooleanExpression predicate;
-        var checkAggregates = new List<Parser.Expressions.AggregateExpression>();
-        using (context.EnterNextValueForScope(NextValueForScope.Nested))
-        using (ParserScope.Enter(ref context.InScalarDefinition, true))
-        using (ParserScope.Enter(ref context.AggregateCollector, checkAggregates))
         using (ParserScope.Enter(ref context.DeclaredColumnTypes, context.Batch.TryResolveTable(tableName, out var declaringTable) ? DeclaredColumnTypesOf(context, declaringTable.Columns, null) : null))
-        {
-            predicate = BooleanExpression.Parse(context);
-        }
-        Selection.RefuseClauseAggregates(context.Batch, checkAggregates, static () => SimulatedSqlException.AggregateInComputedOrCheck());
+        using (ParserScope.Enter(ref context.ColumnsDatabase, TableDatabaseFor(context.Batch, tableName.Leaf, context.Batch.DatabaseForName(tableName))))
+            predicate = ParseCheckExpression(context, DeclaringTable.Table);
 
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -692,7 +686,9 @@ partial class Simulation
         if (parenthesized)
             context.MoveNextRequired();
         var expressionStart = context.Token!.StartIndex;
-        var expression = ParseDefaultClauseExpression(context, tempTable: tableName.Leaf.StartsWith('#'));
+        Expression expression;
+        using (ParserScope.Enter(ref context.ColumnsDatabase, TableDatabaseFor(context.Batch, tableName.Leaf, context.Batch.DatabaseForName(tableName))))
+            expression = ParseDefaultClauseExpression(context, DeclaringTable.Table, tempTable: tableName.Leaf.StartsWith('#'));
         string definition;
         if (parenthesized)
         {

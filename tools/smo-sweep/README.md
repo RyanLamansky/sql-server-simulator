@@ -14,6 +14,8 @@ The database is one both sides have: `WideWorldImporters` is Microsoft's sample,
 The real server is only read.
 The real side takes somewhat longer than the main test suite, having a thousand system procedures more to describe, and the simulator's side less.
 
+A sweep that couldn't open the database, or left something out, says so and doesn't exit 0, and what it did read isn't taken for that side's report.
+
 The reports are in `TestResults/smo-sweep/`: what each side answered, `diff.json` with every property of both, and `triage.md`, which is the one to read.
 It sorts what differs:
 
@@ -25,5 +27,5 @@ It sorts what differs:
 On 2026-12-31, against 17.0.5075.4, 61,700 of the properties both have agreed, and the unexplained ones were the names of six system functions' result variables, which a module's text holds.
 A system module's text is never read, on either side.
 
-`--workers 1` walks with a single connection, which with `SMO_SWEEP_SQLLOG=1` puts every statement SMO sends into `progress.log` beside the property that asked for it.
+`--workers 1` walks with a single connection, which with `SMO_SWEEP_SQLLOG=1` puts every statement SMO sends into `progress-<side>.log` beside the property that asked for it.
 What it finds is mended in the engine and pinned in [`SqlServerSimulator.Tests.Smo`](../../tests/SqlServerSimulator.Tests.Smo) or the catalog tests.

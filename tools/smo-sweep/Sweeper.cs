@@ -95,7 +95,7 @@ sealed class Sweeper
         var all = new List<Task>(workerTasks) { nonTableTask };
         bool allDone = Task.WaitAll([.. all], overallCapMs);
         if (!allDone)
-            Console.Error.WriteLine($"!! OVERALL CAP {overallCapMs}ms hit — merging completed tasks only");
+            LeftOut($"the time allowed, {overallCapMs / 1000} s, ran out");
 
         // Merge after every task has settled (or the cap fired): safe because each sub
         // buffer is written only by its own worker thread and no task is still writing to
@@ -103,14 +103,14 @@ sealed class Sweeper
         if (nonTableTask.IsCompletedSuccessfully)
             _outcomes.AddRange(primarySub.Outcomes);
         else
-            Console.Error.WriteLine("!! primary non-table walk did not complete cleanly — omitted");
+            LeftOut("what isn't a table");
 
         for (int i = 0; i < workers; i++)
         {
             if (workerTasks[i].IsCompletedSuccessfully && workerSweepers[i] is { } s)
                 _outcomes.AddRange(s.Outcomes);
             else
-                Console.Error.WriteLine($"!! worker {i} did not complete cleanly ({buckets[i].Count} tables) — omitted");
+                LeftOut($"worker {i}'s {buckets[i].Count} tables");
         }
     }
 
@@ -489,7 +489,7 @@ sealed class Sweeper
         t.Start();
         bool finished = t.Join(timeoutMs);
         if (!finished)
-            Console.Error.WriteLine($"    !! TIMEOUT ({timeoutMs}ms) at {hb.Member}");
+            LeftOut($"{hb.Member}, not read in {timeoutMs / 1000} s");
         return finished;
     }
 
@@ -572,7 +572,18 @@ sealed class Sweeper
     static StreamWriter CreateProgressLog()
     {
         Directory.CreateDirectory(Reports);
-        return new StreamWriter(ReportPath("progress.log"), append: false) { AutoFlush = true };
+        return new StreamWriter(ReportPath($"progress-{Environment.GetCommandLineArgs().ElementAtOrDefault(1)}.log"), append: false) { AutoFlush = true };
+    }
+
+    private static int omissions;
+
+    /// <summary>How many parts of the walk have no answer in the report.</summary>
+    internal static int Omissions => omissions;
+
+    internal static void LeftOut(string what)
+    {
+        Interlocked.Increment(ref omissions);
+        Console.Error.WriteLine($"LEFT OUT: {what}");
     }
 
     /// <summary>Where the reports go, which git ignores.</summary>

@@ -119,11 +119,12 @@ internal sealed class NextValueFor : Expression
         }
         if (context.InDefaultClause && sequenceName.Count >= 3 && sequenceName[sequenceName.Count - 3] is { Length: > 0 })
             throw SimulatedSqlException.SequenceDatabaseNameInDefault();
-        if (pendingRefusal is not null && !context.Batch.TryResolveSequence(sequenceName, out _))
+        if ((pendingRefusal is not null || context.InSkippedInitializer) && !context.Batch.TryResolveSequence(sequenceName, out _))
         {
             // The sequence's own absence defers nothing of the refusal, which
             // waits only on the statement's sources (probed 2026-10-06 against
-            // SQL Server 2025), so the walk reads on over a stand-in.
+            // SQL Server 2025), nor of a DECLARE's other variables (probed
+            // 2026-12-31), so the walk reads on over a stand-in.
             this.Sequence = new Sequence(context.Batch.Parser.CurrentDatabase.Schemas[Database.DefaultSchemaName], sequenceName.Leaf, 0, default, SqlType.BigInt, 1, 1, long.MinValue, long.MaxValue, cycle: false);
             return;
         }

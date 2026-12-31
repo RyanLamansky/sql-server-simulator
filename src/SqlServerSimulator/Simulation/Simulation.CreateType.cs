@@ -88,6 +88,7 @@ partial class Simulation
         // against the now-complete column set.
         SqlType ResolveComputedReference(MultiPartName reference)
         {
+            RejectOtherQualifier(context.Batch.CurrentDatabase, reference, "");
             for (var i = 0; i < heapColumns.Count; i++)
             {
                 if (heapColumns[i] is { } existing && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
@@ -112,6 +113,7 @@ partial class Simulation
         {
             if (Parser.Expressions.XmlMethodCall.AppearsIn(pending.Expression))
                 throw SimulatedSqlException.XmlMethodInComputedColumn(pending.Name, typeName.Leaf, "CREATE TABLE", tableVariable: false);
+            RejectNullComputedColumn(pending.Expression, pending.Definition, pending.Index + 1);
             var resolvedType = pending.Expression.GetSqlType(context.Batch, ResolveComputedReference);
             int? computedMaxLength = resolvedType switch
             {
@@ -129,8 +131,6 @@ partial class Simulation
                 isPersisted: pending.Persisted,
                 computedDefinition: pending.Definition);
         }
-        RejectOversizedMinimumRow([.. heapColumns!], typeName.Leaf);
-
         // No CHECK predicate may read a non-persisted computed column —
         // Msg 1764, ahead of the Msg 8141 walk. Same as CREATE TABLE.
         BindCheckConstraints(context.Batch, heapColumns, pendingChecks);
@@ -147,6 +147,12 @@ partial class Simulation
         context.Batch.LockDefinitionName(schema, typeName.Leaf, DefinitionNameUse.Creates, types: true);
         if (TypeNameIsTaken(context, schema, typeName))
             throw SimulatedSqlException.TypeAlreadyExists(typeName.ToString());
+        foreach (var pending in pendingComputed)
+        {
+            if (pending.Persisted)
+                RejectNondeterministicPersisted(context, heapColumns, pending.Name, typeName.Leaf, pending.Definition);
+        }
+        RejectOversizedMinimumRow([.. heapColumns!], typeName.Leaf);
         // A memory-optimized table type needs an index, though no primary key
         // or container (probed 2026-10-02 against SQL Server 2025).
         ValidateTableDeclaration(database: null, typeName.Leaf, new(memoryOptimization.MemoryOptimized, durability: 1), heapColumns, pendingKeys, pendingIndexes);

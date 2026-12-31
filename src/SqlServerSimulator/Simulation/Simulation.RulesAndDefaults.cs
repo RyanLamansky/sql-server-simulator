@@ -60,7 +60,7 @@ partial class Simulation
         }
         else
         {
-            defaultExpression = ParseDefaultClauseExpression(context);
+            defaultExpression = ParseDefaultClauseExpression(context, DeclaringTable.Variable);
         }
 
         RejectStatementAfterModuleBody(context, name.Leaf);

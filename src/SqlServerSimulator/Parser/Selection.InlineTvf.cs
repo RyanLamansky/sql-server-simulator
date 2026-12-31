@@ -44,7 +44,8 @@ partial class Selection
     /// <see cref="ParserContext.BrowseFlatten"/>), counted in <paramref name="columns"/>.
     /// </param>
     /// <param name="lockHints">The lock hints of the references the call is read through, for the tables its body reads.</param>
-    internal static Selection ForInlineTvf(InlineTableValuedFunction function, Expression?[] arguments, MultiPartName writtenName, HeapColumn[]? columns = null, bool browseFlatten = false, TableHintInfo lockHints = default)
+    /// <param name="recursion">The limit of the statement the call stands in, for the recursive CTEs of the body.</param>
+    internal static Selection ForInlineTvf(InlineTableValuedFunction function, Expression?[] arguments, MultiPartName writtenName, HeapColumn[]? columns = null, bool browseFlatten = false, TableHintInfo lockHints = default, RecursionLimit? recursion = null)
     {
         columns ??= function.OutputColumns;
         var schema = new SqlType[columns.Length];
@@ -57,7 +58,7 @@ partial class Selection
         // The plan the closure belongs to, whose reader demand each run hands
         // the body; assigned once the plan exists.
         Selection? self = null;
-        var body = new InlinedBodyPlan();
+        var body = new InlinedBodyPlan(recursion);
         self = new Selection(
             schema,
             columnNames,

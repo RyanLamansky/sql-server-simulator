@@ -729,4 +729,68 @@ public sealed class CommonTableExpressionTests
     [DataRow("throw", 102)]
     public void PrefixOnAnotherStatement_IsASyntaxError(string statement, int number) =>
         new Simulation().AssertSqlError("with c as (select 1 a) " + statement, number);
+
+    /// <summary>
+    /// The statement's limit is that of every recursive CTE it reads: in a
+    /// view, a view over it, an inline function, a derived table or a
+    /// subquery (each probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select count(*) from v option (maxrecursion 200)", 200)]
+    [DataRow("select count(*) from over_v option (maxrecursion 0)", 200)]
+    [DataRow("select count(*) from f(200) option (maxrecursion 200)", 200)]
+    [DataRow("select count(*) from (values (150), (200)) n(top_) cross apply f(n.top_) option (maxrecursion 200)", 350)]
+    [DataRow("select (select max(i) from v) option (maxrecursion 200)", 200)]
+    [DataRow("with c as (select i from v) select count(*) from c option (maxrecursion 200)", 200)]
+    [DataRow("declare @n int; select @n = count(*) from v option (maxrecursion 200); select @n", 200)]
+    [DataRow("declare @t table (i int); insert @t select i from v option (maxrecursion 200); select count(*) from @t", 200)]
+    [DataRow("declare @t table (i int); insert @t values (150), (300); delete @t where i in (select i from v) option (maxrecursion 200); select count(*) from @t", 1)]
+    [DataRow("declare @t table (i int, j int); merge @t t using v on t.i = v.i when not matched then insert (i) values (v.i) option (maxrecursion 200); select count(*) from @t", 200)]
+    public void MaxRecursion_ReachesTheViewsAndInlineFunctionsRead(string sql, int expected)
+        => AreEqual(expected, WithRecursiveBodies().ExecuteScalar(sql));
+
+    [TestMethod]
+    [DataRow("select count(*) from v")]
+    [DataRow("select count(*) from f(200)")]
+    [DataRow("select count(*) from v option (maxrecursion 200); select count(*) from v")]
+    [DataRow("select count(*) from m() option (maxrecursion 200)")]
+    public void MaxRecursion_IsOneStatementsOwn(string sql)
+        => WithRecursiveBodies().AssertSqlError(sql, 530, "The statement terminated. The maximum recursion 100 has been exhausted before statement completion.");
+
+    /// <summary>A plan the cache replays keeps the limit it was compiled with.</summary>
+    [TestMethod]
+    public void MaxRecursion_OfAReplayedPlan()
+    {
+        using var connection = WithRecursiveBodies().CreateOpenConnection();
+        for (var run = 0; run < 3; run++)
+        {
+            AreEqual(200, connection.CreateCommand("select count(*) from v option (maxrecursion 200)").ExecuteScalar());
+            AreEqual(530, Throws<SimulatedSqlException>(() => connection.CreateCommand("select count(*) from v").ExecuteScalar()).Number);
+        }
+    }
+
+    /// <summary>Msg 530 ends the batch and rolls its transaction back, where most errors of a query end the query alone.</summary>
+    [TestMethod]
+    [DataRow("begin tran; select count(*) from v; insert ran values (1)")]
+    [DataRow("begin tran; if exists (select 1 from v where i = 150) insert ran values (1); insert ran values (2)")]
+    [DataRow("begin tran; declare @n int = (select count(*) from v); insert ran values (1)")]
+    public void MaxRecursionExhausted_EndsTheBatch(string sql)
+    {
+        var simulation = WithRecursiveBodies();
+        _ = simulation.ExecuteNonQuery("create table ran (i int)");
+        using var connection = simulation.CreateOpenConnection();
+        AreEqual(530, Throws<SimulatedSqlException>(() => connection.CreateCommand(sql).ExecuteNonQuery()).Number);
+        AreEqual(0, connection.CreateCommand("select @@trancount + (select count(*) from ran)").ExecuteScalar());
+    }
+
+    private static Simulation WithRecursiveBodies()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create view v as with n as (select 1 i union all select i + 1 from n where i < 200) select i from n",
+            "create view over_v as select i from v",
+            "create function f (@top int) returns table as return with n as (select 1 i union all select i + 1 from n where i < @top) select i from n",
+            "create function m () returns @r table (i int) as begin insert @r select i from v; return end");
+        return simulation;
+    }
 }

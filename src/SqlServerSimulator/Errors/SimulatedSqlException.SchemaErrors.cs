@@ -9,9 +9,10 @@ partial class SimulatedSqlException
     /// Mimics SQL Server error 1701: a CREATE or ALTER TABLE whose smallest
     /// row can never fit within the per-row size limit (8060 bytes), naming
     /// that size and its overhead (probed 2026-10-01 against SQL Server 2025).
+    /// It ends the batch and the transaction (probed 2026-12-31).
     /// </summary>
     internal static SimulatedSqlException RowSizeExceedsMaximum(string tableName, int minimum, int overhead, int max) =>
-        new($"Creating or altering table '{tableName}' failed because the minimum row size would be {minimum}, including {overhead} bytes of internal overhead. This exceeds the maximum allowable table row size of {max} bytes.", 1701, 16, 1);
+        new($"Creating or altering table '{tableName}' failed because the minimum row size would be {minimum}, including {overhead} bytes of internal overhead. This exceeds the maximum allowable table row size of {max} bytes.", 1701, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 15048: the integer supplied to
@@ -1149,11 +1150,12 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 11736: two references to one sequence in a
-    /// <c>SET</c> or a variable-assigning <c>SELECT</c> (probed 2026-10-04
+    /// <c>SET</c>, a <c>DECLARE</c> or a variable-assigning <c>SELECT</c>,
+    /// refused compiling the statement (probed 2026-10-04 and 2026-12-31
     /// against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException NextValueForTwiceInAssignment() =>
-        new("Only one instance of NEXT VALUE FOR function per sequence object is allowed in SET or SELECT with variable assignment.", 11736, 16, 1) { TerminatesBatch = true };
+        new SimulatedSqlException("Only one instance of NEXT VALUE FOR function per sequence object is allowed in SET or SELECT with variable assignment.", 11736, 16, 1).RefusedCompiling();
 
     /// <summary>
     /// Mimics SQL Server error 11732 / 11733, which <c>sp_sequence_get_range</c>
@@ -4687,8 +4689,9 @@ partial class SimulatedSqlException
     /// expression is nondeterministic. Probe-confirmed verbatim at every
     /// declaration site — <c>CREATE TABLE</c>'s inline form, <c>ALTER TABLE …
     /// ADD</c> and <c>ALTER COLUMN … ADD PERSISTED</c> — with the table named
-    /// unqualified.
+    /// unqualified. It ends the batch and the transaction (probed 2026-12-31
+    /// against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException ComputedColumnCannotBePersisted(string columnName, string tableName) =>
-        new($"Computed column '{columnName}' in table '{tableName}' cannot be persisted because the column is non-deterministic.", 4936, 16, 1);
+        new($"Computed column '{columnName}' in table '{tableName}' cannot be persisted because the column is non-deterministic.", 4936, 16, 1) { AbortsAsUnderXactAbort = true };
 }

@@ -164,7 +164,7 @@ Every neighbouring pair below was probed directly (SQL Server 2025, 2026-08-05).
 
 **`CHOOSE` is named in Msg 11741's text and accepts a reference anyway** — in the index slot as much as a value slot (probe-confirmed), so it doesn't route through the refusal.
 
-**Msg 11736** refuses one sequence drawn twice across a variable-assigning `SELECT`, as the statement runs, ending the batch (probed 2026-10-04).
+**Msg 11736** refuses one sequence drawn twice across a variable-assigning `SELECT`, a `DECLARE` or a `SET`, as the batch compiles, or as the statement runs where the batch creates the sequence (probed 2026-10-04 and 2026-12-31).
 A `TOP` count's reference is never evaluated before its refusal settles, so it draws nothing.
 
 **An `OVER` on the reference lifts exactly one refusal, #4.**

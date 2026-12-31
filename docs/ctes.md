@@ -7,11 +7,12 @@ Both non-recursive and recursive forms modeled.
 CTE name shadows a real table for the prefixed statement.
 Multiple comma-separated CTEs cascade — later ones see earlier ones.
 
-**Recursive form**: anchor branches (no self-ref) run once into a seed rowset; recursive branches (one self-ref each) iterate against the previous rowset until empty or `MaxRecursion` trips Msg 530.
+**Recursive form**: anchor branches (no self-ref) run once into a seed rowset; recursive branches (one self-ref each) iterate against the previous rowset until empty or the limit trips Msg 530.
 Each iteration's rows are in hand as it starts, so a few of them drive the join to the next level, seeking it, wherever the member's FROM names the CTE (`FROM o JOIN c ON o.pid = c.id`).
-Default 100; `OPTION (MAXRECURSION N)` overrides; `0` disables.
+The limit is 100 levels unless the statement's `OPTION (MAXRECURSION N)` says otherwise, `0` lifting it.
+It is the statement's (`RecursionLimit`), so it governs the recursive CTEs of every view and inline function the statement reads, however deep, and none of a scalar or multi-statement function's, whose statements are their own (probed 2026-12-31 against SQL Server 2025).
 The limit counts levels that produce rows: a level past it that comes back empty ends the recursion, and one that produces rows is Msg 530 after the levels within the limit were sent, so `n < 101` under the default answers 101 rows (probed 2026-10-26 against SQL Server 2025).
-**Not modeled yet**: a statement's `OPTION (MAXRECURSION N)` reaching a recursive CTE in a view it reads, which real applies — the view's CTE keeps the default 100 here; and a body whose every branch reads itself (`SELECT i FROM n UNION ALL SELECT 1`, the self-reference first) is Msg 252 here where real reports Msg 246, no anchor member (probed 2026-10-26 against SQL Server 2025).
+**Not modeled yet**: a body whose every branch reads itself (`SELECT i FROM n UNION ALL SELECT 1`, the self-reference first) is Msg 252 here where real reports Msg 246, no anchor member (probed 2026-10-26 against SQL Server 2025).
 
 Errors:
 - **Msg 240**: anchor and recursive parts produce different per-column types (strict type-equality, no Promote-style widening — must explicitly cast).
@@ -21,7 +22,7 @@ Errors:
 - **Msg 247**: anchor branch appears after a recursive branch.
 - **Msg 252**: self-reference but no top-level UNION ALL splitting it from an anchor; also fires when UNION-without-ALL is used between branches.
 - **Msg 253**: one recursive branch references the CTE more than once.
-- **Msg 530**: MAXRECURSION exceeded.
+- **Msg 530**: MAXRECURSION exceeded, which ends the batch and rolls its transaction back (probed 2026-12-31 against SQL Server 2025).
 - **Msg 8155** for each column with no name, in the body or a list, whether or not anything reads the CTE (probed 2026-12-27 against SQL Server 2025).
 - **Msg 239** duplicate CTE name; **Msg 8158**/**8159** rename-list count mismatch; **Msg 1033** ORDER BY in CTE body without TOP/OFFSET/FETCH.
 
@@ -63,7 +64,7 @@ The **anchor** member and a **non-recursive** CTE keep every one of these constr
 
 An `ORDER BY` in the CTE body is Msg 1033, and two self-references in one member Msg 253, as on real.
 
-`OPTION (MAXRECURSION N)` parses inside `Selection.ParseQueryExpression` after ORDER BY/OFFSET/FETCH and writes to every binding in scope.
+`OPTION (MAXRECURSION N)` parses inside `Selection.ParseQueryExpression` after ORDER BY/OFFSET/FETCH, once everything it limits has been read.
 The rest of the statement `OPTION (…)` list parses here too — see [`query-hints.md`](query-hints.md) for which hints carry meaning and which are accepted and discarded.
 EF emits non-recursive CTEs in some shapes (TPC inheritance, certain Distinct/OrderBy/Skip patterns); recursive CTEs only via raw SQL.
 

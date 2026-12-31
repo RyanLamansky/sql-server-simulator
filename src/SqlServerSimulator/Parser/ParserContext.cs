@@ -370,6 +370,18 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public List<FromSource>? BodySeekShapeHolders;
 
+    /// <summary>Clears what <see cref="BodySeekShapeHolders"/> lists, a statement's parse being over or its plan about to be kept.</summary>
+    public void ReleaseViewBodies()
+    {
+        // A view body binding inside the statement settles its own query
+        // first; what its holders keep is the enclosing statement's to judge.
+        if (this.BodySeekShapeHolders is not { } holders || this.Batch.BindsModuleDefinition)
+            return;
+        foreach (var holder in holders)
+            holder.BodySeekShape = null;
+        this.BodySeekShapeHolders = null;
+    }
+
     /// <summary>
     /// An inline join hint was written in the statement, which fixes the join
     /// order and earns Msg 8625 unless the <c>OPTION</c> clause forces the
@@ -513,6 +525,9 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// draws (see <see cref="Expressions.NextValueFor"/>).
     /// </summary>
     public bool DefaultOfTableVariable;
+
+    /// <summary>Whose default, check or computed column is being parsed.</summary>
+    public DeclaringTable DeclaringTable;
 
     /// <summary>
     /// True while a filtered index's or statistic's <c>WHERE</c> predicate
@@ -739,9 +754,24 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// here. Mirrors <see cref="AggregateCollector"/> / <see cref="WindowCollector"/>:
     /// collecting at construction catches a reference at any nesting depth
     /// without a tree walk. INSERT installs one around its <c>VALUES</c> tuple
-    /// parse to enforce Msg 11731.
+    /// parse to enforce Msg 11731, and an assignment to a variable one to
+    /// enforce Msg 11736 (<see cref="RejectSequenceDrawnTwice"/>).
     /// </summary>
     public List<Schemas.Sequence>? SequenceCollector;
+
+    /// <summary>Raises Msg 11736 where the assignments of one statement, whose sequences <paramref name="assigned"/> holds, draw one of them twice.</summary>
+    public static void RejectSequenceDrawnTwice(List<Schemas.Sequence> assigned)
+    {
+        if (assigned.Count > 1 && assigned.Count != assigned.Distinct().Count())
+            throw SimulatedSqlException.NextValueForTwiceInAssignment();
+    }
+
+    /// <summary>
+    /// Set while a <c>DECLARE</c>'s initializer is parsed without being run,
+    /// where a sequence that doesn't exist yet leaves the rest of the
+    /// statement to read (<see cref="Expressions.NextValueFor"/>).
+    /// </summary>
+    public bool InSkippedInitializer;
 
     /// <summary>
     /// When non-null, every <see cref="Expressions.WindowExpression"/>
@@ -1154,6 +1184,12 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// prefix is in scope.
     /// </summary>
     public Dictionary<string, CteBinding>? CteBindings;
+
+    /// <summary>The limit of the statement being parsed, once something of it asked (<see cref="RecursionOfStatement"/>); cleared as a statement begins, whose limit is no other's.</summary>
+    public RecursionLimit? Recursion;
+
+    /// <summary>The limit of the statement being parsed, for a CTE, view or inline function it reads to hold.</summary>
+    public RecursionLimit RecursionOfStatement() => this.Recursion ??= new RecursionLimit();
 
     /// <summary>
     /// The namespace bindings a <c>WITH XMLNAMESPACES (…)</c> prefix declares,
@@ -1908,6 +1944,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
         public readonly Expressions.Reference? ScalarOnlyColumnReference = context.ScalarOnlyColumnReference;
         public readonly List<Expressions.Reference>? FromSourceColumnSink = context.FromSourceColumnSink;
         public readonly List<Selection.JoinHintSite>? JoinHintSites = context.JoinHintSites;
+        public readonly RecursionLimit? Recursion = context.Recursion;
         public readonly Token? LastToken = context.LastToken;
         public readonly RecursiveMemberConstructs RecursiveBranchConstructs = context.RecursiveBranchConstructs;
         public readonly int ColumnReferencesParsed = context.ColumnReferencesParsed;
@@ -1946,6 +1983,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
         this.ScalarOnlyColumnReference = state.ScalarOnlyColumnReference;
         this.FromSourceColumnSink = state.FromSourceColumnSink;
         this.JoinHintSites = state.JoinHintSites;
+        this.Recursion = state.Recursion;
         this.RecursiveBranchConstructs = state.RecursiveBranchConstructs;
         this.ColumnReferencesParsed = state.ColumnReferencesParsed;
         this.AggregatesParsed = state.AggregatesParsed;

@@ -1079,10 +1079,10 @@ internal static partial class BuiltInResources
 
         /// <summary>
         /// Whether the object is a T-SQL module — every kind but an extended
-        /// procedure — and so has a <c>sys.system_sql_modules</c> row and
+        /// procedure and a table — and so has a <c>sys.system_sql_modules</c> row and
         /// answers the module-scoped OBJECTPROPERTY names.
         /// </summary>
-        public readonly bool IsModule = type != "X ";
+        public readonly bool IsModule = type is not ("X " or "U ");
 
         /// <summary>
         /// Whether <c>ExecIsQuotedIdentOn</c> finds QUOTED_IDENTIFIER on, which

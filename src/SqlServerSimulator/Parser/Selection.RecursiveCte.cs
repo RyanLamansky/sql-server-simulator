@@ -6,7 +6,7 @@ namespace SqlServerSimulator.Parser;
 /// Recursive CTE execution: anchor rows feed the first iteration; each
 /// subsequent iteration runs the recursive branches against the previous
 /// iteration's output until the recursion produces zero rows or
-/// <see cref="CteBinding.MaxRecursion"/> trips. The
+/// <see cref="CteBinding.Recursion"/> trips. The
 /// recursive branches arrive apart so each one's parsed plan re-runs
 /// unchanged per iteration.
 /// </summary>
@@ -15,7 +15,7 @@ internal sealed partial class Selection
     /// <summary>
     /// Builds a Selection that, when executed, runs the recursive-CTE
     /// fixed-point loop: anchor rows then iteration-bound recursive rows
-    /// until empty (or <see cref="CteBinding.MaxRecursion"/> trips Msg 530).
+    /// until empty (or <see cref="CteBinding.Recursion"/> trips Msg 530).
     /// The schema and column names are the anchor's — the recursive-CTE body
     /// parser has already enforced strict per-column type equality (Msg 240)
     /// across the recursive branches.
@@ -89,7 +89,7 @@ internal sealed partial class Selection
         // the previous iteration's output, runs all recursive branches,
         // unions their outputs, yields them, and feeds them as the next
         // iteration's input. Stops when an iteration produces no rows.
-        var maxRecursion = binding.MaxRecursion;
+        var maxRecursion = (batch.InheritedRecursion ?? binding.Recursion).Levels;
         var iteration = 0;
         var current = seed;
         while (current.Count > 0)

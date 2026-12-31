@@ -36,7 +36,7 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     /// Mutable so the parser can install the rename-list names after the
     /// body parse without needing to re-create the binding — the recursive
     /// Selection's closure captures this binding by reference and the
-    /// runtime <see cref="CurrentIterationRows"/> / <see cref="MaxRecursion"/>
+    /// runtime <see cref="CurrentIterationRows"/> / <see cref="Recursion"/>
     /// slots must stay reachable through the same instance.
     /// </summary>
     public string[] ColumnNames = columnNames;
@@ -124,11 +124,8 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     public List<byte[]>? CurrentIterationRows;
 
     /// <summary>
-    /// MAXRECURSION cap for the recursive iteration. Default 100 matches
-    /// SQL Server; <c>OPTION (MAXRECURSION N)</c> on the surrounding
-    /// statement overrides; <c>0</c> disables the check. The recursive
-    /// Selection reads this value at execute time so the OPTION clause
-    /// (parsed after the CTE binding) takes effect.
+    /// The recursion's limit where its statement runs it, which a body read by
+    /// another statement takes from that one (<see cref="BatchContext.InheritedRecursion"/>).
     /// </summary>
-    public int MaxRecursion = 100;
+    public RecursionLimit Recursion = null!;
 }

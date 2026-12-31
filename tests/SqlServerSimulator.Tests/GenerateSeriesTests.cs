@@ -471,4 +471,20 @@ public sealed class GenerateSeriesTests
             select is_nullable from sys.dm_exec_describe_first_result_set(N'{sql.Replace("'", "''", StringComparison.Ordinal)}', N'@v int, @s varchar(9)', 0)
             """));
     }
+
+    /// <summary>A constant step of zero is refused as its batch compiles, one a variable holds as the statement runs (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("generate_series(1, 5, 0)")]
+    [DataRow("generate_series(1, 5, 1 - 1)")]
+    [DataRow("generate_series(1.0, 5.0, 0.0)")]
+    [DataRow("generate_series(null, 5, 0)")]
+    public void AConstantZeroStep_IsRefusedCompiling(string series)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int)");
+        _ = sim.AssertSqlError($"insert t values (1); if 1 = 0 select * from {series}", 4199);
+        AreEqual(0, sim.ExecuteScalar("select count(*) from t"));
+        _ = sim.AssertSqlError("insert t values (1); declare @s int = 0; select * from generate_series(1, 5, @s)", 4199);
+        AreEqual(1, sim.ExecuteScalar("select count(*) from t"));
+    }
 }

@@ -1218,7 +1218,8 @@ partial class Simulation
             nullability = Array.ConvertAll(viewColumns, static column => column.Nullable);
             // Once its hints are read, below.
             Selection viewSelection = null!;
-            withHints = hints => viewSelection = Selection.ForView(resolvedView, viewColumns, lockHints: hints).DeferringAs(viewBody);
+            var recursion = context.RecursionOfStatement();
+            withHints = hints => viewSelection = Selection.ForView(resolvedView, viewColumns, lockHints: hints, recursion: recursion).DeferringAs(viewBody);
             demand = (read, fixedRead) => HandMergeBody(viewSelection, read, fixedRead);
             matchView = resolvedView;
             materialize = (batch, rows) =>

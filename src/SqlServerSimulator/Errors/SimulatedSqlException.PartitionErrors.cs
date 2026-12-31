@@ -394,6 +394,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException SwitchTargetNotFound(string writtenName) =>
         new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 29) { AbortsAsUnderXactAbort = true };
 
+    /// <summary>Msg 608: a SWITCH into a temporary table, whose partition the source's database knows nothing of (probed 2026-12-31 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException SwitchTargetPartitionUnknown(long partitionId, int databaseId) =>
+        new($"No catalog entry found for partition ID {partitionId} in database {databaseId}. The metadata is inconsistent. Run DBCC CHECKDB to check for a metadata corruption.", 608, 16, 1) { AbortsAsUnderXactAbort = true };
+
     /// <summary>Msg 13546: a SWITCH out of a system-versioned table.</summary>
     internal static SimulatedSqlException SwitchSystemVersionedSource(string source) =>
         new($"Switching out partition failed on table '{source}' because it is not a supported operation on system-versioned tables. Consider setting SYSTEM_VERSIONING to OFF and trying again.", 13546, 16, 1) { AbortsAsUnderXactAbort = true };

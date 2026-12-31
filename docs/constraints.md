@@ -108,7 +108,8 @@ A table variable's and table type's grammar has no such clause — Msg 102 on th
 ## PERSISTED needs a deterministic expression
 
 `PERSISTED` stores the expression's value once, so real refuses one whose expression it classifies nondeterministic: **Msg 4936**, `Computed column '<col>' in table '<table>' cannot be persisted because the column is non-deterministic.`, with the table named unqualified.
-The gate is applied at every declaration site — `CREATE TABLE`'s inline form and `ALTER TABLE … ADD` — and sits behind the SET-option gate (Msg 1934) that the same declaration already takes.
+The gate is applied at every declaration site, behind the SET-option gate (Msg 1934) that the same declaration already takes.
+A `CREATE TABLE`'s, `CREATE TYPE`'s and `ALTER TABLE`'s is met as the statement runs, as a row too wide is (Msg 1701): a `TRY` catches it, an untaken branch holds it, a taken name is reported first, and it rolls the transaction back; a table variable's ends its batch's compile (probed 2026-12-31 against SQL Server 2025).
 
 Determinism is the same question `OBJECTPROPERTY(…, 'IsDeterministic')` answers for a schema-bound module, so it runs the same walk (see [`catalog-views.md`](catalog-views.md)): the nondeterministic-built-in table, the `CAST` / `CONVERT` **style rule**, and the transitive descent into referenced functions and views.
 That is what makes `CONVERT(varchar(20), <datetime col>, 112)` persistable while style 0 is not, and what leaves `NEWID()` / `GETDATE()` refused whatever wraps them.
@@ -116,6 +117,17 @@ A **`type::Method(…)` static call is not the built-in of the same name** — r
 A *non-persisted* computed column takes no gate at all: it is evaluated per read, so nondeterminism is exactly what it is for.
 
 Two refusals settle the column's type in `CREATE TABLE` whether persisted or not (probed 2026-10-02 against SQL Server 2025): a bare `NULL` body gives it none, which real words as a type it can't find — **Msg 2715** state 6, `Column, parameter, or variable #<position>: Cannot find data type NULL.` — and a body whose collation stays unresolved (`a + b` over two implicit collations) is **Msg 451** state 16, naming `CREATE TABLE statement column <position>`, as a projection's unresolved output column is.
+
+## The functions a default, check or computed column may call
+
+Whose declaration it is decides (`DeclaringTable`, all probed 2026-12-31 against SQL Server 2025).
+
+- **A table's** are its own database's, so a temporary table's are `tempdb`'s: `CREATE TABLE #t (a int DEFAULT dbo.f(1))` finds no `dbo.f` of the current database.
+  A missing one is Msg 342 in a default and Msg 4121 in the other two; one written with its database is Msg 128 in a default and Msg 4120 in the other two, whichever database it is.
+- **A table variable's, a table type's and a function's return table's** call no function of a user's and no method of a CLR type, `geography`'s and `hierarchyid`'s included, whether or not it exists: Msg 4105 in a default, as in a `CREATE DEFAULT`, and Msg 2785 in the other two, or Msg 207 on the schema's name where the function is missing.
+  `$PARTITION` is Msg 4105 there too.
+
+A constraint's refusal carries its Msg 1750.
 
 ## Which CHECK constraints an UPDATE is judged by
 

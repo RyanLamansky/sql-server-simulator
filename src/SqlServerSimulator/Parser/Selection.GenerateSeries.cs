@@ -227,6 +227,9 @@ internal sealed partial class Selection
             throw SimulatedSqlException.Aggregate(errors);
         }
 
+        if (stepExpr is { IsWrittenConstant: true } && ConstantFolding.TryFold(stepExpr, context, out var step) && !step.IsNull && step.CoerceTo(SqlType.Float).AsDouble == 0)
+            throw SimulatedSqlException.GenerateSeriesStepZero(compiling: true);
+
         // Output type: integer args preserve the exact subtype; decimal args
         // promote so the unified scale matches real SQL Server (DECIMAL(10,1) +
         // DECIMAL(10,2) projects DECIMAL(11,2) via SqlType.Promote).

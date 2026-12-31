@@ -678,7 +678,7 @@ public partial class QualityTests
     /// the error log (a failed backup's Msg 3041 and 18204, the 18059 of a reset under an impersonation).
     /// </summary>
     private static readonly int[] CitedButNotRaised = [
-        223, 246, 608, 1724,
+        223, 246, 1724,
         1789, 1969, 2023, 2390, 2503, 3041, 3604, 3624, 3920, 3964,
         4624, 4628, 5061, 5508, 6378, 6947, 7101,
         9341, 9802, 9937, 10525, 10537,

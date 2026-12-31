@@ -256,11 +256,11 @@ partial class Simulation
         // own type.
         SqlType ResolveComputedReference(MultiPartName reference)
         {
+            RejectOtherQualifier(context.Batch.CurrentDatabase, reference, tableName.Leaf);
             for (var i = 0; i < heapColumns.Count; i++)
             {
                 if (heapColumns[i] is { } existing && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
                 {
-                    RejectOtherQualifier(context.Batch.CurrentDatabase, reference, tableName.Leaf);
                     return existing.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(existing.Name, tableName.Leaf)
                         : existing.Type;
@@ -281,10 +281,7 @@ partial class Simulation
         {
             if (Parser.Expressions.XmlMethodCall.AppearsIn(pending.Expression))
                 throw SimulatedSqlException.XmlMethodInComputedColumn(pending.Name, tableName.Leaf, "CREATE TABLE", tableVariable: false);
-            // A bare NULL gives the column no type to take: real reads it as a
-            // type name it can't find (probed 2026-10-02 against SQL Server 2025).
-            if (Expression.IsUntypedNullLiteral(pending.Expression))
-                throw SimulatedSqlException.CannotFindDataType("NULL", pending.Index + 1);
+            RejectNullComputedColumn(pending.Expression, pending.Definition, pending.Index + 1);
             if (context.Connection.Simulation.DeclaresColumnEncryption)
                 Parser.Expressions.Reference.RejectEncryptedArguments(pending.Expression, ResolveComputedReference, context.Batch);
             var resolvedType = pending.Expression.GetSqlType(context.Batch, ResolveComputedReference);
@@ -317,11 +314,6 @@ partial class Simulation
                 refused.AbortsAsUnderXactAbort = true;
                 throw refused;
             }
-            // …and refuses one whose expression isn't deterministic at all
-            // (Msg 4936), since the stored value could then disagree with a
-            // fresh evaluation.
-            if (pending.Persisted)
-                RejectNondeterministicPersisted(context, heapColumns, pending.Name, tableName.Leaf, pending.Definition);
             // A numeric-spelled peer names the expression that reads it.
             Parser.Expressions.Reference.MarkNumericSpelled(pending.Expression, name => heapColumns.Exists(
                 peer => peer is { SpelledNumeric: true } && context.DeclaredNames.Equals(peer.Name, name.Leaf)));
@@ -346,8 +338,6 @@ partial class Simulation
             for (var i = 0; i < padded.Length; i++)
                 heapColumns[i] = padded[i];
         }
-
-        RejectOversizedMinimumRow([.. heapColumns!], tableName.Leaf);
 
         // A CHECK predicate — inline or table-level — may not read a
         // non-persisted computed column (Msg 1764). Runs ahead of the Msg 8141
@@ -440,6 +430,16 @@ partial class Simulation
         // procedures the session sees (probed 2026-10-16 against SQL Server 2025).
         if (isTempTable && context.Batch.HasTemporaryProcedure(tableName.Leaf))
             throw SimulatedSqlException.ThereIsAlreadyAnObject(tableName.Leaf);
+        // Both run ahead of a constraint's name, and of what the table is
+        // placed on in the first's case (probed 2026-12-31 against SQL Server
+        // 2025). A persisted value a fresh evaluation could disagree with is
+        // no value to keep.
+        foreach (var pending in pendingComputed)
+        {
+            if (pending.Persisted)
+                RejectNondeterministicPersisted(context, heapColumns, pending.Name, tableName.Leaf, pending.Definition);
+        }
+        RejectOversizedMinimumRow([.. heapColumns!], tableName.Leaf);
         RejectTakenConstraintNames(isTempTable ? null : schema, tableName.Leaf, constraintNames, isTempTable ? context.Batch : null);
         ValidateTableDeclaration(createTargetDatabase, tableName.Leaf, memoryOptimization, heapColumns, pendingKeys, pendingIndexes);
 
@@ -2650,11 +2650,13 @@ partial class Simulation
             context.MoveNextRequired();
             var computedStart = context.Token.StartIndex;
             // A computed column is another construct Msg 11719 names.
+            var declaring = isTableVariable || isTableType ? DeclaringTable.Variable : DeclaringTable.Table;
             Expression computed;
             var computedAggregates = new List<Parser.Expressions.AggregateExpression>();
             using (context.EnterNextValueForScope(NextValueForScope.Nested))
             using (ParserScope.Enter(ref context.InScalarDefinition, true))
             using (ParserScope.Enter(ref context.AggregateCollector, computedAggregates))
+            using (ParserScope.Enter(ref context.DeclaringTable, declaring))
             {
                 computed = Expression.Parse(context);
             }
@@ -2940,11 +2942,11 @@ partial class Simulation
                     if (isTableType)
                     {
                         using (context.EnterNextValueForScope(NextValueForScope.Nested))
-                            defaultExpression = ParseDefaultClauseExpression(context);
+                            defaultExpression = ParseDefaultClauseExpression(context, DeclaringTable.Variable);
                     }
                     else
                     {
-                        defaultExpression = ParseDefaultClauseExpression(context, tempTable: !isTableVariable && tableName.StartsWith('#'), tableVariable: isTableVariable);
+                        defaultExpression = ParseDefaultClauseExpression(context, isTableVariable ? DeclaringTable.Variable : DeclaringTable.Table, tempTable: !isTableVariable && tableName.StartsWith('#'), tableVariable: isTableVariable);
                     }
                     defaultDefinition = context.CanonicalDefinitionFrom(defaultStart, predicate: false) ?? $"({context.SourceTextFrom(defaultStart)})";
                     continue;
@@ -2978,7 +2980,7 @@ partial class Simulation
                         case ReservedKeyword { Keyword: Keyword.Check }:
                             if (inlineCheckSeen)
                                 throw SimulatedSqlException.MultipleColumnConstraints("CHECK", columnName.Value, tableName);
-                            var namedCheck = ParseInlineCheckPredicate(context, refusesNotForReplication: false);
+                            var namedCheck = ParseInlineCheckPredicate(context, ofTableVariable: false);
                             pendingChecks.Add((namedConstraint.Value, namedCheck.Predicate, columnName.Value, namedCheck.Definition, namedCheck.NotForReplication));
                             inlineCheckSeen = true;
                             continue;
@@ -3582,29 +3584,19 @@ partial class Simulation
     /// column-list's closing paren). A <c>NOT FOR REPLICATION</c> between the
     /// keyword and the predicate is read and reported.
     /// </summary>
-    private static (BooleanExpression Predicate, string Definition, bool NotForReplication) ParseInlineCheckPredicate(ParserContext context, bool refusesNotForReplication)
+    private static (BooleanExpression Predicate, string Definition, bool NotForReplication) ParseInlineCheckPredicate(ParserContext context, bool ofTableVariable)
     {
         context.MoveNextRequired();
         // A table variable's or table type's grammar has no NOT FOR
         // REPLICATION: Msg 102 on the NOT (probed 2026-09-26).
-        if (refusesNotForReplication && context.Token is ReservedKeyword { Keyword: Keyword.Not })
+        if (ofTableVariable && context.Token is ReservedKeyword { Keyword: Keyword.Not })
             throw SimulatedSqlException.SyntaxErrorNear(context.Token);
         var notForReplication = TryConsumeNotForReplication(context);
         if (context.Token is not Operator { Character: '(' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextRequired();
         var predicateStart = context.Token.StartIndex;
-        // A CHECK constraint is the first construct real's Msg 11719 names
-        // (probe-confirmed 2026-08-05 for the inline column form).
-        BooleanExpression predicate;
-        var checkAggregates = new List<Parser.Expressions.AggregateExpression>();
-        using (context.EnterNextValueForScope(NextValueForScope.Nested))
-        using (ParserScope.Enter(ref context.InScalarDefinition, true))
-        using (ParserScope.Enter(ref context.AggregateCollector, checkAggregates))
-        {
-            predicate = BooleanExpression.Parse(context);
-        }
-        Selection.RefuseClauseAggregates(context.Batch, checkAggregates, static () => SimulatedSqlException.AggregateInComputedOrCheck());
+        var predicate = ParseCheckExpression(context, ofTableVariable ? DeclaringTable.Variable : DeclaringTable.Table);
 
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -3615,6 +3607,31 @@ partial class Simulation
         // the statement.
         context.MoveNextOptional();
         return (predicate, definition, notForReplication);
+    }
+
+    /// <summary>Parses a CHECK constraint's predicate, the cursor on its first token.</summary>
+    private static BooleanExpression ParseCheckExpression(ParserContext context, DeclaringTable declaring)
+    {
+        // A CHECK constraint is the first construct real's Msg 11719 names
+        // (probe-confirmed 2026-08-05 for the inline column form).
+        BooleanExpression predicate;
+        var aggregates = new List<Parser.Expressions.AggregateExpression>();
+        using (context.EnterNextValueForScope(NextValueForScope.Nested))
+        using (ParserScope.Enter(ref context.InScalarDefinition, true))
+        using (ParserScope.Enter(ref context.AggregateCollector, aggregates))
+        using (ParserScope.Enter(ref context.DeclaringTable, declaring))
+        {
+            try
+            {
+                predicate = BooleanExpression.Parse(context);
+            }
+            catch (SimulatedSqlException refused) when (refused.Number is 2785 or 4120)
+            {
+                throw SimulatedSqlException.ConstraintRefusedCompiling(refused);
+            }
+        }
+        Selection.RefuseClauseAggregates(context.Batch, aggregates, static () => SimulatedSqlException.AggregateInComputedOrCheck());
+        return predicate;
     }
 
     /// <summary>
@@ -5687,15 +5704,24 @@ partial class Simulation
     /// named-constraint <c>… DEFAULT (v) FOR w</c>).
     /// </para>
     /// </remarks>
-    private static Expression ParseDefaultClauseExpression(ParserContext context, bool tempTable = false, bool tableVariable = false)
+    private static Expression ParseDefaultClauseExpression(ParserContext context, DeclaringTable declaring, bool tempTable = false, bool tableVariable = false)
     {
+        using var declaringTable = ParserScope.Enter(ref context.DeclaringTable, declaring);
         using var defaultClause = ParserScope.Enter(ref context.InDefaultClause, true);
         using var inTempdb = ParserScope.Enter(ref context.DefaultResolvesInTempdb, tempTable);
         using var ofTableVariable = ParserScope.Enter(ref context.DefaultOfTableVariable, tableVariable);
         using var scalarOnly = context.EnterScalarOnlyOperand();
         var aggregates = new List<Parser.Expressions.AggregateExpression>();
         using var collectsAggregates = ParserScope.Enter(ref context.AggregateCollector, aggregates);
-        var expression = Expression.Parse(context);
+        Expression expression;
+        try
+        {
+            expression = Expression.Parse(context);
+        }
+        catch (SimulatedSqlException refused) when (refused.Number == 2785)
+        {
+            throw SimulatedSqlException.ConstraintRefusedCompiling(refused);
+        }
         if (context.ScalarOnlyColumnReference is not null)
             throw Expression.ScalarOnlyOperandError(context);
         // In the words of a WHERE's (probed 2026-12-29 against SQL Server 2025).
@@ -5775,6 +5801,18 @@ partial class Simulation
             throw SimulatedSqlException.ComputedColumnAccessesDataForIndex(column.Name, tableName, viaConstraint);
         if (!Schemas.ComputedColumnPrecision.IsPrecise(scope, column.Type, definition))
             throw SimulatedSqlException.ComputedColumnImpreciseForIndex(indexName, tableName, column.Name, viaConstraint);
+    }
+
+    /// <summary>
+    /// Refuses a computed column that is a bare <c>NULL</c>, which gives it no
+    /// type to take: real reads it as a type name it can't find (probed
+    /// 2026-10-02 and 2026-12-31 against SQL Server 2025). A call the compile
+    /// put off reads as NULL too, and its text tells the two apart.
+    /// </summary>
+    private static void RejectNullComputedColumn(Expression expression, string definition, int column)
+    {
+        if (Expression.IsUntypedNullLiteral(expression) && definition.AsSpan().Trim("() ").Equals("NULL", StringComparison.OrdinalIgnoreCase))
+            throw SimulatedSqlException.CannotFindDataType("NULL", column);
     }
 
     /// <summary>

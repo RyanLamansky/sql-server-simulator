@@ -1581,6 +1581,9 @@ internal sealed partial class BatchContext
     /// </summary>
     public Selection.TableHintInfo InheritedLockHints;
 
+    /// <summary>The limit of the statement that reads the view or inline function whose body this runs; null for any other batch.</summary>
+    public RecursionLimit? InheritedRecursion;
+
     /// <summary>
     /// Non-null when this batch is executing a trigger body. Holds the
     /// <c>INSERTED</c> / <c>DELETED</c> pseudo-tables (materialized from

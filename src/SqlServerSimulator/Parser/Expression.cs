@@ -532,7 +532,7 @@ internal abstract class Expression : ExpressionNode
                             // exist only where the host enabled CLR.
                             if (context.Simulation.EnableClr && ClrTypeMemberCall.ReceiverType(expression, context) is { } clrType)
                             {
-                                context.Batch.CurrentStatement.MarkOpensTransaction();
+                                NoteClrMember(context);
                                 expression = ClrTypeMemberCall.ParseInstance(expression, clrType, name.Value, context);
                                 continue;
                             }
@@ -566,7 +566,7 @@ internal abstract class Expression : ExpressionNode
                                 var probe = context.GetNextOptional();
                                 if (probe is Operator { Character: '(' })
                                 {
-                                    context.Batch.CurrentStatement.MarkOpensTransaction();
+                                    NoteClrMember(context);
                                     expression = HierarchyIdMethodCall.Parse(expression, name.Value, context);
                                     continue;
                                 }
@@ -644,7 +644,7 @@ internal abstract class Expression : ExpressionNode
                                 var probe = context.GetNextOptional();
                                 if (probe is Operator { Character: '(' })
                                 {
-                                    context.Batch.CurrentStatement.MarkOpensTransaction();
+                                    NoteClrMember(context);
                                     expression = SpatialMethodCall.Parse(expression, name.Value, context);
                                     continue;
                                 }
@@ -671,12 +671,12 @@ internal abstract class Expression : ExpressionNode
                                 var memberCheckpoint = context.SaveCheckpoint();
                                 if (context.GetNextOptional() is Operator { Character: '(' })
                                 {
-                                    context.Batch.CurrentStatement.MarkOpensTransaction();
+                                    NoteClrMember(context);
                                     expression = SpatialMethodCall.Parse(expression, name.Value, context);
                                     continue;
                                 }
                                 context.RestoreCheckpoint(memberCheckpoint);
-                                context.Batch.CurrentStatement.MarkOpensTransaction();
+                                NoteClrMember(context);
                                 expression = SpatialMethodCall.Property(expression, name.Value);
                                 continue;
                             }
@@ -759,7 +759,7 @@ internal abstract class Expression : ExpressionNode
                         context.MoveNextRequired();
                         // A CLR type's static member opens the statement's
                         // transaction, as its instance members do.
-                        context.Batch.CurrentStatement.MarkOpensTransaction();
+                        NoteClrMember(context);
                         // A CLR user-defined type's static members, through
                         // its one- or two-part name; any other name is no
                         // type (probed 2026-09-28 against SQL Server 2025).
@@ -942,10 +942,14 @@ internal abstract class Expression : ExpressionNode
         {
             if (context.RuleVariables is not null)
                 throw SimulatedSqlException.UserFunctionNotAllowedInThisContext();
+            if (context.DeclaringTable == DeclaringTable.Variable)
+                throw RefusedInTableVariable(reference.ReferencedName, context);
             if (VarbinaryToHex.TryResolve(reference.ReferencedName, context) is { } systemFunction)
                 return systemFunction;
-            if (context.Batch.TryResolveFunction(reference.ReferencedName, out var function))
+            if (context.Batch.TryResolveFunction(NameInDeclaringTable(reference.ReferencedName, context), out var function))
             {
+                if (context.DeclaringTable == DeclaringTable.Table && reference.ReferencedName.Count > 2 && !context.Batch.IsSkipping)
+                    throw SimulatedSqlException.FunctionPrefixedWithDatabase();
                 return function switch
                 {
                     ScalarFunction scalarFn => UserFunctionCall.ParseCall(scalarFn, context),
@@ -967,11 +971,47 @@ internal abstract class Expression : ExpressionNode
             // expression. A bare 1-part unrecognized function still raises
             // Msg 195 below — real SQL Server errors on that at compile
             // time even in a dead branch.
-            return context.Batch.IsSkipping
-                ? ParseDeferredCallAndDiscard(context)
-                : throw SimulatedSqlException.CannotFindUserDefinedFunction(reference.ReferencedName);
+            if (context.Batch.IsSkipping)
+                return ParseDeferredCallAndDiscard(context);
+            throw context.DeclaringTable switch
+            {
+                DeclaringTable.None => SimulatedSqlException.CannotFindUserDefinedFunction(reference.ReferencedName),
+                _ when context.InDefaultClause => SimulatedSqlException.CannotFindFunctionInDefault(reference.ReferencedName),
+                _ when reference.ReferencedName.Count > 2 => SimulatedSqlException.InvalidColumnName(reference.ReferencedName[0]),
+                _ => SimulatedSqlException.CannotFindUserDefinedFunction(reference.ReferencedName),
+            };
         }
         return ResolveBuiltIn(reference.Name, context);
+    }
+
+    /// <summary>The refusal of a schema-qualified call in a declaration that takes none: a default's by its shape alone, a check's or computed column's by whether the function exists.</summary>
+    private static SimulatedSqlException RefusedInTableVariable(MultiPartName name, ParserContext context) =>
+        context.InDefaultClause ? SimulatedSqlException.UserFunctionNotAllowedInThisContext()
+        : VarbinaryToHex.TryResolve(name, context) is not null || context.Batch.TryResolveFunction(name, out _) ? SimulatedSqlException.FunctionNotAllowedInTableVariable()
+        : SimulatedSqlException.InvalidColumnName(name[0]);
+
+    /// <summary>
+    /// The function a table's default, check or computed column names: one of
+    /// the table's own database, so a temporary table's is looked for in
+    /// tempdb. A default takes no database's name (Msg 128).
+    /// </summary>
+    private static MultiPartName NameInDeclaringTable(MultiPartName name, ParserContext context)
+    {
+        if (context.DeclaringTable == DeclaringTable.None)
+            return name;
+        if (name.Count > 2 && context.InDefaultClause)
+            throw SimulatedSqlException.NameNotPermittedInThisContext(name.ToString());
+        return name.Count == 2 && context.ColumnsDatabase is { } home && !ReferenceEquals(home, context.CurrentDatabase)
+            ? new MultiPartName(home.Name).WithAddedPart(name[0]).WithAddedPart(name[1])
+            : name;
+    }
+
+    /// <summary>Notes a method of a CLR type, hierarchyid's and the spatial types' included, which opens a transaction and which a table variable's declaration doesn't take.</summary>
+    private static void NoteClrMember(ParserContext context)
+    {
+        context.Batch.CurrentStatement.MarkOpensTransaction();
+        if (context.DeclaringTable == DeclaringTable.Variable)
+            throw SimulatedSqlException.FunctionNotAllowedInTableVariable(state: 16);
     }
 
     /// <summary>

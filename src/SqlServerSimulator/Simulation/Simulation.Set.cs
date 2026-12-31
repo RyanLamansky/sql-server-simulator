@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Expressions;
 using SqlServerSimulator.Parser.Tokens;
+using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 using SqlServerSimulator.Storage.Spatial;
 
@@ -1052,7 +1053,11 @@ partial class Simulation
             return false;
 
         context.MoveNextRequired();
-        var rhs = ParseBodyExpression(context, Expression.Parse);
+        var assignedSequences = new List<Sequence>();
+        Expression rhs;
+        using (ParserScope.Enter(ref context.SequenceCollector, assignedSequences))
+            rhs = ParseBodyExpression(context, Expression.Parse);
+        ParserContext.RejectSequenceDrawnTwice(assignedSequences);
         // A scalar UDF body's analysis walk carries what the value read to the
         // variable, a compound assignment keeping what it held before.
         if (context.Batch.UdfFrame is { AnalyzesReturnMask: true } analysis)

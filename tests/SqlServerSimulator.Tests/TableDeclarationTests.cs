@@ -390,4 +390,113 @@ public sealed class TableDeclarationTests
     [TestMethod]
     public void Concat_OfARowVersionAndNvarchar_IsMsg206()
         => new Simulation().AssertSqlError("create table t (r rowversion); select concat(r, N'x') from t", 206, "Operand type clash: timestamp is incompatible with nvarchar");
+
+    /// <summary>A row too wide and a persisted column that isn't deterministic are refused as the statement runs, so a TRY catches them and an untaken branch holds them.</summary>
+    [TestMethod]
+    [DataRow("create table t (a char(5000), b char(5000))", 1701)]
+    [DataRow("create table t (a int, b as getdate() persisted)", 4936)]
+    [DataRow("create table #t (a char(5000), b char(5000))", 1701)]
+    [DataRow("create type tt as table (a char(5000), b char(5000))", 1701)]
+    [DataRow("create type tt as table (a int, b as getdate() persisted)", 4936)]
+    public void ARunsRefusal_IsCaught(string create, int number)
+    {
+        var simulation = new Simulation();
+        AreEqual(number, simulation.ExecuteScalar($"begin try {create} end try begin catch select error_number() end catch"));
+        AreEqual(1, simulation.ExecuteScalar($"if 1 = 0 {create}; select 1"));
+        AreEqual((short)-1, simulation.ExecuteScalar($"begin tran; begin try {create} end try begin catch select xact_state() end catch; rollback"));
+        _ = simulation.ExecuteNonQuery($"exec ('create procedure p as {create.Replace("'", "''", StringComparison.Ordinal)}')");
+    }
+
+    /// <summary>A table variable's are its batch's compile's.</summary>
+    [TestMethod]
+    [DataRow("declare @t table (a char(5000), b char(5000))", 1701)]
+    [DataRow("declare @t table (a int, b as rand() persisted)", 4936)]
+    public void ATableVariablesRefusal_EndsTheBatch(string declare, int number)
+        => new Simulation().AssertSqlError($"if 1 = 0 begin {declare} end; select 1", number);
+
+    /// <summary>The table's name is looked at first, and its constraints' names last.</summary>
+    [TestMethod]
+    [DataRow("create table taken (a char(5000), b char(5000))", 2714)]
+    [DataRow("create table taken (a int, b as rand() persisted)", 2714)]
+    [DataRow("create table nosuch.t (a char(5000), b char(5000))", 2760)]
+    [DataRow("create table t (a char(5000), b char(5000), constraint taken check (a > 'a'))", 1701)]
+    [DataRow("create table t (a char(5000), b char(5000), c as rand() persisted)", 4936)]
+    [DataRow("create table t (a int, b as rand() persisted, c as b)", 1759)]
+    public void ARunsRefusal_StandsInOrder(string create, int number)
+        => new Simulation().AssertSqlError($"create table taken (a int); exec ('{create.Replace("'", "''", StringComparison.Ordinal)}')", number);
+
+    /// <summary>
+    /// A table variable, a table type, a function's return table and a CREATE
+    /// DEFAULT call no function of a user's and no method of a CLR type.
+    /// </summary>
+    [TestMethod]
+    [DataRow("declare @t table (a int default dbo.f(1))", "4105")]
+    [DataRow("declare @t table (a int default 1 + dbo.missing(1))", "4105")]
+    [DataRow("declare @t table (a int, b as dbo.f(a))", "2785")]
+    [DataRow("declare @t table (a int check (dbo.f(a) = 1))", "2785 1750")]
+    [DataRow("declare @t table (a int, b as dbo.missing(a))", "207")]
+    [DataRow("declare @t table (a int, b as $partition.pf(1))", "4105")]
+    [DataRow("declare @t table (g geography, b as g.STAsText())", "2785")]
+    [DataRow("declare @t table (g geography check (g.STSrid = 4326))", "2785 1750")]
+    [DataRow("declare @t table (h hierarchyid default hierarchyid::GetRoot())", "2785 1750")]
+    [DataRow("declare @t table (a varchar(10) default sys.fn_varbintohexstr(0x01))", "4105")]
+    [DataRow("declare @t table (a int, b as other.a)", "4104")]
+    [DataRow("declare @t table (a int, b as null)", "2715")]
+    [DataRow("create type tt as table (a int default dbo.f(1))", "4105")]
+    [DataRow("create type tt as table (a int, b as dbo.f(a))", "2785")]
+    [DataRow("create type tt as table (a int check (dbo.f(a) = 1))", "2785 1750")]
+    [DataRow("create type tt as table (a int, b as other.a)", "4104")]
+    [DataRow("create function g () returns @t table (a int default dbo.f(1)) as begin return end", "4105")]
+    [DataRow("create function g () returns @t table (a int, b as dbo.f(a)) as begin return end", "2785")]
+    [DataRow("create default d as dbo.f(1)", "4105")]
+    public void ATableVariable_CallsNoUserFunction(string declare, string numbers)
+    {
+        var simulation = WithFunction();
+        AreEqual(numbers, Numbers(simulation.AssertSqlError(declare, int.Parse(numbers.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))));
+    }
+
+    /// <summary>A table's own functions are its database's, so a temporary table's are tempdb's; none is written with its database.</summary>
+    [TestMethod]
+    [DataRow("create table #t (a int default dbo.f(1))", "342")]
+    [DataRow("create table #t (a int, b as dbo.f(a))", "4121")]
+    [DataRow("create table #t (a int check (dbo.f(a) = 1))", "4121")]
+    [DataRow("create table #t (a int); alter table #t add b int default dbo.f(1)", "342")]
+    [DataRow("create table #t (a int); alter table #t add b as dbo.f(a)", "4121")]
+    [DataRow("create table #t (a int); alter table #t add check (dbo.f(a) = 1)", "4121")]
+    [DataRow("create table #t (a int); alter table #t add default dbo.f(1) for a", "342")]
+    [DataRow("create table t (a int default dbo.missing(1))", "342")]
+    [DataRow("create table t (a int, b as dbo.missing(a))", "4121")]
+    [DataRow("create table t (a int, b as simulated.dbo.f(a))", "4120")]
+    [DataRow("create table t (a int check (simulated.dbo.f(a) = 1))", "4120 1750")]
+    [DataRow("create table t (a int default simulated.dbo.f(1))", "128")]
+    [DataRow("create table t (a int, b as dbo.missing)", "4104")]
+    [DataRow("create table t (a int, b as dbo.t.a)", "4104")]
+    [DataRow("create table t (a int, b as t.missing)", "207")]
+    public void ATable_CallsItsOwnDatabasesFunctions(string sql, string numbers)
+    {
+        var simulation = WithFunction();
+        AreEqual(numbers, Numbers(simulation.AssertSqlError(sql, int.Parse(numbers.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))));
+    }
+
+    [TestMethod]
+    public void ATemporaryTable_CallsTempdbsFunction()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("use tempdb").ExecuteNonQuery();
+        _ = connection.CreateCommand("create function dbo.f (@a int) returns int as begin return @a + 1 end").ExecuteNonQuery();
+        _ = connection.CreateCommand("use simulated").ExecuteNonQuery();
+        AreEqual(12, connection.CreateCommand("create table #t (a int default dbo.f(5), b as dbo.f(a), check (dbo.f(a) > 0)); insert #t default values; select a + (select b - 1 from #t) from #t").ExecuteScalar());
+    }
+
+    /// <summary>A function an earlier statement of the batch makes is found once the table is created.</summary>
+    [TestMethod]
+    public void AComputedColumn_CallsAFunctionTheBatchCreates()
+        => AreEqual(2, new Simulation().ExecuteScalar("exec ('create function f (@a int) returns int as begin return @a + 1 end'); create table t (a int, b as dbo.f(a)); insert t (a) values (1); select b from t"));
+
+    private static Simulation WithFunction()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create function f (@a int) returns int as begin return @a + 1 end");
+        return simulation;
+    }
 }

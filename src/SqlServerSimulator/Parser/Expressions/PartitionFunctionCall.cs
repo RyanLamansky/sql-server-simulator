@@ -44,6 +44,8 @@ internal sealed class PartitionFunctionCall(string? databaseName, string functio
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var written = (databaseName is null ? "" : databaseName + ".") + "$partition." + name.Value;
+        if (context.DeclaringTable == DeclaringTable.Variable)
+            throw SimulatedSqlException.UserFunctionNotAllowedInThisContext(state: 1);
         var call = new PartitionFunctionCall(databaseName, name.Value, written, argument);
         if (!context.Batch.IsSkipping)
             _ = call.Resolve(context.Batch);

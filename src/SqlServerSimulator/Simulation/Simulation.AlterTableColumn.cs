@@ -536,11 +536,11 @@ partial class Simulation
     {
         SqlType ResolveReference(MultiPartName reference)
         {
+            RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name);
             foreach (var existing in table.Columns)
             {
                 if (collation.Equals(existing.Name, reference.Leaf))
                 {
-                    RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name);
                     return existing.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(existing.Name, table.Name)
                         : existing.Type;
@@ -550,7 +550,6 @@ partial class Simulation
             {
                 if (heapColumns[i] is { } sibling && collation.Equals(sibling.Name, reference.Leaf))
                 {
-                    RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name);
                     return sibling.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(sibling.Name, table.Name)
                         : sibling.Type;
@@ -580,6 +579,7 @@ partial class Simulation
         {
             if (Parser.Expressions.XmlMethodCall.AppearsIn(pc.Expression))
                 throw SimulatedSqlException.XmlMethodInComputedColumn(pc.Name, table.Name, "ALTER TABLE", tableVariable: false);
+            RejectNullComputedColumn(pc.Expression, pc.Definition, table.Columns.Length + pc.Index + 1);
             // Same PERSISTED gate CREATE TABLE applies, under ALTER's own verb
             // (probe-confirmed Msg 1934 "ALTER TABLE failed …").
             if (pc.Persisted && !batch.IsSkipping && IncorrectSetOptionNames(batch.Parser) is { } setOptions)
