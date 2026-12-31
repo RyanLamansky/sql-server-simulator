@@ -51,7 +51,7 @@ partial class Simulation
         {
             targetName = context.Token switch
             {
-                Literal { Value: { IsNull: false } literal } => literal.AsString,
+                Literal { Text: { } text } => text,
                 Name named => named.Value,
                 _ => throw SimulatedSqlException.SyntaxErrorNear(context),
             };
@@ -326,9 +326,9 @@ partial class Simulation
         context.MoveNextOptional(); // consume SETUSER
         string? targetName = null;
         var noReset = false;
-        if (context.Token is Literal { Value: { IsNull: false } literal })
+        if (context.Token is Literal { Text: { } text })
         {
-            targetName = literal.AsString;
+            targetName = text;
             context.MoveNextOptional();
             if (context.Token is ReservedKeyword { Keyword: Keyword.With })
             {

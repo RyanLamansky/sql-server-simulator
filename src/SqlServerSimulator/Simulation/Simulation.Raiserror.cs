@@ -305,7 +305,7 @@ partial class Simulation
             case Literal lit:
                 if (negate || position == RaiserrorArgument.Number)
                     throw SimulatedSqlException.SyntaxErrorNear(context);
-                value = lit.Value;
+                value = position == RaiserrorArgument.Message && lit.Text is { } text ? SqlValue.FromNVarchar(text) : lit.Value;
                 break;
             case Numeric num:
                 if (position != RaiserrorArgument.Substitution && num.Value.Type is DecimalSqlType or BigIntSqlType)

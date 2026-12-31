@@ -128,8 +128,8 @@ partial class Simulation
             case AtPrefixedString variable when !negative:
                 argument = new(context.Batch.GetVariableSlot(variable.Value), default);
                 break;
-            case Literal { Value: { IsNull: false } text } when isMessage && SqlType.IsStringCategory(text.Type):
-                argument = new(null, text);
+            case Literal { Text: { } text } when isMessage:
+                argument = new(null, SqlValue.FromNVarchar(text));
                 break;
             case Numeric { Value.IsNull: false } literal when !isMessage:
                 // A literal that can't be an int — past its range or carrying a

@@ -308,9 +308,9 @@ static class Tokenizer
     private static Literal ParseStringLiteral(string command, ref int index, Collation activeCollation)
     {
         var start = index;
-        var body = ParseQuotedBody(command, ref index, '\'');
+        var body = JoinContinuedLines(ParseQuotedBody(command, ref index, '\''));
         var literalType = VarcharSqlType.Get(VarcharLiteralLength(body.Length), activeCollation, Coercibility.CoercibleDefault);
-        return new Literal(SqlValue.FromVarchar(literalType, InCodePage(body, activeCollation)), command, start, index - start);
+        return new Literal(SqlValue.FromVarchar(literalType, InCodePage(body, activeCollation)), command, start, index - start, body);
     }
 
     /// <summary>
@@ -326,9 +326,9 @@ static class Tokenizer
     private static Literal ParseDoubleQuotedStringLiteral(string command, ref int index, Collation activeCollation)
     {
         var start = index;
-        var body = ParseQuotedBody(command, ref index, '"');
+        var body = JoinContinuedLines(ParseQuotedBody(command, ref index, '"'));
         var literalType = VarcharSqlType.Get(VarcharLiteralLength(body.Length), activeCollation, Coercibility.CoercibleDefault);
-        return new Literal(SqlValue.FromVarchar(literalType, InCodePage(body, activeCollation)), command, start, index - start);
+        return new Literal(SqlValue.FromVarchar(literalType, InCodePage(body, activeCollation)), command, start, index - start, body);
     }
 
     /// <summary>
@@ -343,9 +343,9 @@ static class Tokenizer
     {
         var start = index;
         index++; // skip the N
-        var body = ParseQuotedBody(command, ref index, '\'');
+        var body = JoinContinuedLines(ParseQuotedBody(command, ref index, '\''));
         var literalType = NVarcharSqlType.Get(NVarcharLiteralLength(body.Length), activeCollation, Coercibility.CoercibleDefault);
-        return new Literal(SqlValue.FromNVarchar(literalType, body), command, start, index - start);
+        return new Literal(SqlValue.FromNVarchar(literalType, body), command, start, index - start, body);
     }
 
     /// <summary>
@@ -416,6 +416,37 @@ static class Tokenizer
     }
 
     /// <summary>
+    /// A string literal's <paramref name="body"/> with its continued lines
+    /// joined: a backslash ending a line goes with the line's end, <c>LF</c>
+    /// or <c>CR LF</c>, and one ahead of a <c>CR</c> alone goes by itself. A
+    /// quoted identifier keeps them (probed 2026-12-31 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static string JoinContinuedLines(string body)
+    {
+        var from = body.AsSpan().IndexOf('\\');
+        if (from < 0 || !body.AsSpan(from).ContainsAny('\r', '\n'))
+            return body;
+        var builder = new StringBuilder(body.Length);
+        for (var i = 0; i < body.Length; i++)
+        {
+            if (body[i] == '\\' && ContinuationLength(body, i) is var skipped and > 0)
+                i += skipped - 1;
+            else
+                _ = builder.Append(body[i]);
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>How many characters of <paramref name="text"/> a backslash at <paramref name="index"/> takes away, itself among them; none where no line ends after it.</summary>
+    private static int ContinuationLength(string text, int index) => (index + 1 < text.Length ? text[index + 1] : '\0') switch
+    {
+        '\n' => 2,
+        '\r' => index + 2 < text.Length && text[index + 2] == '\n' ? 3 : 1,
+        _ => 0,
+    };
+
+    /// <summary>
     /// Parses a double-quote-delimited identifier — the default
     /// <c>SET QUOTED_IDENTIFIER ON</c> reading of <c>"foo"</c>, with
     /// <c>""</c> as the embedded-quote escape (<c>[</c> / <c>]</c> /
@@ -438,21 +469,38 @@ static class Tokenizer
     /// at <paramref name="index"/>. An odd-length hex body is left-padded with
     /// a leading nibble of <c>0</c> (matching SQL Server's behavior). A bare
     /// <c>0x</c> with no hex digits is a zero-length varbinary, which SQL
-    /// Server also accepts. Returns a <see cref="Literal"/> typed as
-    /// <see cref="SqlType.Varbinary"/>.
+    /// Server also accepts. A backslash ending a line continues the digits on
+    /// the next (<see cref="JoinContinuedLines"/>), which is how a script
+    /// breaks an assembly's bytes; before a <c>CR</c> alone it doesn't. Returns
+    /// a <see cref="Literal"/> typed as <see cref="SqlType.Varbinary"/>.
     /// </summary>
     private static Literal ParseHexLiteral(string command, ref int index)
     {
         var start = index;
         index += 2; // skip '0x' / '0X'
         var bodyStart = index;
-        while (index < command.Length && IsHexDigit(command[index]))
-            index++;
+        StringBuilder? continued = null;
+        while (index < command.Length)
+        {
+            if (IsHexDigit(command[index]))
+            {
+                index++;
+            }
+            else if (command[index] == '\\' && ContinuationLength(command, index) is var skipped and > 1)
+            {
+                _ = (continued ??= new()).Append(command, bodyStart, index - bodyStart);
+                bodyStart = index += skipped;
+            }
+            else
+            {
+                break;
+            }
+        }
 
-        var bodyLength = index - bodyStart;
-        var bytes = bodyLength == 0 ? []
-            : bodyLength % 2 == 0 ? Convert.FromHexString(command.AsSpan(bodyStart, bodyLength))
-            : Convert.FromHexString(string.Concat("0", command.AsSpan(bodyStart, bodyLength)));
+        var digits = command.AsSpan(bodyStart, index - bodyStart);
+        if (continued is not null)
+            digits = continued.Append(digits).ToString();
+        var bytes = digits.Length % 2 == 0 ? Convert.FromHexString(digits) : Convert.FromHexString(string.Concat("0", digits));
 
         var literalType = VarbinarySqlType.Get(VarcharLiteralLength(bytes.Length));
         return new Literal(SqlValue.FromVarbinary(literalType, bytes), command, start, index - start);

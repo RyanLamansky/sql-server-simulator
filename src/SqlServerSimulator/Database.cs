@@ -308,11 +308,11 @@ internal sealed partial class Database
     public Collation Collation;
 
     /// <summary>
-    /// The collation its columns' names compare under where that tells case
-    /// apart, null for every other database, whose names compare as
-    /// <see cref="BuiltInToken"/> compares them (<see cref="Parser.MultiPartName.Same"/>).
+    /// The collation its columns' names compare under where that isn't as
+    /// <see cref="BuiltInToken"/> compares them, null for every other database
+    /// (<see cref="Parser.MultiPartName.Same"/>).
     /// </summary>
-    public Collation? CaseSensitiveNames => this.Collation.CaseSensitive ? this.Collation : null;
+    public Collation? Naming => this.Collation.NamesPlainly ? null : this.Collation;
 
     /// <summary>
     /// Database-scope <c>COLLATE</c> declaration as a string. Surfaces in

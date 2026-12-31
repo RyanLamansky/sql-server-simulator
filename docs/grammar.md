@@ -48,6 +48,13 @@ Positional args (`a, b`), named args (`@p = v`), and no-arg (`sp_who`) all work;
 A token past the argument list is refused as after an explicit `EXEC`: `foo bar baz` is Msg 102 at `baz` and `selct x from t` Msg 156 at `from`, both while the batch compiles, so nothing runs (probed 2026-10-15 against SQL Server 2025).
 A variable naming the procedure takes the same form — a batch opening `@p 1` runs `EXEC @p 1`, and an undeclared one is Msg 137 rather than a syntax error — and a dynamic-SQL string (`EXEC (…)`, `sp_executesql`) is a batch of its own whose first statement qualifies (probed 2026-09-25 against SQL Server 2025).
 
+# Continued lines
+
+A backslash at the end of a line inside a string literal goes with the line's end, so `'a\` and `b'` on the next line are `'ab'`, and one ending a line of a binary literal's digits continues them, which is how a script breaks an assembly's bytes (`Tokenizer.JoinContinuedLines`; probed 2026-12-31 against SQL Server 2025).
+The line ends in `LF` or `CR LF`: ahead of a lone `CR` a string drops the backslash alone, and a binary literal ends.
+Of two backslashes the second goes, a delimited identifier keeps its own, and the lines still count for an error's line number.
+SQL the engine writes with free text in a literal quotes it through `Literal.Quote`, which keeps such a backslash.
+
 # Unquoted identifier body characters
 
 `Tokenizer.IsIdentifierBodyChar` governs what may follow an unquoted identifier's first character: letters and digits, `_`, **`$`, `#`, `@`**, and Unicode non-spacing marks (so a decomposed spelling — `zzcafe` + U+0301 — tokenizes and resolves to a table created as composed `zzcafé`).

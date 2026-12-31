@@ -966,7 +966,7 @@ partial class Simulation
                 rows: [],
                 backingView: view.UnstoredBody is null ? view : null,
                 unaliasedName: FromSource.Resolved(name, context.CurrentDatabase))
-                .Named(context.CurrentDatabase.CaseSensitiveNames)];
+                .Named(context.CurrentDatabase.Naming)];
             joins = [];
             targetIndex = 0;
         }

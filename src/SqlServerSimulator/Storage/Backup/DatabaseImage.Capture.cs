@@ -219,7 +219,7 @@ partial class DatabaseImage
         {
             this.Steps.Add(new ReplayStep
             {
-                Sql = $"CREATE XML SCHEMA COLLECTION {Qualified(schema, collection.Name)} AS N'{collection.XsdText.Replace("'", "''", StringComparison.Ordinal)}'",
+                Sql = $"CREATE XML SCHEMA COLLECTION {Qualified(schema, collection.Name)} AS {Parser.Tokens.Literal.Quote(collection.XsdText)}",
                 XmlCollectionIds = [collection.Id],
                 CreateDate = collection.CreateDate,
             });

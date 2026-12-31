@@ -10,6 +10,13 @@ sealed class UnquotedString : Name
     public override ReadOnlySpan<char> Span => Source;
 
     /// <summary>
+    /// <c>IDENTITYCOL</c> or <c>ROWGUIDCOL</c> where a column is read, which
+    /// is <c>$identity</c> or <c>$rowguid</c> by its older name (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    public static UnquotedString OfColumn(ReservedKeyword keyword) => new(keyword.command, keyword.StartIndex, keyword.EndIndex - keyword.StartIndex);
+
+    /// <summary>
     /// Whether this names a <c>GOTO</c> label where it is declared: a single
     /// <c>:</c> directly after the name. Real reads <c>lbl :</c> with a space
     /// before the colon as Msg 102 (probed 2026-09-30 against SQL Server 2025),

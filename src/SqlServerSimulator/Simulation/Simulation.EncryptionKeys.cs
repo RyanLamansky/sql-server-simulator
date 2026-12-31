@@ -1289,10 +1289,10 @@ partial class Simulation
     {
         if (context.GetNextRequired() is not Operator { Character: '=' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        if (context.GetNextRequired() is not Literal { Value: var value } literal || !SqlType.IsStringCategory(value.Type))
+        if (context.GetNextRequired() is not Literal { Text: { } text } literal)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         masks?.Add((literal.StartIndex, literal.EndIndex));
-        return value.AsString;
+        return text;
     }
 
     /// <summary>The key DDL event a statement raises, its passwords masked; the master key's names no object or owner.</summary>

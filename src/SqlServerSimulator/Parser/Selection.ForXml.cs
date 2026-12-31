@@ -120,9 +120,9 @@ partial class Selection
                 context.MoveNextOptional();
                 if (context.Token is Operator { Character: '(' })
                 {
-                    if (context.GetNextRequired() is not Literal { Value.Type.Category: SqlTypeCategory.String } rootLiteral)
+                    if (context.GetNextRequired() is not Literal { Text: { } root })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
-                    rootName = rootLiteral.Value.AsString;
+                    rootName = root;
                     if (context.GetNextRequired() is not Operator { Character: ')' })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     context.MoveNextOptional();
@@ -162,9 +162,9 @@ partial class Selection
                 string? uri = null;
                 if (!xdr && context.Token is Operator { Character: '(' })
                 {
-                    if (context.GetNextRequired() is not Literal { Value.Type.Category: SqlTypeCategory.String } uriLiteral)
+                    if (context.GetNextRequired() is not Literal { Text: { } written })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
-                    uri = uriLiteral.Value.AsString;
+                    uri = written;
                     if (context.GetNextRequired() is not Operator { Character: ')' })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     if (uri.Length == 0)
@@ -287,9 +287,8 @@ partial class Selection
         context.MoveNextOptional();
         if (context.Token is not Operator { Character: '(' })
             return null;
-        if (context.GetNextRequired() is not Literal { Value.Type.Category: SqlTypeCategory.String } literal)
+        if (context.GetNextRequired() is not Literal { Text: { } name })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var name = literal.Value.AsString;
         if (context.GetNextRequired() is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();

@@ -710,7 +710,7 @@ partial class Simulation
     /// <summary>A string literal or variable, the cursor on it.</summary>
     private static string ParseBackupStringValue(ParserContext context, BatchContext batch) => context.Token switch
     {
-        Literal { Value: { IsNull: false } value } when value.Type.Category == SqlTypeCategory.String => value.AsString,
+        Literal { Text: { } text } => text,
         AtPrefixedString variable => batch.IsSkipping ? "" : batch.GetVariableSlot(variable.Value).Value is { IsNull: false } held ? held.CoerceTo(SqlType.NVarchar).AsString : "",
         _ => throw SimulatedSqlException.SyntaxErrorNear(context),
     };

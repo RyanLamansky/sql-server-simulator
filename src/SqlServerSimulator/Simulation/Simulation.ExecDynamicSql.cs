@@ -20,7 +20,7 @@ partial class Simulation
         var checkpoint = context.SaveCheckpoint();
         while (true)
         {
-            if (context.Token is not (AtPrefixedString or Literal { Value.Type.Category: SqlTypeCategory.String }))
+            if (context.Token is not (AtPrefixedString or Literal { Text: not null }))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
             if (context.Token is not Operator { Character: '+' })
@@ -60,12 +60,12 @@ partial class Simulation
         // rather than through `+`, so a non-string variable converts on its own
         // and a NULL one adds nothing (probed 2026-10-02 against SQL Server
         // 2025: `EXEC ('SELECT ' + @int)` runs, `'SELECT 1' + @null` too).
-        var operands = new List<(SqlValue Literal, VariableSlot? Slot)>();
+        var operands = new List<(string? Text, VariableSlot? Slot)>();
         while (true)
         {
             operands.Add(context.Token is AtPrefixedString variable
-                ? (default, batch.GetVariableSlot(variable.Value))
-                : (((Literal)context.Token).Value, null));
+                ? (null, batch.GetVariableSlot(variable.Value))
+                : (((Literal)context.Token).Text, null));
             context.MoveNextRequired();
             if (context.Token is not Operator { Character: '+' })
                 break;
@@ -99,11 +99,11 @@ partial class Simulation
                 _ => throw SimulatedSqlException.SyntaxErrorNear(context),
             };
             if (context.GetNextRequired() is not Operator { Character: '=' }
-                || context.GetNextRequired() is not Literal { Value: { IsNull: false } principal } || !SqlType.IsStringCategory(principal.Type))
+                || context.GetNextRequired() is not Literal { Text: { } principal })
             {
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             }
-            runAs = (isLogin, principal.AsString);
+            runAs = (isLogin, principal);
             context.MoveNextOptional();
         }
         string? linkedServerName = null;
@@ -129,9 +129,14 @@ partial class Simulation
 
         var text = new System.Text.StringBuilder();
         var maxText = VarcharSqlType.Get(-1, Collation.Baseline, Coercibility.CoercibleDefault);
-        foreach (var (literal, slot) in operands)
+        foreach (var (written, slot) in operands)
         {
-            var part = slot?.Value ?? literal;
+            if (slot is null)
+            {
+                _ = text.Append(written);
+                continue;
+            }
+            var part = slot.Value;
             if (part.Type is XmlSqlType)
                 throw SimulatedSqlException.ImplicitConversionNotAllowed("xml", "nvarchar");
             if (!part.IsNull)

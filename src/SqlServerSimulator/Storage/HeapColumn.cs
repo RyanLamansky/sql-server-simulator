@@ -319,10 +319,18 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// </summary>
     public IdentityState? IdentitySource;
 
-    /// <summary>Whether <paramref name="name"/> is a bare <c>$identity</c> or <c>$rowguid</c>.</summary>
-    public static bool IsKeyPseudoName(MultiPartName name) =>
-        !name.LeafDelimited
-        && (name.Leaf.Equals("$identity", StringComparison.OrdinalIgnoreCase) || name.Leaf.Equals("$rowguid", StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Whether <paramref name="name"/> is a bare <c>$identity</c> or
+    /// <c>$rowguid</c>, or their older spellings, the keywords
+    /// <c>IDENTITYCOL</c> and <c>ROWGUIDCOL</c>.
+    /// </summary>
+    public static bool IsKeyPseudoName(MultiPartName name) => NamesIdentityColumn(name) || NamesRowGuidColumn(name);
+
+    private static bool NamesIdentityColumn(MultiPartName name) => IsBare(name, "$identity") || (name.FromText && IsBare(name, "IDENTITYCOL"));
+
+    private static bool NamesRowGuidColumn(MultiPartName name) => IsBare(name, "$rowguid") || (name.FromText && IsBare(name, "ROWGUIDCOL"));
+
+    private static bool IsBare(MultiPartName name, string word) => !name.LeafDelimited && name.Leaf.Equals(word, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The ordinal among <paramref name="columns"/> of the column a bare
@@ -336,7 +344,7 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     {
         if (!IsKeyPseudoName(name))
             return -1;
-        var identity = name.Leaf.Equals("$identity", StringComparison.OrdinalIgnoreCase);
+        var identity = NamesIdentityColumn(name);
         for (var i = 0; i < columns.Length; i++)
         {
             if (identity ? columns[i].Identity is not null || (passedThrough && columns[i].IdentitySource is not null) : columns[i].IsRowGuidCol)

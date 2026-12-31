@@ -603,8 +603,8 @@ internal sealed class HeapTable : SchemaObject
     /// </summary>
     public Collation Names => this.OwningDatabase?.Collation ?? this.StandInNames ?? Collation.Baseline;
 
-    /// <summary><see cref="Names"/> where it tells case apart, null otherwise (<see cref="Parser.MultiPartName.Same"/>).</summary>
-    public Collation? CaseSensitiveNames => this.Names is { CaseSensitive: true } names ? names : null;
+    /// <summary><see cref="Names"/> where it compares otherwise than <see cref="BuiltInToken"/>, null elsewhere (<see cref="Parser.MultiPartName.Same"/>).</summary>
+    public Collation? Naming => this.Names is { NamesPlainly: false } names ? names : null;
 
     /// <summary>The <see cref="Names"/> of the table or view a trigger's pseudo-table, in no database of its own, stands for; null for any other table.</summary>
     public Collation? StandInNames;

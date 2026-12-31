@@ -99,9 +99,8 @@ partial class Simulation
                 throw SimulatedSqlException.SensitivityOptionUnknown(option.Value);
             if (value is ReservedKeyword)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
-            if (value is not Literal { Value: { IsNull: false } typed } literal || !SqlType.IsCollatedString(typed.Type))
+            if (value is not Literal { Text: { } text })
                 throw SimulatedSqlException.SensitivityOptionNotAString(name);
-            var text = literal.WrittenText;
             if (text.Length == 0)
                 throw SimulatedSqlException.SensitivityOptionEmpty(name);
             if (text.Length > 128)

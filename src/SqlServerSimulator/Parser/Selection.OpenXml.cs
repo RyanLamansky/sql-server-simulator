@@ -347,7 +347,7 @@ internal sealed partial class Selection
         Expression rowPattern = context.GetNextRequired() switch
         {
             AtPrefixedString patternVariable => new VariableReference(patternVariable, context),
-            Literal { Value: var literal } when SqlType.IsStringCategory(literal.Type) => new Value(literal),
+            Literal { Text: { } text } => new Value(SqlValue.FromNVarchar(text)),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
 
@@ -424,9 +424,9 @@ internal sealed partial class Selection
                 index: columns.Count + 1, TypeSpecSite.Column, columnName: columnName);
 
             string? colPattern = null;
-            if (context.Token is Literal { Value: var patternLiteral } && SqlType.IsStringCategory(patternLiteral.Type))
+            if (context.Token is Literal { Text: { } written })
             {
-                colPattern = patternLiteral.AsString;
+                colPattern = written;
                 context.MoveNextRequired();
             }
 

@@ -90,4 +90,30 @@ public sealed class IdentityPseudoColumnTests
         AreEqual(new Guid("00000000-0000-0000-0000-000000000001"), reader.GetGuid(1));
         _ = sim.AssertSqlError("create table h (v int); select $rowguid from h", 207);
     }
+
+    /// <summary><c>IDENTITYCOL</c> and <c>ROWGUIDCOL</c>, the older spellings, are keywords, so only a delimited name is a column called that (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select identitycol from t where IDENTITYCOL > 5", 6)]
+    [DataRow("select x.identitycol + 1 from t x where x.identitycol = 6", 7)]
+    [DataRow("select max(IdentityCol) from t", 6)]
+    [DataRow("select v from t order by identitycol desc", 2)]
+    [DataRow("update t set v = 9 where identitycol = 5; select v from t where id = 5", 9)]
+    [DataRow("select count(rowguidcol) from g", 1)]
+    [DataRow("select a.v from g a join g b on a.rowguidcol = b.rowguidcol", 3)]
+    public void OlderSpellings_ReadTheSameColumns(string sql, int expected)
+    {
+        var simulation = WithTable();
+        simulation.ExecuteBatches("create table g (k uniqueidentifier rowguidcol default newid(), v int); insert g (v) values (3)");
+        AreEqual(expected, simulation.ExecuteScalar(sql));
+    }
+
+    [TestMethod]
+    public void OlderSpellings_NameTheirColumn()
+    {
+        using var reader = WithTable().ExecuteReader("select identitycol from t");
+        AreEqual("id", reader.GetName(0));
+        WithTable().AssertSqlError("select [identitycol] from t", 207, "Invalid column name 'identitycol'.");
+        WithTable().AssertSqlError("select identitycol from (select id from t) d", 207, "Invalid column name 'identitycol'.");
+        WithTable().AssertSqlError("select rowguidcol from t", 207, "Invalid column name 'rowguidcol'.");
+    }
 }

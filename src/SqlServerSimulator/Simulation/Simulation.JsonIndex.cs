@@ -159,8 +159,8 @@ partial class Simulation
         {
             switch (context.GetNextRequired())
             {
-                case Literal { Value: { IsNull: false } value } when SqlType.IsStringCategory(value.Type):
-                    written.Add(value.AsString);
+                case Literal { Text: { } text }:
+                    written.Add(text);
                     break;
                 case ReservedKeyword keyword:
                     throw SimulatedSqlException.SyntaxErrorNearKeyword(keyword);

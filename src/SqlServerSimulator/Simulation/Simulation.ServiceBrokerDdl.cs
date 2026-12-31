@@ -624,8 +624,8 @@ partial class Simulation
                                 case UnquotedString { Value: var who } when BuiltInToken.EqualsAny(who, "SELF", "OWNER"):
                                     options.ExecuteAs = who.ToUpperInvariant();
                                     break;
-                                case Literal { Value: { IsNull: false } literal }:
-                                    options.ExecuteAs = literal.AsString;
+                                case Literal { Text: { } user }:
+                                    options.ExecuteAs = user;
                                     options.ExecuteAsUser = true;
                                     break;
                                 default:
@@ -939,8 +939,8 @@ partial class Simulation
 
     /// <summary>A string option's value at the cursor, left on it.</summary>
     private static string ReadStringOption(ParserContext context) =>
-        context.Token is Literal { Value: { IsNull: false } value } && value.Type is VarcharSqlType or NVarcharSqlType
-            ? value.AsString
+        context.Token is Literal { Text: { } text }
+            ? text
             : throw SimulatedSqlException.SyntaxErrorNear(context);
 
     /// <summary><c>LOCAL</c>, <c>TRANSPORT</c> or a <c>TCP://host:port</c> address.</summary>

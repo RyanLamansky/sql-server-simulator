@@ -580,7 +580,7 @@ internal sealed class CursorSourcePlan
             var columnName = sources[sourceIndex].ColumnNames[columnIndex];
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (!MultiPartName.Same(table.CaseSensitiveNames, table.Columns[i].Name, columnName))
+                if (!MultiPartName.Same(table.Naming, table.Columns[i].Name, columnName))
                     continue;
                 // A non-persisted computed column has no storage slot, so no
                 // key can be keyed on it.

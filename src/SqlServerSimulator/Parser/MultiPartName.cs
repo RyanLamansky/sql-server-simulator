@@ -58,7 +58,7 @@ internal readonly struct MultiPartName
     /// <c>$identity</c>), which is never a column called that: one is only
     /// <c>[$node_id]</c> (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
-    public bool IsPseudoColumn => this.FromText && !this.LeafDelimited && this.Leaf.StartsWith('$');
+    public bool IsPseudoColumn => this.FromText && !this.LeafDelimited && (this.Leaf.StartsWith('$') || Storage.HeapColumn.IsKeyPseudoName(this));
 
     /// <summary>
     /// Whether the name was read from the statement's text rather than built
@@ -252,7 +252,7 @@ internal readonly struct MultiPartName
     /// <summary>
     /// Whether <paramref name="left"/> and <paramref name="right"/>, a name
     /// each, are one under <paramref name="names"/>:
-    /// <see cref="Database.CaseSensitiveNames"/> of the database that decides.
+    /// <see cref="Database.Naming"/> of the database that decides.
     /// </summary>
     public static bool Same(Collation? names, string? left, string? right) =>
         names is null ? BuiltInToken.Equals(left, right) : left is not null && right is not null && names.Equals(left, right);

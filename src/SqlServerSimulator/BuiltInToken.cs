@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace SqlServerSimulator;
@@ -18,13 +17,8 @@ namespace SqlServerSimulator;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Properties: CI + IgnoreKanaType + IgnoreWidth. Behaviorally a subset of
-/// today's <see cref="Collation.Baseline"/> at the compare level, but
-/// without any of the Collation-class machinery
-/// (<see cref="Collation.Name"/> / <see cref="Collation.Description"/> /
-/// <see cref="Collation.StorageEncoding"/> / coercibility-precedence /
-/// supplementary-character toggle / <c>LIKE</c> case-sensitivity flag) —
-/// none of which apply at fixed-token sites.
+/// Compares as <see cref="Collation.Baseline"/> does, case, kana and width
+/// aside, with an ordinal comparison standing in where the two agree.
 /// </para>
 /// <para>
 /// Probe-confirmed against SQL Server 2025 (2026-05-21) on a CS database
@@ -42,13 +36,8 @@ namespace SqlServerSimulator;
 /// </remarks>
 internal static class BuiltInToken
 {
-    private static readonly CompareInfo compareInfo = CultureInfo.InvariantCulture.CompareInfo;
-
-    private const CompareOptions Options =
-        CompareOptions.IgnoreCase | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth;
-
     /// <summary>
-    /// The character set over which the linguistic compare below and
+    /// The character set over which <see cref="Collation.Baseline"/> and
     /// <see cref="StringComparison.OrdinalIgnoreCase"/> are interchangeable.
     /// </summary>
     private static readonly SearchValues<char> ordinalComparableCharacters =
@@ -56,29 +45,16 @@ internal static class BuiltInToken
 
     /// <summary>
     /// Whether <paramref name="value"/> lies in the character range where an
-    /// ordinal-ignore-case compare answers what
-    /// <see cref="CompareInfo.Compare(string, string, CompareOptions)"/> under
-    /// <see cref="Options"/> answers, letting the cheaper comparison stand in.
+    /// ordinal-ignore-case compare answers what <see cref="Collation.Baseline"/>
+    /// answers, letting the cheaper comparison stand in.
     /// </summary>
     /// <remarks>
-    /// The two comparisons agree on ASCII alphanumerics and the four marks an
-    /// identifier body may hold (<c>_</c>, <c>@</c>, <c>#</c>, <c>$</c>)
-    /// because each such character carries its own primary collation weight,
-    /// case is the only difference the options erase, and none of them
-    /// participate in a contraction, an expansion, or a zero weight — every
-    /// pair of strings of up to four characters drawn from letters, digits
-    /// and the four marks compares alike both ways under ICU 74 (checked
-    /// 2026-10-08).
-    /// Underscored names are most of what reaches this matcher — catalog
-    /// columns (<c>schema_id</c>) and snake_case schemas — and on the
-    /// linguistic path each compare cost an ICU call. Every character outside
-    /// that range is a candidate to break one of those properties, and the
-    /// ones that do are not exotic: a fullwidth <c>Ｓ</c> matches an ASCII
-    /// <c>S</c> under <see cref="CompareOptions.IgnoreWidth"/>, and control
-    /// characters carry no weight at all, so an <c>a</c> followed by
-    /// U+0001 and an <c>a</c> followed by U+0002 compare equal
-    /// linguistically while an ordinal compare separates them. Both cases
-    /// land on the linguistic path.
+    /// The two agree on ASCII alphanumerics and the four marks an identifier
+    /// body may hold (<c>_</c>, <c>@</c>, <c>#</c>, <c>$</c>), each a letter of
+    /// its own that differs from another in case at most. Underscored names are
+    /// most of what reaches this matcher — catalog columns (<c>schema_id</c>) and
+    /// snake_case schemas. Outside that range a fullwidth <c>Ｓ</c> is an ASCII
+    /// <c>S</c>, <c>ß</c> is <c>ss</c>, and a character may weigh nothing.
     /// </remarks>
     internal static bool IsOrdinalComparable(string value) =>
         !value.AsSpan().ContainsAnyExcept(ordinalComparableCharacters);
@@ -102,7 +78,7 @@ internal static class BuiltInToken
     private static bool MatchesNonNull(string x, string y) =>
         IsOrdinalComparable(x) && IsOrdinalComparable(y)
             ? x.Equals(y, StringComparison.OrdinalIgnoreCase)
-            : compareInfo.Compare(x, y, Options) == 0;
+            : Collation.Baseline.Equals(x, y);
 
     /// <summary>
     /// Returns true when <paramref name="value"/> matches any of
@@ -122,7 +98,7 @@ internal static class BuiltInToken
         {
             foreach (var option in options)
             {
-                if (compareInfo.Compare(value, option, Options) == 0)
+                if (Collation.Baseline.Equals(value, option))
                     return true;
             }
             return false;
@@ -132,7 +108,7 @@ internal static class BuiltInToken
         {
             var matched = IsOrdinalComparable(option)
                 ? value.Equals(option, StringComparison.OrdinalIgnoreCase)
-                : compareInfo.Compare(value, option, Options) == 0;
+                : Collation.Baseline.Equals(value, option);
             if (matched)
                 return true;
         }
@@ -146,14 +122,14 @@ internal static class BuiltInToken
     /// participates in a dictionary or hashset.
     /// </summary>
     /// <remarks>
-    /// Stays on the linguistic path for every input, including the ones
+    /// Stays with the collation for every input, including the ones
     /// <see cref="IsOrdinalComparable"/> admits: equality still reaches
     /// across that boundary — a fullwidth <c>Ｓchema</c> equals an ASCII
     /// <c>SCHEMA</c> — so only a hash that folds width and case alike keeps
     /// the pair in the same bucket.
     /// </remarks>
     public static int GetHashCode(string value) =>
-        compareInfo.GetHashCode(value, Options);
+        Collation.Baseline.GetHashCode(value);
 
     /// <summary>
     /// Singleton <see cref="IEqualityComparer{T}"/> wrapper for use as a

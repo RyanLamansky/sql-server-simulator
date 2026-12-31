@@ -69,8 +69,8 @@ internal sealed class ColumnReadTarget(Schemas.SchemaObject securable, Storage.H
 
     private readonly Collation? names = securable switch
     {
-        Storage.HeapTable table => table.CaseSensitiveNames,
-        Schemas.View view => view.Schema.Database.CaseSensitiveNames,
+        Storage.HeapTable table => table.Naming,
+        Schemas.View view => view.Schema.Database.Naming,
         _ => null,
     };
 

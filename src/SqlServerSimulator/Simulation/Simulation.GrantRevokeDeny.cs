@@ -918,8 +918,8 @@ partial class Simulation
     {
         var (columns, names) = securableObject switch
         {
-            Storage.HeapTable table => (table.Columns, table.CaseSensitiveNames),
-            View view => (view.OutputColumns, view.Schema.Database.CaseSensitiveNames),
+            Storage.HeapTable table => (table.Columns, table.Naming),
+            View view => (view.OutputColumns, view.Schema.Database.Naming),
             _ => (null, null),
         };
         if (columns is not null)

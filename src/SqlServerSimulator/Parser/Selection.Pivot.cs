@@ -155,7 +155,7 @@ internal sealed partial class Selection
 
         var projection = new List<Expression>(groupingRefs);
         var aggregates = new List<AggregateExpression>();
-        RejectRotatedColumnConflicts(context.CurrentDatabase.CaseSensitiveNames, source, groupingNames, [.. pivotValues], alias, "PIVOT");
+        RejectRotatedColumnConflicts(context.CurrentDatabase.Naming, source, groupingNames, [.. pivotValues], alias, "PIVOT");
         foreach (var pivotValue in pivotValues)
         {
             SqlValue pivotKey;
@@ -189,7 +189,7 @@ internal sealed partial class Selection
             distinct: false, topExpression: null, topPercent: false, topWithTies: false, aggregates, windows: [],
             QueryScope.Nested(QueryPosition.Derived, outerTypeResolver), isAssignmentOnly: false, intoTarget: null, context.ReadColumnSink);
 
-        return WrapRotatedPlan(alias, plan).Named(context.CurrentDatabase.CaseSensitiveNames);
+        return WrapRotatedPlan(alias, plan).Named(context.CurrentDatabase.Naming);
     }
 
     /// <summary>
@@ -303,7 +303,7 @@ internal sealed partial class Selection
                 passthroughNames.Add(colName);
         }
 
-        RejectRotatedColumnConflicts(context.CurrentDatabase.CaseSensitiveNames, source, passthroughNames, [valueColName, nameColName], alias, "UNPIVOT");
+        RejectRotatedColumnConflicts(context.CurrentDatabase.Naming, source, passthroughNames, [valueColName, nameColName], alias, "UNPIVOT");
 
         // Output shape: passthrough columns, then the value column, then the
         // name column (SQL Server's SELECT * order for UNPIVOT). The name
@@ -361,7 +361,7 @@ internal sealed partial class Selection
         }
         plan.ColumnMasks = masks;
 
-        return WrapRotatedPlan(alias, plan).Named(context.CurrentDatabase.CaseSensitiveNames);
+        return WrapRotatedPlan(alias, plan).Named(context.CurrentDatabase.Naming);
     }
 
     /// <summary>

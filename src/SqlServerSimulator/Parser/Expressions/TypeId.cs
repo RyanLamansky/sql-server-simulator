@@ -59,7 +59,7 @@ internal sealed class TypeId : Expression
         // schema never finds a system type (TYPE_ID('dbo.int') is NULL, probed
         // 2026-10-02).
         var qualified = dotIndex >= 0;
-        var names = runtime.Batch.CurrentDatabase.CaseSensitiveNames;
+        var names = runtime.Batch.CurrentDatabase.Naming;
         if (!qualified || MultiPartName.Same(names, schemaPart, "sys"))
         {
             foreach (var row in BuiltInResources.SystypesRowData)

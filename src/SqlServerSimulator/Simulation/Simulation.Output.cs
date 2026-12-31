@@ -906,7 +906,7 @@ partial class Simulation
     /// SQL Server 2025).
     /// </summary>
     private static Collation PseudoTableNames(BatchContext batch, HeapTable table) =>
-        table.CaseSensitiveNames is null ? table.Names : batch.CurrentDatabase.Collation;
+        table.Naming is null ? table.Names : batch.CurrentDatabase.Collation;
 
     /// <summary>
     /// Whether the <c>INSERTED</c> / <c>DELETED</c> column <paramref name="name"/>

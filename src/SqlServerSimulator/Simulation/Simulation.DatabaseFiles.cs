@@ -83,8 +83,8 @@ partial class Simulation
                         (spec.Growth, spec.GrowthIsPercent) = ParseFileSize(context, allowPercent: true, allowUnlimited: false);
                         break;
                     case "FILENAME" when spec.FileName is null:
-                        spec.FileName = valueToken is Literal { Value: { IsNull: false, Type.Category: SqlTypeCategory.String } path }
-                            ? path.AsString
+                        spec.FileName = valueToken is Literal { Text: { } path }
+                            ? path
                             : throw SimulatedSqlException.SyntaxErrorNear(context);
                         context.MoveNextRequired();
                         break;
@@ -126,7 +126,7 @@ partial class Simulation
         var name = context.Token switch
         {
             Name named => named.Value,
-            Literal { Value: { IsNull: false, Type.Category: SqlTypeCategory.String } literal } => literal.AsString,
+            Literal { Text: { } text } => text,
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
         context.MoveNextRequired();
@@ -361,7 +361,7 @@ partial class Simulation
         var name = context.GetNextRequired() switch
         {
             Name named => named.Value,
-            Literal { Value: { IsNull: false, Type.Category: SqlTypeCategory.String } literal } => literal.AsString,
+            Literal { Text: { } text } => text,
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
         context.MoveNextOptional();

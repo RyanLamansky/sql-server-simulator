@@ -382,9 +382,9 @@ partial class Simulation
             var value = context.GetNextRequired();
             if (option.Equals("FILEPATH", StringComparison.OrdinalIgnoreCase))
             {
-                if (value is not Literal { Value: var text } || !Storage.SqlType.IsStringCategory(text.Type) || text.IsNull)
+                if (value is not Literal { Text: { } text })
                     throw SimulatedSqlException.SyntaxErrorNear(optionToken);
-                clauses.FilePath = text.AsString;
+                clauses.FilePath = text;
                 context.MoveNextRequired();
             }
             else if (option.Equals("MAXSIZE", StringComparison.OrdinalIgnoreCase))
@@ -488,9 +488,9 @@ partial class Simulation
             }
             else if (isGuid)
             {
-                if (value is not Literal { Value: var text } || !Storage.SqlType.IsStringCategory(text.Type) || text.IsNull)
+                if (value is not Literal { Text: { } text })
                     throw SimulatedSqlException.SyntaxErrorNear(optionToken);
-                clauses.AuditGuid = text.AsString;
+                clauses.AuditGuid = text;
                 clauses.HasOptions = true;
             }
             else if (option.Equals("QUEUE_DELAY", StringComparison.OrdinalIgnoreCase))

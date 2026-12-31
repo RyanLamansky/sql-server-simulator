@@ -330,8 +330,8 @@ partial class Simulation
     {
         if (context.GetNextRequired() is not Operator { Character: '=' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        return context.GetNextRequired() is Literal { Value: var value } && SqlType.IsStringCategory(value.Type)
-            ? value.AsString
+        return context.GetNextRequired() is Literal { Text: { } text }
+            ? text
             : throw SimulatedSqlException.SyntaxErrorNear(context);
     }
 

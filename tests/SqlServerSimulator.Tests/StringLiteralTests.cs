@@ -161,4 +161,62 @@ public class StringLiteralTests
         AreEqual(2, reader[0]);
         IsFalse(reader.Read());
     }
+
+    /// <summary>A backslash ending a line continues a string or binary literal on the next (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("'a\\\nb'", "6162")]
+    [DataRow("'a\\\r\nb'", "6162")]
+    [DataRow("'a\\\rb'", "610D62")]
+    [DataRow("'a\\\\\r\nb'", "615C62")]
+    [DataRow("'a\\\r\n\r\nb'", "610D0A62")]
+    [DataRow("'a\\\n\\\nb'", "6162")]
+    [DataRow("'a\\ \nb'", "615C200A62")]
+    [DataRow("'\\\n''\\\n'", "27")]
+    [DataRow("'\\'", "5C")]
+    [DataRow("0x12\\\n34", "1234")]
+    [DataRow("0x12\\\r\n34\\\r\n56", "123456")]
+    [DataRow("0x1\\\n23", "0123")]
+    [DataRow("0x12\\\n", "12")]
+    [DataRow("0x\\\n12", "12")]
+    public void ALineEndingInABackslash_IsContinued(string literal, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"select convert(varchar(40), convert(varbinary(20), {literal}), 2)"));
+
+    [TestMethod]
+    public void AContinuedLine_StillCountsAsALine()
+    {
+        var error = Throws<SimulatedSqlException>(static () => new Simulation().ExecuteNonQuery("declare @a varchar(9) = 'a\\\nb'\nselect 1/0"));
+        AreEqual(3, error.LineNumber);
+        AreEqual(1, new Simulation().ExecuteScalar("select [a\\\nb] from (select 1 as [a\\\nb]) t"), "a delimited name keeps both characters");
+        _ = new Simulation().AssertSqlError("select 0x12\\\r34", 102);
+    }
+
+    /// <summary>
+    /// A literal with no <c>N</c> goes through the code page as an expression
+    /// alone: where the grammar asks for one, it keeps its characters (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec('select N''中ř''')", "中ř")]
+    [DataRow("exec('select ' + 'N''中''' + ' + N''ř''')", "中ř")]
+    [DataRow("declare @v varchar(20) = ' + N''ř'''; exec('select N''中''' + @v)", "中r")]
+    [DataRow("exec('exec(''select N''''中'''''')')", "中")]
+    [DataRow("begin try throw 50000, 'ř中', 1 end try begin catch select error_message() end catch", "ř中")]
+    [DataRow("begin try raiserror('ř中 %s', 16, 1, 'ř') end try begin catch select error_message() end catch", "ř中 r")]
+    [DataRow("select 1 a for xml path('ř中'), root('Ł')", "<Ł><ř中><a>1</a></ř中></Ł>")]
+    [DataRow("select 1 a for xml raw('ř中')", "<ř中 a=\"1\"/>")]
+    [DataRow("with xmlnamespaces('ř中' as x) select 1 as 'x:a' for xml path('')", "<x:a xmlns:x=\"ř中\">1</x:a>")]
+    [DataRow("select 1 as 'ř.中' for json path, root('Ł')", "{\"Ł\":[{\"ř\":{\"中\":1}}]}")]
+    [DataRow("select a from openjson(N'{\"ř\":\"x\"}') with (a nvarchar(5) '$.\"ř\"')", "x")]
+    [DataRow("select 'ř中'", "r?")]
+    [DataRow("select value from openjson(N'{\"ř\":[\"x\"]}', '$.\"ř\"')", null)]
+    public void ALiteralTheGrammarAsksFor_KeepsItsCharacters(string sql, string? expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar(sql));
+
+    [TestMethod]
+    public void AColumnsAlias_KeepsItsCharacters()
+    {
+        using var reader = new Simulation().ExecuteReader("select 1 as 'ř中', 'Ł' = 2, 3 'Größe'");
+        AreEqual("ř中 Ł Größe", string.Join(' ', Enumerable.Range(0, 3).Select(reader.GetName)));
+        AreEqual("ř", new Simulation().ExecuteScalar("exec('create view v as select 1 as ''ř'''); select name from sys.columns where object_id = object_id('v')"));
+    }
 }

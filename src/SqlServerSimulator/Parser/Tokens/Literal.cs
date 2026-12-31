@@ -10,20 +10,27 @@ namespace SqlServerSimulator.Parser.Tokens;
 /// literals retain their own <see cref="Numeric"/> token because they
 /// participate in the integer-promotion path differently.
 /// </summary>
-internal sealed class Literal(SqlValue value, string command, int index, int length) : Token(command, index, length)
+internal sealed class Literal(SqlValue value, string command, int index, int length, string? text = null) : Token(command, index, length)
 {
     public readonly SqlValue Value = value;
 
-    /// <summary>A string literal's text as written, which <see cref="Value"/> has already put through a code page where no <c>N</c> leads it.</summary>
-    public string WrittenText
-    {
-        get
-        {
-            var written = this.Source[(this.Source[0] is 'N' or 'n' ? 1 : 0)..];
-            var quote = written[0].ToString();
-            return written[1..^1].ToString().Replace(quote + quote, quote, StringComparison.Ordinal);
-        }
-    }
+    /// <summary>
+    /// A string literal's characters, null for any other. <see cref="Value"/>
+    /// has put them through the database's code page where no <c>N</c> leads
+    /// the literal, which is right for an expression alone: where the grammar
+    /// itself asks for a literal — a column's alias, a root or file name, a
+    /// path in a <c>WITH</c> list, the message of <c>RAISERROR</c> and
+    /// <c>THROW</c>, the statement of <c>EXEC ('…')</c> and
+    /// <c>OPENQUERY</c> — it keeps them all. The name <c>DBCC</c> takes, an XML
+    /// schema's text and a transaction mark's are expressions (probed
+    /// 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    public readonly string? Text = text;
+
+    /// <summary>The literal that reads as <paramref name="text"/>: its quotes doubled, and a backslash that ends a line kept from continuing it.</summary>
+    public static string Quote(string text) => "N'" + text.Replace("'", "''", StringComparison.Ordinal)
+        .Replace("\\\r\n", "\\\\\r\n\r\n", StringComparison.Ordinal)
+        .Replace("\\\n", "\\\\\n\n", StringComparison.Ordinal) + "'";
 
     /// <summary>
     /// Longest character-literal body real keeps in a message's

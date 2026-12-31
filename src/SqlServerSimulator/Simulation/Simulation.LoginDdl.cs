@@ -472,9 +472,9 @@ partial class Simulation
                 {
                     if (context.GetNextRequired() is not Operator { Character: '=' })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
-                    if (context.GetNextRequired() is not Literal { Value: var old } || !SqlType.IsStringCategory(old.Type))
+                    if (context.GetNextRequired() is not Literal { Text: { } old })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
-                    oldPassword = old.AsString;
+                    oldPassword = old;
                 }
                 else if (creating || !modifier.Equals("UNLOCK", StringComparison.OrdinalIgnoreCase))
                 {
@@ -731,13 +731,13 @@ partial class Simulation
         if (context.Token is not Operator { Character: '=' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextRequired();
-        if (context.Token is not Literal { Value: var passwordValue } || !SqlType.IsStringCategory(passwordValue.Type))
+        if (context.Token is not Literal { Text: { } password })
             throw new NotSupportedException("Only the clear-text password form (PASSWORD = '…') is modeled; the hashed-password form (PASSWORD = 0x… HASHED) is not.");
         // A DDL event's CommandText masks the literal (probed 2026-09-28
         // against SQL Server 2025).
         literalStart = context.Token.StartIndex;
         literalEnd = context.Token.EndIndex;
         context.MoveNextOptional();
-        return passwordValue.AsString;
+        return password;
     }
 }

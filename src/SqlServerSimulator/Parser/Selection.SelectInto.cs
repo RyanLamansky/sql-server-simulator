@@ -48,7 +48,7 @@ partial class Selection
     {
         var destColumns = new HeapColumn[projections.Count];
         // A temporary table's columns are tempdb's to compare.
-        var seenNames = new HashSet<string>(targetName.Leaf is not ['#', ..] && parseBatch.CurrentDatabase.CaseSensitiveNames is { } naming ? naming : BuiltInToken.Comparer);
+        var seenNames = new HashSet<string>(targetName.Leaf is not ['#', ..] && parseBatch.CurrentDatabase.Naming is { } naming ? naming : BuiltInToken.Comparer);
         // Identity propagation: a view or derived table carries its base column's identity through
         // (probed 2026-10-01 against SQL Server 2025); a source with none —
         // OPENJSON say — drops it even on direct refs. Naming the identity

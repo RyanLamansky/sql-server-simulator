@@ -221,8 +221,8 @@ partial class Simulation
                     // A string literal alone: a number or a variable is the
                     // syntax error at it (probed 2026-10-21 against SQL Server
                     // 2025).
-                    password = context.Token is Literal { Value: var passwordValue } && SqlType.IsStringCategory(passwordValue.Type)
-                        ? passwordValue.AsString
+                    password = context.Token is Literal { Text: { } written }
+                        ? written
                         : throw SimulatedSqlException.SyntaxErrorNear(context);
                     (passwordStart, passwordEnd) = (context.Token.StartIndex, context.Token.EndIndex);
                     break;

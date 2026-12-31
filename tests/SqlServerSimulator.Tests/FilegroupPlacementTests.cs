@@ -174,4 +174,19 @@ public sealed class FilegroupPlacementTests
         _ = connection.CreateCommand("begin tran; create clustered index cx on t (a) on fg2; rollback").ExecuteNonQuery();
         AreEqual("t.0:fg1", connection.CreateCommand(IndexSpaces).ExecuteScalar());
     }
+
+    /// <summary>A filegroup may be written as a string wherever one is placed on (probed 2026-12-31 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AFilegroupWrittenAsAString_IsThatFilegroup()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            Filegroups,
+            "create table t (a int constraint p primary key nonclustered on 'fg1', b text) on 'fg2' textimage_on N'fg1'",
+            "create index i on t (a) with (fillfactor = 80) on 'PRIMARY'",
+            "alter table t add constraint u unique (a) on 'fg2'",
+            "create table #x (a int) on 'default'; declare @t table (a int primary key on 'PRIMARY')");
+        AreEqual("t.0:fg2,t.2:fg1,t.3:PRIMARY,t.4:fg2", simulation.ExecuteScalar(IndexSpaces));
+        _ = simulation.AssertSqlError("create table w (a int) on 'none'", 1921);
+    }
 }

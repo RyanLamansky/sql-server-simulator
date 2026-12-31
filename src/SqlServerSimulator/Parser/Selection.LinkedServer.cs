@@ -339,12 +339,12 @@ partial class Selection
         if (context.GetNextRequired() is not Operator { Character: ',' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        if (context.GetNextRequired() is not Literal queryLiteral || queryLiteral.Value.Type.Category != SqlTypeCategory.String)
+        if (context.GetNextRequired() is not Literal { Text: { } query })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
         if (context.GetNextRequired() is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        return (serverToken.Value, queryLiteral.Value.AsString);
+        return (serverToken.Value, query);
     }
 
     /// <summary>

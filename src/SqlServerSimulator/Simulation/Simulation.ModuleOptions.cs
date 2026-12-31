@@ -77,7 +77,7 @@ partial class Simulation
                     options.ExecuteAs = context.Token switch
                     {
                         Name principal => principal.Value,
-                        Literal { Value: { IsNull: false } quoted } => quoted.AsString,
+                        Literal { Text: { } quoted } => quoted,
                         _ => throw SimulatedSqlException.SyntaxErrorNear(context),
                     };
                     context.MoveNextRequired();

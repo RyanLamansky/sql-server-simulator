@@ -134,9 +134,9 @@ partial class Selection
         context.MoveNextRequired();
         string? query = null;
         MultiPartName? objectName = null;
-        if (context.Token is Literal { Value.Type.Category: SqlTypeCategory.String } queryLiteral)
+        if (context.Token is Literal { Text: { } text })
         {
-            query = queryLiteral.Value.AsString;
+            query = text;
         }
         else if (context.Token is Name)
         {
@@ -231,8 +231,8 @@ partial class Selection
     }
 
     private static string RequireStringLiteral(ParserContext context) =>
-        context.Token is Literal { Value.Type.Category: SqlTypeCategory.String } literal
-            ? literal.Value.AsString
+        context.Token is Literal { Text: { } text }
+            ? text
             : throw SimulatedSqlException.SyntaxErrorNear(context);
 
     /// <summary>
@@ -293,9 +293,8 @@ partial class Selection
     /// </summary>
     private static FromSource ParseBulkRowset(ParserContext context)
     {
-        if (context.GetNextRequired() is not Literal { Value.Type.Category: SqlTypeCategory.String } pathLiteral)
+        if (context.GetNextRequired() is not Literal { Text: { } path })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var path = pathLiteral.Value.AsString;
         var options = new BulkOptions();
         context.MoveNextRequired();
         while (context.Token is Operator { Character: ',' })

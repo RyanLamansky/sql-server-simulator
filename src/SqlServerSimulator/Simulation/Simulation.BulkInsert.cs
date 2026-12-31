@@ -71,9 +71,8 @@ partial class Simulation
         var name = BatchContext.ParseObjectName(context);
         if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.From })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        if (context.GetNextRequired() is not Literal { Value.Type.Category: SqlTypeCategory.String } pathLiteral)
+        if (context.GetNextRequired() is not Literal { Text: { } path })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var path = pathLiteral.Value.AsString;
         var options = new BulkOptions();
         context.MoveNextOptional();
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })

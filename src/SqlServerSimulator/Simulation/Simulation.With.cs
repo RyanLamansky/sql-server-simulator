@@ -123,7 +123,7 @@ partial class Simulation
 
     // A CTE's name compares as an alias does, in the current database's collation.
     private static IEqualityComparer<string> CteNames(ParserContext context) =>
-        (IEqualityComparer<string>?)context.CurrentDatabase.CaseSensitiveNames ?? StringComparer.OrdinalIgnoreCase;
+        (IEqualityComparer<string>?)context.CurrentDatabase.Naming ?? BuiltInToken.Comparer;
 
     private static void ParseCteBindingList(ParserContext context)
     {

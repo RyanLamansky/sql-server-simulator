@@ -1265,7 +1265,7 @@ internal sealed partial class Selection
     /// </summary>
     private static FromSource WithColumnNames(ParserContext context, FromSource source) => source.Named(
         source.BackingCatalogView is not null || source.IsSystemRowset ? null
-        : (source.CalledFunction?.Schema.Database ?? context.CurrentDatabase).CaseSensitiveNames);
+        : (source.CalledFunction?.Schema.Database ?? context.CurrentDatabase).Naming);
 
     /// <summary>
     /// Parses one FROM source: a table name (with optional alias) or a
@@ -1578,7 +1578,7 @@ internal sealed partial class Selection
                         rows: [],
                         lateralPlan: Selection.ForLinkedServer(linkedServer, remoteDbName, remoteSchemaName, remoteName, remoteColumns))
                     {
-                        ColumnNaming = remoteDatabase?.CaseSensitiveNames,
+                        ColumnNaming = remoteDatabase?.Naming,
                         RemoteTable = remoteDatabase is not null
                             && remoteDatabase.Schemas.TryGetValue(remoteSchemaName, out var remoteSchema)
                             && remoteSchema.HeapTables.TryGetValue(remoteName, out var remoteTable)
@@ -2993,7 +2993,7 @@ internal sealed partial class Selection
     /// <summary>Returns <paramref name="names"/>, raising Msg 8156 for the first one repeated.</summary>
     private static string[] RejectRepeatedColumnName(ParserContext context, string[] names, string qualifier)
     {
-        var naming = context.CurrentDatabase.CaseSensitiveNames;
+        var naming = context.CurrentDatabase.Naming;
         for (var i = 0; i < names.Length; i++)
         {
             for (var j = 0; j < i; j++)

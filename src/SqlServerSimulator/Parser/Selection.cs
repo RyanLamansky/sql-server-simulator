@@ -2501,7 +2501,7 @@ internal sealed partial class Selection
                 case ReservedKeyword { Keyword: Keyword.For }:
                     goto ExitWhileTokenLoop;
 
-                case ReservedKeyword { Keyword: Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf or Keyword.Case or Keyword.Current_Timestamp or Keyword.Current_Date or Keyword.Current_User or Keyword.Session_User or Keyword.System_user or Keyword.User }:
+                case ReservedKeyword { Keyword: Keyword.IdentityCol or Keyword.RowGuidCol or Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf or Keyword.Case or Keyword.Current_Timestamp or Keyword.Current_Date or Keyword.Current_User or Keyword.Session_User or Keyword.System_user or Keyword.User }:
                     // LEFT, RIGHT, CONVERT, TRY_CONVERT, COALESCE, NULLIF are
                     // reserved keywords but valid as function-call heads
                     // inside a SELECT projection. CASE introduces an inline
@@ -2674,7 +2674,7 @@ internal sealed partial class Selection
                 // it for `=` exactly as the identifier form above does. Only
                 // string literals qualify — binary (`0x…`) literals fall to
                 // the default value-parse path.
-                case Literal { Value.Type.Category: SqlTypeCategory.String } aliasLiteralCandidate:
+                case Literal { Text: { } aliasLiteralCandidate }:
                     {
                         var checkpoint = context.SaveCheckpoint();
                         _ = context.MoveNext();
@@ -2682,7 +2682,7 @@ internal sealed partial class Selection
                         {
                             context.MoveNextRequired();
                             var rhs = ParseAliasedProjection(context, scope);
-                            expressions.Add(AssignColumnAlias(rhs, aliasLiteralCandidate.Value.AsString));
+                            expressions.Add(AssignColumnAlias(rhs, aliasLiteralCandidate));
                         }
                         else
                         {
@@ -2766,8 +2766,8 @@ internal sealed partial class Selection
                 // always an alias (including when the expression is itself a
                 // string literal). Binary literals aren't valid aliases and
                 // fall through to the Msg 102 catch-all below.
-                case Literal { Value.Type.Category: SqlTypeCategory.String } aliasLiteral:
-                    expressions[^1] = AssignColumnAlias(expressions[^1], aliasLiteral.Value.AsString);
+                case Literal { Text: { } aliasLiteral }:
+                    expressions[^1] = AssignColumnAlias(expressions[^1], aliasLiteral);
                     continue;
 
                 case ReservedKeyword { Keyword: Keyword.As }:
@@ -3204,8 +3204,8 @@ internal sealed partial class Selection
         }
         switch (context.GetNextRequired())
         {
-            case Literal { Value.Type: VarcharSqlType or NVarcharSqlType } quoted:
-                return new DataSpaceClause(quoted.Value.AsString, columns: null);
+            case Literal { Text: { } quoted }:
+                return new DataSpaceClause(quoted, columns: null);
             case Name name:
                 var afterName = context.SaveCheckpoint();
                 if (context.GetNextOptional() is not Operator { Character: '(' })
@@ -3261,7 +3261,7 @@ internal sealed partial class Selection
     {
         UnquotedString { IsDollarWord: true } => throw SimulatedSqlException.SyntaxErrorNear(token),
         Name name => name.Value,
-        Literal { Value.Type.Category: SqlTypeCategory.String } literal => literal.Value.AsString,
+        Literal { Text: { } text } => text,
         // A reserved keyword can't stand in as an alias, and real names it:
         // `SELECT 1 AS user` → Msg 156, not the generic Msg 102. The
         // compatibility-gated `REGEXP_LIKE` reaches here the same way at
@@ -3344,7 +3344,8 @@ internal sealed partial class Selection
     /// Whether <paramref name="keyword"/> can open a projection element.
     /// The reserved words that can are the function-call heads (<c>LEFT</c> /
     /// <c>RIGHT</c> / <c>CONVERT</c> / <c>TRY_CONVERT</c> / <c>COALESCE</c> /
-    /// <c>NULLIF</c>), <c>CASE</c>, the parens-less niladic constants, and the
+    /// <c>NULLIF</c>), <c>CASE</c>, the parens-less niladic constants,
+    /// <c>IDENTITYCOL</c> and <c>ROWGUIDCOL</c>, and the
     /// <c>NULL</c> literal — the same set the projection switch routes to
     /// <see cref="Expression.Parse"/>. Everything else is a clause or
     /// statement keyword that can only terminate a list, never begin one.
@@ -3354,6 +3355,7 @@ internal sealed partial class Selection
             or Keyword.Coalesce or Keyword.NullIf or Keyword.Case or Keyword.Null
             or Keyword.Current_Timestamp or Keyword.Current_Date or Keyword.Current_User
             or Keyword.Session_User or Keyword.System_user or Keyword.User
+            or Keyword.IdentityCol or Keyword.RowGuidCol
             or Keyword.Distinct or Keyword.All or Keyword.Top;
     /// <summary>
     /// After all FROM sources are parsed, sets

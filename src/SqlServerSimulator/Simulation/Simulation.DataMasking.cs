@@ -25,12 +25,12 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         if (context.GetNextRequired() is not Operator { Character: '=' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        if (context.GetNextRequired() is not Literal { Value: { IsNull: false } text } || !SqlType.IsStringCategory(text.Type))
+        if (context.GetNextRequired() is not Literal { Text: { } text })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         if (context.GetNextRequired() is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
-        return text.AsString;
+        return text;
     }
 
     /// <summary>

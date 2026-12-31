@@ -103,7 +103,7 @@ partial class Simulation
             backingView: view.UnstoredBody is null ? view : null,
             writtenObjectName: written.ToString(),
             cte: view.UnstoredBody is null ? null : context.CteBindings?.GetValueOrDefault(written.Leaf))
-            .Named(context.CurrentDatabase.CaseSensitiveNames);
+            .Named(context.CurrentDatabase.Naming);
     }
 
     /// <summary>

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using SqlServerSimulator.Parser.Tokens;
-using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator.Parser;
 
@@ -149,8 +148,8 @@ internal sealed class ForXmlNamespaces
     /// (a variable in the position is Msg 102).
     /// </summary>
     private static string ReadUri(Token? token, ParserContext context) =>
-        token is Literal { Value.Type.Category: SqlTypeCategory.String } literal
-            ? literal.Value.AsString
+        token is Literal { Text: { } uri }
+            ? uri
             : throw SimulatedSqlException.SyntaxErrorNear(context);
 
     /// <summary>

@@ -298,15 +298,15 @@ internal sealed class FromSource(
     }
 
     /// <summary>
-    /// The collation the columns' names compare under where it tells case
-    /// apart: a table's or view's, its database's whatever database reads it, so a
+    /// The collation the columns' names compare under where that isn't as
+    /// <see cref="BuiltInToken"/> compares them: a table's or view's, its database's whatever database reads it, so a
     /// temporary table's and a table variable's are never (null); any other
     /// source's as <see cref="Named"/> gives it (probed 2026-12-28 against SQL
     /// Server 2025).
     /// </summary>
-    public Collation? ColumnNaming = backingTable is null ? backingView?.Schema.Database.CaseSensitiveNames : backingTable.CaseSensitiveNames;
+    public Collation? ColumnNaming = backingTable is null ? backingView?.Schema.Database.Naming : backingTable.Naming;
 
-    /// <summary>This source, once its columns are known to be named in <paramref name="names"/>, a case-sensitive database's collation; a table's and a view's, a linked server's table's included, are their own database's.</summary>
+    /// <summary>This source, once its columns are known to be named in <paramref name="names"/>, <see cref="Database.Naming"/>; a table's and a view's, a linked server's table's included, are their own database's.</summary>
     public FromSource Named(Collation? names)
     {
         if (this.BackingTable is null && this.BackingView is null && this.RemoteTable is null)
@@ -321,7 +321,7 @@ internal sealed class FromSource(
     /// </summary>
     public bool IsColumn(int column, string name, bool ordinal = false) => this.ColumnNaming is not { } naming
         ? ordinal ? string.Equals(this.ColumnNames[column], name, StringComparison.OrdinalIgnoreCase) : BuiltInToken.Equals(this.ColumnNames[column], name)
-        : string.Equals(this.ColumnNames[column], name, StringComparison.Ordinal) || (!ordinal && naming.Equals(this.ColumnNames[column], name));
+        : string.Equals(this.ColumnNames[column], name, StringComparison.Ordinal) || ((!ordinal || !naming.CaseSensitive) && naming.Equals(this.ColumnNames[column], name));
 
     /// <summary>
     /// Whether the part of <paramref name="name"/> ahead of its last names

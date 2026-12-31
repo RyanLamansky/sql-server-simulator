@@ -106,7 +106,7 @@ internal sealed class ColLength : Expression
             {
                 return SqlValue.Null(SqlType.SmallInt);
             }
-            (columns, names) = (table.Columns, table.CaseSensitiveNames);
+            (columns, names) = (table.Columns, table.Naming);
         }
         else if (runtime.Batch.TryResolveCatalogView(multiPart, out var view, out _))
         {
@@ -114,7 +114,7 @@ internal sealed class ColLength : Expression
         }
         else if (runtime.Batch.TryResolveCallerSchema(multiPart, out var schema) && schema.TryFindInSharedNamespace(multiPart.Leaf, out var other))
         {
-            (columns, names) = (ColumnProperty.ColumnsOf(runtime.Batch, schema.Database, other.ObjectId), schema.Database.CaseSensitiveNames);
+            (columns, names) = (ColumnProperty.ColumnsOf(runtime.Batch, schema.Database, other.ObjectId), schema.Database.Naming);
         }
         else
         {

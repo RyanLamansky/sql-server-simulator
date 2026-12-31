@@ -341,6 +341,7 @@ The simulator reads them whole first and counts those rows on the error instead 
 ### `$IDENTITY` and `$ROWGUID`
 
 A bare `$IDENTITY` reads the source's identity column and `$ROWGUID` its `ROWGUIDCOL`, in any case, qualified or not, in a query, a single-table write's `WHERE` and `SET`, and an `OUTPUT` (`inserted.$identity`); a select-list item named by one takes the column's name (`HeapColumn.FindKeyPseudoColumn`, the tokenizer's `$`-words).
+The keywords `IDENTITYCOL` and `ROWGUIDCOL` are the same two by their older names (probed 2026-12-31 against SQL Server 2025).
 A view or CTE passing an identity straight through carries it, a derived table and an `APPLY` body never do; a source without one is Msg 207 naming the token as written, two sources carrying one are Msg 209, and a delimited `[$identity]` is an ordinary name (probed 2026-10-06 against SQL Server 2025).
 
 ## `@@ROWCOUNT` / `ROWCOUNT_BIG()`

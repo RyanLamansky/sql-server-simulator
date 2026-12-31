@@ -79,8 +79,8 @@ internal sealed class UpdatePredicate : BooleanExpression
     {
         var (columns, names) = trigger.Parent switch
         {
-            HeapTable table => (table.Columns, table.CaseSensitiveNames),
-            View view => (view.OutputColumns, view.Schema.Database.CaseSensitiveNames),
+            HeapTable table => (table.Columns, table.Naming),
+            View view => (view.OutputColumns, view.Schema.Database.Naming),
             _ => (null, null),
         };
         if (columns is not null)

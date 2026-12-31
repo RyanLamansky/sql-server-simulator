@@ -799,7 +799,7 @@ internal sealed class HasPermsByName : Expression
 
     // The collation the object's columns' names compare under, null where it tells no case apart.
     private static Collation? NamesOf(Database database, int objectId) =>
-        ObjectProperty.FindObject(database, objectId) is Storage.HeapTable table ? table.CaseSensitiveNames : database.CaseSensitiveNames;
+        ObjectProperty.FindObject(database, objectId) is Storage.HeapTable table ? table.Naming : database.Naming;
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
 

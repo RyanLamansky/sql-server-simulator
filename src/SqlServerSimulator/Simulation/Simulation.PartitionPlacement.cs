@@ -14,8 +14,8 @@ partial class Simulation
     /// Parses the trailing placement clauses of a table, an index or a key
     /// constraint: <c>ON name</c> or <c>ON scheme(column [, …])</c>, then
     /// <c>TEXTIMAGE_ON name</c>, whose name comes back in
-    /// <paramref name="textImageOn"/>. A name takes any identifier form, so
-    /// SSMS's bracketed <c>[PRIMARY]</c> passes. No-op when neither keyword is
+    /// <paramref name="textImageOn"/>. A name takes any identifier form or is
+    /// a string (<see cref="ReadDataSpaceName"/>). No-op when neither keyword is
     /// next. Cursor on exit: the first token past the clauses.
     /// </summary>
     internal static DataSpaceClause? ParseOptionalDataSpaceClause(ParserContext context, out string? textImageOn)
@@ -23,8 +23,8 @@ partial class Simulation
         DataSpaceClause? clause = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.On })
         {
-            if (context.GetNextRequired() is not Name name)
-                throw SimulatedSqlException.SyntaxErrorNear(context);
+            context.MoveNextRequired();
+            var name = ReadDataSpaceName(context);
             List<string>? columns = null;
             if (context.GetNextOptional() is Operator { Character: '(' })
             {
@@ -40,18 +40,29 @@ partial class Simulation
                     throw SimulatedSqlException.SyntaxErrorNear(context);
                 context.MoveNextOptional();
             }
-            clause = new DataSpaceClause(name.Value, columns);
+            clause = new DataSpaceClause(name, columns);
         }
         textImageOn = null;
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.TextImage_On })
         {
-            if (context.GetNextRequired() is not Name textImageName)
-                throw SimulatedSqlException.SyntaxErrorNear(context);
-            textImageOn = textImageName.Value;
+            context.MoveNextRequired();
+            textImageOn = ReadDataSpaceName(context);
             context.MoveNextOptional();
         }
         return clause;
     }
+
+    /// <summary>
+    /// The filegroup or partition scheme at the cursor, <c>[PRIMARY]</c> as
+    /// SSMS writes it or <c>'PRIMARY'</c> as old scripts do, which every
+    /// placement clause takes (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    private static string ReadDataSpaceName(ParserContext context) => context.Token switch
+    {
+        Name name => name.Value,
+        Literal { Text: { } text } => text,
+        _ => throw SimulatedSqlException.SyntaxErrorNear(context),
+    };
 
     /// <summary>
     /// Resolves a placement clause against <paramref name="table"/>: a scheme

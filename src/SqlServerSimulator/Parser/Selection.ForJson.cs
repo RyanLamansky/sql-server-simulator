@@ -90,9 +90,9 @@ partial class Selection
                 context.MoveNextOptional();
                 if (context.Token is Operator { Character: '(' })
                 {
-                    if (context.GetNextRequired() is not Literal { Value.Type.Category: SqlTypeCategory.String } rootLiteral)
+                    if (context.GetNextRequired() is not Literal { Text: { } root })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
-                    rootName = rootLiteral.Value.AsString;
+                    rootName = root;
                     if (context.GetNextRequired() is not Operator { Character: ')' })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     context.MoveNextOptional();

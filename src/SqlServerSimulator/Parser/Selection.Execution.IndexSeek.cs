@@ -6916,7 +6916,7 @@ internal sealed partial class Selection
                 ? new MultiPartName(database.Name).WithAddedPart(PermissionEnforcement.SchemaNameFor(database, table.SchemaId)).WithAddedPart(table.Name)
                 : null)
         {
-            ColumnNaming = table.CaseSensitiveNames,
+            ColumnNaming = table.Naming,
             IsAlone = alone,
         };
     }

@@ -137,9 +137,8 @@ internal sealed class BulkOptions
             case "CODEPAGE" or "DATAFILETYPE" or "DATA_SOURCE" or "ERRORFILE" or "ERRORFILE_DATA_SOURCE" or "FIELDQUOTE" or "FIELDTERMINATOR"
                 or "FORMAT" or "FORMATFILE" or "FORMATFILE_DATA_SOURCE" or "ROWTERMINATOR":
                 {
-                    if (value is not Literal { Value.Type.Category: SqlTypeCategory.String } literal)
+                    if (value is not Literal { Text: { } text })
                         throw SimulatedSqlException.SyntaxErrorNear(optionToken);
-                    var text = literal.Value.AsString;
                     switch (upper)
                     {
                         case "CODEPAGE":

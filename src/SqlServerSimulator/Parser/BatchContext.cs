@@ -2031,7 +2031,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public Dictionary<string, int>? VariableDeclarationSites;
 
-    /// <summary>How <see cref="Variables"/> matches names: ignoring case, kana type and width.</summary>
+    /// <summary>How <see cref="Variables"/>, <see cref="TableVariables"/> and <see cref="CursorVariables"/> match names: as the default collation has them equal.</summary>
     /// <remarks>
     /// Unlike object identifiers (which follow the database collation — see the
     /// name-comparison regimes in <c>docs/collations.md</c>),
@@ -2041,13 +2041,7 @@ internal sealed partial class BatchContext
     /// set @VX = 5</c> succeeds, as does a fullwidth <c>@ｖx</c>
     /// declaration referenced as <c>@vx</c>.
     /// </remarks>
-    internal static readonly MemoizedNameComparer VariableNameComparer = new(
-        System.Globalization.CompareOptions.IgnoreCase
-        | System.Globalization.CompareOptions.IgnoreKanaType
-        | System.Globalization.CompareOptions.IgnoreWidth);
-
-    /// <summary>How <see cref="TableVariables"/> and <see cref="CursorVariables"/> match names: ignoring case.</summary>
-    internal static readonly MemoizedNameComparer TableVariableNameComparer = new(System.Globalization.CompareOptions.IgnoreCase);
+    internal static MemoizedHashComparer VariableNameComparer => Collation.Baseline.NameKeys;
 
     /// <summary>
     /// The documents behind this batch's <c>.nodes()</c> rows, allocated by the
@@ -2096,7 +2090,7 @@ internal sealed partial class BatchContext
 
     /// <summary>Declares, or seeds, the batch's table variable <paramref name="name"/> (no <c>@</c>).</summary>
     public void SetTableVariable(string name, HeapTable table) =>
-        (this.TableVariables ??= new(TableVariableNameComparer))[name] = table;
+        (this.TableVariables ??= new(VariableNameComparer))[name] = table;
 
     /// <summary>
     /// LOCAL cursors declared in this batch / procedure / trigger frame
@@ -2135,7 +2129,7 @@ internal sealed partial class BatchContext
 
     /// <summary>Declares or rebinds the frame's cursor variable <paramref name="name"/>.</summary>
     public void SetCursorVariable(string name, Cursor? cursor) =>
-        (this.CursorVariables ??= new(TableVariableNameComparer))[name] = cursor;
+        (this.CursorVariables ??= new(VariableNameComparer))[name] = cursor;
 
     /// <summary>
     /// Seeds the cursor parameter <paramref name="name"/> with the cursor the
@@ -2146,7 +2140,7 @@ internal sealed partial class BatchContext
         if (passed is not null)
             passed.VariableRefCount++;
         this.SetCursorVariable(name, passed);
-        _ = (this.cursorParameters ??= new(TableVariableNameComparer)).Add(name);
+        _ = (this.cursorParameters ??= new(VariableNameComparer)).Add(name);
     }
 
     /// <summary>Whether the cursor variable <paramref name="name"/> is a parameter, which <c>CURSOR_STATUS</c> knows nothing of (probed 2026-12-27 against SQL Server 2025).</summary>

@@ -388,10 +388,11 @@ internal abstract class Expression : ExpressionNode
         // reserved keywords but dispatch as function calls when followed
         // by '(' — the postfix loop hands the call shape off to ResolveBuiltIn.
         ReservedKeyword { Keyword: Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf } reserved => Counted(context, new Reference(reserved.ToString())),
-        UnquotedString { ContextualKeyword: ContextualKeyword.Next } nextToken => (Expression?)TryParseNextValueForOrFallback(context) ?? Counted(context, new Reference(nextToken, context.CurrentDatabase.CaseSensitiveNames)),
+        UnquotedString { ContextualKeyword: ContextualKeyword.Next } nextToken => (Expression?)TryParseNextValueForOrFallback(context) ?? Counted(context, new Reference(nextToken, context.CurrentDatabase.Naming)),
         UnquotedString { IsDollarPartition: true } => PartitionFunctionCall.Parse(context, databaseName: null),
         UnquotedString { IsDollarWord: true } dollarWord when context.ReadsMergeAction && dollarWord.Value.Equals(MergeActionReference.Column.Leaf, StringComparison.OrdinalIgnoreCase) => new MergeActionReference(),
-        Name name => Counted(context, new Reference(name, context.CurrentDatabase.CaseSensitiveNames)),
+        Name name => Counted(context, new Reference(name, context.CurrentDatabase.Naming)),
+        ReservedKeyword { Keyword: Keyword.IdentityCol or Keyword.RowGuidCol } column => Counted(context, new Reference(UnquotedString.OfColumn(column), context.CurrentDatabase.Naming)),
         Operator { Character: '.' } when LeadingDotReference(context) is { } dotted => dotted,
         Operator { Character: '(' } => ParseGroupedExpression(context),
         // ODBC escape sequence: {d '…'} / {t '…'} / {ts '…'} / {guid '…'} typed
@@ -503,6 +504,10 @@ internal abstract class Expression : ExpressionNode
                             if (ReferenceEquals(context.ScalarOnlyColumnReference, databaseQualifier))
                                 context.ScalarOnlyColumnReference = null;
                             expression = PartitionFunctionCall.Parse(context, databaseQualifier.ReferencedName.Leaf);
+                        }
+                        else if (afterDot is ReservedKeyword { Keyword: Keyword.IdentityCol or Keyword.RowGuidCol } column && expression is Reference qualifier)
+                        {
+                            qualifier.AddMultiPartComponent(UnquotedString.OfColumn(column));
                         }
                         else if (afterDot is Name name)
                         {

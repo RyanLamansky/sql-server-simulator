@@ -575,9 +575,9 @@ partial class Simulation
             }
             else if (IsBareWord(option, "DIRECTORY_NAME"))
             {
-                if (value is not Literal { Value: { IsNull: false } literal })
+                if (value is not Literal { Text: { } path })
                     return false;
-                directory = literal.AsString;
+                directory = path;
                 directoryGiven = true;
                 logged.Add(("DIRECTORY_NAME", directory));
             }

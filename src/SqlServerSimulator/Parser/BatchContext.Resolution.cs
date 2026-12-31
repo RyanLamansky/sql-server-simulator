@@ -1090,7 +1090,7 @@ internal sealed partial class BatchContext
     /// while <c>::FN_HELPCOLLATIONS()</c> is the function).
     /// </summary>
     public static bool IsSystemSpelling(Database database, MultiPartName name, string? leaf = null) =>
-        database.CaseSensitiveNames is null
+        !database.Collation.CaseSensitive
         || (name.Count == 1 && name.Leaf.StartsWith("fn_", StringComparison.OrdinalIgnoreCase))
         || ((leaf is null ? !name.Leaf.AsSpan().ContainsAnyInRange('A', 'Z') : string.Equals(name.Leaf, leaf, StringComparison.Ordinal))
             && name.ImmediateQualifier is null or "" or "sys" or "INFORMATION_SCHEMA" or Database.DefaultSchemaName);

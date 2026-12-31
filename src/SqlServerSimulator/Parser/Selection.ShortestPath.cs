@@ -854,7 +854,7 @@ internal sealed partial class Selection
         {
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (MultiPartName.Same(table.CaseSensitiveNames, table.Columns[i].Name, leaf) || GraphColumns.IsPseudoColumnFor(table.Columns[i].Name, leaf))
+                if (MultiPartName.Same(table.Naming, table.Columns[i].Name, leaf) || GraphColumns.IsPseudoColumnFor(table.Columns[i].Name, leaf))
                     return i;
             }
             return -1;

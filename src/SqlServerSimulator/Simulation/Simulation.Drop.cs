@@ -1319,7 +1319,8 @@ partial class Simulation
             {
                 if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.To })
                     throw SimulatedSqlException.SyntaxErrorNear(context);
-                var place = context.GetNextRequired() is Name placeName ? placeName.Value : throw SimulatedSqlException.SyntaxErrorNear(context);
+                context.MoveNextRequired();
+                var place = ReadDataSpaceName(context);
                 List<string>? columns = null;
                 if (context.GetNextRequired() is Operator { Character: '(' })
                 {

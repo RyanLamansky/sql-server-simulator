@@ -108,12 +108,16 @@ internal sealed class CollationWeights
     /// </summary>
     private readonly bool doublesFirst;
 
+    /// <summary>Whether this is the unversioned table as it is, no language's own.</summary>
+    internal readonly bool IsUntailored;
+
     private CollationWeights(string family, int version)
     {
         this.Version = version;
         this.doublesFirst = family is "Hungarian";
         var table = Table.OfVersion(version);
         var pairs = new List<(string Letters, int Code)>();
+        this.IsUntailored = version == 80 && !sections.Value.ContainsKey(family);
         if (sections.Value.TryGetValue(version == 80 ? family : $"{family}_{version}", out var own))
             table.Apply(own, null, pairs);
         else if (Neighbor(family) is { } neighbor)

@@ -128,7 +128,7 @@ internal static class GraphColumns
     public static void BindPseudoReferences(Parser.ExpressionNode root, HeapColumn[] columns) =>
         root.Walk((node, _) =>
         {
-            if (node is Reference { ReferencedName: var name } reference && !name.LeafDelimited && name.Leaf.StartsWith('$')
+            if (node is Reference { ReferencedName: var name } reference && !name.LeafDelimited && (name.IsPseudoColumn || name.Leaf.StartsWith('$'))
                 && (Array.Find(columns, column => IsPseudoColumnFor(column.Name, name.Leaf))
                     ?? (HeapColumn.FindKeyPseudoColumn(columns, name) is var key and >= 0 ? columns[key] : null)) is { } column)
             {

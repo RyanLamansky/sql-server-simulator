@@ -267,7 +267,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// </summary>
     internal bool TryRollbackToSavepoint(string name)
     {
-        var names = this.Owner.CurrentDatabase.CaseSensitiveNames;
+        var names = this.Owner.CurrentDatabase.Naming;
         var index = this.savepoints.FindLastIndex(savepoint => Parser.MultiPartName.Same(names, savepoint.Name, name));
         if (index < 0)
             return false;

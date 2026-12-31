@@ -309,6 +309,10 @@ The two string-literal entry points (`ParseStringLiteral` for `'foo'`, `ParseNPr
 Other literal kinds (varbinary `0xHEX`, currency `$1.23`) don't carry collation and ignore the parameter.
 A `'foo'` body is also read in that collation's code page (`Tokenizer.InCodePage`), so a character the page lacks is its best fit or `?` before the literal reaches anything: `UNICODE('水')` is 63 under Latin1 and 27700 under `Japanese_CI_AS`, and `'水'` stores `?` even into an `nvarchar` column — real's missing-`N` data loss (probed 2026-09-25).
 
+**That is an expression's literal.**
+Where the grammar itself asks for one, it keeps its characters whatever its prefix, and the readers take `Literal.Text` rather than its value: `EXEC ('…')`'s statement (`EXEC ('SELECT N''中''')` returns `中`; a variable beside it is of its own type) and `OPENQUERY`'s, `RAISERROR`'s and `THROW`'s message, a column's alias (`AS 'ř'`, `'ř' = 1`), `FOR XML`'s and `FOR JSON`'s names, `XMLNAMESPACES`, a path in the `WITH` list of `OPENJSON` or `OPENXML`, and file and filegroup names.
+The name `DBCC` takes, an XML schema collection's text, a mark's description, `PARSE`'s culture and every function's argument are expressions (probed 2026-12-31 against SQL Server 2025).
+
 Effect: `SELECT IIF('A' = 'a', 'eq', 'neq')` on a CS database returns `'neq'` (case-sensitive), matching real SQL Server.
 The `CsDatabase_TwoVarcharLiteralsCompareCaseSensitively` / `CsDatabase_TwoNVarcharLiteralsCompareCaseSensitively` tests in `NameComparisonRegimeTests.cs` lock the behavior in.
 
@@ -464,7 +468,10 @@ Coverage: the `Regime1_*` fullwidth/decomposed tests in `NameComparisonRegimeTes
 
 ## Whose collation a name compares under
 
-In a case-insensitive database every name matches whatever its case, and `BuiltInToken` compares them; what follows is what a case-sensitive or binary one changes (probed 2026-12-28 against SQL Server 2025 in `Latin1_General_CS_AS` databases beside case-insensitive ones; `CaseSensitiveDatabaseTests`).
+Two names are one where the database's collation has them equal.
+Under `Latin1_General_CI_AS`, the default and every other case-insensitive, accent-sensitive one without letters of its own, that is what `BuiltInToken` answers, `[Grösse]` naming the column `Größe` included.
+An accent-insensitive database crosses accents (`select prenom` reads `prénom`), a Turkish one tells `ID` from `id`, a German phone book one has `Mueller` for `Müller`, and a case-sensitive or binary one tells case apart (probed 2026-12-31 against SQL Server 2025 in databases of ten collations; `DatabaseCollationNameTests`).
+Whose collation that is, probed 2026-12-28 in `Latin1_General_CS_AS` databases beside case-insensitive ones (`CaseSensitiveDatabaseTests`):
 
 - **A column** compares under the collation of the database its table, view or function is in, whatever database reads it: `select ID from cs.dbo.t` is Msg 207 from a case-insensitive database, where `ci.dbo.t` answers it from a case-sensitive one.
 - **A temporary table's, a table variable's and a table type's columns** are tempdb's and tell no case apart, so `create table #t (a int, A int)` is Msg 2705 where the table itself could be created.
@@ -476,7 +483,7 @@ In a case-insensitive database every name matches whatever its case, and `BuiltI
 - **A system object** is spelled as it ships, its schema too (`sys.Objects`, `SYS.objects` and `information_schema.tables` are Msg 208), in the database the reference lands in; its columns tell no case apart.
 - **The language's own words** never compare under a collation, contextual ones (`TIES`, `WINDOW`, `TABLESAMPLE`'s, `{fn …}`'s), `public` and a `GOTO`'s label included.
 
-How it is carried: `Database.CaseSensitiveNames` is the collation where case matters and null everywhere else, so an ordinary database pays one null test.
+How it is carried: `Database.Naming` is the collation where it compares names otherwise than `BuiltInToken` (`Collation.NamesPlainly`) and null everywhere else, so an ordinary database pays one null test.
 A name written in a query holds its database's (`MultiPartName.LeafIs` / `QualifierIs`), a source its columns' (`FromSource.IsColumn` / `IsNamedBy`), and a table or view its own (`HeapTable.Names`, `View.Names`).
 A reference the engine builds to a source's own column, as `*` expands to, is `MultiPartName.Exact` and binds by its spelling alone, or `*` over `d1` and `D1` reads one of them twice.
 Compare a written name through one of those, never through `CurrentDatabase.Collation`, which is right only for an object of the current database, and a word of the language through `BuiltInToken`.
@@ -491,8 +498,7 @@ Compare a written name through one of those, never through `CurrentDatabase.Coll
 
 Two more surfaces do **not** follow the database collation (both probe-confirmed on a real `SQL_Latin1_General_CP1_CS_AS` database):
 
-- **Variable / table-variable names** fold case, width, and kana type unconditionally — `declare @vx int; set @VX = 5` succeeds on a CS database, as does fullwidth `@ｖx` ≡ `@vx`.
-  Comparer: `BatchContext.VariableNameComparer` (invariant `CompareInfo`, `IgnoreCase | IgnoreKanaType | IgnoreWidth`), keying `Variables` and `TableVariables` everywhere they're constructed.
+- **A variable's name**, a table's or a cursor's too, compares as under the default collation in every database: `declare @vx int; set @VX = 5` succeeds on a CS database, as does fullwidth `@ｖx` for `@vx`, `@strasse` is `@straße`, and `@e` isn't `@é` even in an accent-insensitive one (`BatchContext.VariableNameComparer`).
   Note the contrast: *named-argument-to-parameter matching* (`exec p @A=1` against declared `@a`) **does** follow the database collation — on the CS database the case-flipped name doesn't bind (Msg 8144 too-many-arguments for sp_executesql).
 - **Temp-table names** stay case-insensitive on a CS database (`#zzc` ≡ `#ZZC`), consistent with tempdb's server-collation inheritance.
 
@@ -501,16 +507,16 @@ Related tokenizer rule: non-spacing combining marks are identifier *continuation
 ### Fixed tokens: `BuiltInToken`
 
 Spec-defined strings that no `ALTER DATABASE COLLATE` reaches — the `INSERTED` / `DELETED` pseudo-tables, `OBJECT_ID`'s type-filter codes, `sp_addextendedproperty`'s argument names and level-type values — match through `BuiltInToken` rather than through any `Collation`.
-Its comparison is invariant `CompareInfo` under `IgnoreCase | IgnoreKanaType | IgnoreWidth`, so those sites keep matching a wrong-case or fullwidth spelling (`'u'`, `ｉnserted`, `'ｓchema'`) even on a case-sensitive database — probe-confirmed, and covered by the regime-1 tests in `NameComparisonRegimeTests`.
+It compares as the default collation does (`Collation.Baseline`), so those sites keep matching a wrong-case or fullwidth spelling (`'u'`, `ｉnserted`, `'ｓchema'`) even on a case-sensitive database — probe-confirmed, and covered by the regime-1 tests in `NameComparisonRegimeTests`.
 
 Most calls answer without reaching that comparison.
-When **both** operands consist only of ASCII alphanumerics, an ordinal-ignore-case compare gives the same answer and stands in; anything else falls back to the linguistic path.
-The equivalence holds over that range because each ASCII alphanumeric carries its own primary collation weight, case is the only difference the options erase, and none of them participate in a contraction, an expansion, or a zero weight.
-Both characters that break it are outside the range and both are load-bearing here, which is why the guard is alphanumerics rather than "is ASCII": a **fullwidth** `Ｓ` matches an ASCII `S` under `IgnoreWidth`, and a **control character** carries no weight at all, so `a` + U+0001 and `a` + U+0002 compare equal linguistically and unequal ordinally.
+When **both** operands consist only of ASCII alphanumerics, an ordinal-ignore-case compare gives the same answer and stands in; anything else falls back to the collation.
+The equivalence holds over that range because each ASCII alphanumeric carries its own primary collation weight, case is the only difference the collation erases, and none of them participate in a contraction, an expansion, or a zero weight.
+Both characters that break it are outside the range and both are load-bearing here, which is why the guard is alphanumerics rather than "is ASCII": a **fullwidth** `Ｓ` matches an ASCII `S`, and a character the unversioned table doesn't know carries no weight at all, so `a` + U+0378 is `a`.
 `BuiltInTokenComparisonTests` pins the equivalence exhaustively over one- and two-character words and pins both fallback shapes.
 
-`GetHashCode` stays linguistic for every input, because equality reaches *across* the shortcut boundary — an in-range `SCHEMA` equals an out-of-range `ｓchema` — so only a width- and case-folding hash keeps the pair in one bucket.
-That is also why a `Frozen*` collection keyed by `BuiltInToken.Comparer` is the wrong shape for a small accept-list: its per-lookup linguistic hash costs more than walking the whole list of candidates now does (measured at roughly 62 ns against 36 ns for a twelve-entry walk).
+`GetHashCode` stays the collation's for every input, because equality reaches *across* the shortcut boundary — an in-range `SCHEMA` equals an out-of-range `ｓchema` — so only a width- and case-folding hash keeps the pair in one bucket.
+That is also why a `Frozen*` collection keyed by `BuiltInToken.Comparer` is the wrong shape for a small accept-list: its hash per lookup costs more than walking the whole list of candidates (measured at roughly 62 ns against 36 ns for a twelve-entry walk).
 `ObjectId.ClassifyTypeFilter` is the pattern to copy where a value is matched against many codes — classify once into a discriminator, then dispatch on that.
 
 **Choosing a matcher.**

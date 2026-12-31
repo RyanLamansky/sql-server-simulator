@@ -635,7 +635,7 @@ partial class Simulation
     private static string ReadFilegroupName(ParserContext context) => context.Token switch
     {
         Name name => name.Value,
-        Literal { Value: { IsNull: false } value } when value.Type.Category == SqlTypeCategory.String => value.AsString,
+        Literal { Text: { } text } => text,
         ReservedKeyword keyword => throw SimulatedSqlException.SyntaxErrorNearKeyword(keyword),
         _ => throw SimulatedSqlException.SyntaxErrorNear(context),
     };

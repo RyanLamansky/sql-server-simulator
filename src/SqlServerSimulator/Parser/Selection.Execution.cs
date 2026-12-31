@@ -110,7 +110,7 @@ internal sealed partial class Selection
                 }
             }
         }
-        if (matches == 0 && !name.LeafDelimited && name.Leaf.StartsWith('$'))
+        if (matches == 0 && !name.LeafDelimited && (pseudoColumn || name.Leaf.StartsWith('$')))
         {
             for (var s = 0; s < sources.Length; s++)
             {
@@ -1869,7 +1869,7 @@ internal sealed partial class Selection
         // Where case tells names apart, a reference to a column whose name it
         // doesn't, a temporary table's, may differ from another to the same
         // one, and the clauses below match them by name.
-        if (parseBatch.CurrentDatabase.CaseSensitiveNames is not null && Array.Exists(sources, static source => source.ColumnNaming is null))
+        if (parseBatch.CurrentDatabase.Naming is not null && Array.Exists(sources, static source => source.ColumnNaming is null))
         {
             foreach (var expression in expressions)
                 Reference.SpellAsBound(expression, sources);

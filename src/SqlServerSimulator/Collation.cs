@@ -168,6 +168,15 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
 
     private volatile byte printableAsciiFoldsCaseOnly;
 
+    /// <summary>
+    /// Whether names compare under this collation as <see cref="BuiltInToken"/>
+    /// compares them, by the unversioned weights with no case but with accents.
+    /// In an accent-insensitive database <c>prenom</c> is the column
+    /// <c>prénom</c>, in a Turkish one <c>ID</c> isn't <c>id</c>, and in a Danish
+    /// one <c>æ</c> isn't <c>ae</c> (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    internal virtual bool NamesPlainly => false;
+
     private bool ComputePrintableAsciiFoldsCaseOnly()
     {
         var buckets = new Dictionary<int, List<char>>();

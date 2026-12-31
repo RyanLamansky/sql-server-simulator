@@ -121,6 +121,8 @@ internal abstract partial class Collation
 
         internal override SurrogateMatching SurrogateMatching => this.surrogateMatching;
 
+        internal override bool NamesPlainly => this.weighed == (CollationWeights.PrimaryMask | CollationWeights.AccentMask | CollationWeights.SmallMask) && this.accentSensitive && this.Table.IsUntailored;
+
         internal override Collation ForVarcharStorage() => this.varcharBody ?? this;
 
         /// <summary>The name's weights, read when it first compares.</summary>

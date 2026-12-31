@@ -528,7 +528,7 @@ internal sealed partial class Selection
             context.MoveNextOptional();
         }
 
-        return OverArguments(context, FromOpenJson(jsonInput, docPath, withColumns, valueCollation, context.CurrentDatabase.CaseSensitiveNames), jsonInput, docPath);
+        return OverArguments(context, FromOpenJson(jsonInput, docPath, withColumns, valueCollation, context.CurrentDatabase.Naming), jsonInput, docPath);
     }
 
     /// <summary>
@@ -653,9 +653,9 @@ internal sealed partial class Selection
             // Optional per-column path literal; defaults to the column's own
             // name as a quoted member, escaped as STRING_ESCAPE does.
             string path;
-            if (context.Token is Literal literal && SqlType.IsStringCategory(literal.Value.Type))
+            if (context.Token is Literal { Text: { } written })
             {
-                path = literal.Value.AsString;
+                path = written;
                 context.MoveNextRequired();
             }
             else

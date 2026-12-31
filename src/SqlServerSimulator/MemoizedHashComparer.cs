@@ -9,8 +9,7 @@ namespace SqlServerSimulator;
 /// the catalog views, a batch's variables.
 /// </summary>
 /// <remarks>
-/// A collation's hash weighs every character (Latin1-General's table walk,
-/// about 80 ns for a short name, or an ICU sort key), and resolving one
+/// A collation's hash weighs every character, and resolving one
 /// object name hashes it once per dictionary the resolver tries — the catalog
 /// views, then a schema's views, synonyms, functions and tables — on each of
 /// the two parses a one-off text gets; a CPU profile put those hashes at 6–9%
