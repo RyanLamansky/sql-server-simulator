@@ -1056,7 +1056,10 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         {
             using var command = CreateCommand(this.connection);
 #pragma warning disable CA2100 // This IS a SQL endpoint: the batch text is the client's query by design.
-            command.CommandText = batchText;
+            // A batch of nothing succeeds as one of a comment does, where the
+            // ADO.NET class asks for a text (probed 2027-01-01 against SQL
+            // Server 2025): Prisma sends an empty script so.
+            command.CommandText = batchText.Length == 0 ? " " : batchText;
 #pragma warning restore CA2100
             command.YieldsBetweenStatements = this.multiplexer is not null;
             command.StreamsResultRows = true;

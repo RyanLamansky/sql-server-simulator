@@ -81,4 +81,18 @@ public sealed class LoginOnlyEncryptionRawTests
             IsEmpty(await answer.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken));
         }
     }
+
+    /// <summary>A batch without a statement, or without a character, answers a plain DONE (captured 2027-01-01 from SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("")]
+    [DataRow(" ")]
+    [DataRow("-- nothing")]
+    [DataRow(";")]
+    public async Task ABatchOfNothing_Succeeds(string batch)
+    {
+        await using var listener = await new Simulation().ListenLocalAsync(0, TestContext.CancellationToken);
+        var (client, _, _) = await RawTdsClient.ConnectWithoutTlsAsync(listener, "master", Tds.EncryptNotSupported, TestContext.CancellationToken);
+        await using (client)
+            AreEqual("FD0000FD000000000000000000", Convert.ToHexString(await client.BatchAsync(batch, TestContext.CancellationToken)));
+    }
 }
