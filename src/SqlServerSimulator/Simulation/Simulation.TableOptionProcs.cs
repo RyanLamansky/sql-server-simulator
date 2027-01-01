@@ -201,13 +201,20 @@ partial class Simulation
 
         var written = values[0].IsNull ? "(null)" : values[0].AsString;
         var parts = values[0].IsNull ? null : SplitDottedName(written);
-        var (table, _) = (parts is null ? null : FindUserTable(batch, parts))
+        var (table, schemaName) = (parts is null ? null : FindUserTable(batch, parts))
             ?? throw AtSystemProcedureLine(calledAs, SimulatedSqlException.NoUserTableMatching(written), 92, 15388);
         if (option == "PINTABLE")
             yield break;
 
         foreach (var outcome in InProcedureTransaction(batch, TableOptionSet(calledAs, table, option, toggle, textInRow), commitsAfterFailedStatement: true))
             yield return outcome;
+        // The table's ALTER with the procedure's arguments (probed 2027-01-01
+        // against SQL Server 2025).
+        if (RaisesDdlEvents(batch.Parser))
+        {
+            RecordDdlEvent(batch.Parser, "ALTER_TABLE", schemaName, table.Name, "TABLE",
+                trailingElements: RenderEventParameters(written, values[1].AsString, values[2].AsString));
+        }
     }
 
     /// <summary><see cref="InvokeSpTableOption"/>'s work, once its transaction is open.</summary>

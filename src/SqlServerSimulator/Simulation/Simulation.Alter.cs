@@ -2627,8 +2627,17 @@ partial class Simulation
         // Msg 13757 rather than Msg 4902).
         if (baseTable.SystemVersioning is { } currentHistory)
         {
+            // Without the history table's name a retention period says what
+            // changes (probed 2027-01-01 against SQL Server 2025).
             if (options.HistoryTable is not { } requested)
-                throw SimulatedSqlException.SystemVersioningAlreadyOn(QualifyTableName(baseTable, context.CurrentDatabase));
+            {
+                if (!options.NamesRetention)
+                    throw SimulatedSqlException.SystemVersioningAlreadyOn(QualifyTableName(baseTable, context.CurrentDatabase));
+                RequireHistoryCleanupIndex(context, baseTable, currentHistory, options);
+                baseTable.HistoryRetentionPeriod = options.RetentionPeriod;
+                baseTable.HistoryRetentionUnit = options.RetentionUnit;
+                return true;
+            }
             if (!HistorySchemaNamed(context, context.Batch.DatabaseFor(baseTable), requested).HeapTables.TryGetValue(requested.Leaf, out var requestedHistory))
                 throw SimulatedSqlException.TemporalTableAlreadyHasHistoryTable(QualifyTableName(baseTable, context.CurrentDatabase));
             if (!ReferenceEquals(requestedHistory, currentHistory))

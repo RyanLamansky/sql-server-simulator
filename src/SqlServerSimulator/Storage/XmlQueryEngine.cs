@@ -339,12 +339,10 @@ internal static class XmlQueryEngine
             var quote = xquery.AsSpan(index).IndexOfAny('"', '\'') + index;
             if (quote < index)
                 throw SimulatedSqlException.XQuerySyntaxError(method, "declare");
-            var length = xquery.AsSpan(quote + 1).IndexOf(xquery[quote]);
-            if (length < 0)
-                throw SimulatedSqlException.XQuerySyntaxError(method, "<eof>");
             var declaration = xquery[index..quote];
-            var uri = xquery.Substring(quote + 1, length);
-            var end = SkipSpace(xquery, quote + length + 2);
+            var end = quote;
+            var uri = XmlQueryParser.ReadQuoted(xquery, ref end, method) ?? throw SimulatedSqlException.XQuerySyntaxError(method, "<eof>");
+            end = SkipSpace(xquery, end);
             if (end >= xquery.Length || xquery[end] != ';')
                 throw SimulatedSqlException.XQueryPrologUnended(method, TokenAt(xquery, end));
             if (StartsWithWord(xquery, after, "default"))

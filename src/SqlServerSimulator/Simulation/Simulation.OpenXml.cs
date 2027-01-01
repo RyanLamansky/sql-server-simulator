@@ -37,8 +37,15 @@ public partial class Simulation
             throw refused;
         }
 
-        static string? DocumentText(SqlValue value) =>
-            value.IsNull ? null : value.CoerceTo(SqlType.NVarcharMax).AsString;
+        // White space ahead of the XML declaration is passed over, where an
+        // xml value's is refused (probed 2027-01-01 against SQL Server 2025).
+        static string? DocumentText(SqlValue value)
+        {
+            if (value.IsNull)
+                return null;
+            var text = value.CoerceTo(SqlType.NVarcharMax).AsString;
+            return text.AsSpan().TrimStart(" \t\r\n").StartsWith("<?xml ", StringComparison.Ordinal) ? text.TrimStart(' ', '\t', '\r', '\n') : text;
+        }
 
         // A document that fails still uses up its handle (probed 2026-10-20
         // against SQL Server 2025).

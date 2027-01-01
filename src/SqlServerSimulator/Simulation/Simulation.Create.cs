@@ -915,6 +915,7 @@ partial class Simulation
         MultiPartName? historyTable = null;
         var retentionPeriod = -1;
         var retentionUnit = HistoryRetentionUnit.Infinite;
+        var namesRetention = false;
         bool? dataConsistencyCheck = null;
         while (true)
         {
@@ -938,6 +939,7 @@ partial class Simulation
                     if (context.GetNextRequired() is not Operator { Character: '=' })
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     (retentionPeriod, retentionUnit) = ParseHistoryRetentionPeriod(context);
+                    namesRetention = true;
                     break;
                 case UnquotedString { ContextualKeyword: ContextualKeyword.Data_Consistency_Check }:
                     if (dataConsistencyCheck is not null)
@@ -955,7 +957,7 @@ partial class Simulation
                 break;
         }
         return context.Token is Operator { Character: ')' }
-            ? new SystemVersioningOptions(historyTable, retentionPeriod, retentionUnit, dataConsistencyCheck ?? true)
+            ? new SystemVersioningOptions(historyTable, retentionPeriod, retentionUnit, dataConsistencyCheck ?? true, namesRetention: namesRetention)
             : throw SimulatedSqlException.SyntaxErrorNear(context);
     }
 
@@ -1255,9 +1257,12 @@ partial class Simulation
     /// retention pair defaults to the INFINITE (-1 / -1) every system-versioned
     /// table starts at.
     /// </summary>
-    private readonly struct SystemVersioningOptions(MultiPartName? historyTable, int retentionPeriod, HistoryRetentionUnit retentionUnit, bool dataConsistencyCheck = true, bool on = true)
+    private readonly struct SystemVersioningOptions(MultiPartName? historyTable, int retentionPeriod, HistoryRetentionUnit retentionUnit, bool dataConsistencyCheck = true, bool on = true, bool namesRetention = false)
     {
         public readonly MultiPartName? HistoryTable = historyTable;
+
+        /// <summary>Whether <c>HISTORY_RETENTION_PERIOD</c> was written, <c>INFINITE</c> included.</summary>
+        public readonly bool NamesRetention = namesRetention;
 
         public readonly int RetentionPeriod = retentionPeriod;
 

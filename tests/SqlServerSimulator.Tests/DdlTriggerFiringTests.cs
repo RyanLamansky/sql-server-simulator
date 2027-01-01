@@ -468,4 +468,38 @@ public sealed class DdlTriggerFiringTests
         _ = sim.ExecuteNonQuery("create table #t (a int, b int); create index ix on #t (a); alter index ix on #t rebuild; create statistics st on #t (b); update statistics #t; drop index ix on #t; alter table #t add c int; truncate table #t; drop table #t; create table ##t (a int); alter table ##t add b int; drop table ##t");
         AreEqual(0, sim.ExecuteScalar("select count(*) from ddl_log"));
     }
+
+    /// <summary>
+    /// A system procedure that changes a definition raises the event its
+    /// statement would, its arguments after it, and one that only binds a
+    /// module again raises none (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void SystemProcedureEvents()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t1 (a int, b varchar(max)); create statistics st on t1 (a)",
+            "create type ty from int",
+            "create trigger tr1 on t1 after insert as return",
+            "create view v1 as select a from t1",
+            "create table ddl_log (id int identity, ev varchar(50), doc nvarchar(max))",
+            "create trigger logging on database for ddl_database_level_events as insert ddl_log select eventdata().value('(/EVENT_INSTANCE/EventType)[1]', 'varchar(50)'), cast(eventdata() as nvarchar(max))",
+            "exec sp_rename 'ty', 'ty2', 'userdatatype'",
+            "exec sp_rename 't1.st', 'st2', 'statistics'",
+            "exec sp_settriggerorder 'tr1', 'First', 'INSERT'",
+            "exec sp_settriggerorder 'logging', 'First', 'CREATE_TABLE', 'DATABASE'",
+            "exec sp_tableoption 't1', 'large value types out of row', 1",
+            "exec sp_refreshview 'v1'",
+            "exec sp_refreshsqlmodule 'tr1'",
+            "exec sp_refreshsqlmodule 'logging', 'DATABASE_DDL_TRIGGER'");
+        AreEqual("RENAME,RENAME,ALTER_TRIGGER,ALTER_TRIGGER,ALTER_TABLE", sim.ExecuteScalar("select string_agg(ev, ',') within group (order by id) from ddl_log"));
+        string Document(int id) => (string)sim.ExecuteScalar($"select doc from ddl_log where id = {id}")!;
+        Assert.Contains("<ObjectName>ty</ObjectName><ObjectType>TYPE</ObjectType><TargetObjectName/><TargetObjectType/><NewObjectName>ty2</NewObjectName>", Document(1));
+        Assert.Contains("<ObjectName>st2</ObjectName><ObjectType>STATISTICS</ObjectType><TargetObjectName>t1</TargetObjectName><TargetObjectType>TABLE</TargetObjectType><NewObjectName>st2</NewObjectName>", Document(2));
+        Assert.Contains("<SchemaName>dbo</SchemaName><ObjectName>tr1</ObjectName><ObjectType>TRIGGER</ObjectType><TargetObjectName>t1</TargetObjectName><TargetObjectType>TABLE</TargetObjectType><Parameters><Param>tr1</Param><Param>First</Param><Param>INSERT</Param><Param/></Parameters>", Document(3));
+        Assert.Contains("<SchemaName/><ObjectName>logging</ObjectName><ObjectType>TRIGGER</ObjectType><TargetObjectName/><TargetObjectType/><Parameters><Param>logging</Param><Param>First</Param><Param>create_table</Param><Param>DATABASE</Param></Parameters>", Document(4));
+        Assert.Contains("<ObjectName>t1</ObjectName><ObjectType>TABLE</ObjectType><Parameters><Param>t1</Param><Param>large value types out of row</Param><Param>1</Param></Parameters>", Document(5));
+        _ = sim.AssertSqlError("exec sp_refreshsqlmodule 'logging', 'OBJECT'", 15165);
+    }
 }

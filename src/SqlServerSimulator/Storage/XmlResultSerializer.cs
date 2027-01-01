@@ -20,7 +20,9 @@ namespace SqlServerSimulator.Storage;
 /// this order (probed 2026-09-28 against SQL Server 2025):
 /// </para>
 /// <list type="number">
-/// <item>a declaration inside the written subtree, kept as written;</item>
+/// <item>a declaration inside the written subtree, the innermost and of one
+/// element's the default ahead of the prefixes in the order they are written,
+/// whatever prefix the name itself had (probed 2027-01-01);</item>
 /// <item>the query's own prolog — <c>declare namespace p = "…"</c>, or the
 /// default element namespace for an element name;</item>
 /// <item>a generated <c>p1</c>, <c>p2</c>, … counted across the whole result,
@@ -46,7 +48,7 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
     private int counter = -1;
 
     /// <summary>Writes one node and its subtree.</summary>
-    public void Append(StringBuilder text, XPathNavigator node) => this.AppendNode(text, node, []);
+    public void Append(StringBuilder text, XPathNavigator node) => this.AppendNode(text, node, new Scope(null));
 
     /// <summary>
     /// Writes one node and its subtree where <paramref name="scope"/>'s
@@ -57,13 +59,51 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
     public void Append(StringBuilder text, XPathNavigator node, Dictionary<string, string> scope)
     {
         this.inherited = scope;
-        this.AppendNode(text, node, scope);
+        var outer = new Scope(null);
+        foreach (var (prefix, uri) in scope)
+            outer.Own.Add((prefix, uri));
+        this.AppendNode(text, node, outer);
+    }
+
+    /// <summary>The namespace bindings one element declares, over those of the elements around it.</summary>
+    private sealed class Scope(Scope? outer)
+    {
+        private readonly Scope? outer = outer;
+        public readonly List<(string Prefix, string Uri)> Own = [];
+
+        /// <summary>The namespace <paramref name="prefix"/> is bound to here, or null.</summary>
+        public string? UriOf(string prefix)
+        {
+            for (var level = this; level is not null; level = level.outer)
+            {
+                foreach (var (candidate, uri) in level.Own)
+                {
+                    if (candidate == prefix)
+                        return uri;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The prefix <paramref name="uri"/> goes by here, or null: an attribute's is never the default's empty one.</summary>
+        public string? PrefixOf(string uri, bool isElement)
+        {
+            for (var level = this; level is not null; level = level.outer)
+            {
+                foreach (var (prefix, candidate) in level.Own)
+                {
+                    if (candidate == uri && (isElement || prefix.Length > 0) && (level == this || this.UriOf(prefix) == uri))
+                        return prefix;
+                }
+            }
+            return null;
+        }
     }
 
     /// <summary>The bindings the position written into already had, for <see cref="Generate"/>'s base prefix.</summary>
     private Dictionary<string, string>? inherited;
 
-    private void AppendNode(StringBuilder text, XPathNavigator node, Dictionary<string, string> scope)
+    private void AppendNode(StringBuilder text, XPathNavigator node, Scope scope)
     {
         switch (node.NodeType)
         {
@@ -105,31 +145,49 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
         }
     }
 
-    private void AppendElement(StringBuilder text, XPathNavigator node, Dictionary<string, string> inherited)
+    private void AppendElement(StringBuilder text, XPathNavigator node, Scope inherited)
     {
-        var scope = new Dictionary<string, string>(inherited, StringComparer.Ordinal);
+        var scope = new Scope(inherited);
         var declarations = new StringBuilder();
 
-        // The element's own declarations are part of the subtree and stay as
-        // written.
-        var own = node.GetNamespacesInScope(XmlNamespaceScope.Local);
-        foreach (var (prefix, uri) in own)
+        // The element's own declarations are part of the subtree, the default
+        // first and the others in the order written, where a parsed document's
+        // navigator lists them from the last. What a constructor took from the
+        // prolog isn't declared by its tag but where it is used (probed
+        // 2027-01-01 against SQL Server 2025).
+        if (node.UnderlyingObject is System.Xml.Linq.XElement constructed)
         {
-            AppendDeclaration(declarations, prefix, uri);
-            scope[prefix] = uri;
+            foreach (var declaration in constructed.Attributes())
+            {
+                if (declaration.IsNamespaceDeclaration && declaration.Annotation<XmlPrologDeclaration>() is null)
+                    scope.Own.Add((declaration.Name.Namespace == System.Xml.Linq.XNamespace.None ? string.Empty : declaration.Name.LocalName, declaration.Value));
+            }
         }
+        else
+        {
+            foreach (var (prefix, uri) in node.GetNamespacesInScope(XmlNamespaceScope.Local))
+                scope.Own.Insert(0, (prefix, uri));
+        }
+        if (scope.Own.FindIndex(static declared => declared.Prefix.Length == 0) is > 0 and var written)
+        {
+            var declared = scope.Own[written];
+            scope.Own.RemoveAt(written);
+            scope.Own.Insert(0, declared);
+        }
+        foreach (var (prefix, uri) in scope.Own)
+            AppendDeclaration(declarations, prefix, uri);
 
         var name = node.LocalName;
         var elementUri = node.NamespaceURI;
         if (elementUri.Length == 0)
         {
-            if (scope.TryGetValue(string.Empty, out var inScopeDefault) && inScopeDefault.Length > 0)
+            if (scope.UriOf(string.Empty) is { Length: > 0 })
             {
                 AppendDeclaration(declarations, string.Empty, string.Empty);
-                scope[string.Empty] = string.Empty;
+                scope.Own.Add((string.Empty, string.Empty));
             }
         }
-        else if (this.Bind(scope, declarations, elementUri, node.Prefix, isElement: true) is var prefix && prefix.Length > 0)
+        else if (this.Bind(scope, declarations, elementUri, isElement: true) is var prefix && prefix.Length > 0)
         {
             name = $"{prefix}:{name}";
         }
@@ -150,7 +208,7 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
                 else if (attributeUri.Length > 0)
                 {
                     var bindings = new StringBuilder();
-                    var attributePrefix = this.Bind(scope, bindings, attributeUri, attribute.Prefix, isElement: false);
+                    var attributePrefix = this.Bind(scope, bindings, attributeUri, isElement: false);
                     _ = text.Append(bindings);
                     attributeName = $"{attributePrefix}:{attributeName}";
                 }
@@ -182,22 +240,17 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
     /// empty answer is the default namespace, which only an element name may
     /// use.
     /// </summary>
-    private string Bind(Dictionary<string, string> scope, StringBuilder declarations, string uri, string writtenPrefix, bool isElement)
+    private string Bind(Scope scope, StringBuilder declarations, string uri, bool isElement)
     {
-        if (scope.TryGetValue(writtenPrefix, out var bound) && bound == uri && (isElement || writtenPrefix.Length > 0))
-            return writtenPrefix;
-        foreach (var (prefix, candidateUri) in scope)
-        {
-            if (candidateUri == uri && (isElement || prefix.Length > 0))
-                return prefix;
-        }
+        if (scope.PrefixOf(uri, isElement) is { } inScope)
+            return inScope;
 
         string chosen;
-        if (isElement && this.defaultElementNamespace == uri && !scope.ContainsKey(string.Empty))
+        if (isElement && this.defaultElementNamespace == uri && scope.UriOf(string.Empty) is null)
         {
             chosen = string.Empty;
         }
-        else if (this.PrologPrefixFor(uri) is { } prologPrefix && !scope.ContainsKey(prologPrefix))
+        else if (this.PrologPrefixFor(uri) is { } prologPrefix && scope.UriOf(prologPrefix) is null)
         {
             chosen = prologPrefix;
         }
@@ -207,7 +260,7 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
         }
 
         AppendDeclaration(declarations, chosen, uri);
-        scope[chosen] = uri;
+        scope.Own.Add((chosen, uri));
         return chosen;
     }
 
@@ -227,19 +280,13 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
         if (last is not null)
             return last;
 
-        // The prefixes every XQuery static context predeclares bind their own
-        // namespaces too: an ancestor's xsi binding is re-declared as xsi.
-        return uri switch
-        {
-            XmlAtomicTypes.SchemaNamespace => "xs",
-            SchemaInstanceNamespace => "xsi",
-            XmlAtomicTypes.DataTypesNamespace => "xdt",
-            XmlAtomicTypes.SqlNamespace => "sql",
-            _ => null,
-        };
+        // Of the prefixes every expression starts with, xsi alone names its
+        // namespace in a result; xs, xdt, sql and fn give way to a generated
+        // one (probed 2027-01-01 against SQL Server 2025).
+        return uri == SchemaInstanceNamespace ? "xsi" : null;
     }
 
-    private const string SchemaInstanceNamespace = "http://www.w3.org/2001/XMLSchema-instance";
+    internal const string SchemaInstanceNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
     /// <summary>
     /// The next generated prefix: <c>p</c> and a number, where the base grows
@@ -248,7 +295,7 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
     /// at 0 on a grown one — which is what gives real's <c>p10</c> beside a
     /// kept <c>p</c>.
     /// </summary>
-    private string Generate(Dictionary<string, string> scope)
+    private string Generate(Scope scope)
     {
         var basePrefix = "p";
         while (this.MovesBase(scope, basePrefix))
@@ -265,12 +312,12 @@ internal sealed class XmlResultSerializer(string? defaultElementNamespace, Dicti
     }
 
     /// <summary>Whether a binding of <paramref name="prefix"/> moves the generated prefixes along: the prolog's, or the written subtree's own.</summary>
-    private bool MovesBase(Dictionary<string, string> scope, string prefix) =>
+    private bool MovesBase(Scope scope, string prefix) =>
         this.prologPrefixes?.ContainsKey(prefix) == true
-        || (scope.TryGetValue(prefix, out var uri) && !(this.inherited is { } outer && outer.TryGetValue(prefix, out var outerUri) && outerUri == uri));
+        || (scope.UriOf(prefix) is { } uri && !(this.inherited is { } outer && outer.TryGetValue(prefix, out var outerUri) && outerUri == uri));
 
-    private bool IsBound(Dictionary<string, string> scope, string prefix) =>
-        scope.ContainsKey(prefix) || this.prologPrefixes?.ContainsKey(prefix) == true;
+    private bool IsBound(Scope scope, string prefix) =>
+        scope.UriOf(prefix) is not null || this.prologPrefixes?.ContainsKey(prefix) == true;
 
     private static void AppendDeclaration(StringBuilder text, string prefix, string uri)
     {

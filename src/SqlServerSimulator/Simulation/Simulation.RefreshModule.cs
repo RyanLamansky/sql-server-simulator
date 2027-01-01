@@ -78,11 +78,14 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <c>sp_refreshsqlmodule @name</c> — the same rebinding for any module
-    /// with a stored definition: a view, procedure, function or DML trigger.
+    /// <c>sp_refreshsqlmodule @name [, @namespace]</c> — the same rebinding for
+    /// any module with a stored definition: a view, procedure, function or
+    /// DML trigger, or the database's or server's DDL trigger that
+    /// <c>@namespace</c> names as <c>DATABASE_DDL_TRIGGER</c> or
+    /// <c>SERVER_DDL_TRIGGER</c>.
     /// </summary>
     private IEnumerable<SimulatedStatementOutcome> InvokeSpRefreshSqlModule(BatchContext batch) =>
-        this.InvokeRefreshModule(batch, "sp_refreshsqlmodule", "name", viewsOnly: false);
+        this.InvokeRefreshModule(batch, "sp_refreshsqlmodule", "name", viewsOnly: false, namespaceParameter: "namespace");
 
     /// <summary>
     /// <c>sp_refresh_parameter_encryption @name</c> — which of a module's
@@ -100,18 +103,24 @@ partial class Simulation
     /// error, and a schema-bound module is left alone with the class-0
     /// Msg 2023 (all probed 2026-09-24 against SQL Server 2025).
     /// </summary>
-    private IEnumerable<SimulatedStatementOutcome> InvokeRefreshModule(BatchContext batch, string procedureName, string parameterName, bool viewsOnly)
+    private IEnumerable<SimulatedStatementOutcome> InvokeRefreshModule(BatchContext batch, string procedureName, string parameterName, bool viewsOnly, string? namespaceParameter = null)
     {
         var arguments = ParseExecArguments(batch.Parser, batch);
         if (batch.IsSkipping)
             yield break;
 
-        var (objectName, _) = ParseHelpArgs(arguments, procedureName, firstName: parameterName);
+        var (objectName, objectNamespace) = ParseHelpArgs(arguments, procedureName, namespaceParameter, firstName: parameterName);
         if (objectName is null)
             throw SimulatedSqlException.ProcedureExpectsParameter(procedureName, parameterName);
 
         SchemaObject? module = null;
-        if (Parser.Expressions.ObjectId.TryParseObjectName(objectName, out var name)
+        if (arguments.Count > 1 && !BuiltInToken.EqualsAny(objectNamespace ?? "", "OBJECT"))
+        {
+            module = BuiltInToken.EqualsAny(objectNamespace ?? "", "DATABASE_DDL_TRIGGER") && batch.CurrentDatabase.DdlTriggers.TryGetValue(objectName.Trim('[', ']'), out var databaseTrigger) ? databaseTrigger
+                : BuiltInToken.EqualsAny(objectNamespace ?? "", "SERVER_DDL_TRIGGER") && this.ServerTriggers.TryGetValue(objectName.Trim('[', ']'), out var serverTrigger) ? serverTrigger
+                : null;
+        }
+        else if (Parser.Expressions.ObjectId.TryParseObjectName(objectName, out var name)
             && batch.TryResolveSchema(name, out var schema)
             && schema.TryFindInSharedNamespace(name.Leaf, out var found))
         {
@@ -155,8 +164,12 @@ partial class Simulation
             var connection = batch.Connection;
             var savedQuotedIdentifiers = connection.QuotedIdentifiers;
             var savedAnsiNulls = connection.AnsiNulls;
+            var savedSuppression = connection.SuppressDdlTriggers;
             connection.QuotedIdentifiers = module.UsesQuotedIdentifier;
             connection.AnsiNulls = module.UsesAnsiNulls;
+            // The rebinding is no ALTER to a DDL trigger (probed 2027-01-01
+            // against SQL Server 2025).
+            connection.SuppressDdlTriggers = true;
             try
             {
                 var verbStart = ModuleVerbStart(definition);
@@ -171,6 +184,7 @@ partial class Simulation
             {
                 connection.QuotedIdentifiers = savedQuotedIdentifiers;
                 connection.AnsiNulls = savedAnsiNulls;
+                connection.SuppressDdlTriggers = savedSuppression;
             }
             foreach (var step in ProcedureSteps(batch, "IIE"))
                 yield return step;

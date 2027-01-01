@@ -1,0 +1,98 @@
+## xml-namespaces 1 a selected element #69e489d9
+(<r xmlns:a="u" xmlns:c="v"><a:x /></r>)
+(<r xmlns:c="v" xmlns:a="u" xmlns:b="w"><a:x /></r>)
+(<r xmlns:c="v" xmlns:a="v" xmlns:b="w"><c:x /><b:y /></r>)
+(<r xmlns:b="w" xmlns:c="v" xmlns:a="v"><c:x /><b:y /></r>)
+(<r xmlns:b="w" xmlns:c="v" xmlns:a="v" c:q="1" c:z="2"><c:x /><b:y /></r>)
+(<r xmlns:b="w"><s xmlns:c="w" xmlns:b="z"><c:t /><b:u /></s></r>)
+(<r xmlns:b="w"><s xmlns:c="w"><c:t /><c:u /></s></r>)
+(<s xmlns:c="w"><c:t /><c:u /></s>)
+(<r xmlns="w" xmlns:c="w"><t /><u /></r>)
+(<r xmlns="w" xmlns:c="w"><t c:a="1" /><u /></r>)
+(<r xmlns="w" xmlns:c="w"><t c:a="1" /><u /></r>)
+(<r xmlns:a="u" xmlns:b="u"><a:x /></r>)
+(<r xmlns:a="u" xmlns:b="u"><b:x /></r>)
+(<r xmlns:a="u" xmlns:b="u"><a:x /></r>)
+(<r xmlns:a="u" xmlns:b="u"><a:x /><k /></r>)
+(<r xmlns:a="u" xmlns:b="u" z="1"><a:x /></r>)
+(<r xmlns:a="u" xmlns:b="u"><a:x /></r>)
+(<b:x xmlns:b="u" />)
+(<r xmlns:a="u" xmlns:b="u" xmlns:d="u"><a:x /><a:y /></r>)
+(<r xmlns:a="u" xmlns:b="u"><s xmlns:a="u"><a:x /></s><s xmlns:b="u"><b:x /></s></r>)
+(<row><r xmlns:a="u" xmlns:b="u"><a:x/></r></row>)
+## xml-namespaces 2 constructors #52ac402a
+(<r xmlns:a="u" m="1" n="2" a:o="3" />,<r xmlns:a="u" m="1" n="2" a:o="3" />)
+(<r xmlns:a="u" z="1" m="1" n="2" a:o="3" />)
+(<r xmlns:a="u" z="1" m="1" y="1" n="2" w="1" a:o="3" />)
+(<r xmlns:a="u" m="1" n="2" a:o="3"><k /></r>)
+(<r xmlns:a="u" xmlns:b="v" m="1" />,<r xmlns:a="u" xmlns:b="v" m="1" />)
+(<r xmlns:a="u" xmlns:b="v" z="1" m="1" />)
+(<r xmlns:a="u" xmlns:b="v" z="1" y="1" m="1" w="1" />)
+(<r xmlns:a="u" xmlns:b="v" m="1"><k /></r>)
+(<r xmlns:b="v" xmlns:a="u" m="1" />,<r xmlns:b="v" xmlns:a="u" m="1" />)
+(<r xmlns:b="v" xmlns:a="u" z="1" m="1" />)
+(<r xmlns:b="v" xmlns:a="u" z="1" y="1" m="1" w="1" />)
+(<r xmlns:b="v" xmlns:a="u" m="1"><k /></r>)
+(<r xmlns:a="u" m="1" />,<r xmlns:a="u" m="1" />)
+(<r xmlns:a="u" z="1" m="1" />)
+(<r xmlns:a="u" z="1" m="1" y="1" w="1" />)
+(<r xmlns:a="u" m="1"><k /></r>)
+(<r xmlns:a="u" m="1" n="2" />,<r xmlns:a="u" m="1" n="2" />)
+(<r xmlns:a="u" z="1" m="1" n="2" />)
+(<r xmlns:a="u" z="1" m="1" y="1" n="2" w="1" />)
+(<r xmlns:a="u" m="1" n="2"><k /></r>)
+(<r xmlns:a="u" xmlns:b="v" />,<r xmlns:a="u" xmlns:b="v" />)
+(<r xmlns:a="u" xmlns:b="v" z="1" />)
+(<r xmlns:a="u" xmlns:b="v" z="1" y="1" w="1" />)
+(<r xmlns:a="u" xmlns:b="v"><k /></r>)
+(<r m="1" n="2" o="3" />,<r m="1" n="2" o="3" />)
+(<r m="1" z="1" n="2" o="3" />)
+(<r m="1" z="1" n="2" y="1" o="3" w="1" />)
+(<r m="1" n="2" o="3"><k /></r>)
+(<r xmlns:a="u" xmlns:b="v" xmlns:c="w" m="1" n="2" />,<r xmlns:a="u" xmlns:b="v" xmlns:c="w" m="1" n="2" />)
+(<r xmlns:a="u" xmlns:b="v" xmlns:c="w" z="1" m="1" n="2" />)
+(<r xmlns:a="u" xmlns:b="v" xmlns:c="w" z="1" y="1" w="1" m="1" n="2" />)
+(<r xmlns:a="u" xmlns:b="v" xmlns:c="w" m="1" n="2"><k /></r>)
+(<r xmlns="u" m="1" />,<r xmlns="u" m="1" />)
+(<r xmlns="u" z="1" m="1" />)
+(<r xmlns="u" z="1" m="1" y="1" w="1" />)
+(<r xmlns="u" m="1"><k xmlns="" /></r>)
+(<r xmlns:b="u" xmlns="u" m="1" />,<r xmlns="u" xmlns:b="u" m="1" />)
+(<r xmlns="u" xmlns:b="u" z="1" m="1" />)
+(<r xmlns="u" xmlns:b="u" z="1" y="1" m="1" w="1" />)
+(<r xmlns="u" xmlns:b="u" m="1"><k xmlns="" /></r>)
+(<a xmlns:p="1" xmlns:q="2" />)
+(<r><a xmlns:p="1" xmlns:q="2" /></r>)
+(<a xmlns:q="2" xmlns:p="1"><p:b /><q:c /></a>)
+(<r><a xmlns:q="2" xmlns:p="1"><p:b /><q:c /></a></r>)
+(<a xmlns:q="2" xmlns:p="1" m="1"><p:b /></a>)
+(<r><a xmlns:q="2" xmlns:p="1" m="1"><p:b /></a></r>)
+(<a xmlns:q="2"><b xmlns:p="1" xmlns:r="3" /></a>)
+(<r><a xmlns:q="2"><b xmlns:p="1" xmlns:r="3" /></a></r>)
+(<a xmlns:q="2" xmlns:p="2"><q:b /></a>)
+(<r><a xmlns:q="2" xmlns:p="2"><q:b /></a></r>)
+(<a xmlns="2" xmlns:q="2"><b /><c /></a>)
+(<r><a xmlns="2" xmlns:q="2"><b /><c /></a></r>)
+## xml-namespaces 3 URIs with quotes and entities, renames onto constraint names #f2e7e125
+
+
+15477/0/1 L801 sp_rename
+2714/16/5 L1 ; 1750/16/1 L1
+2714/16/6 L1
+2714/16/3 L1 ec2
+15335/11/1 L738 sp_rename
+(ec2,EC)
+(<p:a xmlns:p="a&quot;b;c"/>,<p:a xmlns:p="a''b"/>,<p:a xmlns:p="a&amp;b&lt;" p:z="1"/>,<p:a xmlns:p="a&quot;b"/>)
+
+15335/11/1 L738 sp_rename
+15335/11/1 L738 sp_rename
+15335/11/1 L738 sp_rename
+
+15335/11/1 L738 sp_rename
+15335/11/1 L738 sp_rename
+(1,1,<k xmlns="a&amp;b&quot;c">1</k>,<k xmlns:p="a&amp;b&quot;c">1</k>)
+(<k a="1&quot;2" b="3&quot;&quot;4"/>,<k xmlns:p="A" a="A&lt;"><p:z/></k>)
+2283/16/1 L1
+2282/16/1 L1
+(<r><p:k xmlns:p="a&amp;b&quot;c" p:l="1"/></r>) ; (<r><p:k xmlns:p="a&amp;b&quot;c" p:m="2" p:l="1"/></r>)
+9315/16/1 L1

@@ -378,6 +378,11 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 _ = this.SkipSpaces();
                 return separator;
             }
+            // Where months go by number, spaces alone part a numeric date to the
+            // newer types, its order the style's or session's (probed
+            // 2027-01-01 against SQL Server 2025).
+            if (!this.legacy && this.Position > start && this.StartsNumber() && !this.StartsTime() && DateTextSettings.Current.Language.NumbersMonths)
+                return ' ';
             this.Position = start;
             return '\0';
         }
@@ -388,8 +393,9 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         /// (<see cref="Language.NumbersMonths"/>); 0 where none is. It is the
         /// first number of a date parted by spaces, or the one after a year of
         /// four digits, whatever the session's date order, and the second under
-        /// a style that writes the day first (probed 2027-01-01 against SQL
-        /// Server 2025).
+        /// a style that writes the day first — without a style or under one that
+        /// names a month, and to the newer types only ahead of a comma (probed
+        /// 2027-01-01 against SQL Server 2025).
         /// </summary>
         private int numbersPastNumberedMonth;
 
@@ -446,15 +452,21 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             var end = ahead.Position;
             if (digits > 2 || month is < 1 or > 12)
                 return 0;
+            var commas = 0;
             for (var left = this.numbersPastNumberedMonth; left > 0; left--)
             {
                 var spaced = ahead.SkipSpaces();
                 if (ahead.TryConsume(','))
+                {
                     spaced |= ahead.SkipSpaces();
+                    commas++;
+                }
                 if (!spaced || !ahead.StartsNumber() || ahead.StartsTime())
                     return 0;
                 _ = ahead.ReadNumber(out _);
             }
+            if (!this.legacy && commas == 0)
+                return 0;
             length = end - this.Position;
             return month;
         }
@@ -483,7 +495,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 this.Position++;
                 _ = this.SkipSpaces();
             }
-            var numbersMonths = takesNames && DateTextSettings.Current.Language.NumbersMonths;
+            var numbersMonths = this.style.Number is 0 or 6 or 7 or 9 or 13 or 100 or 106 or 107 or 109 or 113 && DateTextSettings.Current.Language.NumbersMonths;
             this.numbersPastNumberedMonth = numbersMonths && !this.StyleWritesDayFirst ? 2 : 0;
             if (this.StartsMonthName())
                 return takesNames ? this.ParseMonthFirst(out date) : DateTimeTextError.Syntax;

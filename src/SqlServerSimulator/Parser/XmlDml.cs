@@ -411,12 +411,7 @@ internal sealed class XmlDml
         {
             case XElement element:
                 var ownDefault = element.Attributes().FirstOrDefault(a => a.IsNamespaceDeclaration && a.Name.Namespace == XNamespace.None);
-                // The default namespace in scope names an element of its own
-                // namespace ahead of any prefix bound to it too (probed
-                // 2026-10-20 against SQL Server 2025).
-                var name = element.Name.Namespace != XNamespace.None && element.Name.Namespace == (ownDefault is not null ? XNamespace.Get(ownDefault.Value) : inScopeDefault)
-                    ? element.Name.LocalName
-                    : NameOf(element.Name, element);
+                var name = ElementNameOf(element, inScopeDefault);
                 // A prefixed name carries its own binding; an unprefixed one
                 // reads the default namespace, so it needs a declaration when
                 // the scope it sits in doesn't already bind exactly that.
@@ -429,11 +424,33 @@ internal sealed class XmlDml
                 _ = sb.Append('<').Append(name);
                 if (needsDefault)
                     _ = sb.Append(" xmlns=\"").Append(element.Name.NamespaceName).Append('"');
+                // The namespace declarations come first, the default's ahead of
+                // the others', wherever an insert threaded an attribute among
+                // them, save one the insert brought for an attribute's name,
+                // which comes right ahead of it (probed 2027-01-01 against SQL
+                // Server 2025).
+                if (ownDefault is not null)
+                    AppendAttribute(sb, ownDefault, element);
+                List<XAttribute>? whereUsed = null;
                 foreach (var attribute in element.Attributes())
                 {
-                    _ = sb.Append(' ').Append(AttributeNameOf(attribute, element)).Append("=\"");
-                    Selection.AppendForXmlText(sb, attribute.Value, isAttribute: true);
-                    _ = sb.Append('"');
+                    if (!attribute.IsNamespaceDeclaration || attribute == ownDefault)
+                        continue;
+                    if (attribute.Annotation<XmlPrologDeclaration>() is not null && !name.StartsWith(attribute.Name.LocalName + ":", StringComparison.Ordinal))
+                        (whereUsed ??= []).Add(attribute);
+                    else
+                        AppendAttribute(sb, attribute, element);
+                }
+                foreach (var attribute in element.Attributes())
+                {
+                    if (attribute.IsNamespaceDeclaration)
+                        continue;
+                    if (whereUsed?.Find(declaration => declaration.Value == attribute.Name.NamespaceName) is { } needed)
+                    {
+                        AppendAttribute(sb, needed, element);
+                        _ = whereUsed.Remove(needed);
+                    }
+                    AppendAttribute(sb, attribute, element);
                 }
                 if (!element.Nodes().Any())
                 {
@@ -461,6 +478,41 @@ internal sealed class XmlDml
     }
 
     /// <summary>
+    /// The name an element is written under: of the bindings of its namespace
+    /// the innermost's, and of one element's the default's ahead of a prefix's
+    /// (probed 2026-10-20 and 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static string ElementNameOf(XElement element, XNamespace inScopeDefault)
+    {
+        var uri = element.Name.Namespace;
+        if (uri == XNamespace.None)
+            return element.Name.LocalName;
+        for (var level = element; level is not null; level = level.Parent)
+        {
+            if (level.Attribute("xmlns") is { } declared && declared.Value == uri.NamespaceName && IsInScope(declared))
+                return element.Name.LocalName;
+            foreach (var attribute in level.Attributes())
+            {
+                // One an attribute of its own needed comes after its name is settled.
+                if (level == element && attribute.Annotation<XmlPrologDeclaration>() is not null)
+                    continue;
+                if (attribute.IsNamespaceDeclaration && attribute.Name.Namespace != XNamespace.None && attribute.Value == uri.NamespaceName && element.GetNamespaceOfPrefix(attribute.Name.LocalName) == uri)
+                    return $"{attribute.Name.LocalName}:{element.Name.LocalName}";
+            }
+        }
+        return uri == inScopeDefault ? element.Name.LocalName : NameOf(element.Name, element);
+
+        bool IsInScope(XAttribute declared) => ReferenceEquals(declared.Parent, element) || uri == inScopeDefault;
+    }
+
+    private static void AppendAttribute(StringBuilder sb, XAttribute attribute, XElement element)
+    {
+        _ = sb.Append(' ').Append(AttributeNameOf(attribute, element)).Append("=\"");
+        Selection.AppendForXmlText(sb, attribute.Value, isAttribute: true);
+        _ = sb.Append('"');
+    }
+
+    /// <summary>
     /// Renders an element's name with the prefix bound to its namespace in
     /// scope; an unprefixed binding (the default namespace) leaves the local
     /// name bare, since the <c>xmlns</c> declaration itself rides along as an
@@ -471,7 +523,9 @@ internal sealed class XmlDml
         if (name.Namespace == XNamespace.None)
             return name.LocalName;
         var prefix = scope.GetPrefixOfNamespace(name.Namespace);
-        return string.IsNullOrEmpty(prefix) ? name.LocalName : $"{prefix}:{name.LocalName}";
+        return name.Namespace == XNamespace.Xml ? $"xml:{name.LocalName}"
+            : string.IsNullOrEmpty(prefix) ? name.LocalName
+            : $"{prefix}:{name.LocalName}";
     }
 
     private static string AttributeNameOf(XAttribute attribute, XElement scope) =>
@@ -627,6 +681,7 @@ internal sealed class XmlDml
     {
         var attributes = new List<XAttribute>();
         var nodes = new List<XNode>();
+        var generated = 0;
         if (this.contentExpression is not null)
             this.MaterializeExpression(instance, runtime, attributes, nodes);
         foreach (var item in this.Content)
@@ -638,7 +693,7 @@ internal sealed class XmlDml
         {
             // Only `into` reaches here with attributes — Msg 2258 rejected the
             // positional forms at parse — so the element is the target itself.
-            InsertAttributes(owner, attributes);
+            InsertAttributes(owner, attributes, ref generated);
         }
         if (nodes.Count == 0)
             return;
@@ -663,46 +718,66 @@ internal sealed class XmlDml
         foreach (var node in nodes)
         {
             if (node is XElement element)
-                DropInheritedDeclarations(element);
+                DeclareWhereUsed(element, ref generated);
         }
     }
 
     /// <summary>
-    /// Removes the namespace declarations a constructed element took from the
-    /// prolog whose namespace its insertion point already binds: real writes
-    /// such a binding only where the new position doesn't have it, and names
-    /// the element by the binding the position has, so <c>declare default element namespace
+    /// Declares what a constructed element took from the prolog where its
+    /// names use it rather than on its tag, and only where the insertion point
+    /// doesn't bind the namespace already, by the prolog's prefix or a
+    /// generated <c>p1</c>, … counted across the statement in
+    /// <paramref name="generated"/> — so <c>declare default element namespace
     /// "urn:d"; insert &lt;b/&gt;</c> under a <c>urn:d</c> parent comes back as
-    /// a plain <c>&lt;b/&gt;</c> (probe-confirmed), and <c>declare namespace
-    /// t="urn:t"; insert &lt;t:i/&gt;</c> as <c>&lt;i/&gt;</c> under
-    /// <c>xmlns="urn:t"</c> or <c>&lt;p:i/&gt;</c> under <c>xmlns:p="urn:t"</c>
-    /// (probed 2026-10-20 against SQL Server 2025). A binding an attribute of
-    /// the subtree is named under stays, while a QName in its text doesn't
-    /// keep one.
+    /// a plain <c>&lt;b/&gt;</c>, and <c>declare namespace t="urn:t"; insert
+    /// &lt;t:i/&gt;</c> as <c>&lt;i/&gt;</c> under <c>xmlns="urn:t"</c> or
+    /// <c>&lt;p:i/&gt;</c> under <c>xmlns:p="urn:t"</c> (probed 2026-10-20 and
+    /// 2027-01-01 against SQL Server 2025).
     /// </summary>
-    private static void DropInheritedDeclarations(XElement element)
+    private static void DeclareWhereUsed(XElement inserted, ref int generated)
     {
-        if (element.Parent is not { } parent)
-            return;
-        foreach (var declaration in element.Attributes().Where(a => a.Annotation<XmlPrologDeclaration>() is not null).ToList())
+        string? defaultNamespace = null;
+        var prologPrefixes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var declaration in inserted.Attributes().Where(static a => a.Annotation<XmlPrologDeclaration>() is not null).ToList())
         {
-            var prefixed = declaration.Name.Namespace != XNamespace.None;
-            var inherited = prefixed
-                ? parent.GetNamespaceOfPrefix(declaration.Name.LocalName)?.NamespaceName
-                : parent.GetDefaultNamespace().NamespaceName;
-            if (inherited == declaration.Value)
+            if (declaration.Name.Namespace == XNamespace.None)
+                defaultNamespace = declaration.Value;
+            else if (!XmlQueryParser.IsUnnamedNamespace(declaration.Value))
+                prologPrefixes[declaration.Value] = declaration.Name.LocalName;
+            declaration.Remove();
+        }
+        foreach (var element in inserted.DescendantsAndSelf())
+        {
+            var own = element.Name.Namespace;
+            if (own != XNamespace.None && element.GetDefaultNamespace() != own && element.GetPrefixOfNamespace(own) is null)
             {
-                declaration.Remove();
-                continue;
+                if (own.NamespaceName == defaultNamespace && element.Attribute("xmlns") is null)
+                    element.Add(Declaration("xmlns", own));
+                else
+                    DeclarePrefix(element, own, prologPrefixes.GetValueOrDefault(own.NamespaceName), ref generated);
             }
-
-            var uri = XNamespace.Get(declaration.Value);
-            if ((parent.GetPrefixOfNamespace(uri) is { Length: > 0 } || parent.GetDefaultNamespace() == uri)
-                && !(prefixed && element.DescendantsAndSelf().Attributes().Any(a => a.Name.Namespace == uri)))
+            foreach (var attribute in element.Attributes().ToList())
             {
-                declaration.Remove();
+                if (!attribute.IsNamespaceDeclaration && attribute.Name.Namespace is var used && used != XNamespace.None && used != XNamespace.Xml && element.GetPrefixOfNamespace(used) is null)
+                    DeclarePrefix(element, used, prologPrefixes.GetValueOrDefault(used.NamespaceName), ref generated);
             }
         }
+    }
+
+    /// <summary>Binds <paramref name="uri"/> on <paramref name="element"/> under <paramref name="preferred"/> where the scope leaves that free, else under the next generated prefix.</summary>
+    private static void DeclarePrefix(XElement element, XNamespace uri, string? preferred, ref int generated)
+    {
+        while (preferred is null || element.GetNamespaceOfPrefix(preferred) is not null)
+            preferred = "p" + (++generated).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        element.Add(Declaration(XNamespace.Xmlns + preferred, uri));
+    }
+
+    /// <summary>A declaration marked as written where it is first used, not among its element's own.</summary>
+    private static XAttribute Declaration(XName name, XNamespace uri)
+    {
+        var declaration = new XAttribute(name, uri.NamespaceName);
+        declaration.AddAnnotation(XmlPrologDeclaration.Instance);
+        return declaration;
     }
 
     /// <summary>
@@ -715,7 +790,7 @@ internal sealed class XmlDml
     /// back <c>m z n y o p</c> (probe-confirmed one shape at a time, namespace
     /// declarations counting as attributes like any other).
     /// </summary>
-    private static void InsertAttributes(XElement owner, List<XAttribute> added)
+    private static void InsertAttributes(XElement owner, List<XAttribute> added, ref int generated)
     {
         var existing = new List<XAttribute>();
         foreach (var attribute in owner.Attributes())
@@ -735,6 +810,16 @@ internal sealed class XmlDml
                 owner.Add(added[i]);
             if (i + 1 < existing.Count)
                 owner.Add(existing[i + 1]);
+        }
+
+        // A namespace the element's scope doesn't bind goes by the prefix a
+        // constructor named it under, and by a generated one for an attribute
+        // selected out of the instance (probed 2027-01-01 against SQL Server
+        // 2025).
+        foreach (var attribute in added)
+        {
+            if (attribute.Name.Namespace is var used && used != XNamespace.None && used != XNamespace.Xml && owner.GetPrefixOfNamespace(used) is null)
+                DeclarePrefix(owner, used, attribute.Annotation<string>(), ref generated);
         }
     }
 
@@ -757,7 +842,10 @@ internal sealed class XmlDml
             switch (item)
             {
                 case XPathNavigator { UnderlyingObject: XAttribute attribute }:
-                    attributes.Add(new XAttribute(attribute));
+                    var added = new XAttribute(attribute);
+                    if (attribute.Parent?.Attributes().FirstOrDefault(a => a.Value == attribute.Name.NamespaceName && a.Annotation<XmlPrologDeclaration>() is not null) is { } naming)
+                        added.AddAnnotation(naming.Name.LocalName);
+                    attributes.Add(added);
                     break;
                 case XPathNavigator { UnderlyingObject: XElement element }:
                     var copy = new XElement(element);

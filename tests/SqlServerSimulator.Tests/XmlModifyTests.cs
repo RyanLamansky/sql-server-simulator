@@ -739,4 +739,23 @@ public sealed class XmlModifyTests
     [DataRow("((), 5)", "<r a=\"5\"><i>1</i><i>2</i></r>")]
     public void ReplaceAttributeValue_WithOneItem_Replaces(string value, string expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"declare @x xml = N'<r a=\"1\"><i>1</i><i>2</i></r>'; set @x.modify('replace value of (/r/@a)[1] with {value}'); select cast(@x as nvarchar(max))"));
+
+    /// <summary>
+    /// What an insert brings keeps its namespace, declared where it is used
+    /// unless the position binds it already (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("<r/>", "insert attribute xsi:nil {\"true\"} into (/r)[1]", "<r xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>")]
+    [DataRow("<r/>", "insert attribute xml:lang {\"en\"} into (/r)[1]", "<r xml:lang=\"en\"/>")]
+    [DataRow("<r/>", "declare namespace x=\"u\"; insert (attribute x:a {\"1\"}, attribute x:b {\"2\"}) into (/r)[1]", "<r xmlns:x=\"u\" x:a=\"1\" x:b=\"2\"/>")]
+    [DataRow("<r xmlns:q=\"u\"/>", "declare namespace x=\"u\"; insert attribute x:a {\"1\"} into (/r)[1]", "<r xmlns:q=\"u\" q:a=\"1\"/>")]
+    [DataRow("<r xmlns:x=\"other\"/>", "declare namespace x=\"u\"; insert attribute x:a {\"1\"} into (/r)[1]", "<r xmlns:x=\"other\" xmlns:p1=\"u\" p1:a=\"1\"/>")]
+    [DataRow("<r><t xmlns:q=\"u\" q:z=\"5\"/><s/></r>", "insert (/r/t/@*)[1] into (/r/s)[1]", "<r><t xmlns:q=\"u\" q:z=\"5\"/><s xmlns:p1=\"u\" p1:z=\"5\"/></r>")]
+    [DataRow("<r/>", "declare namespace x=\"u\"; insert <b><x:d/><e x:f=\"1\" g=\"2\"/></b> into (/r)[1]", "<r><b><x:d xmlns:x=\"u\"/><e xmlns:x=\"u\" x:f=\"1\" g=\"2\"/></b></r>")]
+    [DataRow("<r xmlns=\"u\"/>", "declare namespace x=\"u\"; insert <x:b x:c=\"1\"><x:d/></x:b> into (/x:r)[1]", "<r xmlns=\"u\"><b xmlns:x=\"u\" x:c=\"1\"><x:d/></b></r>")]
+    [DataRow("<r m=\"1\" xmlns:b=\"v\" xmlns:a=\"u\"/>", "insert attribute z {\"1\"} into (/r)[1]", "<r xmlns:b=\"v\" xmlns:a=\"u\" z=\"1\" m=\"1\"/>")]
+    [DataRow("<r xmlns:b=\"u\" xmlns=\"u\" m=\"1\"/>", "insert <k/> into (/*)[1]", "<r xmlns=\"u\" xmlns:b=\"u\" m=\"1\"><k xmlns=\"\"/></r>")]
+    public void InsertedNamespaces(string document, string dml, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @x xml = '{document}'; set @x.modify('{dml}'); select cast(@x as nvarchar(max))"));
 }

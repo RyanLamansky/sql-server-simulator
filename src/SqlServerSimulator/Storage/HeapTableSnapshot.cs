@@ -66,7 +66,7 @@ internal sealed class HeapTableSnapshot
     private readonly VectorIndex[] vectorIndexes;
     private readonly (string Name, int ColumnOrdinal)[] vectorIndexState;
     private readonly (Trigger Trigger, bool IsDisabled)[] triggers;
-    private readonly EdgeConstraint[] edgeConstraints;
+    private readonly (EdgeConstraint Constraint, string Name, bool IsDisabled, bool IsNotTrusted)[] edgeConstraints;
     private readonly (int StartOrdinal, int EndOrdinal)? periodColumns;
     private readonly StorageOptions heapOptions;
     private readonly bool pageCompressed;
@@ -131,7 +131,7 @@ internal sealed class HeapTableSnapshot
             : [.. database.Schemas.EnumerateValues().SelectMany(schema => schema.Triggers.EnumerateValues())
                 .Where(trigger => ReferenceEquals(trigger.Parent, table))
                 .Select(trigger => (trigger, trigger.IsDisabled))];
-        this.edgeConstraints = table.EdgeConstraints.Items;
+        this.edgeConstraints = Array.ConvertAll(table.EdgeConstraints.Items, static edge => (edge, edge.Name, edge.IsDisabled, edge.IsNotTrusted));
         this.periodColumns = table.PeriodColumns;
         this.heapOptions = StorageOptions.OfHeap(table);
         this.pageCompressed = table.PageCompressed;
@@ -246,7 +246,9 @@ internal sealed class HeapTableSnapshot
             (this.vectorIndexes[i].Name, this.vectorIndexes[i].ColumnOrdinal) = this.vectorIndexState[i];
         foreach (var (trigger, isDisabled) in this.triggers)
             trigger.IsDisabled = isDisabled;
-        table.EdgeConstraints.Refill(this.edgeConstraints);
+        table.EdgeConstraints.Refill(Array.ConvertAll(this.edgeConstraints, static state => state.Constraint));
+        foreach (var (edge, name, isDisabled, isNotTrusted) in this.edgeConstraints)
+            (edge.Name, edge.IsDisabled, edge.IsNotTrusted) = (name, isDisabled, isNotTrusted);
         table.PeriodColumns = this.periodColumns;
         this.heapOptions.RestoreToHeap(table);
         table.PageCompressed = this.pageCompressed;

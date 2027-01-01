@@ -305,10 +305,11 @@ partial class SimulatedSqlException
         new($"Cannot find partition number {number} for index \"{indexName}\", table \"{tableName}\".", 2586, 16, 5);
 
     /// <summary>
-    /// Msg 913 state 8: <c>sys.dm_db_database_page_allocations</c> naming a
-    /// database id no database has (probed 2026-10-17 against SQL Server 2025).
+    /// Msg 913 state 8: <c>sys.dm_db_database_page_allocations</c> or
+    /// <c>DBCC SHRINKDATABASE</c> naming a database id no database has (probed
+    /// 2026-10-17 against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException DatabaseIdNotActivated(int databaseId) =>
+    internal static SimulatedSqlException DatabaseIdNotActivated(long databaseId) =>
         new($"Could not find database ID {databaseId}. Database may not be activated yet or may be in transition. Reissue the query once the database is available. If you do not think this error is due to a database that is transitioning its state and this error continues to occur, contact your primary support provider. Please have available for review the Microsoft SQL Server error log and any additional information relevant to the circumstances when the error occurred.", 913, 16, 8);
 
     /// <summary>Mimics SQL Server error 7919 state 3: a DBCC repair outside single-user mode.</summary>

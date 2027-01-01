@@ -4053,34 +4053,6 @@ public sealed partial class Simulation
                     break;
                 }
 
-            case ReservedKeyword { Keyword: Keyword.Dbcc } when TryParseShrink(context, batch, out var shrinkOutcomes):
-                // SHRINK* and SHOW_STATISTICS leave @@ROWCOUNT alone (probed
-                // 2026-09-28 against SQL Server 2025).
-                foreach (var o in shrinkOutcomes)
-                    yield return o;
-                break;
-
-            case ReservedKeyword { Keyword: Keyword.Dbcc } when TryParseShowStatistics(context, batch, out var statisticsOutcomes):
-                foreach (var o in statisticsOutcomes)
-                    yield return o;
-                break;
-
-            case ReservedKeyword { Keyword: Keyword.Dbcc } when TryParseCheckIdent(context, batch, out _):
-                break;
-
-            case ReservedKeyword { Keyword: Keyword.Dbcc } when TryParseInputBuffer(context, batch, out outcome, out var completion):
-                // The row, then Msg 2528 after it, as real sends them.
-                if (!batch.IsSkipping)
-                {
-                    connection.LastStatementRowCount = 1;
-                    List<SimulatedStatementOutcome> produced = [outcome!];
-                    if (completion is not null)
-                        AfterDbccRows(batch, produced, completion);
-                    foreach (var o in produced)
-                        yield return o;
-                }
-                break;
-
             case ReservedKeyword { Keyword: Keyword.Dbcc }:
                 foreach (var dbccOutcome in ParseDbccCommand(context, batch))
                     yield return dbccOutcome;

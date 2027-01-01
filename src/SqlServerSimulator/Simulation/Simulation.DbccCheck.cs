@@ -499,7 +499,7 @@ partial class Simulation
         if (dbcc.Arguments.Count > 2)
         {
             var argument = dbcc.Arguments[2];
-            var value = argument.Kind == DbccArgumentKind.Name ? SqlValue.FromNVarchar(argument.Name.Leaf) : argument.Evaluate(batch);
+            var value = argument.Evaluate(batch);
             var found = !value.IsNull && (SqlType.IsIntegerCategory(value.Type)
                 ? identities.Exists(identity => identity.IndexId == value.CoerceTo(SqlType.Int32).AsInt32)
                 : SqlType.IsStringCategory(value.Type) && FindIndex(table, value.AsString) is not null);
@@ -809,8 +809,6 @@ partial class Simulation
     /// <summary>The name a DBCC object argument spells, and its text for Msg 2501.</summary>
     private static (MultiPartName Name, string Written) DbccObjectName(BatchContext batch, DbccArgument argument, int position)
     {
-        if (argument.Kind == DbccArgumentKind.Name)
-            return (argument.Name, argument.Name.ToString());
         var value = argument.Evaluate(batch);
         if (value.IsNull || !SqlType.IsStringCategory(value.Type))
             throw SimulatedSqlException.DbccParameterIsIncorrect(position);
@@ -864,7 +862,7 @@ partial class Simulation
         if (dbcc.Arguments.Count == 0)
             return Database.PrimaryFilegroupId;
         var argument = dbcc.Arguments[0];
-        var value = argument.Kind == DbccArgumentKind.Name ? SqlValue.FromNVarchar(argument.Name.Leaf) : argument.Evaluate(batch);
+        var value = argument.Evaluate(batch);
         if (value.IsNull)
             throw SimulatedSqlException.DbccParameterIsIncorrect(1);
         if (SqlType.IsIntegerCategory(value.Type))
@@ -899,7 +897,7 @@ partial class Simulation
         var argument = dbcc.Arguments[index];
         if (argument.Kind == DbccArgumentKind.Name)
         {
-            var word = argument.Name.Leaf;
+            var word = argument.Written;
             if (BuiltInToken.EqualsAny(word, "REPAIR_ALLOW_DATA_LOSS", "REPAIR_FAST", "REPAIR_REBUILD"))
                 return word.ToUpperInvariant();
             if (BuiltInToken.Equals(word, "NOINDEX"))

@@ -69,6 +69,8 @@ partial class Simulation
         if (scoped)
         {
             SetScopedTriggerOrder(batch, calledAs, triggerName, order, statementType, serverScope, isFirst, isLast);
+            if (!serverScope)
+                RecordOrderEvent(null, triggerName!, "", "");
             yield break;
         }
 
@@ -99,7 +101,21 @@ partial class Simulation
         // Setting one slot vacates the other: a trigger can't be both.
         trigger.FirstForActions = isFirst ? trigger.FirstForActions | action : trigger.FirstForActions & ~action;
         trigger.LastForActions = isLast ? trigger.LastForActions | action : trigger.LastForActions & ~action;
+        RecordOrderEvent(trigger.Schema.Name, trigger.Name, trigger.Parent.Name, trigger.Parent is View ? "VIEW" : "TABLE");
         yield break;
+
+        // Real's event is the trigger's ALTER with the procedure's arguments
+        // (probed 2027-01-01 against SQL Server 2025).
+        void RecordOrderEvent(string? schemaName, string name, string parentName, string parentType)
+        {
+            if (!RaisesDdlEvents(batch.Parser))
+                return;
+#pragma warning disable CA1308 // Real's event spells a scoped trigger's in lowercase.
+            var spelledType = scoped ? statementType.ToLowerInvariant() : statementType;
+#pragma warning restore CA1308
+            RecordDdlEvent(batch.Parser, "ALTER_TRIGGER", schemaName ?? "", name.Trim('[', ']'), "TRIGGER", parentName, parentType,
+                trailingElements: RenderEventParameters(triggerName, order, spelledType, scoped ? "DATABASE" : null));
+        }
     }
 
     /// <summary>

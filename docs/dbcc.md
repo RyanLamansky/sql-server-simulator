@@ -1,8 +1,7 @@
 # DBCC and `CHECKPOINT`
 
-Every `DBCC` statement goes through one of two front ends in `Simulation/`.
-`SHRINKDATABASE` / `SHRINKFILE`, `SHOW_STATISTICS`, `CHECKIDENT` and `INPUTBUFFER` keep their own parsers (`Simulation.Dbcc.cs`, `Simulation.CheckIdent.cs`; their behavior is in [`heap-storage.md`](heap-storage.md), [`indexes.md`](indexes.md), [`dml.md`](dml.md) and [`catalog-views.md`](catalog-views.md)).
-Everything else reaches `ParseDbccCommand` (`Simulation.DbccCommands.cs`), which reads any `DBCC name [( argument, … )] [WITH option, …]` and hands it to a handler per subcommand; the consistency checks and table maintenance live in `Simulation.DbccCheck.cs`, `OPENTRAN` and `HELP` in `Simulation.DbccSession.cs`.
+Every `DBCC` statement goes through `ParseDbccCommand` (`Simulation.DbccCommands.cs`), which reads any `DBCC name [( argument, … )] [WITH option, …]` and hands it to a handler per subcommand.
+The consistency checks and table maintenance live in `Simulation.DbccCheck.cs`, `OPENTRAN` and `HELP` in `Simulation.DbccSession.cs`, and `SHRINKDATABASE` / `SHRINKFILE`, `SHOW_STATISTICS`, `INPUTBUFFER` and `CHECKIDENT` in `Simulation.Dbcc.cs` and `Simulation.CheckIdent.cs`, their behavior being in [`heap-storage.md`](heap-storage.md), [`indexes.md`](indexes.md), [`catalog-views.md`](catalog-views.md) and [`dml.md`](dml.md).
 Everything below was probed 2026-09-28 against SQL Server 2025 through the `.vs/edge-probe` differential harness, where the modeled commands match real line for line apart from the environmental values listed under [Divergences](#divergences).
 
 `DETACHDB`, which `sp_detach_db` runs, is in [`backup-restore.md`](backup-restore.md#detach-and-attach); it refuses an option it doesn't take only once it has found its database.
@@ -23,7 +22,9 @@ Everything below was probed 2026-09-28 against SQL Server 2025 through the `.vs/
   The server-scope commands refuse with Msg 2571 naming the command, each with its own state: `FREEPROCCACHE`, `DROPCLEANBUFFERS` and `FREESYSTEMCACHE` take `ALTER SERVER STATE`, while `FREESESSIONCACHE`, `FLUSHAUTHCACHE`, `PINTABLE` / `UNPINTABLE`, `TRACEON` / `TRACEOFF`, `LOGINFO` and `HELP` take a sysadmin login, `CONTROL SERVER` not sufficing — see [`permissions.md`](permissions.md#statement-gates).
   The database checks (`CHECKDB`, `CHECKALLOC`, `CHECKCATALOG`, `CHECKFILEGROUP`, `CHECKCONSTRAINTS`, `UPDATEUSAGE`, `OPENTRAN`) take `db_owner`, else Msg 7983; `CHECKTABLE` and `DBREINDEX` take the table's ownership or `ALTER` (Msg 2557), `CLEANTABLE` and `INDEXDEFRAG` `ALTER` on the table (Msg 229 state 1); `SQLPERF(LOGSPACE)` takes `VIEW SERVER STATE` and its `CLEAR` form `ALTER SERVER STATE` (Msg 297, which ends the batch); `USEROPTIONS` and `TRACESTATUS` are open to everyone.
 - **Arguments.**
-  A database argument is a name, quoted or not, a database id, or 0 for the current database: an unknown name is Msg 2520 state 5, an unknown id Msg 2521, a negative one Msg 2560.
+  Each is one token: a literal, a name, a variable or an `@@` function, a number taking a `-` but no `+` (probed 2027-01-01 against SQL Server 2025).
+  A name's text, whatever delimits it, reads as the name of a table the way a string's does, so `"dbo.t"` and `[dbo.t]` are `t` in `dbo`, `[x]]y]` finds nothing and `dbo.t` bare is Msg 102 near the dot; an index or statistic is named by the text itself.
+  A database argument is a name, quoted or not, a database id, or 0 or an empty string for the current database: an unknown name is Msg 2520 state 5, an unknown id Msg 2521, a negative one Msg 2560 — but state 12 and Msg 913 from `SHRINKDATABASE`.
   A table argument is a name, quoted or not, or an object id (Msg 2573 when no table has it); a view, procedure or function is Msg 5239, and a miss Msg 2501.
 
 ## `CHECKPOINT [duration]`

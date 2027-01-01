@@ -257,4 +257,47 @@ public sealed class XmlConstructorTests
             "declare @x xml = N'<r/>'; select @x.query('<a><x xmlns:q=\"urn:p\"/>{ /r/q:j }</a>')",
             2229,
             "XQuery [query()]: The name \"q\" does not denote a namespace.");
+
+    /// <summary>
+    /// A selected element keeps its declarations in the order written, the
+    /// default first, and a name goes by the innermost binding of its
+    /// namespace, of one element's the first (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("<r xmlns:a=\"u\" xmlns:c=\"v\"><a:x/></r>", "<r xmlns:a=\"u\" xmlns:c=\"v\"><a:x/></r>")]
+    [DataRow("<r xmlns:c=\"v\" xmlns=\"w\" xmlns:b=\"z\"/>", "<r xmlns=\"w\" xmlns:c=\"v\" xmlns:b=\"z\"/>")]
+    [DataRow("<r xmlns:c=\"v\" xmlns:a=\"v\" a:q=\"1\"><a:x/></r>", "<r xmlns:c=\"v\" xmlns:a=\"v\" c:q=\"1\"><c:x/></r>")]
+    [DataRow("<r xmlns:b=\"w\"><s xmlns:c=\"w\"><b:u/></s></r>", "<r xmlns:b=\"w\"><s xmlns:c=\"w\"><c:u/></s></r>")]
+    [DataRow("<c:r xmlns:c=\"w\" xmlns=\"w\"><c:t c:a=\"1\"/></c:r>", "<r xmlns=\"w\" xmlns:c=\"w\"><t c:a=\"1\"/></r>")]
+    public void Query_WritesNamespacesInOrder(string document, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @x xml = '{document}'; select cast(@x.query('/*') as nvarchar(max))"));
+
+    /// <summary>
+    /// The prefixes every expression starts with need no declaration, and a
+    /// result names xsi alone by its own; a constructor's prolog prefix is
+    /// declared where it is used (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("<r xsi:nil=\"true\"/>", "<r xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>")]
+    [DataRow("<r>{attribute xsi:nil {\"true\"}}</r>", "<r xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>")]
+    [DataRow("<r>{attribute xml:lang {\"en\"}}</r>", "<r xml:lang=\"en\"/>")]
+    [DataRow("<a><xs:b/><xs:c/></a>", "<a><p1:b xmlns:p1=\"http://www.w3.org/2001/XMLSchema\"/><p2:c xmlns:p2=\"http://www.w3.org/2001/XMLSchema\"/></a>")]
+    [DataRow("<a>xs:int xsi:type</a>", "<a>xs:int xsi:type</a>")]
+    [DataRow("declare namespace x=\"u\"; <a b=\"2\" x:q=\"1\"/>", "<a b=\"2\" xmlns:x=\"u\" x:q=\"1\"/>")]
+    [DataRow("declare namespace x=\"u\"; <a><b><x:c/></b><x:d><x:e/></x:d></a>", "<a><b><x:c xmlns:x=\"u\"/></b><x:d xmlns:x=\"u\"><x:e/></x:d></a>")]
+    [DataRow("declare namespace x=\"u\"; <a xmlns:y=\"u\"><x:b/></a>", "<a xmlns:y=\"u\"><y:b/></a>")]
+    [DataRow("declare namespace p=\"a\"\"b;c\"; <p:a/>", "<p:a xmlns:p=\"a&quot;b;c\"/>")]
+    [DataRow("declare namespace p=\"a&amp;b\"; <p:a p:z=\"1\"/>", "<p:a xmlns:p=\"a&amp;b\" p:z=\"1\"/>")]
+    [DataRow("<k a=\"1\"\"2\"/>", "<k a=\"1&quot;2\"/>")]
+    public void Constructor_DeclaresWhereUsed(string xquery, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @x xml = '<r/>'; select cast(@x.query('{xquery}') as nvarchar(max))"));
+
+    [TestMethod]
+    [DataRow("<r xml:lang=\"en\"/>", "(/r/@xml:lang)[1]", "en")]
+    [DataRow("<r xmlns:q=\"http://www.w3.org/2001/XMLSchema-instance\" q:nil=\"true\"/>", "(/r[@xsi:nil=\"true\"]/@xsi:nil)[1]", "true")]
+    [DataRow("<s:schema xmlns:s=\"http://www.w3.org/2001/XMLSchema\" id=\"7\"/>", "(/xs:schema/@id)[1]", "7")]
+    [DataRow("<r/>", "count(/xs:*)", "0")]
+    public void PredeclaredPrefixesInPaths(string document, string path, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @x xml = '{document}'; select @x.value('{path}', 'varchar(20)')"));
 }

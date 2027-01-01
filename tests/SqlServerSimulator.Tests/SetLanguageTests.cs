@@ -276,4 +276,16 @@ public sealed class SetLanguageTests
     [DataRow("03/01/2020", "2020-01-03")]
     public void ANumberedMonthIsTheFirstNumber(string text, string? expected)
         => AreEqual(expected ?? (object)DBNull.Value, Scalar($"set language japanese; set dateformat dmy; select convert(varchar(10), try_cast('{text}' as datetime), 23)"));
+
+    /// <summary>To the newer types spaces part a numeric date there, its order the session's or the style's (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("try_cast('5 03 20' as datetime2)", "2005-03-20")]
+    [DataRow("try_cast('5 3 99' as date)", null)]
+    [DataRow("try_cast('12 11 1999' as date)", "1999-12-11")]
+    [DataRow("try_cast('12 11, 1999' as date)", "1999-12-11")]
+    [DataRow("try_convert(date, '12 11 1999', 103)", "1999-11-12")]
+    [DataRow("try_convert(datetime, '12 11 1999', 103)", null)]
+    [DataRow("try_convert(datetime, '12 11 1999', 113)", "1999-11-12")]
+    public void NumberedMonths_ToTheNewerTypes(string expression, string? expected)
+        => AreEqual(expected ?? (object)DBNull.Value, Scalar($"set language japanese; select convert(varchar(10), {expression}, 23)"));
 }

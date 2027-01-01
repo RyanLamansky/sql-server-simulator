@@ -80,10 +80,7 @@ partial class Simulation
     {
         dbcc.RequireArgumentCount(1, 2);
         var simulation = batch.Connection.Simulation;
-        var argument = dbcc.Arguments[0];
-        var name = argument.Kind == DbccArgumentKind.Name
-            ? argument.Name.Leaf
-            : dbcc.StringArgument(batch, 0) ?? throw SimulatedSqlException.DbccParameterIsIncorrect(1);
+        var name = dbcc.StringArgument(batch, 0) ?? throw SimulatedSqlException.DbccParameterIsIncorrect(1);
         if (dbcc.Arguments.Count > 1)
             _ = dbcc.IntegerArgument(batch, 1);
         var database = name.Length == 0

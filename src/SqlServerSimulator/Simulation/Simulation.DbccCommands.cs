@@ -6,14 +6,14 @@ using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
-// The DBCC commands past SHRINK*, SHOW_STATISTICS, CHECKIDENT and INPUTBUFFER:
-// one front end that reads any DBCC statement's shape, then a handler per
-// subcommand. Every behavior here was probed 2026-09-28 against SQL Server 2025.
+// The DBCC commands: one front end that reads any DBCC statement's shape, then
+// a handler per subcommand. Every behavior here was probed 2026-09-28 against
+// SQL Server 2025.
 partial class Simulation
 {
     /// <summary>
-    /// Parses and runs every <c>DBCC</c> statement the dedicated parsers ahead
-    /// of it pass on: <c>DBCC name [( argument, … )] [WITH option, …]</c>.
+    /// Parses and runs every <c>DBCC</c> statement:
+    /// <c>DBCC name [( argument, … )] [WITH option, …]</c>.
     /// The statement's shape is settled while it parses — a <c>WITH</c> word
     /// that is no DBCC option at all is Msg 195 then, so the batch never runs —
     /// and everything else when it runs: an unknown subcommand (Msg 2526), an
@@ -89,6 +89,7 @@ partial class Simulation
             "CHECKCONSTRAINTS" => RunDbccCheckConstraints(batch, dbcc),
             "CHECKDB" => RunDbccCheckDatabase(batch, dbcc, "CHECKDB"),
             "CHECKFILEGROUP" => RunDbccCheckDatabase(batch, dbcc, "CHECKFILEGROUP"),
+            "CHECKIDENT" => RunDbccCheckIdent(batch, dbcc),
             "CHECKTABLE" => RunDbccCheckTable(batch, dbcc),
             "CLEANTABLE" => RunDbccCleanTable(batch, dbcc),
             "DBINFO" => RunDbccDbInfo(batch, dbcc),
@@ -103,12 +104,16 @@ partial class Simulation
             "HELP" => RunDbccHelp(batch, dbcc),
             "IND" => RunDbccInd(batch, dbcc),
             "INDEXDEFRAG" => RunDbccIndexDefrag(batch, dbcc),
+            "INPUTBUFFER" => RunDbccInputBuffer(batch, dbcc),
             "LOGINFO" => RunDbccLogInfo(batch, dbcc),
             "OPENTRAN" => RunDbccOpenTran(batch, dbcc),
             "PAGE" => RunDbccPage(batch, dbcc),
             "PINTABLE" => RunDbccPinTable(batch, dbcc, "pintable"),
             "SHOWCONTIG" => RunDbccShowContig(batch, dbcc),
             "SHOWFILESTATS" => RunDbccShowFileStats(batch, dbcc),
+            "SHOW_STATISTICS" => RunDbccShowStatistics(batch, dbcc),
+            "SHRINKDATABASE" => RunDbccShrink(batch, dbcc, isFile: false),
+            "SHRINKFILE" => RunDbccShrink(batch, dbcc, isFile: true),
             "SQLPERF" => RunDbccSqlPerf(batch, dbcc),
             "TRACEOFF" => RunDbccTraceOnOff(batch, dbcc, on: false),
             "TRACEON" => RunDbccTraceOnOff(batch, dbcc, on: true),
@@ -176,16 +181,19 @@ partial class Simulation
             "ALL_ERRORMSGS" => DbccOptions.AllErrorMessages,
             "ALL_INDEXES" => DbccOptions.AllIndexes,
             "ALL_LEVELS" => DbccOptions.AllLevels,
-            "DENSITY_VECTOR" or "HISTOGRAM" or "STAT_HEADER" or "STATS_STREAM" => DbccOptions.Other,
-            "FAST" => DbccOptions.Fast,
             "COUNT_ROWS" => DbccOptions.CountRows,
             "DATA_PURITY" => DbccOptions.DataPurity,
+            "DENSITY_VECTOR" => DbccOptions.DensityVector,
             "ESTIMATEONLY" => DbccOptions.EstimateOnly,
             "EXTENDED_LOGICAL_CHECKS" => DbccOptions.ExtendedLogicalChecks,
+            "FAST" => DbccOptions.Fast,
+            "HISTOGRAM" => DbccOptions.Histogram,
             "MARK_IN_USE_FOR_REMOVAL" => DbccOptions.MarkInUseForRemoval,
             "MAXDOP" => DbccOptions.MaxDop,
             "NO_INFOMSGS" => DbccOptions.NoInfoMessages,
             "PHYSICAL_ONLY" => DbccOptions.PhysicalOnly,
+            "STATS_STREAM" => DbccOptions.StatsStream,
+            "STAT_HEADER" => DbccOptions.StatHeader,
             "TABLERESULTS" => DbccOptions.TableResults,
             "TABLOCK" => DbccOptions.TabLock,
             _ => throw UnlessANameFollows(context, SimulatedSqlException.WithOptionNotRecognized(option)),
@@ -283,29 +291,23 @@ partial class Simulation
 
     /// <summary>
     /// A DBCC database argument: a name (quoted or not), a database id, or 0
-    /// for the current database; absent, the current database. An unknown
+    /// or an empty string for the current database; absent, the current database. An unknown
     /// name is Msg 2520, an unknown id Msg 2521, anything else Msg 2560.
     /// </summary>
-    private static Database ResolveDbccDatabase(BatchContext batch, DbccArgument? argument, int position)
+    private static Database ResolveDbccDatabase(BatchContext batch, DbccArgument? argument, int position, bool shrinks = false)
     {
         if (argument is null)
             return batch.CurrentDatabase;
         var simulation = batch.Connection.Simulation;
-        if (argument.Kind == DbccArgumentKind.Name)
-        {
-            return simulation.Databases.TryGetValue(argument.Name.Leaf, out var named)
-                ? named
-                : throw SimulatedSqlException.CouldNotFindDatabase(argument.Name.Leaf, 5);
-        }
         var value = argument.Evaluate(batch);
         if (value.IsNull)
             throw SimulatedSqlException.DbccParameterIsIncorrect(position);
         if (SqlType.IsStringCategory(value.Type))
         {
             var text = value.AsString;
-            return simulation.Databases.TryGetValue(text, out var byName)
-                ? byName
-                : throw SimulatedSqlException.CouldNotFindDatabase(text, 5);
+            return text.Length == 0 ? batch.CurrentDatabase
+                : simulation.Databases.TryGetValue(text, out var byName) ? byName
+                : throw SimulatedSqlException.CouldNotFindDatabase(text, shrinks ? (byte)12 : (byte)5);
         }
         if (!SqlType.IsIntegerCategory(value.Type))
             throw SimulatedSqlException.DbccParameterIsIncorrect(position);
@@ -319,7 +321,7 @@ partial class Simulation
             if (databaseId == id)
                 return database;
         }
-        throw SimulatedSqlException.CouldNotFindDatabaseId(id);
+        throw shrinks ? SimulatedSqlException.DatabaseIdNotActivated(id) : SimulatedSqlException.CouldNotFindDatabaseId(id);
     }
 
     /// <summary>
@@ -720,12 +722,11 @@ partial class Simulation
     {
         dbcc.AllowOptions(DbccOptions.NoInfoMessages);
         dbcc.RequireArgumentCount(1, 2);
-        var first = dbcc.Arguments[0];
-        var keyword = (first.Kind == DbccArgumentKind.Name ? first.Name.Leaf : dbcc.StringArgument(batch, 0))
+        var keyword = dbcc.StringArgument(batch, 0)
             ?? throw SimulatedSqlException.DbccStatementIncorrect(12);
         if (BuiltInToken.EqualsAny(keyword, "sys.dm_os_wait_stats", "sys.dm_os_latch_stats"))
         {
-            if (dbcc.Arguments.Count != 2 || dbcc.Arguments[1] is not { Kind: DbccArgumentKind.Name, Name.Leaf: var clear } || !BuiltInToken.Equals(clear, "CLEAR"))
+            if (dbcc.Arguments.Count != 2 || dbcc.Arguments[1] is not { Kind: DbccArgumentKind.Name, Written: var clear } || !BuiltInToken.Equals(clear, "CLEAR"))
                 throw SimulatedSqlException.DbccStatementIncorrect(15);
             if (!batch.Connection.Simulation.SessionHoldsServerPermission(batch.Connection, Permission.AlterServerState))
                 throw SimulatedSqlException.UserLacksPermissionForAction();
@@ -908,13 +909,13 @@ internal enum DbccOptions
     MaxDop = 1 << 9,
     CountRows = 1 << 10,
     MarkInUseForRemoval = 1 << 11,
-
-    /// <summary>An option DBCC knows that no modeled subcommand takes (<c>HISTOGRAM</c>, <c>STATS_STREAM</c>, …).</summary>
-    Other = 1 << 12,
-
-    AllIndexes = 1 << 13,
-    AllLevels = 1 << 14,
-    Fast = 1 << 15,
+    AllIndexes = 1 << 12,
+    AllLevels = 1 << 13,
+    Fast = 1 << 14,
+    StatHeader = 1 << 15,
+    DensityVector = 1 << 16,
+    Histogram = 1 << 17,
+    StatsStream = 1 << 18,
 }
 
 /// <summary>How a DBCC argument was written.</summary>
@@ -923,23 +924,24 @@ internal enum DbccArgumentKind
     /// <summary>A string, number, binary literal or <c>NULL</c>.</summary>
     Literal,
 
-    /// <summary>An identifier, dotted or bracketed, standing for a name or a keyword.</summary>
+    /// <summary>An identifier, bracketed or quoted or neither, standing for a name or a keyword.</summary>
     Name,
 
-    /// <summary>A variable, read when the statement runs.</summary>
+    /// <summary>A variable or an <c>@@</c> function, read when the statement runs.</summary>
     Variable,
 }
 
-/// <summary>One argument of a DBCC statement, as written.</summary>
-internal sealed class DbccArgument(DbccArgumentKind kind, SqlValue literal, MultiPartName name, string written)
+/// <summary>
+/// One argument of a DBCC statement, as written: a single token, so a dotted
+/// name takes quotes of some kind around the whole of it (probed 2027-01-01
+/// against SQL Server 2025).
+/// </summary>
+internal sealed class DbccArgument(DbccArgumentKind kind, SqlValue literal, string written, Expression? function = null)
 {
     public readonly DbccArgumentKind Kind = kind;
 
     /// <summary>The value of a <see cref="DbccArgumentKind.Literal"/>, sign applied.</summary>
     public readonly SqlValue Literal = literal;
-
-    /// <summary>The name a <see cref="DbccArgumentKind.Name"/> spells.</summary>
-    public readonly MultiPartName Name = name;
 
     /// <summary>The argument's text: a name as written, or a variable's name.</summary>
     public readonly string Written = written;
@@ -949,22 +951,24 @@ internal sealed class DbccArgument(DbccArgumentKind kind, SqlValue literal, Mult
     {
         switch (context.Token)
         {
-            case Operator { Character: '-' or '+' } sign:
+            case Operator { Character: '-' }:
                 if (context.GetNextRequired() is not Numeric { Value: var magnitude })
                     throw SimulatedSqlException.SyntaxErrorNear(context);
-                var value = sign.Character == '+' || magnitude.IsNull ? magnitude : Negate(magnitude);
-                return new(DbccArgumentKind.Literal, value, default, value.ToString() ?? "");
+                var value = magnitude.IsNull ? magnitude : Negate(magnitude);
+                return new(DbccArgumentKind.Literal, value, value.ToString() ?? "");
             case Numeric numeric:
-                return new(DbccArgumentKind.Literal, numeric.Value, default, numeric.ToString());
+                return new(DbccArgumentKind.Literal, numeric.Value, numeric.ToString());
             case Literal literal:
-                return new(DbccArgumentKind.Literal, literal.Value, default, literal.ToString());
+                return new(DbccArgumentKind.Literal, literal.Value, literal.ToString());
             case ReservedKeyword { Keyword: Keyword.Null }:
-                return new(DbccArgumentKind.Literal, SqlValue.Null(SqlType.Int32), default, "NULL");
+                return new(DbccArgumentKind.Literal, SqlValue.Null(SqlType.Int32), "NULL");
             case AtPrefixedString variable:
-                return new(DbccArgumentKind.Variable, default, default, variable.Value);
-            case Parser.Tokens.Name:
-                var name = BatchContext.ParseObjectName(context);
-                return new(DbccArgumentKind.Name, default, name, name.ToString());
+                _ = context.Batch.GetVariableSlot(variable.Value);
+                return new(DbccArgumentKind.Variable, default, variable.Value);
+            case DoubleAtPrefixedString function:
+                return new(DbccArgumentKind.Variable, default, function.ToString(), Expression.ParseLeadingAtom(context));
+            case Name name:
+                return new(DbccArgumentKind.Name, default, name.Value);
             default:
                 throw SimulatedSqlException.SyntaxErrorNear(context);
         }
@@ -981,8 +985,9 @@ internal sealed class DbccArgument(DbccArgumentKind kind, SqlValue literal, Mult
     public SqlValue Evaluate(BatchContext batch) => this.Kind switch
     {
         DbccArgumentKind.Literal => this.Literal,
-        DbccArgumentKind.Variable => batch.GetVariableSlot(this.Written).Value,
-        _ => SqlValue.FromNVarchar(this.Name.ToString()),
+        DbccArgumentKind.Variable when function is null => batch.GetVariableSlot(this.Written).Value,
+        DbccArgumentKind.Variable => function.Run(new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch)),
+        _ => SqlValue.FromNVarchar(this.Written),
     };
 }
 
@@ -1018,18 +1023,14 @@ internal sealed class DbccInvocation(string command, List<DbccArgument> argument
     /// </summary>
     public string? StringArgument(BatchContext batch, int index)
     {
-        var argument = this.Arguments[index];
-        if (argument.Kind == DbccArgumentKind.Name)
-            return argument.Name.ToString();
-        var value = argument.Evaluate(batch);
+        var value = this.Arguments[index].Evaluate(batch);
         return !value.IsNull && SqlType.IsStringCategory(value.Type) ? value.AsString : null;
     }
 
     /// <summary>The argument at <paramref name="index"/> as an integer, Msg 2560 when it isn't one.</summary>
     public long IntegerArgument(BatchContext batch, int index)
     {
-        var argument = this.Arguments[index];
-        var value = argument.Kind == DbccArgumentKind.Name ? SqlValue.Null(SqlType.Int32) : argument.Evaluate(batch);
+        var value = this.Arguments[index].Evaluate(batch);
         return !value.IsNull && SqlType.IsIntegerCategory(value.Type)
             ? value.CoerceTo(SqlType.BigInt).AsInt64
             : throw SimulatedSqlException.DbccParameterIsIncorrect(index + 1);

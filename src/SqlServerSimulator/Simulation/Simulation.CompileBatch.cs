@@ -353,6 +353,7 @@ partial class Simulation
         var variables = new Dictionary<string, VariableSlot>(executing.Variables, BatchContext.VariableNameComparer);
         var compile = executing.ProcFrame is { } frame
             ? new BatchContext(command, variables, new ProcFrame(frame.ProcedureName, frame.IsDynamicSql))
+            : executing.UdfFrame is { } function ? new BatchContext(command, variables, new UdfFrame(function.ReturnType))
             : new BatchContext(command, variables);
         compile.DescribedParameters = executing.DescribedParameters;
         compile.VariableEncryption = executing.VariableEncryption;

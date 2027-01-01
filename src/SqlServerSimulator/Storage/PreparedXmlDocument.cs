@@ -417,13 +417,31 @@ internal sealed class PreparedXmlDocument
     /// document dropped comes back as a new line indented by a tab for each
     /// level under <paramref name="node"/> where <paramref name="indents"/> says
     /// so, as it doesn't for flag 8, and every line ends in a CR and an LF
-    /// (probed 2026-12-30 against SQL Server 2025).
+    /// (probed 2026-12-30 against SQL Server 2025). The document itself is each
+    /// of its nodes on a line of its own, its declaration without an encoding,
+    /// or for flag 8 what they hold in an <c>overflow</c> element (probed
+    /// 2027-01-01).
     /// </summary>
     public string Serialize(XmlNode node, HashSet<XmlNode> consumed, bool indents)
     {
         var sb = new StringBuilder();
-        Write(node, 0);
-        return sb.ToString();
+        if (node is not XmlDocument document)
+        {
+            Write(node, 0);
+            return sb.ToString();
+        }
+        _ = indents ? sb : sb.Append("<overflow>");
+        foreach (XmlNode child in document.ChildNodes)
+        {
+            var from = sb.Length;
+            if (child is XmlDeclaration { Version: var version } && indents)
+                _ = sb.Append("<?xml version=\"").Append(version).Append("\"?>");
+            else
+                Write(child, 0);
+            if (indents && sb.Length > from)
+                _ = sb.Append("\r\n");
+        }
+        return (indents ? sb : sb.Append("</overflow>")).ToString();
 
         void Write(XmlNode current, int depth)
         {

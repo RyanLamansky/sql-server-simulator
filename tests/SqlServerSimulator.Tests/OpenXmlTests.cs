@@ -859,4 +859,19 @@ public sealed class OpenXmlTests
     [DataRow(0, "<r>\r\n\t<a>1</a>\r\n\t<b>2</b>\r\n</r>")]
     public void XmlText_OfFlag8(int flags, string expected) =>
         Assert.AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, N'<r>\n  <a>1</a>\n  <b>2</b>\n</r>'; select x from openxml(@h, '/r', {flags}) with (a int 'a', x nvarchar(99) '@mp:xmltext')"));
+
+    /// <summary>White space ahead of the declaration is passed over, where an xml value's is refused (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void WhiteSpaceAheadOfTheDeclaration()
+    {
+        AreEqual(1, new Simulation().ExecuteScalar("declare @h int; exec sp_xml_preparedocument @h output, '\r\n <?xml version=\"1.0\" encoding=\"UTF-8\" ?><r a=\"1\"/>'; select * from openxml(@h, '/r') with (a int)"));
+        _ = new Simulation().AssertSqlError("select cast(' <?xml version=\"1.0\"?><r/>' as xml)", 9438);
+    }
+
+    /// <summary>The document itself reads as each of its nodes on a line, its declaration without an encoding (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("1", "<?xml version=\"1.0\"?>\r\n<!-- c -->\r\n<r a=\"1\"><b>t</b></r>\r\n")]
+    [DataRow("8", "<overflow><!-- c --><r a=\"1\"><b>t</b></r></overflow>")]
+    public void DocumentRowsXmlText(string flags, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, '<?xml version=\"1.0\" encoding=\"utf-8\"?><!-- c --><r a=\"1\"><b>t</b></r>'; select * from openxml(@h, '/', {flags}) with (x ntext '@mp:xmltext')"));
 }

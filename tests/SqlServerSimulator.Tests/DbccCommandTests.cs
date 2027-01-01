@@ -827,4 +827,79 @@ public sealed class DbccCommandTests
         var opentran = sim.AssertSqlError("execute as user = 'lo'; dbcc opentran", 7983);
         AreEqual(2528, opentran.Errors[^1].Number);
     }
+
+    /// <summary>
+    /// A DBCC argument is one token, whose text names a table as a string's
+    /// does (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("dbcc checkident (\"s1.t\", reseed, 7)", null)]
+    [DataRow("dbcc checkident ([s1.t], \"reseed\", 7)", null)]
+    [DataRow("dbcc checkident (\"[s1].[t]\", 'noreseed')", null)]
+    [DataRow("declare @t varchar(10) = 's1.t', @n bigint = 7; dbcc checkident (@t, reseed, @n)", null)]
+    [DataRow("dbcc show_statistics (\"s1.t\", ix)", null)]
+    [DataRow("dbcc show_statistics ('s1.t', [s.t])", null)]
+    [DataRow("declare @t sysname = 's1.t', @s sysname = 's.t'; dbcc show_statistics (@t, @s)", null)]
+    [DataRow("dbcc checktable (\"s1.t\")", null)]
+    [DataRow("dbcc checkconstraints (\"s1.t\")", null)]
+    [DataRow("dbcc dbreindex (\"s1.t\", ix)", null)]
+    [DataRow("dbcc cleantable (0, \"s1.t\")", null)]
+    [DataRow("declare @d sysname = db_name(), @n int = 10; dbcc shrinkdatabase (@d, @n, truncateonly)", null)]
+    [DataRow("dbcc shrinkdatabase ('')", null)]
+    [DataRow("declare @f int = 1; dbcc shrinkfile (@f, 1, 'notruncate')", null)]
+    [DataRow("dbcc inputbuffer (@@spid)", null)]
+    [DataRow("dbcc checkident (s1.t)", 102)]
+    [DataRow("dbcc checktable ([s1].[t])", 102)]
+    [DataRow("dbcc show_statistics (s1.t, ix)", 102)]
+    [DataRow("dbcc traceon (+3604)", 102)]
+    [DataRow("dbcc checkident ([x]]y])", 2501)]
+    [DataRow("dbcc checkident ('a.b.c.d.e')", 2501)]
+    [DataRow("dbcc show_statistics ('s1.t', '[ix]')", 2767)]
+    [DataRow("dbcc checkident (@nosuch)", 137)]
+    [DataRow("dbcc shrinkdatabase (@nosuch)", 137)]
+    [DataRow("dbcc shrinkdatabase (32000)", 913)]
+    [DataRow("dbcc checkident ('s1.t', reseed, 5) with nosuch", 195)]
+    [DataRow("dbcc shrinkfile (1, 1) with tableresults", 2532)]
+    [DataRow("dbcc checkident", 2583)]
+    [DataRow("dbcc checkident ('s1.t', reseed, 5, 6)", 2583)]
+    [DataRow("dbcc shrinkdatabase (0, 10, truncateonly, 5)", 2583)]
+    public void ArgumentsAreOneToken(string sql, int? error)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create schema s1",
+            "create table s1.t (a int identity primary key, b int); create index ix on s1.t (b); create statistics [s.t] on s1.t (b); create table [x]]y] (a int identity)");
+        if (error is { } number)
+            _ = simulation.AssertSqlError(sql, number);
+        else
+            _ = simulation.ExecuteNonQuery(sql);
+    }
+
+    /// <summary>The argument a command refuses, each one's type settled before what any says (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("dbcc checkident (5, 5, 5)", 1, 9)]
+    [DataRow("dbcc checkident (t, 5, 5)", 2, 9)]
+    [DataRow("dbcc checkident (t, nope, '5')", 3, 9)]
+    [DataRow("dbcc checkident (t, nope, 5)", 2, 6)]
+    [DataRow("dbcc checkident (t, noreseed, 5)", 3, 5)]
+    [DataRow("dbcc checkident (t, reseed, null)", 3, 9)]
+    [DataRow("declare @n float = 5; dbcc checkident (t, reseed, @n)", 3, 9)]
+    [DataRow("dbcc checkident (t, reseed, 99999999999)", 3, 14)]
+    [DataRow("dbcc shrinkfile (1, truncateonly, 5)", 3, 9)]
+    [DataRow("dbcc shrinkfile (1, truncateonly, truncateonly)", 2, 9)]
+    [DataRow("dbcc shrinkfile (1, 1, nonsense)", 3, 9)]
+    [DataRow("dbcc shrinkfile (1, 1, truncateonly, truncateonly)", 4, 9)]
+    [DataRow("dbcc shrinkfile (1, '7')", 2, 9)]
+    [DataRow("dbcc shrinkdatabase (0, emptyfile)", 2, 9)]
+    [DataRow("dbcc shrinkdatabase (0, -5)", 2, 9)]
+    [DataRow("dbcc shrinkdatabase (5.5)", 1, 9)]
+    [DataRow("dbcc inputbuffer (\"5\")", 1, 9)]
+    public void RefusedArgument(string sql, int position, int state)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int identity)");
+        var error = simulation.AssertSqlError(sql, 2560);
+        AreEqual($"Parameter {position} is incorrect for this DBCC statement.", error.Errors[0].Message);
+        AreEqual(state, error.State);
+    }
 }

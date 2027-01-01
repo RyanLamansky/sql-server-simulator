@@ -354,7 +354,7 @@ internal abstract class Expression : ExpressionNode
     /// nesting keeps live.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Expression ParseLeadingAtom(ParserContext context) => context.Token switch
+    internal static Expression ParseLeadingAtom(ParserContext context) => context.Token switch
     {
         Numeric number => NumericLiteral(context, number),
         Literal literal => new Value(literal.Value),

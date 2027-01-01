@@ -906,4 +906,25 @@ public sealed class GraphTableTests
         _ = sim.AssertSqlError("select d.$node_id from (select [$node_id] from g) d", 207);
         AreEqual(5, sim.ExecuteScalar("select d.[$node_id] from (select * from g) d"));
     }
+
+    /// <summary>
+    /// An edge constraint's name is the schema's, which a second constraint,
+    /// table or procedure can't take and <c>sp_rename</c> changes, and a
+    /// rollback takes its changes back (probed 2027-01-01 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    public void EdgeConstraint_NamesAndRollback()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table n1 (id int) as node; create table n2 (id int) as node",
+            "create table ed (q int, constraint ec connection (n1 to n2)) as edge",
+            "exec sp_rename 'ec', 'ec2'");
+        _ = simulation.AssertSqlError("alter table ed add constraint ec2 connection (n2 to n1)", 2714);
+        _ = simulation.AssertSqlError("create table ec2 (a int)", 2714);
+        _ = simulation.AssertSqlError("exec sp_rename 'n1', 'ec2'", 15335);
+        _ = simulation.ExecuteNonQuery("begin tran; exec sp_rename 'ec2', 'ec3'; alter table ed nocheck constraint ec3; rollback");
+        Assert.AreEqual("ec200", simulation.ExecuteScalar("select concat(name, is_disabled, is_not_trusted) from sys.edge_constraints"));
+    }
 }

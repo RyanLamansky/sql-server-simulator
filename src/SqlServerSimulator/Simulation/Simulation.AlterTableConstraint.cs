@@ -267,6 +267,7 @@ partial class Simulation
             return true;
         if (!context.Batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
+        AssertConstraintNameUnique(table, explicitName, context.Batch);
         var constraint = ResolveEdgeConstraints(context, table, [pending])[0];
         if (!withNoCheck)
             ValidateExistingEdges(context, table, constraint);

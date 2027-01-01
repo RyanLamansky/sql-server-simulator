@@ -682,7 +682,7 @@ partial class SimulatedSqlException
     /// Mimics SQL Server error 7955: <c>DBCC INPUTBUFFER</c> of a session id
     /// no session holds. State 1, probed 2026-10-04 against SQL Server 2025.
     /// </summary>
-    internal static SimulatedSqlException InvalidSpidSpecified(int spid) =>
+    internal static SimulatedSqlException InvalidSpidSpecified(long spid) =>
         new($"Invalid SPID {spid} specified.", 7955, 16, 1);
 
     /// <summary>
@@ -690,7 +690,7 @@ partial class SimulatedSqlException
     /// id the session has no request under. Probed 2026-09-25 against SQL
     /// Server 2025.
     /// </summary>
-    internal static SimulatedSqlException InvalidSpidOrBatchId(int spid, int batchId) =>
+    internal static SimulatedSqlException InvalidSpidOrBatchId(long spid, long batchId) =>
         new($"An invalid server process identifier (SPID) {spid} or batch ID {batchId} was specified.", 7960, 16, 1);
 
     /// <summary>

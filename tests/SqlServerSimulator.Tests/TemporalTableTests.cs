@@ -1960,4 +1960,19 @@ public sealed class TemporalTableTests
         _ = simulation.ExecuteNonQuery("create view zs.b as select 1 x");
         simulation.AssertSqlError("drop schema zs", 3729, "Cannot drop schema 'zs' because it is being referenced by object 'b'.");
     }
+
+    /// <summary>A retention period alone changes in place on a table versioned already, without naming its history (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AlterSystemVersioningOn_RetentionAlone()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table w (id int primary key, f datetime2 generated always as row start not null, t datetime2 generated always as row end not null, period for system_time (f, t)) with (system_versioning = on (history_table = dbo.wh))");
+        const string Retention = "select concat(history_retention_period, history_retention_period_unit_desc, object_name(history_table_id)) from sys.tables where name = 'w'";
+        _ = simulation.ExecuteNonQuery("alter table w set (system_versioning = on (history_retention_period = 9 months))");
+        Assert.AreEqual("9MONTHwh", simulation.ExecuteScalar(Retention));
+        _ = simulation.ExecuteNonQuery("begin tran; alter table w set (system_versioning = on (history_retention_period = 5 days)); rollback");
+        Assert.AreEqual("9MONTHwh", simulation.ExecuteScalar(Retention));
+        _ = simulation.ExecuteNonQuery("alter table w set (system_versioning = on (history_retention_period = infinite))");
+        Assert.AreEqual("-1INFINITEwh", simulation.ExecuteScalar(Retention));
+    }
 }

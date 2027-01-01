@@ -859,6 +859,7 @@ partial class Simulation
         ("sp_setapprole", 15422) => (38, null),
         ("sp_setapprole", 15431) => (22, null),
         ("sp_setapprole", 15600) => (31, null),
+        ("sp_spaceused", 14821) => (exception.State == 1 ? 307 : 433, null),
         ("sp_spaceused", 15009) => (153, null),
         ("sp_spaceused", 15143) => (105, null),
         ("sp_spaceused", 15234) => (160, null),

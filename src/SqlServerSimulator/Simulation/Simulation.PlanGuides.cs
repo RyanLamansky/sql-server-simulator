@@ -172,7 +172,7 @@ partial class Simulation
                 }
                 throw PlanGuideReport(batch, hintError,
                     IsHintClauseError(hintError) ? AtPlanGuideStatementLine(SimulatedSqlException.PlanGuideHintsIncorrect(name), moduleAttribution)
-                        : module is not null ? AtSystemProcedureLine(calledAs, SimulatedSqlException.PlanGuideBatchDoesNotCompile(name), line)
+                        : module is not null && !hintError.AbortsAsUnderXactAbort ? AtSystemProcedureLine(calledAs, SimulatedSqlException.PlanGuideBatchDoesNotCompile(name), line)
                         : null);
             }
         }
@@ -516,8 +516,21 @@ partial class Simulation
     /// two sent together and ending the batch as the refusal does; with no
     /// refusal, the compile's errors end it alone.
     /// </summary>
-    private static SimulatedSqlException PlanGuideReport(BatchContext batch, SimulatedSqlException compileError, SimulatedSqlException? refusal) =>
-        AbortingAtLine(batch, SimulatedSqlException.AbortingAggregate(refusal is null ? [compileError] : [compileError, refusal]));
+    /// <remarks>
+    /// A <c>TRY</c> catches it with the transaction the procedure opened still
+    /// good, save for an error that ends one by itself, such as Msg 8723
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </remarks>
+    private static SimulatedSqlException PlanGuideReport(BatchContext batch, SimulatedSqlException compileError, SimulatedSqlException? refusal)
+    {
+        List<SimulatedSqlException> errors = refusal is null ? [compileError] : [compileError, refusal];
+        if (batch.Connection.OpenTryFrames == 0 || compileError.AbortsAsUnderXactAbort)
+            return AbortingAtLine(batch, SimulatedSqlException.AbortingAggregate(errors));
+        var report = SimulatedSqlException.Aggregate(errors);
+        report.EndedCalledBatch = true;
+        report.CatchReadsFirstEntry = true;
+        return report;
+    }
 
     /// <summary>
     /// <paramref name="report"/>, its transaction ended as under
@@ -611,7 +624,7 @@ partial class Simulation
     /// <see cref="CompileStatementWithHints"/> of a statement of
     /// <paramref name="module"/>'s, compiled where it stands in the body, whose
     /// parameters and variables it reads (probed 2027-01-01 against SQL Server
-    /// 2025). What the body raises without the hints isn't theirs.
+    /// 2025).
     /// </summary>
     private SimulatedSqlException? CompileModuleStatementWithHints(BatchContext batch, SchemaObject module, string stmt, string hints, bool ignoreDeferred = false)
     {
@@ -619,11 +632,28 @@ partial class Simulation
         if (FindStatement(body, stmt, batch.CurrentDatabase) is not var (start, end))
             return null;
         var error = Compile(body[..start] + WithHints(body[start..end], hints, batch.CurrentDatabase) + body[end..]);
-        if (error is null || (ignoreDeferred && IsLeftToValidation(error)) || Compile(body) is not null)
+        if (error is null)
             return null;
-        var linesAhead = body.AsSpan(0, start).Count('\n');
+        // What the body raises without the hints isn't theirs, nor is a
+        // function's RETURN of a value, which the recovery after a syntax error
+        // reads as a batch's.
+        var unhinted = Compile(body);
+        if (unhinted is not null || error.Errors.Any(static entry => entry.Number == 178))
+        {
+            var own = error.Errors.Where(entry => entry.Number != 178 && unhinted?.Errors.Any(other => other.Number == entry.Number && other.Message == entry.Message) != true).ToList();
+            if (own.Count == 0)
+                return null;
+            var aborts = error.AbortsAsUnderXactAbort;
+            error = SimulatedSqlException.FromErrors(own);
+            error.AbortsAsUnderXactAbort = aborts;
+        }
+        if (ignoreDeferred && IsLeftToValidation(error))
+            return null;
+        // What the clause's own grammar refuses is at line 1, anything else at
+        // the statement's line of the module (probed 2027-01-01).
+        var line = IsHintClauseError(error) ? 1 : (BodyOf(module)?.LineOffset ?? 0) + body.AsSpan(0, start).Count('\n') + 1;
         foreach (var entry in error.Errors)
-            entry.LineNumber -= linesAhead;
+            entry.LineNumber = line;
         return error;
 
         SimulatedSqlException? Compile(string text)

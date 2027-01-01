@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security;
 using System.Text;
 
 namespace SqlServerSimulator.Storage;
@@ -30,6 +31,37 @@ internal sealed class XmlQueryParser(
 {
     /// <summary>The XQuery namespace an unprefixed function name lives in.</summary>
     private const string FunctionNamespace = "http://www.w3.org/2004/07/xpath-functions";
+
+    /// <summary>
+    /// The namespace <paramref name="prefix"/> denotes: the one the prolog, a
+    /// constructor's own tag or <c>WITH XMLNAMESPACES</c> gives it, or else one
+    /// of the prefixes every XQuery expression starts with (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    private bool TryResolvePrefix(string prefix, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? uri)
+    {
+        if (this.prefixes.TryGetValue(prefix, out uri))
+            return true;
+        uri = PredeclaredNamespace(prefix);
+        // What the expression builds under xsi declares it by that name.
+        if (prefix == "xsi")
+            this.prefixes[prefix] = XmlResultSerializer.SchemaInstanceNamespace;
+        return uri is not null;
+    }
+
+    /// <summary>Whether <paramref name="uri"/> is one of the predeclared namespaces a result doesn't name by its predeclared prefix.</summary>
+    internal static bool IsUnnamedNamespace(string uri) => uri is FunctionNamespace or XmlAtomicTypes.SqlNamespace or XmlAtomicTypes.DataTypesNamespace or XmlAtomicTypes.SchemaNamespace;
+
+    private static string? PredeclaredNamespace(string prefix) => prefix switch
+    {
+        "fn" => FunctionNamespace,
+        "sql" => XmlAtomicTypes.SqlNamespace,
+        "xdt" => XmlAtomicTypes.DataTypesNamespace,
+        "xml" => System.Xml.Linq.XNamespace.Xml.NamespaceName,
+        "xs" => XmlAtomicTypes.SchemaNamespace,
+        "xsi" => XmlResultSerializer.SchemaInstanceNamespace,
+        _ => null,
+    };
 
     private readonly string text = text;
     /// <summary>
@@ -994,7 +1026,7 @@ internal sealed class XmlQueryParser(
         {
             this.index++;
             var prefix = name[..^1];
-            if (!this.prefixes.TryGetValue(prefix, out var prefixUri))
+            if (!this.TryResolvePrefix(prefix, out var prefixUri))
                 throw SimulatedSqlException.XQueryUndeclaredNamespace(this.method, prefix);
             var anyLocalType = this.StepSchemaType(from, axis, XmlNodeTestKind.AnyLocalName, string.Empty, prefixUri, occurrence);
             return new XmlStep(axis, XmlNodeTestKind.AnyLocalName, string.Empty, prefixUri, this.ParsePredicates(schemaType: anyLocalType)) { SchemaType = anyLocalType };
@@ -1154,7 +1186,7 @@ internal sealed class XmlQueryParser(
             return new XmlContextItemExpr(this.predicateContextType, this.schemaContext, this.predicateContextDisplay);
         }
         if (c is '"' or '\'')
-            return new XmlLiteralExpr(this.ReadQuoted(c), XmlStaticKind.String, "xs:string");
+            return new XmlLiteralExpr(this.ReadQuoted(), XmlStaticKind.String, "xs:string");
         if (char.IsAsciiDigit(c) || (c == '.' && char.IsAsciiDigit(this.Peek(1))))
             return this.ReadNumber();
         if (c == '<')
@@ -1223,8 +1255,10 @@ internal sealed class XmlQueryParser(
         if (name == "xmlns" || name.StartsWith("xmlns:", StringComparison.Ordinal))
             throw SimulatedSqlException.XQueryComputedAttributeXmlns(this.method);
         var colon = name.IndexOf(':', StringComparison.Ordinal);
-        var prefix = colon < 0 ? string.Empty : name[..colon];
         var (local, uri) = this.ResolveName(name, isAttribute: true);
+        // Of the prefixes an expression starts with only xsi, which resolving
+        // it declares, names what is built under it.
+        var prefix = colon >= 0 && this.prefixes.ContainsKey(name[..colon]) ? name[..colon] : string.Empty;
 
         this.SkipWhitespace();
         if (this.Current != '{')
@@ -1363,10 +1397,10 @@ internal sealed class XmlQueryParser(
     {
         var colon = name.IndexOf(':', StringComparison.Ordinal);
         if (colon < 0)
-            return this.defaultNamespace is { } uri ? $" xmlns=\"{uri}\"" : string.Empty;
+            return this.defaultNamespace is { } uri ? $" xmlns=\"{SecurityElement.Escape(uri)}\"" : string.Empty;
         var prefix = name[..colon];
-        return this.prefixes.TryGetValue(prefix, out var mapped)
-            ? $" xmlns:{prefix}=\"{mapped}\""
+        return prefix == "xml" ? string.Empty
+            : this.TryResolvePrefix(prefix, out var mapped) ? $" xmlns:{prefix}=\"{SecurityElement.Escape(mapped)}\""
             : throw SimulatedSqlException.XQueryUndeclaredNamespace(this.method, prefix);
     }
 
@@ -1407,34 +1441,40 @@ internal sealed class XmlQueryParser(
             : throw SimulatedSqlException.XQueryInvalidNumericConstant(this.method);
     }
 
-    private string ReadQuoted(char quote)
+    private string ReadQuoted() => ReadQuoted(this.text, ref this.index, this.method) ?? throw this.SyntaxError();
+
+    /// <summary>
+    /// The value of the string literal opening at <paramref name="index"/>,
+    /// which ends up past it; null where it never closes.
+    /// </summary>
+    internal static string? ReadQuoted(string text, ref int index, string method)
     {
-        this.index++;
+        var quote = text[index++];
         var value = new StringBuilder();
-        while (this.index < this.text.Length)
+        while (index < text.Length)
         {
-            var c = this.text[this.index];
+            var c = text[index];
             if (c == quote)
             {
                 // A doubled delimiter is XQuery's escape for one of itself.
-                if (this.Peek(1) == quote)
+                if (index + 1 < text.Length && text[index + 1] == quote)
                 {
                     _ = value.Append(quote);
-                    this.index += 2;
+                    index += 2;
                     continue;
                 }
-                this.index++;
+                index++;
                 return value.ToString();
             }
             if (c == '&')
             {
-                _ = value.Append(this.ReadEntityReference());
+                _ = value.Append(ReadEntityReference(text, ref index, method));
                 continue;
             }
             _ = value.Append(c);
-            this.index++;
+            index++;
         }
-        throw this.SyntaxError();
+        return null;
     }
 
     /// <summary>
@@ -1445,39 +1485,39 @@ internal sealed class XmlQueryParser(
     /// numeric reference that isn't a number Msg 2285 (probed 2026-10-02
     /// against SQL Server 2025).
     /// </summary>
-    private string ReadEntityReference()
+    private static string ReadEntityReference(string text, ref int index, string method)
     {
-        var start = this.index + 1;
-        if (start < this.text.Length && this.text[start] == '#')
+        var start = index + 1;
+        if (start < text.Length && text[start] == '#')
         {
-            var close = this.text.IndexOf(';', start);
-            var digits = close < 0 ? string.Empty : this.text[(start + 1)..close];
+            var close = text.IndexOf(';', start);
+            var digits = close < 0 ? string.Empty : text[(start + 1)..close];
             var number = digits.StartsWith('x')
                 ? int.TryParse(digits.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hex) ? hex : -1
                 : int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var code) ? code : -1;
             if (number is < 0 or > 0x10FFFF)
-                throw SimulatedSqlException.XQueryInvalidNumericEntityReference(this.method);
-            this.index = close + 1;
+                throw SimulatedSqlException.XQueryInvalidNumericEntityReference(method);
+            index = close + 1;
             return char.ConvertFromUtf32(number);
         }
 
-        if (start >= this.text.Length || !IsNameStart(this.text[start]))
-            throw SimulatedSqlException.XQueryInvalidEntityReference(this.method);
+        if (start >= text.Length || !IsNameStart(text[start]))
+            throw SimulatedSqlException.XQueryInvalidEntityReference(method);
         var end = start;
-        while (end < this.text.Length && IsNameChar(this.text[end]))
+        while (end < text.Length && IsNameChar(text[end]))
             end++;
-        if (end >= this.text.Length || this.text[end] != ';')
-            throw SimulatedSqlException.XQueryEntityReferenceCharacter(this.method, end < this.text.Length ? this.text[end] : ' ');
-        var replacement = this.text[start..end] switch
+        if (end >= text.Length || text[end] != ';')
+            throw SimulatedSqlException.XQueryEntityReferenceCharacter(method, end < text.Length ? text[end] : ' ');
+        var replacement = text[start..end] switch
         {
             "amp" => "&",
             "apos" => "'",
             "gt" => ">",
             "lt" => "<",
             "quot" => "\"",
-            _ => throw SimulatedSqlException.XQueryInvalidEntityReference(this.method),
+            _ => throw SimulatedSqlException.XQueryInvalidEntityReference(method),
         };
-        this.index = end + 1;
+        index = end + 1;
         return replacement;
     }
 
@@ -1532,7 +1572,7 @@ internal sealed class XmlQueryParser(
                 case "xs":
                     return this.ResolveConstructorFunction(name, XmlAtomicTypes.Resolve(local), XmlAtomicTypes.SchemaNamespace, local, arguments);
                 default:
-                    if (!this.prefixes.TryGetValue(prefix, out var uri))
+                    if (!this.TryResolvePrefix(prefix, out var uri))
                         throw SimulatedSqlException.XQueryUndeclaredNamespace(this.method, prefix);
                     throw SimulatedSqlException.XQueryNoSuchFunction(this.method, uri, local);
             }
@@ -2078,6 +2118,14 @@ internal sealed class XmlQueryParser(
                     this.index++;
                     continue;
                 }
+                // A doubled delimiter is one of itself.
+                if (c == quote && this.Peek(1) == quote)
+                {
+                    _ = segment.Append(quote == '"' ? "&quot;" : "&apos;");
+                    valueHasText = true;
+                    this.index += 2;
+                    continue;
+                }
                 if (c == quote)
                 {
                     if (valueExpressions > 1 || (valueExpressions == 1 && valueHasText))
@@ -2280,7 +2328,7 @@ internal sealed class XmlQueryParser(
         var declared = new List<string>();
         if (this.defaultNamespace is { } uri && !tag.Contains("xmlns=", StringComparison.Ordinal))
         {
-            _ = declarations.Append(" xmlns=\"").Append(uri).Append('"');
+            _ = declarations.Append(" xmlns=\"").Append(SecurityElement.Escape(uri)).Append('"');
             declared.Add(string.Empty);
         }
         foreach (var (prefix, mapped) in this.prefixes)
@@ -2288,7 +2336,15 @@ internal sealed class XmlQueryParser(
             if (literals.Exists(literal => literal.Contains(prefix + ":", StringComparison.Ordinal))
                 && !tag.Contains($"xmlns:{prefix}=", StringComparison.Ordinal))
             {
-                _ = declarations.Append(" xmlns:").Append(prefix).Append("=\"").Append(mapped).Append('"');
+                _ = declarations.Append(" xmlns:").Append(prefix).Append("=\"").Append(SecurityElement.Escape(mapped)).Append('"');
+                declared.Add(prefix);
+            }
+        }
+        foreach (var prefix in (ReadOnlySpan<string>)["fn", "sql", "xdt", "xs", "xsi"])
+        {
+            if (!this.prefixes.ContainsKey(prefix) && WritesPrefix(literals, prefix) && !tag.Contains($"xmlns:{prefix}=", StringComparison.Ordinal))
+            {
+                _ = declarations.Append(" xmlns:").Append(prefix).Append("=\"").Append(PredeclaredNamespace(prefix)).Append('"');
                 declared.Add(prefix);
             }
         }
@@ -2296,6 +2352,43 @@ internal sealed class XmlQueryParser(
             return (opening, []);
         var end = opening.IndexOf('<', StringComparison.Ordinal) + 1 + name.Length;
         return (opening[..end] + declarations.ToString() + opening[end..], [.. declared]);
+    }
+
+    /// <summary>Whether a constructor's markup names an element or attribute under <paramref name="prefix"/>, its text and its attributes' values aside.</summary>
+    private static bool WritesPrefix(List<string> literals, string prefix)
+    {
+        var inTag = false;
+        var quote = '\0';
+        foreach (var literal in literals)
+        {
+            for (var i = 0; i < literal.Length; i++)
+            {
+                var c = literal[i];
+                if (quote != '\0')
+                {
+                    if (c == quote)
+                        quote = '\0';
+                }
+                else if (!inTag)
+                {
+                    inTag = c == '<';
+                }
+                else if (c is '"' or '\'')
+                {
+                    quote = c;
+                }
+                else if (c == '>')
+                {
+                    inTag = false;
+                }
+                else if (literal[i - 1] is '<' or '/' or ' ' or '\t' or '\r' or '\n' && literal.AsSpan(i).StartsWith(prefix, StringComparison.Ordinal)
+                    && i + prefix.Length < literal.Length && literal[i + prefix.Length] == ':')
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>The constructed element's name, which its static type quotes.</summary>
@@ -2328,7 +2421,7 @@ internal sealed class XmlQueryParser(
         if (colon < 0)
             return (name, isAttribute ? string.Empty : this.defaultNamespace ?? string.Empty);
         var prefix = name[..colon];
-        return this.prefixes.TryGetValue(prefix, out var uri)
+        return this.TryResolvePrefix(prefix, out var uri)
             ? (name[(colon + 1)..], uri)
             : throw SimulatedSqlException.XQueryUndeclaredNamespace(this.method, prefix);
     }

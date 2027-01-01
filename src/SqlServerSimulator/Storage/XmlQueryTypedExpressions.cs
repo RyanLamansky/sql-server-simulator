@@ -226,7 +226,11 @@ internal sealed class XmlComputedAttributeExpr(string prefix, string localName, 
         var value = this.content is null ? string.Empty : XmlQueryValues.JoinAtomized(this.content.Evaluate(frame));
         var holder = new XElement("a");
         if (this.prefix.Length > 0)
-            holder.Add(new XAttribute(XNamespace.Xmlns + this.prefix, this.namespaceUri));
+        {
+            var declaration = new XAttribute(XNamespace.Xmlns + this.prefix, this.namespaceUri);
+            declaration.AddAnnotation(XmlPrologDeclaration.Instance);
+            holder.Add(declaration);
+        }
         holder.Add(new XAttribute(XName.Get(this.localName, this.namespaceUri), value));
         var navigator = holder.CreateNavigator();
         _ = navigator.MoveToFirstAttribute();
@@ -470,10 +474,9 @@ internal static class XmlLiteralScopes
         var value = attribute[(equals + 1)..].Trim();
         if (value.Length < 2)
             return;
-        value = value[1..^1];
-        if (name.SequenceEqual("xmlns"))
-            bindings[string.Empty] = value.ToString();
-        else if (name.StartsWith("xmlns:", StringComparison.Ordinal))
-            bindings[name[6..].ToString()] = value.ToString();
+        var prefix = name.SequenceEqual("xmlns") ? string.Empty : name.StartsWith("xmlns:", StringComparison.Ordinal) ? name[6..].ToString() : null;
+        var start = 0;
+        if (prefix is not null && XmlQueryParser.ReadQuoted(value.ToString(), ref start, "query") is { } uri)
+            bindings[prefix] = uri;
     }
 }

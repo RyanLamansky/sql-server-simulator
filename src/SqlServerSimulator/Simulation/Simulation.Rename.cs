@@ -117,6 +117,7 @@ partial class Simulation
                 else if (inferred == "userdatatype" || (kind is not null && BuiltInToken.Equals(kind, "USERDATATYPE")))
                 {
                     this.RenameUserType(batch, objName, newName, procedureName);
+                    RecordRenameEvent(batch, objName, newName, objType, "TYPE");
                 }
                 else if (kind is not null && BuiltInToken.Equals(kind, "STATISTICS"))
                 {
@@ -168,10 +169,11 @@ partial class Simulation
         for (var i = 0; i < parts.Length; i++)
             parts[i] = parts[i].Trim('[', ']');
         var leaf = parts[^1];
-        if (objectType is "COLUMN" or "INDEX" && parts.Length >= 2)
+        if (objectType is "COLUMN" or "INDEX" or "STATISTICS" && parts.Length >= 2)
         {
+            // A statistic goes by its new name already (probed 2027-01-01).
             var columnSchema = parts.Length >= 3 ? parts[^3] : Database.DefaultSchemaName;
-            RecordDdlEvent(batch.Parser, "RENAME", columnSchema, leaf, objectType, parts[^2], "TABLE", trailingElements: trailing);
+            RecordDdlEvent(batch.Parser, "RENAME", columnSchema, objectType == "STATISTICS" ? newName : leaf, objectType, parts[^2], "TABLE", trailingElements: trailing);
             return;
         }
         var schemaName = parts.Length >= 2 ? parts[^2] : Database.DefaultSchemaName;
@@ -241,11 +243,12 @@ partial class Simulation
                 throw SimulatedSqlException.RenameNotPermitted();
             // Collision is against the whole shared object namespace
             // (probe-confirmed: renaming a table onto a view name also raises
-            // Msg 15335 "as a object").
+            // Msg 15335 "as a object"), a constraint's name included (probed
+            // 2027-01-01).
             // A new name differing from the old in case alone is the object
             // itself, which real renames (probed 2026-09-30 against SQL
             // Server 2025: 'r' to 'R').
-            if (schema.TryFindInSharedNamespace(newName, out var clash) && !ReferenceEquals(clash, found))
+            if ((schema.TryFindInSharedNamespace(newName, out var clash) && !ReferenceEquals(clash, found)) || schema.HasConstraintNamed(newName))
                 throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
             // A schema-bound module's reference is by name, so real refuses to
             // rename out from under one — Msg 15336, echoing @objname as passed.
@@ -353,6 +356,11 @@ partial class Simulation
             {
                 if (collation.Equals(foreignKey.Name, name.Leaf))
                     return RenameConstraint(table, now => (foreignKey.Name, foreignKey.ModifyDate) = (newName, now), "FOREIGN KEY CONSTRAINT");
+            }
+            foreach (var edge in table.EdgeConstraints)
+            {
+                if (collation.Equals(edge.Name, name.Leaf))
+                    return RenameConstraint(table, _ => edge.Name = newName, "EDGE CONSTRAINT");
             }
             foreach (var column in table.Columns)
             {

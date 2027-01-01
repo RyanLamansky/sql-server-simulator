@@ -83,6 +83,7 @@ Read this when working on `PERIOD FOR SYSTEM_TIME`, `GENERATED ALWAYS AS ROW STA
   | the base's current history table | succeeds; the retention pair is rewritten (an omitted `HISTORY_RETENTION_PERIOD` resets it to INFINITE) |
   | another existing table | **Msg 13595** `Temporal history table name '…' is not correct for current table '…'.` |
   | a name that doesn't resolve | **Msg 13757** `Temporal table '…' already has history table defined. …` — the link is reported before the name is resolved, so Msg 4902 never surfaces here |
+  | a retention period alone | succeeds, the history table kept (probed 2027-01-01 against SQL Server 2025) |
   | nothing (bare `= ON`) | **Msg 13596** `SYSTEM_VERSIONING is already turned ON for table '…'.` |
 
 - **Base-vs-history column-shape validation** runs whenever an *existing* table is adopted as the history sibling, from either the CREATE or the ALTER path (a freshly built sibling matches by construction).

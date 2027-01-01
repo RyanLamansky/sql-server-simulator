@@ -417,4 +417,27 @@ public sealed class PlanGuideTests
         AreEqual(10504, error.Errors[1].Number);
         _ = simulation.ExecuteNonQuery("exec sp_create_plan_guide N'g', N'select b from t where a = @a', N'OBJECT', N'dbo.q', NULL, N'OPTION (OPTIMIZE FOR (@a = 5))'");
     }
+
+    /// <summary>
+    /// A scalar function's guide has its hints checked as a procedure's does,
+    /// a clause's own error is at line 1 and another at the statement's, and a
+    /// <c>TRY</c> that catches the first finds its transaction good (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void CreatePlanGuide_ModuleHintErrors()
+    {
+        var simulation = WithTable();
+        simulation.ExecuteBatches(
+            "create procedure dbo.q @a int as\n-- c\nselect b from t where a = @a",
+            "create function dbo.f (@a int) returns int as begin declare @r int; select @r = count(*) from t where a = @a; return @r end");
+        const string Function = "exec sp_create_plan_guide N'g', N'select @r = count(*) from t where a = @a', N'OBJECT', N'dbo.f', NULL, ";
+        CollectionAssert.AreEqual(new[] { 137, 10504 }, simulation.AssertSqlError(Function + "N'OPTION (OPTIMIZE FOR (@nosuch = 5))'", 137).Errors.Select(static entry => entry.Number).ToArray());
+        CollectionAssert.AreEqual(new[] { 8723 }, simulation.AssertSqlError(Function + "N'OPTION (TABLE HINT(zz, NOLOCK))'", 8723).Errors.Select(static entry => entry.Number).ToArray());
+        _ = simulation.ExecuteNonQuery(Function + "N'OPTION (OPTIMIZE FOR (@a = 5))'");
+        string Caught(string hints) => (string)simulation.ExecuteScalar($"begin tran; begin try exec sp_create_plan_guide N'h', N'select b from t where a = @a', N'OBJECT', N'dbo.q', NULL, N'OPTION ({hints})' end try begin catch select concat(error_number(), ' ', error_line(), ' ', error_procedure(), ' ', xact_state()); while @@trancount > 0 rollback end catch")!;
+        AreEqual("137 1 dbo.q 1", Caught("OPTIMIZE FOR (@nosuch = 5)"));
+        AreEqual("102 1 dbo.q 1", Caught("nosuch"));
+        AreEqual("8723 3 dbo.q -1", Caught("TABLE HINT(zz, NOLOCK)"));
+    }
 }

@@ -151,7 +151,8 @@ An empty or whitespace-only argument is **Msg 6306** (`Invalid XQuery expression
 
 - **Prolog**, each entry ending in its `;` (Msg 9327 otherwise, probed 2027-01-01 against SQL Server 2025): an optional `xquery version "1.0";`, then `declare default element namespace "uri";`, `declare namespace prefix="uri";` and `declare default function namespace "uri";` (which changes nothing the library resolves).
   An unprefixed *element* name takes the default element namespace; an attribute never does (XQuery's scoping rule).
-  An undeclared prefix — on a name test or a function name — is **Msg 2229**.
+  An undeclared prefix — on a name test or a function name — is **Msg 2229**; `xml`, `xs`, `xsi`, `xdt`, `fn` and `sql` need no declaration, in a path or a constructor (`@xsi:nil`, `attribute xml:lang {"en"}`, probed 2027-01-01).
+  A URI reads as a string literal does, a doubled quote and the predefined entities included.
   `declare function` and `declare variable` are **Msg 9335**, and any other declaration (`declare boundary-space …`) Msg 2209 near `declare` (probed 2026-09-28).
 - **Location steps**: child (the default axis), attribute (`@x`), parent (`..`), self (`.`) and the descendant-or-self expansion of `//`.
   Name tests may be prefixed (`act:number`) or not and may contain `.`; `*`, `*:local` (the local name in any namespace), `prefix:*` (any name in the prefix's namespace), `text()`, `node()`, `comment()` and `processing-instruction()` are the node tests (the two wildcards probed 2026-10-02).
@@ -221,7 +222,7 @@ An attribute an enclosed expression copies onto the element is declared, where t
 
 Real takes only the **constant-QName** form of a computed name: a `{…}` name expression is **Msg 9315** whatever it holds, a string literal included.
 The computed comment and processing-instruction forms are **Msg 9326** and **Msg 9325**, in every method, `.modify()`'s insert content included.
-A constructor resolves its name through the [prolog](#the-xquery-subset) exactly as a path step does, so `declare default element namespace "urn:d"; <b/>` builds `<b xmlns="urn:d"/>`; a declared prefix the markup never writes isn't declared on the result, as real omits it.
+A constructor resolves its name through the [prolog](#the-xquery-subset) exactly as a path step does, so `declare default element namespace "urn:d"; <b/>` builds `<b xmlns="urn:d"/>`; a declared prefix the markup never writes isn't declared on the result, and one it writes is declared on each outermost element using it, ahead of the attribute where an attribute does (probed 2027-01-01 against SQL Server 2025).
 
 Inside a direct element, **boundary whitespace** — content that is only whitespace, between tags and enclosed expressions — is dropped (`<a>  {1}  </a>` is `<a>1</a>` while `<a>  x  {1}</a>` keeps its spaces), an attribute value is either literal text or exactly one enclosed expression (**Msg 9313** otherwise), and a CDATA section is text (a top-level one is Msg 2209 near `<!`).
 A string literal reads the five predefined entity references and character references: an `&` opening no name, or a name XML doesn't predefine, is **Msg 2282**, a name that runs into another character before its `;` **Msg 2283** naming that character, and a numeric reference that isn't a number **Msg 2285** (probed 2026-10-02 against SQL Server 2025).
@@ -293,8 +294,8 @@ All probed 2026-09-28 against SQL Server 2025.
 
 A node `.query()` returns is written out of its document, so a namespace declared on an ancestor is out of scope; real re-binds it where it is used, choosing the prefix (probed 2026-09-28 against SQL Server 2025):
 
-1. a declaration inside the written subtree, kept as written;
-2. the query's own prolog — the `declare namespace` prefix declared last for the namespace, or the default element namespace for an element name — and then the prefixes every XQuery context predeclares (`xs`, `xsi`, `xdt`, `sql`);
+1. a declaration inside the written subtree, kept as written, in the order written with the default first: a name goes by the innermost element binding its namespace, by the default or else the first of that element's (probed 2027-01-01);
+2. the query's own prolog — the `declare namespace` prefix declared last for the namespace, or the default element namespace for an element name — and then `xsi`, the one predeclared prefix that names what is written;
 3. a generated `p1`, `p2`, … counted across the whole result and skipping any prefix already bound — `p10`, `p11`, … once `p` itself is bound.
 
 So `/r/a` over `<r xmlns:p="urn:p"><a><p:b/></a></r>` is `<a><p1:b xmlns:p1="urn:p"/></a>`, a namespace declared but never used on the way down isn't written at all, an element's own binding precedes its attributes and an attribute's lands just ahead of it.
@@ -628,6 +629,7 @@ A selected attribute lands on the target element as a computed one does.
 A target path's predicates read the row through the accessors too (`delete /r/a[@id = sql:variable("@id")]`, probed 2026-10-16 against SQL Server 2025).
 The one form of its own is a bare `sql:variable("@v")` / `sql:column("c")` (or a parenthesized list of them) carrying `xml`, the only place an `xml` accessor is legal; it brings its own namespace scope.
 A constructor resolves its **name through the prolog** exactly as a path step does — `declare default element namespace "urn:d"; insert <b/>` builds a `urn:d` element, and `declare namespace p="urn:x"; insert <p:b/>` a `urn:x` one — and a binding it took from the prolog is dropped again wherever the insertion point already makes it, while one the constructor wrote itself (`<p:b xmlns:p="urn:x"/>`) stays (probe-confirmed).
+An inserted attribute in a namespace goes by the position's prefix for it, or the prolog's, declared with it, or a generated `p1` where that prefix means another namespace there (probed 2027-01-01 against SQL Server 2025).
 The serializer re-declares whatever the insertion point doesn't already bind, so an unqualified constructed element landing under a namespaced parent comes back as `<b xmlns=""/>`, byte-identical to real.
 `into` appends (as does `as last`), `as first` prepends, `before` / `after` place a sibling.
 `before` / `after` on the outermost element, and `into` the document node, both produce a [fragment](#the-value-model-documents-and-fragments) — `insert <b/> after (/r)[1]` on `<r/>` is `<r/><b/>`.
@@ -827,6 +829,7 @@ Node ids follow real's numbering, which is not plain document order (probe-confi
 MSXML drops a document's text of white space alone as it reads it, outside an `xml:space="preserve"`, so an indented document's lines are no nodes: no edge row, no id, nothing for `text()` to match (`PreparedXmlDocument.DropWhitespace`, probed 2026-12-30 against SQL Server 2025).
 What is read of a node has lost the white space at its ends too — `<a> x </a>` and `a=" x "` are both `x`, in a column and in the edge table's `text` — but for a CDATA section's.
 An element's text shows one space for each run dropped between its descendants (`<r>\n  <a>1</a>\n  <a>2</a>\n</r>` at `.` is `1 2`), and `@mp:xmltext` puts a new line there, indented by a tab for each level under the row's node, with every line ending in CR LF — but for flag 8, whose text has none.
+The row pattern `/` takes the document, whose text is each of its nodes on a line, under a declaration without its encoding, or an `<overflow>` element around them under flag 8 (probed 2027-01-01).
 A pattern's predicate compares the text untrimmed (`[.=" x "]`).
 
 An `xml` column needs a node: one with no pattern of its own, or with a metaproperty, is **Msg 6630** as the rowset opens unless the mapping is element-centric (flag 2), and one whose pattern matches an attribute is **Msg 6629**.

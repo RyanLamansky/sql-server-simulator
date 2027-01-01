@@ -50,6 +50,7 @@ A single-table `UPDATE` or `DELETE` reads a pseudo-column in its `WHERE` (`DELET
 
 `[CONSTRAINT name] CONNECTION (A TO B [, …]) [ON DELETE CASCADE | NO ACTION]`, in `CREATE TABLE` or `ALTER TABLE … ADD`, lists as an `EC` object with its clauses in `sys.edge_constraint_clauses`.
 Its name shares the schema's object namespace (Msg 2714 state 5 then 1750 for a taken one), and a clause resolves its target before its source, so `X TO Y` with neither existing names `Y` in its Msg 13931 (probed 2026-10-05 against SQL Server 2025).
+`sp_rename` renames one as it does any constraint.
 Each constraint must admit every edge — some clause names its pair of node tables, and both nodes exist — and the constraints on one table are checked independently.
 Deleting a node that a constrained edge still reaches is refused, or deletes those edges under `ON DELETE CASCADE`, which fires no trigger on the edge table (a foreign key's cascade does); an edge table with no constraint keeps its dangling edges.
 An edge is checked once it is written, and either check waits for another session writing the rows it looks for, as a [foreign key's](foreign-keys.md#enforcement) does.
