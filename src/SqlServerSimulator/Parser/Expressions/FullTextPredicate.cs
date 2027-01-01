@@ -97,6 +97,8 @@ internal sealed class FullTextPredicate : BooleanExpression
         var binding = FullTextScope.Bind(context, spec);
         if (language is null)
             binding.RequireOneLanguage();
+        else
+            RequireWrittenLanguage(context, language);
         var parsed = TryParseLiteralCondition(context, condition, language, binding, freeText);
         return new FullTextPredicate(binding, condition, language, freeText, parsed);
     }
@@ -135,13 +137,23 @@ internal sealed class FullTextPredicate : BooleanExpression
             : SimulatedSqlException.SyntaxErrorNear(context);
 
     /// <summary>
+    /// Refuses a <c>LANGUAGE</c> written in the text that is none, as the batch
+    /// compiles; a module is created with one, and refuses it when it runs.
+    /// </summary>
+    internal static void RequireWrittenLanguage(ParserContext context, Expression language)
+    {
+        if (!language.ContainsVariableReference && !context.DefinesModule)
+            _ = FullTextLanguage.Resolve(language.Run(new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch)));
+    }
+
+    /// <summary>
     /// Parses the condition ahead of execution when it is a compile-time
     /// constant, so its syntax errors land where real puts them. Returns null
     /// when the condition can only be read per row.
     /// </summary>
     private static FullTextSearchCondition? TryParseLiteralCondition(ParserContext context, Expression condition, Expression? language, FullTextBinding binding, bool freeText)
     {
-        if (context.Batch.CreateTimeBinding || condition.ContainsVariableReference || language is { ContainsVariableReference: true })
+        if (context.Batch.CreateTimeBinding || context.DefinesModule || condition.ContainsVariableReference || language is { ContainsVariableReference: true })
             return null;
         SqlValue value;
         SqlValue? languageValue = null;
@@ -158,19 +170,19 @@ internal sealed class FullTextPredicate : BooleanExpression
         {
             return null;
         }
-        return Compile(value, languageValue, binding, freeText);
+        return Compile(value, languageValue, binding, freeText, written: true);
     }
 
     /// <summary>
     /// Turns a condition value into a match tree, applying real's NULL / empty
     /// rejection first (Msg 7645).
     /// </summary>
-    private static FullTextSearchCondition Compile(SqlValue value, SqlValue? languageValue, FullTextBinding binding, bool freeText)
+    private static FullTextSearchCondition Compile(SqlValue value, SqlValue? languageValue, FullTextBinding binding, bool freeText, bool written)
     {
         if (value.IsNull || string.IsNullOrWhiteSpace(value.AsString))
             throw SimulatedSqlException.FullTextNullOrEmptyPredicate();
         var text = value.AsString;
-        var language = languageValue is { } written ? FullTextLanguage.Resolve(written) : binding.DefaultQueryLanguage;
+        var language = languageValue is { } given ? FullTextLanguage.ResolveRunning(given, written) : binding.DefaultQueryLanguage;
         return freeText
             ? FullTextSearchCondition.ParseFreeText(text, binding.AccentSensitive, language, binding.Noise(language))
             : FullTextSearchCondition.ParseContains(text, binding.AccentSensitive, language, binding.Noise(language));
@@ -178,7 +190,7 @@ internal sealed class FullTextPredicate : BooleanExpression
 
     public override bool? Run(RuntimeContext runtime)
     {
-        var compiled = this.parsedCondition ?? Compile(this.condition.Run(runtime), this.language?.Run(runtime), this.binding, this.freeText);
+        var compiled = this.parsedCondition ?? Compile(this.condition.Run(runtime), this.language?.Run(runtime), this.binding, this.freeText, this.language is { ContainsVariableReference: false });
         if (compiled.SawStopword)
             runtime.Batch.AppendFullTextNoiseWordMessage();
         return compiled.Matches(this.binding.BuildDocument(runtime.ResolveColumn));

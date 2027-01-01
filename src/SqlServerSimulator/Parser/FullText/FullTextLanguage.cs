@@ -60,13 +60,34 @@ internal sealed class FullTextLanguage
     /// <c>sys.syslanguages</c> name such as <c>'Deutsch'</c> or
     /// <c>'us_english'</c>, despite the wording of the Msg 7678 those raise
     /// (probed 2026-10-05 against SQL Server 2025). An LCID real ships no
-    /// full-text language for is Msg 7696.
+    /// full-text language for is Msg 7696, and so is NULL.
     /// </summary>
     public static FullTextLanguage Resolve(SqlValue value) =>
-        SqlType.IsStringCategory(value.Type)
+        value.IsNull ? throw SimulatedSqlException.FullTextInvalidLocale(15)
+        : SqlType.IsStringCategory(value.Type)
             ? For(ResolveName(value.AsString))
             : IsKnown(value.CoerceTo(SqlType.Int32).AsInt32) ? For(value.CoerceTo(SqlType.Int32).AsInt32)
             : throw SimulatedSqlException.FullTextInvalidLocale();
+
+    /// <summary>
+    /// <see cref="Resolve"/> as a search runs: of a variable, or for
+    /// <c>sys.dm_fts_parser</c>. What it refuses ends the transaction then,
+    /// where a language <paramref name="written"/> in the text, settled as the
+    /// batch compiles or a view's or function's body is read, leaves it
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public static FullTextLanguage ResolveRunning(SqlValue value, bool written = false)
+    {
+        try
+        {
+            return Resolve(value);
+        }
+        catch (SimulatedSqlException refusal) when (!written)
+        {
+            refusal.AbortsAsUnderXactAbort = true;
+            throw;
+        }
+    }
 
     /// <summary>The LCID a language name or alias names; see <see cref="Resolve"/>.</summary>
     public static int ResolveName(string name)

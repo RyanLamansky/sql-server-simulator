@@ -35,6 +35,9 @@ partial class Simulation
     private static bool ParseCreateFullTextStoplist(ParserContext context)
     {
         var name = ParseStoplistName(context);
+        // The system's word is no name for another, in brackets either.
+        if (BuiltInToken.Equals(name, "SYSTEM"))
+            throw SimulatedSqlException.SyntaxErrorNear(name, state: 1);
         var fromSystem = false;
         MultiPartName? source = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.From })

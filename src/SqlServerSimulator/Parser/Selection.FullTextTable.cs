@@ -96,6 +96,8 @@ internal sealed partial class Selection
             spec, table, tableName.ToString(), context.Batch.CurrentDatabase, qualifier: null);
         if (language is null)
             binding.RequireOneLanguage();
+        else
+            Expressions.FullTextPredicate.RequireWrittenLanguage(context, language);
         var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, table.FullTextIndex!);
         var keyType = table.StoredColumns[keyStorageOrdinal].Type;
 
@@ -186,7 +188,7 @@ internal sealed partial class Selection
         if (string.IsNullOrWhiteSpace(conditionText))
             throw SimulatedSqlException.FullTextNullOrEmptyPredicate();
 
-        var queryLanguage = language is null ? binding.DefaultQueryLanguage : FullTextLanguage.Resolve(language.Run(runtime));
+        var queryLanguage = language is null ? binding.DefaultQueryLanguage : FullTextLanguage.ResolveRunning(language.Run(runtime), !language.ContainsVariableReference);
         var compiled = freeText
             ? FullTextSearchCondition.ParseFreeText(conditionText, binding.AccentSensitive, queryLanguage, binding.Noise(queryLanguage))
             : FullTextSearchCondition.ParseContains(conditionText, binding.AccentSensitive, queryLanguage, binding.Noise(queryLanguage));

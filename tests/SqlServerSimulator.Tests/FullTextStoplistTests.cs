@@ -78,6 +78,7 @@ public sealed class FullTextStoplistTests
     [DataRow("alter fulltext stoplist s1 drop all", 10736)]
     [DataRow("drop fulltext stoplist s1", 10736)]
     [DataRow("create fulltext stoplist dbo.s9;", 102)]
+    [DataRow("create fulltext stoplist [system];", 102)]
     [DataRow("drop fulltext stoplist if exists s1;", 156)]
     [DataRow("alter fulltext stoplist s1 add 'x';", 102)]
     [DataRow("create fulltext stoplist S1;", 30024)]
@@ -155,6 +156,40 @@ public sealed class FullTextStoplistTests
             "insert t values (1, N'using tools'), (2, N'theirs alone'), (3, N'thru traffic'), (4, N'mine shaft'), (5, N'the used car'), (6, N'use of it')",
             "create fulltext index on t (s) key index pk");
         AreEqual(expected, Ids(simulation, condition));
+    }
+
+    /// <summary>A module is created with a language that is none, and refuses it when it runs, a branch it wouldn't take included.</summary>
+    [TestMethod]
+    [DataRow("create procedure m as select id from t where contains(s, 'x', language 'nosuch')", "exec m", 7678)]
+    [DataRow("create procedure m as if 1 = 0 select id from t where freetext(s, 'x', language 99)", "exec m", 7696)]
+    [DataRow("create procedure m as select [key] from containstable(t, s, 'x', language 'nosuch')", "exec m", 7678)]
+    [DataRow("create view m as select id from t where contains(s, 'x', language 'nosuch')", "select * from m", 7678)]
+    [DataRow("create function m () returns table as return select id from t where contains(s, 'x', language 'nosuch')", "select * from m()", 7678)]
+    [DataRow("create function m () returns int as begin return (select count(*) from t where contains(s, 'x', language 'nosuch')) end", "select dbo.m()", 7678)]
+    [DataRow("create trigger m on t after insert as select id from t where contains(s, 'x', language 'nosuch')", "insert t (id, s) values (9, 'x')", 7678)]
+    [DataRow("create procedure m @l int as select id from t where contains(s, 'x', language @l)", "exec m null", 7696)]
+    public void UnknownLanguageInAModule(string create, string run, int number)
+    {
+        var simulation = WithList();
+        simulation.ExecuteBatches(create);
+        _ = simulation.AssertSqlError(run, number);
+    }
+
+    /// <summary>A language written in the text is refused as the batch compiles and leaves the transaction, where one read as the search runs ends it.</summary>
+    [TestMethod]
+    [DataRow("select id from t where contains(s, ''x'', language ''nosuch'')", "7678 1")]
+    [DataRow("select id from t where contains(s, ''x'', language 99)", "7696 1")]
+    [DataRow("declare @l int = 99; select id from t where contains(s, ''x'', language @l)", "7696 -1")]
+    [DataRow("select * from sys.dm_fts_parser(''\"x\"'', 99, 0, 0)", "7696 -1")]
+    [DataRow("select * from sys.dm_fts_parser(''\"x\"'', 1033, 99, 0)", "30092 -1")]
+    [DataRow("select id from t where contains(*, ''x'')", "7625 -1")]
+    public void UnknownLanguageAndTheTransaction(string search, string expected)
+    {
+        var simulation = WithList();
+        simulation.ExecuteBatches(
+            "create table log (e varchar(20))",
+            $"begin tran; begin try exec ('{search}') end try begin catch declare @e varchar(20) = concat(error_number(), ' ', xact_state()); rollback; insert log values (@e) end catch");
+        AreEqual(expected, simulation.ExecuteScalar("select e from log"));
     }
 
     [TestMethod]

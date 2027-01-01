@@ -2253,7 +2253,7 @@ internal sealed partial class Selection
                     throw SimulatedSqlException.BulkTableHintInvalid(bulkLoadHint, objectName.ToString());
                 // A module body's hints are checked when it first runs, not at
                 // its CREATE (probed 2026-10-05 against SQL Server 2025).
-                if (!(context.Batch.CreateTimeBinding && !context.Batch.CompilingForRun) && context.DefiningModuleQuery == DefiningModuleQuery.None)
+                if (!context.DefinesModule)
                     ValidateIndexHintArguments(context.Batch.CurrentDatabase.Collation, heapHints, heapTable, IndexHintTableName(objectName, heapTable));
                 heapHints = WithInheritedLockHints(context, heapHints, heapTable);
                 ValidateLockGranularityHints(context, heapHints, heapTable, objectName);

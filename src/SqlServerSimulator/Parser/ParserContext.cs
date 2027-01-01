@@ -555,6 +555,9 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public DefiningModuleQuery DefiningModuleQuery;
 
+    /// <summary>Whether what is parsed is the body of a module being created, which isn't about to run.</summary>
+    public bool DefinesModule => (this.Batch.CreateTimeBinding && !this.Batch.CompilingForRun) || this.DefiningModuleQuery != DefiningModuleQuery.None;
+
     /// <summary>
     /// Set by a schema-bound view's or function's option clause for the body
     /// that follows, whose refusals are raised as the parser meets them. A

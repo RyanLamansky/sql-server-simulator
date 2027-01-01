@@ -53,7 +53,7 @@ partial class Selection
             throw SimulatedSqlException.FullTextParserNullArgument(202);
         if (accent.IsNull)
             throw SimulatedSqlException.FullTextParserNullArgument(203);
-        var language = FullTextLanguage.Resolve(lcid);
+        var language = FullTextLanguage.ResolveRunning(lcid);
         var accentSensitive = accent.CoerceTo(SqlType.Int32).AsInt32 != 0;
         FullTextNoiseWords? noise = null;
         if (!stoplistId.IsNull && stoplistId.CoerceTo(SqlType.Int32).AsInt32 is var id)

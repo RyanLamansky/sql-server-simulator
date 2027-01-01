@@ -104,15 +104,15 @@ partial class SimulatedSqlException
     /// language behind it, from a <c>LANGUAGE</c> argument or
     /// <c>sys.dm_fts_parser</c>.
     /// </summary>
-    internal static SimulatedSqlException FullTextInvalidLocale() =>
-        new("Invalid locale ID was specified. Please verify that the locale ID is correct and corresponding language resource has been installed.", 7696, 16, 10) { AbortsAsUnderXactAbort = true };
+    internal static SimulatedSqlException FullTextInvalidLocale(byte state = 10) =>
+        new("Invalid locale ID was specified. Please verify that the locale ID is correct and corresponding language resource has been installed.", 7696, 16, state);
 
     /// <summary>
     /// Mimics SQL Server's Msg 7678 state 12 — a <c>LANGUAGE</c> argument
     /// naming no language <c>sys.syslanguages</c> knows by name or alias.
     /// </summary>
     internal static SimulatedSqlException FullTextLanguageAliasUnknown(string name) =>
-        new($"The following string is not defined as a language alias in syslanguages: {name}.", 7678, 16, 12) { AbortsAsUnderXactAbort = true };
+        new($"The following string is not defined as a language alias in syslanguages: {name}.", 7678, 16, 12);
 
     /// <summary>
     /// Mimics SQL Server's Msg 30092 — <c>sys.dm_fts_parser</c> given a
