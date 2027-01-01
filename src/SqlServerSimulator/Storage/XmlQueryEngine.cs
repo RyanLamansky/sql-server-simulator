@@ -336,16 +336,17 @@ internal static class XmlQueryEngine
             if (!StartsWithWord(xquery, after, "namespace") && !StartsWithWord(xquery, after, "default"))
                 throw SimulatedSqlException.XQuerySyntaxError(method, "declare");
 
-            var semicolonOffset = xquery.AsSpan(index).IndexOf(';');
-            if (semicolonOffset < 0)
-                throw SimulatedSqlException.XQuerySyntaxError(method, "<eof>");
-            var declaration = xquery[index..(index + semicolonOffset)];
-
-            var firstQuote = declaration.IndexOfAny(['"', '\'']);
-            if (firstQuote < 0)
+            var quote = xquery.AsSpan(index).IndexOfAny('"', '\'') + index;
+            if (quote < index)
                 throw SimulatedSqlException.XQuerySyntaxError(method, "declare");
-            var secondQuote = firstQuote + 1 + declaration.AsSpan(firstQuote + 1).IndexOf(declaration[firstQuote]);
-            var uri = declaration[(firstQuote + 1)..secondQuote];
+            var length = xquery.AsSpan(quote + 1).IndexOf(xquery[quote]);
+            if (length < 0)
+                throw SimulatedSqlException.XQuerySyntaxError(method, "<eof>");
+            var declaration = xquery[index..quote];
+            var uri = xquery.Substring(quote + 1, length);
+            var end = SkipSpace(xquery, quote + length + 2);
+            if (end >= xquery.Length || xquery[end] != ';')
+                throw SimulatedSqlException.XQueryPrologUnended(method, TokenAt(xquery, end));
             if (StartsWithWord(xquery, after, "default"))
             {
                 // A default *function* namespace changes nothing the subset
@@ -359,9 +360,26 @@ internal static class XmlQueryEngine
                 var prefix = declaration[keywordEnd..declaration.IndexOf('=', StringComparison.Ordinal)].Trim();
                 prefixes[prefix] = uri;
             }
-            index = SkipSpace(xquery, index + semicolonOffset + 1);
+            index = SkipSpace(xquery, end + 1);
         }
         return (defaultNamespace, prefixes, xquery[index..].Trim());
+    }
+
+    /// <summary>The token a prolog's refusal names: a word up to its colon, a string's content, or a mark.</summary>
+    private static string TokenAt(string text, int index)
+    {
+        if (index >= text.Length)
+            return "<eof>";
+        var rest = text.AsSpan(index);
+        if (rest[0] is '"' or '\'')
+            return rest[1..].IndexOf(rest[0]) is >= 0 and var closing ? rest[1..(closing + 1)].ToString() : rest[1..].ToString();
+        var wordStart = rest[0] == '$' ? 1 : 0;
+        var end = wordStart;
+        while (end < rest.Length && (char.IsLetterOrDigit(rest[end]) || rest[end] is '_' or '-' or '.') && (end > wordStart || rest[end] is not ('-' or '.')))
+            end++;
+        return end > wordStart ? rest[..end].ToString()
+            : rest.StartsWith("//") || rest.StartsWith("..") ? rest[..2].ToString()
+            : rest[..1].ToString();
     }
 
     private static int SkipSpace(string text, int index)

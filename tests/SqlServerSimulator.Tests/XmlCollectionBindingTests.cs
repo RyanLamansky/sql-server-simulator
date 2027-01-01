@@ -324,4 +324,48 @@ public sealed class XmlCollectionBindingTests
             "select d into #t from t", 458,
             "Cannot create the SELECT INTO target table \"#t\" because the xml column \"d\" is typed with a schema collection \"c\" from database \"simulated\". Xml columns cannot refer to schemata across databases.");
     }
+
+    /// <summary>
+    /// <c>ALTER COLUMN</c> types an xml column by a collection, each row
+    /// meeting it, and back (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void AlterColumn_TypesByACollection()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create schema s",
+            "create xml schema collection s.d as '<xsd:schema xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"><xsd:element name=\"r\" type=\"xsd:int\"/></xsd:schema>'",
+            "create table t (a int constraint pk primary key, x xml, y nvarchar(50)); insert t values (1, '<r>1</r>', '<r> 2 </r>'), (2, null, null)",
+            "alter table t alter column x xml (s.d) null; alter table t alter column y xml (document s.d)");
+        AreEqual("xd0,yd1", simulation.ExecuteScalar("select string_agg(concat(c.name, x.name, c.is_xml_document), ',') within group (order by c.name) from sys.columns c join sys.xml_schema_collections x on x.xml_collection_id = c.xml_collection_id where c.object_id = object_id('t') and c.system_type_id = 241"));
+        AreEqual("<r>2</r>", simulation.ExecuteScalar("select y from t where a = 1"));
+        _ = simulation.AssertSqlError("update t set x = '<q/>'", 6913);
+        _ = simulation.AssertSqlError("update t set y = '<r>1</r><r>2</r>'", 6901);
+        _ = simulation.ExecuteNonQuery("update t set x = '<r>1</r><r>2</r>'");
+        _ = simulation.AssertSqlError("alter table t alter column x xml (document s.d)", 6901);
+        _ = simulation.AssertSqlError("drop xml schema collection s.d", 6328);
+        _ = simulation.ExecuteNonQuery("begin tran; alter table t alter column x xml; rollback");
+        _ = simulation.AssertSqlError("update t set x = '<q/>'", 6913);
+        _ = simulation.ExecuteNonQuery("alter table t alter column x xml; update t set x = '<q/>'");
+        _ = simulation.AssertSqlError("alter table t alter column x xml (s.d)", 6913);
+        _ = simulation.AssertSqlError("alter table t alter column x xml (s.nosuch)", 6314);
+    }
+
+    /// <summary>A change of collection is a change of type, which an XML index, a CHECK or a DEFAULT refuses; restating the column isn't one.</summary>
+    [TestMethod]
+    [DataRow("create primary xml index px on t (x)")]
+    [DataRow("alter table t add constraint ck check (a > 0 or x is null)")]
+    [DataRow("alter table t add constraint df default '<r>1</r>' for x")]
+    public void AlterColumn_AChangeOfCollectionIsBlocked(string blocker)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create xml schema collection d as '<xsd:schema xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"><xsd:element name=\"r\" type=\"xsd:int\"/></xsd:schema>'",
+            "create table t (a int constraint pk primary key, x xml (d))",
+            blocker,
+            "alter table t alter column x xml (d)");
+        _ = simulation.AssertSqlError("alter table t alter column x xml", 5074);
+        _ = simulation.AssertSqlError("alter table t alter column x xml (document d)", 5074);
+    }
 }

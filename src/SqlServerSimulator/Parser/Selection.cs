@@ -2997,6 +2997,7 @@ internal sealed partial class Selection
                     }
                     context.MoveNextRequired();
                     intoTarget = BatchContext.TableDefinitionName(context, BatchContext.ParseObjectName(context));
+                    context.Batch.RequireNamedDatabase(intoTarget.Value);
                     intoDataSpace = ParseOptionalIntoDataSpace(context);
                     // A row of constants is computed before the write starts.
                     context.Batch.CurrentStatement.TransactedWrite = true;

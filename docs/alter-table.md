@@ -469,12 +469,13 @@ The old `Heap` is replaced wholesale (via the mutable `HeapTable.Heap` field).
 
 ```sql
 ALTER TABLE [schema.]table
-    ALTER COLUMN col TYPE[(precision[, scale])] [COLLATE collation] [SPARSE] [MASKED WITH (…)] [NULL | NOT NULL]
+    ALTER COLUMN col {TYPE[(precision[, scale])] | xml([CONTENT | DOCUMENT] collection)} [COLLATE collation] [SPARSE] [MASKED WITH (…)] [NULL | NOT NULL]
 ```
 
 Single-column shape only (real SQL Server's grammar doesn't accept comma-separated multi-column ALTER COLUMN).
 Routed from `TryParseAlterTable` via `Keyword.Alter` into `TryParseAlterTableAlterColumn`.
 The trailing `NULL`/`NOT NULL` keyword is optional — omitting it leaves the column nullable, a NOT NULL one included and under `SET ANSI_NULL_DFLT_ON OFF` too, unless an alias type declares otherwise (probed 2026-10-01 against SQL Server 2025).
+An `xml` column takes a schema collection, each row meeting it (Msg 6913, 6926, 6901), and loses it restated without one; a change of collection or to or from `DOCUMENT` is a change of type to what blocks one (probed 2027-01-01 against SQL Server 2025).
 `COLLATE` sets the column's collation, which a CHECK, DEFAULT or index on it refuses as a type change (see [Blockers](#blockers-msg-5074)); without one the column takes the database default, a declared collation reset included (probed 2026-10-02 against SQL Server 2025).
 `SPARSE` makes the column sparse and a restatement without it makes it non-sparse; it comes after `COLLATE` and before `MASKED WITH`, either other order being a syntax error at `SPARSE`, and its refusals are the [column attribute](#column-attributes)'s, raised ahead of the conversion check — `int` to `text SPARSE` is Msg 1731, not Msg 206 (probed 2026-10-02).
 

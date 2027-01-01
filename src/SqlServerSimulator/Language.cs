@@ -36,6 +36,9 @@ internal sealed class Language(short langId, string name, string alias, string d
     /// <summary><see cref="ShortMonths"/> one per element, January first.</summary>
     public readonly string[] ShortMonthNames = shortMonths.Split(',');
 
+    /// <summary>Whether the months' names are their numbers, as Japanese, Korean and both Chinese languages have them.</summary>
+    public readonly bool NumbersMonths = char.IsAsciiDigit(shortMonths[0]);
+
     /// <summary>
     /// <see cref="Days"/> one per element, reordered Sunday first: the names
     /// <c>DATENAME(weekday, …)</c> answers.

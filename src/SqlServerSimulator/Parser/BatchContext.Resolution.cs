@@ -309,10 +309,11 @@ internal sealed partial class BatchContext
     public Schema? DefiningModuleSchema;
 
     /// <summary>
-    /// Refuses the three-part name an <c>ALTER TABLE</c> or <c>TRUNCATE
-    /// TABLE</c> gives its table when the database isn't there, which real does
-    /// as the batch compiles, in a branch not taken too, and for a module as it
-    /// is called (probed 2027-01-01 against SQL Server 2025).
+    /// Refuses the three-part name a <c>CREATE TABLE</c>, <c>SELECT …
+    /// INTO</c>, <c>ALTER TABLE</c> or <c>TRUNCATE TABLE</c> gives its table
+    /// when the database isn't there, which real does as the batch compiles,
+    /// in a branch not taken too, and for a module as it is called (probed
+    /// 2027-01-01 against SQL Server 2025).
     /// </summary>
     public void RequireNamedDatabase(MultiPartName table)
     {

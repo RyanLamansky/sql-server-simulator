@@ -99,6 +99,7 @@ Routes through `Simulation.Use.cs` / `ParseUseStatement`.
 Skip-mode (inside an un-taken `IF` / `WHILE`) suppresses the switch.
 
 - **Missing database** → **Msg 911** (`"Database '<n>' does not exist. Make sure that the name is entered correctly."` — Class 16 State 1, probe-confirmed verbatim against SQL Server 2025).
+  A table that `CREATE`, `ALTER` or `TRUNCATE TABLE` or `SELECT … INTO` names in one is Msg 2702 as the batch compiles, in a branch not taken too, so a batch that creates a database can't create a table in it; the transaction stays open, and a module is refused as it is called (probed 2027-01-01).
   The dispatch loop's mid-batch exception abort prevents subsequent statements from running, matching real-server behavior.
 - **`USE @var`** / **`USE (paren)`** → **Msg 102** via `GetNextRequired<Name>()`'s type-mismatch (probe-confirmed: real SQL Server rejects both).
 - **Switching is one of two ways to mutate another database** — after `USE [other]`, an unqualified `INSERT t VALUES (…)` writes to `other.dbo.t`; the three-part name reaches it without the switch.

@@ -244,4 +244,36 @@ public sealed class SetLanguageTests
         AreEqual("12 May 2011", sim.ExecuteScalar("select c from t"));
         AreEqual("12 mai 2011", sim.ExecuteScalar("set language french; select c from t where convert(varchar(30), d, 106) = '12 mai 2011'"));
     }
+
+    /// <summary>
+    /// The date text a language writes reads back in it, months named by
+    /// number or by more than letters among them, whatever the date order
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("japanese")]
+    [DataRow("korean")]
+    [DataRow("simplified chinese")]
+    [DataRow("traditional chinese")]
+    [DataRow("thai")]
+    [DataRow("german")]
+    public void DateTextReadsBack(string language)
+        => AreEqual(20, Scalar($"""
+            set language '{language}'; set dateformat dmy;
+            select count(*) from (values (0), (6), (7), (9), (13), (100), (106), (107), (109), (113)) s (style)
+                cross join (values (cast('20200301' as datetime)), ('20201213')) v (d)
+                where try_convert(datetime, convert(nvarchar(60), d, style), style) = d
+            """));
+
+    [TestMethod]
+    [DataRow("03 01 2020", "2020-03-01")]
+    [DataRow("3 1 2020", "2020-03-01")]
+    [DataRow("2020 01 03", "2020-01-03")]
+    [DataRow("03 2020 01", "2020-03-01")]
+    [DataRow("01 03 20 10:00", "2020-01-03")]
+    [DataRow("13 02 2020", null)]
+    [DataRow("3 2020", null)]
+    [DataRow("03/01/2020", "2020-01-03")]
+    public void ANumberedMonthIsTheFirstNumber(string text, string? expected)
+        => AreEqual(expected ?? (object)DBNull.Value, Scalar($"set language japanese; set dateformat dmy; select convert(varchar(10), try_cast('{text}' as datetime), 23)"));
 }

@@ -1992,7 +1992,7 @@ internal sealed partial class Selection
                         lateralPlan: viewPlan,
                         backingView: resolvedView,
                         viaSynonym: viewSynonym,
-                        autoElementName: viewAlias ?? objectName.ToString(),
+                        autoElementName: viewAlias ?? (viewSynonym?.BaseObject ?? objectName).Written,
                         writtenObjectName: objectName.ToString(),
                         unaliasedName: viewAlias is null ? FromSource.Resolved(objectName, context.Batch.CurrentDatabase) : null)
                     {
@@ -2284,7 +2284,7 @@ internal sealed partial class Selection
                     backingTable: heapTable,
                     heapPlan: temporalRowSource is null ? heapPlan : null,
                     viaSynonym: heapSynonym,
-                    autoElementName: heapAlias ?? objectName.ToString(),
+                    autoElementName: heapAlias ?? (heapSynonym?.BaseObject ?? objectName).Written,
                     writtenObjectName: objectName.ToString(),
                     unaliasedName: heapAlias is null ? FromSource.Resolved(objectName, context.Batch.CurrentDatabase) : null)
                 {

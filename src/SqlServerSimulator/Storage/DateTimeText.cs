@@ -382,24 +382,81 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             return '\0';
         }
 
-        /// <summary>Reads a month name in the session's language (<see cref="MonthNumber"/>), returning 1–12 or 0.</summary>
+        /// <summary>
+        /// How many numbers have to follow one for it to be a month's name
+        /// here, in a language that names its months by number
+        /// (<see cref="Language.NumbersMonths"/>); 0 where none is. It is the
+        /// first number of a date parted by spaces, or the one after a year of
+        /// four digits, whatever the session's date order, and the second under
+        /// a style that writes the day first (probed 2027-01-01 against SQL
+        /// Server 2025).
+        /// </summary>
+        private int numbersPastNumberedMonth;
+
+        private readonly bool StyleWritesDayFirst => this.style.Number is 6 or 13 or 106 or 113;
+
+        /// <summary>Reads a month name in the session's language, returning 1–12 or 0.</summary>
         private int ReadMonthName()
         {
-            var start = this.Position;
-            while (!this.AtEnd && char.IsLetter(this.text[this.Position]))
-                this.Position++;
-            var month = MonthNumber(this.text[start..this.Position]);
-            if (month == 0)
-                this.Position = start;
+            var month = this.MonthNameHere(out var length);
+            this.Position += length;
             return month;
         }
 
-        public readonly bool StartsMonthName()
+        public readonly bool StartsMonthName() => this.MonthNameHere(out _) != 0;
+
+        private readonly int MonthNameHere(out int length)
         {
+            if (this.numbersPastNumberedMonth > 0 && this.StartsNumber())
+                return this.NumberedMonthHere(out length);
             var i = this.Position;
             while (i < this.text.Length && char.IsLetter(this.text[i]))
                 i++;
-            return i > this.Position && MonthNumber(this.text[this.Position..i]) != 0;
+            length = i - this.Position;
+            if (length == 0)
+                return 0;
+            var month = MonthNumber(this.text[this.Position..i]);
+            var language = DateTextSettings.Current.Language;
+            if (month != 0 || language == Language.Default)
+            {
+                length = month == 0 ? 0 : length;
+                return month;
+            }
+            // A name can hold more than letters: Thai's มี.ค.
+            for (var named = 0; named < language.MonthNames.Length; named++)
+            {
+                foreach (var name in (ReadOnlySpan<string>)[language.MonthNames[named], language.ShortMonthNames[named]])
+                {
+                    if (name.Length > length && this.text[this.Position..].StartsWith(name, StringComparison.OrdinalIgnoreCase) && !IsLetterAt(this.text, this.Position + name.Length))
+                    {
+                        length = name.Length;
+                        return named + 1;
+                    }
+                }
+            }
+            length = 0;
+            return 0;
+        }
+
+        private readonly int NumberedMonthHere(out int length)
+        {
+            length = 0;
+            var ahead = this;
+            var month = ahead.ReadNumber(out var digits);
+            var end = ahead.Position;
+            if (digits > 2 || month is < 1 or > 12)
+                return 0;
+            for (var left = this.numbersPastNumberedMonth; left > 0; left--)
+            {
+                var spaced = ahead.SkipSpaces();
+                if (ahead.TryConsume(','))
+                    spaced |= ahead.SkipSpaces();
+                if (!spaced || !ahead.StartsNumber() || ahead.StartsTime())
+                    return 0;
+                _ = ahead.ReadNumber(out _);
+            }
+            length = end - this.Position;
+            return month;
         }
 
         /// <summary>Whether a month's name follows the character here and any spaces.</summary>
@@ -426,6 +483,8 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 this.Position++;
                 _ = this.SkipSpaces();
             }
+            var numbersMonths = takesNames && DateTextSettings.Current.Language.NumbersMonths;
+            this.numbersPastNumberedMonth = numbersMonths && !this.StyleWritesDayFirst ? 2 : 0;
             if (this.StartsMonthName())
                 return takesNames ? this.ParseMonthFirst(out date) : DateTimeTextError.Syntax;
             if (!this.StartsNumber())
@@ -433,6 +492,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
 
             var start = this.Position;
             var first = this.ReadNumber(out var firstDigits);
+            this.numbersPastNumberedMonth = numbersMonths && (this.StyleWritesDayFirst || firstDigits == 4) ? 1 : 0;
             var afterFirst = this.Position;
             _ = this.SkipSpaces();
 

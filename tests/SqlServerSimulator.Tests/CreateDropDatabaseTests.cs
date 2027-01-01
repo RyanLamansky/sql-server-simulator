@@ -123,7 +123,7 @@ public sealed class CreateDropDatabaseTests
     public void ModifyName_RenamesInPlace()
     {
         var simulation = new Simulation();
-        _ = simulation.ExecuteNonQuery("create database foo; create table foo.dbo.t (id int); insert foo.dbo.t values (1)");
+        simulation.ExecuteBatches("create database foo", "create table foo.dbo.t (id int); insert foo.dbo.t values (1)");
         var id = simulation.ExecuteScalar("select db_id('foo')");
         _ = simulation.ExecuteNonQuery("alter database foo modify name = [bar baz]");
         AreEqual(id, simulation.ExecuteScalar("select db_id('bar baz')"));

@@ -269,7 +269,9 @@ internal sealed class FromSource(
     /// element / sub-array: the alias when one was written, else the object
     /// name <em>as written</em> — SQL Server keeps the qualifier there, so
     /// <c>FROM dbo.t</c> serializes as <c>&lt;dbo.t&gt;</c> while
-    /// <c>FROM dbo.t AS x</c> serializes as <c>&lt;x&gt;</c>. Null for the
+    /// <c>FROM dbo.t AS x</c> serializes as <c>&lt;x&gt;</c>, and a synonym's
+    /// source reads as its target, as the synonym's definition wrote it
+    /// (probed 2027-01-01 against SQL Server 2025). Null for the
     /// sources that don't carry a written object name (derived tables, CTEs,
     /// table variables, rowset functions), where the AUTO serializers fall
     /// back to <see cref="Qualifier"/>.

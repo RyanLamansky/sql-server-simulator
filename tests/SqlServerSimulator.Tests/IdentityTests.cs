@@ -974,6 +974,8 @@ public sealed class IdentityTests
         _ = simulation.AssertSqlError("set identity_insert t on; insert s.t (id, v) values (5, 5)", 544);
         Assert.AreEqual(1, simulation.ExecuteScalar("set identity_insert t on; insert s.t (v) values (5); select id from s.t"));
         _ = simulation.AssertSqlError("set identity_insert t on; set identity_insert s.t on", 8107);
+        _ = simulation.ExecuteNonQuery("create synonym sy for t");
+        _ = simulation.AssertSqlError("set identity_insert sy on", 8105);
     }
 
     [TestMethod]

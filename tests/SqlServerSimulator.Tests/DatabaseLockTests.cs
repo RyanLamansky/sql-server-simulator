@@ -14,7 +14,7 @@ public class DatabaseLockTests
     private static Simulation Seeded()
     {
         var sim = new Simulation();
-        _ = sim.ExecuteNonQuery("create database other; create table other.dbo.t2 (a int)");
+        sim.ExecuteBatches("create database other", "create table other.dbo.t2 (a int)");
         return sim;
     }
 

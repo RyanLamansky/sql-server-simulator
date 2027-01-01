@@ -2139,6 +2139,8 @@ internal sealed partial class Selection
             if (distinct && orderBy[i].Expr is { IsWrittenConstant: true })
                 throw SimulatedSqlException.OrderByItemNotInSelectListWithDistinct();
             orderTermMayNameAlias = orderBy[i].MayNameAlias;
+            if (orderBy[i].Expr is { } orderTerm)
+                Reference.MarkBoundColumns(orderTerm, sources, parseBatch);
             SqlType keyType;
             var recorded = parseBatch.BindErrors?.Count ?? 0;
             try

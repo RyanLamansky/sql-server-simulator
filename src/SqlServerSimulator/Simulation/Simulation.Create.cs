@@ -360,6 +360,8 @@ partial class Simulation
         var constraintNames = ConstraintNamesOf(context.DeclaredNames, heapColumns, pendingKeys, pendingChecks, pendingForeignKeys, pendingEdgeConstraints);
         RejectUnusableKeysAndIndexes(context.DeclaredNames, tableName.Leaf, tableName.ToString(), [.. heapColumns!], pendingKeys, pendingIndexes);
 
+        context.Batch.RequireNamedDatabase(tableName);
+
         // In a skipped IF branch, gate both the existence check (Msg 2714)
         // and the dict add: the safe-CREATE idiom (`IF NOT EXISTS (...) CREATE
         // TABLE foo (...)`) relies on the un-taken CREATE not surfacing
@@ -3891,6 +3893,8 @@ partial class Simulation
         {
             if (batch.Connection.Simulation.DeclaresColumnEncryption)
                 Parser.Expressions.Reference.RejectEncryptedArguments(predicate, ResolveColumnType, batch);
+            Parser.Expressions.Reference.MarkNumericSpelled(predicate, name =>
+                columns.Any(column => column is { SpelledNumeric: true } && batch.Parser.DeclaredNames.Equals(column.Name, name.Leaf)));
             predicate.Bind(batch, ResolveColumnType);
         }
         catch (SimulatedSqlException error) when (error.Number == 529)

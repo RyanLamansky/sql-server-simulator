@@ -513,8 +513,13 @@ partial class Selection
             keys[k] = new ForXmlUrlKey(ForXmlName.Encode(source.ColumnNames[columnOrdinal[keyColumn]]), keyColumn);
         }
 
+        // The table goes by the name the FROM wrote, a synonym's target by the
+        // one its definition did (probed 2027-01-01 against SQL Server 2025).
+        var written = source.ViaSynonym is { } synonym ? synonym.BaseObject.Written
+            : source.UnaliasedName is null ? source.WrittenObjectName ?? table.Name
+            : source.AutoElementName ?? table.Name;
         return new ForXmlBinaryUrl(
-            $"dbobject/{ForXmlName.Encode(table.Name)}[",
+            $"dbobject/{ForXmlName.Encode(written)}[",
             keys,
             $"]/@{ForXmlName.Encode(source.ColumnNames[columnOrdinal[column]])}");
     }

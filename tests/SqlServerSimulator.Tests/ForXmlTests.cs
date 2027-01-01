@@ -2136,4 +2136,32 @@ public sealed class ForXmlTests
     [TestMethod]
     public void ForBrowse_OnAStatementsOwnQuery()
         => Assert.AreEqual(1, new Simulation().ExecuteScalar("with b as (select 1 a) select a from b for browse"));
+
+    /// <summary>AUTO names a table as the FROM wrote it, in a binary column's reference too, and a synonym as its target (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select id, b from s.p for xml auto", "<s.p id=\"1\" b=\"dbobject/s.p[@id='1']/@b\"/>")]
+    [DataRow("select id, b from S.P z for xml auto", "<z id=\"1\" b=\"dbobject/S.P[@id='1']/@b\"/>")]
+    [DataRow("select id, b from sy for xml auto", "<s.p id=\"1\" b=\"dbobject/s.p[@id='1']/@b\"/>")]
+    [DataRow("select id, b from sy x for xml auto", "<x id=\"1\" b=\"dbobject/s.p[@id='1']/@b\"/>")]
+    [DataRow("select id from sv for xml auto", "<dbo.v id=\"1\"/>")]
+    [DataRow("select q.id, sy.id from q join sy on q.id = sy.id for json auto", "[{\"id\":1,\"s.p\":[{\"id\":1}]}]")]
+    public void Auto_NamesATableAsWritten(string query, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create schema s",
+            "create table s.p (id int primary key, b varbinary(max)); insert s.p values (1, 0x0102); create table q (id int); insert q values (1)",
+            "create view v as select id from s.p",
+            "create synonym sy for s.p; create synonym sv for dbo.v");
+        AreEqual(expected, simulation.ExecuteScalar(query));
+    }
+
+    /// <summary>An xmltext column's content opens its tag wherever the select list names it (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("n [P!1!n!element], v [P!1!!xmltext]", "<P c=\"1\">t<e/>u<n>Joe</n></P>")]
+    [DataRow("n [P!1!n!element], v [P!1!w!xmltext]", "<P><w c=\"1\">t<e/>u</w><n>Joe</n></P>")]
+    [DataRow("n [P!1!!cdata], v [P!1!!xmltext]", "<P c=\"1\">t<e/>u<![CDATA[Joe]]></P>")]
+    [DataRow("n [P!1], v [P!1!!xmltext]", "<P c=\"1\">t<e/>uJoe</P>")]
+    public void Explicit_XmlTextComesFirst(string columns, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"create table o (n varchar(10), v varchar(200)); insert o values ('Joe', '<x c=\"1\">t<e/>u</x>'); select 1 tag, null parent, {columns} from o for xml explicit"));
 }

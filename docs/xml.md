@@ -149,7 +149,7 @@ An empty or whitespace-only argument is **Msg 6306** (`Invalid XQuery expression
 
 ### The XQuery subset
 
-- **Prolog**: an optional `xquery version "1.0";`, then `declare default element namespace "uri";`, `declare namespace prefix="uri";` and `declare default function namespace "uri";` (which changes nothing the library resolves).
+- **Prolog**, each entry ending in its `;` (Msg 9327 otherwise, probed 2027-01-01 against SQL Server 2025): an optional `xquery version "1.0";`, then `declare default element namespace "uri";`, `declare namespace prefix="uri";` and `declare default function namespace "uri";` (which changes nothing the library resolves).
   An unprefixed *element* name takes the default element namespace; an attribute never does (XQuery's scoping rule).
   An undeclared prefix — on a name test or a function name — is **Msg 2229**.
   `declare function` and `declare variable` are **Msg 9335**, and any other declaration (`declare boundary-space …`) Msg 2209 near `declare` (probed 2026-09-28).
@@ -963,7 +963,7 @@ Real's untyped result column reports `ntext` (max length 1073741823) in its wire
 - **RAW** — one `<row …/>` per row, attribute-centric by default; `RAW('elem')` renames the row element.
   `RAW, ELEMENTS` switches to element-centric (`<row><col>v</col></row>`).
   An unnamed column raises **Msg 6809** — unless `ELEMENTS` is in force or it is `xml`, when it is the row element's bare content; a binary or `vector` column without [`BINARY BASE64`](#binary-base64-and-autos-dbobject-references) raises **Msg 6829**; two columns writing one attribute raise **Msg 6810** (all probed 2026-10-02).
-- **AUTO** — one element per FROM source, nested (see below); the row element is named after the table/alias (`<t id="1"/>`), attribute-centric or `ELEMENTS`; unnamed column → Msg 6809, no FROM clause at all → **Msg 6800**, and a binary column without `BINARY BASE64` becomes a [`dbobject` reference](#binary-base64-and-autos-dbobject-references).
+- **AUTO** — one element per FROM source, nested (see below); the row element is named after the alias, or the table as the `FROM` wrote it, a synonym's as its definition did (`<dbo.t id="1"/>`; probed 2027-01-01), attribute-centric or `ELEMENTS`; unnamed column → Msg 6809, no FROM clause at all → **Msg 6800**, and a binary column without `BINARY BASE64` becomes a [`dbobject` reference](#binary-base64-and-autos-dbobject-references).
 - **PATH** — always element-centric; the column alias drives node placement (compiled once into a shared per-row element template, `ForXmlElement`):
   - `[@x]` → attribute `x` on the row element; `[name]` → child element; `[parent/child]` → nested elements at arbitrary depth (contiguous same-prefix steps share the parent).
   - `[text()]` / an **unnamed** column → the row element's text content; `[data()]` → text content, but adjacent `data()` atomic values are space-separated (`10 30 50`) where `text()` concatenates (`123`).
@@ -1079,7 +1079,7 @@ Attributes always precede content whatever the written order (they belong to the
 | `elementxsinil` | as `element`, but a NULL emits `<name xsi:nil="true"/>`; any such column puts the `xsi` declaration on the outermost element (the ROOT when there is one) |
 | `xml` | the value's own markup, unescaped and unchecked — a passthrough |
 | `cdata` | a CDATA section, wrapped in a child element when the column is named |
-| `xmltext` | the overflow element: unnamed, its attributes and content fold onto the tag's own element; named, it becomes a child element with that name |
+| `xmltext` | the overflow element: unnamed, its attributes and content fold onto the tag's own element; named, it becomes a child element with that name; either comes ahead of the tag's other content, wherever the select list has it (probed 2027-01-01) |
 | `hide` | the column declares its tag and emits nothing |
 | `id` / `idref` / `nmtoken` | an ordinary attribute (they only mean anything to an inline schema) |
 | `idrefs` / `nmtokens` | a list the rows after the element's own feed, below |
@@ -1236,7 +1236,7 @@ Without the option each mode takes its own path:
 |---|---|
 | PATH | base64, whatever the option says |
 | RAW | **Msg 6829** |
-| AUTO | a `dbobject/TABLE[@PK='V']/@COLUMN` reference — SQL Server's legacy SQLXML addressing form |
+| AUTO | a `dbobject/TABLE[@PK='V']/@COLUMN` reference — SQL Server's legacy SQLXML addressing form, `TABLE` as the `FROM` wrote it and a synonym's target as its definition did |
 
 The AUTO reference is assembled once per plan (`BuildForXmlBinaryUrl`, keyed per result column into `ForXmlOptions.BinaryUrls`) and needs both halves of the addressing:
 

@@ -475,12 +475,13 @@ public sealed class CollationDeclaredColumnTests
     /// </summary>
     [TestMethod]
     public void CrossDatabaseCreate_TakesTheTargetsCollation()
-        => AreEqual(0, new Simulation().ExecuteScalar("""
-            create database cs collate Latin1_General_CS_AS;
-            create table cs.dbo.t (a nvarchar(10), b varchar(10));
-            insert cs.dbo.t values (N'abc', 'abc');
-            select count(*) from cs.dbo.t where a = N'ABC' or b = 'ABC'
-            """));
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create database cs collate Latin1_General_CS_AS",
+            "create table cs.dbo.t (a nvarchar(10), b varchar(10)); insert cs.dbo.t values (N'abc', 'abc')");
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from cs.dbo.t where a = N'ABC' or b = 'ABC'"));
+    }
 
     /// <summary>
     /// <c>COLLATE database_default</c> in a table-variable column definition

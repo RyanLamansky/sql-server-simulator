@@ -161,7 +161,7 @@ Every DacFx reverse-engineering query (`sqlpackage /Action:Export`) ends with `O
 
 - Each argument must be a **non-null string literal** (`'…'` or `N'…'`).
   A non-string argument or empty parens raises the generic **Msg 102** (probe-confirmed: `USE HINT()` → `Incorrect syntax near ')'`, `USE HINT(123)` → `near '123'`).
-- Each name is matched **case-insensitively** against `ValidUseHintNames` — the contents of `sys.dm_exec_valid_use_hints` on SQL Server 2025 (35 names, probed).
+- Each name is matched **case-insensitively** against `ValidUseHintNames` — the contents of `sys.dm_exec_valid_use_hints` on SQL Server 2025, and three names it takes and doesn't list there (`ALLOW_BATCH_MODE` among them, probed 2027-01-01).
   An unknown name raises **Msg 10715** (`'<name>' is not a valid hint.`, class 15) — distinct from the generic OPTION-clause Msg 102.
   Real accepts a lowercase argument.
 - Combines with other OPTION hints in either order (`OPTION (MAXDOP 1, USE HINT('…'))` and the reverse both parse).
@@ -265,14 +265,15 @@ A guide is stored in `Database.PlanGuides`, listed, enabled, disabled, validated
   An index hint naming no index (Msg 308) and a plan the hints leave impossible (Msg 8622) are left to `sys.fn_validate_plan_guide`, as real leaves them.
   A `TEMPLATE` guide's hints must be exactly `OPTION (PARAMETERIZATION FORCED | SIMPLE)` (Msg 10522).
 - **Its statement compiles with `@params` declared**, in its batch for a `SQL` guide: a failure is the compile's errors then **Msg 10516**, while a missing object defers as a batch's compile does — and `sys.fn_validate_plan_guide` reports it (Msg 208) as one row of `msgnum` / `severity` / `state` / `message`, the first error a fresh compile of the guide meets.
-  `@stmt` must be one statement (Msg 10506) of a kind a guide takes (Msg 10509), match one of the batch's or the module's statements (Msg 10507, which an `OBJECT` guide's module reports as its own at line 1), and read a table (Msg 10519, whatever the hints) — a statement's text matches under the database's collation, spaced exactly as written there, a trailing `;` aside.
+  `@stmt` must be one statement (Msg 10506) of a kind a guide takes (Msg 10509), match one of the batch's or the module's statements (Msg 10507, which an `OBJECT` guide's module reports as its own at line 1), and read a table (Msg 10519, whatever the hints) — a statement matches token for token, whatever its spacing and comments and a trailing `;` aside, its keywords in any case and everything else as written there, names' case and brackets included (probed 2027-01-01 against SQL Server 2025).
+  An `OBJECT` guide's hints compile where its statement stands in the module, whose parameters and variables both read.
   An empty `@stmt` is taken as it stands.
 - **Every refusal of both procedures ends the batch as under `XACT_ABORT`**, because real's procedures run in a transaction of their own: uncaught the caller's transaction rolls back too, and a `CATCH` finds the procedure's transaction open and doomed, `@@TRANCOUNT` one higher.
   A compile's errors and the refusal after them are one report whose first entry a `CATCH` and `@@ERROR` read.
   The exceptions: the binder's Msg 201 and the NULL-argument Msg 214, which end only their statement — though Msg 8144 ends the batch.
   The Msg 214 is raised inside the procedure's transaction: uncaught, the procedure closes it on its way out, but a `CATCH` takes control first, so the transaction stays open and committable, `@@TRANCOUNT` one higher, past the `CATCH` and the batch (probed 2026-10-16 against SQL Server 2025).
 - **Identity.**
-  Names compare under the database's collation, and a guide over the scope, `@params` and statement (collation-compared) of another is **Msg 10502**, a second `TEMPLATE` guide over one statement **Msg 10529**.
+  Names compare under the database's collation, and a guide over the scope, `@params` and statement (compared as above) of another is **Msg 10502**, a second `TEMPLATE` guide over one statement **Msg 10529**.
   `plan_guide_id` steps by two for a `SQL` or `TEMPLATE` guide and by one for an `OBJECT` guide from 65535, so a database's first guide is 65537 or 65536.
   A `SQL` or `TEMPLATE` guide's compile spends the first of its two, so a refusal past it — the compile's Msg 10516, the statement checks, the hints — leaves one spent, and a name in use (Msg 10510), refused as the guide is stored, spends all a guide would; a refusal ahead of the compile spends none, a statement another guide covers (Msg 10502) among them, and an `OBJECT` guide's refusals spend none (probed 2026-10-16 against SQL Server 2025).
 - **Control.**

@@ -189,7 +189,9 @@ internal sealed partial class Selection
         "ASSUME_FIXED_MAX_SELECTIVITY_FOR_REGEXP",
     ];
 
-    private static readonly FrozenSet<string> ValidUseHintNames = ValidUseHintsInCatalogOrder.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The hints real takes: those the view lists and those it doesn't (probed 2027-01-01 against SQL Server 2025).</summary>
+    private static readonly FrozenSet<string> ValidUseHintNames =
+        ValidUseHintsInCatalogOrder.Concat(["ALLOW_BATCH_MODE", "DISABLE_OPTIONAL_PARAMETER_OPTIMIZATION", "ENABLE_PARALLEL_PLAN_PREFERENCE"]).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Recognized hint modifiers that affect phase-1b data-lock acquisition.

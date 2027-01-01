@@ -278,17 +278,23 @@ public sealed class StrictnessAgainstRealTests
         => _ = new Simulation().AssertSqlError($"select a from openjson('{{\"a\":\"{text}\"}}') with (a varbinary({length}))", number);
 
     /// <summary>
-    /// An ALTER TABLE or TRUNCATE TABLE naming a database that isn't there is
-    /// refused as its batch compiles, and in a module as that is called
+    /// A table named in a database that isn't there is refused as its batch
+    /// compiles, and in a module as that is called, ending that batch alone
     /// (probed 2027-01-01 against SQL Server 2025).
     /// </summary>
     [TestMethod]
     [DataRow("alter table nodb.dbo.t add b int")]
     [DataRow("truncate table nodb..t")]
+    [DataRow("create table nodb..t (a int)")]
+    [DataRow("select 1 a into nodb.dbo.t")]
     [DataRow("if 1 = 0 truncate table nodb.dbo.t")]
     [DataRow("exec ('create procedure p as truncate table nodb.dbo.t'); exec p")]
     public void TableInAMissingDatabase(string statement)
         => new Simulation().AssertSqlError(statement, 2702, "Database 'nodb' does not exist.");
+
+    [TestMethod]
+    public void TableInAMissingDatabase_LeavesTheTransactionOpen()
+        => AreEqual("2702 1 1", new Simulation().ExecuteScalar("create table n (x int); begin tran; insert n values (1); begin try exec ('truncate table nodb.dbo.t') end try begin catch select concat(error_number(), ' ', xact_state(), ' ', count(*)) from n end catch"));
 
     /// <summary>Recovery reads on past an undeclared variable FETCH names.</summary>
     [TestMethod]

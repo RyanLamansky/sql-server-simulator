@@ -268,9 +268,9 @@ partial class Selection
     }
 
     /// <summary>
-    /// Appends the tag's content columns for one row in select-list order —
-    /// child elements, bare text, CDATA sections, raw <c>xml</c> passthrough
-    /// and the <c>xmltext</c> overflow each render per their directive.
+    /// Appends the tag's content columns for one row in select-list order, the
+    /// <c>xmltext</c> overflow first — child elements, bare text, CDATA
+    /// sections and raw <c>xml</c> passthrough each render per their directive.
     /// </summary>
     private static void AppendForXmlExplicitContent(
         StringBuilder sb, ForXmlExplicitTag tag, byte[] rowBytes, SqlType[] innerSchema,
@@ -813,7 +813,9 @@ internal sealed class ForXmlExplicitPlan(Dictionary<int, ForXmlExplicitTag> tags
                 if (tag.XmlText is not null)
                     throw SimulatedSqlException.ForXmlExplicitDuplicateXmlText(name);
                 tag.XmlText = parsed;
-                tag.Content.Add(parsed);
+                // It opens the tag's content wherever the list names it
+                // (probed 2027-01-01 against SQL Server 2025).
+                tag.Content.Insert(0, parsed);
                 break;
             default:
                 tag.Content.Add(parsed);

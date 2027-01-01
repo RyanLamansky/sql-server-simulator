@@ -98,7 +98,8 @@ public sealed class PlanGuideTests
         Refused("exec sp_create_plan_guide N'x', N'exec dbo.p', N'SQL', NULL, NULL, NULL", 10509);
         Refused("exec sp_create_plan_guide N'x', N'select * from t where a = 9; select 2', N'SQL'", 10506);
         Refused("exec sp_create_plan_guide N'x', N'select * from t where a = 2', N'SQL', N'select * from t where a = 3'", 10507);
-        Refused("exec sp_create_plan_guide N'x', N'select * from t  where a = 1', N'OBJECT', N'dbo.p'", 10507);
+        // The procedure's statement has an OPTION clause of its own.
+        Refused("exec sp_create_plan_guide N'x', N'select * from t where a = 1', N'OBJECT', N'dbo.p'", 10507);
         Refused("exec sp_create_plan_guide N'x', N'select nosuch from t', N'SQL'", 207, 10516);
         Refused("exec sp_create_plan_guide N'x', N'select * from t where a = @x', N'SQL'", 137, 10516);
         Refused("exec sp_create_plan_guide N'x', N'select * from t where a = 7', N'SQL', NULL, N'bogus'", 102, 10516);
@@ -377,4 +378,43 @@ public sealed class PlanGuideTests
             select string_agg(concat(name, ':', type) collate database_default, '|') within group (order by name) from sys.all_objects
             where name in ('fn_validate_plan_guide', 'sp_control_plan_guide', 'sp_create_plan_guide', 'sp_get_query_template')
             """));
+
+    /// <summary>
+    /// A statement is matched token for token, whatever its spacing and
+    /// comments, and a procedure's with its parameters and variables in scope
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select b\n  from t -- x\n  where a = @a", 0)]
+    [DataRow("SELECT b FROM t WHERE a=@a;", 0)]
+    [DataRow("select b from t where a = @v and b = 'x'", 0)]
+    [DataRow("select B from t where a = @a", 10507)]
+    [DataRow("select [b] from t where a = @a", 10507)]
+    [DataRow("select b from t where a = @A", 10507)]
+    [DataRow("select b from t where a = @v and b = 'X'", 10507)]
+    public void CreatePlanGuide_MatchesTokenForToken(string statement, int refusal)
+    {
+        var simulation = WithTable();
+        _ = simulation.ExecuteNonQuery("create procedure dbo.q @a int as select b from t where a = @a; declare @v int = 1; select b from t where a = @v and b = 'x'");
+        var create = $"exec sp_create_plan_guide N'g', N'{statement.Replace("'", "''", StringComparison.Ordinal)}', N'OBJECT', N'dbo.q', NULL, N'OPTION (MAXDOP 1)'";
+        if (refusal != 0)
+        {
+            _ = simulation.AssertSqlError(create, refusal);
+            return;
+        }
+        _ = simulation.ExecuteNonQuery(create);
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from sys.plan_guides g cross apply sys.fn_validate_plan_guide(g.plan_guide_id)"));
+        // The same statement spaced otherwise is the guide's already.
+        _ = simulation.AssertSqlError(create.Replace("N'g'", "N'h'", StringComparison.Ordinal).Replace(" where", "   where", StringComparison.Ordinal), 10502);
+    }
+
+    [TestMethod]
+    public void CreatePlanGuide_AModuleStatementsHintsAreChecked()
+    {
+        var simulation = WithTable();
+        _ = simulation.ExecuteNonQuery("create procedure dbo.q @a int as select b from t where a = @a");
+        var error = simulation.AssertSqlError("exec sp_create_plan_guide N'g', N'select b from t where a = @a', N'OBJECT', N'dbo.q', NULL, N'OPTION (OPTIMIZE FOR (@nosuch = 5))'", 137);
+        AreEqual(10504, error.Errors[1].Number);
+        _ = simulation.ExecuteNonQuery("exec sp_create_plan_guide N'g', N'select b from t where a = @a', N'OBJECT', N'dbo.q', NULL, N'OPTION (OPTIMIZE FOR (@a = 5))'");
+    }
 }

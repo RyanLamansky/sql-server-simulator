@@ -138,7 +138,7 @@ partial class Simulation
             if (lead is not ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge or Keyword.With } and not Operator { Character: '(' })
                 throw AtPlanGuideStatementLine(SimulatedSqlException.PlanGuideStatementIneligible(name), moduleAttribution);
             var scopeText = module is not null ? ModuleBodyText(module) : moduleOrBatch;
-            if (scopeText is not null && !HoldsStatement(scopeText, stmt, database))
+            if (scopeText is not null && FindStatement(scopeText, stmt, database) is null)
                 throw AtPlanGuideStatementLine(SimulatedSqlException.PlanGuideStatementNotInScope(name), moduleAttribution);
         }
 
@@ -159,12 +159,21 @@ partial class Simulation
                 ? AtPlanGuideStatementLine(SimulatedSqlException.SyntaxErrorNear(opening), null)
                 : hintTokens?.Find(static token => token is Operator { Character: ';' }) is { } separator
                 ? AtPlanGuideStatementLine(SimulatedSqlException.SyntaxErrorNear(separator), null)
-                : this.CompileStatementWithHints(batch, stmt, hints, kind == PlanGuideScope.Object ? null : parameters, ignoreDeferred: true);
+                : module is not null ? this.CompileModuleStatementWithHints(batch, module, stmt, hints, ignoreDeferred: true)
+                : this.CompileStatementWithHints(batch, stmt, hints, parameters, ignoreDeferred: true);
             if (hintError is not null)
             {
-                throw IsHintClauseError(hintError)
-                    ? PlanGuideReport(batch, hintError, AtPlanGuideStatementLine(SimulatedSqlException.PlanGuideHintsIncorrect(name), null))
-                    : PlanGuideReport(batch, hintError, null);
+                // A module's statement reports as the module's, and what its
+                // hints mean wrongly as the module not compiling.
+                if (moduleAttribution is not null)
+                {
+                    foreach (var entry in hintError.Errors)
+                        entry.Procedure = moduleAttribution;
+                }
+                throw PlanGuideReport(batch, hintError,
+                    IsHintClauseError(hintError) ? AtPlanGuideStatementLine(SimulatedSqlException.PlanGuideHintsIncorrect(name), moduleAttribution)
+                        : module is not null ? AtSystemProcedureLine(calledAs, SimulatedSqlException.PlanGuideBatchDoesNotCompile(name), line)
+                        : null);
             }
         }
 
@@ -358,9 +367,9 @@ partial class Simulation
             throw SimulatedSqlException.PlanGuideIdNotFound();
         if (guide.Scope == PlanGuideScope.Object)
         {
-            if (guide.ScopeObjectId is not { } objectId || PlanGuideModuleById(database, objectId) is null)
+            if (guide.ScopeObjectId is not { } objectId || PlanGuideModuleById(database, objectId) is not { } module)
                 return SimulatedSqlException.PlanGuideStatementNotInScope(guide.Name);
-            return guide.Hints is { } objectHints ? this.CompileStatementWithHints(batch, guide.QueryText, objectHints, declaration: null) : null;
+            return guide.Hints is { } objectHints ? this.CompileModuleStatementWithHints(batch, module, guide.QueryText, objectHints) : null;
         }
         if (this.CompileWithDeclarations(batch, guide.ScopeBatch ?? guide.QueryText, guide.Parameters, out _) is { } batchError)
             return batchError;
@@ -592,7 +601,45 @@ partial class Simulation
     /// </summary>
     private SimulatedSqlException? CompileStatementWithHints(BatchContext batch, string stmt, string hints, string? declaration, bool ignoreDeferred = false)
     {
-        var tokens = StatementTokensOf(stmt, batch.CurrentDatabase, quotedIdentifiers: true) ?? [];
+        var error = this.CompileWithDeclarations(batch, WithHints(stmt, hints, batch.CurrentDatabase), declaration, out _);
+        return ignoreDeferred && IsLeftToValidation(error) ? null : error;
+    }
+
+    private static bool IsLeftToValidation(SimulatedSqlException? error) => error is not null && error.Errors.All(static entry => entry.Number is 308 or 8622);
+
+    /// <summary>
+    /// <see cref="CompileStatementWithHints"/> of a statement of
+    /// <paramref name="module"/>'s, compiled where it stands in the body, whose
+    /// parameters and variables it reads (probed 2027-01-01 against SQL Server
+    /// 2025). What the body raises without the hints isn't theirs.
+    /// </summary>
+    private SimulatedSqlException? CompileModuleStatementWithHints(BatchContext batch, SchemaObject module, string stmt, string hints, bool ignoreDeferred = false)
+    {
+        var body = ModuleBodyText(module);
+        if (FindStatement(body, stmt, batch.CurrentDatabase) is not var (start, end))
+            return null;
+        var error = Compile(body[..start] + WithHints(body[start..end], hints, batch.CurrentDatabase) + body[end..]);
+        if (error is null || (ignoreDeferred && IsLeftToValidation(error)) || Compile(body) is not null)
+            return null;
+        var linesAhead = body.AsSpan(0, start).Count('\n');
+        foreach (var entry in error.Errors)
+            entry.LineNumber -= linesAhead;
+        return error;
+
+        SimulatedSqlException? Compile(string text)
+        {
+            using var command = new SimulatedDbCommand(this, batch.Connection);
+#pragma warning disable CA2100 // the module's own text, compiled and never run
+            command.CommandText = text;
+#pragma warning restore CA2100
+            return this.CompileBatch(CompileContextFor(ModuleBody(module, command, batch), command), key: null, out _);
+        }
+    }
+
+    /// <summary><paramref name="stmt"/> under <paramref name="hints"/>, in place of any <c>OPTION</c> clause of its own.</summary>
+    private static string WithHints(string stmt, string hints, Database database)
+    {
+        var tokens = StatementTokensOf(stmt, database, quotedIdentifiers: true) ?? [];
         var end = tokens.Count > 0 ? tokens[^1].EndIndex : stmt.Length;
         var depth = 0;
         for (var i = 0; i < tokens.Count; i++)
@@ -611,9 +658,7 @@ partial class Simulation
                     break;
             }
         }
-        var trimmed = stmt[..end].TrimEnd().TrimEnd(';');
-        var error = this.CompileWithDeclarations(batch, trimmed + " " + hints, declaration, out _);
-        return ignoreDeferred && error is not null && error.Errors.All(static entry => entry.Number is 308 or 8622) ? null : error;
+        return stmt[..end].TrimEnd().TrimEnd(';') + " " + hints;
     }
 
     /// <summary>
@@ -681,38 +726,62 @@ partial class Simulation
         && BuiltInToken.Equals(parameterization.Value, "PARAMETERIZATION")
         && (BuiltInToken.Equals(mode.Value, "FORCED") || BuiltInToken.Equals(mode.Value, "SIMPLE"));
 
-    /// <summary>Two guides' statements read alike: their texts compared under the collation once a trailing <c>;</c> is set aside.</summary>
-    private static bool SameStatement(string x, string y, Database database) =>
-        database.Collation.Equals(x.TrimEnd().TrimEnd(';').TrimEnd(), y.TrimEnd().TrimEnd(';').TrimEnd());
+    /// <summary>Two guides' statements read alike: token for token, as <see cref="FindStatement"/> compares them.</summary>
+    private static bool SameStatement(string x, string y, Database database)
+    {
+        if (StatementTokensOf(x, database, quotedIdentifiers: true) is not { } xs || StatementTokensOf(y, database, quotedIdentifiers: true) is not { } ys)
+            return database.Collation.Equals(x, y);
+        WithoutSeparators(xs);
+        WithoutSeparators(ys);
+        return xs.Count == ys.Count && CountAlike(x, xs, 0, y, ys) == xs.Count;
+    }
+
+    private static void WithoutSeparators(List<Token> tokens)
+    {
+        while (tokens.Count > 1 && tokens[^1] is Operator { Character: ';' })
+            tokens.RemoveAt(tokens.Count - 1);
+    }
+
+    /// <summary>How many of <paramref name="wanted"/>'s tokens, from the first, read as <paramref name="tokens"/>' do from <paramref name="at"/>: a keyword in any case, everything else as it is written.</summary>
+    private static int CountAlike(string text, List<Token> tokens, int at, string wantedText, List<Token> wanted)
+    {
+        var alike = 0;
+        while (alike < wanted.Count && Alike(tokens[at + alike], wanted[alike]))
+            alike++;
+        return alike;
+
+        bool Alike(Token token, Token other) =>
+            token is ReservedKeyword { Keyword: var keyword } && other is ReservedKeyword { Keyword: var otherKeyword }
+                ? keyword == otherKeyword
+                : text.AsSpan(token.StartIndex, token.EndIndex - token.StartIndex).SequenceEqual(wantedText.AsSpan(other.StartIndex, other.EndIndex - other.StartIndex));
+    }
 
     /// <summary>
-    /// Whether <paramref name="stmt"/> is one of the statements of
-    /// <paramref name="text"/>: written there as a statement of its own — not
-    /// part of a longer one, nor a subquery or an <c>INSERT</c>'s source —
-    /// spaced exactly as there and compared under the collation, a trailing
-    /// <c>;</c> set aside (probed 2026-10-15 against SQL Server 2025: a
-    /// procedure's <c>select</c> matches <c>SELECT</c> but not a second space).
+    /// Where <paramref name="stmt"/> is one of the statements of
+    /// <paramref name="text"/>, or null: written there as a statement of its own
+    /// — not part of a longer one, nor a subquery or an <c>INSERT</c>'s source —
+    /// token for token, whatever the spacing and comments between them and a
+    /// trailing <c>;</c> set aside, a keyword in any case and everything else
+    /// as there, a name's case and brackets included (probed 2027-01-01 against
+    /// SQL Server 2025).
     /// </summary>
-    private static bool HoldsStatement(string text, string stmt, Database database)
+    private static (int Start, int End)? FindStatement(string text, string stmt, Database database)
     {
         if (StatementTokensOf(stmt, database, quotedIdentifiers: true) is not { Count: > 0 } wanted || StatementTokensOf(text, database, quotedIdentifiers: true) is not { } body)
-            return false;
-        while (wanted.Count > 1 && wanted[^1] is Operator { Character: ';' })
-            wanted.RemoveAt(wanted.Count - 1);
-        var spelled = stmt[wanted[0].StartIndex..wanted[^1].EndIndex];
+            return null;
+        WithoutSeparators(wanted);
         for (var i = 0; i + wanted.Count <= body.Count; i++)
         {
-            var last = body[i + wanted.Count - 1];
-            if (!database.Collation.Equals(text[body[i].StartIndex..last.EndIndex], spelled))
+            if (CountAlike(text, body, i, stmt, wanted) < wanted.Count)
                 continue;
             var after = i + wanted.Count < body.Count ? body[i + wanted.Count] : null;
             if (!IsStatementBoundary(after) && after is not ReservedKeyword { Keyword: Keyword.End or Keyword.Else })
                 continue;
             if (i > 0 && ContinuesStatement(body, i))
                 continue;
-            return true;
+            return (body[i].StartIndex, body[i + wanted.Count - 1].EndIndex);
         }
-        return false;
+        return null;
     }
 
     /// <summary>

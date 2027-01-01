@@ -429,6 +429,8 @@ public sealed class FormatMessageAndLoginScalarTests
     [TestMethod]
     [DataRow("create table u (d decimal(10, 2), fm as formatmessage('x', d))")]
     [DataRow("alter table t add fm as formatmessage('%s', d)")]
+    [DataRow("alter table t add constraint ck check (len(formatmessage('%s', abs(d))) > 0)")]
+    [DataRow("select 1 from t order by formatmessage('%s', d)")]
     [DataRow("select formatmessage('%d', n) from openjson('[{\"n\":12.5}]') with (n decimal(5, 2))")]
     [DataRow("exec sp_executesql N'select formatmessage(''%d'', @a)', N'@a decimal(10, 2)', 12.5")]
     public void FormatMessage_RefusesADecimal(string statement)

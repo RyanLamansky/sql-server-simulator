@@ -796,6 +796,13 @@ partial class SimulatedSqlException
         new($"XQuery [{method}()]: Syntax error near '{token}'", 2209, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
+    /// Msg 9327: a declaration of an XQuery expression's prolog isn't followed
+    /// by its <c>;</c> (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException XQueryPrologUnended(string method, string token) =>
+        new($"XQuery [{method}()]: All prolog entries need to end with ';', found '{token}'.", 9327, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>
     /// Mimics SQL Server's Msg 2267: a direct element constructor whose
     /// element the text ends inside, or whose end tag names another element —
     /// naming the innermost element left open (probed 2026-10-20 against SQL

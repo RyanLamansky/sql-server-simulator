@@ -1140,7 +1140,13 @@ partial class Simulation
 
         int? declaredMaxLength = null;
         int? declaredScale = null;
-        if (context.Token is Operator { Character: '(' })
+        (XmlSchemaCollection? Collection, bool Document) xmlTyping = default;
+        if (context.Token is Operator { Character: '(' } && qualifiedTypeName.Count == 1 && BuiltInToken.Equals(typeName.Value, "xml") && PeekIsXmlSchemaArgument(context))
+        {
+            xmlTyping = ParseXmlSchemaCollectionArgument(context);
+            context.MoveNextOptional();
+        }
+        else if (context.Token is Operator { Character: '(' })
         {
             _ = context.GetNextRequired();
             declaredMaxLength = TypeNameSynonyms.ReadFirstTypeArgument(context, columnDefinition: true);
@@ -1366,7 +1372,11 @@ partial class Simulation
         // A sysname is the nvarchar(128) it aliases (probed 2026-12-30).
         static SqlType Aliased(SqlType type) => type is SystemNameSqlType sysname ? NVarcharSqlType.Get(128, sysname.Collation, sysname.Coercibility) : type;
         var (before, after) = (Aliased(existingCol.Type), Aliased(newType));
+        // So does a change of an xml column's schema collection, or of
+        // whether it holds documents alone (probed 2027-01-01).
         var isTypeChange = before.GetType() != after.GetType()
+            || existingCol.XmlSchemaCollection != xmlTyping.Collection
+            || existingCol.XmlDocument != xmlTyping.Document
             || !Equals(existingCol.Type.Collation, newType.Collation)
             || Parser.Expressions.StringScalars.IsMaxForm(existingCol.Type) != Parser.Expressions.StringScalars.IsMaxForm(newType)
             || (existingCol.Type is VarbinarySqlType { length: SqlType.MaxLengthSentinel }) != (newType is VarbinarySqlType { length: SqlType.MaxLengthSentinel });
@@ -1418,7 +1428,11 @@ partial class Simulation
             MaskingFunction = maskingFunction,
             Sensitivity = existingCol.Sensitivity,
             IsSparse = sparse,
+            XmlSchemaCollection = xmlTyping.Collection,
+            XmlDocument = xmlTyping.Document,
         };
+        if (xmlTyping.Collection is not null)
+            RequireColumnTypeReferences(context.Batch, [newColumn]);
         if (maskingFunction is not null)
             context.Batch.Connection.Simulation.DeclaresDataMasks = true;
 
@@ -1486,6 +1500,8 @@ partial class Simulation
             AliasType = baseColumn.AliasType,
             ColumnId = existing.ColumnId,
             IsSparse = baseColumn.IsSparse,
+            XmlSchemaCollection = baseColumn.XmlSchemaCollection,
+            XmlDocument = baseColumn.XmlDocument,
         };
         var originalColumns = history.Columns;
         var originalHeap = history.Heap;
@@ -1795,7 +1811,7 @@ partial class Simulation
             var source = EnforceMaxLength(value, column, table, batch, reportsValue: false);
             try
             {
-                return source.CoerceTo(column.Type);
+                return Parser.Expressions.Cast.ValidateTypedXml(source.CoerceTo(column.Type), column.XmlSchemaCollection, column.XmlDocument);
             }
             catch (OverflowException)
             {

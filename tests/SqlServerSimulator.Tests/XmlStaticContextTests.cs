@@ -133,4 +133,18 @@ public sealed class XmlStaticContextTests
     [DataRow("1234567890123456789012345678901234567890")]
     public void ALiteralPast28IntegerDigits_IsMsg2342(string literal) =>
         new Simulation().AssertSqlError($"declare @x xml = ''; select @x.query('{literal}')", 2342, "XQuery [query()]: Invalid numeric constant.");
+
+    /// <summary>A prolog's declaration ends at its semicolon, one inside its URI aside (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("declare namespace a=\"u\" /a:r", "/")]
+    [DataRow("declare namespace a=\"u\" declare namespace b=\"v\"; /r", "declare")]
+    [DataRow("declare default element namespace \"u\" //r", "//")]
+    [DataRow("declare namespace a=\"u\"", "<eof>")]
+    [DataRow("declare namespace a=\"u;\" $x", "$x")]
+    public void PrologEntryWithoutItsSemicolon(string xquery, string found)
+        => new Simulation().AssertSqlError($"declare @x xml = '<r/>'; select @x.query('{xquery}')", 9327, $"XQuery [query()]: All prolog entries need to end with ';', found '{found}'.");
+
+    [TestMethod]
+    public void PrologUriHoldingASemicolon()
+        => Assert.AreEqual("1", new Simulation().ExecuteScalar("declare @x xml = '<r xmlns=\"u;v\">1</r>'; select @x.value('declare default element namespace \"u;v\"; (/r)[1]', 'varchar(5)')"));
 }

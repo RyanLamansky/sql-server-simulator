@@ -303,9 +303,9 @@ public sealed class PartitionedViewTests
         var simulation = new Simulation();
         simulation.AddRemoteSimulation("SELF", simulation);
         simulation.ExecuteBatches(
+            "create database rdb",
             """
             exec sp_addlinkedserver @server = 'SELF', @srvproduct = '', @provider = 'MSOLEDBSQL', @datasrc = 'localhost';
-            create database rdb;
             create table rdb.dbo.r2 (k int primary key check (k >= 10), v int);
             insert rdb.dbo.r2 values (11, 1), (12, 2);
             create table m1 (k int primary key check (k < 10), v int);
@@ -327,9 +327,9 @@ public sealed class PartitionedViewTests
         var simulation = new Simulation();
         simulation.AddRemoteSimulation("SELF", simulation);
         simulation.ExecuteBatches(
+            "create database rdb",
             """
             exec sp_addlinkedserver @server = 'SELF', @srvproduct = '', @provider = 'MSOLEDBSQL', @datasrc = 'localhost';
-            create database rdb;
             create table rdb.dbo.r3 (k int, v int);
             create table m1 (k int primary key check (k < 10), v int);
             """,

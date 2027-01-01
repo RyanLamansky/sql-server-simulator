@@ -1308,12 +1308,13 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        // A view is Msg 8105 and a missing object Msg 1088, each naming the
+        // A view or synonym is Msg 8105 and a missing object Msg 1088, each naming the
         // object as written (probed 2026-10-01 against SQL Server 2025); every
         // refusal of the statement ends the batch (probed 2026-10-04).
-        if (!context.Batch.TryResolveTable(tableName, out var heapTable))
+        var isSynonym = context.Batch.TryResolveSynonym(tableName, out _);
+        if (!context.Batch.TryResolveTable(tableName, out var heapTable) || isSynonym)
         {
-            throw (context.Batch.TryResolveView(tableName, out _)
+            throw (isSynonym || context.Batch.TryResolveView(tableName, out _)
                 ? SimulatedSqlException.IdentityInsertNotUserTable(tableName.ToString())
                 : SimulatedSqlException.IdentityInsertObjectNotFound(tableName.ToString())).EndingBatch();
         }
