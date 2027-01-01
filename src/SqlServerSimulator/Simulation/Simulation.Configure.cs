@@ -202,6 +202,11 @@ partial class Simulation
     /// </summary>
     internal int RemoteQueryTimeoutSeconds => this.ConfigurationInUse(RemoteQueryTimeoutConfigurationId);
 
+    private const int MaxTextReplSizeConfigurationId = 1536;
+
+    /// <summary>The installed <c>max text repl size (B)</c>: the longest large value a captured column takes, or -1 for no limit.</summary>
+    internal int MaxTextReplSize => this.ConfigurationInUse(MaxTextReplSizeConfigurationId);
+
     private const int RemoteQueryTimeoutConfigurationId = 1520;
 
     /// <summary>

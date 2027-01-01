@@ -306,9 +306,11 @@ partial class Simulation
         }
         if (removed)
         {
+            if (droppedDatabase!.ChangeDataCapture is not null)
+                _ = simulation.RemoveCaptureJobs(context.Batch, droppedDatabase.Id).Count();
             // An offline database's files stay on the disk, attachable (probed
             // 2026-10-16 against SQL Server 2025).
-            if (droppedDatabase!.State == DatabaseState.Offline)
+            if (droppedDatabase.State == DatabaseState.Offline)
                 simulation.KeepDroppedOfflineFiles(droppedDatabase);
             ExtendedEvents.XeObjectEvents.NoteDatabase(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, droppedDatabase);
             RecordServerDdlEvent(context, "DROP_DATABASE", name, loginName: null);
@@ -1116,6 +1118,8 @@ partial class Simulation
         // = OFF) first (probe-confirmed Msg 13552 wording against SQL Server
         // 2025). Applies to permanent tables only; temp tables can't be
         // temporal so the gate doesn't fire there.
+        if (removedTable.IsCaptureTable)
+            throw SimulatedSqlException.CdcTableInUse(name.Written);
         if (!isTempTable && (removedTable.IsHistoryTable || removedTable.SystemVersioning is not null))
             throw SimulatedSqlException.CannotDropTemporalTable(QualifyTableName(removedTable, context.CurrentDatabase));
         // FK protection: refuse to drop a table that is the parent (referenced

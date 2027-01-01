@@ -980,6 +980,17 @@ internal sealed class HeapTable : SchemaObject
     public TableChangeTracking? ChangeTracking;
 
     /// <summary>
+    /// The table's change data capture instances, two at most and mostly none,
+    /// replaced whole as <c>sys.sp_cdc_enable_table</c> and its opposite
+    /// change them; a write records itself for them through
+    /// <see cref="ChangeDataCapture"/>.
+    /// </summary>
+    public CaptureInstance[] CaptureInstances = [];
+
+    /// <summary>A table of the <c>cdc</c> schema, which change data capture made and only it drops.</summary>
+    public bool IsCaptureTable;
+
+    /// <summary>
     /// XML indexes attached to this table. At most one PRIMARY XML INDEX
     /// per column; zero or more secondary indexes per primary. Populated by
     /// <c>CREATE [PRIMARY] XML INDEX</c>; drained by <c>DROP INDEX</c>;

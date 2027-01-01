@@ -1315,6 +1315,9 @@ partial class Simulation
                 NoteRootedLobNulls(table, this.lobColumns, page, slot, oldValues, newValues);
             List<(SqlValue[] OldKey, SqlValue[] NewKey)>? keyMoves = null;
             this.tracking?.RecordUpdate(batch, table, this.keyOrdinals, oldValues, newValues, this.trackedColumns, setsKey: false, ref keyMoves);
+            List<(SqlValue[] Before, SqlValue[] After)>? capturedMoves = null;
+            ChangeDataCapture.Update(batch, table, oldValues, newValues, this.pendingUpdates.Count > 1, ref capturedMoves);
+            ChangeDataCapture.Moves(batch, table, capturedMoves);
             var storedNew = ProjectStoredValues(table, newValues);
             if (this.lockableTable)
             {
@@ -1343,6 +1346,7 @@ partial class Simulation
             this.affected[0] = (-1, 0, newValues, null);
             EnforceKeysForUpdate(table, this.affected, batch, onlyRow: 0);
             this.tracking?.RecordRow(batch, table, newValues, ChangeTrackingOperation.Insert);
+            ChangeDataCapture.Insert(batch, table, newValues);
             var storedNew = ProjectStoredValues(table, newValues);
             var image = RowEncoder.EncodeRow(table.StoredColumns, storedNew, table.Heap);
             var guard = this.keyGuard;
@@ -1847,6 +1851,7 @@ partial class Simulation
             var trackedColumns = tracking?.UpdatedColumns(destinationTable, keyOrdinals, updatedColumnOrdinals);
             var setsKey = tracking is not null && TableChangeTracking.SetsKey(keyOrdinals, updatedColumnOrdinals);
             List<(SqlValue[] OldKey, SqlValue[] NewKey)>? keyMoves = null;
+            List<(SqlValue[] Before, SqlValue[] After)>? capturedMoves = null;
             var lobColumns = LegacyLobColumnsAmong(destinationTable, updatedColumnOrdinals);
             NoteRewrites(context.Batch, undoLog, destinationTable, updatedColumnOrdinals, pendingUpdates.Count);
             for (var u = 0; u < pendingUpdates.Count; u++)
@@ -1855,6 +1860,7 @@ partial class Simulation
                 if (lobColumns is not null)
                     NoteRootedLobNulls(destinationTable, lobColumns, page, slot, oldValues, newValues);
                 tracking?.RecordUpdate(context.Batch, destinationTable, keyOrdinals, oldValues, newValues, trackedColumns, setsKey, ref keyMoves);
+                ChangeDataCapture.Update(context.Batch, destinationTable, oldValues, newValues, pendingUpdates.Count > 1, ref capturedMoves);
                 var storedNew = ProjectStoredValues(destinationTable, newValues);
                 if (lockableTable)
                 {
@@ -1870,6 +1876,7 @@ partial class Simulation
             }
             undoLog?.EndRewrites();
             tracking?.RecordKeyMoves(context.Batch, destinationTable, keyMoves);
+            ChangeDataCapture.Moves(context.Batch, destinationTable, capturedMoves);
             NoteColumnsAssigned(context.Batch, destinationTable, updatedColumnOrdinals, pendingUpdates.Count);
             IndexUsageAccounting.NoteWrite(context.Batch, destinationTable, WriteKind.Update, pendingUpdates.Count, updatedColumnOrdinals);
         }
@@ -1880,6 +1887,7 @@ partial class Simulation
             {
                 var newValues = pendingInserts[n].NewValues;
                 tracking?.RecordRow(context.Batch, destinationTable, newValues, ChangeTrackingOperation.Insert);
+                ChangeDataCapture.Insert(context.Batch, destinationTable, newValues);
                 var storedNew = ProjectStoredValues(destinationTable, newValues);
                 var image = RowEncoder.EncodeRow(destinationTable.StoredColumns, storedNew, destinationTable.Heap);
                 var guard = keyGuard;

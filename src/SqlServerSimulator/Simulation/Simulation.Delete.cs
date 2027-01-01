@@ -939,6 +939,8 @@ partial class Simulation
         if (!table.DependentIndexedViews.IsEmpty)
             NoteIndexedViewWrite(context.Batch, table, (pageIndex, slotIndex), fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), after: null);
         table.ChangeTracking?.RecordRow(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), ChangeTrackingOperation.Delete);
+        if (table.CaptureInstances.Length != 0)
+            ChangeDataCapture.Delete(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!));
         var lockable = IsLockableTable(table);
         var versionKept = false;
         if (lockable)

@@ -39,7 +39,6 @@ A standing survey of areas with work left, one entry each pointing at the deep-d
 Presence here is status, not a priority claim — the ordering caveat at the top of this file applies.
 The subsections that follow carry the areas whose detail no single feature doc owns.
 
-- **Change Data Capture** — `sys.sp_cdc_enable_db` / `_enable_table` and their kin, the `cdc` schema's tables, `cdc.fn_cdc_get_all_changes_*` / `_net_changes_*` and the `sys.fn_cdc_*` LSN functions; the nearest built thing is [change tracking](change-tracking.md).
 - **Ledger tables** — `CREATE TABLE … WITH (LEDGER = ON)`, their history and view, `sys.ledger_*`, `sp_generate_database_ledger_digest`.
 - **Change event streaming** — `sys.sp_enable_event_stream` and the event stream groups of SQL Server 2025.
 - **Selective XML indexes** — `CREATE SELECTIVE XML INDEX`, its promoted paths and `sys.selective_xml_index_paths`.

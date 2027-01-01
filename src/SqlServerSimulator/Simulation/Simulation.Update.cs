@@ -2043,6 +2043,7 @@ partial class Simulation
         var trackedColumns = tracking?.UpdatedColumns(table, keyOrdinals, updatedColumnOrdinals);
         var setsKey = tracking is not null && TableChangeTracking.SetsKey(keyOrdinals, updatedColumnOrdinals);
         List<(SqlValue[] OldKey, SqlValue[] NewKey)>? keyMoves = null;
+        List<(SqlValue[] Before, SqlValue[] After)>? capturedMoves = null;
         var lobColumns = LegacyLobColumnsAmong(table, updatedColumnOrdinals);
         for (var i = 0; i < affected.Count; i++)
         {
@@ -2051,6 +2052,8 @@ partial class Simulation
             if (lobColumns is not null)
                 NoteRootedLobNulls(table, lobColumns, pageIndex, slotIndex, fullOld, fullNew);
             tracking?.RecordUpdate(context.Batch, table, keyOrdinals, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), fullNew, trackedColumns, setsKey, ref keyMoves);
+            if (table.CaptureInstances.Length != 0)
+                ChangeDataCapture.Update(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), fullNew, affected.Count > 1, ref capturedMoves);
             if (lockableTable)
             {
                 // A row the target walk held is under its X already.
@@ -2086,6 +2089,7 @@ partial class Simulation
             EnforceOutgoingForeignKeys(table, newRows, context, "UPDATE", updatedOrdinals: updatedColumnOrdinals);
         }
         tracking?.RecordKeyMoves(context.Batch, table, keyMoves);
+        ChangeDataCapture.Moves(context.Batch, table, capturedMoves);
         NoteColumnsAssigned(context.Batch, table, updatedColumnOrdinals, affected.Count);
 
         // Incoming-FK cascade: if any of the updated rows participate in a

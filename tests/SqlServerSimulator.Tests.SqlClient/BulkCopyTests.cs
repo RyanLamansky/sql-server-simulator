@@ -48,6 +48,25 @@ public sealed class BulkCopyTests
         return table;
     }
 
+    /// <summary>A bulk copy is one transaction's inserts to change data capture, and its jobs' notices reach the client as messages.</summary>
+    [TestMethod]
+    public async Task CapturedTable_HasEachRow()
+    {
+        var (_, listener, connection) = await SetUpAsync("create table t (id int primary key, a varchar(20)); exec sys.sp_cdc_enable_db", TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+        var notices = 0;
+        connection.InfoMessage += (_, e) => notices += e.Errors.Count;
+        Exec(connection, "exec sys.sp_cdc_enable_table 'dbo', 't', @role_name = null");
+        AreEqual(4, notices);
+        var data = Table(("id", typeof(int)), ("a", typeof(string)));
+        for (var i = 0; i < 300; i++)
+            _ = data.Rows.Add(i, "x");
+        using (var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" })
+            await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+        AreEqual("300,1,300", Scalar(connection, "select concat(count(*), ',', count(distinct __$start_lsn), ',', count(distinct __$seqval)) from cdc.dbo_t_CT where __$operation = 2"));
+    }
+
     /// <summary>SqlClient sends a <c>json</c> column's text as a <c>varchar(max)</c> of no collation, in UTF-8.</summary>
     [TestMethod]
     public async Task Json_IsReadAsUtf8()

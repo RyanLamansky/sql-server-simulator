@@ -2295,6 +2295,11 @@ partial class Simulation
         // (= WITH CHECK), CHECK CONSTRAINT defaults to skip-validate (= WITH
         // NOCHECK). Track tri-state so each branch can apply its own default.
         bool? withCheckExplicit = null;
+        if (!context.Batch.IsSkipping && !context.Connection.SuppressDdlTriggers
+            && context.Batch.TryResolveTable(tableName, out var ofCapture) && ofCapture.IsCaptureTable)
+        {
+            throw SimulatedSqlException.CdcTableInUse(tableName.Written, 3);
+        }
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
         {
             withCheckExplicit = context.GetNextRequired() switch
@@ -2317,6 +2322,7 @@ partial class Simulation
         if (actions is not null && context.Batch.TryResolveTable(tableName, out var original))
             (beforeColumns, beforeConstraints) = TableParts(original);
         bool handled;
+        var capturedColumns = !context.Batch.IsSkipping && context.Batch.TryResolveTable(tableName, out var captured) && captured.CaptureInstances.Length != 0 ? captured.Columns : null;
         using (ParserScope.Enter(ref context.DeclaresInTempdb, tableName.Leaf is ['#', ..]))
         using (ParserScope.Enter(ref context.AlterTableActions, actions))
             handled = TryParseAlterTableAction(context, tableName, withCheckExplicit);
@@ -2325,6 +2331,8 @@ partial class Simulation
         if (handled)
         {
             var resolved = context.Batch.TryResolveTable(tableName, out var altered);
+            if (capturedColumns is not null && resolved)
+                context.Connection.Simulation.NoteCapturedAlteration(context.Batch, altered!, capturedColumns);
             if (keyIndexes is not null && resolved)
             {
                 ExtendedEvents.XeObjectEvents.NoteKeyIndexes(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, altered!, keyIndexes);

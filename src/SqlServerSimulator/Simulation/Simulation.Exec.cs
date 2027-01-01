@@ -567,6 +567,7 @@ partial class Simulation
             "sp_reset_connection" => InvokeSpResetConnection(batch, CalledName(procName)),
             "sp_releaseschemalock" => InvokeSpReleaseSchemaLock(batch, CalledName(procName)),
             "sp_table_statistics2_rowset" => Uncounted(InvokeOleDbRowsetProcedure(batch, systemProcName, CalledName(procName))!),
+            var capture when capture.StartsWith("sp_cdc_", StringComparison.Ordinal) => this.InvokeCaptureProcedure(batch, capture, calledAs, returnCodeVar),
             var agent when IsAgentProcedure(agent) => this.InvokeAgentProcedure(batch, agent, returnCodeVar),
             _ => InvokeOleDbRowsetProcedure(batch, systemProcName, CalledName(procName))
                 ?? throw new InvalidOperationException($"{systemProcName} is in SystemProcedureNames but has no dispatch arm."),

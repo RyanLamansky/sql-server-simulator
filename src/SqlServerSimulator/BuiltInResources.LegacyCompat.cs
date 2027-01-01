@@ -25,6 +25,22 @@ internal static partial class BuiltInResources
     /// </summary>
     internal static readonly string[] SystemProcedureNames =
     [
+        // Change data capture: InvokeCaptureProcedure.
+        "sp_cdc_add_job",
+        "sp_cdc_change_job",
+        "sp_cdc_cleanup_change_table",
+        "sp_cdc_disable_db",
+        "sp_cdc_disable_table",
+        "sp_cdc_drop_job",
+        "sp_cdc_enable_db",
+        "sp_cdc_enable_table",
+        "sp_cdc_get_captured_columns",
+        "sp_cdc_get_ddl_history",
+        "sp_cdc_help_change_data_capture",
+        "sp_cdc_help_jobs",
+        "sp_cdc_scan",
+        "sp_cdc_start_job",
+        "sp_cdc_stop_job",
         // sp_executesql: dynamic-SQL proc with a special param-def / OUTPUT
         // writeback shape parsed by ParseSpExecuteSql.
         "sp_executesql",
@@ -1178,6 +1194,16 @@ internal static partial class BuiltInResources
         ("dm_sql_referenced_entities", -481970182, "IF", 2),
         ("dm_sql_referencing_entities", -686951493, "IF", 2),
         ("fn_builtin_permissions", -413116802, "IF", 1),
+        ("fn_cdc_check_parameters", -413025611, "FN", 5),
+        ("fn_cdc_decrement_lsn", -239514011, "FS", 1),
+        ("fn_cdc_get_column_ordinal", -1037876544, "FN", 2),
+        ("fn_cdc_get_max_lsn", -467739826, "FN", 0),
+        ("fn_cdc_get_min_lsn", -514363967, "FN", 1),
+        ("fn_cdc_has_column_changed", -5287967, "FN", 3),
+        ("fn_cdc_increment_lsn", -852292931, "FS", 1),
+        ("fn_cdc_is_bit_set", -128175658, "FS", 2),
+        ("fn_cdc_map_lsn_to_time", -220960013, "FN", 1),
+        ("fn_cdc_map_time_to_lsn", -65585398, "FN", 2),
         ("fn_get_audit_file", -647968877, "IF", 3),
         ("fn_get_audit_file_v2", -744389705, "IF", 5),
         ("fn_listextendedproperty", -572068538, "TF", 7),

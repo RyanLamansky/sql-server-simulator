@@ -883,6 +883,7 @@ partial class Simulation
         var trackedColumns = tracking?.UpdatedColumns(childTable, keyOrdinals, fk.ChildColumnOrdinals);
         var setsKey = tracking is not null && TableChangeTracking.SetsKey(keyOrdinals, fk.ChildColumnOrdinals);
         List<(SqlValue[] OldKey, SqlValue[] NewKey)>? keyMoves = null;
+        List<(SqlValue[] Before, SqlValue[] After)>? capturedMoves = null;
         var rewrites = new List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)>(matching.Count);
         foreach (var (pageIndex, slotIndex, full, parentNew) in matching)
         {
@@ -917,6 +918,7 @@ partial class Simulation
                 WriteHistoryRow(childTable, history, period, oldRow, context, undoLog);
             var rewritten = RowEncoder.EncodeRow(childTable.StoredColumns, ProjectStoredValues(childTable, newRow), childTable.Heap);
             tracking?.RecordUpdate(context.Batch, childTable, keyOrdinals, oldRow, newRow, trackedColumns, setsKey, ref keyMoves);
+            ChangeDataCapture.Update(context.Batch, childTable, oldRow, newRow, several: true, ref capturedMoves, splits: true);
             RewriteRowAt(context, childTable, pageIndex, slotIndex, rewritten, undoLog, rowLocked: true);
             IndexUsageAccounting.NoteWrite(context.Batch, childTable, WriteKind.Update, 1, fk.ChildColumnOrdinals);
             ClusteredScan.NoteKeyAssignment(childTable, fk.ChildColumnOrdinals, (pageIndex, slotIndex), undoLog);
@@ -926,6 +928,7 @@ partial class Simulation
         if (mode == CascadeWriteMode.SetDefault)
             RequireDefaultedParents(fk, newPairs, context, verb);
         tracking?.RecordKeyMoves(context.Batch, childTable, keyMoves);
+        ChangeDataCapture.Moves(context.Batch, childTable, capturedMoves);
         NoteColumnsAssigned(context.Batch, childTable, fk.ChildColumnOrdinals, newPairs.Count);
         // Recurse: the child rows just got their FK columns rewritten — if
         // those columns are themselves a key referenced by another FK, that

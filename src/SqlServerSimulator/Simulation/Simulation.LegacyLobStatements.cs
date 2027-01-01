@@ -105,6 +105,8 @@ partial class Simulation
         {
             var (table, columnIndex) = ResolveLegacyLobColumn(batch, target);
             var columnType = table.Columns[columnIndex].Type;
+            if (ChangeDataCapture.Captures(table, table.Columns[columnIndex]))
+                throw SimulatedSqlException.CdcColumnWriteText();
             var address = ResolveWrittenTextPointerRow(batch, table, columnIndex, pointer.Run(runtime), "WRITE TEXT");
             SqlValue written;
             if (!bulk)
@@ -197,6 +199,8 @@ partial class Simulation
         {
             var (table, columnIndex) = ResolveLegacyLobColumn(batch, target);
             var column = table.Columns[columnIndex];
+            if (ChangeDataCapture.Captures(table, column))
+                throw SimulatedSqlException.CdcColumnUpdateText();
             var address = ResolveWrittenTextPointerRow(batch, table, columnIndex, pointer.Run(runtime), "UPDATE TEXT");
             if (bulk && reply is null)
                 return AwaitBulkText(batch, "UPDATETEXT");

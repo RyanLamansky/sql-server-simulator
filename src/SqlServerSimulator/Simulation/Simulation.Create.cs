@@ -1107,6 +1107,8 @@ partial class Simulation
             throw SimulatedSqlException.HistoryTableHasIdentityColumn(qualifiedHistory);
         if (TriggersAttachedTo(context.Batch, history).Length != 0)
             throw SimulatedSqlException.HistoryTableHasTriggers(qualifiedHistory);
+        if (history.CaptureInstances.Length != 0)
+            throw SimulatedSqlException.CdcOfHistoryTableToBe(qualifiedHistory);
         // A computed column and a ROWGUIDCOL are refused ahead of the column
         // count (probed 2026-10-04 against SQL Server 2025).
         if (history.Columns.Any(c => c.Computed is not null))

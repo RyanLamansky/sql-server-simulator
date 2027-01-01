@@ -53,6 +53,46 @@ internal static partial class BuiltInResources
             new("encryption_scan_modify_date", SqlType.DateTime, null, true),
         ], static (batch, database) => []);
 
+        // Change data capture's log scans and their errors: the changes are
+        // captured as each transaction commits, in no scan's session.
+        Sys("dm_cdc_log_scan_sessions",
+        [
+            new("session_id", SqlType.Int32, null, true),
+            new("start_time", SqlType.DateTime, null, true),
+            new("end_time", SqlType.DateTime, null, true),
+            new("duration", SqlType.Int32, null, true),
+            new("scan_phase", SqlType.NVarchar, 200, true),
+            new("error_count", SqlType.Int32, null, true),
+            new("start_lsn", SqlType.NVarchar, 24, true),
+            new("current_lsn", SqlType.NVarchar, 24, true),
+            new("end_lsn", SqlType.NVarchar, 24, true),
+            new("tran_count", SqlType.BigInt, null, true),
+            new("last_commit_lsn", SqlType.NVarchar, 24, true),
+            new("last_commit_time", SqlType.DateTime, null, true),
+            new("log_record_count", SqlType.BigInt, null, true),
+            new("schema_change_count", SqlType.Int32, null, true),
+            new("command_count", SqlType.BigInt, null, true),
+            new("first_begin_cdc_lsn", SqlType.NVarchar, 24, true),
+            new("last_commit_cdc_lsn", SqlType.NVarchar, 24, true),
+            new("last_commit_cdc_time", SqlType.DateTime, null, true),
+            new("latency", SqlType.Int32, null, true),
+            new("empty_scan_count", SqlType.Int32, null, true),
+            new("failed_sessions_count", SqlType.Int32, null, true),
+        ], static (batch, database) => []);
+        Sys("dm_cdc_errors",
+        [
+            new("session_id", SqlType.Int32, null, true),
+            new("phase_number", SqlType.Int32, null, true),
+            new("entry_time", SqlType.DateTime, null, true),
+            new("error_number", SqlType.Int32, null, true),
+            new("error_severity", SqlType.Int32, null, true),
+            new("error_state", SqlType.Int32, null, true),
+            new("error_message", SqlType.NVarchar, 1025, true),
+            new("start_lsn", SqlType.NVarchar, 24, true),
+            new("begin_lsn", SqlType.NVarchar, 24, true),
+            new("sequence_value", SqlType.NVarchar, 24, true),
+        ], static (batch, database) => []);
+
         // sys.dm_tran_persistent_version_store_stats: one row per database, its
         // persistent version store on the PRIMARY filegroup and empty — the
         // simulator's row versions live in its own version store, which

@@ -369,6 +369,37 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     }
 
     /// <summary>
+    /// Records a write to a table under change data capture, queued for its
+    /// database's capture when the log commits and dropped when the write
+    /// rolls back.
+    /// </summary>
+    public void RecordCapture(CapturedWrite write)
+    {
+        this.capturedFrom ??= DateTime.UtcNow;
+        this.entries.Add(new CapturedRow(write));
+    }
+
+    /// <summary>When the first captured write was recorded, null while there is none.</summary>
+    private DateTime? capturedFrom;
+
+    private void QueueCaptured(DateTime begunAt)
+    {
+        var databases = new List<(ChangeDataCapture Capture, List<CapturedWrite> Writes)>(1);
+        foreach (var entry in this.entries)
+        {
+            if (entry is not CapturedRow { Write: var write } || write.Table.OwningDatabase?.ChangeDataCapture is not { } capture)
+                continue;
+            var at = databases.FindIndex(held => held.Capture == capture);
+            if (at < 0)
+                databases.Add((capture, [write]));
+            else
+                databases[at].Writes.Add(write);
+        }
+        foreach (var (capture, writes) in databases)
+            capture.Enqueue(writes, begunAt);
+    }
+
+    /// <summary>
     /// Records a row write to a table whose database keeps a log
     /// (<see cref="Database.KeepsLog"/>), published as part of its
     /// transaction's <see cref="Backup.LoggedCommit"/> when the log commits
@@ -618,6 +649,11 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         {
             PublishChangeTracking();
             this.recordsChangeTracking = false;
+        }
+        if (this.capturedFrom is { } begunAt)
+        {
+            this.QueueCaptured(begunAt);
+            this.capturedFrom = null;
         }
         if (this.recordsLog)
         {
@@ -1015,6 +1051,15 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     private sealed class ChangeTrackingRow(PendingRowChange change) : UndoEntry
     {
         public readonly PendingRowChange Change = change;
+
+        public override void Undo(LobReclamation? reclamation)
+        {
+        }
+    }
+
+    private sealed class CapturedRow(CapturedWrite write) : UndoEntry
+    {
+        public readonly CapturedWrite Write = write;
 
         public override void Undo(LobReclamation? reclamation)
         {

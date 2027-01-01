@@ -100,7 +100,7 @@ partial class Simulation
             new("table_owner", SqlType.NVarchar, 384, SqlValue.Null(SqlType.NVarchar)),
             new("table_qualifier", SqlType.NVarchar, 128, SqlValue.Null(SqlType.NVarchar)),
             new("table_type", SqlType.NVarchar, 100, SqlValue.Null(SqlType.NVarchar)),
-            new("fUsePattern", SqlType.Bit, 0, SqlValue.FromInt32(1)),
+            new("fUsePattern", SqlType.Bit, 0, SqlValue.FromBoolean(true)),
         ]);
         RequireCurrentDatabaseQualifier(batch, values[2], emptyPasses: true);
         var namePattern = CompileCatalogPattern(RowsetText(values[0]));
@@ -145,11 +145,11 @@ partial class Simulation
             new("table_qualifier", SqlType.NVarchar, 128, SqlValue.Null(SqlType.NVarchar)),
             new("column_name", SqlType.NVarchar, 384, SqlValue.Null(SqlType.NVarchar)),
             new("ODBCVer", SqlType.Int32, 0, SqlValue.FromInt32(2)),
-            new("fUsePattern", SqlType.Bit, 0, SqlValue.FromInt32(1)),
+            new("fUsePattern", SqlType.Bit, 0, SqlValue.FromBoolean(true)),
         ]);
         RequireCurrentDatabaseQualifier(batch, values[2]);
         var database = batch.CurrentDatabase;
-        var exact = values[5] is { IsNull: false } usePattern && usePattern.AsInt32 == 0;
+        var exact = values[5] is { IsNull: false } usePattern && !usePattern.AsBoolean;
         var (tableName, owner, column) = (RowsetText(values[0]), RowsetText(values[1]), RowsetText(values[3]));
         Func<string, bool> NameTest(string? text)
         {

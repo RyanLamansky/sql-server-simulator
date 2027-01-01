@@ -732,6 +732,7 @@ partial class Simulation
             }
             batch.Connection.StatementIo?.CountWrite(target);
             target.ChangeTracking?.RecordRow(batch, target, targetValues, ChangeTrackingOperation.Insert);
+            ChangeDataCapture.Insert(batch, target, targetValues);
         }
     }
 

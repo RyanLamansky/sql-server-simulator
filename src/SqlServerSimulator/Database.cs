@@ -370,6 +370,9 @@ internal sealed partial class Database
     /// </summary>
     public DatabaseChangeTracking? ChangeTracking;
 
+    /// <summary>The database's change data capture, null unless <c>sys.sp_cdc_enable_db</c> turned it on.</summary>
+    public ChangeDataCapture? ChangeDataCapture;
+
     // The change tracking version counter outlives an OFF / ON cycle (probed
     // 2026-09-27 against SQL Server 2025), so it lives here rather than on
     // ChangeTracking.

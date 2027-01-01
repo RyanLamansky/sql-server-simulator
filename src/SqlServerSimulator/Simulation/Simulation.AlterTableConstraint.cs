@@ -1162,6 +1162,11 @@ partial class Simulation
             {
                 throw SimulatedSqlException.FullTextKeyConstraintDropped(keyedIndex.Name, table.Name);
             }
+            if (action.Key is { } captureKey && table.CaptureInstances.Length != 0
+                && context.Connection.Simulation.CaptureGoesBy(context.Batch, table, captureKey.Name))
+            {
+                throw SimulatedSqlException.CdcKeyInUse(captureKey.Name, $"{QuoteIdentifier(SchemaNameOf(context.Batch.DatabaseFor(table), table))}.{QuoteIdentifier(table.Name)}");
+            }
             if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && table.ChangeTracking is not null)
                 throw SimulatedSqlException.ChangeTrackedPrimaryKeyDrop(action.Key.Name, table.Name);
             if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && (!table.XmlIndexes.IsEmpty || !table.SpatialIndexes.IsEmpty))

@@ -946,6 +946,8 @@ internal abstract class Expression : ExpressionNode
                 throw RefusedInTableVariable(reference.ReferencedName, context);
             if (VarbinaryToHex.TryResolve(reference.ReferencedName, context) is { } systemFunction)
                 return systemFunction;
+            if (ChangeDataCaptureFunction.TryResolve(reference.ReferencedName, context) is { } captureFunction)
+                return captureFunction;
             if (context.Batch.TryResolveFunction(NameInDeclaringTable(reference.ReferencedName, context), out var function))
             {
                 if (context.DeclaringTable == DeclaringTable.Table && reference.ReferencedName.Count > 2 && !context.Batch.IsSkipping)

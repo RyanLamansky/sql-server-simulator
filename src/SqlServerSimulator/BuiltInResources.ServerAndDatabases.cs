@@ -1313,7 +1313,7 @@ internal static partial class BuiltInResources
                 zeroByte,
                 nothing,
                 Switch(DatabaseSwitches.DateCorrelationOptimization),
-                falseBit,
+                SqlValue.FromBoolean(db.ChangeDataCapture is not null),
                 falseBit,
                 Switch(DatabaseSwitches.HonorBrokerPriority),
                 nullGuid,

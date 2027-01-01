@@ -235,6 +235,7 @@ A rule that binds code outside its own feature is in the engine notes, under [wh
 - [foreign-keys](docs/foreign-keys.md): referential actions, cascades
 - [temporal-tables](docs/temporal-tables.md): system versioning, FOR SYSTEM_TIME, history retention
 - [change-tracking](docs/change-tracking.md): CHANGETABLE, `CHANGE_TRACKING_*`
+- [change-data-capture](docs/change-data-capture.md): `sp_cdc_*`, change tables, `fn_cdc_*`
 - [alter-table](docs/alter-table.md): ADD / DROP / ALTER COLUMN, constraints, REBUILD, trust, a DEFAULT's scope
 - [indexes](docs/indexes.md): index DDL, columnstore, indexed views, statistics, the access path a read takes, index and storage DMVs
 - [partitioning](docs/partitioning.md): partition functions and schemes, SWITCH, filegroups

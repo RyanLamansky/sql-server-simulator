@@ -654,6 +654,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
         this.ReleaseMembers();
         this.Owner.RecordTransactionEvent(TransactionEvent.Commit, this);
         this.CloseEnlistedSessions();
+        this.simulation.CaptureQueued();
     }
 
     /// <summary>

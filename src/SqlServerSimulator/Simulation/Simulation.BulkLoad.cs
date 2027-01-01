@@ -432,6 +432,7 @@ partial class Simulation
             if (plan.CheckConstraints)
                 EnforceOutgoingForeignKeys(table, [rowValues], context, "INSERT");
             table.ChangeTracking?.RecordRow(batch, table, rowValues, ChangeTrackingOperation.Insert);
+            ChangeDataCapture.Insert(batch, table, rowValues);
             if (identityColumn is not null && !keepIdentity)
                 lastIdentity = IdentityState.FromSqlValue(rowValues[identityOrdinal]);
             inserted++;

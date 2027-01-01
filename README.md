@@ -176,7 +176,7 @@ Coverage is broad; the compact map below is the shape of it, not the full invent
 - **DML and DDL.**
   `INSERT`/`UPDATE`/`DELETE`/`MERGE`/`SELECT INTO` with `OUTPUT` and composable DML, statement-level atomicity, and `CREATE`/`ALTER`/`DROP` across tables, views, procedures, functions, triggers, sequences, indexes (including filtered, columnstore and indexed views), types, and schemas.
 - **Table features.**
-  Temporal tables, change tracking, partitioning, memory-optimized tables with natively compiled modules, graph tables with `MATCH` and `SHORTEST_PATH`, and rules and defaults.
+  Temporal tables, change tracking, change data capture, partitioning, memory-optimized tables with natively compiled modules, graph tables with `MATCH` and `SHORTEST_PATH`, and rules and defaults.
 - **Programmability.**
   Stored procedures, scalar UDFs and TVFs, DML, DDL and logon triggers, dynamic SQL, table-valued parameters, control flow with `TRY`/`CATCH`/`THROW`, and CLR assemblies (set `EnableClr` on the `Simulation`).
 - **Concurrency.**
@@ -208,7 +208,7 @@ The larger areas not built yet:
 
 - Encryption: certificates and keys loaded from files, module signing, Always Encrypted with secure enclaves and transparent data encryption.
 - Server infrastructure: endpoints, Resource Governor, availability groups and replication.
-- External data and storage: PolyBase external tables and data sources, change data capture, ledger tables, database snapshots and FILESTREAM.
+- External data and storage: PolyBase external tables and data sources, ledger tables, database snapshots and FILESTREAM.
 - Execution plans: `SET SHOWPLAN_*` describes each statement without an operator tree, and `SET STATISTICS XML` returns no plans.
 
 Running a `CREATE ASSEMBLY` routine executes the assembly's code inside your process.

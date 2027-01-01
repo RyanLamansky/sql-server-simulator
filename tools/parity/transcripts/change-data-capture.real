@@ -1,0 +1,402 @@
+## change-data-capture 1 enabling, disabling and what they refuse #a9537209
+
+22901/16/1 L46 sys.sp_cdc_enable_table
+22901/16/1 L25 sys.sp_cdc_disable_table
+22901/0/1 L35 sys.sp_cdc_disable_db
+22901/16/1 L19 sys.sp_cdc_help_change_data_capture
+22901/16/1 L53 sys.sp_cdc_scan
+22910/16/1 L28 sys.sp_cdc_cleanup_change_table
+22901/16/1 L14 sys.sp_cdc_get_captured_columns
+208/16/1 L1
+208/16/1 L1
+208/16/1 L1
+(0,True)
+22905/0/1 L39 sys.sp_cdc_enable_db_internal ; (0)
+2714/16/6 L1 ; 2759/16/0 L1
+(cdc,captured_columns,U ,True) ; (cdc,change_tables,U ,True) ; (cdc,ddl_history,U ,True) ; (cdc,index_columns,U ,True) ; (cdc,lsn_time_mapping,U ,True)
+(captured_columns,object_id,int,4,False) ; (captured_columns,column_name,sysname,256,False) ; (captured_columns,column_id,int,4,True) ; (captured_columns,column_type,sysname,256,False) ; (captured_col … 1606 characters, da0820ee
+(captured_columns,captured_columns_clustered_idx,CLUSTERED,True,True) ; (change_tables,change_tables_clustered_idx,CLUSTERED,True,True) ; (change_tables,change_tables_unique_idx,NONCLUSTERED,True,Fals … 543 characters, 704f349d
+22963/16/1 L80 sys.sp_cdc_enable_table_internal
+22963/16/1 L94 sys.sp_cdc_enable_table_internal
+201/16/4 L0 sys.sp_cdc_enable_table
+22931/16/1 L106 sys.sp_cdc_enable_table_internal
+22930/16/1 L60 sys.sp_cdc_parse_captured_column_list ; 22942/16/1 L387 sys.sp_cdc_enable_table_internal
+22943/16/1 L439 sys.sp_cdc_enable_table_internal
+22928/16/1 L26 sys.sp_cdc_verify_index_name
+22973/16/1 L450 sys.sp_cdc_enable_table_internal
+22939/16/1 L305 sys.sp_cdc_enable_table_internal
+22974/16/1 L87 sys.sp_cdc_enable_table_internal
+
+22931/16/1 L106 sys.sp_cdc_enable_table_internal
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+
+22926/16/1 L47 sys.sp_cdc_verify_capture_instance
+
+22962/16/1 L219 sys.sp_cdc_enable_table_internal
+(dbo_n,False,NULL,NULL,NULL,True,0,NULL,NULL) ; (x1,True,NULL,pk,NULL,True,0,NULL,NULL) ; (x2,True,NULL,pk,NULL,True,0,NULL,NULL)
+(dbo_n,a,1,int,1,False,NULL) ; (x1,id,1,int,1,False,NULL) ; (x1,a,2,int,2,False,NULL) ; (x2,id,1,int,1,False,NULL) ; (x2,b,3,varchar,2,False,NULL)
+(x1,id,1,1) ; (x2,id,1,1)
+(fn_cdc_get_all_changes_x1,IF,False) ; (fn_cdc_get_net_changes_x1,IF,False) ; (x1_CT,U ,True)
+(n,True,True) ; (p,False,False) ; (t,True,True)
+(fn_cdc_get_all_changes_x1,__$start_lsn,binary,10,True) ; (fn_cdc_get_all_changes_x1,__$seqval,binary,10,True) ; (fn_cdc_get_all_changes_x1,__$operation,int,4,True) ; (fn_cdc_get_all_changes_x1,__$upd … 850 characters, 4edaa470
+(dbo,t,x2,id,1,1,int,NULL,10,10,0,NULL) ; (dbo,t,x2,b,3,2,varchar,20,NULL,NULL,NULL,NULL)
+
+22981/16/1 L41 sys.sp_cdc_get_capture_instances
+22985/16/1 L54 sys.sp_cdc_get_capture_instances
+22960/16/1 L75 sys.sp_cdc_disable_table_internal
+22960/16/1 L75 sys.sp_cdc_disable_table_internal
+
+22931/16/1 L58 sys.sp_cdc_disable_table_internal
+3764/16/1 L1
+3729/16/1 L1
+
+(dbo_n) ; (x2) ; (3) ; (True)
+(False)
+(1) ; (1) ; (False)
+22022/0/1 L0 ; 22022/0/1 L0
+(False) ; (0)
+
+22906/16/1 L79 sys.sp_cdc_enable_db_internal
+
+## change-data-capture 2 what each write leaves, and the functions over it #0c2cd0a4
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+4711/16/1 L1
+
+
+(1,1,2,0x1F,1,10,x,NULL,1.00) ; (1,2,2,0x1F,2,20,y,NULL,1.00) ; (2,1,3,0x02,1,10,x,NULL,1.00) ; (2,1,4,0x02,1,11,x,NULL,1.00) ; (3,1,3,0x04,1,11,x,NULL,1.00) ; (3,1,4,0x04,1,11,X,NULL,1.00) ; (4,1,2,0 … 997 characters, 6f8fc9b3
+(1,1,2,0x03,1,x) ; (1,2,2,0x03,2,y) ; (2,1,3,0x02,1,x) ; (2,1,4,0x02,1,X) ; (3,1,2,0x03,3,z) ; (3,2,3,0x02,3,z) ; (3,2,4,0x02,3,zz) ; (3,3,1,0x03,2,y) ; (4,1,1,0x03,3,zz) ; (4,1,2,0x03,4,zz) ; (5,1,2, … 519 characters, 2c5b149a
+(1,1,2,0x3F,1,x,y,1.5000,0x01) ; (1,2,2,0x3F,2,NULL,NULL,NULL,NULL) ; (2,1,1,0x3F,1,x,NULL,1.5000,0x01) ; (2,2,1,0x3F,2,NULL,NULL,NULL,NULL) ; (2,2,2,0x3F,2,x,y,1.5000,0x01) ; (2,3,2,0x3F,3,NULL,NULL, … 514 characters, 127971db
+(1,1,2,0x03,1,a) ; (1,2,2,0x03,1,a) ; (2,1,3,0x02,1,a) ; (2,1,4,0x02,1,b) ; (2,2,3,0x02,1,a) ; (2,2,4,0x02,1,b) ; (3,1,1,0x03,1,b) ; (4,1,2,0x03,2,sel) ; (5,1,2,0x03,3,o) ; (5,2,2,0x03,3,out)
+(1,1,2,0x03,1,1) ; (1,2,2,0x03,2,4) ; (2,1,1,0x03,1,1) ; (2,1,2,0x03,1,101) ; (2,2,1,0x03,2,4) ; (2,2,2,0x03,2,104) ; (3,1,1,0x03,2,104)
+(2,0x1F,1,10,x,NULL,1.00) ; (2,0x1F,2,20,y,NULL,1.00) ; (4,0x02,1,11,x,NULL,1.00) ; (4,0x04,1,11,X,NULL,1.00) ; (2,0x1F,3,30,z,NULL,1.00) ; (4,0x04,3,30,zz,NULL,1.00) ; (1,0x1F,2,20,y,NULL,1.00) ; (1, … 667 characters, 19154d2b
+(2,0x1F,1,10,x,NULL,1.00) ; (2,0x1F,2,20,y,NULL,1.00) ; (3,0x02,1,10,x,NULL,1.00) ; (4,0x02,1,11,x,NULL,1.00) ; (3,0x04,1,11,x,NULL,1.00) ; (4,0x04,1,11,X,NULL,1.00) ; (2,0x1F,3,30,z,NULL,1.00) ; (3,0 … 869 characters, 9a49bd7f
+(2,NULL,101,5,w,NULL,1.00) ; (2,NULL,107,70,NULL,NULL,1.00)
+(2,NULL,101,5,w,NULL,1.00) ; (2,NULL,107,70,NULL,NULL,1.00)
+(5,NULL,101,5,w,NULL,1.00) ; (5,NULL,107,70,NULL,NULL,1.00)
+(1,NULL,1,5,w,NULL,1.00) ; (1,NULL,2,20,y,NULL,1.00) ; (2,NULL,101,5,w,NULL,1.00) ; (2,NULL,107,70,NULL,NULL,1.00) ; (1,1) ; (1,2) ; (2,101) ; (2,107)
+313/16/3 L1
+313/16/3 L1
+313/16/3 L1
+313/16/3 L1
+313/16/3 L1
+313/16/3 L1
+208/16/1 L1
+22022/0/1 L0 ; 22022/0/1 L0
+## change-data-capture 3 changes of the source, cleanup and the functions #5da4d778
+
+
+~
+
+
+
+
+~
+22964/16/1 L48 sys.sp_cdc_cleanup_change_table
+~
+22850/16/1 L35 sys.sp_cdc_cleanup_change_table
+~
+~
+~
+~
+~
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+~
+~
+~
+~
+~
+~
+
+~
+(0x00000791000004590000,0x0000079100000457FFFF,NULL,0x00000000000000000000,0xFFFFFFFFFFFFFFFFFFFF)
+~
+(True,False,True,False,False,False,False)
+~
+(1,NULL,NULL)
+(1,1,NULL,NULL,NULL)
+
+~
+~
+## change-data-capture 4 types changed in turn, and every kind of key #e6ae606b
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+
+
+
+
+
+
+
+
+
+
+
+(alter table t alter column b varchar(40),True) ; (alter table t alter column c nvarchar(20),True) ; (alter table t alter column a bigint,True) ; (alter table t alter column d decimal(9,2),True) ; (alter table t alter column b varchar(60),True)
+(id,int,4,10) ; (a,bigint,8,19) ; (b,varchar,60,0) ; (c,nvarchar,40,0) ; (d,decimal,5,9) ; (__$command_id,int,4,10)
+
+
+
+
+
+
+
+
+(1,1,2,1,1,x,1) ; (1,2,2,2,2,y,2) ; (2,1,1,1,1,x,1) ; (2,1,2,10,1,x,2) ; (3,1,1,10,1,x,1) ; (3,2,1,2,2,y,2) ; (3,1,2,11,1,x,3) ; (3,2,2,3,2,y,4)
+(1,1,2,1,1,x,1) ; (1,2,2,2,2,y,2) ; (2,1,3,1,1,x,1) ; (2,1,4,1,10,x,1) ; (3,1,1,1,10,x,1) ; (3,2,1,2,2,y,2) ; (3,1,2,1,11,x,3) ; (3,2,2,2,3,y,4)
+(1,1,2,1,x,1) ; (1,2,2,2,y,2) ; (2,1,3,1,x,1) ; (2,1,4,10,x,1) ; (3,1,1,2,y,1) ; (3,3,1,10,x,2) ; (3,2,2,3,y,3) ; (3,4,2,11,x,4)
+22022/0/1 L0 ; 22022/0/1 L0
+## change-data-capture 5 the jobs #b307cafc
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+(cdc.DB_capture,1,CDC Log Scan Job,1,REPL-LogReader,13,sa,2,0,0,3) ; (cdc.DB_cleanup,1,CDC Cleanup Job,1,REPL-Checkup,16,sa,2,0,0,2)
+(cdc.DB_capture,1,Starting Change Data Capture Collection Agent,TSQL,RAISERROR(22801, 10, -1),4,1,1,NULL,3,3,0,10,1) ; (cdc.DB_capture,2,Change Data Capture Collection Agent,TSQL,sys.sp_MScdc_capture_job,4,1,1,NULL,1,2,0,2147483647,1) ; (cdc.DB_cleanup,1,Change Data Capture Cleanup Agent,TSQL,sys.sp_MScdc_cleanup_job,4,1,1,NULL,1,2,0,10,1)
+(cdc.DB_capture,CDC capture agent schedule.,1,64,0,0,0,0,0,99991231,0,235959) ; (cdc.DB_cleanup,CDC cleanup agent schedule.,1,4,1,1,1,1,0,99991231,20000,235959)
+~
+(database_id,int,4,False) ; (job_type,nvarchar,40,False) ; (job_id,uniqueidentifier,16,True) ; (maxtrans,int,4,True) ; (maxscans,int,4,True) ; (continuous,bit,1,True) ; (pollinginterval,bigint,8,True) ; (retention,bigint,8,True) ; (threshold,bigint,8,True)
+(1,capture,cdc.DB_capture,10000,10,True,5,0,0) ; (1,cleanup,cdc.DB_cleanup,0,0,False,0,4320,4999)
+(0)
+(0)
+22995/16/1 L39 sys.sp_cdc_change_job_internal
+22996/16/1 L49 sys.sp_cdc_change_job_internal
+22991/16/1 L55 sys.sp_cdc_change_job_internal
+22970/16/1 L61 sys.sp_cdc_change_job_internal
+22990/16/1 L68 sys.sp_cdc_change_job_internal
+22994/16/1 L75 sys.sp_cdc_change_job_internal
+22994/16/1 L75 sys.sp_cdc_change_job_internal
+22850/16/1 L82 sys.sp_cdc_change_job_internal
+
+22997/16/1 L33 sys.sp_cdc_change_job_internal
+22992/16/1 L39 sys.sp_cdc_change_job
+22992/16/1 L75 sys.sp_cdc_add_job
+
+22994/16/1 L177 sys.sp_cdc_add_job
+22022/0/1 L0
+22022/0/1 L0
+22992/16/1 L43 sys.sp_cdc_start_job
+22022/16/1 L0
+22022/16/1 L0
+22992/16/1 L35 sys.sp_cdc_drop_job
+22022/0/1 L0 ; (0)
+
+22997/16/1 L33 sys.sp_cdc_change_job_internal
+22997/16/1 L29 sys.sp_cdc_start_job_internal
+(1,capture,cdc.DB_capture,50,3,False,0,0,0)
+22022/0/1 L0 ; (0)
+(1,capture,cdc.DB_capture,50,3,False,0,0,0) ; (1,cleanup,cdc.DB_cleanup,0,0,False,0,77,4999)
+~
+
+(cdc.DB_capture) ; (cdc.DB_cleanup)
+22022/0/1 L0 ; 22022/0/1 L0
+
+22901/16/1 L20 sys.sp_MScdc_job_security_check
+22901/16/1 L20 sys.sp_MScdc_job_security_check
+
+22901/16/1 L20 sys.sp_MScdc_job_security_check
+
+## change-data-capture 6 triggers, views, cursors, savepoints and types #71cd26df
+
+
+
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+(dbo_alt_CT,id,int,int,4,NULL,False,True) ; (dbo_alt_CT,a,varchar,varchar,15,SQL_Latin1_General_CP1_CI_AS,False,True) ; (dbo_alt_CT,s,nvarchar,nvarchar,256,SQL_Latin1_General_CP1_CI_AS,False,True) ; ( … 501 characters, cf30c79a
+
+
+
+
+
+
+2628/16/1 L1 ; 3621/0/0 L1
+
+
+
+
+
+
+(5,1)
+
+8134/16/1 L1
+
+
+(1,2,0x07,1,1,NULL,1) ; (1,2,0x07,2,2,NULL,2) ; (1,3,0x04,1,1,NULL,5) ; (1,4,0x04,1,1,by trigger,5) ; (1,3,0x04,2,2,NULL,6) ; (1,4,0x04,2,2,by trigger,6) ; (2,3,0x02,1,1,by trigger,1) ; (2,4,0x02,1,5, … 737 characters, 328b4d93
+(1,2,0x03,1,ins2,3) ; (1,2,0x03,2,ins1,4) ; (2,2,0x03,3,ins1,2) ; (3,2,0x03,4,ins100,2) ; (4,2,0x03,5,ins101,2) ; (4,2,0x03,10,ins2,4) ; (5,2,0x03,12,ins104,2) ; (6,2,0x03,13,ins106,2) ; (7,2,0x03,14,ins106,2) ; (8,2,0x03,15,ins101,2) ; (9,2,0x03,16,ins107,2) ; (10,2,0x03,17,ins1,2) ; (11,2,0x03,18,composed,2) ; (11,2,0x03,19,ins2,3)
+(1,2,0x3F,1,1,aB,x    ,2027-01-01 00:00:00,True,1) ; (1,2,0x3F,2,NULL,NULL,NULL,NULL,NULL,2) ; (2,3,0x04,1,1,aB,x    ,2027-01-01 00:00:00,True,1) ; (2,4,0x04,1,1,AB,x    ,2027-01-01 00:00:00,True,1) ; (2,3,0x04,2,NULL,NULL,NULL,NULL,NULL,2) ; (2,4,0x04,2,NULL,AB,NULL,NULL,NULL,2)
+(2,1,al,s)
+(dbo,sp,dbo_sp,id,1,1,int,NULL,10,10,0,NULL) ; (dbo,sp,dbo_sp,a,2,2,int,NULL,10,10,0,NULL) ; (dbo,sp,dbo_sp,b,3,3,varchar,10,NULL,NULL,NULL,NULL) ; (dbo,sp,dbo_sp,c,4,4,char,5,NULL,NULL,NULL,NULL) ; (dbo,sp,dbo_sp,d,5,5,date,NULL,NULL,NULL,NULL,0) ; (dbo,sp,dbo_sp,bt,6,6,bit,NULL,NULL,NULL,NULL,NULL)
+(dbo,alt,dbo_alt,id,1,1,int,NULL,10,10,0,NULL) ; (dbo,alt,dbo_alt,a,2,2,varchar,15,NULL,NULL,NULL,NULL) ; (dbo,alt,dbo_alt,s,3,3,nvarchar,128,NULL,NULL,NULL,NULL)
+22022/0/1 L0 ; 22022/0/1 L0
+## change-data-capture 7 large values and odd names #70254935
+
+
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+
+
+
+
+
+
+(2,0x7FFF,1,20000,aaa,0x0102,<a b="1"/>,é,11111111-1111-1111-1111-111111111111,2027-01-01 00:00:00,1.5,5,smallint,/1/,True,10:00:00,POINT (1 2),0x01,text) ; (3,0x0010,1,NULL,NULL,NULL,NULL,é,11111111- … 1946 characters, a3d5bdb1
+(2,0x0F,1,2,sel,3) ; (3,0x08,1,2,sel,3) ; (4,0x08,1,2,sel,4) ; (2,0x07,1,2,3) ; (3,0x04,1,2,3) ; (4,0x04,1,2,4)
+(2,1,2,sel,3) ; (4,1,2,sel,4) ; (2,1,2,sel,4)
+(dbo,big,dbo_big,id,1,1,int,NULL,10,10,0,NULL) ; (dbo,big,dbo_big,b,2,2,varchar,-1,NULL,NULL,NULL,NULL) ; (dbo,big,dbo_big,v,3,3,varbinary,-1,NULL,NULL,NULL,NULL) ; (dbo,big,dbo_big,x,4,4,xml,-1,NULL, … 887 characters, 72e83c19
+208/16/1 L1
+
+
+
+
+(alter table sales.[odd name] add z int,False) ; (alter table sales.[odd name] add z int,False) ; (alter table sales.[odd name] drop column [select],False) ; (alter table sales.[odd name] drop column [select],False) ; (alter table big alter column n nvarchar(max),True)
+
+
+(1,1,z,<c><q/></c>,20001) ; (2,0x0F,5,6,NULL,7)
+
+
+
+(1)
+
+
+3764/16/3 L1
+
+22022/0/1 L0 ; 22022/0/1 L0
+## change-data-capture 8 tables it refuses, and what its history keeps #8a5678b2
+
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+35353/16/1 L319 sys.sp_cdc_enable_table_internal
+13571/16/1 L151 sys.sp_cdc_enable_table_internal
+13927/16/2 L158 sys.sp_cdc_enable_table_internal
+13927/16/2 L158 sys.sp_cdc_enable_table_internal
+(id,NULL) ; (a,NULL) ; (b,NULL) ; (id,NULL) ; (a,NULL) ; (f,NULL) ; (u,NULL) ; (id,NULL) ; (a,NULL)
+
+
+(2,1,1,1,1) ; (2,2,2,1,1) ; (3,1,1,1,1) ; (4,1,2,1,1) ; (1,2,2,1,1)
+(2,2,abcd)
+15001/16/1 L677 sp_rename
+15001/16/1 L677 sp_rename
+
+
+
+
+(1)
+
+111/15/6 L1
+
+
+5074/16/1 L1 ; 4922/16/9 L1
+
+
+(alter table t add d int, e int constraint dfe default 5,False) ; (alter table t add  g int,False)
+
+~
+## change-data-capture 9 a large value over the limit #c334eee4
+
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+(65536)
+
+7139/16/1 L1 ; 3621/0/0 L1
+
+7139/16/1 L1 ; 3621/0/0 L1
+7139/16/1 L1 ; 3621/0/0 L1
+7139/16/1 L1 ; 3621/0/0 L1
+7139/16/1 L1 ; 3621/0/0 L1
+
+
+
+7139/16/1 L1 ; 3621/0/0 L1
+7139/16/1 L1 ; 3621/0/0 L1
+7139/16/1 L1 ; 3621/0/0 L1
+
+(1)
+7139/16/1 L1 ; 3621/0/0 L1 ; (1,7139)
+(1)
+(7139,1,0)
+(1) ; (3)
+22022/0/1 L0 ; 22022/0/1 L0
+## change-data-capture 10 text pointers and a history table to be #29fab483
+
+
+22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0 ; 22022/0/1 L0
+22926/16/1 L47 sys.sp_cdc_verify_capture_instance
+
+22926/16/1 L47 sys.sp_cdc_verify_capture_instance
+(dbo_j) ; (dbo_ve)
+
+
+13521/16/1 L1
+7138/16/1 L1
+7138/16/1 L1
+
+7137/16/1 L1
+7137/16/1 L1
+(1,abc,new)
+
+
+
+
+22022/0/1 L0 ; 22022/0/1 L0
+## change-data-capture 11 json and vector columns #2d08b7d9
+
+
+~
+
+
+
+
+
+
+
+
+
+
+(1,1,[1])
+(2,0x07,1,1,NULL) ; (2,0x07,2,1,{"a":1}) ; (3,0x02,2,1,NULL) ; (4,0x02,2,2,{"a":1}) ; (3,0x04,1,1,NULL) ; (4,0x04,1,1,[1]) ; (1,0x07,2,2,{"a":1})
+(2,0x07,1,1,[1.0000000e+000,2.0000000e+000,3.0000000e+000]) ; (3,0x04,1,1,[1.0000000e+000,2.0000000e+000,3.0000000e+000]) ; (4,0x04,1,1,[3.0000000e+000,2.0000000e+000,1.0000000e+000])
+(2,0x03,1,1)
+(j,json) ; (v,varbinary)
+22022/0/1 L0 ; 22022/0/1 L0

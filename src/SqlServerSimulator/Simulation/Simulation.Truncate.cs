@@ -109,6 +109,8 @@ partial class Simulation
         // An indexed view reading the table blocks it too, where a plain
         // schema-bound one doesn't (probed 2026-10-04 against SQL Server
         // 2025).
+        if (table.CaptureInstances.Length != 0)
+            throw SimulatedSqlException.CannotTruncateCaptured(name.Written);
         if (!table.DependentIndexedViews.IsEmpty)
         {
             var oldest = table.DependentIndexedViews.Items[0];

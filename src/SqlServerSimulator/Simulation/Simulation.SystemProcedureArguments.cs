@@ -32,7 +32,7 @@ partial class Simulation
     /// <summary>
     /// One declared parameter of a system procedure whose arguments
     /// <see cref="BindSystemProcedureArguments"/> binds: its name, the type a
-    /// supplied value is converted to (an integer type, or a string of at most
+    /// supplied value is converted to (an integer type, a <c>binary</c>, or a string of at most
     /// <see cref="MaxLength"/> characters that a longer value is cut to, as a
     /// parameter's own assignment cuts it), and the value it takes when the
     /// call leaves it out — a parameter with no <see cref="Default"/> is
@@ -171,6 +171,8 @@ partial class Simulation
         }
         if (value.IsNull)
             return SqlValue.Null(parameter.Type);
+        if (parameter.Type is BinarySqlType || parameter.Type == SqlType.BigInt)
+            return value.CoerceTo(parameter.Type);
         int number;
         try
         {
@@ -184,6 +186,8 @@ partial class Simulation
                 ? SimulatedSqlException.ConvertingDataTypeError("numeric", parameter.Type.SqlServerName)
                 : SimulatedSqlException.ConvertingDataTypeError(value.Type, parameter.Type.SqlServerName);
         }
-        return parameter.Type == SqlType.SmallInt ? SqlValue.FromInt16((short)number) : SqlValue.FromInt32(number);
+        return parameter.Type == SqlType.SmallInt ? SqlValue.FromInt16((short)number)
+            : parameter.Type == SqlType.Bit ? SqlValue.FromBoolean(number != 0)
+            : SqlValue.FromInt32(number);
     }
 }

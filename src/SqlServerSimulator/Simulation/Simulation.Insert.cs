@@ -1327,6 +1327,7 @@ partial class Simulation
                     EnforceLandedRowChecks(destinationTable, rowValues, context.Batch, plan.Verb);
                     context.Connection.StatementIo?.CountWrite(destinationTable);
                     destinationTable.ChangeTracking?.RecordRow(context.Batch, destinationTable, rowValues, Storage.ChangeTrackingOperation.Insert);
+                    ChangeDataCapture.Insert(context.Batch, destinationTable, rowValues);
                     selfReferencingRows?.Add(rowValues);
                 }
 

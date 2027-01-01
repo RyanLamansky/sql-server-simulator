@@ -230,6 +230,9 @@ partial class Simulation
 
         if (schema.TryFindInSharedNamespace(name.Leaf, out var found))
         {
+            // Nor is a table of change data capture's.
+            if (found is HeapTable { IsCaptureTable: true })
+                throw SimulatedSqlException.ObjectNotValidForOperation(objName).AtSystemProcedureLine(677);
             // sp_rename is gated on ALTER of the object (schema ALTER / object
             // CONTROL cover it) and reports the same not-found record a missing
             // object earns — probe-confirmed, so nothing about the object's
@@ -394,6 +397,8 @@ partial class Simulation
         {
             throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind);
         }
+        if (table.IsCaptureTable)
+            throw SimulatedSqlException.ObjectNotValidForOperation(objName).AtSystemProcedureLine(677);
 
         var collation = table.Names;
         var ordinal = -1;
@@ -434,6 +439,9 @@ partial class Simulation
         // (probed 2026-09-30 against SQL Server 2025).
         if (renamed.Computed is not null)
             throw SimulatedSqlException.CannotAlterColumnOfKind(renamed.Name, "COMPUTED");
+        // Nor can one of a table under change data capture, captured or not.
+        if (table.CaptureInstances.Length != 0)
+            throw SimulatedSqlException.CannotAlterColumnOfKind(renamed.Name, "REPLICATED");
 
         // A filter names its columns, so a column a filtered index or
         // statistic's predicate reads can't be renamed: Msg 5074 for each,

@@ -3053,7 +3053,7 @@ public sealed partial class Simulation
         || (error.EndedColumnRewrite && !batch.Connection.XactAbort)
         || ((!batch.BatchAborted || error.EndedTriggerBody) && !error.RefusedRecompilingDeferred
             && (batch.CurrentStatement.WritesRows || error.EndedFunctionWrite || batch.Connection.FiringTriggers.Count > 0)
-            && ((error.Number == 1222 && error.State != 56) || error.Number is 220 or 232 or 242 or 244 or 248 or 512 or 513 or 515 or 517 or 547 or 550 or 2601 or 2627 or 2628 or 3991 or 3992 or 6263 or 6522 or 6549 or 8115 or 8134 or 4457 or 8152 or 8705 or 13921 or 16929 or 16931 or 16932 or 16933 or 16947 or 33504
+            && ((error.Number == 1222 && error.State != 56) || error.Number is 220 or 232 or 242 or 244 or 248 or 512 or 513 or 515 or 517 or 547 or 550 or 2601 or 2627 or 2628 or 3991 or 3992 or 6263 or 6522 or 6549 or 7139 or 8115 or 8134 or 4457 or 8152 or 8705 or 13921 or 16929 or 16931 or 16932 or 16933 or 16947 or 33504
                 || (error.Number == 208 && error.RaisedRunningFunctionBody && !error.EndedTriggerBody)
                 || (error.Number == 3930 && error.EndedTriggerBody))));
 
@@ -5349,6 +5349,7 @@ public sealed partial class Simulation
             if (connection.TriggerStatementVersionEntries is { } unitVersions)
                 Storage.VersionStore.FinalizePendingEntries(unitVersions, connection.Simulation);
             triggerUnit.Commit();
+            connection.Simulation.CaptureQueued();
             connection.TriggerStatementUndoLog = null;
             connection.TriggerTransactionEnded = true;
             connection.LogonUnitCommitted |= connection.RunningLogonTriggers;
@@ -5690,6 +5691,7 @@ public sealed partial class Simulation
                 // explicit tx (statementVersionEntries is null) the entries
                 // stay on the tx's log until COMMIT instead.
                 this.log.Commit();
+                this.context.Connection.Simulation.CaptureQueued();
                 // When this statement versioned its superseded rows, those
                 // images are pinned only by the HistoricalVersions just
                 // created. With no snapshot open nothing needs them, so collect
