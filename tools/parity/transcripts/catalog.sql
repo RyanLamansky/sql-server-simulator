@@ -1068,3 +1068,120 @@ alter table nq add e3 int constraint ff3 references nq(a3), a3 int unique
 go
 select f.name, i.name from sys.foreign_keys f join sys.indexes i on i.object_id = f.referenced_object_id and i.index_id = f.key_index_id where f.parent_object_id = object_id('nq') and i.name not like 'UQ%' order by 1
 go
+-- ## catalog 18 what a constraint pins, signs and a later clustered key
+create schema zs
+go
+create function f1() returns int as begin return 1 end
+go
+create function f2(@a int) returns bit as begin return 1 end
+go
+create function f3(@a int) returns int as begin return @a end
+go
+create function f4() returns int as begin return 1 end
+go
+create sequence s1 start with 1
+go
+create sequence s2 start with 1
+go
+create table t (a int default dbo.f1(), b int check (dbo.f2(b) = 1), c as dbo.f3(a), d int default next value for s1)
+go
+create table t1 (e int default (1 + next value for dbo.s1))
+go
+create table t2 (e int default (next value for dbo.s2))
+go
+create table t3 (a int, e int default ((next value for dbo.s2)))
+go
+create table t4 (a int, e int default (cast(next value for dbo.s2 as int)))
+go
+create table t5 (a int, e int default (-next value for dbo.s2))
+go
+create table t6 (a int, e varchar(20) default (concat('x', next value for dbo.s2)))
+go
+create table t7 (a int, e int default (next value for dbo.s2 + 1))
+go
+create table t8 (a int); alter table t8 add e int default (1 + next value for dbo.s2)
+go
+select object_name(parent_object_id) t, definition from sys.default_constraints order by 1
+go
+exec sp_rename 'f1', 'g1'
+go
+exec sp_rename 'dbo.f2', 'g2', 'object'
+go
+exec sp_rename 'f3', 'g3'
+go
+exec sp_rename 'f4', 'g4'
+go
+exec sp_rename 's1', 'r1'
+go
+exec sp_rename 's2', 'r2'
+go
+alter schema zs transfer dbo.f1
+go
+alter schema zs transfer dbo.f2
+go
+alter schema zs transfer dbo.f3
+go
+alter schema zs transfer dbo.g4
+go
+alter schema zs transfer dbo.s1
+go
+alter schema zs transfer dbo.r2
+go
+drop sequence s1
+go
+drop function f1
+go
+alter sequence s1 restart with 5
+go
+select schema_name(schema_id) s, name, type from sys.objects where type in ('FN', 'SO') order by 2
+go
+alter table t add constraint pk primary key nonclustered (b), constraint uc unique clustered (d)
+go
+create table u (a int not null, c int not null, d int)
+go
+alter table u add constraint pk2 primary key (a), constraint uc2 unique clustered (c)
+go
+select name, type_desc, index_id from sys.indexes where object_id = object_id('u') order by index_id
+go
+create table v (a int not null, c int not null, d int)
+go
+alter table v add constraint uc3 unique clustered (c), constraint pk3 primary key (a)
+go
+select name, type_desc, index_id from sys.indexes where object_id = object_id('v') order by index_id
+go
+create table w (a int not null, c int not null, d int)
+go
+alter table w add constraint uc4 unique (c), constraint pk4 primary key clustered (a), constraint uc5 unique clustered (d)
+go
+raiserror('%d', 16, 1, +1)
+go
+raiserror('%d', 16, 1, -1)
+go
+raiserror('%d', 16, 1, 1.5)
+go
+raiserror('%s', 16, 1, -1)
+go
+raiserror('%d', +16, 1, 1)
+go
+raiserror('%d', -16, 1, 1)
+go
+raiserror('%d', 16, +1, 1)
+go
+raiserror('%d', 16, 1, - 1)
+go
+raiserror('%d', 16, 1, -0x1)
+go
+raiserror('%d', 16, 1, 0x1)
+go
+raiserror('%d', 16, 1, null)
+go
+raiserror('%d', 16, 1, $1)
+go
+set rowcount -0
+go
+set rowcount +1
+go
+set rowcount -1
+go
+set rowcount 0
+go

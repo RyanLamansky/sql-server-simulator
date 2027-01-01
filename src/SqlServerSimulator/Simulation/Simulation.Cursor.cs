@@ -726,10 +726,8 @@ partial class Simulation
             yield return FetchedRows(batch, cursor, []);
             throw failed;
         }
-        // A principal without UNMASK fetches masked values, as its SELECT
-        // would read them (probed 2026-09-27 against SQL Server 2025).
-        if (values is not null && status == 0 && DataMasking.Applying(batch, cursor.Selection.ColumnMasks) is { } masking)
-            values = DataMasking.MaskRowForStorage(values, masking, cursor.Selection.Schema);
+        if (values is not null && status == 0)
+            values = cursor.AsRead(batch, values);
         connection.LastStatementRowCount = status == 0 ? 1 : 0;
         if (status == -2)
             values = cursor.DeletedMemberValues();

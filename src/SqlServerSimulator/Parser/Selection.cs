@@ -229,6 +229,26 @@ internal sealed partial class Selection
     internal CursorShape? CursorShape;
 
     /// <summary>
+    /// Whether a <c>FAST_FORWARD</c> cursor over the query that can't follow
+    /// its tables' rows computes it at the first <c>FETCH</c>, where it
+    /// otherwise does at <c>OPEN</c>: one of a row at most, an aggregate or a
+    /// <c>TOP 1</c>, sort and all, and one with nothing to sort or hash
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal bool ComputesAtFirstFetch => this.YieldsOneRowAtMost || this.StreamsRows;
+
+    /// <summary>Whether the query passes its source's rows on as they come.</summary>
+    private bool StreamsRows => this.PassesRowsOn
+        || (this is { HasOrderBy: false, HasTopOrOffsetOrFetch: false, CursorShape: { Joins: [], FastForwardOnly: false, Sources: [var source], Projections: var projections } }
+            && (source.LateralPlan is not { } plan || plan.StreamsRows) && !Array.Exists(projections, HoldsSubquery));
+
+    /// <summary>Whether a <c>UNION ALL</c> with this branch passes its rows on: one without a <c>FROM</c> does, and an aggregate doesn't.</summary>
+    private bool IsBranchPassingRowsOn => this.StreamsRows || this.BranchFromSources is [];
+
+    /// <summary><see cref="StreamsRows"/> where no <see cref="CursorShape"/> says so: a <c>VALUES</c> list, a <c>UNION ALL</c>.</summary>
+    internal bool PassesRowsOn;
+
+    /// <summary>
     /// What each column of a nested query over one source is to its reader's
     /// sort, a view's plan taking its body's; null when all are columns, and
     /// for a query whose rows real builds before its reader's (a row limit, a
@@ -674,6 +694,7 @@ internal sealed partial class Selection
             IsSingleConstantRow = tuples.Count == 1,
             IsConstantValues = tuples.TrueForAll(static tuple => Array.TrueForAll(tuple, static value => value.IsWrittenConstant)),
             freeNames = ReachOfValues(tuples.SelectMany(static tuple => tuple)),
+            PassesRowsOn = !tuples.Exists(static tuple => Array.Exists(tuple, HoldsSubquery)),
         }.TakingReaderDemand(null).DeferringValues(tuples);
         return self;
     }

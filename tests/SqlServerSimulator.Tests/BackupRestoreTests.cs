@@ -855,4 +855,41 @@ public sealed class BackupRestoreTests
             _ => value.ToInvariantString(),
         };
     }
+
+    /// <summary>
+    /// A module whose text no longer binds, or binds to something else, comes
+    /// back as it was, by a restore, a snapshot and an attach alike: real
+    /// restores pages and compiles nothing.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a procedure over a dropped column", "create table t (a int, b int)|create procedure p as select b from t|alter table t drop column b")]
+    [DataRow("a function over a renamed one", "create table t (a int, b int)|create function f() returns int as begin return (select max(b) from t) end|exec sp_rename 't.b', 'c', 'column'")]
+    [DataRow("a multi-statement function", "create table t (a int, b int)|create function m() returns @r table (id int primary key check (id > 0), v int default 5) as begin declare @x table (z int primary key); insert @r select a, b from t; return end|alter table t drop column b")]
+    [DataRow("a trigger", "create table t (a int, b int)|create trigger tr on t after insert as if update(a) select b from inserted|alter table t drop column b")]
+    [DataRow("a database's trigger", "create table t (a int, b int)|create trigger tr on database for create_table as insert t (b) values (1)|alter table t drop column b")]
+    [DataRow("an encrypted procedure, and a numbered one", "create table t (a int, b int)|create procedure p;1 with encryption as select b from t|create procedure p;2 as select b from t|alter table t drop column b")]
+    [DataRow("a name grown ambiguous", "create table t (a int, b int)|create table u (c int)|create procedure p as select b from t join u on u.c = t.a|alter table u add b int")]
+    [DataRow("a renamed alias type", "create type ty from varchar(20)|create procedure p @x ty as select @x|create function f(@x dbo.ty) returns ty as begin return @x end|exec sp_rename 'ty', 'tz', 'userdatatype'")]
+    [DataRow("a renamed and a transferred table type", "create schema s|create type tt as table (id int)|create type tu as table (id int)|create procedure p @x tt readonly, @y tu readonly as select * from @x|exec sp_rename 'tt', 'tv', 'userdatatype'|alter schema s transfer type::dbo.tu")]
+    [DataRow("a star view and function, a column added", "create table t (a int, b int)|create view v as select * from t|create function i() returns table as return select * from t|insert t values (1, 2)|alter table t add d int")]
+    [DataRow("a view over a retyped column", "create table t (a int, b int)|create view v as select b from t|alter table t alter column b varchar(30)")]
+    [DataRow("a broken view's alias type", "create type ty from varchar(20) not null|create table t (a ty, b int)|create view v as select a, b from t|alter table t drop column b")]
+    public void AModuleThatNoLongerBinds_ComesBackAsItWas(string what, string history)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(["create database src", .. history.Split('|').Select(static batch => batch.StartsWith("create", StringComparison.Ordinal) || batch.StartsWith("alter", StringComparison.Ordinal) ? $"use src; exec('{batch.Replace("'", "''", StringComparison.Ordinal)}')" : $"use src; {batch}"),
+            "backup database src to disk = 'src.bak'", "restore database copied from disk = 'src.bak' with move 'src' to '/var/opt/mssql/data/copied.mdf', move 'src_log' to '/var/opt/mssql/data/copied.ldf'",
+            "create database snapped on (name = src, filename = '/var/opt/mssql/data/snapped.ss') as snapshot of src",
+            "restore database moved from disk = 'src.bak' with move 'src' to '/var/opt/mssql/data/moved.mdf', move 'src_log' to '/var/opt/mssql/data/moved.ldf'", "exec sp_detach_db 'moved'", "create database attached on (filename = '/var/opt/mssql/data/moved.mdf') for attach",
+            "use copied; exec('create view extra as select 1 x'); use master", "restore database copied from disk = 'src.bak' with replace, move 'src' to '/var/opt/mssql/data/copied.mdf', move 'src_log' to '/var/opt/mssql/data/copied.ldf'"]);
+        var expected = Modules("src");
+        foreach (var copy in (string[])["copied", "snapped", "attached"])
+            AreEqual(expected, Modules(copy), $"{what}, {copy}");
+
+        string Modules(string database) => string.Join('\n', ((string[])[
+            "select string_agg(cast(concat(name, object_id, parent_object_id) as varchar(max)), ' ') within group (order by object_id) from {0}.sys.objects where is_ms_shipped = 0",
+            "select string_agg(cast(concat(object_id, cast(definition as varchar(max))) as varchar(max)), ' ') within group (order by object_id) from {0}.sys.sql_modules",
+            "select string_agg(cast(concat(object_id, name, system_type_id, '/', user_type_id, '/', max_length, is_nullable) as varchar(max)), ' ') within group (order by object_id, column_id) from {0}.sys.columns where object_id > 0",
+            "select string_agg(cast(concat(object_id, name, user_type_id) as varchar(max)), ' ') within group (order by object_id, parameter_id) from {0}.sys.parameters"]).Select(query => $"{simulation.ExecuteScalar(string.Format(System.Globalization.CultureInfo.InvariantCulture, query, database))}"));
+    }
 }

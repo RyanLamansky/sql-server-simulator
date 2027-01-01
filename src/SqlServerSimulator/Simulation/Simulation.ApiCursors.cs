@@ -33,6 +33,40 @@ partial class Simulation
 
         /// <summary>The rows an AUTO_FETCH open fetched, which its result set carries; null for a metadata-only announce.</summary>
         public List<SqlValue[]>? Fetched;
+
+        /// <summary>
+        /// The error computing a row raised, which the result set of
+        /// <see cref="Shape"/> ends in, after what it had <see cref="Fetched"/>
+        /// and ahead of <see cref="Error"/>: a query that compiled has its
+        /// shape sent before it runs.
+        /// </summary>
+        public SimulatedSqlException? RowError;
+
+        /// <summary>The cursor whose shape went out before its query failed.</summary>
+        public Cursor? Shape;
+
+        /// <summary>Whether the error ends the request where it stands, nothing of the procedure's own following it.</summary>
+        public bool EndsRequest;
+
+        /// <summary>Every error of an open that failed, as a statement raises them; null when it opened.</summary>
+        public SimulatedSqlException? Refusal => this switch
+        {
+            { RowError: { } row, Error: { } own } => SimulatedSqlException.Aggregate([row, own]),
+            _ => this.RowError ?? this.Error,
+        };
+    }
+
+    /// <summary>
+    /// Ends the transaction an error a cursor's row raised ends, as a
+    /// statement's error would, and answers whether it ends the request with
+    /// it: a conversion's or a domain error's, and any under
+    /// <c>XACT_ABORT</c> (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static bool SettleRowError(SimulatedDbConnection connection, SimulatedSqlException error)
+    {
+        ApplyXactAbortPromotion(connection, error);
+        connection.LastFetchStatus = -1;
+        return EndsBatch(error);
     }
 
     /// <summary>What an <c>sp_cursorfetch</c> reports.</summary>
@@ -47,6 +81,12 @@ partial class Simulation
 
         /// <summary>The rows fetched, each ending in its ROWSTAT; null when no result set goes out.</summary>
         public List<SqlValue[]>? Rows;
+
+        /// <summary>The error the next row raised, which the result set of <see cref="Rows"/> ends in.</summary>
+        public SimulatedSqlException? RowError;
+
+        /// <summary>Whether <see cref="RowError"/> ends the request where it stands, nothing of the procedure's own following it.</summary>
+        public bool EndsRequest;
 
         /// <summary>An INFO fetch's position and row count.</summary>
         public int InfoRowNumber, InfoRowCount;
@@ -77,8 +117,10 @@ partial class Simulation
     /// bits echoed and a zero row count; and CHECK_ACCEPTED_TYPES (0x8000)
     /// refuses a type the cursor settled on outside its <c>*_ACCEPTABLE</c>
     /// bits with Msg 16955 and Msg 16945 (each probed 2026-09-29 through
-    /// 2026-10-16 against SQL Server 2025). An open that also prepares the
-    /// statement — <c>sp_cursorprepexec</c>, and <c>sp_cursorprepare</c>'s
+    /// 2026-10-16 against SQL Server 2025). One that fails computing a row has
+    /// its shape sent first, and its error ends that result rather than joining
+    /// Msg 16945 (<see cref="ApiCursorOpening.RowError"/>). An open that also
+    /// prepares the statement — <c>sp_cursorprepexec</c>, and <c>sp_cursorprepare</c>'s
     /// check — reports a failing statement's errors then Msg 8180 instead,
     /// returning 8180.
     /// </summary>
@@ -88,7 +130,7 @@ partial class Simulation
         string statement,
         int scrollopt,
         int ccopt,
-        int rowcountSent,
+        int? rowcountSent,
         bool parameterizedWithoutDefinition,
         bool definitionWithoutParameterized,
         Func<string, string, Cursor> declareAndOpen,
@@ -126,12 +168,27 @@ partial class Simulation
         }
         catch (SimulatedSqlException failure) when (!connection.ExecutionCancellationRequested)
         {
-            _ = connection.Cursors.TryRemove(name, out _);
+            // One its declaration left is one whose OPEN failed, its query run.
+            if (connection.Cursors.TryRemove(name, out opening.Shape))
+                return RefuseOpen(opening, procedure, failure, failure.XactAbortPromoted);
             var notOpened = preparing ? SimulatedSqlException.StatementsCouldNotBePrepared() : SimulatedSqlException.ApiCursorNotDeclared();
-            opening.Error = SimulatedSqlException.Aggregate([failure, AtProcedureLine(notOpened, procedure, 1)]);
+            if (failure.XactAbortPromoted)
+            {
+                // The cursor went with the batch its error ended, and declared
+                // again gives the shape sent ahead of it.
+                try
+                {
+                    _ = declareAndOpen(name, $"DECLARE {name} CURSOR GLOBAL {CursorOptionKeywords(scrollopt, ccopt)} FOR {statement}");
+                    _ = connection.Cursors.TryRemove(name, out opening.Shape);
+                    return RefuseOpen(opening, procedure, failure, endsRequest: true);
+                }
+                catch (SimulatedSqlException)
+                {
+                    opening.EndsRequest = true;
+                }
+            }
+            opening.Error = opening.EndsRequest ? failure : SimulatedSqlException.Aggregate([failure, AtProcedureLine(notOpened, procedure, 1)]);
             opening.ReturnStatus = preparing ? notOpened.Number : failure.Number;
-            opening.Scroll = scrollopt & 0x1F;
-            opening.Cc = ccopt & 0xF;
             opening.RowCount = 0;
             return opening;
         }
@@ -160,14 +217,32 @@ partial class Simulation
         opening.RowCount = rowcount;
 
         // AUTO_FETCH (0x2000) fetches the first rows with the open — as many as
-        // the row count sent, else 20 — and reports how many it fetched as the
-        // row count, whatever the cursor's type (probed 2026-10-06 against SQL
-        // Server 2025).
+        // the row count sent, none for 0, else 20 — and reports how many it
+        // fetched as the row count, whatever the cursor's type (probed
+        // 2026-10-06 and 2027-01-01 against SQL Server 2025).
         if ((scrollopt & 0x2000) != 0)
         {
-            (opening.Fetched, _) = FetchIntoBuffer(connection, api, FetchDirection.Next, 0, rowcountSent > 0 ? rowcountSent : 20);
+            (opening.Fetched, _, var failure) = rowcountSent == 0 ? ([], false, null) : FetchIntoBuffer(connection, api, FetchDirection.Next, 0, rowcountSent > 0 ? rowcountSent.Value : 20);
             opening.RowCount = opening.Fetched.Count;
+            if (failure is not null)
+            {
+                _ = CloseApiCursor(connection, api.Handle);
+                (opening.Shape, opening.Cursor, opening.Handle, opening.Scroll, opening.Cc) = (cursor, null, 0, scrollopt, ccopt);
+                return RefuseOpen(opening, procedure, failure, SettleRowError(connection, failure));
+            }
         }
+        return opening;
+    }
+
+    /// <summary>An open whose query failed computing <paramref name="failure"/>'s row.</summary>
+    private static ApiCursorOpening RefuseOpen(ApiCursorOpening opening, string procedure, SimulatedSqlException failure, bool endsRequest)
+    {
+        opening.RowError = failure;
+        opening.EndsRequest = endsRequest;
+        if (!endsRequest)
+            opening.Error = AtProcedureLine(SimulatedSqlException.ApiCursorNotDeclared(), procedure, 1);
+        opening.ReturnStatus = failure.Number;
+        opening.RowCount = 0;
         return opening;
     }
 
@@ -229,8 +304,10 @@ partial class Simulation
                 throw SimulatedSqlException.CursorFetchTypeForwardOnly(Cursor.LowercaseDirection(direction), direction == FetchDirection.First || (direction == FetchDirection.Relative && rownum >= 0) ? (byte)2 : (byte)1);
             if (!api.Cursor.Scrollable && (direction is FetchDirection.Last or FetchDirection.Prior))
                 throw SimulatedSqlException.CursorFetchTypeForwardOnly(Cursor.LowercaseDirection(direction));
-            (fetching.Rows, var shortened) = FetchIntoBuffer(connection, api, direction, rownum, nrows, refreshes, adjusts: (fetchType & PreviousNoAdjust) == 0);
+            (fetching.Rows, var shortened, fetching.RowError) = FetchIntoBuffer(connection, api, direction, rownum, nrows, refreshes, adjusts: (fetchType & PreviousNoAdjust) == 0);
             fetching.ReturnStatus = shortened ? 2 : 0;
+            if (fetching.RowError?.PinLine(1) is { } failure)
+                fetching.EndsRequest = SettleRowError(connection, failure);
         }
         catch (SimulatedSqlException refused) when (!connection.ExecutionCancellationRequested)
         {
@@ -269,7 +346,7 @@ partial class Simulation
     /// of the first row. PREV_NOADJUST takes only the rows that are ahead,
     /// however few, and REFRESH the rows the buffer holds, as they now are.
     /// </remarks>
-    private static (List<SqlValue[]> Rows, bool Shortened) FetchIntoBuffer(SimulatedDbConnection connection, ApiServerCursor api, FetchDirection direction, int rownum, int nrows, bool refreshes = false, bool adjusts = true)
+    private static (List<SqlValue[]> Rows, bool Shortened, SimulatedSqlException? Failure) FetchIntoBuffer(SimulatedDbConnection connection, ApiServerCursor api, FetchDirection direction, int rownum, int nrows, bool refreshes = false, bool adjusts = true)
     {
         var (size, stoodAt) = api.Cursor.ApiFetchBuffer ?? (0, 0);
         // How far the engine cursor sits past the buffer's first row.
@@ -296,6 +373,7 @@ partial class Simulation
         var status = -1;
         var shortened = false;
         SqlValue[]? values = null;
+        var entry = api.Cursor.Place;
         // Where the last move that found no row left the buffer: ahead of the
         // rows, past them, or where it stood.
         var (ahead, behind) = (false, false);
@@ -332,7 +410,7 @@ partial class Simulation
         {
             if (found)
             {
-                rows.Add(Cursor.WithRowStat(values!, 1));
+                rows.Add(Cursor.WithRowStat(api.Cursor.AsRead(batch, values!), 1));
                 if (api.Cursor.CurrentRids is { } rids)
                     api.Buffer.Add(rids);
             }
@@ -424,13 +502,17 @@ partial class Simulation
                     _ = Move(FetchDirection.Next);
             }
         }
-        catch (SimulatedSqlException)
+        catch (SimulatedSqlException failed)
         {
-            // A fetch refused leaves the buffer it found.
+            // A fetch refused leaves the buffer it found, and so does one
+            // that fails computing a row, having sent the rows ahead of it.
             api.Buffer.Clear();
             api.Buffer.AddRange(held);
             api.Places = places;
-            throw;
+            if (failed.Number is >= 16900 and < 17000 || connection.ExecutionCancellationRequested)
+                throw;
+            api.Cursor.ReturnTo(entry);
+            return (rows, false, failed);
         }
         finally
         {
@@ -444,7 +526,7 @@ partial class Simulation
         // SQL Server 2025).
         connection.LastStatementRowCount = rows.Count;
         connection.LastFetchStatus = status;
-        return (rows, shortened);
+        return (rows, shortened, null);
     }
 
     /// <summary>

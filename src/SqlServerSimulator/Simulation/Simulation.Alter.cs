@@ -2118,7 +2118,10 @@ partial class Simulation
         if (sourceSchema.Procedures.TryGetValue(leafName, out var proc))
             return sameSchema ? "PROCEDURE" : MoveSchemaObject(sourceSchema.Procedures, destSchema.Procedures, proc, leafName, sourceSchema, destSchema, batch, static (moved, schema) => moved.Schema = schema, "PROCEDURE");
         if (sourceSchema.Sequences.TryGetValue(leafName, out var seq))
+        {
+            RejectTransferOfSchemaBoundReferent(batch, seq);
             return sameSchema ? "SEQUENCE" : MoveSchemaObject(sourceSchema.Sequences, destSchema.Sequences, seq, leafName, sourceSchema, destSchema, batch, static (moved, schema) => moved.Schema = schema, "SEQUENCE");
+        }
         // A synonym moves as a plain name indirection: its stored base name is
         // untouched by the transfer (probe-confirmed — base_object_name still
         // reads [dbo].[t] after the synonym lands in another schema).
@@ -2185,7 +2188,7 @@ partial class Simulation
     /// </summary>
     private static void RejectTransferOfSchemaBoundReferent(BatchContext batch, SchemaObject target)
     {
-        if (SchemaBinding.FindReferencingModule(batch.CurrentDatabase, target) is not null)
+        if (SchemaBinding.FindReferencingModule(batch.CurrentDatabase, target) is not null || SchemaBinding.FindReferencingConstraint(batch.CurrentDatabase, target) is not null)
             throw SimulatedSqlException.CannotTransferSchemaBoundObject();
     }
 
@@ -2258,6 +2261,7 @@ partial class Simulation
     {
         // The names it writes compare as its table's database compares them.
         using var columnsDatabase = ParserScope.Save(ref context.ColumnsDatabase);
+        using var nextValueScope = ParserScope.Save(ref context.NextValueForRejection);
         context.MoveNextRequired();
         if (context.Token is not Name)
             return false;

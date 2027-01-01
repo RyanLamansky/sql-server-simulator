@@ -152,7 +152,7 @@ internal sealed partial class TdsSession
             statement,
             AsInt(parameters, scrollOrdinal),
             AsInt(parameters, ccOrdinal),
-            AsInt(parameters, rowcountOrdinal),
+            rowcountOrdinal < parameters.Count && parameters[rowcountOrdinal].Value is not null and not DBNull ? AsInt(parameters, rowcountOrdinal) : null,
             parameterizedWithoutDefinition: cursorOrdinal == 0 && parameters.Count <= boundStart,
             definitionWithoutParameterized: procedure == "sp_cursorprepexec" && parameters[2].Value is string { Length: > 0 },
             (name, declareOpen) =>
@@ -175,12 +175,26 @@ internal sealed partial class TdsSession
                 foreach (var wire in boundParameters)
                     _ = AddParameter(command, wire);
                 return new BatchContext(command);
-            });
+            },
+            preparing: extraReturns is not null);
+        // A statement that doesn't compile leaves no prepared one behind it.
+        if (extraReturns is [{ Value: int prepared } handleReturn] && opening is { Error: not null, RowError: null, EndsRequest: false })
+        {
+            _ = Simulation.Unprepare(connection, prepared);
+            extraReturns[0] = handleReturn with { Value = null };
+        }
 
+        if (opening.RowError is { } rowError)
+            this.WriteFailedCursorRows(writer, opening.Shape!, opening.Fetched, rowError, opening.EndsRequest);
         if (opening.Error is { } error)
             this.WriteCursorErrors(writer, error);
-        else
+        else if (opening.RowError is null)
             WriteCursorMetadata(writer, opening.Cursor!.Cursor, opening.Fetched);
+        if (opening.EndsRequest)
+        {
+            this.CompleteCursorRpc(writer, moreRequests, error: true);
+            return;
+        }
         writer.WriteReturnStatus(opening.ReturnStatus);
         if (extraReturns is not null)
         {
@@ -231,8 +245,19 @@ internal sealed partial class TdsSession
         var fetching = Simulation.FetchApiCursor(this.connection, handle, fetchType, rownum, nrows);
         if (fetching.Error is { } error)
             this.WriteCursorErrors(writer, error);
-        if (fetching.Rows is { } rows)
+        if (fetching.RowError is { } rowError)
+        {
+            this.WriteFailedCursorRows(writer, fetching.Cursor!.Cursor, fetching.Rows, rowError, fetching.EndsRequest, request.NoMetadata);
+            if (fetching.EndsRequest)
+            {
+                this.CompleteCursorRpc(writer, moreRequests, error: true);
+                return;
+            }
+        }
+        else if (fetching.Rows is { } rows)
+        {
             WriteCursorMetadata(writer, fetching.Cursor!.Cursor, rows, request.NoMetadata);
+        }
         writer.WriteReturnStatus(fetching.ReturnStatus);
         if (fetching.Cursor is not null && (fetchType & 0x100) != 0)
             EchoFetchOutputs(writer, parameters, fetching.InfoRowNumber, fetching.InfoRowCount);
@@ -319,6 +344,31 @@ internal sealed partial class TdsSession
     /// </summary>
     private static void WriteCursorMetadata(TdsTokenWriter writer, Cursor cursor, List<SqlValue[]>? rows, bool noMetadata = false)
     {
+        WriteCursorRows(writer, cursor, rows, noMetadata);
+
+        // Real closes the metadata, and each fetch's rows, with a
+        // DONEINPROC counting them, which SQL Server's OLE DB provider reads
+        // how many rows a fetch brought from (probed 2026-10-11 against SQL
+        // Server 2025).
+        writer.WriteDoneToken(Tds.TokenDoneInProc, Tds.DoneCount | Tds.DoneMore, rows?.Count ?? 0, StatementDoneKind.Select);
+    }
+
+    /// <summary>
+    /// A cursor's result whose next row failed: the rows ahead of it, its
+    /// error, and a DONEINPROC saying so, which an error that ends the request
+    /// leaves to the procedure's own (probed 2027-01-01 against SQL Server
+    /// 2025). Without the failed DONE, R2DBC's driver waits for more.
+    /// </summary>
+    private void WriteFailedCursorRows(TdsTokenWriter writer, Cursor cursor, List<SqlValue[]>? rows, SimulatedSqlException error, bool endsRequest, bool noMetadata = false)
+    {
+        WriteCursorRows(writer, cursor, rows, noMetadata);
+        this.WriteCursorErrors(writer, error);
+        if (!endsRequest)
+            writer.WriteDoneToken(Tds.TokenDoneInProc, Tds.DoneError | Tds.DoneMore, 0, StatementDoneKind.Select);
+    }
+
+    private static void WriteCursorRows(TdsTokenWriter writer, Cursor cursor, List<SqlValue[]>? rows, bool noMetadata)
+    {
         var result = Simulation.ApiCursorResult(cursor, rows ?? []);
         if (noMetadata)
         {
@@ -339,12 +389,6 @@ internal sealed partial class TdsSession
             while (cur.MoveNext())
                 TdsTypeCodec.WriteRow(writer, result.Schema, cur, result.ColumnNullability);
         }
-
-        // Real closes the metadata, and each fetch's rows, with a
-        // DONEINPROC counting them, which SQL Server's OLE DB provider reads
-        // how many rows a fetch brought from (probed 2026-10-11 against SQL
-        // Server 2025).
-        writer.WriteDoneToken(Tds.TokenDoneInProc, Tds.DoneCount | Tds.DoneMore, rows?.Count ?? 0, StatementDoneKind.Select);
     }
 
     private static void EchoFetchOutputs(TdsTokenWriter writer, List<TdsRpcParameter> parameters, int rownum, int nrows)

@@ -484,4 +484,55 @@ public sealed class CursorReadTests
         AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; update t set v = 11 where id = 1"));
         _ = sim.ExecuteNonQuery("set lock_timeout 0; alter table t add w int null");
     }
+
+    /// <summary>
+    /// A fast-forward cursor over a query of one row at most, or with nothing
+    /// to sort or hash, computes it at its first fetch, and over any other it
+    /// can't follow at OPEN (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("fast_forward", "select sum(v) from t", 155)]
+    [DataRow("read_only", "select sum(v) from t", 155)]
+    [DataRow("forward_only read_only", "select sum(x.v) from (select v from w) x", 155)]
+    [DataRow("fast_forward", "select sum(v) from w", 155)]
+    [DataRow("fast_forward", "select sum(x.v) from (select distinct v from t) x", 155)]
+    [DataRow("fast_forward", "select @@trancount", 1)]
+    [DataRow("fast_forward", "select top 1 v from t order by v desc", 51)]
+    [DataRow("fast_forward", "select v from t order by v offset 0 rows fetch next 1 rows only", 11)]
+    [DataRow("fast_forward", "select v from t where id = 2 order by v", 21)]
+    [DataRow("fast_forward", "select v from t union all select 100", 11)]
+    [DataRow("fast_forward", "select top 2 v from t order by v desc", 50)]
+    [DataRow("fast_forward", "select sum(v) from t union all select 7", 150)]
+    [DataRow("fast_forward", "select (select sum(v) from t) from (values (1), (2)) q(x)", 150)]
+    [DataRow("fast_forward", "select x.v from (select distinct v from t) x", 10)]
+    [DataRow("fast_forward", "select max(v) from t group by id % 2", 40)]
+    [DataRow("static", "select sum(v) from t", 150)]
+    [DataRow("forward_only static", "select sum(v) from t", 150)]
+    [DataRow("forward_only", "select sum(v) from t", 150)]
+    public void FastForward_ComputesAtItsFirstFetch(string kind, string query, int expected) =>
+        AreEqual(expected, Rows().ExecuteScalar($"{Declare(kind, query)}; begin tran; update t set v = v + 1; fetch next from c; commit"));
+
+    /// <summary>Such a cursor opens over a query that fails, fetches the rows ahead of the failing one, and fails at each fetch after them (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("fast_forward", "opened 1 8134 8134")]
+    [DataRow("forward_only read_only", "opened 1 8134 8134")]
+    [DataRow("static", "8134 opened 16917 16917 16917")]
+    public void AFailingRow_FailsItsFetch(string kind, string expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        var said = "";
+        foreach (var batch in (string[])[$"declare c cursor global {kind} for select 1 / (2 - x) from (values (1), (2), (3)) v(x)", "open c", "select 'opened'", "fetch next from c", "fetch next from c", "fetch next from c"])
+        {
+            try
+            {
+                if (connection.CreateCommand(batch).ExecuteScalar() is { } value)
+                    said += $"{value} ";
+            }
+            catch (System.Data.Common.DbException failed)
+            {
+                said += $"{((SimulatedSqlException)failed).Number} ";
+            }
+        }
+        AreEqual(expected, said.Trim());
+    }
 }

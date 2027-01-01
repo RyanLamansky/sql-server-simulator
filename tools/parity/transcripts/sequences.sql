@@ -149,3 +149,46 @@ create sequence s as bigint start with 9223372036854775806
 go
 select next value for s; select next value for s; select next value for s
 go
+-- ## sequences 28 a default after a CHECK
+create sequence s1 start with 1
+go
+create function f2(@a int) returns bit as begin return 1 end
+go
+create function f1() returns int as begin return 1 end
+go
+create table a1 (d int default next value for s1)
+go
+create table a2 (b int check (b > 0), d int default (next value for dbo.s1))
+go
+create table a3 (a int, c as a + 1, d int default (next value for dbo.s1))
+go
+create table a4 (b int check (dbo.f2(b) = 1), d int default (next value for dbo.s1))
+go
+create table a5 (a int, c as dbo.f2(a), d int default (next value for dbo.s1))
+go
+create table a6 (a int default dbo.f1(), d int default (next value for dbo.s1))
+go
+create table a7 (d int default (next value for dbo.s1), b int check (b > 0))
+go
+create table a8 (d int default (next value for dbo.s1), a int, c as a + 1)
+go
+create table a9 (a int default 5, d int default (next value for dbo.s1), e int default (next value for dbo.s1))
+go
+create table b1 (b int, d int default (next value for dbo.s1), check (b > 0))
+go
+create table b2 (b int, check (b > 0), d int default (next value for dbo.s1))
+go
+create table b3 (b int constraint ckb check (b > 0) default (next value for dbo.s1))
+go
+create table b4 (b int default (next value for dbo.s1) check (b > 0))
+go
+create table b6 (a int); alter table b6 add b as a + 1, d int default (next value for dbo.s1)
+go
+create table b7 (a int); alter table b7 add constraint ck7 check (a > 0), constraint df7 default (next value for dbo.s1) for a
+go
+create table b8 (a int, index ix (a) where a > 0, d int default (next value for dbo.s1))
+go
+create table b9 (a int check (a > 0)); alter table b9 add d int default (next value for dbo.s1)
+go
+select name from sys.tables order by name
+go

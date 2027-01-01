@@ -240,7 +240,7 @@ partial class Simulation
     /// with no user then runs a procedure reached by a three-part name as
     /// <c>guest</c>), so an unmapped login is refused there.
     /// </summary>
-    private static bool IsGuestAccessible(Database target) =>
+    internal static bool IsGuestAccessible(Database target) =>
         PermissionChecker.IsGranted(target, Database.GuestPrincipalId, Permission.Connect, PermissionChecker.ClassDatabase, 0, 0);
 
     /// <summary>

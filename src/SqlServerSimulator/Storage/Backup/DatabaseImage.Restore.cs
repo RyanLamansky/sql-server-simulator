@@ -54,6 +54,7 @@ partial class DatabaseImage
         database.FixedRoleSchemaOwners.Clear();
         foreach (var (schemaId, ownerId) in this.FixedRoleSchemaOwners)
             database.FixedRoleSchemaOwners[schemaId] = ownerId;
+        database.FormerTypeNames.Refill([.. this.FormerTypeNames]);
         foreach (var (schemaName, schemaId, principalId) in this.Schemas)
         {
             if (database.Schemas.TryGetValue(schemaName, out var existing))
@@ -306,6 +307,7 @@ partial class DatabaseImage
                 connection.PinnedUtcNow = null;
                 connection.ReplayDefaultSchema = null;
                 connection.ReplayName = connection.ReplayParent = null;
+                connection.ReplaysUnbound = false;
                 database.RestoringConnection = null;
             }
         }
@@ -568,7 +570,8 @@ partial class DatabaseImage
                 {
                     try
                     {
-                        this.Run(step);
+                        if (!this.Run(step, step.Sql, step.ObjectIds, keepingColumns: true) && !this.TryRestoreUnbound(step))
+                            _ = this.Run(step, step.Sql, step.ObjectIds);
                     }
                     catch (Exception ex) when (retryMissingDependencies && ex is SimulatedSqlException or NotSupportedException)
                     {
@@ -576,8 +579,8 @@ partial class DatabaseImage
                         firstFailure ??= ex;
                     }
                 }
-                // What is left waits for nothing that comes: a view or function
-                // that bound once and no longer does is restored as it was.
+                // What is left waits for nothing that comes: a module that
+                // bound once and no longer does is restored as it was.
                 if (failed.Count == pending.Count && failed.RemoveAll(this.TryRestoreUnbound) != 0)
                 {
                     pending = failed;
@@ -589,29 +592,40 @@ partial class DatabaseImage
             }
         }
 
-        /// <summary>Makes <paramref name="step"/>'s view or function over typed NULLs, then gives it the body it had.</summary>
+        /// <summary>
+        /// Makes <paramref name="step"/>'s module without binding its body, a
+        /// view or inline function over typed NULLs and then given the body it
+        /// had.
+        /// </summary>
         private bool TryRestoreUnbound(ReplayStep step)
         {
-            if (step is not { UnboundSql: { } unbound, Body: { } body, DefaultSchema: { } schemaName, Name: { } name })
+            if (!step.MayDrawMoreIds)
                 return false;
+            connection.ReplaysUnbound = true;
             try
             {
-                this.Run(step, unbound);
+                _ = this.Run(step, step.UnboundSql ?? step.Sql, step.UnboundObjectIds.Length != 0 ? step.UnboundObjectIds : step.ObjectIds);
             }
             catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
             {
                 return false;
             }
+            finally
+            {
+                connection.ReplaysUnbound = false;
+            }
+            if (step is not { UnboundSql: not null, Body: { } body, DefaultSchema: { } schemaName, Name: { } name })
+                return true;
             var restored = FindObject(database, schemaName, name);
             switch (restored)
             {
                 case View view:
                     (view.BodyText, view.BoundAt) = (body, -1);
-                    view.OutputColumns = WithNullability(view.OutputColumns);
+                    view.OutputColumns = AsTheyWere(view.OutputColumns);
                     break;
                 case InlineTableValuedFunction function:
                     (function.BodyText, function.BoundColumns) = (body, null);
-                    function.OutputColumns = WithNullability(function.OutputColumns);
+                    function.OutputColumns = AsTheyWere(function.OutputColumns);
                     break;
                 default:
                     return false;
@@ -622,14 +636,30 @@ partial class DatabaseImage
                 restored.EncryptedText = step.Sql;
             return true;
 
-            HeapColumn[] WithNullability(HeapColumn[] columns) =>
-                columns.Length != step.NullableColumns.Length ? columns : [.. columns.Select((column, i) => column.WithNullable(step.NullableColumns[i]))];
+            HeapColumn[] AsTheyWere(HeapColumn[] columns)
+            {
+                if (columns.Length != step.NullableColumns.Length)
+                    return columns;
+                var were = new HeapColumn[columns.Length];
+                for (var i = 0; i < columns.Length; i++)
+                {
+                    were[i] = columns[i].WithNullable(step.NullableColumns[i]);
+                    if (step.AliasTypeIds[i] is not 0 and var alias)
+                        were[i].AliasType = database.Schemas.EnumerateValues().SelectMany(static schema => schema.AliasTypes.EnumerateValues()).FirstOrDefault(type => type.UserTypeId == alias);
+                }
+                return were;
+            }
         }
 
-        private void Run(ReplayStep step) => this.Run(step, step.Sql);
-
-        private void Run(ReplayStep step, string sql)
+        /// <summary>
+        /// Runs <paramref name="sql"/> for <paramref name="step"/>, handing out
+        /// <paramref name="objectIds"/>. Under <paramref name="keepingColumns"/>
+        /// a module that comes back with other columns than it had is taken
+        /// back, and this answers false.
+        /// </summary>
+        private bool Run(ReplayStep step, string sql, int[] objectIds, bool keepingColumns = false)
         {
+            var asGiven = objectIds.Length;
             if (step.QuotedIdentifier != this.quotedIdentifier)
             {
                 this.Execute(step.QuotedIdentifier ? "SET QUOTED_IDENTIFIER ON" : "SET QUOTED_IDENTIFIER OFF");
@@ -644,7 +674,6 @@ partial class DatabaseImage
             connection.ReplayDefaultSchema = step.DefaultSchema;
             connection.ReplayName = step is { Name: { } name, DefaultSchema: { } schema } ? new Parser.MultiPartName(schema).WithAddedPart(name) : null;
             connection.ReplayParent = step is { ParentName: { } parentName, ParentSchema: { } parentSchema } ? new Parser.MultiPartName(parentSchema).WithAddedPart(parentName) : null;
-            var objectIds = step.ObjectIds;
             while (true)
             {
                 if (step.MayDrawMoreIds)
@@ -671,11 +700,12 @@ partial class DatabaseImage
                 }
                 var drawn = database.RestoredAllocations;
                 if (!step.MayDrawMoreIds)
-                    return;
-                if (drawn <= objectIds.Length || objectIds.Length == 0 || objectIds.Length != step.ObjectIds.Length)
+                    return true;
+                if (drawn <= objectIds.Length || objectIds.Length == 0 || objectIds.Length != asGiven)
                 {
-                    this.Execute("COMMIT");
-                    return;
+                    var kept = !keepingColumns || step is not { DefaultSchema: { } schemaName, Name: { } moduleName } || KeptItsColumns(step, FindObject(database, schemaName, moduleName));
+                    this.Execute(kept ? "COMMIT" : "ROLLBACK");
+                    return kept;
                 }
                 // The extra draws came ahead of the object's own: run it again
                 // with them served first, by ids its own objects then replace.

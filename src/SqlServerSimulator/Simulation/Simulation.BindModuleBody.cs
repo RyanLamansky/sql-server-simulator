@@ -105,10 +105,10 @@ partial class Simulation
         string? closingEnd = null,
         IEnumerable<(string Name, SqlType Type, Expression? Default)>? parameters = null)
     {
-        if (string.IsNullOrEmpty(bodyText))
+        var connection = outerContext.Batch.Connection;
+        if (string.IsNullOrEmpty(bodyText) || connection.ReplaysUnbound)
             return;
 
-        var connection = outerContext.Batch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
 #pragma warning disable CA2100 // bodyText is the simulator's own captured body span
         bodyCommand.CommandText = bodyText;

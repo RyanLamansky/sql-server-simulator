@@ -172,3 +172,106 @@ go
 declare c cursor local dynamic for select x.q p, x.q v from a join (select p, isnull(p, 2) q from a) x on x.p = x.q; declare @p int, @v bigint, @n int = 0, @s varchar(400) = ''; open c; fetch c into @p, @v; while @@fetch_status = 0 begin select @n += 1, @s += concat('(', @p, ',', @v, ')'); fetch c into @p, @v end; select @n, (select string_agg(value, ')') within group (order by value) from string_split(@s, ')'))
 go
 
+-- ## cursors 4 when a fast-forward cursor computes its rows
+create table t (id int primary key, v int); insert t values (1, 10), (2, 20), (3, 5)
+go
+create view w as select id, v from t
+go
+declare c cursor fast_forward for select top 1 v from t order by v desc; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select top 2 v from t order by v desc; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select top 1 v from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select top 2 v from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select v from t where id = 2 order by v; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select v from t order by v offset 0 rows fetch next 1 rows only; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare @n int = 1; declare c cursor fast_forward for select top (@n) v from t order by v desc; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select count(*), v from t where v > 0 group by v; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select count(*) n, max(v) v from t having count(*) > 1; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select v from t union all select 100; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select count(*) over () n, v from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select (select sum(v) from t) s, x from (values (1), (2)) q(x); open c; update t set v = v + 1; fetch next from c; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select sum(v) y from w; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select sum(v) + 1 y from t union all select 7; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select x.v from (select distinct v from t) x; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+-- ## cursors 5 a failing row of a fast-forward cursor
+declare c cursor fast_forward for select 1 / (2 - x) y from (values (1), (2), (3)) v(x); open c; select 'opened'; fetch next from c; fetch next from c; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor static for select 1 / (2 - x) y from (values (1), (2), (3)) v(x); open c; select 'opened'; fetch next from c; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor forward_only read_only for select 1 / (2 - x) y from (values (1), (2), (3)) v(x); open c; select 'opened'; fetch next from c; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor for select 1 / (2 - x) y from (values (1), (2), (3)) v(x); open c; select 'opened'; fetch next from c; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor fast_forward for select sqrt(-100) y; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare @v int = 0; declare c cursor fast_forward for select 1 / @v y; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+create table t (id int primary key, v int); insert t values (1, 1), (2, 0), (3, 1)
+go
+declare c cursor fast_forward for select top 3 1 / v y from t order by v desc; open c; select 'opened'; fetch next from c; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor fast_forward for select sum(1 / v) y from t; open c; select 'opened'; fetch next from c; fetch next from c; close c; deallocate c
+go
+-- ## cursors 6 changes between OPEN and FETCH
+create table t (id int primary key, v int, s varchar(5)); insert t values (1, 1, 'a'), (2, 5, 'b'), (3, 3, 'c')
+go
+declare c cursor fast_forward for select sum(v) y from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select id, v from t order by v desc; open c; update t set v = v + 1; fetch next from c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select top 2 id, v from t order by v desc; open c; update t set v = v + 1; fetch next from c; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select v from t union select 100; open c; update t set v = v + 1; fetch next from c; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select v, count(*) n from t group by v; open c; insert t values (9, 0, 'z'); fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select distinct s from t; open c; update t set s = 'q'; fetch next from c; fetch next from c; close c; deallocate c
+go
+declare c cursor forward_only read_only for select sum(v) y from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor forward_only for select sum(v) y from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor for select sum(v) y from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor static for select sum(v) y from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor forward_only static for select sum(v) y from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select a.id, b.v from t a join t b on a.id = b.id order by b.v; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select row_number() over (order by v desc) r, v from t; open c; update t set v = v + 1; fetch next from c; close c; deallocate c
+go
+declare @x int = 5; declare c cursor fast_forward for select @x y; set @x = 6; open c; set @x = 7; fetch next from c; close c; deallocate c
+go
+declare @x int = 5; declare c cursor fast_forward for select sum(v) + @x y from t; set @x = 6; open c; set @x = 7; fetch next from c; close c; deallocate c
+go
+declare c cursor fast_forward for select @@trancount y, @@rowcount r; open c; begin tran; fetch next from c; commit; close c; deallocate c
+go

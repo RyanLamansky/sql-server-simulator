@@ -769,4 +769,35 @@ public sealed class CursorRpcTests
         _ = await cmd.ExecuteNonQueryAsync(Token);
         HasCount(2, await FetchAsync(connection, (int)handle.Value, 2, 0, 2, Token));
     }
+
+    /// <summary>
+    /// An error computing a fetched row ends the open transaction where it ends
+    /// the batch it would stand in — a conversion's, a domain error's, any
+    /// under XACT_ABORT — and the rows ahead of it arrive; the next fetch
+    /// starts from where this one did (probed 2027-01-01 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("SELECT id, 60 / (qty - 30) FROM dbo.curp", "OFF", 1, 8134, 1)]
+    [DataRow("SELECT id, 60 / (qty - 30) FROM dbo.curp", "ON", 1, 8134, 0)]
+    [DataRow("SELECT id, SQRT(20 - qty) FROM dbo.curp", "OFF", 1, 3623, 0)]
+    [DataRow("SELECT id, CAST(LEFT(name, 1 + 4 * (id / 3)) AS int) FROM dbo.curp WHERE id > 2", "OFF", 1, 245, 0)]
+    [DataRow("SELECT id, 60 / (qty - 30) FROM dbo.curp", "OFF", 2, 8134, 1)]
+    [DataRow("SELECT id, 60 / (qty - 30) FROM dbo.curp", "OFF", 16, 8134, 1)]
+    [DataRow("SELECT id, SQRT(20 - qty) FROM dbo.curp", "OFF", 16, 3623, 0)]
+    public async Task Fetch_AFailingRow_SettlesTheTransaction(string query, string xactAbort, int scrollopt, int number, int expectedCount)
+    {
+        await using var listener = await new Simulation().ListenLocalAsync(0, Token);
+        await using var connection = await OpenWithTableAsync(listener, Token);
+        await using (var begin = new SqlCommand($"SET XACT_ABORT {xactAbort}; BEGIN TRANSACTION", connection))
+            _ = await begin.ExecuteNonQueryAsync(Token);
+        var (handle, _, _, _) = await OpenAsync(connection, query, scrollopt, 1, Token);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var failure = await ThrowsExactlyAsync<SqlException>(() => FetchAsync(connection, handle, 2, 0, 10, Token));
+            AreEqual(number, failure.Number);
+        }
+        await using var count = new SqlCommand("SELECT @@TRANCOUNT", connection);
+        AreEqual(expectedCount, await count.ExecuteScalarAsync(Token));
+    }
 }

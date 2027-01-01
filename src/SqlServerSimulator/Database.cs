@@ -384,6 +384,30 @@ internal sealed partial class Database
     public readonly Lock NameMoves = new();
 
     /// <summary>
+    /// The names the database's types had before a rename or transfer, which
+    /// the text of a module made before it still uses: real keeps the type's id
+    /// with the module, and a backup of one brings it back by these.
+    /// </summary>
+    public readonly CopyOnWriteList<(string Schema, string Name, int UserTypeId)> FormerTypeNames = new([]);
+
+    /// <summary>Remembers the name a type is losing.</summary>
+    public void NoteFormerTypeName(string schema, string name, int userTypeId) =>
+        this.FormerTypeNames.Refill([.. this.FormerTypeNames.Items.Where(former => former.UserTypeId != userTypeId || former.Schema != schema || former.Name != name), (schema, name, userTypeId)]);
+
+    /// <summary>The type among each schema's <paramref name="types"/> last renamed from <paramref name="name"/>.</summary>
+    public bool TryFindFormerlyNamed<T>(Parser.MultiPartName name, Func<Schema, IEnumerable<T>> types, Func<T, int> id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? found)
+        where T : class
+    {
+        found = null;
+        foreach (var (schema, leaf, userTypeId) in this.FormerTypeNames.Items)
+        {
+            if (this.Collation.Equals(leaf, name.Leaf) && (name.ImmediateQualifier is not { } qualifier || this.Collation.Equals(schema, qualifier)))
+                found = this.Schemas.EnumerateValues().SelectMany(types).FirstOrDefault(type => id(type) == userTypeId) ?? found;
+        }
+        return found is not null;
+    }
+
+    /// <summary>
     /// Runs <paramref name="publish"/> with the version a committing
     /// transaction's tracked changes carry — one per transaction that changed
     /// a tracked table of this database — and makes it current only once

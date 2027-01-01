@@ -2884,6 +2884,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal Parser.MultiPartName? ReplayName, ReplayParent;
 
     /// <summary>
+    /// Whether a module's <c>CREATE</c> on this session leaves its body unbound
+    /// and finds a renamed type by a name it once had: <c>RESTORE DATABASE</c>
+    /// brings back a module whose text no longer binds as it was, to fail where
+    /// it is called.
+    /// </summary>
+    internal bool ReplaysUnbound;
+
+    /// <summary>
     /// <c>@@IDENTITY</c>: the last identity value an INSERT on this session
     /// produced, in any scope but a function's. Cleared (set to <c>null</c>)
     /// by an INSERT whose target takes none (<see cref="SettleInsertIdentity"/>),

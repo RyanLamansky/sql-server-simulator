@@ -78,7 +78,7 @@ internal sealed class NextValueFor : Expression
             this.Deferred = new DeferredNextValueRef(scope) { OverBody = context.InOverBody, InTop = context.InTopCount };
             (context.DeferredNextValueRefs ??= []).Add(this.Deferred);
         }
-        else if (scope == NextValueForScope.Nested && context.Batch.IsSkipping)
+        else if (scope == NextValueForScope.Nested && context.Batch.IsSkipping && !context.InDefaultClause)
         {
             // A nested query reading what the batch has yet to create defers
             // with its statement (see StatementContext.PendingCompileRefusal);
@@ -91,7 +91,7 @@ internal sealed class NextValueFor : Expression
                 context.Batch.CurrentStatement.PendingCompileRefusal ??= pendingRefusal;
             }
         }
-        else if (scope == NextValueForScope.Nested)
+        else if (scope == NextValueForScope.Nested && !context.Batch.IsSkipping)
         {
             // Met running, the statement is one the compile deferred.
             var refused = RefusalFor(scope);

@@ -13,23 +13,28 @@ namespace SqlServerSimulator;
 public sealed class IdentityTests
 {
     /// <summary>
-    /// Under IDENTITY_INSERT a row's IDENT_CURRENT reads the rows before it and
-    /// its own value, and over generated ones the last from before the
-    /// statement (probed 2027-01-01 against SQL Server 2025). Rails numbers
-    /// its fixtures so.
+    /// Under IDENTITY_INSERT an IDENT_CURRENT reads the rows before its own,
+    /// and its own where the identity stands ahead of it or the row is alone;
+    /// over generated values it reads the last from before the statement
+    /// (probed 2027-01-01 against SQL Server 2025). Rails numbers its fixtures
+    /// so.
     /// </summary>
     [TestMethod]
-    public void IdentCurrent_InEachRowOfAnInsert()
+    [DataRow("(v, id) values (ident_current('t'), ident_current('t') + ident_incr('t')), (ident_current('t'), ident_current('t') + 1), (ident_current('t'), 10), (0, ident_current('t') + 1)", "2:1 3:2 10:3 11:0 12:11 13:11")]
+    [DataRow("(v, id) values (ident_current('t'), 5), (ident_current('t'), 9), (ident_current('t'), 2)", "2:9 5:1 9:5 10:9 11:9")]
+    [DataRow("(id, v) values (5, ident_current('t')), (9, ident_current('t'))", "5:5 9:9 10:9 11:9")]
+    [DataRow("(v, id) values (ident_current('t'), 5)", "5:5 6:5 7:5")]
+    public void IdentCurrent_InEachRowOfAnInsert(string rows, string expected)
     {
         var simulation = new Simulation();
-        _ = simulation.ExecuteNonQuery("""
+        _ = simulation.ExecuteNonQuery($"""
             create table t (id int not null identity primary key, v int);
             set identity_insert t on;
-            insert t (v, id) values (ident_current('t'), ident_current('t') + ident_incr('t')), (ident_current('t'), ident_current('t') + 1), (ident_current('t'), 10), (0, ident_current('t') + 1);
+            insert t {rows};
             set identity_insert t off;
             insert t (v) values (ident_current('t')), (ident_current('t'))
             """);
-        AreEqual("2:2 3:3 10:10 11:0 12:11 13:11", simulation.ExecuteScalar("select string_agg(concat(id, ':', v), ' ') within group (order by id) from t"));
+        AreEqual(expected, simulation.ExecuteScalar("select string_agg(concat(id, ':', v), ' ') within group (order by id) from t"));
     }
 
     [TestMethod]

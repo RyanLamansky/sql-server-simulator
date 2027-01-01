@@ -713,7 +713,7 @@ partial class Simulation
     /// The name of a default constraint in <paramref name="database"/> whose
     /// expression draws from <paramref name="sequence"/>, or null when none does.
     /// </summary>
-    private static string? DefaultConstraintDrawingFrom(Database database, Sequence sequence)
+    internal static string? DefaultConstraintDrawingFrom(Database database, Sequence sequence)
     {
         foreach (var (_, schema) in database.Schemas)
         {

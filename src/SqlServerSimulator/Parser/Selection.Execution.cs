@@ -2555,8 +2555,8 @@ internal sealed partial class Selection
                 && ((topExpression is not null && !topPercent) || FiltersBeneath(sources, fromClause, grouped: false));
         }
         selection.YieldsOneRow = scalarAggregate && !selection.HasTopOrOffsetOrFetch;
-        selection.YieldsOneRowAtMost = selection.YieldsOneRow
-            || (topExpression is Value { IsLiteral: true, Constant: { IsNull: false } limit } && limit.Type == SqlType.Int32 && limit.AsInt32 == 1 && !topPercent && !topWithTies)
+        selection.YieldsOneRowAtMost = (fromClause.GroupingSets.Count == 0 && (aggregates.Count > 0 || fromClause.Having is not null))
+            || ((topExpression ?? fetchExpression) is Value { IsLiteral: true, Constant: { IsNull: false } limit } && limit.Type == SqlType.Int32 && limit.AsInt32 == 1 && !topPercent && !topWithTies)
             || (sources is [{ BackingTable: { } loneTable, HeapPlan: not null } loneSource] && PinsUniqueKey(loneTable, loneSource, fromClause.Excluders, out _, byOuterRow: true, (parseBatch, resolveColumnType)));
         selection.InstallsRowAddresses = installsRowAddresses;
         selection.CarriesRowAddresses = updatabilityProfile is { Sources.Length: 1 };

@@ -795,13 +795,14 @@ partial class Simulation
         var negative = false;
         if (value is Operator { Character: '-' } minus)
         {
-            // ROWCOUNT's grammar has no sign slot: real reports Msg 102 near
+            // ROWCOUNT takes no negative number: real reports Msg 102 near
             // the '-' rather than reaching its own Msg 507 (probe-confirmed;
-            // the negative value only reaches 507 through a variable).
-            if (!applyTextSize)
-                throw SimulatedSqlException.SyntaxErrorNear(minus);
+            // the negative value only reaches 507 through a variable), though
+            // it takes -0 (probed 2027-01-01 against SQL Server 2025).
             negative = true;
             value = context.GetNextRequired();
+            if (!applyTextSize && !(value is Numeric { Value: { IsNull: false } number } && number.Type == SqlType.Int32 && number.AsInt32 == 0))
+                throw SimulatedSqlException.SyntaxErrorNear(minus);
         }
 
         // The variable form (`SET ROWCOUNT @n`) reads the slot's runtime

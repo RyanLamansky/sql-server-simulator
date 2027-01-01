@@ -130,7 +130,8 @@ partial class Simulation
     /// <summary>The scroll and concurrency options an open's arguments carry, and the variables each reports back through.</summary>
     private sealed class CursorOptionArgs
     {
-        public int Scroll, Cc, RowCountSent;
+        public int Scroll, Cc;
+        public int? RowCountSent;
         public VariableSlot? ScrollSlot, CcSlot, RowCountSlot;
     }
 
@@ -161,7 +162,7 @@ partial class Simulation
                     (options.Cc, options.CcSlot) = (value, argument.OutputSlot);
                     break;
                 default:
-                    (options.RowCountSent, options.RowCountSlot) = (value, argument.OutputSlot);
+                    (options.RowCountSent, options.RowCountSlot) = (argument.Value.IsNull ? null : value, argument.OutputSlot);
                     break;
             }
         }
@@ -258,11 +259,11 @@ partial class Simulation
             _ = options.RowCountSlot?.Value = SqlValue.FromInt32(rowcount);
         if (prepared is { } preparation && !(definitionWithoutParameterized && opening.Error is not null))
         {
-            preparation.Slot.Value = opening.Error is null
+            preparation.Slot.Value = opening.Error is null || opening.RowError is not null
                 ? SqlValue.FromInt32(connection.StorePreparedCursor(preparation.Statement))
                 : SqlValue.Null(SqlType.Int32);
         }
-        if (opening.Error is { } error)
+        if (opening.Refusal is { } error)
         {
             error.SystemProcedureReturnCode = opening.ReturnStatus;
             throw error;
@@ -359,6 +360,8 @@ partial class Simulation
         if (fetching.ReturnStatus != 0)
             SetReturnCode(batch, returnCodeVar, fetching.ReturnStatus);
         yield return ApiCursorResult(fetching.Cursor!.Cursor, fetching.Rows!);
+        if (fetching.RowError is { } failed)
+            throw failed;
     }
 
     /// <summary>
@@ -544,7 +547,7 @@ partial class Simulation
         if (opening.Cursor is { } described)
             _ = CloseApiCursor(connection, described.Handle);
         connection.LastCursorHandle = handleBefore;
-        if (opening.Error is { } error)
+        if (opening.Refusal is { } error)
         {
             error.SystemProcedureReturnCode = opening.ReturnStatus;
             throw error;

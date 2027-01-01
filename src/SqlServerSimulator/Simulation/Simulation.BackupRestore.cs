@@ -586,6 +586,7 @@ partial class Simulation
     /// </summary>
     private void RestoreAsNewDatabase(DatabaseImage image, Database? existing, string targetName, Dictionary<string, string> physicalNames, DatabaseState finalState, DateTime created)
     {
+        var stateBefore = existing?.State ?? DatabaseState.Online;
         var database = image.CreateShell(targetName, physicalNames);
         database.CreateDate = created;
         database.State = DatabaseState.Restoring;
@@ -614,7 +615,15 @@ partial class Simulation
         }
         catch (InvalidOperationException ex)
         {
-            // Left RESTORING, as real leaves a database whose restore failed.
+            // Real would have restored it, so what was there stays.
+            lock (this.Databases)
+            {
+                _ = this.Databases.TryRemove(KeyValuePair.Create(targetName, database));
+                if (existing is not null)
+                    (existing.State, this.Databases[existing.Name]) = (stateBefore, existing);
+            }
+            this.BumpSchemaVersion();
+            this.CatalogRows.Invalidate();
             throw new NotSupportedException($"RESTORE DATABASE couldn't rebuild '{targetName}' from its backup set: {ex.Message}", ex);
         }
         database.State = finalState;

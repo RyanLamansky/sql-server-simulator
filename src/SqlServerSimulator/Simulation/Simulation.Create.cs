@@ -132,6 +132,7 @@ partial class Simulation
             default:
                 return RejectUnknownObjectType(context);
         }
+        using var nextValueScope = ParserScope.Save(ref context.NextValueForRejection);
 
         context.MoveNextRequired();
         // A reserved keyword where the table name belongs is always a syntax
@@ -3607,8 +3608,17 @@ partial class Simulation
         // a CHECK predicate; ALTER TABLE ADD COLUMN's inline CHECK may end
         // the statement.
         context.MoveNextOptional();
+        RefuseNextValueAfterCheck(context);
         return (predicate, definition, notForReplication);
     }
+
+    /// <summary>
+    /// A <c>NEXT VALUE FOR</c> anywhere past a <c>CHECK</c> in its statement,
+    /// a later column's <c>DEFAULT</c> included, is refused as one in the
+    /// <c>CHECK</c> is, though the same clauses the other way round are taken
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static void RefuseNextValueAfterCheck(ParserContext context) => context.RaiseNextValueForFloor(NextValueForScope.Nested);
 
     /// <summary>Parses a CHECK constraint's predicate, the cursor on its first token.</summary>
     private static BooleanExpression ParseCheckExpression(ParserContext context, DeclaringTable declaring)

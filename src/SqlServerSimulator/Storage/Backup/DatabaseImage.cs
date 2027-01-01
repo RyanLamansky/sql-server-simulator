@@ -55,6 +55,9 @@ internal sealed partial class DatabaseImage
     public int[] ReadOnlyFilegroups = [];
     public int[] AutogrowAllFilesFilegroups = [];
     public readonly List<(int SchemaId, int OwnerId)> FixedRoleSchemaOwners = [];
+
+    /// <summary>The names its types had, by which a module may still call them (<see cref="Database.FormerTypeNames"/>).</summary>
+    public readonly List<(string Schema, string Name, int UserTypeId)> FormerTypeNames = [];
     public readonly List<(string Name, int SchemaId, int PrincipalId)> Schemas = [];
     public readonly List<DatabasePrincipal> Principals = [];
     public readonly List<DatabasePermission> Permissions = [];
@@ -156,6 +159,13 @@ internal sealed partial class DatabaseImage
         {
             w.Write(schemaId);
             w.Write(ownerId);
+        }
+        w.Write(this.FormerTypeNames.Count);
+        foreach (var (schema, name, userTypeId) in this.FormerTypeNames)
+        {
+            w.Write(schema);
+            w.Write(name);
+            w.Write(userTypeId);
         }
         w.Write(this.Schemas.Count);
         foreach (var (name, schemaId, principalId) in this.Schemas)
@@ -303,6 +313,8 @@ internal sealed partial class DatabaseImage
         image.AutogrowAllFilesFilegroups = BackupBinary.ReadInts(r);
         for (var i = r.ReadInt32(); i > 0; i--)
             image.FixedRoleSchemaOwners.Add((r.ReadInt32(), r.ReadInt32()));
+        for (var i = r.ReadInt32(); i > 0; i--)
+            image.FormerTypeNames.Add((r.ReadString(), r.ReadString(), r.ReadInt32()));
         for (var i = r.ReadInt32(); i > 0; i--)
             image.Schemas.Add((r.ReadString(), r.ReadInt32(), r.ReadInt32()));
         for (var i = r.ReadInt32(); i > 0; i--)
@@ -458,6 +470,12 @@ internal sealed class ReplayStep
     public string? UnboundSql, Body;
     public bool[] NullableColumns = [];
 
+    /// <summary>The <c>user_type_id</c> of each column of an alias type, 0 for another's.</summary>
+    public int[] AliasTypeIds = [];
+
+    /// <summary>The ids to hand out where the body isn't bound and so draws none of its own, when they aren't <see cref="ObjectIds"/>.</summary>
+    public int[] UnboundObjectIds = [];
+
     /// <summary>
     /// Whether the definition may draw ids beyond <see cref="ObjectIds"/> ahead of
     /// them — a module whose body binds a table-valued parameter, for one — so
@@ -487,6 +505,8 @@ internal sealed class ReplayStep
         w.Write(this.NullableColumns.Length);
         foreach (var nullable in this.NullableColumns)
             w.Write(nullable);
+        BackupBinary.WriteInts(w, this.AliasTypeIds);
+        BackupBinary.WriteInts(w, this.UnboundObjectIds);
     }
 
     public static ReplayStep Read(BinaryReader r) => new()
@@ -508,6 +528,8 @@ internal sealed class ReplayStep
         UnboundSql = BackupBinary.ReadNullable(r),
         Body = BackupBinary.ReadNullable(r),
         NullableColumns = ReadFlags(r),
+        AliasTypeIds = BackupBinary.ReadInts(r),
+        UnboundObjectIds = BackupBinary.ReadInts(r),
     };
 
     private static bool[] ReadFlags(BinaryReader r)

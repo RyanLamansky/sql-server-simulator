@@ -612,3 +612,32 @@ create table m (id int identity primary key, v int, u int unique)
 go
 insert m (v, u) values (ident_current('m'), 1), (ident_current('m'), 2), (ident_current('m'), 2)
 go
+-- ## inserts 74 what stands before an IDENT_CURRENT
+create table t (id int not null identity primary key, v int, w int)
+go
+set identity_insert t on; insert t (v, id) values (ident_current('t'), 5), (ident_current('t'), 9), (ident_current('t'), 2); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (id, v) values (5, ident_current('t')), (9, ident_current('t')), (2, ident_current('t')); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) values (ident_current('t'), 5); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (id, v) values (5, ident_current('t')); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) values (ident_current('t'), ident_current('t') + 1), (ident_current('t'), ident_current('t') + 1); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) values (ident_current('t'), ident_current('t') + 1), (ident_current('t'), 7); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) values (ident_current('t'), 7), (ident_current('t'), ident_current('t') + 1); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id, w) values (ident_current('t'), 7, ident_current('t')), (ident_current('t'), 8, ident_current('t')); set identity_insert t off; select id, v, w from t order by id
+go
+truncate table t; declare @i int = 5, @j int = 9; set identity_insert t on; insert t (v, id, w) values (ident_current('t'), @i, ident_current('t')), (ident_current('t'), @j, ident_current('t')); set identity_insert t off; select id, v, w from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) select ident_current('t'), x from (values (5), (9), (2)) q(x); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) values (1, 5), (ident_current('t'), 9), (ident_current('t'), 10); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert t (v, id) values (ident_current('t') * 10, 5), (ident_current('t') * 10, 5 + 4); set identity_insert t off; select id, v from t order by id
+go
+truncate table t; set identity_insert t on; insert top (2) t (v, id) values (ident_current('t'), ident_current('t') + 1), (ident_current('t'), ident_current('t') + 1), (ident_current('t'), ident_current('t') + 1); set identity_insert t off; select id, v from t order by id
+go

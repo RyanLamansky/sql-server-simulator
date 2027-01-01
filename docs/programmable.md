@@ -436,7 +436,7 @@ The body walk re-tokenizes the stored source and lifts every dotted name chain o
 | `DROP TABLE` / `DROP VIEW` / `DROP FUNCTION` of a referenced object | **Msg 3729** state 1 — `Cannot DROP TABLE 'dbo.t' because it is being referenced by object 'v'.` |
 | `ALTER` / `CREATE OR ALTER` of a referenced view or function | **Msg 3729** state 3 — `Cannot ALTER 'dbo.f' because it is being referenced by object 'v'.` (no object kind in the wording; the altered module is the error's Procedure attribution) |
 | `ALTER TABLE DROP COLUMN` / `ALTER COLUMN` of a referenced column | **Msg 5074** — the module joins the constraint / index blocker list as `The object 'v' is dependent on column 'a'.`, ordered after DEFAULT and before indexes; see [`alter-table.md`](alter-table.md) |
-| `sp_rename` of a referenced table or column | **Msg 15336** — `Object 'dbo.t' cannot be renamed because the object participates in enforced dependencies.` (echoes `@objname` as passed) |
+| `sp_rename` of a referenced table or column | **Msg 15336** — `Object 'dbo.t' cannot be renamed because the object participates in enforced dependencies.` (echoes `@objname` as passed); so is that of a function or sequence a `DEFAULT`, `CHECK` or computed column uses (probed 2027-01-01) |
 | `ALTER SCHEMA … TRANSFER` of a referenced object | **Msg 15348** — `Cannot transfer a schemabound object.` |
 
 Deliberately *not* blocked, each probe-confirmed: `ALTER TABLE … ADD` a new column; `TRUNCATE TABLE` on a referenced table; `ALTER SCHEMA … TRANSFER` of the schema-bound module itself; and every one of these against a **non**-schema-bound dependent, where real's late binding lets the DROP / ALTER through and the dependent breaks at its next call.

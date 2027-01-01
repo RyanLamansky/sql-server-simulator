@@ -24,7 +24,7 @@ public sealed class ReopenedConnectionTests
         // Set by each command as it starts, or by a statement around what it runs, which leaves them as they were.
         "executionTimeout", "executionDeadline", "executionCancelledByUser", "TransactionIdAtExecutionStart", "LastBegunTransactionId", "AttentionEndedWrite", "CancelledUnderXactAbort", "XeModuleRows", "XeCallRows",
         "LockTimeoutBehindAttempt", "OpenTryFrames", "NestingLevel", "ExecutesqlLevels", "ExecutesqlCallerLevels", "InlinedBodyDepth", "NestedTriggersThisRequest", "AtomicBlockDepth", "InsertExecActive", "RunningLogonTriggers", "TriggerNestLevel", "TriggerTransactionEnded",
-        "TriggerReplacedTransaction", "LogonUnitCommitted", "TriggerUnitDoomed", "TriggerBodyErrorRaised", "SuppressDdlTriggers", "RefreshesModule", "PinnedUtcNow", "ReplayDefaultSchema",
+        "TriggerReplacedTransaction", "LogonUnitCommitted", "TriggerUnitDoomed", "TriggerBodyErrorRaised", "SuppressDdlTriggers", "RefreshesModule", "PinnedUtcNow", "ReplayDefaultSchema", "ReplaysUnbound",
         // Set by the KILL it goes with.
         "recoverable",
         // A linked server's, put to sleep to be replaced.

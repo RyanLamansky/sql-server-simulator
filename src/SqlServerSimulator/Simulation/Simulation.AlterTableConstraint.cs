@@ -396,6 +396,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var definition = context.CanonicalDefinitionFrom(predicateStart, predicate: true) ?? $"({context.SourceTextFrom(predicateStart)})";
         context.MoveNextOptional();
+        RefuseNextValueAfterCheck(context);
 
         if (context.Batch.IsSkipping)
         {
@@ -531,6 +532,29 @@ partial class Simulation
         return true;
     }
 
+    /// <summary>Whether the rest of an <c>ALTER TABLE … ADD</c> list, from the cursor on, holds a <c>UNIQUE CLUSTERED</c> constraint.</summary>
+    private static bool AddsClusteredFurtherOn(ParserContext context)
+    {
+        if (context.Token is not Operator { Character: ',' })
+            return false;
+        var checkpoint = context.SaveCheckpoint();
+        try
+        {
+            Token? before = null;
+            for (var depth = 0; context.Token is { } token && token is not Operator { Character: ';' }; before = token, context.MoveNextOptional())
+            {
+                depth += token switch { Operator { Character: '(' } => 1, Operator { Character: ')' } => -1, _ => 0 };
+                if (depth == 0 && token is ReservedKeyword { Keyword: Keyword.Clustered } && before is ReservedKeyword { Keyword: Keyword.Unique })
+                    return true;
+            }
+            return false;
+        }
+        finally
+        {
+            context.RestoreCheckpoint(checkpoint);
+        }
+    }
+
     /// <summary>
     /// Parses a <c>PRIMARY KEY (cols)</c> or <c>UNIQUE (cols)</c> clause and
     /// applies it. PK rejects nullable columns (Msg 8111) and a second PK on
@@ -649,10 +673,12 @@ partial class Simulation
         }
 
         // A PRIMARY KEY written without CLUSTERED over a table that already has
-        // a clustered index takes a nonclustered one (probed 2026-10-05 against
-        // SQL Server 2025).
+        // a clustered index, or gets one further on in the statement, takes a
+        // nonclustered one (probed 2026-10-05 and 2027-01-01 against SQL
+        // Server 2025).
         var isClustered = clustered ?? (kind == KeyConstraintKind.PrimaryKey
-            && !table.KeyConstraints.Exists(static k => k.IsClustered) && !table.Indexes.Exists(static ix => ix.IsClustered));
+            && !table.KeyConstraints.Exists(static k => k.IsClustered) && !table.Indexes.Exists(static ix => ix.IsClustered)
+            && !AddsClusteredFurtherOn(context));
         RejectIndexShapeForTable(table, explicitName, isClustered, isColumnstore: false, indexOptions, hasFilter: false, hasInclude: false);
         if (IsCompressedOverSparse(table.Columns, indexOptions))
             throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.CompressedIndexOverSparseColumns(name));

@@ -369,6 +369,9 @@ internal sealed class Cursor(
 
     // STATIC: frozen projected values, walked by index.
     private List<SqlValue[]>? staticRows;
+
+    /// <summary>Whether the query fails computing the row after the last of <see cref="staticRows"/>.</summary>
+    private bool failsPastRows;
     // KEYSET: ordered snapshot of the member rows (membership frozen at OPEN),
     // matched per FETCH by Selection.CursorIdentityMatches.
     private List<Selection.CursorRow>? keysetIdentities;
@@ -431,12 +434,9 @@ internal sealed class Cursor(
         switch (this.Sensitivity)
         {
             case CursorSensitivity.Static:
-                // SET ROWCOUNT caps the population as it caps a SELECT (probed
-                // 2026-10-06 against SQL Server 2025: @@CURSOR_ROWS reads the cap).
-                using (new Selection.CursorReads(batch, cursorPlan: null))
-                    this.staticRows = [.. this.Selection.Execute(batch).WithRowCountLimit(batch.Connection.RowCountLimit).RowBytes.Select(b => StaticWorktableRow(RowDecoder.DecodeRow(this.Selection.Schema, b)))];
+                this.staticRows = this.FastForward && this.Selection.ComputesAtFirstFetch ? null : [.. this.RowsOfQuery(batch)];
                 this.position = -1;
-                batch.Connection.LastCursorRows = this.FastForward ? -1 : this.staticRows.Count;
+                batch.Connection.LastCursorRows = this.FastForward ? -1 : this.staticRows!.Count;
                 break;
             case CursorSensitivity.Keyset:
                 // OPEN is where a TOP / OFFSET / FETCH limit picks membership;
@@ -477,6 +477,7 @@ internal sealed class Cursor(
             throw SimulatedSqlException.CursorNotOpen(state: 1);
         this.ReleaseScrollLocks(connection);
         this.staticRows = null;
+        this.failsPastRows = false;
         this.keysetIdentities = null;
         this.dynamicLast = null;
         this.dynamicOrder = null;
@@ -741,6 +742,14 @@ internal sealed class Cursor(
     }
 
     /// <summary>
+    /// A fetched row as <paramref name="batch"/>'s principal reads it: one
+    /// without <c>UNMASK</c> fetches masked values, as its <c>SELECT</c> would
+    /// (probed 2026-09-27 against SQL Server 2025).
+    /// </summary>
+    public SqlValue[] AsRead(BatchContext batch, SqlValue[] values) =>
+        DataMasking.Applying(batch, this.Selection.ColumnMasks) is { } masking ? DataMasking.MaskRowForStorage(values, masking, this.Selection.Schema) : values;
+
+    /// <summary>
     /// <paramref name="values"/> extended by its <c>ROWSTAT</c>: 1 for a
     /// fetched row, 2 for a keyset member deleted out from under the cursor.
     /// </summary>
@@ -813,9 +822,9 @@ internal sealed class Cursor(
         if (!this.IsOpen)
             throw SimulatedSqlException.CursorNotOpen(state: 2);
         this.EnsureDirectionAllowed(direction);
-        this.stood = (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids);
+        this.stood = this.Place;
         var (status, values) = this.Sensitivity == CursorSensitivity.Static
-            ? this.FetchStatic(direction, offset)
+            ? this.FetchStatic(batch, direction, offset)
             : this.FetchLive(batch, direction, offset);
         this.OnKeysetHole = status == -2;
         this.FetchStatus = status;
@@ -843,9 +852,15 @@ internal sealed class Cursor(
     /// no row a positioned write can reach (probed 2026-12-30 against SQL
     /// Server 2025).
     /// </summary>
-    public void PutFetchedRowBack()
+    public void PutFetchedRowBack() => this.ReturnTo(this.stood);
+
+    /// <summary>Where the cursor stands, for <see cref="ReturnTo"/>.</summary>
+    public (int Position, Selection.CursorRow? Last, bool BeforeFirst, bool AfterLast, (int Page, int Slot)?[]? Rids) Place => (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids);
+
+    /// <summary>Puts the cursor back where it stood, on no row.</summary>
+    public void ReturnTo((int Position, Selection.CursorRow? Last, bool BeforeFirst, bool AfterLast, (int Page, int Slot)?[]? Rids) place)
     {
-        (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, _) = this.stood;
+        (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, _) = place;
         this.CurrentRids = null;
         this.optimisticSnapshot = null;
         this.OnKeysetHole = false;
@@ -981,9 +996,44 @@ internal sealed class Cursor(
         return row;
     }
 
-    private (int, SqlValue[]?) FetchStatic(FetchDirection direction, long offset)
+    /// <summary>The rows of the cursor's query, read under what the session reads at now.</summary>
+    private IEnumerable<SqlValue[]> RowsOfQuery(BatchContext batch)
     {
-        var count = this.staticRows!.Count;
+        // SET ROWCOUNT caps the population as it caps a SELECT (probed
+        // 2026-10-06 against SQL Server 2025: @@CURSOR_ROWS reads the cap).
+        using (new Selection.CursorReads(batch, cursorPlan: null))
+        {
+            foreach (var row in this.Selection.Execute(batch).WithRowCountLimit(batch.Connection.RowCountLimit).RowBytes)
+                yield return StaticWorktableRow(RowDecoder.DecodeRow(this.Selection.Schema, row));
+        }
+    }
+
+    /// <summary>
+    /// Computes the rows of a query <c>OPEN</c> read nothing of, keeping those
+    /// ahead of one that fails: the fetch that comes to it raises its error,
+    /// and so does each after it (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private List<SqlValue[]> ReadAtFirstFetch(BatchContext batch)
+    {
+        var rows = new List<SqlValue[]>();
+        try
+        {
+            foreach (var row in this.RowsOfQuery(batch))
+                rows.Add(row);
+        }
+        catch (SimulatedSqlException) when (rows.Count > this.position + 1)
+        {
+            this.failsPastRows = true;
+        }
+        return rows;
+    }
+
+    private (int, SqlValue[]?) FetchStatic(BatchContext batch, FetchDirection direction, long offset)
+    {
+        if (this.failsPastRows && this.position + 1 >= this.staticRows!.Count)
+            (this.staticRows, this.failsPastRows) = (null, false);
+        this.staticRows ??= this.ReadAtFirstFetch(batch);
+        var count = this.staticRows.Count;
         if (!this.TryMoveIndex(direction, offset, count))
         {
             this.CurrentRids = null;

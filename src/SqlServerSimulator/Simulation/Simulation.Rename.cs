@@ -261,7 +261,9 @@ partial class Simulation
                 throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
             // A schema-bound module's reference is by name, so real refuses to
             // rename out from under one — Msg 15336, echoing @objname as passed.
-            if (SchemaBinding.FindReferencingModule(database, found) is not null)
+            // A constraint's or computed column's is too, of a function or a
+            // sequence (probed 2027-01-01 against SQL Server 2025).
+            if (SchemaBinding.FindReferencingModule(database, found) is not null || SchemaBinding.FindReferencingConstraint(database, found) is not null)
                 throw SimulatedSqlException.RenameParticipatesInEnforcedDependencies(objName, column: false);
 
             // Real refuses a read-only database only once the rename has

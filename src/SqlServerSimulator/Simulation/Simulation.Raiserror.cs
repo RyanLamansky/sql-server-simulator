@@ -281,17 +281,11 @@ partial class Simulation
     private static SqlValue ParseRaiserrorArgument(BatchContext batch, RaiserrorArgument position)
     {
         var context = batch.Parser;
-        var negate = false;
-        switch (context.Token)
-        {
-            case Operator { Character: '-' }:
-                negate = true;
-                context.MoveNextRequired();
-                break;
-            case Operator { Character: '+' }:
-                context.MoveNextRequired();
-                break;
-        }
+        // A plus is none of the grammar (probed 2027-01-01 against SQL Server
+        // 2025).
+        var negate = context.Token is Operator { Character: '-' };
+        if (negate)
+            context.MoveNextRequired();
 
         SqlValue value;
         switch (context.Token)

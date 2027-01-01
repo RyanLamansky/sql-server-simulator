@@ -23,7 +23,6 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class MergeTests
 {
-    /// <summary>A <c>VALUES</c> source's columns take their types from every row, and one of nothing but NULL takes any (probed 2026-12-30 against SQL Server 2025).</summary>
     /// <summary>
     /// An upsert whose source may match a row twice lists its rows by the key,
     /// NULLs first, or the inserts ahead of the rest where no unique key is
@@ -57,6 +56,32 @@ public sealed class MergeTests
         AreEqual(expected, string.Join(' ', rows));
     }
 
+    /// <summary>
+    /// Identity values are drawn in the order of the unique key the ON equates
+    /// where the target has a clustered index, the key's column is of the
+    /// source's kind of type and no clause deletes, and in the source's order
+    /// otherwise (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("k int primary key", "k", "update set v = s.v", "1 2 7 8 13 30")]
+    [DataRow("k bigint primary key", "k", "update set v = s.v", "1 2 7 8 13 30")]
+    [DataRow("k int unique clustered", "k", "update set v = s.v", "1 2 7 8 13 30")]
+    [DataRow("k int primary key nonclustered", "k", "update set v = s.v", "13 8 7 2 30 1")]
+    [DataRow("k int unique", "k", "update set v = s.v", "13 8 7 2 30 1")]
+    [DataRow("k int unique, z int default 0 index cz clustered", "k", "update set v = s.v", "1 2 7 8 13 30")]
+    [DataRow("k int primary key", "c", "update set v = s.v", "13 8 7 2 30 1")]
+    [DataRow("k nvarchar(9) primary key", "c", "update set v = s.v", "13 8 7 2 30 1")]
+    [DataRow("k varchar(9) primary key", "c", "update set v = s.v", "1 13 2 30 7 8")]
+    [DataRow("k int primary key", "k", "delete", "13 8 7 2 30 1")]
+    public void Upsert_DrawsIdentityInRealsOrder(string key, string source, string matched, string expected) =>
+        AreEqual(expected, new Simulation().ExecuteScalar($"""
+            create table s (k int, v int, c varchar(9)); insert s select x, 1, x from (values (13), (8), (7), (2), (30), (1)) q(x);
+            create table t (r int identity, {key}, v int);
+            merge t using s on t.k = s.{source} when matched then {matched} when not matched then insert (k, v) values (s.{source}, s.v);
+            select string_agg(cast(k as varchar(9)), ' ') within group (order by r) from t
+            """));
+
+    /// <summary>A <c>VALUES</c> source's columns take their types from every row, and one of nothing but NULL takes any (probed 2026-12-30 against SQL Server 2025).</summary>
     [TestMethod]
     [DataRow("values (1, null), (2, '2020-01-02')", "d", "1:~,2:2020-01-02")]
     [DataRow("values (1, null), (2, null)", "d", "1:~,2:~")]

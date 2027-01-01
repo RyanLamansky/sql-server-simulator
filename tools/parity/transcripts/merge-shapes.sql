@@ -1372,3 +1372,75 @@ exec sp_executesql N'merge d using (select @a k, @b v) e on d.k = e.k when match
 go
 exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) when not matched by source then delete output isnull(inserted.k, deleted.k), $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 70, 101, 11, 102, 2, 103
 go
+-- ## merge-shapes 128 identity values of an upsert by key and type
+create table s (k int, v int, c varchar(9), d datetime2, e bigint); insert s values (13, 1, '13', '2026-01-13', 13), (8, 1, '8', '2026-01-08', 8), (7, 1, '7', '2026-01-07', 7), (2, 1, '2', '2026-01-02', 2), (30, 1, '30', '2026-01-30', 30), (1, 1, '1', '2026-01-01', 1)
+go
+create table a (r int identity, k int primary key, v int); create table b (r int identity, k int primary key nonclustered, v int); create table c (r int identity, k int unique, v int); create table d (r int identity, k varchar(9) primary key, v int); create table e (r int identity, k datetime primary key, v int); create table f (r int identity, k bigint primary key, v int); create table g (r int identity, k int unique clustered, v int); create table h (r int identity, k nvarchar(9) primary key, v int); create table i (r int identity primary key, k int, v int, unique (k)); create table j (r int identity, k smallint primary key, v int)
+go
+merge a t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge d t using s on t.k = s.c when matched then update set v = s.v when not matched then insert (k, v) values (s.c, s.v) output inserted.r, inserted.k;
+go
+merge f t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge g t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge h t using s on t.k = s.c when matched then update set v = s.v when not matched then insert (k, v) values (s.c, s.v) output inserted.r, inserted.k;
+go
+merge j t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table a
+go
+merge a t using s on t.k = s.c when matched then update set v = s.v when not matched then insert (k, v) values (s.c, s.v) output inserted.r, inserted.k;
+go
+truncate table a
+go
+merge a t using s on t.k = s.e when matched then update set v = s.v when not matched then insert (k, v) values (s.e, s.v) output inserted.r, inserted.k;
+go
+truncate table a
+go
+truncate table a
+go
+truncate table a
+go
+merge a t using s on t.k = s.k and s.v = 1 when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table a; truncate table b
+go
+declare @p int = 9, @q int = 4, @x int = 6; merge a t using (values (@p, 1), (@q, 1), (@x, 1)) s (k, v) on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table a
+go
+declare @p bigint = 9, @q bigint = 4, @x bigint = 6; merge a t using (values (@p, 1), (@q, 1), (@x, 1)) s (k, v) on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table f
+go
+declare @p int = 9, @q int = 4, @x int = 6; merge f t using (values (@p, 1), (@q, 1), (@x, 1)) s (k, v) on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table h
+go
+declare @p varchar(9) = '9', @q varchar(9) = '4', @x varchar(9) = '6'; merge h t using (values (@p, 1), (@q, 1), (@x, 1)) s (k, v) on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table d
+go
+declare @p nvarchar(9) = '9', @q nvarchar(9) = '4', @x nvarchar(9) = '6'; merge d t using (values (@p, 1), (@q, 1), (@x, 1)) s (k, v) on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+-- ## merge-shapes 129 identity values into a heap, and beside another clustered index
+create table s (k int, v int); insert s values (13, 1), (8, 1), (7, 1), (2, 1), (30, 1), (1, 1)
+go
+create table a (r int identity, k int unique, v int, z int default 0 index cz clustered); create table b (r int identity primary key, k int unique, v int); create table c (r int identity, k int, v int, index ux unique (k)); create table d (r int identity, k int, v int, z int default 0 index cz clustered, index ux unique (k)); create table e (r int identity primary key, k int, v int, index ux unique (k))
+go
+merge a t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge b t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge c t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge d t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge e t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table b
+go
+merge b t using s on t.k = s.k when matched then delete when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go

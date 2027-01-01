@@ -493,6 +493,7 @@ internal sealed partial class Selection
             intoTarget: left.IntoTarget, destColumnSchema: combinedDestSchema, updatabilityRejection: SetOperationRejection(kind, left, right))
         {
             IntoDataSpace = left.IntoDataSpace,
+            PassesRowsOn = kind == SetOpKind.UnionAll && left.IsBranchPassingRowsOn && right.IsBranchPassingRowsOn,
             IsBareConstantRow = isBareConstantRows,
             ReadsStorage = readsStorage,
             // A set operation reads its branches' rows as a whole, so a branch

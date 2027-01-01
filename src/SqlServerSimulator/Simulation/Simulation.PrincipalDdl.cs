@@ -324,14 +324,19 @@ partial class Simulation
         LockChangedPrincipal(context.Batch, database, userName, options.NewName);
         if (!database.Principals.TryGetValue(userName, out var user)
             || user.TypeCode == "R"
-            || !PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.Alter, PermissionChecker.ClassDatabasePrincipal, user.PrincipalId, 0))
+            || !MayAlterUser(context.Batch, database, user, renames: options.NewName is not null, remaps: options.Login is not null))
         {
             throw SimulatedSqlException.CannotAlterUser(userName);
         }
         // dbo and guest refuse every option — a new name, a login, a default
-        // schema (probed 2026-10-06 against SQL Server 2025).
-        if (user.PrincipalId is Database.DboPrincipalId or Database.GuestPrincipalId)
+        // schema (probed 2026-10-06 against SQL Server 2025) — but for guest's
+        // default schema where guest may come in, as master's does in the tests
+        // of Kotlin's Exposed.
+        if (user.PrincipalId == Database.DboPrincipalId
+            || (user.PrincipalId == Database.GuestPrincipalId && !(options is { NewName: null, Login: null, DefaultSchema: not null } && IsGuestAccessible(database))))
+        {
             throw SimulatedSqlException.CannotAlterDatabaseOwnerUser(user.Name);
+        }
         // DEFAULT_SCHEMA = NULL parses, and is refused as the statement runs
         // with a severity-16 Msg 102 naming the option (probed 2026-10-06
         // against SQL Server 2025).
@@ -356,6 +361,23 @@ partial class Simulation
         }
         RecordDdlEvent(context, "ALTER_USER", null, user.Name, "SQL USER", principalElements: PrincipalEventElements(database, database.Principals[user.Name]));
         return true;
+    }
+
+    /// <summary>
+    /// Whether the caller may alter <paramref name="user"/>, by Microsoft's
+    /// account of <c>ALTER USER</c>: a new name takes <c>ALTER ANY USER</c>, and
+    /// <c>CONTROL</c> of the database where the user has it, another login
+    /// <c>CONTROL</c>, and the rest <c>ALTER</c> on the user, or being that user.
+    /// </summary>
+    private static bool MayAlterUser(BatchContext batch, Database database, DatabasePrincipal user, bool renames, bool remaps)
+    {
+        var controls = PermissionEnforcement.HasDatabasePermission(batch, database, Permission.Control);
+        return controls
+            || (!remaps && (renames
+                ? PermissionEnforcement.HoldsDatabasePermission(batch, database, "ALTER ANY USER")
+                    && !PermissionChecker.IsGranted(database, user.PrincipalId, Permission.Control, PermissionChecker.ClassDatabase, 0, 0)
+                : batch.Connection.Security.Effective.DatabasePrincipalId == user.PrincipalId
+                    || PermissionEnforcement.HoldsPermission(batch, database, Permission.Alter, PermissionChecker.ClassDatabasePrincipal, user.PrincipalId, 0)));
     }
 
     /// <summary>

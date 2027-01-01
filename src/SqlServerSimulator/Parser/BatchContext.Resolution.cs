@@ -877,7 +877,7 @@ internal sealed partial class BatchContext
         if (!this.TryResolveTypeSchema(name, out var schema)
             || !schema.TableTypes.TryGetValue(name.Leaf, out tableType))
         {
-            return false;
+            return this.Connection.ReplaysUnbound && this.CurrentDatabase.TryFindFormerlyNamed(name, static schema => schema.TableTypes.EnumerateValues(), static type => type.UserTypeId, out tableType);
         }
         return this.LockResolved(schema.TableTypes, name.Leaf, tableType) || this.TryResolveTableType(name, out tableType);
     }
@@ -895,8 +895,8 @@ internal sealed partial class BatchContext
     public bool TryResolveAliasType(MultiPartName name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AliasType? aliasType)
     {
         aliasType = null;
-        return this.TryResolveTypeSchema(name, out var schema)
-            && schema.AliasTypes.TryGetValue(name.Leaf, out aliasType);
+        return (this.TryResolveTypeSchema(name, out var schema) && schema.AliasTypes.TryGetValue(name.Leaf, out aliasType))
+            || (this.Connection.ReplaysUnbound && this.CurrentDatabase.TryFindFormerlyNamed(name, static schema => schema.AliasTypes.EnumerateValues(), static type => type.UserTypeId, out aliasType));
     }
 
     /// <summary>

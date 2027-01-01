@@ -1158,10 +1158,11 @@ partial class Simulation
                 rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Batch), column);
             }
 
-            // The identity a row gives comes first, so that an IDENT_CURRENT in
-            // another of its cells reads it (probed 2027-01-01 against SQL
-            // Server 2025).
-            var identityFirst = givesIdentity ? Array.IndexOf(destinationColumns, identityColumn) : 0;
+            // A row's cells are taken as the list names their columns, and an
+            // IDENT_CURRENT after the identity reads the one it gives; only a
+            // lone row's identity comes first wherever it stands (probed
+            // 2027-01-01 against SQL Server 2025).
+            var identityFirst = givesIdentity && valueTuples!.Count == 1 ? Array.IndexOf(destinationColumns, identityColumn) : 0;
             for (var turn = 0; turn < destinationColumns.Length; turn++)
             {
                 var i = turn > identityFirst ? turn : turn == 0 ? identityFirst : turn - 1;

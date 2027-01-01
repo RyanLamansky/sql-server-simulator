@@ -203,4 +203,25 @@ public sealed class SequenceContextRejectionTests
         _ = sim.ExecuteNonQuery("delete u from n u join (select next value for dbo.s as v) d on u.id = d.v");
         AreEqual(2, sim.ExecuteScalar("select count(*) from n"));
     }
+
+    /// <summary>A CHECK refuses what stands after it in its statement, a DEFAULT of another column, and not what stands before it (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table x (b int check (b > 0), d int default (next value for dbo.s1))", 11719)]
+    [DataRow("create table x (b int, check (b > 0), d int default (next value for dbo.s1))", 11719)]
+    [DataRow("create table x (b int constraint ckb check (b > 0) default (next value for dbo.s1))", 11719)]
+    [DataRow("create table x (b int default (next value for dbo.s1) check (b > 0))", 0)]
+    [DataRow("create table x (d int default (next value for dbo.s1), b int check (b > 0))", 0)]
+    [DataRow("create table x (b int, c as b + 1, d int default (next value for dbo.s1))", 0)]
+    [DataRow("alter table h add b int check (b > 0), d int default (next value for dbo.s1)", 11719)]
+    [DataRow("alter table h add constraint ck check (a > 0), constraint df default (next value for dbo.s1) for a", 11719)]
+    [DataRow("alter table h add d int default (next value for dbo.s1), constraint ck check (a > 0)", 0)]
+    public void ACheck_RefusesADefaultAfterIt(string statement, int error)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create sequence s1 start with 1", "create table h (a int)");
+        if (error == 0)
+            _ = simulation.ExecuteNonQuery($"{statement}; select next value for s1");
+        else
+            _ = simulation.AssertSqlError(statement, error);
+    }
 }

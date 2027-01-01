@@ -87,4 +87,41 @@ public sealed class PrincipalOptionTests
         _ = simulation.ExecuteNonQuery(Setup);
         _ = simulation.ExecuteNonQuery(statement);
     }
+
+    /// <summary>
+    /// Who may alter a user, by Microsoft's account of it: the user its own
+    /// default schema, a holder of ALTER on it anyone's, ALTER ANY USER a name
+    /// short of one holding CONTROL, and CONTROL alone the login.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a", "select 1", "alter user a with default_schema = x", true)]
+    [DataRow("a", "select 1", "alter user b with default_schema = x", false)]
+    [DataRow("a", "select 1", "alter user a with name = c", false)]
+    [DataRow("a", "grant alter on user::b to a", "alter user b with default_schema = x", true)]
+    [DataRow("a", "grant alter on user::b to a", "alter user b with name = c", false)]
+    [DataRow("a", "grant alter any user to a", "alter user b with name = c", true)]
+    [DataRow("a", "grant alter any user to a; grant control to b", "alter user b with name = c", false)]
+    [DataRow("a", "grant alter any user to a; alter role db_owner add member b", "alter user b with name = c", false)]
+    [DataRow("a", "grant alter any user to a", "alter user b with login = l2", false)]
+    [DataRow("a", "grant control to a", "alter user b with login = l2", true)]
+    public void AlterUser_ByWhomItIsAllowed(string caller, string grants, string statement, bool allowed)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create login l1 with password = 'Passw0rd!x'; create login l2 with password = 'Passw0rd!x'", "create user a without login; create user b for login l1", grants);
+        var run = $"execute as user = '{caller}'; {statement}; revert";
+        if (allowed)
+            _ = simulation.ExecuteNonQuery(run);
+        else
+            _ = simulation.AssertSqlError(run, 15151);
+    }
+
+    /// <summary>The default schema of guest can be set where guest may come in, as Kotlin's Exposed does in master, and nowhere else.</summary>
+    [TestMethod]
+    public void Guest_TakesADefaultSchemaInMaster()
+    {
+        var simulation = new Simulation();
+        AreEqual("zs", simulation.ExecuteScalar("use master; alter user guest with default_schema = zs; select default_schema_name from sys.database_principals where name = 'guest'"));
+        _ = simulation.AssertSqlError("use master; alter user guest with name = other", 15150);
+        _ = simulation.AssertSqlError("use simulated; alter user guest with default_schema = zs", 15150);
+    }
 }

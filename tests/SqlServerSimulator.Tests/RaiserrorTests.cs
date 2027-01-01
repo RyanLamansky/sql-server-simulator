@@ -640,4 +640,11 @@ public sealed class RaiserrorTests
     [DataRow("exec sp_executesql N'raiserror(''m'', 13, 10)'")]
     public void Severity13_LeavesTheTransaction(string raise)
         => AreEqual("1 1 13", new Simulation().ExecuteScalar($"create table t (i int); begin tran; insert t values (1); begin try {raise} end try begin catch select concat(@@trancount, ' ', xact_state(), ' ', error_severity()) end catch"));
+
+    /// <summary>No argument takes a plus (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("raiserror('%d', 16, 1, +1)")]
+    [DataRow("raiserror('%d', +16, 1, 1)")]
+    [DataRow("raiserror('%d', 16, +1, 1)")]
+    public void APlus_Msg102(string statement) => _ = new Simulation().AssertSqlError(statement, 102);
 }

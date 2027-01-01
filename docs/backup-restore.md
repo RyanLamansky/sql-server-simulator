@@ -88,8 +88,10 @@ Modules replay their stored definition verbatim, under the `QUOTED_IDENTIFIER` a
 What a feature keeps as no more than values travels as those values, ids and dates included, and is put back as an object rather than replayed ([`DatabaseImage.Features.cs`](../src/SqlServerSimulator/Storage/Backup/DatabaseImage.Features.cs)): XML, spatial, JSON and vector indexes, full-text catalogs, stoplists and indexes with their document ids, change tracking with its history, the period and the history table of system versioning, edge constraints, the defaults and rules bound to columns and types, DDL trigger order and change data capture.
 A module created `WITH ENCRYPTION` keeps its text for this alone (`SchemaObject.EncryptedText`).
 A module is created under the name it has, which its text needn't be once `sp_rename` or `ALTER SCHEMA … TRANSFER` moved it (`SimulatedDbConnection.ReplayName`), and a trigger on the table it is on.
-A view or inline function that no longer binds, its table or a column of it gone since, comes back as it was, failing where it is read as it did before: made over a row of typed `NULL`s, then given its own body (`ReplayStep.UnboundSql`), so that one broken view doesn't cost the restore.
-Such a view's columns keep their types but for an alias type, which comes back as its base.
+A module that no longer binds, its table or a column of it gone since, comes back as it was, failing where it is called or read as it did before, so that one broken procedure doesn't cost the restore: its body is left unbound (`SimulatedDbConnection.ReplaysUnbound`), and a view or inline function, whose columns its body gives, is made over a row of typed `NULL`s and then given it (`ReplayStep.UnboundSql`).
+So is a view or inline function that binds but to other columns than it had, a `SELECT *` over a table that got one or one over a column retyped since, until it is refreshed there too.
+A type a module's text still calls by the name it had is found by that name (`Database.FormerTypeNames`).
+A restore that fails for what the simulator can't yet make again leaves the database it was to replace.
 A memory-optimized table durable in its schema alone comes back empty.
 
 Partition functions and schemes come back as values under their own ids, and each table's, key's and index's placement on a scheme is stamped on the recreated object, since a partition is never stored apart.
@@ -220,6 +222,7 @@ Going back restores that image, in place where the source's definitions haven't 
 - `RESTORE DATABASE … WITH RECOVERY` alone combined with a stop point, and `RESTORE LOG` of a full or differential set its LSNs don't refuse.
 - Striped media (more than one device), `TAPE` and `URL` devices written as such (a registered tape device is refused as real's Linux server refuses it), `MIRROR TO`, encryption, `BACKUP`'s `EXPIREDATE` / `RETAINDAYS` / `FILE_SNAPSHOT` / `RESTART`, `BACKUP LOG … WITH STANDBY`, `METADATA_ONLY`, and `RESTORE`'s `PASSWORD` / `MEDIAPASSWORD` / `RESTART` / `FILESTREAM`.
 - Backing up a database holding CLR assemblies, modules or types, a graph table renamed since it was made, or the `GENERATED ALWAYS` columns of a ledger table.
+- A module whose type was renamed and another made under the old name since, which comes back with the new one until it is refreshed.
 - Restoring `model` or `msdb`.
 - Detaching, attaching or snapshotting a database holding what a backup can't yet carry (above); `@keepfulltextindexfile` has nothing to keep.
 - Attaching a database whose log was lost without a clean shutdown, which no simulator detach leaves.

@@ -103,6 +103,15 @@ internal static class Ownership
             _ = from.TryRemove(name, out _);
             to[newName] = moved;
         }
+        switch (moved)
+        {
+            case AliasType alias:
+                database.NoteFormerTypeName(alias.Schema.Name, name, alias.UserTypeId);
+                break;
+            case TableType tableType:
+                database.NoteFormerTypeName(tableType.Schema.Name, name, tableType.UserTypeId);
+                break;
+        }
     }
 
     /// <summary>

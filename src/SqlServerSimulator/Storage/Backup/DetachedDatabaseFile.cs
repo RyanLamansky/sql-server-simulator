@@ -15,7 +15,7 @@ internal sealed class DetachedDatabaseFile
     private static readonly byte[] Magic = "SQLSIMDF"u8.ToArray();
 
     /// <summary>Bumped whenever the layout below changes.</summary>
-    private const int FormatVersion = 4;
+    private const int FormatVersion = 5;
 
     /// <summary>The detached database's <c>database_guid</c>, which every one of its files carries.</summary>
     public Guid DatabaseGuid;

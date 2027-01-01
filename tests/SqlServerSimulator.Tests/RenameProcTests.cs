@@ -647,4 +647,20 @@ public sealed class RenameProcTests
         create index ix_k on r (k);
 
         """;
+
+    /// <summary>A function or sequence a constraint or computed column uses keeps its name and schema (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("f1", "a int default dbo.f1()")]
+    [DataRow("f2", "a int check (dbo.f2(a) = 1)")]
+    [DataRow("f2", "a int, c as dbo.f2(a)")]
+    [DataRow("s1", "a int default next value for s1")]
+    [DataRow("s1", "a int default (1 + next value for dbo.s1)")]
+    public void AnObjectAConstraintUses_StaysAsItIs(string name, string columns)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create schema zs", "create function f1() returns int as begin return 1 end", "create function f2(@a int) returns int as begin return 1 end", "create sequence s1 start with 1", $"create table t ({columns})");
+        _ = simulation.AssertSqlError($"exec sp_rename '{name}', 'other'", 15336);
+        _ = simulation.AssertSqlError($"alter schema zs transfer dbo.{name}", 15348);
+        _ = simulation.ExecuteNonQuery($"drop table t; exec sp_rename '{name}', 'other'; alter schema zs transfer dbo.other");
+    }
 }

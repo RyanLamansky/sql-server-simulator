@@ -77,7 +77,7 @@ Past a single query it rides the same seams: a derived table's, CTE's, view's, i
 A recursive CTE's columns take its branches' masks as a set operation's do; a mask only a recursive branch brings, whose value the next iteration may move to any other column, masks every column, or every masked one where it adds to a column's own; a built-in rowset function's columns (`STRING_SPLIT`, `OPENJSON`, `GENERATE_SERIES`, the `REGEXP_*` ones, `.nodes()`) read `default()` when an argument reads a masked column, as a user function's do (unprobed, the stricter reading).
 
 The sinks, each applying its plan's masks for the executing principal:
-- a SELECT's result set, a cursor's `FETCH`, a statement-level FOR JSON / untyped FOR XML document (its rows masked before serializing — a nested FOR JSON column inside it reads as a bare `xxxx`); a statement-level `FOR XML … TYPE` document reads as `<masked />` whole;
+- a SELECT's result set, a cursor's `FETCH` and an API cursor's `sp_cursorfetch`, a statement-level FOR JSON / untyped FOR XML document (its rows masked before serializing — a nested FOR JSON column inside it reads as a bare `xxxx`); a statement-level `FOR XML … TYPE` document reads as `<masked />` whole;
 - `SELECT … INTO` and `INSERT … SELECT`, which store the masked values;
 - `INSERT … VALUES ((SELECT masked …))`, which stores `default()` of the value's type whatever the column's function;
 - `UPDATE … SET`, which stores the masked value of its expression at the target column's type — `SET s = s + '!'` overwrites the column with its own mask, `SET plain = LEFT(s, 2)` stores `xxxx` into a `varchar(20)` — and through a view masks each view column as its base column;

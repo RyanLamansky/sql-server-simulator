@@ -286,6 +286,28 @@ public sealed class DataMaskingTests
     public void Cursor_FetchesMaskedValues() =>
         AreEqual("xxxx", AsUser(Seeded(), "declare c cursor for select s from t where id = 1; open c; fetch next from c"));
 
+    /// <summary>The procedures JDBC's, R2DBC's and ODBC's drivers read a server cursor through, for every kind of cursor.</summary>
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(8)]
+    [DataRow(16)]
+    [DataRow(8208)]
+    public void ApiCursor_FetchesMaskedValues(int scrollopt)
+    {
+        using var connection = Seeded().CreateOpenConnection();
+        using var reader = connection.CreateCommand($"execute as user = 'u'; declare @h int, @s int = {scrollopt}, @c int = 1, @n int = 1; exec sp_cursoropen @h output, N'select s from t where id = 1', @s output, @c output, @n output; exec sp_cursorfetch @h, 2, 0, 1").ExecuteReader();
+        var read = "";
+        do
+        {
+            while (reader.Read())
+                read += reader.GetString(0);
+        }
+        while (reader.NextResult());
+        AreEqual("xxxx", read);
+    }
+
     [TestMethod]
     public void TableVariable_MasksForItsReader() =>
         AreEqual("xxxx", new Simulation().ExecuteScalar("create user u without login; execute as user = 'u'; declare @t table (a varchar(10) masked with (function = 'default()')); insert @t values ('abc'); select a from @t"));

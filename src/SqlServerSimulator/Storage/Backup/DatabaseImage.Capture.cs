@@ -73,6 +73,7 @@ partial class DatabaseImage
         }
         foreach (var (schemaId, ownerId) in database.FixedRoleSchemaOwners)
             image.FixedRoleSchemaOwners.Add((schemaId, ownerId));
+        image.FormerTypeNames.AddRange(database.FormerTypeNames.Items);
         foreach (var (_, principal) in database.Principals)
         {
             image.Principals.Add(new DatabasePrincipal(principal.PrincipalId, principal.Name, principal.TypeCode, principal.TypeDescription,
@@ -284,26 +285,56 @@ partial class DatabaseImage
             MayDrawMoreIds = true,
             SortKey = module.ObjectId,
             ObjectIds = ModuleObjectIds(module),
+            UnboundObjectIds = module is MultiStatementTableValuedFunction multi ? [.. OwnedObjectIds(multi).Order(), multi.ObjectId, multi.ObjectId] : [],
             QuotedIdentifier = module.UsesQuotedIdentifier,
             AnsiNulls = module.UsesAnsiNulls,
             CreateDate = module.CreateDate,
         };
         if (module is Trigger { Parent: var parent } && schema is not null)
             (step.ParentSchema, step.ParentName) = (schema.Database.Schemas.EnumerateValues().First(candidate => candidate.SchemaId == parent.SchemaId).Name, parent.Name);
+        NoteColumns(step, module);
+        this.Steps.Add(step);
+    }
+
+    /// <summary>Has <paramref name="step"/> carry the columns <paramref name="module"/>, a view or inline function, was bound with.</summary>
+    private static void NoteColumns(ReplayStep step, SchemaObject module)
+    {
         if (module switch
         {
             View view => (view.BodyText, view.DefinedColumns ?? view.OutputColumns),
             InlineTableValuedFunction function => (function.BodyText, function.OutputColumns),
             _ => ((string, HeapColumn[])?)null,
-        } is var (body, columns) && step.Sql.LastIndexOf(body, StringComparison.Ordinal) is >= 0 and var at)
+        } is not var (body, columns) || step.Sql.LastIndexOf(body, StringComparison.Ordinal) is not (>= 0 and var at))
         {
-            var typed = columns.Select(static column => $"CAST(NULL AS {TypeSql(column.PlainType, column.SpelledNumeric)}){(column.Collation is { } collation ? " COLLATE " + collation : "")} AS {Quote(column.Name)}");
-            step.UnboundSql = $"{step.Sql[..at]}SELECT {string.Join(", ", typed)} {step.Sql[(at + body.Length)..]}";
-            step.Body = body;
-            step.NullableColumns = Array.ConvertAll(columns, static column => column.Nullable);
+            return;
         }
-        this.Steps.Add(step);
+        var typed = columns.Select(static column => $"CAST(NULL AS {TypeSql(column.PlainType, column.SpelledNumeric)}){(column.Collation is { } collation ? " COLLATE " + collation : "")} AS {Quote(column.Name)}");
+        step.UnboundSql = $"{step.Sql[..at]}SELECT {string.Join(", ", typed)} {step.Sql[(at + body.Length)..]}";
+        step.Body = body;
+        step.NullableColumns = Array.ConvertAll(columns, static column => column.Nullable);
+        step.AliasTypeIds = Array.ConvertAll(columns, static column => column.AliasType?.UserTypeId ?? 0);
     }
+
+    /// <summary>
+    /// Whether <paramref name="module"/>, made again from its text, came back
+    /// with the columns it was bound with: a <c>SELECT *</c> takes in a column
+    /// its table has got since, and any other reads one retyped since, until
+    /// the module is refreshed.
+    /// </summary>
+    private static bool KeptItsColumns(ReplayStep step, SchemaObject? module)
+    {
+        if (step.UnboundSql is null || module is null or View { IsSchemaBound: true } or UserDefinedFunction { IsSchemaBound: true })
+            return true;
+        var remade = new ReplayStep { Sql = step.Sql };
+        NoteColumns(remade, module);
+        return remade.UnboundSql == step.UnboundSql && remade.NullableColumns.AsSpan().SequenceEqual(step.NullableColumns) && remade.AliasTypeIds.AsSpan().SequenceEqual(step.AliasTypeIds);
+    }
+
+    /// <summary>The ids of the constraints of a multi-statement function's return table.</summary>
+    private static IEnumerable<int> OwnedObjectIds(MultiStatementTableValuedFunction function) =>
+        function.KeyConstraints.Select(static key => key.ObjectId)
+            .Concat(function.CheckConstraints.Select(static check => check.ObjectId))
+            .Concat(function.OutputColumns.Where(static column => column.DefaultConstraint is not null).Select(static column => column.DefaultConstraint!.ObjectId));
 
     /// <summary>
     /// The ids a module's <c>CREATE</c> draws, in order: binding a DML
@@ -322,11 +353,7 @@ partial class DatabaseImage
             case MultiStatementTableValuedFunction function when function.KeyConstraints.Length != 0 || function.CheckConstraints.Length != 0
                 || Array.Exists(function.OutputColumns, static column => column.DefaultConstraint is not null):
                 {
-                    var owned = function.KeyConstraints.Select(static key => key.ObjectId)
-                        .Concat(function.CheckConstraints.Select(static check => check.ObjectId))
-                        .Concat(function.OutputColumns.Where(static column => column.DefaultConstraint is not null).Select(static column => column.DefaultConstraint!.ObjectId))
-                        .Append(function.ObjectId)
-                        .ToArray();
+                    int[] owned = [.. OwnedObjectIds(function), function.ObjectId];
                     var first = owned.Min();
                     return [.. Enumerable.Range(first, owned.Max() - first + 1)];
                 }

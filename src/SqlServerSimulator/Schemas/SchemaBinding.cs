@@ -89,16 +89,24 @@ internal static class SchemaBinding
     }
 
     /// <summary>
-    /// The CHECK or DEFAULT constraint whose definition calls
-    /// <paramref name="function"/>, or the table a computed column of which
-    /// does, or null. Such a constraint pins the
-    /// function as a schema-bound module would — dropping or altering it is
-    /// Msg 3729 naming the constraint (probed 2026-10-01 against SQL Server
-    /// 2025). The stored definition spells a call <c>[schema].[name](</c>.
+    /// The CHECK or DEFAULT constraint whose definition calls the function or
+    /// draws from the sequence <paramref name="target"/> is, or the table a
+    /// computed column of which does, or null. Such a constraint pins it as a
+    /// schema-bound module would — dropping or altering a function is Msg 3729
+    /// naming the constraint (probed 2026-10-01 against SQL Server 2025). The
+    /// stored definition spells a call <c>[schema].[name](</c>.
     /// </summary>
-    internal static string? FindReferencingConstraint(Database database, UserDefinedFunction function)
+    internal static string? FindReferencingConstraint(Database database, SchemaObject target)
     {
-        var call = $"[{function.Schema.Name}].[{function.Name}](";
+        var call = target switch
+        {
+            UserDefinedFunction function => $"[{function.Schema.Name}].[{function.Name}](",
+            _ => null,
+        };
+        if (target is Sequence sequence)
+            return Simulation.DefaultConstraintDrawingFrom(database, sequence);
+        if (call is null)
+            return null;
         foreach (var (_, schema) in database.Schemas)
         {
             foreach (var (_, table) in schema.HeapTables)
