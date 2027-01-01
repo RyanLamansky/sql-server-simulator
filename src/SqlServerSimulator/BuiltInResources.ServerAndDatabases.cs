@@ -1237,7 +1237,7 @@ internal static partial class BuiltInResources
             yield return [
                 SqlValue.FromSystemName(db.Name),
                 SqlValue.FromInt32(id),
-                nullInt,
+                db.SnapshotOf is { } source ? SqlValue.FromInt32(source.Id) : nullInt,
                 SqlValue.FromVarbinary(Ownership.OwnerSid(db)),
                 SqlValue.FromDateTime(db.CreateDate),
                 SqlValue.FromByte((byte)db.CompatibilityLevel),
@@ -1261,7 +1261,7 @@ internal static partial class BuiltInResources
                     _ => online,
                 },
                 SqlValue.FromBoolean(db.IsInStandby), // is_in_standby
-                falseBit,
+                SqlValue.FromBoolean(db.SnapshotOf is not null), // is_cleanly_shutdown
                 Switch(DatabaseSwitches.SupplementalLogging),
                 SqlValue.FromByte((byte)(snapshotOn ? 1 : 0)),
                 SqlValue.FromNVarchar(snapshotOn ? "ON" : "OFF"),
@@ -1869,9 +1869,9 @@ internal static partial class BuiltInResources
         foreach (var (db, id) in Parser.Expressions.DbId.DatabasesWithIds(batch.Connection.Simulation))
         {
             var chain = db.BackupChain;
-            foreach (var file in db.FilesInOrder())
+            foreach (var file in db.FilesOnDisk())
             {
-                var common = FileRowCells(db, file);
+                var common = FileRowCells(db, file, isSparse: db.SnapshotOf is not null);
                 var differentialBase = !file.IsLog && chain.DifferentialBaseBlock is not null;
                 yield return
                 [
@@ -1901,7 +1901,7 @@ internal static partial class BuiltInResources
     /// <c>sys.database_files</c> takes all but that last one. A file of a <c>READ_ONLY</c> filegroup reports <c>is_read_only</c>
     /// (probed 2026-09-27 against SQL Server 2025).
     /// </summary>
-    private static SqlValue[] FileRowCells(Database database, DatabaseFile file)
+    private static SqlValue[] FileRowCells(Database database, DatabaseFile file, bool isSparse = false)
     {
         var falseBit = SqlValue.FromBoolean(false);
         var readOnly = !file.IsLog && database.IsFilegroupReadOnly(file.DataSpaceId);
@@ -1921,7 +1921,7 @@ internal static partial class BuiltInResources
             SqlValue.FromInt32(file.Growth),
             falseBit,
             SqlValue.FromBoolean(readOnly),
-            falseBit,
+            SqlValue.FromBoolean(isSparse),
             SqlValue.FromBoolean(file.IsPercentGrowth),
             falseBit,
             falseBit,

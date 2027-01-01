@@ -259,11 +259,21 @@ partial class Simulation
         }
 
         var simulation = context.Batch.Connection.Simulation;
+        // One that can't be dropped holds none of the others back, and each
+        // has its error (probed 2027-01-01 against SQL Server 2025).
+        var refused = new List<SimulatedSqlException>();
         while (true)
         {
             if (context.Token is not Name nameToken)
                 return false;
-            DropOneDatabase(context, simulation, nameToken.Value, ifExists);
+            try
+            {
+                DropOneDatabase(context, simulation, nameToken.Value, ifExists);
+            }
+            catch (SimulatedSqlException refusal) when (!refusal.EndedLockWait)
+            {
+                refused.Add(refusal);
+            }
 
             // The name is a single token; peek the next for the comma separator.
             context.MoveNextOptional();
@@ -271,7 +281,12 @@ partial class Simulation
                 break;
             context.MoveNextRequired();
         }
-        return true;
+        return refused.Count switch
+        {
+            0 => true,
+            1 => throw refused[0],
+            _ => throw SimulatedSqlException.Aggregate(refused),
+        };
     }
 
     /// <summary>
@@ -292,9 +307,11 @@ partial class Simulation
         // severity 14 state 20 (probe-confirmed).
         if (!PermissionEnforcement.HasDatabaseDdlAuthority(context.Batch, Permission.AlterAnyDatabase))
             throw SimulatedSqlException.DropDatabasePermissionDenied(name);
+        if (simulation.Databases.TryGetValue(name, out var target))
+            simulation.RejectWhileSnapshotsExist(target, "drop", 2);
         if (BuiltInToken.Comparer.Equals(context.CurrentDatabase.Name, name))
             throw SimulatedSqlException.CannotDropDatabaseInUse(name, state: 3);
-        if (simulation.Databases.TryGetValue(name, out var target) && !HasDatabaseToItself(context.Batch, target))
+        if (target is not null && !HasDatabaseToItself(context.Batch, target))
             throw SimulatedSqlException.CannotDropDatabaseInUse(name, state: 4);
         bool removed;
         Database? droppedDatabase;

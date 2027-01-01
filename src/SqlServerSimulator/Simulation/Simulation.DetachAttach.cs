@@ -94,6 +94,9 @@ partial class Simulation
             throw SimulatedSqlException.DbccDatabasePermissionDenied(batch.Connection.Security.Effective.LoginName, "detachdb", database.Name);
         if (ReferenceEquals(batch.Connection.CurrentDatabase, database))
             throw SimulatedSqlException.DetachDatabaseInUse(database.Name, state: 3);
+        if (database.SnapshotOf is not null)
+            throw SimulatedSqlException.DetachOfSnapshot();
+        simulation.RejectWhileSnapshotsExist(database, "DETACH", 1);
         if (!HasDatabaseToItself(batch, database))
             throw SimulatedSqlException.DetachDatabaseInUse(database.Name, state: 2);
         var restoring = database.State == DatabaseState.Restoring;

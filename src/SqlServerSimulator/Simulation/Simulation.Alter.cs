@@ -112,7 +112,7 @@ partial class Simulation
         {
             target = ResolveAlterDatabaseTarget(context, afterDatabase);
         }
-        catch (SimulatedSqlException ex) when (ex.Number is 5011 or 5052)
+        catch (SimulatedSqlException ex) when (ex.Number is 5011 or 5052 or 5093)
         {
             refusal = ex;
             target = context.CurrentDatabase;
@@ -123,6 +123,7 @@ partial class Simulation
         if (refusal is not null)
             batch.SkipModeFlag = true;
         bool parsed;
+        var renames = false;
         // Only SET reports a refusal with Msg 5069 after it; the COLLATE,
         // MODIFY, ADD and REMOVE forms name a database that doesn't exist with
         // Msg 911 instead, and a read-only one with a plain Msg 3906 (probed
@@ -150,7 +151,7 @@ partial class Simulation
                 {
                     ReservedKeyword { Keyword: Keyword.File } => TryParseAlterDatabaseModifyFile(context, target),
                     Name { Value: var what } when BuiltInToken.Equals(what, "FILEGROUP") => TryParseAlterDatabaseModifyFilegroup(context, target),
-                    _ => TryParseAlterDatabaseModifyName(context, target),
+                    _ => renames = TryParseAlterDatabaseModifyName(context, target),
                 },
                 ReservedKeyword { Keyword: Keyword.Add } => TryParseAlterDatabaseFilegroup(context, target, add: true),
                 Name remove when BuiltInToken.Equals(remove.Value, "REMOVE") => TryParseAlterDatabaseFilegroup(context, target, add: false),
@@ -167,7 +168,11 @@ partial class Simulation
         }
 
         if (parsed && refusal is not null)
-            throw SimulatedSqlException.FollowedByAlterDatabaseFailed(refusal);
+        {
+            throw refusal.Number == 5093 && renames
+                ? SimulatedSqlException.RenameOfSnapshot()
+                : SimulatedSqlException.FollowedByAlterDatabaseFailed(refusal);
+        }
         if (parsed)
             RecordServerDdlEvent(context, "ALTER_DATABASE", target.Name, loginName: null);
         return parsed;
@@ -194,7 +199,10 @@ partial class Simulation
         if (!context.Batch.IsSkipping && !PermissionEnforcement.HasDatabasePermission(context.Batch, target, Permission.Alter))
             throw SimulatedSqlException.AlterDatabasePermissionDenied(target.Name);
         // A database in the middle of a restore takes no ALTER DATABASE (probed 2026-10-16 against SQL Server 2025).
-        return !context.Batch.IsSkipping && target.State == DatabaseState.Restoring ? throw SimulatedSqlException.AlterDatabaseWhileRestoring() : target;
+        return context.Batch.IsSkipping ? target
+            : target.State == DatabaseState.Restoring ? throw SimulatedSqlException.AlterDatabaseWhileRestoring()
+            : target.SnapshotOf is not null ? throw SimulatedSqlException.AlterDatabaseOfSnapshot()
+            : target;
     }
 
     /// <summary>

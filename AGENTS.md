@@ -267,7 +267,7 @@ A rule that binds code outside its own feature is in the engine notes, under [wh
 - [grammar](docs/grammar.md): statement parsers, separators, reserved keywords, QUOTED_IDENTIFIER, statements refused as unbuilt
 - [sqllogictest](docs/sqllogictest.md): differential testing and its traps
 - [bacpac-loader](docs/bacpac-loader.md): `ImportBacpac`, the BCP wire format
-- [backup-restore](docs/backup-restore.md): BACKUP, RESTORE, the log chain, the server's disk, detach and attach
+- [backup-restore](docs/backup-restore.md): BACKUP, RESTORE, database snapshots, the log chain, the server's disk, detach and attach
 - [bulk-and-adhoc](docs/bulk-and-adhoc.md): BULK INSERT, OPENROWSET, OPENDATASOURCE
 - [linked-servers](docs/linked-servers.md): four-part names, OPENQUERY, `EXEC … AT`, loopback servers
 - [tds-endpoint](docs/tds-endpoint.md): the network listener, RPC, API cursors, MARS over the wire, COLMETADATA, DONE tokens

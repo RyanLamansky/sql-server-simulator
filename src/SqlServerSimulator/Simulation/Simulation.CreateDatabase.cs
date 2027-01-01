@@ -95,11 +95,19 @@ partial class Simulation
 
         string? collationName = null;
         var options = new CreateDatabaseOptions();
-        string? unbuiltForm = null;
+        string? snapshotSource = null;
         AttachOptions? attach = null;
+        // A snapshot reads past a collation to refuse it.
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Collate })
+        {
+            if (context.GetNextRequired() is not UnquotedString collationToken)
+                return false;
+            collationName = collationToken.Value;
+            context.MoveNextOptional();
+        }
         switch (context.Token)
         {
-            case ReservedKeyword { Keyword: Keyword.For }:
+            case ReservedKeyword { Keyword: Keyword.For } when collationName is null:
                 var rebuildLog = IsBareWord(context.GetNextRequired(), "ATTACH_REBUILD_LOG");
                 if (!rebuildLog && !IsBareWord(context.Token, "ATTACH"))
                     throw SimulatedSqlException.SyntaxErrorNear(context.Token, state: 23);
@@ -115,19 +123,12 @@ partial class Simulation
                     throw SimulatedSqlException.SyntaxErrorNear(context);
                 if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Of })
                     throw SimulatedSqlException.SyntaxErrorNear(context);
-                if (context.GetNextRequired() is not Name)
+                if (context.GetNextRequired() is not Name { Value: var snapshotOf })
                     throw SimulatedSqlException.SyntaxErrorNear(context);
+                snapshotSource = snapshotOf;
                 context.MoveNextOptional();
-                unbuiltForm = "A database snapshot (CREATE DATABASE … AS SNAPSHOT OF)";
-                break;
+                goto default;
             default:
-                if (context.Token is ReservedKeyword { Keyword: Keyword.Collate })
-                {
-                    if (context.GetNextRequired() is not UnquotedString collationToken)
-                        return false;
-                    collationName = collationToken.Value;
-                    context.MoveNextOptional();
-                }
                 if (context.Token is ReservedKeyword { Keyword: Keyword.With })
                 {
                     do
@@ -182,8 +183,14 @@ partial class Simulation
             RecordServerDdlEvent(context, "CREATE_DATABASE", databaseName, loginName: null);
             return true;
         }
-        if (unbuiltForm is not null)
-            throw new NotSupportedException($"{unbuiltForm} isn't modeled by the simulator.");
+        if (snapshotSource is not null)
+        {
+            var snapshot = this.CreateDatabaseSnapshot(context.Batch, databaseName, snapshotSource, groups, logFiles, collates: collationName is not null);
+            LogDatabaseStartup(context.Batch, snapshot);
+            ExtendedEvents.XeObjectEvents.NoteDatabase(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, snapshot);
+            RecordServerDdlEvent(context, "CREATE_DATABASE", databaseName, loginName: null);
+            return true;
+        }
         if (partial)
         {
             if (ConfigurationInUse(ContainedDatabaseAuthenticationConfigurationId) == 0)

@@ -297,7 +297,7 @@ partial class Simulation
     {
         foreach (var (_, database) in this.Databases)
         {
-            foreach (var file in database.FilesInOrder())
+            foreach (var file in database.FilesOnDisk())
             {
                 if (!file.IsContainer && CanonicalServerPath(file.PhysicalName) is { } canonical)
                     yield return canonical;

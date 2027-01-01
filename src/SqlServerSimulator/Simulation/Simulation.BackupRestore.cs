@@ -161,6 +161,8 @@ partial class Simulation
         var connection = batch.Connection;
         if (!this.Databases.TryGetValue(databaseName, out var database))
             throw SimulatedSqlException.BackupDatabaseDoesNotExist(databaseName, verb);
+        if (database.SnapshotOf is not null)
+            throw SimulatedSqlException.BackupOfSnapshot(verb);
         if (!database.WaitForSingleUserSlot(connection))
             throw SimulatedSqlException.FollowedByBackupTerminating(SimulatedSqlException.DatabaseInSingleUserUse(database.Name), verb);
         // NO_TRUNCATE reaches a restoring database at another state (probed 2026-10-16 against SQL Server 2025).
@@ -563,7 +565,7 @@ partial class Simulation
             {
                 if (ReferenceEquals(other, existing))
                     continue;
-                if (other.FilesInOrder().Any(held => held.PhysicalName.Equals(path, StringComparison.OrdinalIgnoreCase)))
+                if (other.FilesOnDisk().Any(held => held.PhysicalName.Equals(path, StringComparison.OrdinalIgnoreCase)))
                 {
                     conflicts.Add((file.Name, path, other.Name));
                     break;

@@ -131,7 +131,7 @@ To find out what takes the space, have the filter print each table's name and `D
 
 ## Backup and restore
 
-`BACKUP DATABASE … TO DISK` and `RESTORE DATABASE … FROM DISK` work, so a suite can capture a database once and put it back before every test the way it would against SQL Server.
+`BACKUP DATABASE … TO DISK` and `RESTORE DATABASE … FROM DISK` work, and so do database snapshots, so a suite can capture a database once and put it back before every test the way it would against SQL Server.
 Restoring a database that still has the backup's definitions only replaces its data, which takes a fraction of a second even for a database of a few hundred tables.
 
 The backup file is the simulator's own format, readable only by the simulator build that wrote it — not a real `.bak`.
@@ -208,7 +208,7 @@ The larger areas not built yet:
 
 - Encryption: certificates and keys loaded from files, module signing, Always Encrypted with secure enclaves and transparent data encryption.
 - Server infrastructure: endpoints, Resource Governor, availability groups and replication.
-- External data and storage: PolyBase external tables and data sources, ledger tables, database snapshots and FILESTREAM.
+- External data and storage: PolyBase external tables and data sources, ledger tables and FILESTREAM.
 - Execution plans: `SET SHOWPLAN_*` describes each statement without an operator tree, and `SET STATISTICS XML` returns no plans.
 
 Running a `CREATE ASSEMBLY` routine executes the assembly's code inside your process.

@@ -318,11 +318,13 @@ The single sources of truth are `Simulation.SystemDatabaseIds` (the system name�
 `CREATE DATABASE <name> [CONTAINMENT = …] [ON … [LOG ON …]] { FOR ATTACH … | AS SNAPSHOT OF … | [COLLATE <collation>] [WITH <option>, …] }` (`Simulation.CreateDatabase.cs`): the name is a single identifier (bare or bracketed, so `[app b-2]` with spaces works); `COLLATE` sets the new database's collation (default = the server collation, mirroring `model.collation`); the `ON … [LOG ON …]` file list becomes the database's files and filegroups ([`database-options.md`](database-options.md#files-and-filegroups)); `WITH TRUSTWORTHY` and `DB_CHAINING` set the two flags, and `CATALOG_COLLATION = DATABASE_DEFAULT`, `LEDGER = OFF`, `FILESTREAM (…)` and `PERSISTENT_LOG_BUFFER = OFF` change nothing here.
 The clauses take real's order and grammar, so a word out of place is Msg 102 or 156 near it with real's state, and an option only a contained database takes is **Msg 12808**, `CONTAINMENT = PARTIAL` with the server option off **Msg 12824** and `FOR ATTACH` without a file list **Msg 1829** (probed 2026-10-15 against SQL Server 2025).
 `FOR ATTACH` and `FOR ATTACH_REBUILD_LOG` attach a detached database's files ([`backup-restore.md`](backup-restore.md#detach-and-attach)).
-A contained database, a snapshot, a ledger database, a persistent log buffer and the `SQL_Latin1_General_CP1_CI_AS` catalog collation raise `NotSupportedException`.
+`AS SNAPSHOT OF` makes a database snapshot ([`backup-restore.md`](backup-restore.md#database-snapshots)).
+A contained database, a ledger database, a persistent log buffer and the `SQL_Latin1_General_CP1_CI_AS` catalog collation raise `NotSupportedException`.
 A duplicate name raises **Msg 1801**.
 The database registers with the smallest-free id (above) and is immediately usable via `USE`.
 
-`DROP DATABASE [IF EXISTS] <name> [, …]` (`Simulation.Drop.cs`): a system database raises **Msg 3708**; the **executing** session sitting in the target (`USE foo; DROP DATABASE foo`) raises **Msg 3702**, as does a database another session still uses twenty seconds later; a missing database raises **Msg 3701** unless `IF EXISTS` (then a silent no-op).
+`DROP DATABASE [IF EXISTS] <name> [, …]` (`Simulation.Drop.cs`): a system database raises **Msg 3708**; the **executing** session sitting in the target (`USE foo; DROP DATABASE foo`) raises **Msg 3702**, as does a database another session still uses twenty seconds later; a missing database raises **Msg 3701** unless `IF EXISTS` (then a silent no-op), and one with a database snapshot **Msg 3709**.
+Each name of a list is tried, and has its own error (probed 2027-01-01 against SQL Server 2025).
 Dropping an `OFFLINE` database leaves its files on the server's disk, attachable, where an online database's go with it (probed 2026-10-16 against SQL Server 2025).
 Removing the database frees its id for reuse.
 A session uses the database it is in, one a module it runs is in, one its transaction touched and one a statement of its reads as it runs, a reader's until it is closed.

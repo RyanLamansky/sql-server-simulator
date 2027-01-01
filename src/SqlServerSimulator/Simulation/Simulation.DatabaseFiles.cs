@@ -194,7 +194,7 @@ partial class Simulation
     {
         foreach (var (_, database) in simulation.Databases)
         {
-            foreach (var file in database.FilesInOrder())
+            foreach (var file in database.FilesOnDisk())
             {
                 if (file != except && file.PhysicalName.Equals(path, StringComparison.OrdinalIgnoreCase))
                     return true;

@@ -58,6 +58,13 @@ partial class Simulation
         List<BackupDeviceTarget>? devices = null;
         if (context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.From })
         {
+            var from = context.SaveCheckpoint();
+            if (context.GetNextRequired() is Name { Value: var source } && BuiltInToken.Equals(source, "DATABASE_SNAPSHOT"))
+            {
+                this.ParseRevert(context, batch, databaseName, verb);
+                return true;
+            }
+            context.RestoreCheckpoint(from);
             devices = ParseBackupDevices(context, batch, verb);
         }
         else if (context.Token is not null && context.Token is not ReservedKeyword { Keyword: Keyword.With } && !IsStatementBoundary(context.Token))
@@ -95,9 +102,17 @@ partial class Simulation
             return true;
         }
         if (existing is not null)
+        {
             this.RejectRestoreWithoutPermission(batch, existing, verb);
+            if (existing.SnapshotOf is not null)
+                throw SimulatedSqlException.BackupOfSnapshot(verb);
+            if (this.SnapshotsOf(existing) is [var snapshot, ..])
+                throw SimulatedSqlException.FollowedByBackupTerminating(SimulatedSqlException.DatabaseHasSnapshots("RESTORE", snapshot.Name, 1), verb);
+        }
         else if (!PermissionEnforcement.HasDatabaseDdlAuthority(batch, Permission.CreateAnyDatabase))
+        {
             throw SimulatedSqlException.BackupPermissionDenied("CREATE DATABASE", MasterDatabaseName, verb);
+        }
         // A database the restoring session is in is refused before the device
         // is opened (probed 2026-10-19 against SQL Server 2025).
         if (existing is not null && ReferenceEquals(connection.CurrentDatabase, existing))

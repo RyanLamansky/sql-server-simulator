@@ -1,6 +1,6 @@
 # BACKUP and RESTORE
 
-`BACKUP DATABASE` (full and differential) and `BACKUP LOG` to `DISK`, tail-log backups, detaching and attaching databases, `RESTORE DATABASE` and `RESTORE LOG` sequences — a full set, then differential and log sets onto a database left restoring, point-in-time stops and marks, `STANDBY`, and the recovery that ends them — the `RESTORE` forms that only read a device, msdb's history of all of them, and the server's disk the backup tooling reads and tidies.
+`BACKUP DATABASE` (full and differential) and `BACKUP LOG` to `DISK`, tail-log backups, detaching and attaching databases, `RESTORE DATABASE` and `RESTORE LOG` sequences — a full set, then differential and log sets onto a database left restoring, point-in-time stops and marks, `STANDBY`, and the recovery that ends them — database snapshots and the way back to one, the `RESTORE` forms that only read a device, msdb's history of all of them, and the server's disk the backup tooling reads and tidies.
 Behavior was probed 2026-10-11 against SQL Server 2022 (16.0.1200) on Windows.
 The progress and summary messages, the refusals for a missing set or device, a new name over existing files, the restoring session's own database and a transaction, and the whole single-user admission sequence (the holder's `ROLLBACK IMMEDIATE`, Msg 924 on `USE` and on a three-part name, Msg 4060 at login, Msg 5064 to another session's `MULTI_USER`, the holder's restore, the first session in once the holder leaves) were re-checked the same day against SQL Server 2025 on Linux and matched.
 SQL Server 2025 on Linux creates a missing directory on a backup's path, nested ones included, refusing only where it can't (operating system error 5); with `OpenServerFile`, whether a path can be written is the host's answer, and the in-memory disk writes any.
@@ -165,8 +165,27 @@ Ola Hallengren's SQL Server Maintenance Solution (version 2026-09-12 15:02:38) i
 Each generates real's commands and `CommandLog` rows and sends real's messages, but for the figures real's storage decides: page counts and fragmentation (see [`indexes.md`](indexes.md)), the LSNs and the allocated and modified extent counts, the system tables `CHECKDB` and `CHECKALLOC` list (see [`dbcc.md`](dbcc.md)), and a statistic real leaves unbuilt that a query here built.
 Real's `DatabaseBackup` checks that the root `@Directory` exists and relies on `BACKUP` creating the directories beneath it.
 
+## Database snapshots
+
+`CREATE DATABASE … AS SNAPSHOT OF` makes a read-only database of what another holds at that moment, and `RESTORE DATABASE … FROM DATABASE_SNAPSHOT` takes the source back to it, as a test suite does between tests ([`Simulation.DatabaseSnapshots.cs`](../src/SqlServerSimulator/Simulation/Simulation.DatabaseSnapshots.cs)).
+Making, reading and refusing were probed 2027-01-01 against SQL Server 2025; going back follows the documentation and real's message catalog.
+
+Real's snapshot shares its source's pages and copies each as it first changes.
+Here it is a database of its own, built from the same `DatabaseImage` a backup would write, so it takes the source's size in memory, twice, and what a backup can't carry yet can't be snapshotted.
+Going back restores that image, in place where the source's definitions haven't changed since ([How a restore runs](#how-a-restore-runs)).
+
+- **The file list** names each data file of the source by its logical name, with the path of the copy and nothing else: one missing is Msg 5127, a log file Msg 5114, one named twice 5104, a size or a `LOG ON` 1815, a filegroup or a collation 1825, a taken path 1823 then 5170.
+  A source that is a system database is Msg 1816, a snapshot 1821, and one its caller doesn't own 1817.
+- **The snapshot** is `READ_ONLY` with snapshot isolation on and its broker off, `sys.databases.source_database_id` naming its source; its own `sys.database_files` are the source's, as its catalog was copied, while `sys.master_files` has its sparse files.
+  A write is Msg 3906, any `ALTER DATABASE` Msg 5093 (a rename 902), a backup of it or a restore onto it 3002, a detach 3706.
+  It reads Msg 942 while its source is offline.
+- **The source** works on, renamed, resized or reconfigured as it may be, but can't be dropped, detached or restored from a backup while it has a snapshot (Msg 3709).
+- **Going back** needs the source to itself, as any restore does, and its snapshot to be the only one (Msg 3137); `WITH` is Msg 4355.
+  The snapshot stays, to go back to again; the log chain is broken, and `restorehistory` has a row of type `R`.
+
 ## Divergences
 
+- **A snapshot waits for the open write transactions of its source**, as a backup does, where real makes it beside them and leaves their work out.
 - **A backup takes a shared lock on every table while it reads.**
   Real copies pages and the log beside running writers, then rolls their uncommitted work back on restore; here a backup waits for open write transactions on the database to end and holds writers off while it reads (about 0.2 s for the database above).
   It waits with nothing held and starts its sweep again, so it never joins a deadlock.
@@ -194,5 +213,5 @@ Real's `DatabaseBackup` checks that the root `@Directory` exists and relies on `
 - Striped media (more than one device), `TAPE` and `URL` devices written as such (a registered tape device is refused as real's Linux server refuses it), `MIRROR TO`, encryption, `BACKUP`'s `EXPIREDATE` / `RETAINDAYS` / `FILE_SNAPSHOT` / `RESTART`, `BACKUP LOG … WITH STANDBY`, `METADATA_ONLY`, and `RESTORE`'s `PASSWORD` / `MEDIAPASSWORD` / `RESTART` / `FILESTREAM`.
 - Backing up a database holding CLR assemblies or modules, full-text catalogs and stoplists, change tracking, change data capture, security policies, `CREATE DEFAULT` / `CREATE RULE` objects or bindings, memory-optimized tables or table types, temporal or graph tables, XML / spatial / JSON / vector / columnstore / hash / hypothetical indexes, masked or `GENERATED ALWAYS` columns, edge constraints, encrypted or numbered modules, or a DDL trigger with a firing order.
 - Restoring `model` or `msdb`.
-- Detaching or attaching a database holding what a backup can't yet carry (above); `@keepfulltextindexfile` has nothing to keep.
+- Detaching, attaching or snapshotting a database holding what a backup can't yet carry (above); `@keepfulltextindexfile` has nothing to keep.
 - Attaching a database whose log was lost without a clean shutdown, which no simulator detach leaves.

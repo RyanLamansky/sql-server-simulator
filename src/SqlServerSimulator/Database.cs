@@ -636,6 +636,9 @@ internal sealed partial class Database
     {
         if (this.State == DatabaseState.Offline)
             throw SimulatedSqlException.DatabaseIsOffline(this.Name);
+        // A snapshot reads its source's files.
+        if (this.SnapshotOf is { State: DatabaseState.Offline } source)
+            throw SimulatedSqlException.DatabaseIsOffline(source.Name);
         if (this.IsInTransitionFor(connection))
             throw SimulatedSqlException.DatabaseInTransition(this.Name);
         if (this.State == DatabaseState.Restoring && !ReferenceEquals(connection, this.RestoringConnection))
@@ -1228,6 +1231,21 @@ internal sealed partial class Database
         lock (this.Files)
             return this.Files.Find(file => file.FileId == fileId);
     }
+
+    /// <summary>The database this one is a database snapshot of, null for any other.</summary>
+    public Database? SnapshotOf;
+
+    /// <summary>A database snapshot's own files, where <see cref="Files"/> are its source's as its catalog has them.</summary>
+    public DatabaseFile[] SnapshotFiles = [];
+
+    /// <summary>What a database snapshot was built from, which the way back to it restores.</summary>
+    internal Storage.Backup.DatabaseImage? SnapshotImage;
+
+    /// <summary>The block of the source's log a database snapshot split from it at.</summary>
+    public long SnapshotLogBlock;
+
+    /// <summary>The files the database has on the server's disk: a snapshot's own.</summary>
+    public DatabaseFile[] FilesOnDisk() => this.SnapshotOf is null ? this.FilesInOrder() : this.SnapshotFiles;
 
     /// <summary>A snapshot of <see cref="Files"/> in <c>file_id</c> order, for the surfaces that enumerate them.</summary>
     public DatabaseFile[] FilesInOrder()
