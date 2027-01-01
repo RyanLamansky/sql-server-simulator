@@ -110,6 +110,44 @@ public sealed class GroupByContainmentTests
     public void ExpressionMatchingGroupedExpression_Licensed()
         => AreEqual(110, Run("select a + b from t group by a + b order by a + b")); // 10 + 100
 
+    // Spellings real's binder gives one tree (probed 2027-01-01 against SQL
+    // Server 2025).
+    [TestMethod]
+    [DataRow("cast(a as bigint)", "convert(bigint, a)")]
+    [DataRow("try_cast(name as int)", "try_convert(int, name)")]
+    [DataRow("left(name, 2)", "substring(name, 1, 2)")]
+    [DataRow("iif(a > 10, 1, 0)", "case when a > 10 then 1 else 0 end")]
+    [DataRow("case a when 10 then 'x' else 'y' end", "case when a = 10 then 'x' else 'y' end")]
+    [DataRow("coalesce(a, b, 0)", "case when a is not null then a when b is not null then b else 0 end")]
+    [DataRow("nullif(a, 10)", "case when a = 10 then null else a end")]
+    [DataRow("case when a = 10 then 1 else null end", "case when a = 10 then 1 end")]
+    [DataRow("case when a between 1 and 10 then 1 end", "case when a >= 1 and a <= 10 then 1 end")]
+    [DataRow("case when a not between 1 and 10 then 1 end", "case when a < 1 or a > 10 then 1 end")]
+    [DataRow("case when a in (10) then 1 end", "case when a = 10 then 1 end")]
+    [DataRow("case when not (a = 10 and b > 100) then 1 end", "case when a <> 10 or b <= 100 then 1 end")]
+    [DataRow("case when not (a < 10 or not (b is null)) then 1 end", "case when a >= 10 and b is null then 1 end")]
+    [DataRow("case when not (name like 'x%') then 1 end", "case when name not like 'x%' then 1 end")]
+    public void OneExpressionWrittenTwoWays_Licensed(string one, string other)
+    {
+        foreach (var (selected, grouped) in new[] { (one, other), (other, one) })
+        {
+            IsGreaterThan(0, (int)Run($"select count(*) from (select {selected} as v from t group by {grouped}) as x")!);
+            IsGreaterThan(0, (int)Run($"select count(*) from (select distinct top 9 {selected} as v from t order by {grouped}) as x")!);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("coalesce(a, 0)", "isnull(a, 0)")]
+    [DataRow("case when a in (1, 2) then 1 end", "case when a = 1 or a = 2 then 1 end")]
+    [DataRow("case when a = 10 then 1 end", "case when 10 = a then 1 end")]
+    [DataRow("choose(a, 'x', 'y')", "case a when 1 then 'x' when 2 then 'y' end")]
+    [DataRow("convert(varchar(10), a, 1)", "cast(a as varchar(10))")]
+    public void TwoExpressionsOfOneValue_Msg8120(string one, string other)
+    {
+        Rejects($"select {one} from t group by {other}", 8120, "'t.a'");
+        Rejects($"select {other} from t group by {one}", 8120, "'t.a'");
+    }
+
     [TestMethod]
     public void Constant_NeedsNoGrouping_Licensed()
         => AreEqual("k", Run("select 'k' from t group by a"));

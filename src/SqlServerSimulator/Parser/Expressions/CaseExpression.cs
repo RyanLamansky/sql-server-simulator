@@ -200,6 +200,17 @@ internal sealed class CaseExpression : Expression
 
     internal override ExpressionNode?[]? MaskValueChildren => this.ValueArms;
 
+    /// <summary>The searched <c>CASE</c> another expression stands for.</summary>
+    internal static CaseExpression Searched(BooleanExpression[] whens, Expression[] thens, Expression? elseBranch) =>
+        new(input: null, whens, compareValues: null, thens, elseBranch is not null && IsUntypedNullLiteral(elseBranch) ? null : elseBranch, noArmReachable: false);
+
+    // A simple CASE is the searched one of its comparisons, and an ELSE NULL
+    // is none.
+    internal override ExpressionNode? WrittenFor =>
+        this.input is { } tested ? this.nullsCompare ? null : Searched(Array.ConvertAll(this.compareValues!, value => BooleanExpression.Equal(tested, value)), this.thens, this.elseBranch)
+            : this.elseBranch is { } otherwise && IsUntypedNullLiteral(otherwise) ? Searched(this.searchedWhens!, this.thens, null)
+            : null;
+
     internal override void Describe(NodeShape shape)
     {
         _ = shape.Child(this.input).Local(this.thens.Length);

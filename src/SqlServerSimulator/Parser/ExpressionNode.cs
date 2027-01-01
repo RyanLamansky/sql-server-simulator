@@ -27,6 +27,17 @@ internal abstract class ExpressionNode
     internal abstract void Describe(NodeShape shape);
 
     /// <summary>
+    /// The expression this one is another way to write, null for one that is
+    /// its own form: real's binder has a <c>CASE</c> for an <c>IIF</c>, a
+    /// <c>COALESCE</c> and a <c>NULLIF</c>, a <c>CAST</c> for a <c>CONVERT</c>
+    /// without a style, a <c>SUBSTRING</c> for a <c>LEFT</c>, so that
+    /// <c>SELECT CAST(d AS date) … GROUP BY CONVERT(date, d)</c> runs (probed
+    /// 2027-01-01 against SQL Server 2025). Only the comparison of two
+    /// expressions (<see cref="ShapeKey"/>) reads it; nothing evaluates it.
+    /// </summary>
+    internal virtual ExpressionNode? WrittenFor => null;
+
+    /// <summary>
     /// Visits each pair of operands the node converts to one type to combine
     /// them, an operand meeting several visited with each.
     /// </summary>
@@ -44,7 +55,7 @@ internal abstract class ExpressionNode
     /// <remarks>
     /// A visitor that captures state allocates a closure and a delegate per
     /// walk; a hot one passes its state through
-    /// <see cref="Walk{TState}(ref TState, NodeVisitor{TState})"/> to a static
+    /// <see cref="Walk{TState}(ref TState, NodeVisitor{TState}, bool)"/> to a static
     /// visitor instead.
     /// </remarks>
     internal void Walk(Func<ExpressionNode, NodeShape, bool> visit) =>
@@ -60,9 +71,10 @@ internal abstract class ExpressionNode
     /// statement walks its trees dozens of times, and building them afresh per
     /// walk was a sixth of what parsing a one-off <c>SELECT</c> allocated.
     /// A visitor that walks again takes another, so the thread keeps one per
-    /// nesting depth it has reached.
+    /// nesting depth it has reached. With <paramref name="writtenFor"/> each
+    /// node is met as the one it is written for (<see cref="WrittenFor"/>).
     /// </remarks>
-    internal void Walk<TState>(ref TState state, NodeVisitor<TState> visit)
+    internal void Walk<TState>(ref TState state, NodeVisitor<TState> visit, bool writtenFor = false)
     {
         var walk = idleWalkStates ?? new WalkState();
         idleWalkStates = walk.NextIdle;
@@ -71,6 +83,8 @@ internal abstract class ExpressionNode
         pending.Push(this);
         while (pending.TryPop(out var node))
         {
+            while (writtenFor && node.WrittenFor is { } form)
+                node = form;
             shape.Clear();
             node.Describe(shape);
             if (!visit(node, shape, ref state))
@@ -102,7 +116,7 @@ internal abstract class ExpressionNode
 }
 
 /// <summary>
-/// A visitor for <see cref="ExpressionNode.Walk{TState}(ref TState, NodeVisitor{TState})"/>:
+/// A visitor for <see cref="ExpressionNode.Walk{TState}(ref TState, NodeVisitor{TState}, bool)"/>:
 /// handed each node, its shape and the walk's state, it answers whether to
 /// descend into the node's children.
 /// </summary>
@@ -190,8 +204,9 @@ internal sealed class NodeShape
 /// local state, which of its children are present, and the column it names,
 /// parents before children. Two trees with equal keys are the same expression
 /// written the same way — the structural match real's binder makes between a
-/// GROUP BY expression and a select-list sub-expression. Parentheses are not
-/// part of the shape, since real's tree has none.
+/// GROUP BY expression and a select-list sub-expression, but for what its
+/// binder writes another way (<see cref="ExpressionNode.WrittenFor"/>).
+/// Parentheses are not part of the shape, since real's tree has none.
 /// </summary>
 /// <remarks>
 /// String state compares ordinal and case-insensitively (it holds identifiers
@@ -219,19 +234,24 @@ internal sealed class ShapeKey : IEquatable<ShapeKey>
     public static ShapeKey Of(ExpressionNode root, Func<MultiPartName, object> column)
     {
         var tokens = new List<object?>();
-        root.Walk((node, shape) =>
-        {
-            if (node is Expressions.Parenthesized)
+        var state = (tokens, column);
+        root.Walk(
+            ref state,
+            static (node, shape, ref state) =>
+            {
+                if (node is Expressions.Parenthesized)
+                    return true;
+                var (tokens, column) = state;
+                tokens.Add(node.GetType());
+                tokens.AddRange(shape.Locals);
+                tokens.Add(shape.ChildNodes.Count);
+                foreach (var child in shape.ChildNodes)
+                    tokens.Add(child is not null);
+                if (shape.Column is { } name)
+                    tokens.Add(column(name));
                 return true;
-            tokens.Add(node.GetType());
-            tokens.AddRange(shape.Locals);
-            tokens.Add(shape.ChildNodes.Count);
-            foreach (var child in shape.ChildNodes)
-                tokens.Add(child is not null);
-            if (shape.Column is { } name)
-                tokens.Add(column(name));
-            return true;
-        });
+            },
+            writtenFor: true);
         return new([.. tokens]);
     }
 

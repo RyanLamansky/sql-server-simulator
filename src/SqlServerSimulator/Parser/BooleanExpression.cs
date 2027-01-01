@@ -2551,6 +2551,11 @@ internal abstract partial class BooleanExpression : ExpressionNode
             return $"{this.Source.DebugDisplay()} {keyword} ({string.Join(", ", this.Candidates.Select(c => c.DebugDisplay()))})";
         }
 
+        // A list of one is a comparison.
+        internal override ExpressionNode? WrittenFor => this.Candidates is not [var only] ? null
+            : this.Negated ? new InequalityExpression(this.Source, only)
+            : new EqualityExpression(this.Source, only);
+
         internal override void Describe(NodeShape shape) => shape.Local(this.Negated).Child(this.Source).Children(this.Candidates);
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
@@ -2874,6 +2879,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override string DebugDisplay() =>
             $"{this.Subject.DebugDisplay()} {(this.Negated ? "NOT BETWEEN" : "BETWEEN")} {this.Lower.DebugDisplay()} AND {this.Upper.DebugDisplay()}";
+
+        internal override ExpressionNode? WrittenFor => this.Negated
+            ? new OrExpression([new LessThanExpression(this.Subject, this.Lower), new GreaterThanExpression(this.Subject, this.Upper)])
+            : new AndExpression([new GreaterThanOrEqualExpression(this.Subject, this.Lower), new LessThanOrEqualExpression(this.Subject, this.Upper)]);
 
         internal override void Describe(NodeShape shape) => shape.Local(this.Negated).Child(this.Subject).Child(this.Lower).Child(this.Upper);
 
@@ -3623,6 +3632,28 @@ internal abstract partial class BooleanExpression : ExpressionNode
     }
 
     /// <summary>
+    /// What <c>NOT predicate</c> stands for, null where that is all it is:
+    /// real's binder carries a NOT through a junction to the comparisons under
+    /// it (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static BooleanExpression? Opposite(BooleanExpression predicate) => predicate switch
+    {
+        AndExpression { Operands: var operands } => new OrExpression(Array.ConvertAll(operands, static operand => Opposite(operand) ?? new NotExpression(operand))),
+        BetweenExpression { Subject: var subject, Lower: var lower, Upper: var upper, Negated: var negated } => new BetweenExpression(subject, lower, upper, !negated),
+        EqualityExpression { Left: var left, Right: var right } => new InequalityExpression(left, right),
+        GreaterThanExpression { Left: var left, Right: var right } => new LessThanOrEqualExpression(left, right),
+        GreaterThanOrEqualExpression { Left: var left, Right: var right } => new LessThanExpression(left, right),
+        InequalityExpression { Left: var left, Right: var right } => new EqualityExpression(left, right),
+        InExpression { Source: var source, Candidates: var candidates, Negated: var negated } => new InExpression(source, candidates, !negated, selfReferenced: false),
+        LessThanExpression { Left: var left, Right: var right } => new GreaterThanOrEqualExpression(left, right),
+        LessThanOrEqualExpression { Left: var left, Right: var right } => new GreaterThanExpression(left, right),
+        LikeExpression { Left: var left, Right: var right, Escape: var escape, Negated: var negated } => new LikeExpression(left, right, escape, !negated),
+        NotExpression { Inner: var inner } => inner,
+        OrExpression { Operands: var operands } => new AndExpression(Array.ConvertAll(operands, static operand => Opposite(operand) ?? new NotExpression(operand))),
+        _ => predicate.TryGetNullTest(out var subject, out var negated) ? new IsNullExpression(subject, !negated) : null,
+    };
+
+    /// <summary>
     /// Three-valued <c>NOT</c>: <c>NOT true = false</c>, <c>NOT false = true</c>,
     /// <c>NOT NULL = NULL</c>. The NULL pass-through is what makes
     /// <c>WHERE NOT (col = X)</c> exclude NULL rows in SQL Server (NULL
@@ -3667,6 +3698,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
             new NotExpression(this.Inner.SettleFoldedNullComparisons(context));
 
         internal override string DebugDisplay() => $"NOT {this.Inner.DebugDisplay()}";
+
+        internal override ExpressionNode? WrittenFor => Opposite(this.Inner);
 
         internal override void Describe(NodeShape shape) => shape.Child(this.Inner);
 
@@ -4010,6 +4043,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
     private static bool WidensSmallInteger(SqlType type) =>
         type.PairClass is TypePairClass.AnsiString or TypePairClass.UnicodeString or TypePairClass.Binary;
+
+    /// <summary><c>left = right</c>, for an expression that stands for it.</summary>
+    internal static BooleanExpression Equal(Expression left, Expression right) => new EqualityExpression(left, right);
 
     private sealed class EqualityExpression(Expression left, Expression right) : CompareExpression(left, right)
     {

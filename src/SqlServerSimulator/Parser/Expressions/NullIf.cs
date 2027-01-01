@@ -150,6 +150,11 @@ internal sealed class NullIf : Expression
 
     internal override string DebugDisplay() => $"NULLIF({this.First.DebugDisplay()}, {this.b.DebugDisplay()})";
 
+    // A literal it narrows has a type no CASE gives it.
+    internal override ExpressionNode? WrittenFor => this.narrowedLiteralType is null
+        ? CaseExpression.Searched([BooleanExpression.Equal(this.First, this.b)], [new Value()], this.First)
+        : null;
+
     internal override void Describe(NodeShape shape) => shape.Child(this.First).Child(this.b);
 
     /// <summary>

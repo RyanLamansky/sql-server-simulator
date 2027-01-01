@@ -490,6 +490,11 @@ internal sealed partial class ConvertExpression : Expression
     internal Reference? ColumnKeptAsIs(Func<MultiPartName, SqlType?> typeOf) =>
         this.Style is null && this.Source is Reference column && typeOf(column.ReferencedName) == this.targetType && this.TargetMaxLength is null ? column : null;
 
+    // A typed xml target's collection is no part of a CAST's shape.
+    internal override ExpressionNode? WrittenFor => this.Style is null && this.TargetCollection is null
+        ? Cast.For(this.Source, this.targetType, this.TargetMaxLength, this.targetReportsNumeric, this.tryMode)
+        : null;
+
     internal override void Describe(NodeShape shape) => shape.Local(this.tryMode).Local(this.targetType).Local(this.TargetMaxLength).Local(this.targetReportsNumeric).Child(this.Source).Child(this.Style);
 
     // Stability is governed by the value operand; the optional style is a

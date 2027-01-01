@@ -78,5 +78,7 @@ internal sealed class Left : Expression
 
     internal override string DebugDisplay() => $"LEFT({source.DebugDisplay()}, {count.DebugDisplay()})";
 
+    internal override ExpressionNode? WrittenFor => Substring.FromTheStart(this.source, this.count);
+
     internal override void Describe(NodeShape shape) => shape.Child(this.source).Child(this.count);
 }

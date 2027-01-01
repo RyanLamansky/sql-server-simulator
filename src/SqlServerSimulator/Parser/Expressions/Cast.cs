@@ -65,8 +65,13 @@ internal sealed class Cast : Expression
             throw SimulatedSqlException.SyntaxErrorNear(context);
     }
 
-    private Cast(Expression source, SqlType targetType, int? targetMaxLength, bool targetReportsNumeric, Token? openToken)
+    /// <summary>The <c>CAST</c> a <c>CONVERT</c> without a style stands for.</summary>
+    internal static Cast For(Expression source, SqlType targetType, int? targetMaxLength, bool targetReportsNumeric, bool tryMode) =>
+        new(source, targetType, targetMaxLength, targetReportsNumeric, openToken: null, tryMode);
+
+    private Cast(Expression source, SqlType targetType, int? targetMaxLength, bool targetReportsNumeric, Token? openToken, bool tryMode = false)
     {
+        this.tryMode = tryMode;
         this.Source = source;
         this.targetType = targetType;
         this.TargetMaxLength = targetMaxLength;

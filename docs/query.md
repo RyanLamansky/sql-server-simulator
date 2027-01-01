@@ -998,6 +998,8 @@ The walk carries the covering predicate down the tree (`ColumnReferenceVisitor.C
 What passes: a grouped column, an aggregate over the outer column alone (the outer query's own, see [aggregate ownership](#aggregate-ownership-across-scopes)), a subquery in WHERE, and a grouping expression's match, which crosses the boundary (`(SELECT b + 1)` under `GROUP BY b + 1` runs).
 Each subquery plan keeps its select list and clauses (`Selection.ClauseExpressions`) for that walk, which resolves each name innermost first.
 A node's identity is its `ShapeKey`: the tree's node kinds, their own state and their children, with each column keyed by the source column it resolves to.
+Two spellings real's binder gives one tree are one key too (`ExpressionNode.WrittenFor`, probed 2027-01-01): `IIF`, `COALESCE`, `NULLIF` and a simple `CASE` are searched `CASE`s, a `CONVERT` without a style is a `CAST`, `LEFT` is a `SUBSTRING`, `BETWEEN` is two comparisons, and a `NOT` goes through `AND` and `OR` to the comparisons under it.
+So `SELECT CAST(d AS date) … GROUP BY CONVERT(date, d)` runs, where `ISNULL` for `COALESCE`, `CHOOSE` for `CASE`, `IN (1, 2)` for its `OR` and `n = 1` for `1 = n` stay Msg 8120, on real as here.
 The walk reaches every expression kind (each describes its children through `ExpressionNode.Describe`), so a column inside a `CASE` arm, `COALESCE` or any scalar's argument is checked like any other (`SELECT COALESCE(a, 0) … GROUP BY b` is Msg 8120, probed 2026-09-23); it stops only at an aggregate, a window function and a subquery.
 
 In a **grouped** query — a `GROUP BY` (`GROUP BY ()` included) or a `HAVING` — real runs the check over the tree it folded, so a `CASE`-family operand a constant decides away is never checked (`Expression.AddFoldedAwayOperands`, probed 2026-09-24):
@@ -1006,6 +1008,8 @@ In a **grouped** query — a `GROUP BY` (`GROUP BY ()` included) or a `HAVING` �
 - `NULLIF` over a constant NULL drops its second argument.
 
 A bare **scalar aggregate** — aggregates with neither clause — folds nothing first: `SELECT COALESCE(5, b), COUNT(*) FROM t` is Msg 8120.
+
+**Not matched yet:** a conversion to the type an operand has already (`SELECT n … GROUP BY CAST(n AS int)`, `sysname` for `nvarchar(128)`), a `COLLATE` naming a column's own collation, and a `varchar` literal an argument makes `nvarchar` (`FORMAT(n, 'x')` for `FORMAT(n, N'x')`), each of which real takes for the same and the simulator refuses.
 
 **Divergence:** in a scalar aggregate real's answer can depend on select-list order — `SELECT COUNT(*), NULLIF(CAST(NULL AS int), b)` runs where `SELECT NULLIF(CAST(NULL AS int), b), COUNT(*)` is Msg 8120 (probed 2026-09-24); the simulator raises for both.
 

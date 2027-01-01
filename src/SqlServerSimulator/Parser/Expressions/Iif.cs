@@ -156,5 +156,7 @@ internal sealed class Iif : Expression
     /// <summary>The two value arms, which a masked column reaches the result through.</summary>
     internal Expression?[] ValueArms => [this.trueValue, this.falseValue];
 
+    internal override ExpressionNode? WrittenFor => CaseExpression.Searched([this.condition], [this.trueValue], this.falseValue);
+
     internal override void Describe(NodeShape shape) => shape.Child(this.condition).Child(this.trueValue).Child(this.falseValue);
 }

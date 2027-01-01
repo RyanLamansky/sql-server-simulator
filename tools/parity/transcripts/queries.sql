@@ -1090,3 +1090,376 @@ select n as y from t intersect select n from u order by nosuch
 go
 select n as y from t intersect select n from u order by z.n
 go
+-- ## queries 17 one expression written two ways
+create table t (n int, m int not null, s varchar(10), d datetime); insert t values (1, 1, '1', '20240102'), (2, 5, '2', '20240203'), (null, 7, '33', null)
+go
+select case n when 1 then 'x' else 'y' end from t group by case when n = 1 then 'x' else 'y' end
+go
+select case when n = 1 then 'x' else 'y' end from t group by case n when 1 then 'x' else 'y' end
+go
+select case when n = 1 then 'x' when n = 2 then 'y' end from t group by choose(n, 'x', 'y')
+go
+select case when n between 1 and 2 then 1 end from t group by case when n >= 1 and n <= 2 then 1 end
+go
+select case when n >= 1 and n <= 2 then 1 end from t group by case when n between 1 and 2 then 1 end
+go
+select case when n <> 1 then 1 end from t group by case when n != 1 then 1 end
+go
+select case when n != 1 then 1 end from t group by case when n <> 1 then 1 end
+go
+select case when not (n = 1) then 1 end from t group by case when n <> 1 then 1 end
+go
+select case when n <> 1 then 1 end from t group by case when not (n = 1) then 1 end
+go
+select case when n = 1 or n = 2 then 1 end from t group by case when n in (1, 2) then 1 end
+go
+select case when n = 1 then 1 end from t group by case when n = 1 then 1 else null end
+go
+select case when n = 1 then 1 else null end from t group by case when n = 1 then 1 end
+go
+select coalesce(n, m, 0) from t group by case when n is not null then n when m is not null then m else 0 end
+go
+select case when n is not null then n when m is not null then m else 0 end from t group by coalesce(n, m, 0)
+go
+select isnull(n, 0) from t group by coalesce(n, 0)
+go
+select convert(date, d) from t group by cast(d as date)
+go
+select cast(d as date) from t group by convert(date, d)
+go
+select convert(varchar(10), d, 120) from t group by cast(d as varchar(10))
+go
+select cast(d as varchar(10)) from t group by convert(varchar(10), d, 120)
+go
+select convert(varchar(10), d, 120) from t group by convert(varchar(10), d, 121)
+go
+select convert(varchar(10), d, 121) from t group by convert(varchar(10), d, 120)
+go
+select convert(varchar(10), d, 120) from t group by convert(char(10), d, 120)
+go
+select convert(char(10), d, 120) from t group by convert(varchar(10), d, 120)
+go
+select convert(datetime2, d) from t group by cast(d as datetime2(7))
+go
+select cast(d as datetime2(7)) from t group by convert(datetime2, d)
+go
+select cast(n as decimal) from t group by cast(n as decimal(18, 0))
+go
+select cast(n as decimal(18, 0)) from t group by cast(n as decimal)
+go
+select cast(n as decimal(18)) from t group by cast(n as numeric(18, 0))
+go
+select cast(n as numeric(18, 0)) from t group by cast(n as decimal(18))
+go
+select cast(n as varchar) from t group by cast(n as varchar(30))
+go
+select cast(n as varchar(30)) from t group by cast(n as varchar)
+go
+select cast(n as integer) from t group by cast(n as int)
+go
+select cast(n as int) from t group by cast(n as integer)
+go
+select cast(n as float) from t group by cast(n as float(53))
+go
+select cast(n as float(53)) from t group by cast(n as float)
+go
+select cast(n as real) from t group by cast(n as float(24))
+go
+select cast(n as float(24)) from t group by cast(n as real)
+go
+select left(s, 2) from t group by substring(s, 1, 2)
+go
+select substring(s, 1, 2) from t group by left(s, 2)
+go
+select right(s, 2) from t group by substring(s, len(s) - 1, 2)
+go
+select substring(s, len(s) - 1, 2) from t group by right(s, 2)
+go
+select year(d) from t group by datepart(year, d)
+go
+select datepart(year, d) from t group by year(d)
+go
+select month(d) from t group by datepart(mm, d)
+go
+select datepart(mm, d) from t group by month(d)
+go
+select day(d) from t group by datepart(dd, d)
+go
+select datepart(dd, d) from t group by day(d)
+go
+select dateadd(dd, 1, d) from t group by dateadd(day, 1, d)
+go
+select dateadd(day, 1, d) from t group by dateadd(dd, 1, d)
+go
+select datediff(day, 0, d) from t group by datediff(dd, 0, d)
+go
+select datediff(dd, 0, d) from t group by datediff(day, 0, d)
+go
+select datename(dw, d) from t group by datename(weekday, d)
+go
+select datename(weekday, d) from t group by datename(dw, d)
+go
+select s + 'x' from t group by concat(s, 'x')
+go
+select concat(s, 'x') from t group by s + 'x'
+go
+select upper(s) from t group by UPPER(s)
+go
+select UPPER(s) from t group by upper(s)
+go
+select ltrim(rtrim(s)) from t group by trim(s)
+go
+select trim(s) from t group by ltrim(rtrim(s))
+go
+select n * 2 from t group by 2 * n
+go
+select 2 * n from t group by n * 2
+go
+select n + m + 1 from t group by n + (m + 1)
+go
+select n + (m + 1) from t group by n + m + 1
+go
+select (n + m) + 1 from t group by n + m + 1
+go
+select n + m + 1 from t group by (n + m) + 1
+go
+select -n from t group by 0 - n
+go
+select 0 - n from t group by -n
+go
+select -n from t group by -(n)
+go
+select -(n) from t group by -n
+go
+select +n from t group by n
+go
+select n from t group by +n
+go
+select n % 2 from t group by n%2
+go
+select n%2 from t group by n % 2
+go
+select n / 2.0 from t group by n / 2.00
+go
+select n / 2.00 from t group by n / 2.0
+go
+select n + 1 from t group by n + 1.0
+go
+select n + 1.0 from t group by n + 1
+go
+select n + 1 from t group by n + 01
+go
+select n + 01 from t group by n + 1
+go
+select s + N'x' from t group by s + 'x'
+go
+select s + 'x' from t group by s + N'x'
+go
+select nullif(n, 0) from t group by case when n = 0 then null else n end
+go
+select case when n = 0 then null else n end from t group by nullif(n, 0)
+go
+select case when n <> 0 then n end from t group by nullif(n, 0)
+go
+select iif(n = 1, 1, null) from t group by case when n = 1 then 1 end
+go
+select case when n = 1 then 1 end from t group by iif(n = 1, 1, null)
+go
+select cast(n as int) from t group by n
+go
+select cast(m as int) from t group by m
+go
+select m from t group by cast(m as int)
+go
+select cast(n as bigint) from t group by convert(bigint, n)
+go
+select convert(bigint, n) from t group by cast(n as bigint)
+go
+select try_cast(s as int) from t group by try_convert(int, s)
+go
+select try_convert(int, s) from t group by try_cast(s as int)
+go
+select try_cast(s as int) from t group by cast(s as int)
+go
+select cast(s as int) from t group by try_cast(s as int)
+go
+select isnull(n, 0) + 1 from t group by 1 + isnull(n, 0)
+go
+select 1 + isnull(n, 0) from t group by isnull(n, 0) + 1
+go
+select s collate Latin1_General_BIN from t group by s collate Latin1_General_BIN
+go
+select s collate Latin1_General_BIN from t group by s collate Latin1_General_BIN
+go
+select len(s) from t group by len((s))
+go
+select len((s)) from t group by len(s)
+go
+select abs(n) from t group by ABS( n )
+go
+select ABS( n ) from t group by abs(n)
+go
+select cast(d as time) from t group by convert(time(7), d)
+go
+select convert(time(7), d) from t group by cast(d as time)
+go
+select parse(s as int) from t group by cast(s as int)
+go
+select cast(s as int) from t group by parse(s as int)
+go
+select dateadd(month, datediff(month, 0, d), 0) from t group by DATEADD(mm, DATEDIFF(mm, 0, d), 0)
+go
+select DATEADD(mm, DATEDIFF(mm, 0, d), 0) from t group by dateadd(month, datediff(month, 0, d), 0)
+go
+select dateadd(month, datediff(month, 0, d), 0) from t group by dateadd(month, datediff(month, '19000101', d), '19000101')
+go
+select dateadd(month, datediff(month, '19000101', d), '19000101') from t group by dateadd(month, datediff(month, 0, d), 0)
+go
+select case when n is null then 0 else n end from t group by isnull(n, 0)
+go
+select isnull(n, 0) from t group by case when n is null then 0 else n end
+go
+select case when n is null then 0 else n end from t group by coalesce(n, 0)
+go
+select greatest(n, 1) from t group by case when n > 1 then n else 1 end
+go
+select case when n > 1 then n else 1 end from t group by greatest(n, 1)
+go
+select sign(n) from t group by SIGN(n)
+go
+select SIGN(n) from t group by sign(n)
+go
+select current_timestamp from t group by getdate()
+go
+select getdate() from t group by current_timestamp
+go
+select case when not (n > 1) then 1 end from t group by case when n <= 1 then 1 end
+go
+select case when n <= 1 then 1 end from t group by case when not (n > 1) then 1 end
+go
+select case when not (n >= 1) then 1 end from t group by case when n < 1 then 1 end
+go
+select case when n < 1 then 1 end from t group by case when not (n >= 1) then 1 end
+go
+select case when not (n < 1) then 1 end from t group by case when n >= 1 then 1 end
+go
+select case when n >= 1 then 1 end from t group by case when not (n < 1) then 1 end
+go
+select case when not (n <= 1) then 1 end from t group by case when n > 1 then 1 end
+go
+select case when n > 1 then 1 end from t group by case when not (n <= 1) then 1 end
+go
+select case when not (n = 1) then 1 end from t group by case when n <> 1 then 1 end
+go
+select case when n <> 1 then 1 end from t group by case when not (n = 1) then 1 end
+go
+select case when n not between 1 and 2 then 1 end from t group by case when n < 1 or n > 2 then 1 end
+go
+select case when n < 1 or n > 2 then 1 end from t group by case when n not between 1 and 2 then 1 end
+go
+select case when not (n between 1 and 2) then 1 end from t group by case when n not between 1 and 2 then 1 end
+go
+select case when n not between 1 and 2 then 1 end from t group by case when not (n between 1 and 2) then 1 end
+go
+select case when not (n is null) then 1 end from t group by case when n is not null then 1 end
+go
+select case when n is not null then 1 end from t group by case when not (n is null) then 1 end
+go
+select case when not (n in (1, 2)) then 1 end from t group by case when n not in (1, 2) then 1 end
+go
+select case when n not in (1, 2) then 1 end from t group by case when not (n in (1, 2)) then 1 end
+go
+select case when not (s like 'a%') then 1 end from t group by case when s not like 'a%' then 1 end
+go
+select case when s not like 'a%' then 1 end from t group by case when not (s like 'a%') then 1 end
+go
+select case when not (not (n = 1)) then 1 end from t group by case when n = 1 then 1 end
+go
+select case when n = 1 then 1 end from t group by case when not (not (n = 1)) then 1 end
+go
+select case when not (n = 1 and m = 1) then 1 end from t group by case when n <> 1 or m <> 1 then 1 end
+go
+select case when n <> 1 or m <> 1 then 1 end from t group by case when not (n = 1 and m = 1) then 1 end
+go
+select case when n > 1 and m = 1 then 1 end from t group by case when m = 1 and n > 1 then 1 end
+go
+select case when m = 1 and n > 1 then 1 end from t group by case when n > 1 and m = 1 then 1 end
+go
+select case when n > 1 and m = 1 and n < 9 then 1 end from t group by case when n > 1 and (m = 1 and n < 9) then 1 end
+go
+select case when n > 1 and (m = 1 and n < 9) then 1 end from t group by case when n > 1 and m = 1 and n < 9 then 1 end
+go
+select case when n = 1 then 1 end from t group by case when 1 = n then 1 end
+go
+select case when 1 = n then 1 end from t group by case when n = 1 then 1 end
+go
+select case when n > 1 then 1 end from t group by case when 1 < n then 1 end
+go
+select case when 1 < n then 1 end from t group by case when n > 1 then 1 end
+go
+select case when n in (1) then 1 end from t group by case when n = 1 then 1 end
+go
+select case when n = 1 then 1 end from t group by case when n in (1) then 1 end
+go
+select coalesce(n, 0) * 2 from t group by case when n is not null then n else 0 end * 2
+go
+select case when n is not null then n else 0 end * 2 from t group by coalesce(n, 0) * 2
+go
+select sum(m) + coalesce(n, 0) from t group by case when n is not null then n else 0 end
+go
+select grouping(coalesce(n, 0)) from t group by rollup(case when n is not null then n else 0 end)
+go
+select row_number() over (order by iif(n = 1, 1, 0)) from t group by case when n = 1 then 1 else 0 end
+go
+select nullif(s, '') from t group by case when s = '' then null else s end
+go
+select case when s = '' then null else s end from t group by nullif(s, '')
+go
+select nullif(1, n) from t group by case when 1 = n then null else 1 end
+go
+select case when 1 = n then null else 1 end from t group by nullif(1, n)
+go
+select coalesce(s, 'abc') from t group by case when s is not null then s else 'abc' end
+go
+select case when s is not null then s else 'abc' end from t group by coalesce(s, 'abc')
+go
+select iif(s = 'A', 1, 0) from t group by case when s = 'a' then 1 else 0 end
+go
+select case when s = 'a' then 1 else 0 end from t group by iif(s = 'A', 1, 0)
+go
+select case s when 'A' then 1 else 0 end from t group by iif(s = 'A', 1, 0)
+go
+select iif(s = 'A', 1, 0) from t group by case s when 'A' then 1 else 0 end
+go
+select case when n = 1 then null else null end from t group by n
+go
+select n from t group by case when n = 1 then null else null end
+go
+select left(s, n) from t group by substring(s, 1, n)
+go
+select substring(s, 1, n) from t group by left(s, n)
+go
+select left(s, 2 + 1) from t group by substring(s, 1, 3)
+go
+select substring(s, 1, 3) from t group by left(s, 2 + 1)
+go
+select left(s, 2) from t group by substring(s, 1, 2.0)
+go
+select substring(s, 1, 2.0) from t group by left(s, 2)
+go
+select convert(varchar(10), d) from t group by convert(varchar(10), d, 0)
+go
+select convert(varchar(10), d, 0) from t group by convert(varchar(10), d)
+go
+select convert(varchar(10), d, null) from t group by cast(d as varchar(10))
+go
+select cast(d as varchar(10)) from t group by convert(varchar(10), d, null)
+go
+select convert(varchar(10), d, 100 + 20) from t group by convert(varchar(10), d, 120)
+go
+select convert(varchar(10), d, 120) from t group by convert(varchar(10), d, 100 + 20)
+go
+select try_convert(date, s, 120) from t group by try_cast(s as date)
+go
+select try_cast(s as date) from t group by try_convert(date, s, 120)
+go

@@ -227,6 +227,9 @@ internal sealed class Coalesce : Expression
 
     internal override string DebugDisplay() => $"COALESCE({string.Join(", ", this.Arguments.Select(a => a.DebugDisplay()))})";
 
+    internal override ExpressionNode? WrittenFor => CaseExpression.Searched(
+        Array.ConvertAll(this.Arguments[..^1], static argument => (BooleanExpression)new BooleanExpression.IsNullExpression(argument, negated: true)), this.Arguments[..^1], this.Arguments[^1]);
+
     internal override void Describe(NodeShape shape) => shape.Children(this.Arguments);
 
     // Real desugars COALESCE to a CASE and folds an all-literal one, so

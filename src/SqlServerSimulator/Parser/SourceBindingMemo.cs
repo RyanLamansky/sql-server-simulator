@@ -23,7 +23,7 @@ namespace SqlServerSimulator.Parser;
 /// The memo is installed per thread for the extent of <see cref="Enter"/>'s
 /// guard, nested guards restoring the outer one, so it neither outlives the
 /// binding that filled it nor holds the sources past it; the thread keeps
-/// released memos for reuse, as <see cref="ExpressionNode.Walk{TState}(ref TState, NodeVisitor{TState})"/>
+/// released memos for reuse, as <see cref="ExpressionNode.Walk{TState}(ref TState, NodeVisitor{TState}, bool)"/>
 /// keeps its stacks. An ambiguous name raises Msg 209 on every resolution,
 /// never from the memo.
 /// </para>

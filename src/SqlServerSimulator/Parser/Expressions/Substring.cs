@@ -45,6 +45,11 @@ internal sealed class Substring : Expression
         this.constantLength = StringScalars.FoldCount(this.length, context.Batch);
     }
 
+    private Substring(Expression source, Expression start, Expression length) => (this.source, this.start, this.length) = (source, start, length);
+
+    /// <summary>The <c>SUBSTRING</c> a <c>LEFT</c> stands for.</summary>
+    internal static Substring FromTheStart(Expression source, Expression length) => new(source, new Value(SqlValue.FromInt32(1), 1), length);
+
     // A comma separates SUBSTRING's arguments; the ANSI `SUBSTRING(x FROM a
     // FOR b)` form isn't T-SQL, so a reserved keyword here (FROM / FOR) is
     // rejected with Msg 156 (probe-confirmed against SQL Server 2025), other
