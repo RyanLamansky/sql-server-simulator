@@ -140,6 +140,12 @@ internal static class Cases
             transaction.Rollback();
             return 3;
         }),
+        new("scan", "a count by a column without an index, in a subquery", static s => Read(s, """
+            SELECT (
+                SELECT COUNT(*)
+                FROM [OrderLine] AS [l]
+                WHERE [l].[Quantity] = @__quantity_0) AS [Lines]
+            """, ("@__quantity_0", s.Random.Next(1, 7)))),
         new("report", "every line joined to its product and grouped", static s => Read(s, """
             SELECT [p].[CategoryId], SUM([l].[Quantity] * [l].[Price]) AS [Sales]
             FROM [OrderLine] AS [l]

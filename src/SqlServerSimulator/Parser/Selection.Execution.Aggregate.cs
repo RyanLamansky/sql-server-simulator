@@ -207,7 +207,8 @@ internal sealed partial class Selection
         var withinGroup = inputOrdered is not null && groupAllFilter is null && !arrivesGrouped && fromClause.GroupingSets is [{ Length: > 0 }] && (groupSort is not null || inputOrdered.OrderBy is { Count: > 0 })
             ? inputOrdered.OrderBy ?? []
             : null;
-        var excluders = withinGroup is null ? where : [];
+        // An array, which a loop for every row reads without an enumerator.
+        BooleanExpression[] excluders = withinGroup is null ? [.. where] : [];
         var parallelConsidered = !allowParallel || !streaming || windows.Count > 0 || groupAllFilter is not null || withinGroup is not null;
         var enumeratedRows = 0L;
         var groupedAnyRow = false;

@@ -7,9 +7,9 @@ using SqlServerSimulator;
 namespace ParityRunner;
 
 /// <summary>
-/// The scripts' reads, each played again on its connection as it stands, with
-/// and without a parameter: the plans kept of a text have to answer as its
-/// first run did.
+/// The scripts' reads, each played again on its connection as it stands,
+/// without a parameter and with one: the plans kept of a text have to answer
+/// as its first run did.
 /// </summary>
 internal static partial class Transcripts
 {
@@ -41,8 +41,13 @@ internal static partial class Transcripts
                     // as real's does.
                     if (connection.State != System.Data.ConnectionState.Open || AnswersAnew().IsMatch(batch) || first.Contains("Invalid object name", StringComparison.Ordinal))
                         continue;
-                    foreach (var parameterized in (ReadOnlySpan<bool>)[false, false, true, true, true])
+                    for (var run = 0; run < 5; run++)
                     {
+                        // A call with a parameter is compared with the first
+                        // such one, @@NESTLEVEL being higher there.
+                        var parameterized = run >= 2;
+                        if (run == 2)
+                            first = Answer(connection, batch, parameterized);
                         _ = Interlocked.Increment(ref played);
                         var again = Answer(connection, batch, parameterized);
                         if (again == first)

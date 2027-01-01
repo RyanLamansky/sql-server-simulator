@@ -68,6 +68,9 @@ internal sealed class StatementContext
     /// <summary>What each variable the statement's rows have assigned held before the first did; null while none has.</summary>
     private List<(VariableSlot Slot, SqlValue Value)>? startValues;
 
+    /// <summary>Whether a row of the statement has assigned a variable, without which each holds what it did.</summary>
+    public bool HasAssigned => this.startValues is not null;
+
     /// <summary>Keeps what <paramref name="slot"/> holds, a row being about to assign it, for the statement's other readers (<see cref="RuntimeContext.RunningVariables"/>).</summary>
     public void NoteAssigning(VariableSlot slot)
     {

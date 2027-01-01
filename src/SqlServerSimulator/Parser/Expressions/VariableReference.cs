@@ -83,7 +83,8 @@ internal sealed class VariableReference : Expression
     public override SqlValue Run(RuntimeContext runtime)
     {
         var slot = this.declarationSnapshot ?? runtime.Batch.Variables[this.VariableName];
-        return !runtime.RunningVariables && runtime.Batch.CurrentStatement.StartValueOf(slot) is { } began ? began : slot.Value;
+        // Asked first, since a filter reads its variables for every row.
+        return runtime.Batch.CurrentStatement is { HasAssigned: true } statement && !runtime.RunningVariables && statement.StartValueOf(slot) is { } began ? began : slot.Value;
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.DeclaredType;

@@ -3729,10 +3729,16 @@ internal abstract partial class BooleanExpression : ExpressionNode
         /// equality slot, and <see cref="OperatorName"/> is woven into the
         /// message.
         /// </summary>
-        protected bool? ComparePromoted(RuntimeContext runtime, Func<SqlValue, SqlValue, bool> compare) =>
-            CompareValuesPromoted(
-                this.Left.Run(runtime),
-                this.Right.Run(runtime),
+        protected bool? ComparePromoted(RuntimeContext runtime, Func<SqlValue, SqlValue, bool> compare)
+        {
+            var left = this.Left.Run(runtime);
+            var right = this.Right.Run(runtime);
+            // Two of one integer type, which nothing below has a say in.
+            if (ReferenceEquals(left.Type, right.Type) && left.Type.Category == SqlTypeCategory.Integer && !left.IsNull && !right.IsNull)
+                return compare(left, right);
+            return CompareValuesPromoted(
+                left,
+                right,
                 this.OperatorName,
                 compare,
                 this.leftPromotion,
@@ -3741,6 +3747,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
                 this.rightIsConstant ??= IsRuntimeConstant(this.Right),
                 this.comparisonType,
                 this.convertsBesideNull ??= ConvertsBesideNull(this.Left, this.Right, runtime.Batch));
+        }
 
         private bool? leftIsConstant, rightIsConstant, convertsBesideNull;
 

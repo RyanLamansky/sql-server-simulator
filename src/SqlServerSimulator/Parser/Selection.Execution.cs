@@ -3936,13 +3936,14 @@ internal sealed partial class Selection
             Func<MultiPartName, SqlValue> resolveColumn = null!;
             resolveColumn = name => ResolveAcrossTuple(sources, currentTuple, name, batch, outerResolver, memo);
             var rowRuntime = new RuntimeContext(resolveColumn, batch);
+            BooleanExpression[] tests = [.. excluders];
             foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
             {
                 currentTuple = tuple;
                 var include = true;
                 try
                 {
-                    foreach (var excluder in excluders)
+                    foreach (var excluder in tests)
                     {
                         if (excluder.Run(rowRuntime) != true)
                         {
@@ -4033,11 +4034,12 @@ internal sealed partial class Selection
         // the WHERE raises on any row precedes every INSERT identity draw.
         try
         {
+            BooleanExpression[] tests = [.. excluders];
             foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
             {
                 currentTuple = tuple;
                 var include = true;
-                foreach (var excluder in excluders)
+                foreach (var excluder in tests)
                 {
                     if (excluder.Run(rowRuntime) != true)
                     {
@@ -4106,11 +4108,12 @@ internal sealed partial class Selection
         // row raises precedes every INSERT identity draw.
         try
         {
+            BooleanExpression[] tests = [.. excluders];
             foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
             {
                 currentTuple = tuple;
                 var include = true;
-                foreach (var excluder in excluders)
+                foreach (var excluder in tests)
                 {
                     if (excluder.Run(rowRuntime) != true)
                     {

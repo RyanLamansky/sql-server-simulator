@@ -1,2 +1,9 @@
 <Project>
+  <!-- Compiled into each program, a library's own code running only once it is called. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'FuzzShared'">
+    <Compile Include="$(MSBuildThisFileDirectory)shared/Usage.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'FuzzShared'">
+    <Compile Remove="Usage.cs" />
+  </ItemGroup>
 </Project>

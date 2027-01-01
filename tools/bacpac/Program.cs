@@ -26,6 +26,11 @@ internal static class Program
             return 2;
         }
 
+        // Found out ahead of the import.
+        using var theirs = given.Length == 2 ? Connect(given[1]) : null;
+        if (given.Length == 2 && theirs is null)
+            return 2;
+
         var simulation = new Simulation();
         var clock = Stopwatch.StartNew();
         simulation.ImportBacpac(given[0], out var result, new BacpacImportOptions { DatabaseName = "imported" });
@@ -34,24 +39,40 @@ internal static class Program
             Console.WriteLine($"  skipped {kind.Count(),5}  {kind.Key}, {string.Join(", ", kind.Take(5).Select(static one => one.ElementName))}{(kind.Count() > 5 ? "…" : "")}");
         foreach (var kind in result.Warnings.GroupBy(static warning => warning[..Math.Min(warning.Length, 160)]).OrderByDescending(static kind => kind.Count()))
             Console.WriteLine($"  warning {kind.Count(),5}  {kind.Key}");
-        if (given.Length == 1)
+        if (theirs is null)
             return result.Skipped.Count == 0 ? 0 : 1;
 
-        if (Environment.GetEnvironmentVariable("SLT_SERVER") is not { Length: > 0 } server)
-        {
-            Console.Error.WriteLine("Set SLT_SERVER to the connection string of the server that has the database.");
-            return 2;
-        }
         using var ours = simulation.CreateDbConnection();
         ours.ConnectionString = "Database=imported";
         ours.Open();
-        using var theirs = new SqlConnection(new SqlConnectionStringBuilder(server) { InitialCatalog = given[1] }.ConnectionString);
-        theirs.Open();
-        var differing = Compare(ours, theirs, only);
-        return differing == 0 && result.Skipped.Count == 0 ? 0 : 1;
+        var (compared, differing) = Compare(ours, theirs, only);
+        if (compared == 0)
+            Console.Error.WriteLine("Nothing was compared.");
+        return compared == 0 ? 2 : differing == 0 && result.Skipped.Count == 0 ? 0 : 1;
     }
 
-    private static int Compare(DbConnection ours, DbConnection theirs, string? only)
+    private static SqlConnection? Connect(string database)
+    {
+        if (Environment.GetEnvironmentVariable("SLT_SERVER") is not { Length: > 0 } server)
+        {
+            Console.Error.WriteLine("Set SLT_SERVER to the connection string of the server that has the database.");
+            return null;
+        }
+        var connection = new SqlConnection(new SqlConnectionStringBuilder(server) { InitialCatalog = database }.ConnectionString);
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch (SqlException refused)
+        {
+            connection.Dispose();
+            Console.Error.WriteLine($"Can't open {database}: {refused.Message}");
+            return null;
+        }
+    }
+
+    private static (int Compared, int Differing) Compare(DbConnection ours, DbConnection theirs, string? only)
     {
         const string List = """
             select concat(quotename(schema_name(o.schema_id)), '.', quotename(o.name)), o.type, quotename(c.name), type_name(c.system_type_id)
@@ -69,7 +90,7 @@ internal static class Program
             differing++;
         }
         var compared = 0;
-        foreach (var source in there.Where(row => known.Contains((row[0], row[2])) && (only is null || ((string)row[0]).Contains(only, StringComparison.OrdinalIgnoreCase))).GroupBy(static row => (string)row[0]))
+        foreach (var source in there.Where(row => known.Contains((row[0], row[2])) && (only is null || ((string)row[0]).Replace("[", "").Replace("]", "").Contains(only, StringComparison.OrdinalIgnoreCase))).GroupBy(static row => (string)row[0]))
         {
             var columns = source.Select(static row => ((string)row[2], $"{row[3]}")).ToList();
             var query = Digest(source.Key, columns);
@@ -95,7 +116,7 @@ internal static class Program
             }
         }
         Console.WriteLine($"{compared} tables and views compared, {differing} differ");
-        return differing;
+        return (compared, differing);
     }
 
     /// <summary>One row for the whole of a table or view: its rows, and for each column how many aren't NULL and the sum of a hash of each value.</summary>
