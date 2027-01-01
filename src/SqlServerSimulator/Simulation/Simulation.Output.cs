@@ -478,6 +478,8 @@ partial class Simulation
                     throw SimulatedSqlException.InvalidColumnName(new MultiPartName(columnNameTok.Value));
                 if (targetTable.Columns[matched] is { Computed: not null, IsColumnSet: false })
                     throw SimulatedSqlException.ColumnCannotBeModified(targetTable.Columns[matched].Name);
+                if (ordinals.Contains(matched))
+                    throw SimulatedSqlException.ColumnAssignedMoreThanOnce(targetTable.Columns[matched].Name);
                 ordinals.Add(matched);
             } while (context.Token is Operator { Character: ',' });
             if (context.Token is not Operator { Character: ')' })

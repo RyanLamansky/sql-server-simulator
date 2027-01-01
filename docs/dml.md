@@ -557,7 +557,7 @@ A view target is written through its base table when it has one; a view with non
   A table is by its unique keys, and a `VALUES` list, or a `UNION ALL` of constants, by the first of its columns whose constants all differ and by no other, so `VALUES (101, 3), (102, 9)` isn't known unique on its second column.
   A parameter is no constant.
 - **By the key, `NULL`s first**, where the `ON` equates a unique key of the target with source columns of its own kind of type: a merge join over a sort, equal keys falling as in any sort of real's.
-  Into a heap, or beside a `DELETE`, identity values are drawn in the source's order and `OUTPUT` lists by key.
+  Identity values are drawn in the source's order, and `OUTPUT` still lists by key, beside a `DELETE`, into a heap, and into a table holding rows with a secondary index whose key no clause updates (`Simulation.DrawsIdentityAheadOfTheSort`).
   Not followed: an `OUTPUT` naming a `deleted` column has real draw by key into a heap too.
   A source column real converts to another kind of value for it, `varchar` to `int` or to `nvarchar`, `int` or `real` to `float`, leaves the source's order, where one exact number type for another doesn't.
 - **Inserts first, as the source gives them, then the matched rows in the target's order**, for any other `ON` and under a `NOT MATCHED BY SOURCE` clause, whose own rows come last.

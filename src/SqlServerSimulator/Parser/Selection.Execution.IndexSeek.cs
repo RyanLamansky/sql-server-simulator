@@ -642,11 +642,11 @@ internal sealed partial class Selection
                 && (ReferenceEquals(bound.Lower, value) || ReferenceEquals(bound.Upper, value));
     }
 
-    /// <summary>Whether <paramref name="expression"/> answers the same however often it is asked, drawing and changing nothing.</summary>
+    /// <summary>Whether <paramref name="expression"/> answers the same however often a statement asks it, as a <c>RAND()</c> drawn once for the whole of it does.</summary>
     internal static bool RepeatsWhole(Expression expression)
     {
         var repeats = true;
-        expression.Walk(ref repeats, static (node, shape, ref repeats) => repeats &= Repeats(node, shape));
+        expression.Walk(ref repeats, static (node, shape, ref repeats) => repeats &= node is Rand || Repeats(node, shape));
         return repeats;
     }
 

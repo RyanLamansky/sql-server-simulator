@@ -75,13 +75,15 @@ public sealed class StartupConstantTests
     [DataRow("declare @r int; set @r = (select isnull(1/0, rand()) from e)", null)]
     [DataRow("update e set id = isnull(1/0, sqrt(1))", null)]
     [DataRow("select isnull(rand(1/0), 1) from e", null)]
+    [DataRow("select isnull(newid(), cast('z' as uniqueidentifier)) from e", null, 8169)]
+    [DataRow("select isnull(rand(), 1/0) * 0 from pk", "0")]
     [DataRow("select isnull(pi(), 1/0) * 0 from pk", "0")]
     [DataRow("declare @v int = 1; select isnull(@v, sqrt(-1)) from e", "")]
     [DataRow("declare @v int; select isnull(@v, 1/0) from pk", null)]
-    public void IsNull_LeavesItsSecondArgument(string sql, string? expected)
+    public void IsNull_LeavesItsSecondArgument(string sql, string? expected, int error = 8134)
     {
         if (expected is null)
-            _ = OneRow().AssertSqlError(sql, 8134);
+            _ = OneRow().AssertSqlError(sql, error);
         else
             AreEqual(expected, Rows(OneRow(), sql));
     }

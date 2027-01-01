@@ -1489,3 +1489,48 @@ merge u5 t using s on t.k = s.k when matched then update set v = s.v when not ma
 go
 truncate table u1; merge u1 t using s on t.k = s.k when matched then update set j = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
 go
+-- ## merge-shapes 131 identity values beside a secondary index
+create table s (k int, j int, val int); insert s values (14, 14, 140), (8, 8, 83), (30, 30, 1)
+go
+create table a (r int identity, k int not null primary key, j int not null unique, val int); insert a values (19, 19, 19)
+go
+merge a t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go
+create table b (r int identity, k int not null primary key, j int not null unique, val int)
+go
+merge b t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go
+create table c (r int identity, k int not null primary key, j int null unique, val int); insert c values (19, 19, 19)
+go
+merge c t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go
+create table d (r int identity, k int not null primary key, j int not null, val int, index ix (j)); insert d values (19, 19, 19)
+go
+merge d t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go
+create table e (r int identity, k int not null primary key, j int not null unique, val int); insert e values (19, 19, 19)
+go
+merge e t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val);
+go
+select r, k from e order by r
+go
+create table f (r int identity, k int not null primary key, j int not null unique); insert f values (19, 19)
+go
+merge f t using s on t.k = s.k when matched then update set j = s.j when not matched then insert (k, j) values (s.k, s.j) output $action, inserted.r, inserted.k;
+go
+create table g (r int identity, k int not null primary key, j int not null unique, val int); insert g values (1, 1, 1), (2, 2, 2), (19, 19, 19), (40, 40, 40)
+go
+merge g t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go
+create table h (r int identity, k int not null primary key, val int); insert h values (19, 19)
+go
+merge h t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, val) values (s.k, s.val) output $action, inserted.r, inserted.k;
+go
+create table i (r int identity, k int not null primary key, j int not null, val int, index ix unique (j)); insert i values (19, 19, 19)
+go
+merge i t using s on t.k = s.k when matched then update set val = s.val when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go
+create table m (r int identity, k int not null primary key, j int not null unique, val int); insert m values (19, 19, 19)
+go
+merge m t using s on t.k = s.k when matched then update set val = s.val, j = s.j when not matched then insert (k, j, val) values (s.k, s.j, s.val) output $action, inserted.r, inserted.k;
+go

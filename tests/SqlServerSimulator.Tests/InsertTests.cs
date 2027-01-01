@@ -960,6 +960,7 @@ public class InsertTests
     [DataRow("insert t (t.nosuch) values (1)", 207)]
     [DataRow("insert t (t.a, x.a) values (1, 2)", 264)]
     [DataRow("insert t (t.) values (1)", 102)]
+    [DataRow("insert t (a) output 1, 2 into t (b, x.b) values (1)", 264)]
     [DataRow("insert t (t.$identity) values (1)", 102)]
     [DataRow("declare @t table (a int); insert @t (@t.a) values (1)", 102)]
     [DataRow("merge t using (values (1)) s (x) on 1 = 0 when not matched then insert (t.a) values (s.x);", 10739)]

@@ -1127,10 +1127,10 @@ partial class Simulation
     /// takes the rows that match nothing first, as they come, and the matched
     /// ones in the target's order. A source whose key columns are known to be
     /// unique keeps its order, as does a <c>MERGE</c> that only inserts
-    /// (probed 2027-01-01 against SQL Server 2025). One with a <c>DELETE</c>
-    /// clause or a heap for its target draws its identity values in the
-    /// source's order and lists its <c>OUTPUT</c> by key, the place of each
-    /// source row in it then in <paramref name="listedAs"/>.
+    /// (probed 2027-01-01 against SQL Server 2025). One that draws its
+    /// identity values in the source's order (<see cref="DrawsIdentityAheadOfTheSort"/>)
+    /// lists its <c>OUTPUT</c> by key all the same, the place of each source
+    /// row in it then in <paramref name="listedAs"/>.
     /// </summary>
     /// <remarks>
     /// GORM's upsert reads the order: it gives the ids <c>OUTPUT</c> returns to
@@ -1161,7 +1161,7 @@ partial class Simulation
         if (!targetKey.Zip(keyOrdinals).All(pair => KeepsItsKind(target.Columns[pair.First].Type, sourceSchema[pair.Second])))
             return false;
         var order = new MergeSourceOrder(keyOrdinals);
-        if (!target.IndexIdentities().Any(static identity => identity.IndexId == 1) || whenClauses.Exists(static clause => clause.Action == MergeActionKind.Delete))
+        if (DrawsIdentityAheadOfTheSort(target, whenClauses))
         {
             int[] places = [.. Enumerable.Range(0, sourceRows.Count)];
             var byRow = Comparer<int>.Create((x, y) => order.Compare(sourceRows[x], sourceRows[y]));
@@ -1185,6 +1185,27 @@ partial class Simulation
             sourceRows.AddRange(sorted);
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether real's plan for a sorted upsert draws the identity values
+    /// beneath its sort: with a <c>DELETE</c> clause, into a heap, and into a
+    /// table holding rows with an index beside the clustered one whose key no
+    /// clause updates (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static bool DrawsIdentityAheadOfTheSort(HeapTable target, List<WhenClause> whenClauses)
+    {
+        if (whenClauses.Exists(static clause => clause.Action == MergeActionKind.Delete))
+            return true;
+        var clustered = false;
+        var beside = false;
+        foreach (var identity in target.IndexIdentities())
+        {
+            clustered |= identity.IndexId == 1;
+            var key = identity switch { { Constraint: { } constraint } => constraint.FullOrdinals, { Index: { } index } => index.KeyFullOrdinals, _ => [] };
+            beside |= identity.IndexId != 1 && !whenClauses.Exists(clause => clause.Assignments?.Exists(assignment => key.Contains(assignment.Ordinal)) == true);
+        }
+        return !clustered || (beside && target.Heap.HoldsRows);
     }
 
     /// <summary>Whether real compares a key of type <paramref name="target"/> with a source column without turning the one's kind of value into the other's.</summary>

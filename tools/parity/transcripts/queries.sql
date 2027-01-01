@@ -1729,3 +1729,17 @@ create sequence sq start with 1
 go
 select isnull(next value for sq, 1) from t
 go
+select isnull(newid(), cast('z' as uniqueidentifier)) from e
+go
+declare @x int = 1; select isnull(@x + rand(), 1/0) from e
+go
+select isnull(rand(1), 1/0) from e
+go
+select isnull(rand(), 1/0) * 0 from t
+go
+select isnull(newid(), cast('z' as uniqueidentifier)) from t where a = 99
+go
+create table o (v int, w int)
+go
+insert t (a) output inserted.a, inserted.a into o (v, v) values (9)
+go

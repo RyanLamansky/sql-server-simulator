@@ -815,7 +815,7 @@
 8134/16/1 L1
 (5) ; (6)
 8134/16/1 L1
-## queries 23 ISNULL over functions, and no rows #fd80d7ce
+## queries 23 ISNULL over functions, and no rows #ae2f7f91
 
 3623/16/1 L1
 8134/16/1 L1
@@ -847,3 +847,10 @@
 8134/16/1 L1
 
 11741/15/1 L1
+8169/16/2 L1
+
+
+(0) ; (0)
+8169/16/2 L1
+
+264/16/1 L1
