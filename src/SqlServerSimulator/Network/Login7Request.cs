@@ -25,6 +25,13 @@ internal sealed class Login7Request
     /// <summary>The language the client asked to start in (SqlClient's <c>Current Language</c>), empty for the login's default.</summary>
     public string Language = "";
 
+    /// <summary>
+    /// Whether a login whose database can't be opened goes on in its default
+    /// one: OptionFlags1's <c>fDatabase</c> left at a warning, as tedious'
+    /// <c>fallbackToDefaultDb</c> leaves it where other clients make it fatal.
+    /// </summary>
+    public bool FallsBackToDefaultDatabase;
+
     /// <summary>The client's process id, LOGIN7's <c>ClientPID</c>.</summary>
     public readonly int ClientProcessId;
 
@@ -107,7 +114,7 @@ internal sealed class Login7Request
         var language = ReadField(payload, 64);
         var database = ReadField(payload, 68);
 
-        var request = new Login7Request(tdsVersion, packetSize, clientProcessId, hostName, userName, password, appName, database) { Language = language };
+        var request = new Login7Request(tdsVersion, packetSize, clientProcessId, hostName, userName, password, appName, database) { Language = language, FallsBackToDefaultDatabase = (payload[24] & 0x40) == 0 };
         // OptionFlags3's fChangePassword, whose field only a TDS 7.2 login has room for.
         if ((payload[27] & 0x01) != 0 && payload.Length >= 94)
             request.NewPassword = ReadPasswordField(payload, 86);

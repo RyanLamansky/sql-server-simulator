@@ -30,6 +30,7 @@ Its directories are the root, `/tmp` and `/var/opt/mssql` with its `data` and `l
 `sys.dm_os_file_exists`, `xp_fileexist` (a row, or with an output argument the file flag alone), `xp_dirtree` (depth first, to a depth, files on request), `xp_create_subdir` and `xp_delete_file` read and change it; the last two are `sysadmin`'s alone (Msg 229), and the first three answer a caller short of `sysadmin` as though nothing existed — for `sys.dm_os_file_exists` a rule of the simulator's own, as real's is unprobed.
 A refusal of `xp_create_subdir` (Msg 22048) or `xp_delete_file` (Msg 22049) is an error the batch runs past, neither entering a `CATCH` nor setting `@@ERROR`, the procedure answering 1: severity 15 for an argument it can't read, 16 naming the operating system's error for a path it can't use.
 `xp_delete_file 0, folder, extension, date[, subfolders]` deletes the backup files whose last set finished before the date, in the folder and with `subfolders` the folders directly inside it; `xp_delete_file 0, file` deletes one.
+`xp_delete_files 'path' [, …]` deletes files of any kind, by `*` and `?` in the last part too, which is how the files a database dropped while offline leaves behind are tidied; what it answers for a file in use or a path of nothing is unprobed.
 
 ## Detach and attach
 

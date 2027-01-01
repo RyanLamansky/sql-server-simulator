@@ -49,7 +49,7 @@ partial class Simulation
         or "xp_cmdshell" or "xp_getnetname" or "xp_instance_regread" or "xp_msver" or "xp_qv" or "xp_regread"
         or "xp_regenumvalues" or "xp_instance_regenumvalues" or "xp_regenumkeys" or "xp_instance_regenumkeys"
         or "xp_sysmail_activate" or "xp_sysmail_attachment_load" or "xp_sysmail_format_query"
-        or "xp_create_subdir" or "xp_delete_file" or "xp_dirtree" or "xp_fileexist"
+        or "xp_create_subdir" or "xp_delete_file" or "xp_delete_files" or "xp_dirtree" or "xp_fileexist"
         or "xp_fixeddrives" or "xp_loginconfig" or "xp_servicecontrol" or "sp_flush_log"
         or "sp_addapprole" or "sp_addlogin" or "sp_addrole" or "sp_addsrvrolemember" or "sp_adduser" or "sp_approlepassword" or "sp_defaultdb" or "sp_defaultlanguage"
         or "sp_dropapprole" or "sp_droplogin" or "sp_droprole" or "sp_dropsrvrolemember" or "sp_grantdbaccess" or "sp_password" or "sp_revokedbaccess"
@@ -87,7 +87,7 @@ partial class Simulation
         or "xp_cmdshell" or "xp_getnetname" or "xp_instance_regread" or "xp_logininfo" or "xp_msver" or "xp_qv" or "xp_regread"
         or "xp_regenumvalues" or "xp_instance_regenumvalues" or "xp_regenumkeys" or "xp_instance_regenumkeys"
         or "xp_sysmail_activate" or "xp_sysmail_attachment_load" or "xp_sysmail_format_query"
-        or "xp_create_subdir" or "xp_delete_file" or "xp_dirtree" or "xp_fileexist"
+        or "xp_create_subdir" or "xp_delete_file" or "xp_delete_files" or "xp_dirtree" or "xp_fileexist"
         or "sp_cycle_errorlog" or "sp_enumerrorlogs" or "sp_readerrorlog" or "xp_enumerrorlogs" or "xp_logevent" or "xp_readerrorlog"
         or "sp_trace_create" or "sp_trace_generateevent" or "sp_trace_setevent" or "sp_trace_setfilter" or "sp_trace_setstatus" or "sp_audit_write"
         || systemProcName.StartsWith("sp_OA", StringComparison.Ordinal)
@@ -552,6 +552,7 @@ partial class Simulation
             "xp_readerrorlog" => InvokeXpReadErrorLog(batch, calledAs),
             "xp_create_subdir" => InvokeXpCreateSubdir(batch, calledAs, returnCodeVar),
             "xp_delete_file" => InvokeXpDeleteFile(batch, calledAs, returnCodeVar),
+            "xp_delete_files" => InvokeXpDeleteFiles(batch, calledAs, returnCodeVar),
             "xp_dirtree" => InvokeXpDirtree(batch),
             "xp_fileexist" => InvokeXpFileExist(batch),
             "xp_getnetname" => InvokeXpGetNetName(batch),

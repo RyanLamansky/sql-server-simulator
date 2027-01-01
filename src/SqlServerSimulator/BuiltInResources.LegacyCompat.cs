@@ -273,6 +273,7 @@ internal static partial class BuiltInResources
         // The server's disk, as backup tooling reads and tidies it.
         "xp_create_subdir",
         "xp_delete_file",
+        "xp_delete_files",
         "xp_dirtree",
         "xp_fileexist",
         // The legacy wrappers over ALTER DATABASE and the application-role DDL

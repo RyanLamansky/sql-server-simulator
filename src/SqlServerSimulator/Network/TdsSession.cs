@@ -617,19 +617,36 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 opened.Dispose();
                 return false;
             }
+            var reached = false;
             try
             {
                 opened.ChangeDatabase(requestedDatabase);
-                target = opened.CurrentDatabase;
+                reached = Simulation.TryMapLoginToDatabaseUser(simulation, opened.CurrentDatabase, userName, out _);
             }
             catch (SimulatedSqlException)
+            {
+                // Said below: the engine's Msg 911 is a mid-session USE's.
+            }
+            if (reached)
+            {
+                target = opened.CurrentDatabase;
+            }
+            else if (!login.FallsBackToDefaultDatabase)
             {
                 // Probe-confirmed shape for a login whose requested database
                 // can't be opened: Msg 4060 severity 11 (database name in
                 // double quotes) followed by Msg 18456 severity 14, then the
-                // connection closes. The engine's Msg 911 stays the shape for
-                // a mid-session USE; login gets the wrapping pair.
+                // connection closes.
                 return this.FailLogin(writer, requestedDatabase, userName, opened, requestedDatabase);
+            }
+            else
+            {
+                opened.ChangeDatabase(target.Name);
+                if (!simulation.TryFindDefaultDatabase(opened, userName, out target))
+                    return FailLogin(writer, SimulatedSqlException.CannotOpenUserDefaultDatabase(), userName, opened);
+                var fallback = SimulatedSqlException.UsingDefaultDatabaseInstead(requestedDatabase, target.Name);
+                writer.WriteErrorOrInfo(Tds.TokenError, fallback.Number, fallback.State, fallback.Class, fallback.Message, ServerName, "", 1);
+                opened.ChangeDatabase(target.Name);
             }
         }
         else if (!simulation.TryFindDefaultDatabase(opened, userName, out target))

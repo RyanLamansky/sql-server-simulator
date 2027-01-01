@@ -4327,6 +4327,14 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException NewPasswordUsedAlready(string userName) =>
         new($"The login failed for user \"{userName}\". The password change failed. The password cannot be used at this time. ", 18463, 14, 1);
 
+    /// <summary>
+    /// Mimics SQL Server error 4063, the one error a login survives: its
+    /// database can't be opened, and the client would have its default one
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException UsingDefaultDatabaseInstead(string databaseName, string defaultDatabaseName) =>
+        new($"Cannot open database \"{databaseName}\" that was requested by the login. Using the user default database \"{defaultDatabaseName}\" instead.", 4063, 11, 1);
+
     /// <summary>Mimics SQL Server error 4064: a login that names no database can't open its own default database; a Msg 18456 follows on the wire.</summary>
     internal static SimulatedSqlException CannotOpenUserDefaultDatabase() =>
         new("Cannot open user default database. Login failed.", 4064, 11, 1);

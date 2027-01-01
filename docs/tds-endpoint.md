@@ -80,6 +80,7 @@ The session maps 1:1 onto a `SimulatedDbConnection`; execution flows through `Si
 - `Login7Request` — parses TDS version, packet size (from 512, acked via ENVCHANGE type 4 as real grants it: a multiple of 4, short of the last 192 bytes under a multiple of 8,192, and 32,764 at most, or 16,384 under encryption — probed 2026-12-28), hostname/username/password (de-obfuscated)/appname/database.
   An **empty** requested database maps to the default (user) database; **any non-empty name — including `master` — resolves genuinely through `ChangeDatabase`** (master is a real seeded database, so `Database=master` lands in master rather than being aliased to the default).
   A `ChangeDatabase` failure becomes the probe-confirmed login pair — Msg 4060 severity 11 (`Cannot open database "x" requested by the login. The login failed.`, double-quoted name) then Msg 18456 severity 14 — before the connection closes.
+  A client that leaves OptionFlags1's `fDatabase` at a warning, as tedious' `fallbackToDefaultDb` does (MikroORM's setting), is let into its default database instead, after **Msg 4063** (probed 2027-01-01).
   Mid-session `USE` keeps the engine's Msg 911.
 - `TdsTokenWriter` — growable token buffer with packetizing flush; the session flushes after every row so memory stays bounded by max(row, packet).
   A packet may end short of whole (`EndPacketShortOf`), which a long value's chunks need.

@@ -6,7 +6,7 @@ using SqlServerSimulator.Storage.Backup;
 namespace SqlServerSimulator;
 
 // The extended procedures over the server's disk — xp_create_subdir,
-// xp_delete_file, xp_fileexist and xp_dirtree — and sys.dm_os_file_exists,
+// xp_delete_file, xp_delete_files, xp_fileexist and xp_dirtree — and sys.dm_os_file_exists,
 // probed 2026-10-16 against SQL Server 2025 on Linux. A refusal of the first
 // two is an error the batch runs past, neither entering a CATCH nor setting
 // @@ERROR, the procedure answering 1.
@@ -166,6 +166,54 @@ partial class Simulation
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// <c>xp_delete_files 'path' [, …]</c> deletes the files of any kind each
+    /// path names, its last part a pattern of <c>*</c> and <c>?</c> if it
+    /// likes — how MikroORM tidies up after a database it took offline and
+    /// dropped. A file a database has open stays, and so does all else the
+    /// server itself writes. What real answers for that, or for a path of
+    /// nothing, is unprobed; here the one is Msg 22049 and the other 0. With
+    /// <see cref="OpenServerFile"/> set, nothing is deleted.
+    /// </summary>
+    private static IEnumerable<SimulatedStatementOutcome> InvokeXpDeleteFiles(BatchContext batch, string calledAs, string? returnCodeVar)
+    {
+        var arguments = ParseExecArguments(batch.Parser, batch);
+        if (batch.IsSkipping)
+            yield break;
+        RequireExtendedProcedureExecute(batch, "xp_delete_files", calledAs);
+        var simulation = batch.Connection.Simulation;
+        var refusal = arguments.Count == 0 || !arguments.TrueForAll(IsGivenText) ? SimulatedSqlException.ExtendedProcedureInvalidParameter(22049) : null;
+        for (var i = 0; refusal is null && i < arguments.Count; i++)
+        {
+            if (CanonicalServerPath(arguments[i].Value.AsString) is not { } path)
+                continue;
+            foreach (var found in simulation.ServerFilesMatching(path))
+            {
+                if (!simulation.DiskFiles.TryRemove(found, out _) && simulation.OpenServerFile is null)
+                    refusal ??= SimulatedSqlException.ExtendedProcedureOperatingSystemError("xp_delete_files", 22049, 32);
+            }
+        }
+        SetReturnCode(batch, returnCodeVar, refusal is null ? 0 : 1);
+        if (refusal is not null)
+            yield return ExtendedProcedureRefusal(batch, refusal);
+    }
+
+    /// <summary>The server's files whose canonical path is <paramref name="path"/>, or matches it where its last part holds <c>*</c> or <c>?</c>.</summary>
+    private List<string> ServerFilesMatching(string path)
+    {
+        var leaf = path.LastIndexOf('/') + 1;
+        List<string> found = [];
+        foreach (var file in this.ServerFiles())
+        {
+            if (file.Length > leaf && file.AsSpan(0, leaf).Equals(path.AsSpan(0, leaf), StringComparison.Ordinal) && file.IndexOf('/', leaf) < 0
+                && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(path.AsSpan(leaf), file.AsSpan(leaf), ignoreCase: false))
+            {
+                found.Add(file);
+            }
+        }
+        return found;
     }
 
     /// <summary>Whether the in-memory device at <paramref name="canonical"/> holds a backup.</summary>

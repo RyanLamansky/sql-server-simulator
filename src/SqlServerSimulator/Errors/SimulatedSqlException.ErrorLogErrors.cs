@@ -66,8 +66,8 @@ partial class SimulatedSqlException
     /// <summary>
     /// Msg 22048 (<c>xp_create_subdir</c>) or 22049 (<c>xp_delete_file</c>)
     /// at severity 16: the operating system refused the path, error 2 for
-    /// one that doesn't exist and 183 for a file in the way.
+    /// one that doesn't exist, 32 for a file in use and 183 for one in the way.
     /// </summary>
     internal static SimulatedSqlException ExtendedProcedureOperatingSystemError(string procedure, int number, int osError) =>
-        new($"{procedure}() returned error {osError}, '{(osError == 183 ? "Cannot create a file when that file already exists." : "The system cannot find the file specified.")}'", number, 16, 1);
+        new($"{procedure}() returned error {osError}, '{osError switch { 32 => "The process cannot access the file because it is being used by another process.", 183 => "Cannot create a file when that file already exists.", _ => "The system cannot find the file specified." }}'", number, 16, 1);
 }

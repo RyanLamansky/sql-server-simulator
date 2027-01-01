@@ -325,6 +325,23 @@ public sealed class DetachAttachTests
         simulation.AssertSqlError($"create database d on (filename = '{Data}d.mdf') for attach", 1824, "Cannot attach a database that was being restored.");
     }
 
+    /// <summary>A database dropped while offline leaves its files, in the way of another of its name until xp_delete_files, by name or pattern, tidies them.</summary>
+    [TestMethod]
+    [DataRow("'{0}d.mdf', '{0}d_log.ldf'")]
+    [DataRow("'{0}d*.?df'")]
+    public void AnOfflineDropsFiles_GoByXpDeleteFiles(string paths)
+    {
+        var simulation = WithDatabase();
+        _ = simulation.ExecuteNonQuery("alter database d set offline with rollback immediate; drop database d");
+        _ = simulation.AssertSqlError("create database d", 5170);
+        AreEqual(0, ReturnCode(simulation, "master.sys.xp_delete_files " + string.Format(System.Globalization.CultureInfo.InvariantCulture, paths, Data)));
+        _ = simulation.ExecuteNonQuery("create database d");
+        // One a database has open stays.
+        AreEqual(1, ReturnCode(simulation, $"xp_delete_files '{Data}d.mdf'"));
+        AreEqual((byte)1, simulation.ExecuteScalar($"select file_exists from sys.dm_os_file_exists('{Data}d.mdf')"));
+        AreEqual(1, ReturnCode(simulation, "xp_delete_files"));
+    }
+
     [TestMethod]
     public void ADetachedDatabasesFile_IsNoBackupToDelete()
     {

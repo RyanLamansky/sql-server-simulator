@@ -724,6 +724,7 @@ internal static class CatalogViewObjectIds
         ["xp_instance_regenumkeys"] = -646240824,
         ["xp_create_subdir"] = -45417692,
         ["xp_delete_file"] = -647312345,
+        ["xp_delete_files"] = -776782073,
         ["xp_dirtree"] = -630944181,
         ["xp_fileexist"] = -399212635,
     }.ToFrozenDictionary(BuiltInToken.Comparer);

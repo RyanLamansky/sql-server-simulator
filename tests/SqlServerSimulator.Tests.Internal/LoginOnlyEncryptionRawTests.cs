@@ -49,6 +49,25 @@ public sealed class LoginOnlyEncryptionRawTests
         }
     }
 
+    /// <summary>A login that doesn't insist on its database goes on in its default one, after Msg 4063 (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AMissingDatabase_IsSurvivedWhereTheClientSaysSo(bool optional)
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var (client, _, response) = await RawTdsClient.ConnectWithoutTlsAsync(listener, "nosuch", Tds.EncryptNotSupported, TestContext.CancellationToken, optional);
+        await using (client)
+        {
+            var text = Encoding.Unicode.GetString(response) + Encoding.Unicode.GetString(response.AsSpan(1));
+            Contains(optional ? "Using the user default database \"simulated\" instead." : "requested by the login. The login failed.", text);
+            AreEqual(optional, response.AsSpan().Contains(Tds.TokenLoginAck) && !text.Contains("Login failed for user", StringComparison.Ordinal));
+            if (optional)
+                Contains(Tds.TokenRow, await client.BatchAsync("select db_name()", TestContext.CancellationToken));
+        }
+    }
+
     /// <summary>A connection refused between the login's first packet and its last is closed, its socket with it.</summary>
     [TestMethod]
     public async Task ALoginThatIsNone_ClosesTheConnection()
