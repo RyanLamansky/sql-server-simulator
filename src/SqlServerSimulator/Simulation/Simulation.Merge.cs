@@ -182,7 +182,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         bindErrors?.EnterClause(context.Token, BindClause.MergeSource);
 
-        var (materializeSource, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, replayableSource, sourceNullability, matchSources, matchJoins, sourceDemand) = ParseMergeSource(context, out var sourceReads, out var sourceReadColumns);
+        var (materializeSource, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, replayableSource, sourceNullability, matchSources, matchJoins, sourceDemand, sourceKeys) = ParseMergeSource(context, out var sourceReads, out var sourceReadColumns);
         if (context.Batch.CurrentDatabase.Collation.Equals(sourceAlias, targetAlias))
             throw SimulatedSqlException.MergeSourceAndTargetShareAName();
         var names = new MergeNames(context.CurrentDatabase.Collation, sourceView?.Names ?? destinationTable.Names, MergeSourceNaming(context, matchSources));
@@ -333,7 +333,8 @@ partial class Simulation
             destinationName, triggerTarget, destinationTable, sourceView, targetAlias, materializeSource, sourceAlias, sourceColumnNames, sourceSchema, sourceDeferred,
             names, onPredicate, whenClauses, writeMasks, output, serializableHint, viewRowsTarget, joinWrite, top,
             sourceReads.Count == 0 ? null : sourceReads, sourceReadColumns.Count == 0 ? null : sourceReadColumns,
-            Selection.FindsByOwnKeyEnd(destinationTable, targetAlias, onPredicate, matchSources is [var single] ? single : null));
+            Selection.FindsByOwnKeyEnd(destinationTable, targetAlias, onPredicate, matchSources is [var single] ? single : null),
+            sourceKeys);
         // Which INSTEAD OF triggers take the actions is settled above from
         // their enabled state, which no schema change records, so a target
         // carrying any keeps its statements parsing.
@@ -375,8 +376,12 @@ partial class Simulation
         Selection.DmlTopLimit? top,
         List<ReferencedSecurable>? sourceReads,
         Dictionary<Schemas.SchemaObject, ColumnReadTarget>? sourceReadColumns,
-        bool readsKeyEnd) : DmlStatementPlan
+        bool readsKeyEnd,
+        int[][]? sourceKeys) : DmlStatementPlan
     {
+        /// <summary>Column sets no two of a query's or <c>VALUES</c> list's source rows agree on (<see cref="Selection.OutputKeys"/>); null where none is known.</summary>
+        public readonly int[][]? SourceKeys = sourceKeys;
+
         /// <summary>Whether the source is the least or greatest value of the target column the ON equates it with (<see cref="Selection.FindsByOwnKeyEnd"/>).</summary>
         public readonly bool ReadsKeyEnd = readsKeyEnd;
 
@@ -615,7 +620,7 @@ partial class Simulation
     /// since real checks it once the target's permissions pass (see
     /// <see cref="RunMerge"/>).
     /// </summary>
-    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand) ParseMergeSource(
+    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand, int[][]? Keys) ParseMergeSource(
         ParserContext context, out List<ReferencedSecurable> reads, out Dictionary<Schemas.SchemaObject, ColumnReadTarget> readColumns)
     {
         using var securableSink = ParserScope.Enter(ref context.SecurableSink, reads = []);
@@ -731,6 +736,9 @@ partial class Simulation
             return false;
         }
 
+        /// <summary>Whether no two of the source's rows agree on the columns at <paramref name="ordinals"/>.</summary>
+        public bool IsUniqueOn(int[] ordinals) => UniqueKeyAmong(this.Table, ordinals) is not null;
+
         private static int ClusteredLeadOrdinal(HeapTable table)
         {
             foreach (var key in table.KeyConstraints)
@@ -845,7 +853,7 @@ partial class Simulation
     /// 2025). Cursor on entry: <c>USING</c>; on exit, the token past the
     /// source.
     /// </summary>
-    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand) ParseJoinedMergeSource(ParserContext context)
+    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand, int[][]? Keys) ParseJoinedMergeSource(ParserContext context)
     {
         var sourceList = new List<FromSource>();
         var joinList = new List<JoinSpec>();
@@ -924,7 +932,7 @@ partial class Simulation
             read = computes;
             return deferred;
         }
-        return (Materialize, alias, [.. columnNames], types, Selection.SourceMasks(context, sources), Replayable: false, Nullability: null, sources, joins, TakeDemand);
+        return (Materialize, alias, [.. columnNames], types, Selection.SourceMasks(context, sources), Replayable: false, Nullability: null, sources, joins, TakeDemand, Keys: null);
     }
 
     /// <summary>
@@ -979,7 +987,7 @@ partial class Simulation
     /// WITH. The prefix belongs ahead of the MERGE itself
     /// (<c>WITH c AS (…) MERGE … USING c</c>), which ships.
     /// </remarks>
-    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand) ParseParenthesizedMergeSource(ParserContext context)
+    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand, int[][]? Keys) ParseParenthesizedMergeSource(ParserContext context)
     {
         context.MoveNextRequired();
 
@@ -1116,7 +1124,8 @@ partial class Simulation
             return null;
         }
         MergeSourceDemand demand = body is null ? TakeValuesDemand : (read, fixedRead) => HandMergeBody(body, read, fixedRead);
-        return (materialize, alias, columnNames, sourceSchema, masks, Replayable: true, nullability, [MergeMatchSource(alias, columnNames, sourceSchema, body, untypedNulls: untypedNulls)], [], demand);
+        return (materialize, alias, columnNames, sourceSchema, masks, Replayable: true, nullability, [MergeMatchSource(alias, columnNames, sourceSchema, body, untypedNulls: untypedNulls)], [], demand,
+            Keys: listedRows is null ? body!.OutputKeys : Selection.ConstantRowKeys(listedRows, sourceSchema.Length, context.Batch));
     }
 
     /// <summary>
@@ -1132,7 +1141,7 @@ partial class Simulation
     /// table / view object. Cursor on exit: the next un-consumed token
     /// (typically <c>ON</c>).
     /// </summary>
-    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand) ParseBareTableMergeSource(ParserContext context)
+    private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand, int[][]? Keys) ParseBareTableMergeSource(ParserContext context)
     {
         var objectName = context.Batch.WithoutLocalServer(BatchContext.ParseObjectName(context, acceptTableVariable: true));
 
@@ -1173,7 +1182,8 @@ partial class Simulation
             // Its body narrows to the MERGE's reads only when nothing else reads
             // it: no FROM reference, nor the statement's target.
             return (materialize, cteAlias, columnNames, sourceSchema, ctePlan.ColumnMasks, Replayable: true, ctePlan.ColumnNullability, [MergeMatchSource(cteAlias, columnNames, sourceSchema, ctePlan, untypedNulls: ctePlan.ColumnIsUntypedNull)], [],
-                (read, fixedRead) => cteBinding.Readers.Count == 0 && cteBinding.DmlTarget is null ? HandMergeBody(ctePlan, read, fixedRead) : null);
+                (read, fixedRead) => cteBinding.Readers.Count == 0 && cteBinding.DmlTarget is null ? HandMergeBody(ctePlan, read, fixedRead) : null,
+                Keys: ctePlan.OutputKeys);
         }
 
         // A linked server's table reads through the same remote query a FROM
@@ -1255,7 +1265,7 @@ partial class Simulation
             materialize = tableSource.Materialize;
             // Another database's table answers permission checks the session's
             // standing here says nothing about.
-            return (materialize, alias, columnNames, sourceSchema, masks, Replayable: ReferenceEquals(context.Batch.DatabaseFor(sourceTable), context.Batch.CurrentDatabase), Array.ConvertAll(heapTable.Columns, static column => column.Nullable), [MergeMatchSource(alias, columnNames, sourceSchema, table: sourceTable)], [], tableSource.TakeDemand);
+            return (materialize, alias, columnNames, sourceSchema, masks, Replayable: ReferenceEquals(context.Batch.DatabaseFor(sourceTable), context.Batch.CurrentDatabase), Array.ConvertAll(heapTable.Columns, static column => column.Nullable), [MergeMatchSource(alias, columnNames, sourceSchema, table: sourceTable)], [], tableSource.TakeDemand, Keys: null);
         }
         else
         {
@@ -1272,7 +1282,7 @@ partial class Simulation
                 context.Batch.Connection.Simulation.CheckViewLockHints(context.Batch, matchView, bodyHints.LockHints);
             matchBody = withHints!(bodyHints.LockHints.Beneath(context.Batch.InheritedLockHints));
         }
-        return (materialize, defaultAlias, columnNames, sourceSchema, masks, Replayable: false, nullability, [MergeMatchSource(defaultAlias, columnNames, sourceSchema, matchBody, view: matchView)], [], demand);
+        return (materialize, defaultAlias, columnNames, sourceSchema, masks, Replayable: false, nullability, [MergeMatchSource(defaultAlias, columnNames, sourceSchema, matchBody, view: matchView)], [], demand, Keys: matchBody?.OutputKeys);
     }
 
     /// <summary>Which sides of a <c>MERGE</c> a clause's column names bind against.</summary>

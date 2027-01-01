@@ -24,6 +24,39 @@ namespace SqlServerSimulator;
 public sealed class MergeTests
 {
     /// <summary>A <c>VALUES</c> source's columns take their types from every row, and one of nothing but NULL takes any (probed 2026-12-30 against SQL Server 2025).</summary>
+    /// <summary>
+    /// An upsert whose source may match a row twice lists its rows by the key,
+    /// NULLs first, or the inserts ahead of the rest where no unique key is
+    /// equated, and as written where the source is known unique (probed
+    /// 2027-01-01 against SQL Server 2025). GORM takes the new ids from it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("id int identity primary key", "(@b, 'b'), (@a, 'a'), (@n, 'x'), (@n, 'y')", "x4 y5 a1 b2")]
+    [DataRow("id int identity primary key", "(2, 'b'), (1, 'a'), (null, 'x')", "b2 a1 x4")]
+    [DataRow("id int identity primary key", "(2, 'b'), (1, 'a'), (null, 'x'), (null, 'y')", "x4 y5 a1 b2")]
+    [DataRow("id int identity", "(@b, 'b'), (@a, 'a'), (@n, 'x'), (@n, 'y')", "x4 y5 a1 b2")]
+    public void Upsert_ListsItsRowsInRealsOrder(string key, string values, string expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand($"create table t ({key}, name varchar(5)); insert t values ('p'), ('q'), ('r')").ExecuteNonQuery();
+        using var command = connection.CreateCommand($"""
+            merge t using (values {values}) as s (id, name) on t.id = s.id
+            when matched then update set name = s.name when not matched then insert (name) values (s.name)
+            output inserted.name, inserted.id;
+            """);
+        foreach (var (name, value) in new (string, object)[] { ("@a", 1), ("@b", 2), ("@n", DBNull.Value) })
+        {
+            var parameter = command.CreateParameter();
+            (parameter.ParameterName, parameter.Value, parameter.DbType) = (name, value, System.Data.DbType.Int32);
+            _ = command.Parameters.Add(parameter);
+        }
+        using var reader = command.ExecuteReader();
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add($"{reader.GetString(0)}{reader.GetInt32(1)}");
+        AreEqual(expected, string.Join(' ', rows));
+    }
+
     [TestMethod]
     [DataRow("values (1, null), (2, '2020-01-02')", "d", "1:~,2:2020-01-02")]
     [DataRow("values (1, null), (2, null)", "d", "1:~,2:~")]

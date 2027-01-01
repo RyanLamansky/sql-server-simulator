@@ -1104,3 +1104,271 @@ insert src values (2, 200, 'B'), (3, 300, 'C'), (4, 400, 'D');
 go
 merge t with (serializable) using src as s on t.id = s.id when not matched then insert (id, v) values (s.id, s.v); select id, v, s from t order by id;
 go
+-- ## merge-shapes 124 the order an upsert returns its rows in
+create table pets (id bigint identity primary key, user_id bigint, name varchar(40)); create index ixu on pets(user_id); insert pets values (1, 'p1'), (1, 'p2'), (2, 'p3')
+go
+merge into pets using (values (1, 'p2', 2), (1, 'p1', 1), (1, 'new', null)) as e (user_id, name, id) on pets.id = e.id when matched then update set user_id = e.user_id when not matched then insert (user_id, name) values (e.user_id, e.name) output inserted.id, inserted.name, $action;
+go
+merge into pets using (values (1, 'new2', null), (1, 'p2', 2), (1, 'new3', null), (1, 'p1', 1)) as e (user_id, name, id) on pets.id = e.id when matched then update set user_id = e.user_id when not matched then insert (user_id, name) values (e.user_id, e.name) output inserted.id, inserted.name, $action;
+go
+merge into pets using (values (1, 'n4', null), (1, 'p3', 3), (1, 'n5', null), (1, 'p1', 1)) as e (user_id, name, id) on pets.id = e.id when matched then update set name = e.name when not matched then insert (user_id, name) values (e.user_id, e.name) output inserted.id, inserted.name, $action;
+go
+create table nk (id int identity, code varchar(10) primary key, v int); insert nk values ('m', 1), ('c', 2), ('x', 3)
+go
+merge nk using (values ('x', 9), ('b', 8), ('c', 7), ('a', 6)) s(code, v) on nk.code = s.code when matched then update set v = s.v when not matched then insert values (s.code, s.v) output $action, inserted.code, inserted.id;
+go
+merge nk using (values ('x', 9), ('b2', 8), ('c', 7), ('a2', 6)) s(code, v) on nk.code = s.code when matched then delete when not matched then insert values (s.code, s.v) output $action, inserted.code, deleted.code, inserted.id;
+go
+create table h (id int, v int); insert h values (3, 1), (1, 1), (2, 1)
+go
+merge h using (values (2, 9), (7, 8), (3, 7), (5, 6)) s(id, v) on h.id = s.id when matched then update set v = s.v when not matched then insert values (s.id, s.v) output $action, inserted.id;
+go
+create table src (id int primary key, v int); insert src values (1, 10), (2, 20), (8, 80), (9, 90)
+go
+merge h using src s on h.id = s.id when matched then update set v = s.v when not matched then insert values (s.id, s.v) output $action, inserted.id;
+go
+merge nk using (select * from (values ('q', 9), ('m', 8), ('g', 7)) q(code, v)) s on nk.code = s.code when matched then update set v = s.v when not matched then insert values (s.code, s.v) output $action, inserted.code;
+go
+merge into pets using (values (1, 'p2', 2), (1, 'p1', 1)) as e (user_id, name, id) on pets.id = e.id when matched then update set user_id = e.user_id when not matched then insert (user_id, name) values (e.user_id, e.name) output inserted.id, inserted.name, $action;
+go
+merge into pets using (values (1, 'z2', null), (1, 'z1', null)) as e (user_id, name, id) on pets.id = e.id when matched then update set user_id = e.user_id when not matched then insert (user_id, name) values (e.user_id, e.name) output inserted.id, inserted.name, $action;
+go
+merge into pets using (values (1, 'p2', 2), (1, 'p1', 1), (1, 'nn', null)) as e (user_id, name, id) on pets.id = e.id when matched then update set user_id = e.user_id, name = e.name when not matched then insert (user_id, name) values (e.user_id, e.name) when not matched by source and pets.id > 8 then delete output isnull(inserted.id, deleted.id), $action;
+go
+select * from pets order by id
+go
+-- ## merge-shapes 125 the same by key type and clause
+create table m1 (k int not null primary key, v int)
+go
+insert m1 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m1 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m1.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m2 (k bigint not null primary key, v int)
+go
+insert m2 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m2 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m2.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m3 (k smallint not null primary key, v int)
+go
+insert m3 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m3 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m3.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m4 (k decimal(10,0) not null primary key, v int)
+go
+insert m4 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m4 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m4.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m5 (k varchar(10) not null primary key, v int)
+go
+insert m5 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m5 using (values ('3', 9), ('9', 9), ('1', 9), ('7', 9)) as e (k, v) on m5.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m6 (k nvarchar(10) not null primary key, v int)
+go
+insert m6 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m6 using (values (N'3', 9), (N'9', 9), (N'1', 9), (N'7', 9)) as e (k, v) on m6.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m7 (k datetime not null primary key, v int)
+go
+insert m7 (k, v) values ('20240101', 1), ('20240103', 1)
+go
+merge m7 using (values (cast('20240103' as datetime), 9), ('20240109', 9), ('20240101', 9), ('20240107', 9)) as e (k, v) on m7.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m8 (k uniqueidentifier not null primary key, v int)
+go
+insert m8 (k, v) values ('00000001-0000-0000-0000-000000000000', 1), ('00000003-0000-0000-0000-000000000000', 1)
+go
+merge m8 using (values (cast('00000003-0000-0000-0000-000000000000' as uniqueidentifier), 9), ('00000009-0000-0000-0000-000000000000', 9), ('00000001-0000-0000-0000-000000000000', 9)) as e (k, v) on m8.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m9 (k int identity primary key, v int)
+go
+insert m9 (v) values (1), (1), (1), (1)
+go
+merge m9 using (values (3, 9), (null, 9), (1, 9), (null, 8)) as e (k, v) on m9.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+create table m10 (k bigint identity primary key, v int)
+go
+insert m10 (v) values (1), (1), (1), (1)
+go
+merge m10 using (values (3, 9), (null, 9), (1, 9), (null, 8)) as e (k, v) on m10.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+create table m11 (k int identity primary key nonclustered, v int)
+go
+insert m11 (v) values (1), (1), (1), (1)
+go
+merge m11 using (values (3, 9), (null, 9), (1, 9), (null, 8)) as e (k, v) on m11.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+create table m12 (k int identity primary key nonclustered, v int, index c clustered (v))
+go
+insert m12 (v) values (1), (1), (1), (1)
+go
+merge m12 using (values (3, 9), (null, 9), (1, 9), (null, 8)) as e (k, v) on m12.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+create table m13 (k int identity unique, v int)
+go
+insert m13 (v) values (1), (1), (1), (1)
+go
+merge m13 using (values (3, 9), (null, 9), (1, 9), (null, 8)) as e (k, v) on m13.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+create table m14 (k int not null primary key, v int)
+go
+insert m14 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m14 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on e.k = m14.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m15 (k int not null primary key, v int)
+go
+insert m15 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m15 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m15.k = e.k and m15.v = 1 when matched then update set v = e.v when not matched then insert (k, v) values (e.k + 20, e.v) output inserted.k, $action;
+go
+create table m16 (k int not null, v int, w int, primary key (k, v))
+go
+insert m16 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m16 using (values (3, 1, 9), (9, 1, 9), (1, 1, 9), (7, 1, 9)) as e (k, v, w) on m16.k = e.k and m16.v = e.v when matched then update set w = e.w when not matched then insert (k, v, w) values (e.k, e.v, e.w) output inserted.k, $action;
+go
+create table m17 (k int not null primary key, v int)
+go
+insert m17 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m17 using (select * from (values (3, 9), (9, 9), (1, 9), (7, 9)) q(k, v)) e on m17.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m18 (k int not null primary key, v int)
+go
+insert m18 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m18 using (select 9 as k, 9 as v) e on m18.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m19 (k int not null primary key, v int)
+go
+insert m19 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m19 using (select 3 k, 9 v union all select 9, 9 union all select 1, 9) e on m19.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m20 (k int not null primary key, v int)
+go
+insert m20 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m20 using (values (3, 9), (1, 9)) as e (k, v) on m20.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m21 (k int not null primary key, v int)
+go
+insert m21 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m21 using (values (9, 9), (7, 9)) as e (k, v) on m21.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table m22 (k int not null primary key, v int)
+go
+insert m22 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m22 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m22.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, inserted.v, $action;
+go
+create table m23 (k int not null primary key, v int, index x (v))
+go
+insert m23 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m23 using (values (3, 9), (9, 9), (1, 9), (7, 9)) as e (k, v) on m23.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+create table sh (k int, v int); insert sh values (3, 9), (9, 9), (1, 9), (7, 9)
+go
+create table m24 (k int not null primary key, v int)
+go
+insert m24 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1)
+go
+merge m24 using sh e on m24.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.k, e.v) output inserted.k, $action;
+go
+declare @s table (k int, v int); insert @s values (3, 9), (9, 9), (1, 9), (7, 9); create table zt1 (k int not null primary key, v int); insert zt1 values (1, 1), (2, 1), (3, 1); merge zt1 using @s e on zt1.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;
+go
+create table zt2 (k int not null primary key, v int); insert zt2 values (1, 1), (2, 1), (3, 1); merge zt2 using (values (3, 9), (9, 9), (1, 9), (7, 9)) e(k, v) on zt2.k = e.k when not matched then insert values (e.k, e.v) output inserted.k, $action;
+go
+create table zt3 (k int not null primary key, v int); insert zt3 values (1, 1), (2, 1), (3, 1); merge zt3 using (values (3, 9), (9, 9), (1, 9), (7, 9)) e(k, v) on zt3.k = e.k when matched then update set v = e.v output inserted.k, $action;
+go
+create table zt4 (k int not null primary key, v int); insert zt4 values (1, 1), (2, 1), (3, 1); merge zt4 using (values (3, 9), (9, 9), (1, 9), (7, 9)) e(k, v) on zt4.k = e.k when matched then delete output deleted.k, $action;
+go
+-- ## merge-shapes 126 the same by what is known unique
+/* dup */ create table q1 (k int not null primary key, v int); insert q1 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q1 using (values (3, 101), (9, 102), (1, 103), (9, 104), (7, 105)) as e (k, v) on q1.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* key last */ create table q2 (k int not null primary key, v int); insert q2 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q2 using (values (101, 3), (102, 9), (103, 1), (105, 7)) as e (v, k) on q2.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* key last, other dup */ create table q3 (k int not null primary key, v int); insert q3 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q3 using (values (100, 3), (100, 1)) as e (v, k) on q3.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* key first, other dup */ create table q4 (k int not null primary key, v int); insert q4 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q4 using (values (3, 100), (1, 100)) as e (k, v) on q4.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* id, no null */ create table q5 (k int identity primary key, v int); insert q5 (v) values (1), (1), (1), (1); merge q5 using (values (3, 101), (9, 102), (1, 103), (7, 105)) as e (k, v) on q5.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+/* id, one null */ create table q6 (k int identity primary key, v int); insert q6 (v) values (1), (1), (1), (1); merge q6 using (values (3, 101), (null, 102), (1, 103), (7, 105)) as e (k, v) on q6.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+/* id, null last */ create table q7 (k int identity primary key, v int); insert q7 (v) values (1), (1), (1), (1); merge q7 using (values (3, 101), (1, 103), (null, 105)) as e (k, v) on q7.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+/* id, nonull, key last */ create table q8 (k int identity primary key, v int); insert q8 (v) values (1), (1), (1), (1); merge q8 using (values (101, 3), (102, 9), (103, 1), (105, 7)) as e (v, k) on q8.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+/* id, nonull, key last, other dup */ create table q9 (k int identity primary key, v int); insert q9 (v) values (1), (1), (1), (1); merge q9 using (values (1, 3), (1, 9), (1, 1), (1, 7)) as e (v, k) on q9.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;
+go
+/* nonull, key last, other dup */ create table q10 (k int not null primary key, v int); insert q10 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q10 using (values (1, 3), (1, 2), (1, 1), (1, 4)) as e (v, k) on q10.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* three columns, key last */ create table q11 (k int not null primary key, v int, w varchar(9)); insert q11 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q11 using (values (1, 'b', 3), (1, 'a', 2), (1, 'c', 1)) as e (v, w, k) on q11.k = e.k when matched then update set v = e.v when not matched then insert (k, v, w) values (e.k, e.v, e.w) output inserted.k, $action;
+go
+/* three columns, key first */ create table q12 (k int not null primary key, v int, w varchar(9)); insert q12 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q12 using (values (3, 1, 'b'), (2, 1, 'a'), (1, 1, 'c')) as e (k, v, w) on q12.k = e.k when matched then update set v = e.v when not matched then insert (k, v, w) values (e.k, e.v, e.w) output inserted.k, $action;
+go
+/* expr */ create table q13 (k int not null primary key, v int); insert q13 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q13 using (values (3, 101), (9, 102), (1, 103), (7, 105)) as e (k, v) on q13.k = e.k + 0 when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* desc */ create table q14 (k int not null, v int, constraint c_q14 primary key (k desc)); insert q14 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q14 using (values (1, 101), (null, 102), (3, 103), (null, 105)) as e (k, v) on q14.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* idx */ create table q15 (k int not null primary key, v int, u int, index x unique (u)); insert q15 values (1, 1, 1), (2, 1, 2), (3, 1, 3); merge q15 using (values (3, 101), (null, 102), (1, 103), (null, 105)) as e (k, v) on q15.u = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* idx rev */ create table q16 (k int not null primary key, v int, u int, index x unique (u)); insert q16 values (1, 1, 3), (2, 1, 1), (3, 1, 2); merge q16 using (values (3, 101), (null, 102), (1, 103), (2, 105)) as e (k, v) on q16.u = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* noidx */ create table q17 (k int not null primary key, v int, u int); insert q17 values (1, 1, 3), (2, 1, 1), (3, 1, 2); merge q17 using (values (3, 101), (null, 102), (1, 103), (2, 105)) as e (k, v) on q17.u = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* noidx nonull */ create table q18 (k int not null primary key, v int, u int); insert q18 values (1, 1, 3), (2, 1, 1), (3, 1, 2); merge q18 using (values (3, 101), (9, 102), (1, 103), (2, 105)) as e (k, v) on q18.u = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* heap */ create table q19 (k int, v int); insert q19 values (3, 1), (1, 1), (2, 1); merge q19 using (values (3, 101), (null, 102), (1, 103), (2, 105)) as e (k, v) on q19.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* heap dup */ create table q20 (k int, v int); insert q20 values (3, 1), (1, 1), (2, 1); merge q20 using (values (3, 101), (9, 102), (1, 103), (9, 105)) as e (k, v) on q20.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* two-col */ create table q21 (k int not null, v int not null, w int, primary key (k, v)); insert q21 (k, v) values (1, 1), (2, 1), (3, 1); merge q21 using (values (3, 1, 101), (null, 1, 102), (1, 1, 103), (2, 7, 105)) as e (k, v, w) on q21.k = e.k and q21.v = e.v when matched then update set w = e.w when not matched then insert (k, v, w) values (e.w, e.v, e.w) output inserted.k, $action;
+go
+/* text null */ create table q22 (k varchar(9) not null primary key, v int); insert q22 values ('a', 1), ('c', 1); merge q22 using (values ('c', 101), (null, 102), ('a', 103), ('z', 105)) as e (k, v) on q22.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* subq unique */ create table q23 (k int not null primary key, v int); insert q23 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q23 using (select distinct k, max(v) v from (values (3, 101), (9, 102), (1, 103), (7, 105)) q(k, v) group by k) e on q23.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+/* param-like */ create table q24 (k int not null primary key, v int); insert q24 (k, v) values (1, 1), (2, 1), (3, 1), (4, 1); merge q24 using (select cast(k as int) k, v from (values (3, 101), (9, 102), (1, 103), (7, 105)) q(k, v)) e on q24.k = e.k when matched then update set v = e.v when not matched then insert (k, v) values (e.v, e.v) output inserted.k, $action;
+go
+-- ## merge-shapes 127 the same over parameters
+create table t (k int identity primary key, v int); insert t values (1), (1), (1), (1); create table d (k int not null primary key, v int); insert d values (1, 1), (2, 1), (3, 1)
+go
+exec sp_executesql N'merge t using (values (@a, @b), (@c, @d)) e(k, v) on t.k = e.k when matched then update set v = e.v when not matched then insert (v) values (e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int', 3, 101, 1, 102
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 3, 101, 9, 102, 1, 103
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 30, 101, 19, 102, 25, 103
+go
+exec sp_executesql N'merge t using (values (@a, 0), (@c, 1), (@e, 2)) e(v, p) on 1 = 0 when not matched then insert (v) values (e.v) output inserted.k, e.p, $action;', N'@a int, @c int, @e int', 30, 19, 25
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 40, 101, 9, 102, 35, 103
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched then update set v = e.v output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 3, 101, 9, 102, 1, 103
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched then delete output deleted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 3, 101, 9, 102, 1, 103
+go
+create table h (k int, v int); insert h values (3, 1), (1, 1), (2, 1); create table h2 (k int, v int, index x clustered (k)); insert h2 values (3, 1), (1, 1), (2, 1); create table h3 (k int, v int, index x (k)); insert h3 values (3, 1), (1, 1), (2, 1)
+go
+exec sp_executesql N'merge h using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on h.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 1, 101, 9, 102, 3, 103
+go
+exec sp_executesql N'merge h2 using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on h2.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 3, 101, 9, 102, 1, 103
+go
+exec sp_executesql N'merge h3 using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on h3.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 1, 101, 9, 102, 3, 103
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched and e.v > 0 then update set v = e.v when matched then delete when not matched then insert values (e.k, e.v) output isnull(inserted.k, deleted.k), $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 40, 101, 11, 102, 35, 0
+go
+exec sp_executesql N'merge d using (select @a k, @b v) e on d.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) output inserted.k, $action;', N'@a int, @b int', 2, 101
+go
+exec sp_executesql N'merge d using (values (@a, @b), (@c, @d), (@e, @f)) e(k, v) on d.k = e.k when matched then update set v = e.v when not matched then insert values (e.k, e.v) when not matched by source then delete output isnull(inserted.k, deleted.k), $action;', N'@a int, @b int, @c int, @d int, @e int, @f int', 70, 101, 11, 102, 2, 103
+go

@@ -55,7 +55,7 @@ partial class Simulation
             if (plan.ReadsKeyEnd)
                 context.Batch.CurrentStatement.KeyEndRead = destinationTable;
             return ExecuteMerge(
-                context, plan.Names, destinationTable, plan.SourceView, plan.TargetAlias, plan.MaterializeSource, plan.SourceAlias, plan.SourceColumnNames, plan.SourceSchema, plan.SourceDeferred,
+                context, plan.Names, destinationTable, plan.SourceView, plan.TargetAlias, plan.MaterializeSource, plan.SourceAlias, plan.SourceColumnNames, plan.SourceSchema, plan.SourceDeferred, plan.SourceKeys,
                 plan.OnPredicate, plan.WhenClauses, DataMasking.Applying(context.Batch, plan.WriteMasks), plan.Output, plan.SerializableHint, viewRowsTarget, joinWrite, plan.Top);
         }
     }
@@ -309,6 +309,7 @@ partial class Simulation
         string[] sourceColumnNames,
         SqlType[] sourceSchema,
         DeferredColumn?[]? sourceDeferred,
+        int[][]? sourceKeys,
         BooleanExpression onPredicate,
         List<WhenClause> whenClauses,
         MaskingFunction?[]? writeMasks,
@@ -370,6 +371,12 @@ partial class Simulation
             }
         }
         var sourceMatched = new bool[sourceRows.Count];
+        var insertsFirst = streamedSource is null && readsTarget && !capped && sourceRows.Count > 1
+            && sourceView is null && viewRowsTarget is null && joinWrite is null
+            && SortMergeSource(
+                destinationTable, sourceRows, materializeSource.Target as BareTableMergeSource, sourceKeys, whenClauses, hasNotMatchedBySource,
+                TryPlanMergeMatch(onPredicate, new MergeSides(names, destinationTable, sourceView, targetAlias, sourceAlias, sourceColumnNames, sourceSchema)));
+        streamsBySource &= !insertsFirst;
 
         // A non-persisted computed column of the target is evaluated only where
         // the statement reads it for a row — the ON, a WHEN condition, an action
@@ -462,9 +469,10 @@ partial class Simulation
         // OUTPUT lists the actions in source-row order, a NOT MATCHED BY
         // SOURCE delete after them all — the order real's usual plan, driven
         // from the source side, produces for an upsert (probed 2026-09-26
-        // against SQL Server 2025; a plan real sorts for a merge join lists
-        // them in key order instead). Each action queued since the last tag
-        // takes the key given.
+        // against SQL Server 2025) — but for a source that may match a target
+        // row twice, which SortMergeSource has put in the target's key order,
+        // or which has the inserts come ahead of the rest. Each action queued
+        // since the last tag takes the key given.
         var outputOrder = output is null ? null : new List<(int Key, MergeActionKind Kind, int Index)>();
         int taggedInserts = 0, taggedUpdates = 0, taggedDeletes = 0;
         void Tag(int key)
@@ -515,7 +523,7 @@ partial class Simulation
                     return;
                 }
                 ApplyChosenMatchedAction(context, destinationTable, sourceView, clause, writeMasks, step.Page, step.Slot, step.TargetValues!, sourceRows[by], ResolveCombined, pendingUpdates, pendingDeletes);
-                Tag(by);
+                Tag(insertsFirst ? sourceRows.Count : by);
                 return;
             }
             if (step.TargetValues is { } targetValues)
@@ -529,7 +537,7 @@ partial class Simulation
                 // table, whose own INSERT path validates it.
                 ApplyInsert(context, destinationTable, sourceView, nmbtClause!, writeMasks, sourceRows[step.Key], ResolveCombined, pendingInserts, insteadOfInsert: joinWrite is not null || insertIsReplaced, triggerView: insertIsReplaced ? viewRowsTarget : null);
             }
-            Tag(step.Key);
+            Tag(insertsFirst && step.TargetValues is not null ? sourceRows.Count + 1 : step.Key);
         }
         bool NotMatchedByTargetApplies(int sourceIndex) =>
             nmbtClause!.SearchCondition is not { } cond
@@ -727,7 +735,8 @@ partial class Simulation
                 // No NOT MATCHED BY SOURCE: visit only matched targets, restoring
                 // heap order via the (page, slot) sort so the apply order matches
                 // the scan path's.
-                foreach (var address in matchedByTarget.Keys.OrderBy(a => a.Page).ThenBy(a => a.Slot))
+                var addresses = matchedByTarget.Keys.OrderBy(a => a.Page).ThenBy(a => a.Slot).ToList();
+                foreach (var address in insertsFirst ? InClusteredOrder(addresses) : addresses)
                 {
                     var targetValues = DecodeFullRow(destinationTable, seen is null ? destinationTable.Heap.ReadSlotBytes(address.Page, address.Slot)! : seen[address]);
                     EvaluateComputedColumns(destinationTable, targetValues, context.Batch);
@@ -901,6 +910,18 @@ partial class Simulation
         NumberWrittenRows(context.Batch, sourceView, destinationTable, output,
             [.. pendingUpdates.Select(static row => (row.Page, row.Slot, (SqlValue[]?)row.OldValues)), .. pendingDeletes.Select(static row => (row.Page, row.Slot, (SqlValue[]?)row.OldValues))]);
         return CommitMerge(context, destinationTable, sourceView, pendingInserts, pendingUpdates, pendingDeletes, output, outputOrder, whenClauses, viewRowsTarget, joinWrite);
+
+        // The matched rows in the order of the target's clustered key, the
+        // heap's where it has none.
+        List<(int Page, int Slot)> InClusteredOrder(List<(int Page, int Slot)> addresses)
+        {
+            if (ClusteredScan.Order(destinationTable, out _) is not { } order)
+                return addresses;
+            var matched = new HashSet<(int Page, int Slot)>(addresses);
+            var ordered = order.FindAll(matched.Remove);
+            ordered.AddRange(addresses.Where(matched.Contains));
+            return ordered;
+        }
 
         // Whether the seek path judges and writes each source row's action in
         // turn, as real's join pipelines them (probed 2026-10-17 against SQL
@@ -1091,6 +1112,90 @@ partial class Simulation
             rowBytes = current;
             return false;
         }
+    }
+
+    /// <summary>
+    /// Puts a <c>MERGE</c>'s source rows in the order real takes them in where
+    /// two may match one target row, which it has to find out (Msg 8672):
+    /// by the key, <c>NULL</c>s first, where the <c>ON</c> equates a source
+    /// column with each column of a unique key of the target. True where
+    /// it has no such key, or a <c>NOT MATCHED BY SOURCE</c> clause, and real
+    /// takes the rows that match nothing first, as they come, and the matched
+    /// ones in the target's order. A source whose key columns are known to be
+    /// unique keeps its order, as does a <c>MERGE</c> that only inserts
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    /// <remarks>
+    /// GORM's upsert reads the order: it gives the ids <c>OUTPUT</c> returns to
+    /// its new objects first, which are the rows whose key is <c>NULL</c>.
+    /// A <c>VALUES</c> list counts as unique on the first of its columns whose
+    /// constants all differ and on no other; a parameter is no constant.
+    /// </remarks>
+    private static bool SortMergeSource(
+        HeapTable target,
+        List<SqlValue[]> sourceRows,
+        BareTableMergeSource? tableSource,
+        int[][]? sourceKeys,
+        List<WhenClause> whenClauses,
+        bool hasNotMatchedBySource,
+        MergeMatchPlan? match)
+    {
+        if (!whenClauses.Exists(static clause => clause.Kind == WhenClauseKind.Matched))
+            return false;
+        var sourceOrdinals = Array.ConvertAll(match?.Keys ?? [], static key => key.SourceOrdinal);
+        if (tableSource?.IsUniqueOn(sourceOrdinals) == true || (sourceKeys is [var known, ..] && Array.TrueForAll(known, ordinal => sourceOrdinals.Contains(ordinal))))
+            return false;
+        if (hasNotMatchedBySource || match is null || UniqueKeyAmong(target, Array.ConvertAll(match.Keys, static key => key.TargetOrdinal)) is not { } targetKey)
+            return true;
+        var order = new MergeSourceOrder(Array.ConvertAll(targetKey, ordinal => Array.Find(match.Keys, key => key.TargetOrdinal == ordinal)!.SourceOrdinal));
+        if (sourceRows.Count <= RunSort.MaxRows)
+        {
+            RunSort.Sort(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sourceRows), order);
+        }
+        else
+        {
+            SqlValue[][] sorted = [.. sourceRows.Order(order)];
+            sourceRows.Clear();
+            sourceRows.AddRange(sorted);
+        }
+        return false;
+    }
+
+    /// <summary>Source rows by the values at <paramref name="ordinals"/>, a <c>NULL</c> first.</summary>
+    private sealed class MergeSourceOrder(int[] ordinals) : IComparer<SqlValue[]>
+    {
+        public int Compare(SqlValue[]? x, SqlValue[]? y)
+        {
+            foreach (var ordinal in ordinals)
+            {
+                var (left, right) = (x![ordinal], y![ordinal]);
+                var order = left.IsNull || right.IsNull ? right.IsNull.CompareTo(left.IsNull) : left.CompareTo(right);
+                if (order != 0)
+                    return order;
+            }
+            return 0;
+        }
+    }
+
+    /// <summary>The columns of an enabled unique key or unfiltered unique index of <paramref name="table"/> all found among <paramref name="ordinals"/>, a clustered one's first; null for none.</summary>
+    private static int[]? UniqueKeyAmong(HeapTable table, int[] ordinals)
+    {
+        int[]? found = null;
+        foreach (var identity in table.IndexIdentities())
+        {
+            var key = identity switch
+            {
+                { Constraint: { IsDisabled: false } constraint } => constraint.FullOrdinals,
+                { Index: { IsUnique: true, Filter: null, IsDisabled: false } index } => index.KeyFullOrdinals,
+                _ => null,
+            };
+            if (key is null || !Array.TrueForAll(key, ordinal => ordinals.Contains(ordinal)))
+                continue;
+            if (identity.IndexId == 1)
+                return key;
+            found ??= key;
+        }
+        return found;
     }
 
     /// <summary>

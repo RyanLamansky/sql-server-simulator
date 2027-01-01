@@ -537,13 +537,24 @@ A view target is written through its base table when it has one; a view with non
    The keys of the rows it deletes are free for the others, as are those it moves (probed 2026-12-26 against SQL Server 2025).
    Real refuses one such statement that this takes: an insert of the source column the ON equates with the key, where the ON also has a condition of the source alone that kept the row from matching (`ON t.id = s.id AND s.n = 2`), is Msg 2627 there, its plan taking the key to be missing.
    Then deletes tombstone, updates rewrite, inserts append, in that order.
-5. **Phase D — OUTPUT**: walk the queued actions in source-row order, each NOT MATCHED BY SOURCE delete after them all; the `MergeOutputProjection` resolves `INSERTED.col` / `DELETED.col` / source-alias / `$action`.
+5. **Phase D — OUTPUT**: walk the queued actions in the order below, each NOT MATCHED BY SOURCE delete after them all; the `MergeOutputProjection` resolves `INSERTED.col` / `DELETED.col` / source-alias / `$action`.
    A statement writing as it sends commits each action as its row goes out instead of phase C's order (`CommitMergeAsSent`), its keys judged one action at a time, which is why an update clause setting a key real sorts the whole set for, a trigger, a history table, an indexed view, a cascade or a key referencing the table itself keeps phase C (`MergeWritesAsSent`).
-   That is the order real's usual plan for an upsert produces, driving from the source side (probed 2026-09-26 against SQL Server 2025).
-   Where real chooses a merge join instead — a keyed target under a NOT MATCHED BY SOURCE clause, or a table source it sorts — it lists them in key order, which the simulator, having no plan choice to mirror, doesn't reproduce.
    For each row, the unmatched side projects all-NULL.
 6. **Phase E — triggers**: INSERT triggers fire once with the combined inserted set, then UPDATE triggers once with both inserted + deleted, then DELETE triggers once with the deleted set.
    Order is probe-confirmed (INSERT → UPDATE → DELETE); each kind fires once total per MERGE, regardless of how many WHEN clauses contributed to that kind.
+
+### The order of an upsert's rows
+
+`OUTPUT` lists, identity values are drawn and rows are written in the order real's plan takes the source's rows (`Simulation.SortMergeSource`, probed 2026-09-26 and 2027-01-01 against SQL Server 2025):
+
+- **As the source gives them** where no two can match one target row: only inserts, `ON 1 = 0`, or a source known unique on the columns the `ON` equates.
+  A table is by its unique keys, and a `VALUES` list, or a `UNION ALL` of constants, by the first of its columns whose constants all differ and by no other, so `VALUES (101, 3), (102, 9)` isn't known unique on its second column.
+  A parameter is no constant.
+- **By the key, `NULL`s first**, where the `ON` equates a unique key of the target with source columns: a merge join over a sort, equal keys falling as in any sort of real's.
+- **Inserts first, as the source gives them, then the matched rows in the target's order**, for any other `ON` and under a `NOT MATCHED BY SOURCE` clause, whose own rows come last.
+
+GORM depends on the second: its upsert over parameters gives the ids `OUTPUT` returns to its new objects first, whose key is `NULL`, and gave them another row's in the source's order.
+Not followed: a large source real hashes, and a `VALUES` column of constants of several types (`CAST('20240103' AS datetime), '20240109'`), which real knows unique.
 
 ### A target row matched more than once
 
