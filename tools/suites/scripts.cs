@@ -2,7 +2,7 @@
 #:property PublishAot=false
 #:property Nullable=enable
 #:property WarningLevel=0
-// scripts.cs <list file or folder> [--database zz_scripts] [--replace <text>=<text>]… [--call] [--out <file>]
+// scripts.cs <list file or folder> [--database zz_scripts] [--bacpac <file>] [--apart] [--replace <text>=<text>]… [--call] [--out <file>]
 //
 // Plays a project's own SQL scripts on the real server SLT_SERVER names and on
 // the simulator, batch by batch, and compares what each answers, then what the
@@ -11,8 +11,13 @@
 // arguments each, each call rolled back. README.md names projects worth it.
 //
 // A list file has a path a line, in the order to play them; a folder is played
-// in the order of its paths, numbers in them by value. The database is dropped
-// and made again on the real server, so its name must begin with zz_.
+// in the order of its paths, numbers in them by value. A Markdown page stands
+// for its ```sql examples, each a batch or several, without the USE that opens
+// them. The database is dropped and made again on the real server, so its name
+// must begin with zz_. With --bacpac the real server's is a database made
+// before, taken as it stands, and the simulator imports that file for its own.
+// With --apart each file is played in a session of its own and a transaction
+// rolled back at its end, where its batches leave one open.
 //
 // The scripts are a stranger's, and two things keep them in that database: both
 // sides play them as its user dbo, impersonated with no way back, whom the
@@ -31,12 +36,16 @@ if (args.Length == 0 || args[0].StartsWith("--", StringComparison.Ordinal))
 var database = "zz_scripts";
 var output = "scripts.diff";
 var calls = false;
+var apart = false;
+string? bacpac = null;
 List<(string From, string To)> replacements = [];
 for (var i = 1; i < args.Length; i++)
 {
     switch (args[i])
     {
         case "--call": calls = true; break;
+        case "--apart": apart = true; break;
+        case "--bacpac" when i + 1 < args.Length: bacpac = args[++i]; break;
         case "--database" when i + 1 < args.Length: database = args[++i]; break;
         case "--out" when i + 1 < args.Length: output = args[++i]; break;
         case "--replace" when i + 1 < args.Length && args[i + 1].IndexOf('=') is > 0 and var at: replacements.Add((args[++i][..at], args[i][(at + 1)..])); break;
@@ -49,13 +58,15 @@ if (!database.StartsWith("zz_", StringComparison.Ordinal) || !Regex.IsMatch(data
     return 2;
 }
 var files = Directory.Exists(args[0])
-    ? [.. Directory.EnumerateFiles(args[0], "*.sql", SearchOption.AllDirectories).OrderBy(static path => Regex.Replace(path, @"\d+", static number => number.Value.PadLeft(12, '0')), StringComparer.Ordinal)]
+    ? [.. Directory.EnumerateFiles(args[0], "*.*", SearchOption.AllDirectories).Where(static path => Path.GetExtension(path) is ".sql" or ".md").OrderBy(static path => Regex.Replace(path, @"\d+", static number => number.Value.PadLeft(12, '0')), StringComparer.Ordinal)]
     : File.ReadAllLines(args[0]).Where(static line => line.Length != 0).ToArray();
 
 var simulation = new Simulation();
+if (bacpac is not null)
+    simulation.ImportBacpac(bacpac, out _, new BacpacImportOptions { DatabaseName = database });
 var listener = await simulation.ListenLocalAsync(0, CancellationToken.None);
-var real = new Side(Environment.GetEnvironmentVariable("SLT_SERVER") ?? throw new InvalidOperationException("Set SLT_SERVER to the reference server's connection string."), database);
-var here = new Side($"Server=127.0.0.1,{listener.Port};User ID=sa;Password=any;TrustServerCertificate=True;Encrypt=False", database);
+var real = new Side(Environment.GetEnvironmentVariable("SLT_SERVER") ?? throw new InvalidOperationException("Set SLT_SERVER to the reference server's connection string."), database, makes: bacpac is null);
+var here = new Side($"Server=127.0.0.1,{listener.Port};User ID=sa;Password=any;TrustServerCertificate=True;Encrypt=False", database, makes: bacpac is null);
 using var found = new StreamWriter(output) { AutoFlush = true };
 
 // What reaches past the database, by its own words: comments aside, and in
@@ -72,10 +83,16 @@ var played = new Tally();
 var left = 0;
 foreach (var file in files)
 {
-    var text = File.ReadAllText(file);
+    var text = Path.GetExtension(file) == ".md" ? Examples(File.ReadAllText(file)) : File.ReadAllText(file);
     foreach (var (from, to) in replacements)
         text = text.Replace(from, to, StringComparison.OrdinalIgnoreCase);
     var (number, before) = (0, played.Differ);
+    if (apart)
+    {
+        real.Reconnect();
+        here.Reconnect();
+        Compare(file, "begin tran", new Tally(), keepsTransaction: true);
+    }
     foreach (var batch in Regex.Split(text, @"(?im)^[ \t]*go[ \t]*;?[ \t]*(?:--.*)?\r?$"))
     {
         if (string.IsNullOrWhiteSpace(batch))
@@ -86,6 +103,8 @@ foreach (var file in files)
         else
             Compare($"{Path.GetFileName(file)} #{number}", batch.Trim(), played, keepsTransaction: true);
     }
+    if (apart)
+        Compare(file, "if @@trancount > 0 rollback", new Tally(), keepsTransaction: false);
     if (played.Differ > before)
         Console.WriteLine($"{Path.GetFileName(file)}: {number} batches, {played.Differ - before} differ");
 }
@@ -110,9 +129,12 @@ if (calls)
 await listener.DisposeAsync();
 return 0;
 
+static string Examples(string page) => string.Join("\ngo\n", Regex.Matches(page, @"^([ \t]*)(?:>[ \t]*)?```(?:t?sql)[^\n]*\n(.*?)^\1(?:>[ \t]*)?```", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)
+    .Select(static example => Regex.Replace(example.Groups[2].Value, @"^[ \t]*use[ \t]+\[?\w+\]?[ \t]*;?[ \t]*\r?$", "", RegexOptions.Multiline | RegexOptions.IgnoreCase)));
+
 int Usage()
 {
-    Console.Error.WriteLine("usage: dotnet run -c Release tools/suites/scripts.cs -- <list file or folder> [--database zz_scripts] [--replace <text>=<text>]… [--call] [--out <file>]");
+    Console.Error.WriteLine("usage: dotnet run -c Release tools/suites/scripts.cs -- <list file or folder> [--database zz_scripts] [--bacpac <file>] [--apart] [--replace <text>=<text>]… [--call] [--out <file>]");
     return 2;
 }
 
@@ -222,17 +244,25 @@ internal sealed class Side
     private readonly List<string> said = [];
     private SqlConnection connection;
 
-    public Side(string server, string name)
+    public Side(string server, string name, bool makes)
     {
         this.database = new SqlConnectionStringBuilder(server) { InitialCatalog = name, Pooling = false }.ConnectionString;
-        using (var master = new SqlConnection(server))
+        if (makes)
         {
+            using var master = new SqlConnection(server);
             master.Open();
             using var command = master.CreateCommand();
             command.CommandTimeout = 120;
             command.CommandText = $"if db_id('{name}') is not null begin alter database {name} set single_user with rollback immediate; drop database {name} end; create database {name}";
             _ = command.ExecuteNonQuery();
         }
+        this.connection = this.Open();
+    }
+
+    /// <summary>Begins a session of its own for what comes next.</summary>
+    public void Reconnect()
+    {
+        this.connection.Dispose();
         this.connection = this.Open();
     }
 
@@ -317,7 +347,8 @@ internal sealed class Side
         {
             using var left = this.connection.CreateCommand();
             left.CommandText = "select @@trancount";
-            open = (int)left.ExecuteScalar();
+            // A session showing plans answers with one.
+            open = left.ExecuteScalar() is int depth ? depth : 0;
             if (open > 0 && !keepsTransaction)
             {
                 left.CommandText = "rollback";

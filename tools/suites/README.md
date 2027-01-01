@@ -50,7 +50,12 @@ Some projects keep their database in T-SQL: an install script, years of upgrades
 export SLT_SERVER='Server=…'       # as the fuzzers take it
 dotnet run -c Release tools/suites/scripts.cs -- ~/server/util/Migrator/DbScripts --call
 dotnet run -c Release tools/suites/scripts.cs -- dnn.txt --replace '{databaseOwner}=dbo.' --replace '{objectQualifier}=' --call
+dotnet run -c Release tools/suites/scripts.cs -- ~/sql-docs/docs/t-sql/functions --database zz_aw --bacpac ~/AdventureWorks2025.bacpac --apart
 ```
+
+It reads Markdown as well, a page standing for its `sql` examples.
+Examples are written for a database that exists: `--bacpac` has the simulator import one, and the real server's copy of it, which the run doesn't make, be restored under the name `--database` gives.
+With `--apart` each page is played in a session of its own, in a transaction rolled back at its end, so that one page's examples don't change what the next one's find; a page that commits still does, so restore the copy between runs.
 
 What differs is in `scripts.diff`; the database, `zz_scripts` unless `--database` names another, stays for a look, and is dropped and made again by the next run.
 The scripts are a stranger's, so they are played as that database's own user, who can write nowhere else on the server, and batches whose words reach past it (`USE`, another database's name, a login, a server setting) are left out; read through them first all the same.
@@ -63,6 +68,7 @@ The scripts are a stranger's, so they are played as that database's own user, wh
 | mojoPortal, `i7MEDIA/mojoportal` at `3ba1c76` | `SchemaInstallScripts/mssql/4.2.1.0.config` of `mojoportal-core`, then every feature's install and upgrade scripts | 5,072 | 5,008 | one batch ends in another list of syntax errors |
 | Microsoft's FHIR server, `microsoft/fhir-server` at `85fa69a` | in `src/Microsoft.Health.Fhir.SqlServer/Features/Schema/Migrations`, `111.sql` and the `.diff.sql` after it, the `WAITFOR` delays replaced by none | 146 | 319 | a class-0 notice of an online index built in its table's transaction; calls differ in ids drawn from the clock |
 | Microsoft's samples, `microsoft/sql-server-samples` | a list of the scripts under `samples/databases`, `demos` and `features` that need no other database, loop over nothing and make no user or login | 948 | 188 | 38 batches differ: `LEDGER` tables, which aren't built, and statements wrong in two ways at once, which name the other; calls differ over those tables, `ORDER BY` ties and bad JSON beside an empty table |
+| Microsoft's documentation, `MicrosoftDocs/sql-docs` at `57927aa` | the pages with examples under `docs/t-sql` and `docs/relational-databases`, some 1,700, played apart over AdventureWorks | 5,300 | – | one batch in six differs, nearly all of them over what a page names and the copy lacks, over features not built (Change Data Capture, ledger tables, semantic search), ids, dates, and row order without an `ORDER BY`; read by eye |
 
 They found what no suite had: a write through a limited join writing every row of it, `EXEC p (SELECT …)` refused, an indexed view refused for how it spelled a column, no warning of the NULLs an aggregate in a view skips, a transaction left open by an error passed on under `XACT_ABORT`, and the switch of a sliding window refused.
 A script that fills a table with millions of rows, as some samples do, is worth leaving out of the list: it holds up the real server for everyone on it.
