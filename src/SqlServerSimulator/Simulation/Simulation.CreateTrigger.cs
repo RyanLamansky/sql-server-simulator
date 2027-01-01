@@ -70,7 +70,7 @@ partial class Simulation
         context.MoveNextRequired();
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var triggerName = BatchContext.ParseObjectName(context);
+        var triggerName = ParseModuleName(context);
         RejectQualifiedModuleName(triggerName, "TRIGGER");
         context.Batch.ErrorProcedureName = triggerName.Leaf;
         if (!context.Batch.TryResolveSchema(triggerName, out var triggerSchema))
@@ -97,6 +97,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var parentName = BatchContext.ParseObjectName(context);
         var parentLine = context.Token.LineNumber;
+        parentName = context.Connection.ReplayParent ?? parentName;
 
         context.MoveNextRequired();
 
@@ -299,7 +300,7 @@ partial class Simulation
         var clrEntry = externalName is { } dmlExternalName ? BindClrTrigger(context, dmlExternalName) : null;
         if (clrEntry is null)
         {
-            var pseudoColumns = parent is View bindView ? bindView.OutputColumns : ((HeapTable)parent).Columns;
+            var pseudoColumns = parent is View bindView ? bindView.DefinedColumns ?? bindView.OutputColumns : ((HeapTable)parent).Columns;
             var bindTrigger = new Trigger(
                 triggerSchema, triggerName.Leaf, objectId: 0, parent, actions, timing, bodyText,
                 createDate: context.Batch.CurrentStatement.UtcNow);

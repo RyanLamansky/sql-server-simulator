@@ -27,6 +27,25 @@ public sealed class ViewColumnGrantTests
         return sim;
     }
 
+    /// <summary>A refresh keeps a column's permissions, by its name or, a SELECT * having lost that, its place; an ALTER VIEW keeps none.</summary>
+    [TestMethod]
+    public void Refresh_KeepsColumnPermissions()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int, secret int, c int); insert t values (1, 2, 3)",
+            "create view v as select * from t",
+            "create user u without login; grant select on v to u; deny select on v(secret) to u",
+            "exec sp_refreshview 'v'",
+            "exec sp_refreshsqlmodule 'v'");
+        _ = simulation.AssertSqlError("execute as user = 'u'; select secret from v", 230);
+        AreEqual(1, simulation.ExecuteScalar("execute as user = 'u'; select a from v"));
+        simulation.ExecuteBatches("exec sp_rename 't.secret', 'hidden', 'column'; exec sp_refreshview 'v'");
+        _ = simulation.AssertSqlError("execute as user = 'u'; select hidden from v", 230);
+        simulation.ExecuteBatches("alter view v as select * from t");
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from sys.database_permissions where major_id = object_id('v') and minor_id <> 0"));
+    }
+
     [TestMethod]
     public void Select_GrantedViewColumn_Succeeds()
         => AreEqual(1, Seeded().ExecuteScalar("execute as user = 'u'; select id from dbo.v order by id"));

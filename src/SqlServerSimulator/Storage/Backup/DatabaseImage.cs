@@ -443,6 +443,21 @@ internal sealed class ReplayStep
     /// <summary>The schema an unqualified name in <see cref="Sql"/> creates in: a module's own, which its verbatim definition may not name.</summary>
     public string? DefaultSchema;
 
+    /// <summary>The name, in <see cref="DefaultSchema"/>, the module <see cref="Sql"/> defines has: another than it writes once renamed.</summary>
+    public string? Name;
+
+    /// <summary>The schema and name of the table or view the trigger <see cref="Sql"/> defines is on.</summary>
+    public string? ParentSchema, ParentName;
+
+    /// <summary>
+    /// What to run for a view or inline function whose definition no longer
+    /// binds, its table or a column of it gone since, which real restores as it
+    /// was: the definition over a row of typed NULLs, its own
+    /// <see cref="Body"/> and each column's nullability put back after.
+    /// </summary>
+    public string? UnboundSql, Body;
+    public bool[] NullableColumns = [];
+
     /// <summary>
     /// Whether the definition may draw ids beyond <see cref="ObjectIds"/> ahead of
     /// them — a module whose body binds a table-valued parameter, for one — so
@@ -464,6 +479,14 @@ internal sealed class ReplayStep
         w.Write(this.QuotedIdentifier);
         w.Write(this.AnsiNulls);
         w.Write(this.CreateDate.Ticks);
+        BackupBinary.WriteNullable(w, this.Name);
+        BackupBinary.WriteNullable(w, this.ParentSchema);
+        BackupBinary.WriteNullable(w, this.ParentName);
+        BackupBinary.WriteNullable(w, this.UnboundSql);
+        BackupBinary.WriteNullable(w, this.Body);
+        w.Write(this.NullableColumns.Length);
+        foreach (var nullable in this.NullableColumns)
+            w.Write(nullable);
     }
 
     public static ReplayStep Read(BinaryReader r) => new()
@@ -479,7 +502,21 @@ internal sealed class ReplayStep
         QuotedIdentifier = r.ReadBoolean(),
         AnsiNulls = r.ReadBoolean(),
         CreateDate = new DateTime(r.ReadInt64(), DateTimeKind.Utc),
+        Name = BackupBinary.ReadNullable(r),
+        ParentSchema = BackupBinary.ReadNullable(r),
+        ParentName = BackupBinary.ReadNullable(r),
+        UnboundSql = BackupBinary.ReadNullable(r),
+        Body = BackupBinary.ReadNullable(r),
+        NullableColumns = ReadFlags(r),
     };
+
+    private static bool[] ReadFlags(BinaryReader r)
+    {
+        var flags = new bool[r.ReadInt32()];
+        for (var i = 0; i < flags.Length; i++)
+            flags[i] = r.ReadBoolean();
+        return flags;
+    }
 }
 
 /// <summary>

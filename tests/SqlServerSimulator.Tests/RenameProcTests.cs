@@ -529,9 +529,26 @@ public sealed class RenameProcTests
         _ = simulation.ExecuteNonQuery("create view w with schemabinding as select a from dbo.v");
         _ = simulation.ExecuteNonQuery("create unique clustered index ix on v (b)");
         _ = simulation.AssertSqlError("exec sp_rename 'v.a', 'x', 'column'", 15336);
-        _ = simulation.AssertSqlError("exec sp_rename 'v.b', 'x', 'column'", 15336);
-        _ = simulation.ExecuteNonQuery("exec sp_rename 'v.c', 'x', 'column'");
+        _ = simulation.ExecuteNonQuery("exec sp_rename 'v.b', 'y', 'column'; exec sp_rename 'simulated..v.c', 'x', 'column'");
+        AreEqual("y", simulation.ExecuteScalar("select c.name from sys.index_columns i join sys.columns c on c.object_id = i.object_id and c.column_id = i.column_id where i.object_id = object_id('v')"));
         AreEqual(0, simulation.ExecuteScalar("select count(x) from v"));
+    }
+
+    /// <summary>A trigger's inserted and deleted keep the definition's names, and UPDATE() goes by the new one (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void ViewColumn_RenamedUnderATrigger()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int, b int); insert t values (1, 2); create table log (x int, y int)");
+        _ = simulation.ExecuteNonQuery("create view v as select a, b from t");
+        _ = simulation.ExecuteNonQuery("create trigger tr on v instead of insert, update as insert log select a, b from inserted");
+        _ = simulation.ExecuteNonQuery("exec sp_rename 'v.b', 'bb', 'column'");
+        _ = simulation.ExecuteNonQuery("insert v (a, bb) values (3, 4); update v set bb = 9");
+        AreEqual("3 4, 1 9", simulation.ExecuteScalar("select string_agg(concat(x, ' ', y), ', ') within group (order by y) from log"));
+        _ = simulation.AssertSqlError("alter trigger tr on v instead of insert as select bb from inserted", 207);
+        _ = simulation.ExecuteNonQuery("alter trigger tr on v instead of update as if update(bb) insert log select b, 0 from inserted");
+        _ = simulation.ExecuteNonQuery("update v set bb = 11");
+        AreEqual(11, simulation.ExecuteScalar("select x from log where y = 0"));
     }
 
     /// <summary>An object is looked for in the current database alone (probed 2027-01-01 against SQL Server 2025).</summary>

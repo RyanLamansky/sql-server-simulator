@@ -142,6 +142,7 @@ public sealed class GroupByContainmentTests
     [DataRow("case when a = 10 then 1 end", "case when 10 = a then 1 end")]
     [DataRow("choose(a, 'x', 'y')", "case a when 1 then 'x' when 2 then 'y' end")]
     [DataRow("convert(varchar(10), a, 1)", "cast(a as varchar(10))")]
+    [DataRow("left(cast(a as varbinary(8)), 1)", "substring(cast(a as varbinary(8)), 1, 1)")]
     public void TwoExpressionsOfOneValue_Msg8120(string one, string other)
     {
         Rejects($"select {one} from t group by {other}", 8120, "'t.a'");

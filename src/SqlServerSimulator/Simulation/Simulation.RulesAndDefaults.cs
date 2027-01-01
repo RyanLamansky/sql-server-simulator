@@ -32,7 +32,7 @@ partial class Simulation
         context.MoveNextRequired();
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var name = BatchContext.ParseObjectName(context);
+        var name = ParseModuleName(context);
         RejectDatabasePrefix(name, isRule ? "CREATE RULE" : "CREATE DEFAULT");
         context.Batch.ErrorProcedureName = name.Leaf;
         // A temporary name is refused as an object that doesn't exist (probed

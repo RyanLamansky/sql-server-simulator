@@ -2856,6 +2856,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal bool SuppressDdlTriggers;
 
+    /// <summary>Whether the <c>ALTER</c> the session runs is <c>sp_refreshsqlmodule</c>'s, which affects no permission of the module.</summary>
+    internal bool RefreshesModule;
+
     /// <summary>
     /// The instant every statement on this session takes as its time instead of
     /// the clock, or null for the clock: <c>RESTORE DATABASE</c> replays each
@@ -2870,6 +2873,15 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// module's verbatim definition in the schema the module was in.
     /// </summary>
     internal string? ReplayDefaultSchema;
+
+    /// <summary>
+    /// The name a module's <c>CREATE</c> on this session creates it under in
+    /// place of the one it writes, or null, and the same for the table or view
+    /// a trigger's names: <c>RESTORE DATABASE</c> replays a module's
+    /// definition, which keeps the names it was written with through
+    /// <c>sp_rename</c> and <c>ALTER SCHEMA … TRANSFER</c>.
+    /// </summary>
+    internal Parser.MultiPartName? ReplayName, ReplayParent;
 
     /// <summary>
     /// <c>@@IDENTITY</c>: the last identity value an INSERT on this session

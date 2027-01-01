@@ -33,7 +33,7 @@ partial class Simulation
     private static bool TryParseCreateAggregate(ParserContext context)
     {
         context.MoveNextRequired();
-        var aggregateName = BatchContext.ParseObjectName(context);
+        var aggregateName = ParseModuleName(context);
         RejectQualifiedModuleName(aggregateName, "AGGREGATE");
         var schema = ResolveModuleSchema(context, aggregateName, isAlter: false);
 

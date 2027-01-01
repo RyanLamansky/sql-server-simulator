@@ -174,7 +174,7 @@ partial class Simulation
         if (objectType is "COLUMN" or "INDEX" or "STATISTICS" && parts.Length >= 2)
         {
             // A statistic goes by its new name already (probed 2027-01-01).
-            var columnSchema = parts.Length >= 3 ? parts[^3] : Database.DefaultSchemaName;
+            var columnSchema = parts.Length >= 3 && parts[^3].Length != 0 ? parts[^3] : Database.DefaultSchemaName;
             RecordDdlEvent(batch.Parser, "RENAME", columnSchema, objectType == "STATISTICS" ? newName : leaf, objectType, parts[^2],
                 TrySplitTableAndLeaf(objName, out var parent, out _) && batch.TryResolveSchema(parent, out var parentSchema) && parentSchema.Views.ContainsKey(parent.Leaf) ? "VIEW" : "TABLE",
                 trailingElements: trailing);
@@ -484,9 +484,9 @@ partial class Simulation
 
     /// <summary>
     /// Renames a column of a view: what it is read by and the catalog calls it,
-    /// its definition staying as it is. One a schema-bound module reads or an
-    /// index of the view is keyed on is Msg 15336 (probed 2027-01-01 against
-    /// SQL Server 2025).
+    /// its definition staying as it is. One a schema-bound module reads is Msg
+    /// 15336, and one an index of the view is keyed on is renamed (probed
+    /// 2027-01-01 against SQL Server 2025).
     /// </summary>
     private void RenameViewColumn(BatchContext batch, View view, string objName, string columnName, string newName, string kind)
     {
@@ -497,8 +497,7 @@ partial class Simulation
             throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind);
         if (Array.FindIndex(columns, column => view.Names.Equals(column.Name, newName)) is >= 0 and var taken && taken != ordinal)
             throw SimulatedSqlException.RenameDuplicateName(newName, kind);
-        if (SchemaBinding.ColumnReferencingModules(batch.CurrentDatabase, view, columnName).Count > 0
-            || view.Indexes.Exists(index => index.KeyFullOrdinals.AsSpan().Contains(ordinal)))
+        if (SchemaBinding.ColumnReferencingModules(batch.CurrentDatabase, view, columnName).Count > 0)
         {
             throw SimulatedSqlException.RenameParticipatesInEnforcedDependencies(objName, column: true);
         }
@@ -506,10 +505,10 @@ partial class Simulation
         batch.CurrentDatabase.RejectWriteWhenReadOnly();
         HeapColumn[] renamed = [.. columns];
         renamed[ordinal] = columns[ordinal].WithName(newName);
-        var (standing, definedNames) = (view.OutputColumns, view.DefinedColumnNames);
-        view.DefinedColumnNames ??= Array.ConvertAll(columns, static column => column.Name);
+        var (standing, defined) = (view.OutputColumns, view.DefinedColumns);
+        view.DefinedColumns ??= columns;
         view.OutputColumns = renamed;
-        RecordDdlUndo(batch, () => (view.OutputColumns, view.DefinedColumnNames) = (standing, definedNames));
+        RecordDdlUndo(batch, () => (view.OutputColumns, view.DefinedColumns) = (standing, defined));
         this.BumpSchemaVersion();
     }
 
@@ -861,7 +860,8 @@ partial class Simulation
     {
         if (kind is not null && BuiltInToken.Equals(kind, "OBJECT"))
             return SimulatedSqlException.RenameItemNotFound(objName, batch.CurrentDatabase.Name, objType!).AtSystemProcedureLine(138);
-        var found = SubobjectsNamed(batch, new MultiPartName(name[1]).WithAddedPart(name[2]), name.Leaf) ?? default;
+        var parent = name[1].Length == 0 ? new MultiPartName(name[2]) : new MultiPartName(name[1]).WithAddedPart(name[2]);
+        var found = SubobjectsNamed(batch, parent, name.Leaf) ?? default;
         var (named, line) = kind switch
         {
             null => (found.Column || found.Index, 0),
@@ -893,6 +893,13 @@ partial class Simulation
             return false;
 
         leaf = full.Leaf;
+        // `db..t.leaf`, the database being the current one by now.
+        if (full.Count == 4 && full[1].Length == 0)
+        {
+            tableName = new MultiPartName(full[2]);
+            return true;
+        }
+
         // A name in a string is never a table variable's, @ or not.
         tableName = full[0] is ['@', ..] && full.Count == 2 ? new MultiPartName(full[0], delimited: true) : new MultiPartName(full[0]);
         for (var i = 1; i < full.Count - 1; i++)

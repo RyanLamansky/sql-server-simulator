@@ -983,3 +983,88 @@ exec sp_rename 'f.a', 'a2', 'column'
 go
 exec sp_columns 'v'
 go
+-- ## catalog 17 a renamed view column beside its triggers and indexes, and a list adding a key and what rests on it
+create table t (a int, b int, c int); insert t values (1, 2, 3)
+go
+create view v as select a, b, c from t
+go
+create trigger tr on v instead of insert, update, delete as select a, b from inserted; select a, b from deleted
+go
+exec sp_rename 'v.b', 'bb', 'COLUMN'
+go
+insert v (a, bb, c) values (12, 1, 5)
+go
+update v set bb = 7
+go
+delete v where bb = 2
+go
+create trigger tr2 on v instead of insert as select bb from inserted
+go
+alter trigger tr on v instead of insert, update, delete as select bb from inserted
+go
+alter trigger tr on v instead of insert, update, delete as select * from inserted; if update(b) select 'b'; select columns_updated()
+go
+insert v (a, bb, c) values (12, 1, 5)
+go
+update v set bb = 7
+go
+insert v (a, b, c) values (12, 1, 5)
+go
+insert v (a, bb) output inserted.bb values (1, 2)
+go
+insert v (a, bb) output inserted.b values (1, 2)
+go
+exec sp_refreshview 'v'
+go
+insert v (a, b, c) values (12, 1, 5)
+go
+create view iv with schemabinding as select a, b, c from dbo.t
+go
+create unique clustered index ix on iv(a)
+go
+exec sp_rename 'iv.a', 'aa', 'column'
+go
+select * from iv
+go
+select c.name from sys.index_columns ic join sys.columns c on c.object_id = ic.object_id and c.column_id = ic.column_id where ic.object_id = object_id('iv')
+go
+declare @n nvarchar(200) = db_name() + '..t.c'; exec sp_rename @n, 'cc', 'column'
+go
+declare @n nvarchar(200) = db_name() + '..iv.ix'; exec sp_rename @n, 'ix2'
+go
+create table k (a int not null constraint kp primary key nonclustered, b int not null constraint ku unique)
+go
+create unique clustered index kp on k(a) with (drop_existing = on, ignore_dup_key = on)
+go
+create unique index ku on k(b) with (drop_existing = on, ignore_dup_key = on)
+go
+create table k2 (a int references k)
+go
+create unique clustered index kp on k(b) with (drop_existing = on)
+go
+create clustered index kp on k(a) with (drop_existing = on)
+go
+create unique clustered index kp on k(a desc) with (drop_existing = on)
+go
+create table bt (bn varbinary(8), s varchar(8)); insert bt values (0x41, 'a'), (0x61, 'A'), (0x42, 'b')
+go
+select substring(bn, 1, 1), count(*) from bt group by left(bn, 1)
+go
+select left(bn, 1), count(*) from bt group by substring(bn, 1, 1)
+go
+select distinct left(bn, 1) from bt order by substring(bn, 1, 1)
+go
+select left(bn, 1), count(*) from bt group by left(bn, 1)
+go
+select left(s, 1), count(*) from bt group by substring(s, 1, 1)
+go
+create table nq (x int);
+go
+alter table nq add a int, constraint m unique (a), e int constraint ff references nq(a)
+go
+alter table nq add a2 int not null, e2 int constraint ff2 references nq, constraint m2 primary key (a2)
+go
+alter table nq add e3 int constraint ff3 references nq(a3), a3 int unique
+go
+select f.name, i.name from sys.foreign_keys f join sys.indexes i on i.object_id = f.referenced_object_id and i.index_id = f.key_index_id where f.parent_object_id = object_id('nq') and i.name not like 'UQ%' order by 1
+go

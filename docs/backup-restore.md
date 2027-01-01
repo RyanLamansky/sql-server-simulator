@@ -87,6 +87,9 @@ Modules replay their stored definition verbatim, under the `QUOTED_IDENTIFIER` a
 
 What a feature keeps as no more than values travels as those values, ids and dates included, and is put back as an object rather than replayed ([`DatabaseImage.Features.cs`](../src/SqlServerSimulator/Storage/Backup/DatabaseImage.Features.cs)): XML, spatial, JSON and vector indexes, full-text catalogs, stoplists and indexes with their document ids, change tracking with its history, the period and the history table of system versioning, edge constraints, the defaults and rules bound to columns and types, DDL trigger order and change data capture.
 A module created `WITH ENCRYPTION` keeps its text for this alone (`SchemaObject.EncryptedText`).
+A module is created under the name it has, which its text needn't be once `sp_rename` or `ALTER SCHEMA … TRANSFER` moved it (`SimulatedDbConnection.ReplayName`), and a trigger on the table it is on.
+A view or inline function that no longer binds, its table or a column of it gone since, comes back as it was, failing where it is read as it did before: made over a row of typed `NULL`s, then given its own body (`ReplayStep.UnboundSql`), so that one broken view doesn't cost the restore.
+Such a view's columns keep their types but for an alias type, which comes back as its base.
 A memory-optimized table durable in its schema alone comes back empty.
 
 Partition functions and schemes come back as values under their own ids, and each table's, key's and index's placement on a scheme is stamped on the recreated object, since a partition is never stored apart.

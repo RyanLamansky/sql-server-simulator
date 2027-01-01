@@ -96,4 +96,9 @@ internal sealed class DatabasePermission(
         && MajorId == majorId
         && Permission == permission
         && (permission != Permission.Other || database.Collation.Equals(PermissionName, permissionName));
+
+    /// <summary>The same permission of another column of its object.</summary>
+    public DatabasePermission OnColumn(int columnId) => columnId == this.MinorId
+        ? this
+        : new(this.Class, this.MajorId, columnId, this.GranteePrincipalId, this.GrantorPrincipalId, this.Permission, this.State, this.PermissionName);
 }

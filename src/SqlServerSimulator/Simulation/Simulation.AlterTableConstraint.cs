@@ -51,7 +51,8 @@ partial class Simulation
 
         var batch = context.Batch;
         AddedColumns? columns = null;
-        List<ParserContext.Checkpoint> constraintStarts = [];
+        // A foreign key goes last, as it may rest on a key the list adds.
+        List<ParserContext.Checkpoint> constraintStarts = [], foreignKeyStarts = [];
         List<string>? primaryKeyColumns = null;
         List<string>? constraintNames = null;
         var (primaryKeys, clusteredKeys) = (0, 0);
@@ -73,7 +74,8 @@ partial class Simulation
             else
             {
                 var start = context.SaveCheckpoint();
-                constraintStarts.Add(start);
+                (IsForeignKeyAhead(context) ? foreignKeyStarts : constraintStarts).Add(start);
+                context.RestoreCheckpoint(start);
                 // Two elements naming one constraint alike are Msg 8168 (probed
                 // 2026-10-01 against SQL Server 2025).
                 if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint } && context.GetNextOptional() is Name named)
@@ -127,7 +129,7 @@ partial class Simulation
                     RejectNullablePrimaryKeyColumns(compiled, primaryKeyColumns, added: null);
                 HeapColumn?[] visible = [.. compiled.Columns, .. columns?.HeapColumns ?? []];
                 var resume = context.SaveCheckpoint();
-                foreach (var start in constraintStarts)
+                foreach (var start in constraintStarts.Concat(foreignKeyStarts))
                 {
                     context.RestoreCheckpoint(start);
                     _ = ParseOneAddedConstraint(context, tableName, withNoCheck, bindsAgainst: visible);
@@ -144,10 +146,23 @@ partial class Simulation
         {
             if (columns is not null)
             {
+                columns.AddsConstraints = constraintStarts.Count != 0;
                 columnsUndo = ApplyAddedColumns(context, columns, primaryKeyColumns, constraintNames);
                 ApplyAddedPeriod(context, columns);
             }
             foreach (var start in constraintStarts)
+            {
+                context.RestoreCheckpoint(start);
+                _ = ParseOneAddedConstraint(context, tableName, withNoCheck);
+            }
+            if (columns is { OwnForeignKeys: { Count: > 0 } own })
+            {
+                var resolved = columns.Table.OutgoingForeignKeys.Items.Length;
+                ResolveForeignKeys(columns.Table, own, context);
+                foreach (var foreignKey in columns.Table.OutgoingForeignKeys.Items.AsSpan(resolved))
+                    ValidateExistingRowsForForeignKey(context, columns.Table, foreignKey);
+            }
+            foreach (var start in foreignKeyStarts)
             {
                 context.RestoreCheckpoint(start);
                 _ = ParseOneAddedConstraint(context, tableName, withNoCheck);
@@ -161,6 +176,17 @@ partial class Simulation
         }
         context.RestoreCheckpoint(end);
         return true;
+    }
+
+    /// <summary>Whether the element at the cursor is a <c>FOREIGN KEY</c>. Leaves the cursor anywhere; the caller restores it.</summary>
+    private static bool IsForeignKeyAhead(ParserContext context)
+    {
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint })
+        {
+            _ = context.GetNextOptional();
+            context.MoveNextOptional();
+        }
+        return context.Token is ReservedKeyword { Keyword: Keyword.Foreign };
     }
 
     /// <summary>

@@ -254,6 +254,13 @@ public sealed partial class Simulation
         throw error;
     }
 
+    /// <summary>The name at the cursor a module's <c>CREATE</c> or <c>ALTER</c> gives it, which a restore's replay overrides (<see cref="SimulatedDbConnection.ReplayName"/>).</summary>
+    private static MultiPartName ParseModuleName(ParserContext context)
+    {
+        var written = BatchContext.ParseObjectName(context);
+        return context.Connection.ReplayName ?? written;
+    }
+
     /// <summary>
     /// Resolves the schema a <c>CREATE</c> / <c>ALTER</c> / <c>CREATE OR
     /// ALTER</c> module statement targets. A schema that doesn't exist is

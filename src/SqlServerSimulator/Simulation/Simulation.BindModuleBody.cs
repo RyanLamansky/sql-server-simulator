@@ -483,7 +483,7 @@ partial class Simulation
             built.ModuleSchema = moduleSchema;
         return built;
 
-        static HeapColumn[] PseudoColumns(Trigger trigger) => trigger.Parent is View view ? view.OutputColumns : ((HeapTable)trigger.Parent).Columns;
+        static HeapColumn[] PseudoColumns(Trigger trigger) => trigger.Parent is View view ? view.DefinedColumns ?? view.OutputColumns : ((HeapTable)trigger.Parent).Columns;
 
         BatchContext ProcedureBody(Procedure procedure)
         {

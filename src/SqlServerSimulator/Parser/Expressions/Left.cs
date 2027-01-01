@@ -78,7 +78,8 @@ internal sealed class Left : Expression
 
     internal override string DebugDisplay() => $"LEFT({source.DebugDisplay()}, {count.DebugDisplay()})";
 
-    internal override ExpressionNode? WrittenFor => Substring.FromTheStart(this.source, this.count);
+    // Of a binary it is varchar, which SUBSTRING isn't.
+    internal override ExpressionNode? WrittenFor => this.boundSourceType?.Category == SqlTypeCategory.String ? Substring.FromTheStart(this.source, this.count) : null;
 
     internal override void Describe(NodeShape shape) => shape.Child(this.source).Child(this.count);
 }

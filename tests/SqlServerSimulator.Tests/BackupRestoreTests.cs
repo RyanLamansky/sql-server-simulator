@@ -15,6 +15,47 @@ public sealed class BackupRestoreTests
     public TestContext TestContext { get; set; } = null!;
 
     /// <summary>A simulation holding database <c>d</c> with one table of two rows.</summary>
+    /// <summary>A module comes back under the name it has, not the one its text keeps.</summary>
+    [TestMethod]
+    [DataRow("exec sp_rename 'v', 'v2'", "v2")]
+    [DataRow("exec sp_rename 'v', 'v2'; exec('create view v as select 1 as x')", "v2")]
+    [DataRow("exec sp_rename 'p', 'p2'", "p2")]
+    [DataRow("exec sp_rename 'f', 'f2'", "f2")]
+    [DataRow("exec sp_rename 'tr', 'tr2'", "tr2")]
+    [DataRow("exec sp_rename 't', 't2'", "t2")]
+    [DataRow("alter schema s transfer v", "v")]
+    public void ARenamedModule_IsRestored(string change, string name)
+    {
+        var simulation = WithDatabase();
+        simulation.ExecuteBatches(
+            "use d; exec('create schema s'); exec('create view v as select id, v from t'); exec('create procedure p as select v from v'); "
+                + "exec('create function f() returns table as return select id from v'); exec('create trigger tr on t after insert as select 1')",
+            "use d; " + change,
+            "backup database d to disk = 'd.bak'; restore database e from disk = 'd.bak' with move 'd' to 'e.mdf', move 'd_log' to 'e.ldf'");
+        AreEqual(
+            simulation.ExecuteScalar($"select concat(object_id, schema_id, type) from d.sys.objects where name = '{name}'"),
+            simulation.ExecuteScalar($"select concat(object_id, schema_id, type) from e.sys.objects where name = '{name}'"));
+    }
+
+    /// <summary>A view and a function whose column is gone come back as they were, and bind again once it does.</summary>
+    [TestMethod]
+    public void AViewThatNoLongerBinds_IsRestored()
+    {
+        var simulation = WithDatabase();
+        simulation.ExecuteBatches(
+            "use d; alter table t add gone decimal(9, 2) null; exec('create view broken (k, g) as select id, gone from t where id > 0'); exec('create view over_it as select k from broken'); "
+                + "exec('create function f(@i int) returns table as return (select id, gone from t where id = @i)'); alter table t drop column gone",
+            "backup database d to disk = 'd.bak'; restore database e from disk = 'd.bak' with move 'd' to 'e.mdf', move 'd_log' to 'e.ldf'");
+        const string columns = "select string_agg(concat(object_name(object_id), '.', name, ' ', type_name(user_type_id), precision, is_nullable), ', ') within group (order by object_id, column_id) from sys.columns where object_id in (object_id('broken'), object_id('over_it'), object_id('f'))";
+        AreEqual(simulation.ExecuteScalar("use d; " + columns), simulation.ExecuteScalar("use e; " + columns));
+        AreEqual("create view broken (k, g) as select id, gone from t where id > 0", simulation.ExecuteScalar("use e; select object_definition(object_id('broken'))"));
+        _ = simulation.AssertSqlError("use e; select * from broken", 207);
+        _ = simulation.AssertSqlError("use e; select * from f(1)", 207);
+        simulation.ExecuteBatches("use e; alter table t add gone decimal(9, 2) null", "use e; update broken set g = 5 where k = 1");
+        AreEqual("1 5.00 2", simulation.ExecuteScalar("use e; select concat(min(k), ' ', max(g), ' ', (select count(*) from over_it)) from broken"));
+        AreEqual(5m, simulation.ExecuteScalar("use e; select gone from f(1)"));
+    }
+
     private static Simulation WithDatabase()
     {
         var simulation = new Simulation();

@@ -274,17 +274,36 @@ partial class DatabaseImage
         }
     }
 
-    private void AddModuleStep(SchemaObject module, Schema? schema) => this.Steps.Add(new ReplayStep
+    private void AddModuleStep(SchemaObject module, Schema? schema)
     {
-        Sql = (module.DefinitionText ?? module.EncryptedText)!,
-        DefaultSchema = schema?.Name,
-        MayDrawMoreIds = true,
-        SortKey = module.ObjectId,
-        ObjectIds = ModuleObjectIds(module),
-        QuotedIdentifier = module.UsesQuotedIdentifier,
-        AnsiNulls = module.UsesAnsiNulls,
-        CreateDate = module.CreateDate,
-    });
+        var step = new ReplayStep
+        {
+            Sql = (module.DefinitionText ?? module.EncryptedText)!,
+            DefaultSchema = schema?.Name,
+            Name = schema is null ? null : module.Name,
+            MayDrawMoreIds = true,
+            SortKey = module.ObjectId,
+            ObjectIds = ModuleObjectIds(module),
+            QuotedIdentifier = module.UsesQuotedIdentifier,
+            AnsiNulls = module.UsesAnsiNulls,
+            CreateDate = module.CreateDate,
+        };
+        if (module is Trigger { Parent: var parent } && schema is not null)
+            (step.ParentSchema, step.ParentName) = (schema.Database.Schemas.EnumerateValues().First(candidate => candidate.SchemaId == parent.SchemaId).Name, parent.Name);
+        if (module switch
+        {
+            View view => (view.BodyText, view.DefinedColumns ?? view.OutputColumns),
+            InlineTableValuedFunction function => (function.BodyText, function.OutputColumns),
+            _ => ((string, HeapColumn[])?)null,
+        } is var (body, columns) && step.Sql.LastIndexOf(body, StringComparison.Ordinal) is >= 0 and var at)
+        {
+            var typed = columns.Select(static column => $"CAST(NULL AS {TypeSql(column.PlainType, column.SpelledNumeric)}){(column.Collation is { } collation ? " COLLATE " + collation : "")} AS {Quote(column.Name)}");
+            step.UnboundSql = $"{step.Sql[..at]}SELECT {string.Join(", ", typed)} {step.Sql[(at + body.Length)..]}";
+            step.Body = body;
+            step.NullableColumns = Array.ConvertAll(columns, static column => column.Nullable);
+        }
+        this.Steps.Add(step);
+    }
 
     /// <summary>
     /// The ids a module's <c>CREATE</c> draws, in order: binding a DML
@@ -612,15 +631,15 @@ partial class DatabaseImage
     /// </summary>
     private void AddViewColumnRenames(View view, Schema schema)
     {
-        if (view.DefinedColumnNames is not { } defined)
+        if (view.DefinedColumns is not { } defined)
             return;
         List<(string From, string To)> first = [], then = [];
         for (var i = 0; i < defined.Length; i++)
         {
-            if (string.Equals(defined[i], view.OutputColumns[i].Name, StringComparison.Ordinal))
+            if (string.Equals(defined[i].Name, view.OutputColumns[i].Name, StringComparison.Ordinal))
                 continue;
             var between = $"{view.ObjectId}~{i}";
-            first.Add((defined[i], between));
+            first.Add((defined[i].Name, between));
             then.Add((between, view.OutputColumns[i].Name));
         }
         foreach (var (from, to) in first.Concat(then))

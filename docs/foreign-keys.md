@@ -58,7 +58,7 @@ With no referenced list, more or fewer columns than the referenced primary key h
 
 1. **Referenced table must exist** — `MultiPartName` lookup against the live schema dict; missing → Msg 1767 naming the constraint and the table as written, then Msg 1750 (probed 2026-09-25).
 2. **Referenced columns must exist** — an unknown one → Msg 1770 naming the column and the referenced table, then Msg 1750.
-3. **Referenced columns must be a key's** — a PRIMARY KEY's, a UNIQUE's or a unique index's, in its order, enabled and unfiltered, `DESC` keys and `INCLUDE` columns allowed, and one the same `CREATE TABLE` declares included (probed 2026-10-02 and 2027-01-01 against SQL Server 2025).
+3. **Referenced columns must be a key's** — a PRIMARY KEY's, a UNIQUE's or a unique index's, in its order, enabled and unfiltered, `DESC` keys and `INCLUDE` columns allowed, and one the same `CREATE TABLE` or `ALTER TABLE … ADD` list declares included (probed 2026-10-02 and 2027-01-01 against SQL Server 2025).
    Mismatch → Msg 1776; an omitted list is the primary key's, Msg 1773 without one and Msg 1775 with a disabled one.
    The foreign key is **bound to that one index** from then on (`ForeignKey.KeyIndexId`, `sys.foreign_keys.key_index_id`): of several over the same columns a nonclustered one before the clustered, then the lowest id.
    So with a UNIQUE and a PRIMARY KEY on one column, the one it isn't bound to can be dropped, which is how TypeORM changes a primary key, while the other is Msg 3725, or Msg 3723 at state 6 for an index (state 4 names a constraint's own index).

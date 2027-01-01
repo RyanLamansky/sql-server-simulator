@@ -113,7 +113,7 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var procName = BatchContext.ParseObjectName(context);
+        var procName = ParseModuleName(context);
         // A temporary procedure lives in tempdb's dbo whatever qualifies it,
         // a database part ignored with Msg 2701 (probed 2026-10-16 against SQL
         // Server 2025).

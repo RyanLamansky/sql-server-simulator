@@ -570,7 +570,7 @@ partial class Simulation
 
         static string[] ColumnNamesOf(SchemaObject obj) => obj switch
         {
-            View view => Array.ConvertAll(view.OutputColumns, static column => column.Name),
+            View view => Array.ConvertAll(view.DefinedColumns ?? view.OutputColumns, static column => column.Name),
             InlineTableValuedFunction inline => Array.ConvertAll(inline.OutputColumns, static column => column.Name),
             MultiStatementTableValuedFunction multi => Array.ConvertAll(multi.OutputColumns, static column => column.Name),
             _ => [],

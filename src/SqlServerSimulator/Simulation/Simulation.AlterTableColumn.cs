@@ -30,11 +30,17 @@ partial class Simulation
         public readonly List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> PendingChecks = [];
         public readonly List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)> PendingComputed = [];
         public readonly List<PendingForeignKey> PendingForeignKeys = [];
+
+        /// <summary>The foreign keys to the table itself, which may rest on a key or an index the list adds (probed 2027-01-01 against SQL Server 2025).</summary>
+        public readonly List<PendingForeignKey> OwnForeignKeys = [];
         public readonly List<int> WithValuesColumns = [];
 
         /// <summary>A <c>PERIOD FOR SYSTEM_TIME</c> element of the list, naming the period pair its columns declare.</summary>
         public readonly List<(string StartCol, string EndCol)> PendingPeriod = [];
         private int identityCount;
+
+        /// <summary>Whether the list has constraints of its own beside the columns.</summary>
+        public bool AddsConstraints;
 
         /// <summary>The table as the statement names it, as a column it already has is reported (probed 2027-01-01 against SQL Server 2025).</summary>
         public readonly string WrittenName;
@@ -342,7 +348,8 @@ partial class Simulation
                     var shifted = new int[pf.ChildFullOrdinals.Length];
                     for (var i = 0; i < shifted.Length; i++)
                         shifted[i] = pf.ChildFullOrdinals[i] + existingCount;
-                    shiftedForeignKeys.Add(pf.WithChildFullOrdinals(shifted));
+                    var own = added.AddsConstraints && context.Batch.TryResolveTable(pf.ReferencedTable, out var referenced) && ReferenceEquals(referenced, table);
+                    (own ? added.OwnForeignKeys : shiftedForeignKeys).Add(pf.WithChildFullOrdinals(shifted));
                 }
                 ResolveForeignKeys(table, shiftedForeignKeys, context);
             }

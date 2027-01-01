@@ -156,7 +156,7 @@ partial class DatabaseImage
         {
             var (a, b) = (liveSteps[i], imageSteps[i]);
             if (a.Sql != b.Sql || a.Phase != b.Phase || a.SortKey != b.SortKey || a.QuotedIdentifier != b.QuotedIdentifier || a.AnsiNulls != b.AnsiNulls
-                || a.CreateDate != b.CreateDate || a.DefaultSchema != b.DefaultSchema || !a.ObjectIds.AsSpan().SequenceEqual(b.ObjectIds)
+                || a.CreateDate != b.CreateDate || a.DefaultSchema != b.DefaultSchema || a.Name != b.Name || a.ParentSchema != b.ParentSchema || a.ParentName != b.ParentName || !a.ObjectIds.AsSpan().SequenceEqual(b.ObjectIds)
                 || !a.UserTypeIds.AsSpan().SequenceEqual(b.UserTypeIds) || !a.XmlCollectionIds.AsSpan().SequenceEqual(b.XmlCollectionIds))
             {
                 return false;
@@ -305,6 +305,7 @@ partial class DatabaseImage
             {
                 connection.PinnedUtcNow = null;
                 connection.ReplayDefaultSchema = null;
+                connection.ReplayName = connection.ReplayParent = null;
                 database.RestoringConnection = null;
             }
         }
@@ -575,13 +576,59 @@ partial class DatabaseImage
                         firstFailure ??= ex;
                     }
                 }
+                // What is left waits for nothing that comes: a view or function
+                // that bound once and no longer does is restored as it was.
+                if (failed.Count == pending.Count && failed.RemoveAll(this.TryRestoreUnbound) != 0)
+                {
+                    pending = failed;
+                    continue;
+                }
                 if (failed.Count == pending.Count)
                     throw new InvalidOperationException($"RESTORE couldn't recreate an object of the backup set: {firstFailure!.Message} (replaying: {failed[0].Sql})", firstFailure);
                 pending = failed;
             }
         }
 
-        private void Run(ReplayStep step)
+        /// <summary>Makes <paramref name="step"/>'s view or function over typed NULLs, then gives it the body it had.</summary>
+        private bool TryRestoreUnbound(ReplayStep step)
+        {
+            if (step is not { UnboundSql: { } unbound, Body: { } body, DefaultSchema: { } schemaName, Name: { } name })
+                return false;
+            try
+            {
+                this.Run(step, unbound);
+            }
+            catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
+            {
+                return false;
+            }
+            var restored = FindObject(database, schemaName, name);
+            switch (restored)
+            {
+                case View view:
+                    (view.BodyText, view.BoundAt) = (body, -1);
+                    view.OutputColumns = WithNullability(view.OutputColumns);
+                    break;
+                case InlineTableValuedFunction function:
+                    (function.BodyText, function.BoundColumns) = (body, null);
+                    function.OutputColumns = WithNullability(function.OutputColumns);
+                    break;
+                default:
+                    return false;
+            }
+            if (restored.EncryptedText is null)
+                restored.DefinitionText = step.Sql;
+            else
+                restored.EncryptedText = step.Sql;
+            return true;
+
+            HeapColumn[] WithNullability(HeapColumn[] columns) =>
+                columns.Length != step.NullableColumns.Length ? columns : [.. columns.Select((column, i) => column.WithNullable(step.NullableColumns[i]))];
+        }
+
+        private void Run(ReplayStep step) => this.Run(step, step.Sql);
+
+        private void Run(ReplayStep step, string sql)
         {
             if (step.QuotedIdentifier != this.quotedIdentifier)
             {
@@ -595,6 +642,8 @@ partial class DatabaseImage
             }
             connection.PinnedUtcNow = step.CreateDate;
             connection.ReplayDefaultSchema = step.DefaultSchema;
+            connection.ReplayName = step is { Name: { } name, DefaultSchema: { } schema } ? new Parser.MultiPartName(schema).WithAddedPart(name) : null;
+            connection.ReplayParent = step is { ParentName: { } parentName, ParentSchema: { } parentSchema } ? new Parser.MultiPartName(parentSchema).WithAddedPart(parentName) : null;
             var objectIds = step.ObjectIds;
             while (true)
             {
@@ -606,7 +655,7 @@ partial class DatabaseImage
                 database.RestoredAllocations = 0;
                 try
                 {
-                    this.Execute(step.Sql);
+                    this.Execute(sql);
                 }
                 catch
                 {

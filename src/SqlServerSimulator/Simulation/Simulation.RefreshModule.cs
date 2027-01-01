@@ -170,6 +170,7 @@ partial class Simulation
             // The rebinding is no ALTER to a DDL trigger (probed 2027-01-01
             // against SQL Server 2025).
             connection.SuppressDdlTriggers = true;
+            connection.RefreshesModule = true;
             try
             {
                 var verbStart = ModuleVerbStart(definition);
@@ -185,6 +186,7 @@ partial class Simulation
                 connection.QuotedIdentifiers = savedQuotedIdentifiers;
                 connection.AnsiNulls = savedAnsiNulls;
                 connection.SuppressDdlTriggers = savedSuppression;
+                connection.RefreshesModule = false;
             }
             foreach (var step in ProcedureSteps(batch, "IIE"))
                 yield return step;

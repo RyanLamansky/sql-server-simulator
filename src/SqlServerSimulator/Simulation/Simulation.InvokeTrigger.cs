@@ -247,6 +247,9 @@ partial class Simulation
         int affectedRowCount,
         List<int>? updatedColumnOrdinals = null)
     {
+        // The view's definition names them, whatever sp_rename calls them since
+        // (probed 2027-01-01 against SQL Server 2025).
+        pseudoColumns = (parent as View)?.DefinedColumns ?? pseudoColumns;
         EnforceNotedIndexedViews(outerBatch);
         Trigger? matched = null;
         var targetDatabase = outerBatch.DatabaseFor(parent);

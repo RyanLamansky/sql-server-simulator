@@ -457,12 +457,12 @@ partial class Simulation
         bool IsBoundTo(int indexId) => table.IncomingForeignKeys.Exists(fk => fk.KeyIndexId == indexId);
         if (replaced is not null && IsBoundTo(replaced.IndexId))
         {
+            if (isClustered && !replaced.IsClustered)
+                throw SimulatedSqlException.DropExistingReferencedToClustered();
             if (!isUnique || filter is not null)
                 throw SimulatedSqlException.DropExistingConstraintMismatch(replaced.Name, state: 1);
             if (!resolvedKeyColumns.AsSpan().SequenceEqual(replaced.KeyColumns))
                 throw SimulatedSqlException.DropExistingConstraintMismatch(replaced.Name, state: 2);
-            if (isClustered && !replaced.IsClustered)
-                throw SimulatedSqlException.DropExistingReferencedToClustered();
         }
 
         // Recreating a constraint's index keeps the constraint, so the new
@@ -473,14 +473,14 @@ partial class Simulation
         // 2025).
         if (replacedConstraint is { } constraint)
         {
-            if (!isUnique || filter is not null || resolvedIncludeColumns.Length > 0
+            if (isClustered && !constraint.IsClustered && IsBoundTo(constraint.IndexId))
+                throw SimulatedSqlException.DropExistingReferencedToClustered();
+            if (!isUnique || ignoreDupKey || filter is not null || resolvedIncludeColumns.Length > 0
                 || resolvedKeyColumns.Length != constraint.FullOrdinals.Length
                 || resolvedKeyColumns.Where((k, i) => k.ColumnOrdinal != constraint.FullOrdinals[i] || k.IsDescending != constraint.IsDescending(i)).Any())
             {
-                throw SimulatedSqlException.DropExistingConstraintMismatch(constraint.Name, state: !isUnique || filter is not null || resolvedIncludeColumns.Length > 0 ? (byte)1 : (byte)2);
+                throw SimulatedSqlException.DropExistingConstraintMismatch(constraint.Name, state: !isUnique || ignoreDupKey || filter is not null || resolvedIncludeColumns.Length > 0 ? (byte)1 : (byte)2);
             }
-            if (isClustered && !constraint.IsClustered && IsBoundTo(constraint.IndexId))
-                throw SimulatedSqlException.DropExistingReferencedToClustered();
             var keyPlacement = PlacementFor(context.Batch, table, indexOptions.DataSpace);
             RequirePartitionColumnInUniqueKey(keyPlacement, table, constraint.FullOrdinals, indexName, isConstraint: false);
             var keyFilegroup = FilegroupFor(context.Batch, table, indexOptions.DataSpace);

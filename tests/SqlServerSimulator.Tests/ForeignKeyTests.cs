@@ -66,6 +66,24 @@ public sealed class ForeignKeyTests
     public void OwnInlineIndex_IsAKey()
         => AreEqual("ux", new Simulation().ExecuteScalar($"create table p (v int not null, parent int constraint fk references p(v), index ux unique (v)); {BoundTo}"));
 
+    /// <summary>A list that adds a key may add what rests on it, in either order (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("a int, constraint m unique (a), e int constraint fk references p(a)")]
+    [DataRow("e int constraint fk references p(a), a int, constraint m unique (a)")]
+    [DataRow("a int, e int, constraint fk foreign key (e) references p(a), constraint m unique (a)")]
+    [DataRow("a int not null default 1, e int constraint fk references p, constraint m primary key (a)")]
+    public void OneList_AddsAKeyAndWhatRestsOnIt(string list)
+        => AreEqual("m", new Simulation().ExecuteScalar($"create table p (x int); alter table p add {list}; {BoundTo}"));
+
+    [TestMethod]
+    public void OneList_ChecksWhatRestsOnItsKey()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table p (x int); insert p values (1)");
+        _ = simulation.AssertSqlError("alter table p add a int not null default 1, e int not null default 2 constraint fk references p(a), constraint m unique (a)", 547);
+        AreEqual(0, simulation.ExecuteScalar("select (select count(*) from sys.foreign_keys) + (select count(*) from sys.indexes where name = 'm') + count(*) from sys.columns where object_id = object_id('p') and name <> 'x'"));
+    }
+
     [TestMethod]
     public void DisabledPrimaryKey_Msg1775()
         => _ = new Simulation().AssertSqlError("create table p (v int not null constraint pk primary key nonclustered); alter index pk on p disable; create table c (v int references p)", 1775);

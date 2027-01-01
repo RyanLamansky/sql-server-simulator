@@ -62,7 +62,7 @@ internal abstract class UserDefinedFunction(
     /// <c>)]</c> (parens optional in source). Re-tokenized and re-parsed per
     /// call.
     /// </summary>
-    public readonly string BodyText = bodyText;
+    public string BodyText = bodyText;
 
     /// <summary>
     /// Newlines between the start of the batch that created the function and
@@ -407,7 +407,7 @@ internal sealed class InlineTableValuedFunction(
     /// max-length / precision / scale follow the projection expression's
     /// <see cref="SqlType"/>. Identity is never set.
     /// </summary>
-    public readonly HeapColumn[] OutputColumns = outputColumns;
+    public HeapColumn[] OutputColumns = outputColumns;
 
     /// <summary>
     /// The body's per-column COLMETADATA flags (updatable 0x08, identity 0x10,

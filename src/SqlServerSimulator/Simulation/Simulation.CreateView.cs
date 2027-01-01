@@ -70,7 +70,7 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var viewName = BatchContext.ParseObjectName(context);
+        var viewName = ParseModuleName(context);
         // Every error from here on names the view as its Procedure — its
         // syntax, its binding, its shape, even the name collision — as the
         // statement wrote it (probed 2026-09-25 against SQL Server 2025). The
@@ -257,11 +257,25 @@ partial class Simulation
         {
             // A replaced view keeps its object-level permissions but loses
             // every column-level one (probed 2026-10-04 against SQL Server
-            // 2025).
+            // 2025). A refreshed one loses none, as Microsoft's page on
+            // sp_refreshsqlmodule says: each goes on with its column, found by
+            // the name the definition gives it.
             var permissions = context.CurrentDatabase.Permissions;
             if (permissions.Exists(p => p.Class == PermissionChecker.ClassObject && p.MajorId == replaced.ObjectId && p.MinorId != 0))
             {
-                EditLogged(context.Batch, permissions.Rows, rows => rows.RemoveAll(p => p.Class == PermissionChecker.ClassObject && p.MajorId == replaced.ObjectId && p.MinorId != 0));
+                var refreshes = context.Connection.RefreshesModule;
+                EditLogged(context.Batch, permissions.Rows, rows =>
+                {
+                    for (var i = rows.Count - 1; i >= 0; i--)
+                    {
+                        if (rows[i] is not { Class: PermissionChecker.ClassObject, MinorId: not 0 } row || row.MajorId != replaced.ObjectId)
+                            continue;
+                        if (refreshes && RefreshedColumnId(replaced, view, row.MinorId) is { } columnId)
+                            rows[i] = row.OnColumn(columnId);
+                        else
+                            rows.RemoveAt(i);
+                    }
+                });
             }
             view.ModifyDate = context.Batch.CurrentStatement.UtcNow;
             DetachIndexedViewDependencies(replaced);
@@ -412,6 +426,21 @@ partial class Simulation
             };
         }
         return output;
+    }
+
+    /// <summary>
+    /// The id, in the view a refresh made, of the column that was
+    /// <paramref name="columnId"/> of <paramref name="before"/>: the one of its
+    /// name or, where a <c>SELECT *</c> no longer has that, the one in its
+    /// place, so that a <c>DENY</c> isn't shed with a name. Null for none.
+    /// </summary>
+    private static int? RefreshedColumnId(View before, View after, int columnId)
+    {
+        var columns = before.DefinedColumns ?? before.OutputColumns;
+        if (columnId > columns.Length)
+            return null;
+        var named = Array.FindIndex(after.OutputColumns, column => after.Names.Equals(column.Name, columns[columnId - 1].Name));
+        return named >= 0 ? named + 1 : columnId <= after.OutputColumns.Length ? columnId : null;
     }
 
     /// <summary>
