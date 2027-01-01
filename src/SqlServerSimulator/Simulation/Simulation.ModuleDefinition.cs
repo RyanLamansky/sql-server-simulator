@@ -55,19 +55,23 @@ public sealed partial class Simulation
                 throw SimulatedSqlException.ThereIsAlreadyAnObject(name.Leaf, state: 3);
             context.Batch.LockDefinition(schema, existing, timeoutEnds: DefinitionTimeout.AsUnderXactAbort);
             RejectChangeOfPlanGuideModule(context.CurrentDatabase, existing, name.ToString(), alter: true);
-            return existing is View or UserDefinedFunction
-                && SchemaBinding.FindReferencingModule(context.CurrentDatabase, existing) is { } referencing
-                ? throw SimulatedSqlException.CannotAlterReferencedBySchemaBoundObject(
-                    name.ToString(), existing.Name, referencing.Name)
-                : existing is UserDefinedFunction function && SchemaBinding.FindReferencingConstraint(context.CurrentDatabase, function) is { } constraint
-                ? throw SimulatedSqlException.CannotAlterReferencedBySchemaBoundObject(name.ToString(), existing.Name, constraint)
-                : existing;
+            if (existing is View or UserDefinedFunction && SchemaBinding.FindReferencingModule(context.CurrentDatabase, existing) is { } referencing)
+                throw SimulatedSqlException.CannotAlterReferencedBySchemaBoundObject(name.ToString(), existing.Name, referencing.Name);
+            if (existing is UserDefinedFunction function && SchemaBinding.FindReferencingConstraint(context.CurrentDatabase, function) is { } constraint)
+                throw SimulatedSqlException.CannotAlterReferencedBySchemaBoundObject(name.ToString(), existing.Name, constraint);
+            SendModuleNotes(context);
+            return existing;
         }
-        return schema.HasNameInSharedNamespace(name.Leaf)
-            ? throw (isAlter || createOrAlter
+        if (schema.HasNameInSharedNamespace(name.Leaf))
+        {
+            throw isAlter || createOrAlter
                 ? SimulatedSqlException.CannotAlterIncompatibleObjectType(name)
-                : SimulatedSqlException.ThereIsAlreadyAnObject(name.Leaf, state: 3))
-            : isAlter ? throw SimulatedSqlException.InvalidObjectName(name, state: 6) : null;
+                : SimulatedSqlException.ThereIsAlreadyAnObject(name.Leaf, state: 3);
+        }
+        if (isAlter)
+            throw SimulatedSqlException.InvalidObjectName(name, state: 6);
+        SendModuleNotes(context);
+        return null;
     }
 
     /// <summary>

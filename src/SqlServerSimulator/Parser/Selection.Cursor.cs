@@ -982,10 +982,8 @@ internal sealed partial class Selection
         // What a side left without a match would be isn't among the rows.
         if (plan.NullExtends)
             return null;
-        var cap = limit is null ? long.MaxValue
-            : ResolveRowCountLimit(limit.Top, RowLimitKind.Top, reads.Batch) is { } top ? Math.Max(top, 0L)
-            : ResolveRowCountLimit(limit.Fetch, RowLimitKind.Fetch, reads.Batch) is { } fetch ? Math.Max(fetch, 0L) + Math.Max(ResolveRowCountLimit(limit.Offset, RowLimitKind.Offset, reads.Batch).GetValueOrDefault(), 0L)
-            : long.MaxValue;
+        var (skipped, fetched) = limit is null ? default : new PageLimit(limit.Offset, limit.Fetch).Resolve(reads.Batch);
+        var cap = ResolveTopCount(limit?.Top, reads.Batch) ?? (fetched is { } taken ? (long)taken + skipped.GetValueOrDefault() : long.MaxValue);
         var members = new List<CursorRow>((int)Math.Min(rows.Count, cap));
         // A row in flight is listed at each state it has been in.
         var met = anyInFlight ? new HashSet<SqlValueKey>() : null;
@@ -1895,11 +1893,11 @@ internal sealed partial class Selection
             ? default
             : limit.Percent
                 ? new TopSpec(null, new TopPercent(() => ResolveTopPercentValue(limit.Top, batch)), limit.WithTies)
-                : new TopSpec(ResolveRowCountLimit(limit.Top, RowLimitKind.Top, batch), null, limit.WithTies);
-        var offset = ResolveRowCountLimit(limit.Offset, RowLimitKind.Offset, batch) ?? 0;
-        var cap = ComputeTopCap(rows, row => row.OrderKey, plan.OrderBy, top, ResolveRowCountLimit(limit.Fetch, RowLimitKind.Fetch, batch));
+                : new TopSpec(ResolveTopCount(limit.Top, batch), null, limit.WithTies);
+        var (skipped, fetched) = new PageLimit(limit.Offset, limit.Fetch).Resolve(batch);
+        var cap = ComputeTopCap(rows, row => row.OrderKey, plan.OrderBy, top, fetched);
 
-        var start = Math.Min(offset, rows.Count);
+        var start = Math.Min(skipped ?? 0, rows.Count);
         var length = rows.Count - start;
         if (cap is { } limited)
             length = Math.Min(length, Math.Max(limited, 0));

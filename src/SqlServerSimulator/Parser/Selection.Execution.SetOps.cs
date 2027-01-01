@@ -1367,8 +1367,7 @@ internal sealed partial class Selection
             // Per-execution count resolution: the expressions may carry
             // parameters, and this closure replays across executions of a
             // plan-cached SELECT.
-            var offsetCount = ResolveRowCountLimit(offsetExpression, RowLimitKind.Offset, batch);
-            var fetchCount = ResolveRowCountLimit(fetchExpression, RowLimitKind.Fetch, batch);
+            var (offsetCount, fetchCount) = new PageLimit(offsetExpression, fetchExpression).Resolve(batch, outerResolver);
             var allRows = inner.Execute(batch, outerResolver).RowBytes.ToList();
 
             if (orderBy.Count != 0 && allRows.Count > 1)

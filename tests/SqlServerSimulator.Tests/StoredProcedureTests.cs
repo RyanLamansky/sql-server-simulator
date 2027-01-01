@@ -1177,6 +1177,24 @@ public sealed class StoredProcedureTests
         AreEqual(0, sim.ExecuteScalar("select rc from t"));
     }
 
+    /// <summary>
+    /// A module that isn't there to alter is the one thing said of its ALTER,
+    /// whatever its body calls (probed 2026-12-31 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter procedure nosuch as exec missing")]
+    [DataRow("alter trigger nosuch on t after insert as exec missing")]
+    public void AlteringAMissingModule_NotesNoMsg2007(string alter)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int)");
+        using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
+        List<int> notes = [];
+        connection.InfoMessage += (_, e) => notes.AddRange(e.Errors.Select(static error => error.Number));
+        AreEqual(208, ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand(alter).ExecuteNonQuery()).Number);
+        IsEmpty(notes);
+    }
+
     [TestMethod]
     public void CallingAProcedureAVariableNames_NotesNoMsg2007()
         => IsEmpty(InfoMessages(new Simulation(), "create proc p as\ndeclare @proc nvarchar(300) = N'zz.sys.sp_executesql'\nexec @proc N'select 1'"));

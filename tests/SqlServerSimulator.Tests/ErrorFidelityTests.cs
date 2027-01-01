@@ -147,7 +147,12 @@ public sealed class ErrorFidelityTests
         var simulation = new Simulation();
         _ = simulation.AssertSqlError("declare @n int = -1; select top (@n) 1; create table u (a int)", 127);
         AreEqual(DBNull.Value, simulation.ExecuteScalar("select object_id('u')"));
-        AreEqual("caught", simulation.ExecuteScalar("declare @n int = -1; begin try select top (@n) 1 end try begin catch select 'caught' end catch"));
+        // The failing SELECT's columns are sent before its count is read.
+        using var reader = simulation.ExecuteReader("declare @n int = -1; begin try select top (@n) 1 end try begin catch select 'caught' end catch");
+        IsFalse(reader.Read());
+        IsTrue(reader.NextResult());
+        IsTrue(reader.Read());
+        AreEqual("caught", reader.GetString(0));
     }
 
     // ---- window functions ----

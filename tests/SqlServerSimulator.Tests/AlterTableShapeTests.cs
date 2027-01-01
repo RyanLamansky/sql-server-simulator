@@ -330,11 +330,13 @@ public sealed class AlterTableShapeTests
 
     [TestMethod]
     [DataRow("alter table t add a int", "Column names in each table must be unique. Column name 'a' in table 't' is specified more than once.", 4)]
+    [DataRow("alter table dbo.T add a int", "Column names in each table must be unique. Column name 'a' in table 'dbo.T' is specified more than once.", 4)]
+    [DataRow("alter table t add a int constraint taken default 0", "Column names in each table must be unique. Column name 'a' in table 't' is specified more than once.", 4)]
     [DataRow("alter table t add x int, x int", "Column names in each table must be unique. Column name 'x' in table 't' is specified more than once.", 3)]
     public void AddColumn_RepeatedName_IsMsg2705(string sql, string message, int state)
     {
         var simulation = new Simulation();
-        _ = simulation.ExecuteNonQuery("create table t (a int)");
+        _ = simulation.ExecuteNonQuery("create table t (a int constraint taken default 1)");
         var ex = simulation.AssertSqlError(sql, 2705);
         AreEqual(message, ex.Message);
         AreEqual((byte)state, ex.State);

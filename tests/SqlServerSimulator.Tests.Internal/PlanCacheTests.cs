@@ -74,7 +74,7 @@ public sealed class PlanCacheTests
     [DataRow("select newid(), rand(), sysutcdatetime(), @@trancount, @p where exists (select 1 from t)", true)]
     [DataRow("select o.v from t cross apply (select t.val + @p as v) o", true)]
     [DataRow("select newid(), @p", false)]
-    [DataRow("select top (1) (select count(*) from t where val > @p)", false)]
+    [DataRow("select top (1) (select count(*) from t where val > @p)", true)]
     public void AQueryWithoutFrom_IsCachedWhereItsListIsTheRuns(string sql, bool cached)
     {
         var (sim, connection) = OpenWithTable();

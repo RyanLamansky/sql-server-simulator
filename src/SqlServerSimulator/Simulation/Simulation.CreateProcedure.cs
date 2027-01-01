@@ -266,6 +266,7 @@ partial class Simulation
 
         if (groupNumber > 1)
         {
+            SendModuleNotes(context);
             StoreNumberedProcedure(context, schema, procName, key, groupNumber, isAlter, createOrAlter, new Procedure(
                 schema, procName.Leaf, 0, [.. parameters], bodyText, context.Batch.CurrentStatement.UtcNow, bodyLineOffset)
             {

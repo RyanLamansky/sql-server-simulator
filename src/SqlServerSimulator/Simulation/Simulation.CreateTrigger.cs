@@ -385,6 +385,7 @@ partial class Simulation
             throw SimulatedSqlException.CannotAlterIncompatibleObjectType(triggerName);
         if (isAlter && !existed)
             throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6);
+        SendModuleNotes(context);
         if (existed && (isAlter || createOrAlter) && !ReferenceEquals(existing!.Parent, parent))
             throw SimulatedSqlException.CannotAlterTriggerOnDifferentObject(triggerName, parentName);
         RejectClrTriggerKindChange(existed ? existing : null, clrEntry, triggerName);
@@ -800,6 +801,7 @@ partial class Simulation
             if (isAlter && !existed)
                 throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6);
         }
+        SendModuleNotes(context);
         RejectClrTriggerKindChange(existing, clrEntry, triggerName);
         // A database-scope DDL trigger is gated on ALTER ANY DATABASE DDL
         // TRIGGER instead of a parent object's ALTER, and a server-scope one on

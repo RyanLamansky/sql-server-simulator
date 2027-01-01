@@ -2426,9 +2426,8 @@ internal sealed partial class Selection
                         : new TopSpec(null, null, withTies: false, constantLimits || batch.CurrentStatement.Recompiles)
                     : topPercent
                         ? new TopSpec(null, new TopPercent(() => ResolveTopPercentValue(topExpression, batch, outerResolver)), topWithTies)
-                        : new TopSpec(ResolveRowCountLimit(topExpression, RowLimitKind.Top, batch, outerResolver), null, topWithTies, constantLimits || batch.CurrentStatement.Recompiles);
-                var offsetCount = ResolveRowCountLimit(offsetExpression, RowLimitKind.Offset, batch, outerResolver);
-                var fetchCount = ResolveRowCountLimit(fetchExpression, RowLimitKind.Fetch, batch, outerResolver);
+                        : new TopSpec(ResolveTopCount(topExpression, batch, outerResolver), null, topWithTies, constantLimits || batch.CurrentStatement.Recompiles);
+                var (offsetCount, fetchCount) = new PageLimit(offsetExpression, fetchExpression).Resolve(batch, outerResolver);
                 // TOP 0 is a plan with nothing to start, and an emptiness
                 // probe of an EXISTS reads no projection.
                 if (top.Count != 0)

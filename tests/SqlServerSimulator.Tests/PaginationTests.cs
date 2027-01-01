@@ -80,6 +80,105 @@ public sealed class PaginationTests
     public void NegativeFetch_RaisesMsg10744()
         => _ = SeededFiveRows().AssertSqlError("select id from t order by id offset 0 rows fetch next -1 rows only", 10744);
 
+    /// <summary>
+    /// What real refuses of the counts a query's variables hold, and in which
+    /// order, which a literal's don't show (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("@zero", "@zero", 10744)]
+    [DataRow("@one", "@zero", 10744)]
+    [DataRow("1", "@negative", 10744)]
+    [DataRow("@negative", "@zero", 10744)]
+    [DataRow("@negative", "@one", 10742)]
+    [DataRow("@negative", "@null", 1014)]
+    [DataRow("@null", "@null", 1014)]
+    [DataRow("@null", "@negative", 10743)]
+    [DataRow("0", "@negative", 127)]
+    [DataRow("0", "@null", 1014)]
+    public void CountsReadRunning_AreJudgedInRealsOrder(string offset, string fetch, int number)
+    {
+        var error = SeededFiveRows().AssertSqlError($"declare @zero int = 0, @one int = 1, @negative int = -1, @null int;\nselect id\nfrom t\norder by id\noffset {offset} rows\nfetch next {fetch} rows only", number);
+        AreEqual(2, error.LineNumber);
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("1 - 1")]
+    [DataRow("cast(0 as int)")]
+    public void FetchOfAZeroVariable_BehindAWrittenZeroOffset_IsATopOfZero(string offset)
+        => IsEmpty(ReadInts(SeededFiveRows().CreateCommand($"declare @n int = 0; select id from t order by id offset {offset} rows fetch next @n rows only")));
+
+    /// <summary>
+    /// A count is read as its query starts, so one no row reaches never is
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select (select top (@n) id from t) from e", 0)]
+    [DataRow("select id from e where exists (select top (@n) id from t)", 0)]
+    [DataRow("select id from t where id = 9 and id in (select top (@n) id from t)", 0)]
+    [DataRow("select case when id > 9 then (select top (@n) id from t) end from t", 5)]
+    [DataRow("select case when id > 9 then (select id from t order by id offset @n rows) end from t", 5)]
+    [DataRow("select case when id > 9 then (select top (@n) 1) end from t", 5)]
+    public void CountOfASubqueryNoRowReaches_IsNeverRead(string query, int rows)
+    {
+        var simulation = SeededFiveRows();
+        _ = simulation.ExecuteNonQuery("create table e (id int)");
+        using var reader = simulation.ExecuteReader($"declare @n int = -1; {query}");
+        HasCount(rows, reader.EnumerateRecords().ToList());
+    }
+
+    /// <summary>
+    /// Only a negative TOP leaves the transaction open; any other count
+    /// refused as the query runs ends it, or dooms it when caught (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select top (@negative) id from t", 127, false)]
+    [DataRow("select top (@null) id from t", 1014, true)]
+    [DataRow("select top (@negative) percent id from t", 1031, true)]
+    [DataRow("update top (@null) t set id = 1", 1014, true)]
+    [DataRow("select id from t order by id offset @negative rows", 10742, true)]
+    [DataRow("select id from t order by id offset @null rows", 10743, true)]
+    [DataRow("select id from t order by id offset @one rows fetch next @negative rows only", 10744, true)]
+    public void CountRefusedRunning_EndsTheTransaction(string query, int number, bool ends)
+    {
+        const string declared = "declare @one int = 1, @negative int = -1, @null int; ";
+        using var connection = SeededFiveRows().CreateOpenConnection();
+        var error = ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand($"{declared}begin tran; {query}").ExecuteNonQuery());
+        AreEqual(number, error.Number);
+        AreEqual(ends ? 0 : 1, connection.CreateCommand("select @@trancount").ExecuteScalar());
+        _ = connection.CreateCommand("if @@trancount > 0 rollback").ExecuteNonQuery();
+        using var reader = connection.CreateCommand($"{declared}declare @state int; begin tran; begin try {query} end try begin catch set @state = xact_state() end catch; rollback; select -99, @state").ExecuteReader();
+        do
+        {
+            if (reader.Read())
+            {
+                AreEqual(-99, reader.GetInt32(0));
+                AreEqual(ends ? -1 : 1, reader.GetInt32(1));
+                return;
+            }
+        } while (reader.NextResult());
+        Fail("No state was read.");
+    }
+
+    /// <summary>
+    /// A negative TOP's error is followed by Msg 3621 where it ends a write, at
+    /// line 1 and of no module, from a called procedure or batch too (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec p -1", "127 p 3,3621  1")]
+    [DataRow("exec ('declare @n int = -1;\ndelete top (@n) t')", "127  2,3621  1")]
+    [DataRow("exec ('declare @n int = -1;\nselect top (@n) id from t')", "127  2")]
+    [DataRow("insert u values (1)", "127 tr 2")]
+    public void NegativeTopOfANestedWrite_IsFollowedByItsTermination(string batch, string expected)
+    {
+        var simulation = SeededFiveRows();
+        simulation.ExecuteBatches("create procedure p @n int as\n\nupdate top (@n) t set id = 1", "create table u (id int)", "create trigger tr on u after insert as declare @n int = -1;\ndelete top (@n) t");
+        AreEqual(expected, string.Join(",", simulation.AssertSqlError(batch, 127).Errors.Select(static error => $"{error.Number} {error.Procedure} {error.LineNumber}")));
+    }
+
     [TestMethod]
     public void FetchWithoutOffset_RaisesMsg153()
         => SeededFiveRows().AssertSqlError("select id from t order by id fetch next 2 rows only", 153,

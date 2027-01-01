@@ -138,7 +138,7 @@ public sealed class QueryTemplateTests
             "(@2 int,@3 int,@0 int,@1 varchar(8000))update t set a = @0 , b = @1 where c = @2 and a = @3:3:Forced|(@0 int)select * from t where a < > @0 and b like 'x%':3:Forced",
             simulation.ExecuteScalar("""
                 use d;
-                select string_agg(concat(qt.query_sql_text, ':', q.query_parameterization_type, ':', q.query_parameterization_type_desc), '|') within group (order by q.query_id)
+                select string_agg(concat(qt.query_sql_text, ':', q.query_parameterization_type, ':', q.query_parameterization_type_desc collate database_default), '|') within group (order by q.query_id)
                 from sys.query_store_query_text qt join sys.query_store_query q on q.query_text_id = qt.query_text_id
                 where qt.query_sql_text like '%t %'
                 """));

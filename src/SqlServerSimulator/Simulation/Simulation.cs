@@ -3005,8 +3005,9 @@ public sealed partial class Simulation
     /// unique index that finds duplicate keys (Msg 1505) earns it whether
     /// <c>CREATE INDEX</c> or a constraint built it, though it ends the batch,
     /// and a negative <c>TOP</c>'s Msg 127, which ends the batch as every
-    /// run-time severity-15 error does, still ends a writing statement first
-    /// (probed 2026-09-26). A CLR routine's throw (Msg 6522) earns it too,
+    /// run-time severity-15 error does, still ends a writing statement first,
+    /// at line 1 and of no module, but for a trigger's (probed 2026-09-26 and
+    /// 2027-01-01). A CLR routine's throw (Msg 6522) earns it too,
     /// a CLR trigger's or a CLR type's <c>Parse</c> converting a written value,
     /// as does a CLR trigger's context connection ending the firing
     /// statement's transaction (Msg 6549, 3991, 3992; probed 2026-09-28), and so
@@ -3040,11 +3041,12 @@ public sealed partial class Simulation
         (error.Number is 1505 or 4457
         || (error.Number is 8418 or 8420 or 8426 && error.State == 20)
         || (error.Number == 3908 && batch.CurrentStatement.WritesRows)
+        || (error.Number == 127 && error.EndedTextWrite && !error.RefusedRecompilingDeferred)
         || ((batch.CurrentStatement.WritesText || error.EndedTextWrite) && error.Number is 518 or 3960 or 4002 or 4022 or 7116 or 7123 or 7125 or 7133 or 7135)
-        || error.EndedColumnRewrite
-        || ((!batch.BatchAborted || error.EndedTriggerBody || error.Number == 127) && !error.RefusedRecompilingDeferred
+        || (error.EndedColumnRewrite && !batch.Connection.XactAbort)
+        || ((!batch.BatchAborted || error.EndedTriggerBody) && !error.RefusedRecompilingDeferred
             && (batch.CurrentStatement.WritesRows || error.EndedFunctionWrite || batch.Connection.FiringTriggers.Count > 0)
-            && ((error.Number == 1222 && error.State != 56) || error.Number is 127 or 220 or 232 or 242 or 244 or 248 or 512 or 513 or 515 or 517 or 547 or 550 or 2601 or 2627 or 2628 or 3991 or 3992 or 6263 or 6522 or 6549 or 8115 or 8134 or 4457 or 8152 or 8705 or 13921 or 16929 or 16931 or 16932 or 16933 or 16947 or 33504
+            && ((error.Number == 1222 && error.State != 56) || error.Number is 220 or 232 or 242 or 244 or 248 or 512 or 513 or 515 or 517 or 547 or 550 or 2601 or 2627 or 2628 or 3991 or 3992 or 6263 or 6522 or 6549 or 8115 or 8134 or 4457 or 8152 or 8705 or 13921 or 16929 or 16931 or 16932 or 16933 or 16947 or 33504
                 || (error.Number == 208 && error.RaisedRunningFunctionBody && !error.EndedTriggerBody)
                 || (error.Number == 3930 && error.EndedTriggerBody))));
 

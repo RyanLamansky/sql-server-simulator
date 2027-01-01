@@ -36,8 +36,12 @@ partial class Simulation
         public readonly List<(string StartCol, string EndCol)> PendingPeriod = [];
         private int identityCount;
 
+        /// <summary>The table as the statement names it, as a column it already has is reported (probed 2027-01-01 against SQL Server 2025).</summary>
+        public readonly string WrittenName;
+
         public AddedColumns(ParserContext context, MultiPartName tableName)
         {
+            this.WrittenName = tableName.Written;
             // Resolved in skip mode too, for the ordinals a column error names.
             // A missing table defers the statement there (Msg 4902 is a
             // deferrable name error), so no column is checked before it.
@@ -213,7 +217,16 @@ partial class Simulation
             break;
         }
 
-        foreach (var name in BindAddedColumns(context, added, primaryKeyColumns, constraintNames))
+        var newNames = BindAddedColumns(context, added, primaryKeyColumns, constraintNames);
+        // State 4 for a name the table already has, where one the list repeats
+        // is state 3 (probed 2026-09-25 against SQL Server 2025), ahead of a
+        // constraint's name that is taken too (probed 2027-01-01).
+        foreach (var column in heapColumns)
+        {
+            if (Array.Exists(table.Columns, existing => collation.Equals(existing.Name, column!.Name)))
+                throw SimulatedSqlException.DuplicateColumnInTable(column!.Name, added.WrittenName, 4);
+        }
+        foreach (var name in newNames)
             AssertConstraintNameUnique(table, name, context.Batch);
 
         var existingCount = table.Columns.Length;
@@ -231,16 +244,6 @@ partial class Simulation
         if (Array.Exists(newColumns, column => column.IsRowGuidCol) && Array.Exists(table.Columns, column => column.IsRowGuidCol))
             throw SimulatedSqlException.MultipleRowGuidColumns(16);
 
-        // State 4 for a name the table already has, where one the list repeats
-        // is state 3 (probed 2026-09-25 against SQL Server 2025).
-        foreach (var column in newColumns)
-        {
-            foreach (var existing in table.Columns)
-            {
-                if (collation.Equals(existing.Name, column.Name))
-                    throw SimulatedSqlException.DuplicateColumnInTable(column.Name, table.Name, 4);
-            }
-        }
         if (added.PendingKeys.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey) && table.KeyConstraints.Exists(static key => key.Kind == KeyConstraintKind.PrimaryKey))
             throw SimulatedSqlException.PrimaryKeyAlreadyExists(table.Name);
 

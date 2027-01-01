@@ -196,15 +196,24 @@ partial class Simulation
 
         // A body calling a procedure that doesn't exist is still created, with
         // a Msg 2007 note per call, at the CREATE's line (probed 2026-10-02
-        // against SQL Server 2025).
+        // against SQL Server 2025), which an ALTER of a module that doesn't
+        // exist sends none of (probed 2027-01-01).
         if (!outerContext.Batch.IsSkipping)
         {
             bindBatch.SendFipsWarnings();
             foreach (var message in bindBatch.CompileMessages ?? [])
                 connection.PendingMessages.Enqueue(message);
             foreach (var missing in bindBatch.MissingProcedureReferences)
-                connection.PendingMessages.Enqueue(SimulatedSqlException.ModuleDependsOnMissingObjectMessage(outerContext.Batch, moduleName, missing));
+                (outerContext.Batch.CurrentStatement.ModuleNotes ??= []).Add(SimulatedSqlException.ModuleDependsOnMissingObjectMessage(outerContext.Batch, moduleName, missing));
         }
+    }
+
+    /// <summary>Sends what the bind of the module's body had to note, its name having been found free or its own to replace.</summary>
+    private static void SendModuleNotes(ParserContext context)
+    {
+        foreach (var note in context.Batch.CurrentStatement.ModuleNotes ?? [])
+            context.Batch.Connection.PendingMessages.Enqueue(note);
+        context.Batch.CurrentStatement.ModuleNotes = null;
     }
 
     /// <summary>

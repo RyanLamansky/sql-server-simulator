@@ -781,7 +781,7 @@ partial class Simulation
                 ex.EndedFunctionWrite = true;
             if (batch.CalledFunctionBody && batch.UdfFrame is not null && !batch.IsSkipping)
                 ex.RaisedRunningFunctionBody = true;
-            if (batch.CurrentStatement.WritesText && !batch.IsSkipping)
+            if ((batch.CurrentStatement.WritesText || (ex.Number == 127 && batch.CurrentStatement.WritesRows && connection.FiringTriggers.Count == 0 && !ex.EndedTriggerBody)) && !batch.IsSkipping)
                 ex.EndedTextWrite = true;
             if (!batch.SuppressDiagnosticsResolution)
             {

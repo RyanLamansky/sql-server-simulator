@@ -844,6 +844,34 @@ public sealed class JoinTests
             """));
 
     /// <summary>
+    /// A left side without a row leaves the right's keys uncomputed, so text
+    /// that is no number is never converted — but where the joined column leads
+    /// the left's key, which real seeks by what the text converts to (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select count(*) from heap h join string_split('a', ',') s on h.id = s.value", 0)]
+    [DataRow("select count(*) from heap h join (values ('a'), ('b')) s (value) on h.id = s.value", 0)]
+    [DataRow("select count(*) from heap h left join (select 'a' value from full1) s on h.id = s.value", 0)]
+    [DataRow("select count(*) from heap h right join (values ('a'), ('b')) s (value) on h.id = s.value", 2)]
+    [DataRow("select count(*) from heap h full join (values ('a'), ('b')) s (value) on h.id = s.value", 2)]
+    [DataRow("select count(*) from full1 h join (values ('a')) s (value) on h.id = s.value where h.v = 99", 0)]
+    [DataRow("select count(*) from keyed h join (values ('a')) s (value) on h.v = s.value", 0)]
+    [DataRow("select count(*) from keyed h left join (values ('a')) s (value) on h.id = s.value", 0)]
+    [DataRow("select count(*) from keyed h join (values ('a')) s (value) on h.id = s.value", null)]
+    [DataRow("select count(*) from indexed h join (values ('a')) s (value) on h.id = s.value", null)]
+    [DataRow("select count(*) from full1 h join (values ('a')) s (value) on h.id = s.value", null)]
+    public void EmptyLeftSide_LeavesTheRightsKeysUncomputed(string query, int? expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table heap (id int, v int); create table keyed (id int primary key, v int); create table indexed (id int index ix, v int); create table full1 (id int, v int); insert full1 values (1, 1)");
+        if (expected is { } count)
+            AreEqual(count, simulation.ExecuteScalar(query));
+        else
+            _ = simulation.AssertSqlError(query, 245);
+    }
+
+    /// <summary>
     /// An OR of equalities hashes each disjunct's keys, where the nested loop
     /// judged every pair of rows.
     /// </summary>

@@ -1746,9 +1746,8 @@ internal sealed partial class Selection
 
         /// <summary>
         /// The <c>OFFSET</c> count expression. Null when no OFFSET clause was
-        /// present. Validated at parse time (type + non-negativity, Msg
-        /// 10742) but resolved again per execution — the expression may carry
-        /// parameters whose values differ between executions of one
+        /// present. Read per execution (<see cref="PageLimit"/>), since it may
+        /// carry parameters whose values differ between executions of one
         /// plan-cached SELECT.
         /// </summary>
         public Expression? OffsetExpression;
@@ -1756,8 +1755,7 @@ internal sealed partial class Selection
         /// <summary>
         /// The <c>FETCH NEXT</c> / <c>FETCH FIRST</c> count expression. Null
         /// when no FETCH clause was present (OFFSET-only is valid; FETCH-only
-        /// is rejected at parse time via Msg 153). Validated at parse time
-        /// (type + &gt; 0, Msg 10744) but resolved per execution, like
+        /// is rejected at parse time via Msg 153). Read per execution, like
         /// <see cref="OffsetExpression"/>.
         /// </summary>
         public Expression? FetchExpression;
@@ -1809,55 +1807,103 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// Resolves a <c>TOP</c> / <c>OFFSET</c> / <c>FETCH</c> count expression
-    /// against the executing batch. Called once at parse time for immediate
-    /// validation (mirroring real SQL Server's compile-time rejection of a
-    /// bad literal) and again per execution inside the plan's row-source
-    /// closure — the expression may carry parameters or variables, so a
-    /// plan-cached SELECT must re-resolve rather than replay the parse-time
-    /// value (EF's <c>Skip</c>/<c>Take</c> emit exactly this shape).
+    /// What a <c>TOP</c> / <c>OFFSET</c> / <c>FETCH</c> count is refused for
+    /// while compiling: a written constant for its value (<c>TOP (-1)</c>),
+    /// anything else for its type alone, since real reads a variable only as
+    /// the query it limits starts, which a subquery no row reaches never does
+    /// (probed 2026-10-16 and 2027-01-01 against SQL Server 2025).
     /// </summary>
-    private static int? ResolveRowCountLimit(Expression? expression, RowLimitKind kind, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver = null)
+    private static void CheckRowCountLimit(Expression expression, RowLimitKind kind, BatchContext batch)
     {
-        if (expression is null)
-            return null;
         // sp_describe_undeclared_parameters types a row count bigint (probed
         // 2026-09-26 against SQL Server 2025).
         if (UndeclaredParameterDeduction.NoteExact(expression, SqlType.BigInt))
-            return null;
-        // A module body binds without running, so an operand naming a parameter
-        // has no value to read — its slot is empty and would report Msg 1060 as
-        // if it were NULL. Real settles that one from the operand's declared
-        // type, which is why `TOP (@rows)` over an `int` parameter creates while
-        // the `nvarchar` and `decimal(5, 2)` spellings are refused at CREATE.
-        // A written constant keeps the ordinary value check, since real refuses
-        // `TOP (NULL)` and `TOP (1.5)` at CREATE too (probe-confirmed). A
-        // statement the batch walks past without running — an untaken IF
-        // branch, the walk ahead of the run — reads no variable's value
-        // either: real compiles `TOP (LEN(@unset) - 1)` there and never
-        // evaluates it (probed 2026-10-16 against SQL Server 2025).
-        if ((batch.CreateTimeBinding || batch.IsSkipping) && !expression.IsWrittenConstant)
+            return;
+        if (expression.IsWrittenConstant)
         {
-            var declared = expression.GetSqlType(batch, name => throw SimulatedSqlException.ColumnReferenceNotAllowed(name));
-            return IsRowCountType(declared, expression) ? null
-                : kind == RowLimitKind.Offset ? throw SimulatedSqlException.OffsetRequiresInteger()
-                : throw SimulatedSqlException.TopFetchRequiresInteger();
+            var written = new PageLimit(kind == RowLimitKind.Offset ? expression : null, kind == RowLimitKind.Fetch ? expression : null);
+            _ = kind == RowLimitKind.Top ? ResolveTopCount(expression, batch) : written.Resolve(batch).Fetch;
+            return;
         }
-
-        var resolved = expression.Run(new RuntimeContext(name => outerResolver is null ? throw SimulatedSqlException.ColumnReferenceNotAllowed(name) : outerResolver(name), batch));
-        if (kind == RowLimitKind.Offset && (resolved.IsNull || !IsRowCountType(resolved.Type, expression)))
-            throw SimulatedSqlException.OffsetRequiresInteger();
-        var count = ClampRowCount(resolved, expression);
-        // What a written count is settles while compiling: a FETCH below one is
-        // Msg 10744 there, where a variable's is a run-time Msg 127 and a zero
-        // variable fetches nothing (probed 2026-09-24 against SQL Server 2025).
-        return kind switch
+        if (!IsRowCountType(expression.GetSqlType(batch, name => throw SimulatedSqlException.ColumnReferenceNotAllowed(name)), expression))
         {
-            RowLimitKind.Offset when count < 0 => throw SimulatedSqlException.OffsetMustNotBeNegative(),
-            RowLimitKind.Fetch when count < 1 && expression.IsWrittenConstant => throw SimulatedSqlException.FetchMustBeGreaterThanZero(),
-            _ when count < 0 => throw SimulatedSqlException.TopRowCountMustNotBeNegative(),
-            _ => count,
-        };
+            throw kind == RowLimitKind.Offset ? SimulatedSqlException.OffsetRequiresInteger()
+                : SimulatedSqlException.TopFetchRequiresInteger();
+        }
+    }
+
+    /// <summary>
+    /// The row count a <c>TOP</c> comes to as its query starts, read on every
+    /// execution since a plan is kept across values of its parameters.
+    /// </summary>
+    private static int? ResolveTopCount(Expression? expression, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver = null)
+    {
+        if (expression is null)
+            return null;
+        try
+        {
+            return ClampRowCount(RunRowCount(expression, batch, outerResolver), expression) is var count and >= 0 ? count
+                : throw SimulatedSqlException.TopRowCountMustNotBeNegative();
+        }
+        catch (SimulatedSqlException refused) when (!expression.IsWrittenConstant)
+        {
+            throw AtStatementStart(refused, batch);
+        }
+    }
+
+    private static SqlValue RunRowCount(Expression expression, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
+        expression.Run(new RuntimeContext(name => outerResolver is null ? throw SimulatedSqlException.ColumnReferenceNotAllowed(name) : outerResolver(name), batch));
+
+    // A count read while running reports at the statement's first line, where a
+    // class-15 error otherwise takes the parser's current one, and one refused
+    // ends the transaction and the batch as under XACT_ABORT, but for the
+    // negative TOP's Msg 127, which ends the batch alone (probed 2027-01-01
+    // against SQL Server 2025).
+    private static SimulatedSqlException AtStatementStart(SimulatedSqlException refused, BatchContext batch)
+    {
+        foreach (var error in refused.Errors)
+            error.LineNumber = batch.CurrentStatement.StartLine;
+        refused.AbortsAsUnderXactAbort |= refused.Number is 1014 or 1031 or 10742 or 10743 or 10744;
+        return refused;
+    }
+
+    /// <summary>
+    /// A query's <c>OFFSET</c> and <c>FETCH</c>, whose counts are read and
+    /// judged together as it starts.
+    /// </summary>
+    /// <remarks>
+    /// Real judges them in an order of its own — a NULL <c>FETCH</c> (Msg
+    /// 1014), a NULL <c>OFFSET</c> (10743), a <c>FETCH</c> below one (10744),
+    /// then a negative <c>OFFSET</c> (10742) — and has <c>FETCH NEXT @n</c>
+    /// behind a written <c>OFFSET 0</c> be a <c>TOP (@n)</c>, which takes a
+    /// zero and refuses a negative with Msg 127 (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </remarks>
+    private readonly struct PageLimit(Expression? offset, Expression? fetch)
+    {
+        public (int? Offset, int? Fetch) Resolve(BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver = null)
+        {
+            if (offset is null && fetch is null)
+                return default;
+            try
+            {
+                int? fetchCount = fetch is null ? null : ClampRowCount(RunRowCount(fetch, batch, outerResolver), fetch);
+                int? offsetCount = null;
+                if (offset is not null)
+                {
+                    var skipped = RunRowCount(offset, batch, outerResolver);
+                    offsetCount = skipped.IsNull || !IsRowCountType(skipped.Type, offset) ? throw SimulatedSqlException.OffsetRequiresInteger() : ClampRowCount(skipped, offset);
+                }
+                var limitsAsTop = offset is { IsWrittenConstant: true } && offsetCount == 0 && fetch is { IsWrittenConstant: false };
+                return fetchCount < (limitsAsTop ? 0 : 1) ? throw (limitsAsTop ? SimulatedSqlException.TopRowCountMustNotBeNegative() : SimulatedSqlException.FetchMustBeGreaterThanZero())
+                    : offsetCount < 0 ? throw SimulatedSqlException.OffsetMustNotBeNegative()
+                    : (offsetCount, fetchCount);
+            }
+            catch (SimulatedSqlException refused) when (offset is { IsWrittenConstant: false } || fetch is { IsWrittenConstant: false })
+            {
+                throw AtStatementStart(refused, batch);
+            }
+        }
     }
 
     /// <summary>
@@ -1961,13 +2007,20 @@ internal sealed partial class Selection
     /// </summary>
     private static double ResolveTopPercentValue(Expression expression, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver = null)
     {
-        var resolved = expression.Run(new RuntimeContext(name => outerResolver is null ? throw SimulatedSqlException.ColumnReferenceNotAllowed(name) : outerResolver(name), batch));
-        var pct = resolved.IsNull
-            ? throw SimulatedSqlException.TopClauseInvalidValue()
-            : resolved.CoerceTo(SqlType.Float).AsDouble;
-        return pct is < 0 or > 100
-            ? throw SimulatedSqlException.TopPercentOutOfRange(expression.IsWrittenConstant)
-            : pct;
+        try
+        {
+            var resolved = RunRowCount(expression, batch, outerResolver);
+            var pct = resolved.IsNull
+                ? throw SimulatedSqlException.TopClauseInvalidValue()
+                : resolved.CoerceTo(SqlType.Float).AsDouble;
+            return pct is < 0 or > 100
+                ? throw SimulatedSqlException.TopPercentOutOfRange(expression.IsWrittenConstant)
+                : pct;
+        }
+        catch (SimulatedSqlException refused) when (!expression.IsWrittenConstant)
+        {
+            throw AtStatementStart(refused, batch);
+        }
     }
 
     /// <summary>
@@ -2167,11 +2220,9 @@ internal sealed partial class Selection
 
     private static void ReportAtStatementStart(SimulatedSqlException ex, DmlTopLimit limit, BatchContext batch)
     {
-        // A value read while running reports at the statement's first line,
-        // where a class-15 error otherwise takes the parser's current one.
-        foreach (var error in ex.Errors)
-            error.LineNumber = batch.CurrentStatement.StartLine;
+        _ = AtStatementStart(ex, batch);
         ex.RefusedRecompilingDeferred = limit.Expression.IsWrittenConstant;
+        ex.AbortsAsUnderXactAbort &= !ex.RefusedRecompilingDeferred;
     }
 
     private static SqlValue RunDmlTopValue(DmlTopLimit limit, BatchContext batch) =>
@@ -2303,15 +2354,12 @@ internal sealed partial class Selection
                 topWithTies = true;
                 context.MoveNextRequired();
             }
-            // Parse-time validation of the count / percent literal, mirroring
-            // SQL Server's compile-time rejection. A module body binding a
-            // parameter has no value to check (see ResolveRowCountLimit).
             // A count drawing from a sequence is refused once the statement's
             // clauses are read, and evaluating it here would draw.
             if (!DrawsNextValue(topExpression) && !ReadsOuterColumns(topExpression, topPercent, context, scope.OuterTypeResolver))
             {
                 if (!topPercent)
-                    _ = ResolveRowCountLimit(topExpression, RowLimitKind.Top, context.Batch);
+                    CheckRowCountLimit(topExpression, RowLimitKind.Top, context.Batch);
                 // A percentage read as the statement runs is judged past the
                 // rows' count (see TopPercent).
                 else if (topExpression.IsWrittenConstant)
@@ -3028,10 +3076,6 @@ internal sealed partial class Selection
             throw SimulatedSqlException.NextValueForNotAllowedWithDedup();
         }
 
-        // A row limit's counts resolve here once, and keep the plan out of the
-        // cache (BuildSynthesizedSqlRow).
-        // The synthesized shape yields at most one row, so PERCENT collapses to
-        // "1 row when pct > 0, else none".
         var containsSubquery = context.SubqueriesParsed > subqueriesBeforeProjection;
         context.LastQuerySpecIsBareProjection = !distinct
             && topExpression is null
@@ -3043,12 +3087,7 @@ internal sealed partial class Selection
             && fromClause.FetchExpression is null;
 
         return Placed(intoDataSpace, BuildSynthesizedSqlRow(context.Batch, expressions, fromClause.Excluders, fromClause.OrderBy,
-            topPercent
-                ? (topExpression is not null && ResolveTopPercentValue(topExpression, context.Batch) > 0 ? 1 : 0)
-                : ResolveRowCountLimit(topExpression, RowLimitKind.Top, context.Batch),
-            ResolveRowCountLimit(fromClause.OffsetExpression, RowLimitKind.Offset, context.Batch),
-            ResolveRowCountLimit(fromClause.FetchExpression, RowLimitKind.Fetch, context.Batch),
-            limited: topExpression is not null || fromClause.OffsetExpression is not null || fromClause.FetchExpression is not null,
+            LimitOfOneRow(topExpression, topPercent, fromClause.OffsetExpression, fromClause.FetchExpression),
             ResolveAssignmentMode(context, scope, selectKeyword, expressions), intoTarget, scope.WithOuter(context.OuterTypeResolver ?? scope.OuterTypeResolver),
             containsSubquery));
     }
@@ -4192,9 +4231,9 @@ internal sealed partial class Selection
     /// OFFSET keyword is just an unexpected identifier and falls through to a
     /// generic Msg 102 syntax error). FETCH with a count but no OFFSET is
     /// rejected with Msg 153 here. <c>ROW</c> and <c>ROWS</c> are interchangeable;
-    /// <c>NEXT</c> and <c>FIRST</c> are interchangeable. Both counts validate at
-    /// parse time — non-negativity (Msg 10742) and &gt; 0 (Msg 10744) — and
-    /// resolve again per execution (see <see cref="ResolveRowCountLimit"/>).
+    /// <c>NEXT</c> and <c>FIRST</c> are interchangeable. Both counts are checked
+    /// here (see <see cref="CheckRowCountLimit"/>) and read per execution (see
+    /// <see cref="PageLimit"/>).
     /// </summary>
     private static void ConsumeOffsetFetch(ParserContext context, FromClause fromClause, QueryScope scope)
     {
@@ -4205,7 +4244,7 @@ internal sealed partial class Selection
         {
             using var enclosing = ParserScope.Enter(ref context.OuterTypeResolver, scope.OuterTypeResolver);
             if (!ReadsOuterColumns(expression, percent: false, context, scope.OuterTypeResolver, kind))
-                _ = ResolveRowCountLimit(expression, kind, context.Batch);
+                CheckRowCountLimit(expression, kind, context.Batch);
         }
 
         // FETCH with no OFFSET before it is Msg 153 with a count behind it, and
@@ -4373,15 +4412,13 @@ internal sealed partial class Selection
     /// projections don't reference any column. WHERE excluders, by contrast,
     /// can reference outer-scope columns when this Selection is the body of a
     /// correlated subquery, so they re-evaluate at <see cref="Execute"/> time
-    /// against the supplied outer resolver. <paramref name="topCount"/>, if
-    /// zero, suppresses the row. DISTINCT is a no-op for a single-row
+    /// against the supplied outer resolver, as <paramref name="limit"/> is asked
+    /// then (see <see cref="LimitOfOneRow"/>). DISTINCT is a no-op for a single-row
     /// result and isn't represented; <paramref name="orderBy"/> is also a
     /// no-op for sort but its presence flips <see cref="HasOrderBy"/>
     /// so the set-op chain rejects per-branch ORDER BY (Msg 156).
-    /// <paramref name="limited"/> says a TOP, OFFSET or FETCH was written, whose
-    /// count may be known only as the statement runs.
     /// </summary>
-    private static Selection BuildSynthesizedSqlRow(BatchContext parseBatch, List<Expression> expressions, List<BooleanExpression> excluders, List<OrderBySpec> orderBy, int? topCount, int? offsetCount, int? fetchCount, bool limited, bool isAssignmentOnly, MultiPartName? intoTarget, QueryScope scope, bool containsSubquery)
+    private static Selection BuildSynthesizedSqlRow(BatchContext parseBatch, List<Expression> expressions, List<BooleanExpression> excluders, List<OrderBySpec> orderBy, Func<BatchContext, Func<MultiPartName, SqlValue>?, bool>? limit, bool isAssignmentOnly, MultiPartName? intoTarget, QueryScope scope, bool containsSubquery)
     {
         // A star with no FROM clause has nothing to expand: real refuses a
         // bare one (Msg 263) and a qualified one (Msg 107), except that an
@@ -4449,11 +4486,11 @@ internal sealed partial class Selection
             // limits.
             expression.Walk(ref referencesOuterColumns, static (node, _, ref deferred) => !(deferred |= node is TranCountExpression or UserFunctionCall));
         }
-        // A plan replayed would answer the values, or the row count, that this
-        // parse settled: the same NEWID, GETDATE, @@TRANCOUNT or NEXT VALUE FOR
+        // A plan replayed would answer the values this parse settled: the same
+        // NEWID, GETDATE, @@TRANCOUNT or NEXT VALUE FOR
         // every time.
         // A user function's inlining is settled as each parse compiles it.
-        parseBatch.HasSessionScopedReference |= !(referencesOuterColumns || scope.ProjectionUnread) || limited || intoTarget is not null || parseBatch.CurrentStatement.CallsUserFunction;
+        parseBatch.HasSessionScopedReference |= !(referencesOuterColumns || scope.ProjectionUnread) || intoTarget is not null || parseBatch.CurrentStatement.CallsUserFunction;
 
         // A FROM-less SELECT holds no sources, so every name it can't hand to an
         // enclosing scope is unbindable — which makes a *qualified* one Msg 4104
@@ -4507,7 +4544,7 @@ internal sealed partial class Selection
         // Settled ahead of the bake below, whose SELECT @v = … assignments
         // read the masks it sets.
         var columnMasks = DataMask.OfProjection(parseBatch, expressions, parseBatch.Parser.OuterMaskResolver ?? (static _ => null), expression => expression.GetSqlType(parseBatch, TypeResolver),
-            certain: excluders.Count == 0 && !limited);
+            certain: excluders.Count == 0 && limit is null);
 
         // Values come from the executor instead when an outer reference is in
         // play; only the types are needed here, and Run would throw on it. An
@@ -4539,7 +4576,7 @@ internal sealed partial class Selection
             }
         }
 
-        var yieldsOneRow = topCount is null && offsetCount is null && fetchCount is null
+        var yieldsOneRow = limit is null
             && excluders.TrueForAll(excluder => ConstantFolding.TryFoldPredicate(excluder, parseBatch.Parser, out var folded) && folded == true);
         var isBareConstantRow = !containsSubquery && yieldsOneRow;
         // An ORDER BY term binds as on the FROM path: a bare name to the select
@@ -4567,13 +4604,12 @@ internal sealed partial class Selection
         // A bare list of values has no plan to describe: only a WHERE, a TOP or
         // a subquery makes one, or FOR BROWSE asks for it (probed 2026-12-28
         // against SQL Server 2025).
-        var browse = TakeBrowseStatement(parseBatch, scope, intoTarget, isAssignmentOnly) && (excluders.Count > 0 || limited || containsSubquery || parseBatch.Parser.ForBrowseSeen);
+        var browse = TakeBrowseStatement(parseBatch, scope, intoTarget, isAssignmentOnly) && (excluders.Count > 0 || limit is not null || containsSubquery || parseBatch.Parser.ForBrowseSeen);
         var browseFlattened = !browse && FlattensForBrowse(parseBatch.Parser, intoTarget, isAssignmentOnly);
         return new Selection(schema, columnNames,
             hasOrderBy: orderBy.Count > 0,
-            hasTopOrOffsetOrFetch: topCount.HasValue || offsetCount.HasValue || fetchCount.HasValue,
-            SynthesizedRow(expressions, excluders, schema, referencesOuterColumns && !scope.ProjectionUnread ? null : values, bakeFailure,
-                never: topCount == 0 || offsetCount > 0 || fetchCount < 1), isAssignmentOnly,
+            hasTopOrOffsetOrFetch: limit is not null,
+            SynthesizedRow(expressions, excluders, schema, referencesOuterColumns && !scope.ProjectionUnread ? null : values, bakeFailure, limit), isAssignmentOnly,
         intoTarget,
         // FROM-less SELECT INTO: no source sources/joins to inspect, so the
         // analyzer routes through the empty-FROM branch and produces
@@ -4617,8 +4653,20 @@ internal sealed partial class Selection
             ColumnWireFlags = WireFlagsOf(expressions, [], null, ColumnNullabilityContext([], [], groupingSetsWritten: false, parseBatch, TypeResolver), out var derivedWireFlags, out _),
             ColumnDerivedWireFlags = derivedWireFlags,
         }.NotingSynthesizedDemand(expressions, excluders, orderBy, prunable: referencesOuterColumns && !scope.ProjectionUnread,
-            yieldsOneRow: excluders.Count == 0 && topCount is null && offsetCount is null && fetchCount is null && !isAssignmentOnly && intoTarget is null);
+            yieldsOneRow: excluders.Count == 0 && limit is null && !isAssignmentOnly && intoTarget is null);
     }
+
+    /// <summary>
+    /// Whether the row limits of a <c>SELECT</c> without a <c>FROM</c> let its
+    /// one row through, asked as it runs; null for one with none.
+    /// </summary>
+    private static Func<BatchContext, Func<MultiPartName, SqlValue>?, bool>? LimitOfOneRow(Expression? top, bool percent, Expression? offset, Expression? fetch) =>
+        top is null && offset is null ? null : (batch, outerResolver) =>
+        {
+            var admits = top is null || (percent ? ResolveTopPercentValue(top, batch, outerResolver) > 0 : ResolveTopCount(top, batch, outerResolver) > 0);
+            var (skipped, fetched) = new PageLimit(offset, fetch).Resolve(batch, outerResolver);
+            return admits && skipped is not > 0 && fetched is not < 1;
+        };
 
     /// <summary>
     /// What a FROM-less <c>SELECT</c> runs: its one row, of
@@ -4627,10 +4675,10 @@ internal sealed partial class Selection
     /// state a plan the cache keeps may not reach.
     /// </summary>
     private static Func<BatchContext, Func<MultiPartName, SqlValue>?, IEnumerable<byte[]>> SynthesizedRow(
-        List<Expression> expressions, List<BooleanExpression> excluders, SqlType[] schema, SqlValue[]? values, ExceptionDispatchInfo? bakeFailure, bool never) =>
+        List<Expression> expressions, List<BooleanExpression> excluders, SqlType[] schema, SqlValue[]? values, ExceptionDispatchInfo? bakeFailure, Func<BatchContext, Func<MultiPartName, SqlValue>?, bool>? limit) =>
         (batch, outerResolver) =>
         {
-            if (never)
+            if (limit?.Invoke(batch, outerResolver) == false)
                 return [];
 
             SqlValue Resolve(MultiPartName name) =>

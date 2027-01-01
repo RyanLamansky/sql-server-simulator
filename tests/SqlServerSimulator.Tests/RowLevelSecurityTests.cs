@@ -295,7 +295,7 @@ public sealed class RowLevelSecurityTests
         }
         AreEqual(
             "1|([dbo].[fp]([owner]))|0|FILTER||,3|([dbo].[fp]([owner]))|1|BLOCK|4|BEFORE DELETE",
-            Ids(simulation, "select string_agg(concat(security_predicate_id, '|', predicate_definition, '|', predicate_type, '|', predicate_type_desc, '|', operation, '|', operation_desc), ',') within group (order by security_predicate_id) from sys.security_predicates where target_object_id = object_id('dbo.t')"));
+            Ids(simulation, "select string_agg(concat(security_predicate_id, '|', predicate_definition, '|', predicate_type, '|', predicate_type_desc collate database_default, '|', operation, '|', operation_desc collate database_default), ',') within group (order by security_predicate_id) from sys.security_predicates where target_object_id = object_id('dbo.t')"));
         AreEqual("SP", Ids(simulation, "select objectpropertyex(object_id('dbo.sp'), 'BaseType')"));
         AreEqual("SECURITY_POLICY", Ids(simulation, "select type_desc from sys.objects where name = 'sp'"));
     }

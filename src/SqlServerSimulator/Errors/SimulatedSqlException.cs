@@ -548,7 +548,8 @@ public sealed partial class SimulatedSqlException : DbException
     /// Set on an error a <c>WRITETEXT</c> or <c>UPDATETEXT</c> raised as it
     /// ran, which real follows with Msg 3621 at line 1 — from a procedure or
     /// dynamic batch the call ran too (probed 2026-10-07 against SQL Server
-    /// 2025).
+    /// 2025) — and on a negative <c>TOP</c>'s Msg 127 of any other write,
+    /// outside a trigger (probed 2027-01-01).
     /// </summary>
     internal bool EndedTextWrite;
 

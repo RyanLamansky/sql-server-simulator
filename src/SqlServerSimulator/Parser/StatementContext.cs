@@ -550,6 +550,9 @@ internal sealed class StatementContext
     /// </summary>
     public bool BindsDeferredSource;
 
+    /// <summary>The Msg 2007 notes of the module being created, held until its name is known to be free or one to replace.</summary>
+    public List<SimulatedError>? ModuleNotes;
+
     /// <summary>The limit an <c>UPDATE</c>, <c>DELETE</c>, <c>INSERT</c> or <c>MERGE</c> set its recursive CTEs, for those of the view it writes through; null for the default.</summary>
     public RecursionLimit? WriteRecursion;
 
@@ -798,6 +801,7 @@ internal sealed class StatementContext
         this.OpensTransaction = false;
         this.BeganImplicitTransaction = false;
         this.CallsUserFunction = false;
+        this.ModuleNotes = null;
         this.WriteRecursion = null;
         this.TransactionMark = null;
         this.PendingDdlEvents = null;

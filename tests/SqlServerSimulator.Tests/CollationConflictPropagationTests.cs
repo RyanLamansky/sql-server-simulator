@@ -264,6 +264,18 @@ public sealed class CollationConflictPropagationTests
     }
 
     /// <summary>
+    /// A metadata view's fixed vocabulary is under the catalog's collation and
+    /// its text under the database's, which conflict as two columns' do
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select type_desc from sys.objects union all select definition from sys.sql_modules", 451)]
+    [DataRow("select concat(type_desc, definition) from sys.objects o join sys.sql_modules m on m.object_id = o.object_id", 451)]
+    [DataRow("select 1 from sys.objects o join sys.sql_modules m on m.definition = o.type_desc", 468)]
+    public void CatalogVocabularyBesideItsText_Conflicts(string sql, int number)
+        => _ = new Simulation().AssertSqlError(sql, number);
+
+    /// <summary>
     /// Every operation that needs a definite collation to do its work reports
     /// <b>Msg 4191</b> naming itself and nothing else — not the conflicting
     /// pair, and not the operator that produced the conflict. Real's own odd

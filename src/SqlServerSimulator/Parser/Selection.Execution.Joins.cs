@@ -776,10 +776,29 @@ internal sealed partial class Selection
     /// <see cref="Keys"/> plus the leftover non-equality conjuncts in
     /// <see cref="Residual"/>, which are re-checked per probed candidate.
     /// </summary>
-    private sealed class EquiJoinPlan(EquiKey[] keys, BooleanExpression[] residual)
+    private sealed class EquiJoinPlan(EquiKey[] keys, BooleanExpression[] residual, FromSource[] sources)
     {
         public readonly EquiKey[] Keys = keys;
         public readonly BooleanExpression[] Residual = residual;
+
+        /// <summary>
+        /// Whether a key or index of a table left of the join leads with a
+        /// column joined as it is, which an inner join may then seek for each
+        /// row of its right side instead.
+        /// </summary>
+        public bool MaySeekLeft()
+        {
+            foreach (var key in this.Keys)
+            {
+                if (key.Left is Reference column && FindSourceColumn(sources, column.ReferencedName, reads: false) is ( >= 0 and var source, var index)
+                    && sources[source] is { BackingTable: { } table } read && read.Columns[index].Type == key.Common
+                    && TryIdentifyIndexableColumn(read, column, out var ordinal) && LeadsSomeKeyOrIndex(table, ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /// <summary>
@@ -813,7 +832,7 @@ internal sealed partial class Selection
             else
                 residual.Add(conjunct);
         }
-        return keys.Count == 0 ? null : new EquiJoinPlan([.. keys], [.. residual]);
+        return keys.Count == 0 ? null : new EquiJoinPlan([.. keys], [.. residual], sources);
     }
 
     /// <summary>
@@ -1689,6 +1708,17 @@ internal sealed partial class Selection
         bool emitUnmatchedRight,
         int first = 0)
     {
+        // Real reads the left side first, and one without a row leaves every key
+        // of the right uncomputed, where converting one might raise — except
+        // that an inner join may seek the left's table by its key instead, for
+        // rows of the right it reads first (probed 2027-01-01 against SQL Server
+        // 2025: STRING_SPLIT's 'a' joined to an int column of an empty table is
+        // no row over a heap, and Msg 245 over that column's primary key).
+        using var lefts = left.GetEnumerator();
+        var leftHasRow = lefts.MoveNext();
+        if (!leftHasRow && !emitUnmatchedRight && (emitUnmatchedLeft || !plan.MaySeekLeft()))
+            yield break;
+
         var runtime = new RuntimeContext(resolve, batch);
 
         // Bucket membership is a forward-linked chain over row ordinals —
@@ -1726,7 +1756,11 @@ internal sealed partial class Selection
         Dictionary<long, (int Head, int Tail)>? integerBuckets = null;
         // A whole cached catalog view carries an index built once per
         // generation of its rowset, keyed exactly as this build would key it.
-        if (right.CatalogRows is { } cachedCatalog)
+        if (!leftHasRow && emitUnmatchedRight)
+        {
+            (rightRows, next) = ([.. right.RowsFor(batch)], []);
+        }
+        else if (right.CatalogRows is { } cachedCatalog)
         {
             var ordinals = new int[plan.Keys.Length];
             var keyTypes = new SqlType[plan.Keys.Length];
@@ -1764,7 +1798,7 @@ internal sealed partial class Selection
         // computed key that would raise for some left row stays silent, as
         // it does under the nested loop and under real's hash join, which
         // doesn't read its probe side past an empty build.
-        foreach (var _ in left)
+        for (; leftHasRow; leftHasRow = lefts.MoveNext())
         {
             batch.ThrowIfCancelled();
             var matchedLeft = false;

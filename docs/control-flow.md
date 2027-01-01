@@ -344,7 +344,8 @@ Two kinds:
   Real SQL Server aborts the remaining batch (probe-confirmed: `SELECT 1; SELECT * FROM missing; SELECT 2` streams `1`, surfaces one Msg 208, never runs `SELECT 2` — contrast Msg 3701 / 8134 / a severity-16 RAISERROR, which continue).
 - **Any other compile error of a deferred statement** (`IsDeferredCompileError`) — a type check, a grouping rule, a table hint, a derived table's column names — which real meets recompiling the statement once its table exists (`CREATE TABLE t2 (a int); INSERT t2 VALUES (1, 2); PRINT 'after'` never prints; probed 2026-09-26 against SQL Server 2025).
   Like the name-resolution set, a `TRY` in the same scope doesn't catch it, while one raised by a called procedure or dynamic batch is caught (`CaughtByTryFrame`), an `IF` or a block between the two making no difference (probed 2026-12-29).
-- **A run-time severity-15 error** such as a negative `TOP`'s Msg 127 or Msg 10742 ends the batch too, but a `TRY` catches it, and a writing statement still earns its Msg 3621 (probed 2026-09-26).
+- **A run-time severity-15 error** — a row count's Msg 127, 1014, 1031, 10742, 10743 or 10744 — ends the batch too, but a `TRY` catches it.
+  A negative `TOP`'s Msg 127 leaves an open transaction alone and, ending a statement that writes, earns its Msg 3621, out of a procedure or dynamic batch too; the others roll the transaction back, or doom it when caught, as under `XACT_ABORT ON` (probed 2026-09-26 and 2027-01-01 against SQL Server 2025).
 - **An uncaught `THROW`** (`SimulatedSqlException.TerminatesBatch`, set by the THROW factories).
   Real SQL Server's `THROW` terminates the batch even though it shares class 16 with a *continuing* `RAISERROR` — probe-confirmed (`… RAISERROR('x',16,1); INSERT; THROW 50001,'y',1; INSERT` runs two inserts, aggregates Msg 50000 + 50001, and skips the third).
   The flag on the exception is what distinguishes the two.

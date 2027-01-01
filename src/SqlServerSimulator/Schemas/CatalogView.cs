@@ -348,18 +348,26 @@ internal sealed class CatalogView(
     /// </summary>
     private static HeapColumn SizedColumn(HeapColumn column)
     {
-        if (column.MaxLength is not (> 0 or SqlType.MaxLengthSentinel) || column.Computed is not null)
+        if (column.Computed is not null)
             return column;
+        var length = column.MaxLength is > 0 or SqlType.MaxLengthSentinel ? column.MaxLength.Value : 0;
+        // A column's collation is its own, one declared with a type's default
+        // among them, so it meets another column's as any column's does
+        // (probed 2027-01-01 against SQL Server 2025 for the definition columns).
         var sized = column.Type switch
         {
-            VarcharSqlType { length: 0 } varchar => (SqlType)VarcharSqlType.Get(column.MaxLength.Value, varchar.Collation, varchar.Coercibility),
-            NVarcharSqlType { length: 0 } nvarchar => NVarcharSqlType.Get(column.MaxLength.Value, nvarchar.Collation, nvarchar.Coercibility),
-            VarbinarySqlType { length: 0 } => VarbinarySqlType.Get(column.MaxLength.Value),
+            VarcharSqlType varchar when (varchar.length == 0 && length != 0) || varchar.Coercibility == Coercibility.CoercibleDefault =>
+                (SqlType)VarcharSqlType.Get(varchar.length == 0 ? length : varchar.length, varchar.Collation, Ranked(varchar.Coercibility)),
+            NVarcharSqlType nvarchar when (nvarchar.length == 0 && length != 0) || nvarchar.Coercibility == Coercibility.CoercibleDefault =>
+                NVarcharSqlType.Get(nvarchar.length == 0 ? length : nvarchar.length, nvarchar.Collation, Ranked(nvarchar.Coercibility)),
+            VarbinarySqlType { length: 0 } when length != 0 => VarbinarySqlType.Get(length),
             _ => null,
         };
         return sized is null
             ? column
             : new HeapColumn(column.Name, sized, column.MaxLength, column.Nullable, isHidden: column.IsHidden, collation: column.Collation);
+
+        static Coercibility Ranked(Coercibility declared) => declared == Coercibility.CoercibleDefault ? Coercibility.Implicit : declared;
     }
 
     private static SqlValue[] Permute(SqlValue[] row, int[] positions)

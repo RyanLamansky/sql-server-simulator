@@ -501,8 +501,11 @@ public sealed class AlterTableColumnTests
         var ex = Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery("alter table t alter column v int"));
         AreEqual(245, ex.Number);
         // Real follows it with Msg 3621, as it doesn't the same error from an
-        // INSERT or UPDATE (probed 2026-09-26).
+        // INSERT or UPDATE (probed 2026-09-26), and under XACT_ABORT ON doesn't
+        // (probed 2026-12-31).
         AreEqual(3621, ex.Errors[^1].Number);
+        ex = Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery("set xact_abort on; alter table t alter column v int"));
+        CollectionAssert.AreEqual(new[] { 245 }, TestHelpers.Numbers(ex));
     }
 
     [TestMethod]
