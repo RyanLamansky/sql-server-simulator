@@ -424,13 +424,13 @@ partial class Simulation
             PlacementOf(table, identity) is { } placement ? Array.IndexOf(table.Columns, placement.Column) : -1;
 
         // An index's key columns, a clustered one's partition column last
-        // where it isn't unique.
+        // where it isn't unique; a columnstore's are none.
         static List<(int Ordinal, bool IsDescending)> KeyColumns(HeapTable table, IndexIdentity identity)
         {
             if (identity.Constraint is { } key)
                 return [.. key.FullOrdinals.Select((ordinal, i) => (ordinal, key.IsDescending(i)))];
             List<(int Ordinal, bool IsDescending)> columns = [.. identity.Index!.KeyColumns.Select(static column => (column.ColumnOrdinal, column.IsDescending))];
-            if (identity.Index is { IsClustered: true, IsUnique: false } && PartitionOrdinal(table, identity) is var partition and >= 0 && !columns.Exists(column => column.Ordinal == partition))
+            if (identity.Index is { IsClustered: true, IsUnique: false, IsColumnstore: false } && PartitionOrdinal(table, identity) is var partition and >= 0 && !columns.Exists(column => column.Ordinal == partition))
                 columns.Add((partition, false));
             return columns;
         }

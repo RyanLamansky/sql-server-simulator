@@ -76,6 +76,7 @@ partial class Selection
     /// <param name="lockHints">The lock hints of the reference and of those it is itself read through, for the tables the body reads.</param>
     /// <param name="body">Where the reference keeps the body it parsed, when this plan is another of the same reference's.</param>
     /// <param name="recursion">The limit of the statement the reference stands in, for the recursive CTEs of the body.</param>
+    /// <param name="limit">The rows the statement takes of the reference, offered to the body once it is parsed (see <see cref="LimitPushdown"/>).</param>
     internal static Selection ForView(
         View view,
         HeapColumn[]? columns = null,
@@ -86,7 +87,8 @@ partial class Selection
         bool graphIdentity = false,
         TableHintInfo lockHints = default,
         InlinedBodyPlan? body = null,
-        RecursionLimit? recursion = null)
+        RecursionLimit? recursion = null,
+        BodyLimit? limit = null)
     {
         body ??= new InlinedBodyPlan(recursion);
         columns ??= view.OutputColumns;
@@ -109,10 +111,12 @@ partial class Selection
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, _) => RowSecurity.FilterViewRows(
-                view, columns, outerBatch.Connection.Simulation.InvokeView(outerBatch, view, columns.Length, body, pushedPredicates, InheritedFor(systemTime, outerBatch), browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, RowSecurity.ViewReaderDemand(view, self!.ReaderDemand, outerBatch), lockHints), outerBatch))
+                view, columns, outerBatch.Connection.Simulation.InvokeView(outerBatch, view, columns.Length, body, pushedPredicates, InheritedFor(systemTime, outerBatch), browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, RowSecurity.ViewReaderDemand(view, self!.ReaderDemand, outerBatch), lockHints, RowSecurity.Filters(view, outerBatch) ? null : limit), outerBatch))
         {
             PredicatePushdown = templates => ForView(
                 view, columns, pushedPredicates is null ? templates : [.. pushedPredicates, .. templates], systemTime, browseFlatten, rowNumberBounds, graphIdentity, lockHints, body).TakingReaderDemand(self!.ReaderDemand),
+            LimitPushdown = limit is not null || rowNumberBounds is not null || view.RejectionReason is not (ViewUpdatabilityRejection.None or ViewUpdatabilityRejection.MultipleSources) ? null
+                : taken => ForView(view, columns, pushedPredicates, systemTime, browseFlatten, rowNumberBounds: null, graphIdentity, lockHints, body, limit: taken).TakingReaderDemand(self!.ReaderDemand),
             ViewRowNumberBoundPushdown = bounds => ForView(view, columns, pushedPredicates, systemTime, browseFlatten, bounds, graphIdentity, lockHints, body).TakingReaderDemand(self!.ReaderDemand),
             // Whether the body groups can't be known here — it isn't parsed
             // until the reference executes — but CREATE VIEW already classified

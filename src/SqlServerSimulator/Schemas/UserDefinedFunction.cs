@@ -419,6 +419,9 @@ internal sealed class InlineTableValuedFunction(
     /// <summary>Whether the body reads a table, as it bound at CREATE.</summary>
     public bool ReadsStorage;
 
+    /// <summary>How the body reads its rows, as it bound at CREATE.</summary>
+    public InlinedBodyKind BodyKind;
+
     /// <summary>The columns a call reads as the body last bound (<c>Simulation.InlineTvfColumns</c>), and the schema version it bound under; null before any call.</summary>
     public (long SchemaVersion, HeapColumn[] Columns)? BoundColumns
     {

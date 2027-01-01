@@ -672,7 +672,8 @@ partial class Simulation
         HeapColumn[] outputColumns = [];
         byte[]? outputWireFlags = null;
         var readsStorage = false;
-        BindBehindDeclarationErrors(HeldDeclarationErrors(declarationErrors), () => outputColumns = InferInlineTvfOutputColumns(context, [.. parameters], bodyText, functionName.Leaf, CountNewlines(commandText, 0, bodyStart), out outputWireFlags, out readsStorage));
+        var bodyKind = InlinedBodyKind.ReadsWholeRows;
+        BindBehindDeclarationErrors(HeldDeclarationErrors(declarationErrors), () => outputColumns = InferInlineTvfOutputColumns(context, [.. parameters], bodyText, functionName.Leaf, CountNewlines(commandText, 0, bodyStart), out outputWireFlags, out readsStorage, out bodyKind));
 
         var replaced = ResolveFunctionAlterTarget<InlineTableValuedFunction>(context, schema, functionName, isAlter, createOrAlter);
 
@@ -696,6 +697,7 @@ partial class Simulation
             UsesAnsiNulls = context.Batch.Connection.AnsiNulls,
             OutputWireFlags = outputWireFlags,
             ReadsStorage = readsStorage,
+            BodyKind = bodyKind,
             BodyLineOffset = CountNewlines(commandText, 0, bodyStart),
         };
         if (replaced is not null)
@@ -829,7 +831,8 @@ partial class Simulation
         string functionName,
         int bodyLineOffset,
         out byte[]? wireFlags,
-        out bool readsStorage)
+        out bool readsStorage,
+        out InlinedBodyKind bodyKind)
     {
         // Synthesize a command + batch to parse the body in isolation. The
         // batch shares the outer connection so it sees the same schemas /
@@ -941,6 +944,7 @@ partial class Simulation
             }
             wireFlags = selection.ColumnWireFlags;
             readsStorage = selection.ReadsStorage;
+            bodyKind = selection.BodyKind;
             return columns;
         }
         finally

@@ -792,7 +792,12 @@ internal sealed partial class Selection
     /// covers <c>SELECT a + 1</c> and the reverse.
     /// </summary>
     internal static ShapeKey GroupingKey(FromSource[] sources, Expression expression) =>
-        ShapeKey.Of(expression, name => TryResolveSourceColumn(sources, name) is { } id ? id : name.ToString());
+        ShapeKey.Of(expression, name => TryResolveSourceColumn(sources, name) is var (source, column) ? (Place(sources, source), column) : name.ToString());
+
+    // Where a source was written, which a key made as the query was parsed and
+    // one made as it runs agree on, joins having been dropped in between.
+    private static int Place(FromSource[] sources, int source) =>
+        sources[source].WrittenPlace is >= 0 and var written ? written : source;
 
     /// <summary>
     /// Best-effort local resolution for GROUP BY validation: the resolved
@@ -2649,6 +2654,8 @@ internal sealed partial class Selection
                     outputSchema, outputColumnNames, sources, joins, expressions, fromClause.Excluders, orderBy, distinct);
                 selection.PredicatePushdown = templates => BuildPushedProjection(pushdownShape, templates);
                 selection.plainShape = pushdownShape;
+                if (!distinct)
+                    selection.LimitPushdown = limit => BuildLimitedProjection(pushdownShape, [], limit);
                 selection.PushdownReadsWholeRows = distinct;
                 selection.projectedSources = sources;
             }
@@ -3822,6 +3829,16 @@ internal sealed partial class Selection
         // alias or an ordinal takes from the select list.
         var sortedBy = SortedExpressions(orderBy, expressions, outputColumnNames);
         var rowsWanted = (top.Count ?? fetchCount) is { } wanted ? (long)(offsetCount ?? 0) + wanted : long.MaxValue;
+        if (single is not null && !distinct && !top.RequiresBuffering && orderBy.Count > 0
+            && LimitedToPage(single, sortedBy, excluders, rowsWanted, batch) is var (page, limit))
+        {
+            // What the body yields says whether it took the limit, and then
+            // comes sorted, ties as its own sort leaves them.
+            List<byte[]> read = [.. page.LateralPlan!.Execute(batch, outerResolver).RowBytes];
+            sources = [page.WithMaterializedRows(read)];
+            if (limit.Taken)
+                return ProjectStreaming(sources, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
+        }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
             && (TryScanIndexInOrder(sources, joins, sortedBy, excluders, offsetCount ?? 0, excluders.Count == 0 ? rowsWanted : long.MaxValue, batch, outerResolver, out var orderedSources, out var skipped)
                 || TryApplyOrderedScan(sources, joins, sortedBy, excluders, offsetCount ?? 0, batch, outerResolver, out orderedSources, out skipped, rowsWanted: rowsWanted)))

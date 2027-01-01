@@ -1146,6 +1146,7 @@ public sealed class PartitioningTests
     [TestMethod]
     [DataRow("clustered index c on t (id)", "clustered index c on s (id, a)", true)]
     [DataRow("clustered index c on t (id desc)", "clustered index c on s (id desc, a)", true)]
+    [DataRow("clustered columnstore index c on t", "clustered columnstore index c on s", true)]
     [DataRow("clustered index c on t (id, a)", "clustered index c on s (id, a)", true)]
     [DataRow("clustered index c on t (id)", "clustered index c on s (id)", false)]
     [DataRow("clustered index c on t (id)", "clustered index c on s (a, id)", false)]

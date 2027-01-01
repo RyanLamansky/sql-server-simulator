@@ -879,7 +879,14 @@ internal sealed class FromSource(
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
             Charged = this.Charged,
+            TakesEveryFilter = this.TakesEveryFilter,
         };
+
+    /// <summary>
+    /// Whether every test of the WHERE of the query reading this body was
+    /// pushed into it, which the body may still have taken less of.
+    /// </summary>
+    public bool TakesEveryFilter;
 
     /// <summary>
     /// Returns a copy of this source reading <paramref name="rows"/> — the same

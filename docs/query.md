@@ -354,6 +354,7 @@ A sort no index serves ranks the rows by their keys and projects only the page �
   An `INSERT`'s source computes it past the count whatever the source filters or joins — see [`dml.md`](dml.md#top-expr-percent-on-update--delete--insert--merge).
   **Divergences**: a derived table that filters inside has real compute every row's select list, where the simulator counts first, and a cross join to a one-row constant table folds away on real, where here it is a join that computes them all.
 - `TOP n WITH TIES` — after the cap, additionally emits every following row whose ORDER BY key equals the boundary row's.
+  Without an ORDER BY it is Msg 1062, but that real takes one in a branch of an `INTERSECT` as a plain `TOP` (probed 2027-01-01 against SQL Server 2025); here it is refused there too.
   Requires an ORDER BY (else **Msg 1062**).
 - Both flags ride the existing TOP parse (`topPercent` / `topWithTies` on the projection build).
 

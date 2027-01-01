@@ -248,6 +248,9 @@ internal sealed class RowSecurity
         }
     }
 
+    /// <summary>Whether a filter predicate on <paramref name="view"/> itself takes rows out of what its body yields.</summary>
+    public static bool Filters(View view, BatchContext batch) => For(batch, view) is { Filter: not null };
+
     /// <summary>
     /// The columns a reader of <paramref name="view"/> reads, or null when a
     /// filter predicate on the view reads the whole row whatever the reader does.

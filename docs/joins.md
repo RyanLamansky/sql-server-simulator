@@ -226,7 +226,8 @@ A join body qualifies (the conjunct lands in its WHERE and its own narrowing tak
 So **Msg 245** comes of `SELECT code FROM (SELECT code FROM t WHERE ISNUMERIC(code) = 1) d WHERE code = 5` over a non-numeric row, as on real: the two tests cost the same, and the enclosing query's is first.
 A pushed conjunct weighs what it does where it is written and as much more as what the body evaluates in place of its columns, so over a column that is `x / d` it comes after the body's `d <> 0`; one that may raise is held back once another before it stays behind; and a join's keys come after all of the body's own.
 A set operation's branch reads its column in the operation's type before the conjunct does, where the two differ in kind.
-The eligibility is recorded at parse as a `PredicatePushdown` delegate on the plan, which is also how every non-body `LateralPlan` (a TVF, VALUES, OPENJSON, PIVOT, a catalog view, a linked-server query) declines: it carries none.
+The eligibility is recorded at parse as a `PredicatePushdown` delegate on the plan, which is also how every non-body `LateralPlan` (a multi-statement function, VALUES, OPENJSON, PIVOT, a catalog view, a linked-server query) declines: it carries none.
+An inline function's call takes conjuncts as a view's reference does, what its body is having been noted at `CREATE` (`InlineTableValuedFunction.BodyKind`).
 
 **Eligible conjunct** — one whose every column operand resolves to *that* source (a sibling's column isn't in the body's scope, and an enclosing scope's could silently rebind to a same-named body column), in one of the shapes `BooleanExpression.TryRebindOperands` rebuilds: a comparison, `<>` included, a `BETWEEN`, `LIKE`, `IS NOT NULL`, the equality family an `IN` list / OR-of-equalities decomposes into, or a `NOT` over one.
 An operand may also compute over that source's columns — `WHERE k % 1000 <> 3` — when it is NULL wherever a column it reads is (columns, literals, arithmetic, unary minus, the conversions and functions like `ABS` and `LEN`), so the rebuilt predicate stays NULL-rejecting; it travels as a `SlotExpression` that runs the written expression over the body's row, each name it reads answered by the body's projection of the column, and reaches a `DISTINCT`, `UNION`, `UNION ALL` or grouped body as a plain column's conjunct does (probed 2026-10-17 against SQL Server 2025, alike under every plan, hint and layout tried) — but no `INTERSECT` or `EXCEPT` branch, where real's answer followed its plan ([`query.md`](query.md#divergences)).
@@ -241,6 +242,14 @@ A view's *stored definition* is untouched, so `sp_helptext` and the dependency s
 A body with **windows** takes a conjunct on a plain column that every one of them partitions by (`BuildPushedWindows`), as real's does: `WHERE cid = 17 AND rn = 1` over a view numbering each customer's orders seeks that customer's.
 Real moves a `LIKE` on the column too, though it tells apart values that partition as one, so that over `'a'` and `'a '` a `LIKE 'a_'` leaves `COUNT(*) OVER (PARTITION BY nm)` counting the second alone, and so does this (probed 2026-12-29 against SQL Server 2025).
 Real moves one under a `COLLATE` of its own as well, to the same effect, which is asked after the windows here.
+
+### A page of a view, a function or a derived table
+
+`SELECT TOP (1) … FROM v WHERE id > @last ORDER BY id`, which EF Core writes over an entity mapped to a view and over composed `FromSql`, reads an index of the view's table in order no further than the page, as over the table itself: `Selection.LimitPushdown` hands the body the order and the number of rows, which its own passes take from there, through views over views.
+It asks that the query read the one body alone, without `DISTINCT`, `WITH TIES` or `PERCENT`, sorted by columns the body reads rather than computes — a computed one may be left for its reader to compute, and a body sorting by it would sort NULLs — and that every test of the WHERE went into the body, since the first rows of a body that left one behind aren't the first that pass it.
+The query still sorts and counts what comes back.
+A filter predicate on the view itself keeps the page out of it.
+On 20,000 rows such a page is a hundred times faster than reading the view whole.
 
 ### Join-key reduction of a grouped or filtered body
 

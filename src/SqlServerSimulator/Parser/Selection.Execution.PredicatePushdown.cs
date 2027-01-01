@@ -4,6 +4,29 @@ using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator.Parser;
 
+/// <summary>How an inline function's body reads its rows, as far as conditions pushed into it go.</summary>
+internal enum InlinedBodyKind : byte
+{
+    /// <summary>As a whole — a <c>DISTINCT</c>, a set operation, a window — or in a way no condition reaches into.</summary>
+    ReadsWholeRows,
+
+    /// <summary>One at a time, projecting and filtering them.</summary>
+    Projects,
+
+    /// <summary>Into groups.</summary>
+    Groups,
+}
+
+/// <summary>The first <paramref name="rows"/> rows of a body in <paramref name="orderBy"/>'s order, whose terms are its columns' ordinals.</summary>
+internal sealed class BodyLimit(List<OrderBySpec> orderBy, int rows)
+{
+    public readonly List<OrderBySpec> OrderBy = orderBy;
+    public readonly int Rows = rows;
+
+    /// <summary>Set once a body yields those rows alone, in that order; one parsed as it runs says so only then.</summary>
+    public bool Taken;
+}
+
 partial class Selection
 {
     /// <summary>
@@ -51,7 +74,25 @@ partial class Selection
     /// </summary>
     private FromSource[]? projectedSources;
 
-    /// <summary>Whether <see cref="PredicatePushdown"/> belongs to a view's plain project-filter body, whose size isn't known until it is parsed.</summary>
+    /// <summary>
+    /// Rebuilds this plan to answer no more than the first rows of an order on
+    /// its own columns, or returns null where it can't: what a query's
+    /// <c>TOP</c> or <c>FETCH</c> with an <c>ORDER BY</c> asks of the one body
+    /// it reads once every test of its WHERE is the body's own
+    /// (<see cref="FromSource.TakesEveryFilter"/>), so that a page of a view, a
+    /// function or a derived table reads an index no further than the page, as
+    /// a table's does. Set beside <see cref="PredicatePushdown"/> on a plain
+    /// body, and left off one that took less than it was given.
+    /// </summary>
+    internal Func<BodyLimit, Selection?>? LimitPushdown;
+
+    /// <summary>What a call of an inline function with this body can be told of it before it is parsed again.</summary>
+    internal InlinedBodyKind BodyKind =>
+        this.PredicatePushdown is null || this.PushdownReadsWholeRows ? InlinedBodyKind.ReadsWholeRows
+        : this.PushdownIsGrouped ? InlinedBodyKind.Groups
+        : InlinedBodyKind.Projects;
+
+    /// <summary>Whether <see cref="PredicatePushdown"/> belongs to a view's or inline function's plain project-filter body, whose size isn't known until it is parsed.</summary>
     private bool projectsView;
 
     /// <summary>
@@ -88,6 +129,32 @@ partial class Selection
     /// running it again filtered for every run.
     /// </summary>
     internal bool PushdownReadsWholeRows;
+
+    /// <summary>
+    /// The one body a page reads, limited to the page (see
+    /// <see cref="LimitPushdown"/>), or null where it isn't: the query sorts by
+    /// more than the body's columns, keeps a test of its own, or writes what it
+    /// reads.
+    /// </summary>
+    private static (FromSource Source, BodyLimit Limit)? LimitedToPage(FromSource source, List<OrderBySpec> sortedBy, List<BooleanExpression> excluders, long rowsWanted, BatchContext batch)
+    {
+        if (rowsWanted is < 1 or > int.MaxValue
+            || source.LateralPlan?.LimitPushdown is not { } push
+            || !(excluders.Count == 0 || source.TakesEveryFilter)
+            || batch.RowAddressProbe is not null)
+        {
+            return null;
+        }
+        var order = new List<OrderBySpec>(sortedBy.Count);
+        foreach (var term in sortedBy)
+        {
+            if (term.Expr is not Reference { ReferencedName: var name } || FindSourceColumn([source], name) is not (0, >= 0 and var column))
+                return null;
+            order.Add(OrderBySpec.FromOrdinal(column + 1, term.Descending));
+        }
+        var limit = new BodyLimit(order, (int)rowsWanted);
+        return push(limit) is { } limited ? (source.WithPushedPlan(limited), limit) : null;
+    }
 
     /// <summary>
     /// Pushes the enclosing statement's eligible WHERE conjuncts into every FROM
@@ -155,6 +222,7 @@ partial class Selection
                 continue;
             rewritten ??= (FromSource[])sources.Clone();
             rewritten[i] = sources[i].WithPushedPlan(pushed);
+            rewritten[i].TakesEveryFilter = templates.Count == conjuncts.Count;
         }
 
         return rewritten ?? sources;
@@ -484,13 +552,32 @@ partial class Selection
     private static Selection? BuildPushedProjection(ProjectionPushdown shape, List<BooleanExpression> templates)
     {
         var bound = RebindTemplates(templates, ordinal => BodyColumnReference(shape.Expressions, ordinal), shape.Schema);
-        return bound is null ? null : BuildNarrowedProjection(shape, bound, more => BuildPushedProjection(shape, [.. templates, .. more]));
+        if (bound is null)
+            return null;
+        var pushed = BuildNarrowedProjection(shape, bound, more => BuildPushedProjection(shape, [.. templates, .. more]));
+        if (bound.Count == templates.Count && !shape.Distinct)
+            pushed.LimitPushdown = limit => BuildLimitedProjection(shape, bound, limit);
+        return pushed;
     }
 
-    // The plan of a plain body with `bound`, over its own FROM, added to its WHERE.
-    private static Selection BuildNarrowedProjection(ProjectionPushdown shape, List<BooleanExpression> bound, Func<List<BooleanExpression>, Selection?>? pushdown)
+    /// <summary>
+    /// The projection plan's <see cref="LimitPushdown"/>, declined for an order
+    /// on anything but columns the body reads: one it computes may be left for
+    /// its reader to compute (<see cref="FromSource.DeferredColumns"/>).
+    /// </summary>
+    private static Selection? BuildLimitedProjection(ProjectionPushdown shape, List<BooleanExpression> bound, BodyLimit limit)
     {
-        List<BooleanExpression> excluders = [BooleanExpression.MergedFilter(shape.Excluders, bound)];
+        limit.Taken = limit.OrderBy.TrueForAll(term => BodyColumnReference(shape.Expressions, term.Ordinal - 1) is not null);
+        return limit.Taken ? BuildNarrowedProjection(shape, bound, pushdown: null, limit) : null;
+    }
+
+    // The plan of a plain body with `bound`, over its own FROM, added to its
+    // WHERE, of which `limit` takes the first rows in its order.
+    private static Selection BuildNarrowedProjection(ProjectionPushdown shape, List<BooleanExpression> bound, Func<List<BooleanExpression>, Selection?>? pushdown, BodyLimit? limit = null)
+    {
+        List<BooleanExpression> excluders = bound.Count == 0 ? [.. shape.Excluders] : [BooleanExpression.MergedFilter(shape.Excluders, bound)];
+        var orderBy = limit?.OrderBy ?? shape.OrderBy;
+        TopSpec top = limit is null ? default : new(limit.Rows, percent: null, withTies: false);
         OrderForSeeks(shape.Sources, shape.Joins, excluders, binding: false);
         var startupFilter = StartupFilter.Of(shape.Sources, excluders);
         // The plan the closure belongs to, for recognizing a row-address run
@@ -510,8 +597,8 @@ partial class Selection
                 execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 return ProjectSqlRows(
-                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, AddressOfWritten(shape.Sources, batch)] : shape.Expressions, read, shape.ColumnNames, shape.OrderBy,
-                    shape.Distinct, top: default, offsetCount: null, fetchCount: null, batch: batch, outerResolver: outerResolver);
+                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, AddressOfWritten(shape.Sources, batch)] : shape.Expressions, read, shape.ColumnNames, orderBy,
+                    shape.Distinct, top, offsetCount: null, fetchCount: null, batch: batch, outerResolver: outerResolver);
             })
         {
             CarriesRowAddresses = shape.Sources.Length == 1,

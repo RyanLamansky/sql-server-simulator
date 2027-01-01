@@ -194,4 +194,24 @@ public sealed class UnreadJoinTests
         else
             AreEqual(1222, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
     }
+
+    /// <summary>
+    /// What is computed from an expression the query groups by, over a table
+    /// standing behind the join left out, the grouping sets each telling which
+    /// expressions they keep (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("group by a.n + 1", "2:20 3:30")]
+    [DataRow("group by rollup (a.n + 1)", "null:null 2:20 3:30")]
+    [DataRow("group by cube (a.n + 1)", "null:null 2:20 3:30")]
+    [DataRow("group by grouping sets ((a.n + 1))", "2:20 3:30")]
+    [DataRow("group by grouping sets ((a.n + 1), (a.id))", "null:null null:null 2:20 3:30")]
+    public void AGroupedExpressionBehindALeftOutJoin_KeepsItsValue(string grouping, string expected)
+    {
+        using var reader = WithTables().ExecuteReader($"select a.n + 1 k, (a.n + 1) * 10 m from c left join b on b.id = c.id join a on a.id = c.id {grouping} order by k, m");
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add($"{(reader.IsDBNull(0) ? "null" : reader.GetInt32(0))}:{(reader.IsDBNull(1) ? "null" : reader.GetInt32(1))}");
+        AreEqual(expected, string.Join(' ', rows));
+    }
 }

@@ -2436,7 +2436,7 @@ internal sealed partial class Selection
             {
                 if ((IsUnconsumedLeadingSeek(source, table, eqLeft, eqRight, consumed)
                     || IsUnconsumedLeadingSeek(source, table, eqRight, eqLeft, consumed))
-                    && !MeetsRowsSoonerInOrder(source, table, batch, outerResolver, plan, conjuncts, conjunct, consumed, firstOrderOrdinal, rowsWanted))
+                    && !MeetsRowsSoonerInOrder(source, table, batch, outerResolver, plan, conjuncts, [conjunct], consumed, firstOrderOrdinal, rowsWanted))
                 {
                     return false;
                 }
@@ -2466,9 +2466,14 @@ internal sealed partial class Selection
                 && TryNormalizeRangeBound(source, rangeLeft, rangeOp, rangeRight, out var boundOrd, out var boundOp, out var boundValue))
             {
                 if (boundOrd == firstOrderOrdinal)
+                {
                     RecordBound(orderColumnBounds, boundOp, boundValue);
-                else if (!consumed.Contains(boundOrd) && IsLeadingKeyColumn(table, boundOrd))
+                }
+                else if (!consumed.Contains(boundOrd) && IsLeadingKeyColumn(table, boundOrd)
+                    && !MeetsRowsSoonerInOrder(source, table, batch, outerResolver, plan, conjuncts, RangesOf(source, conjuncts, boundOrd), consumed, firstOrderOrdinal, rowsWanted))
+                {
                     return false;
+                }
                 continue;
             }
 
@@ -2494,7 +2499,8 @@ internal sealed partial class Selection
                     RecordBound(orderColumnBounds, RangeComparison.GreaterOrEqual, lower);
                     RecordBound(orderColumnBounds, RangeComparison.LessOrEqual, upper);
                 }
-                else if (betweenOrd != firstOrderOrdinal && !consumed.Contains(betweenOrd) && IsLeadingKeyColumn(table, betweenOrd))
+                else if (betweenOrd != firstOrderOrdinal && !consumed.Contains(betweenOrd) && IsLeadingKeyColumn(table, betweenOrd)
+                    && !MeetsRowsSoonerInOrder(source, table, batch, outerResolver, plan, conjuncts, RangesOf(source, conjuncts, betweenOrd), consumed, firstOrderOrdinal, rowsWanted))
                 {
                     return false;
                 }
@@ -2999,8 +3005,8 @@ internal sealed partial class Selection
 
     /// <summary>
     /// Whether walking an index in the order asked for comes to the rows wanted
-    /// sooner than seeking <paramref name="competing"/> and sorting what that
-    /// finds: <c>SELECT TOP (1) … WHERE status = 3 ORDER BY created DESC</c>,
+    /// sooner than seeking <paramref name="competing"/>, an equality or the
+    /// bounds of one column, and sorting what that finds: <c>SELECT TOP (1) … WHERE status = 3 ORDER BY created DESC</c>,
     /// where one row in five has the status, passes five. Real walks where the
     /// rows it expects to pass are few beside the table's pages, each a lookup
     /// (probed 2026-12-29 against SQL Server 2025: 50 of them over 200 pages and
@@ -3009,7 +3015,7 @@ internal sealed partial class Selection
     /// </summary>
     private static bool MeetsRowsSoonerInOrder(
         FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, DataLockPlan plan,
-        List<BooleanExpression> conjuncts, BooleanExpression competing, HashSet<int> consumed, int firstOrderOrdinal, long rowsWanted)
+        List<BooleanExpression> conjuncts, List<BooleanExpression> competing, HashSet<int> consumed, int firstOrderOrdinal, long rowsWanted)
     {
         const int AlwaysPassed = 8;
         var rows = table.Heap.RowCount;
@@ -3017,7 +3023,7 @@ internal sealed partial class Selection
             return false;
         foreach (var conjunct in conjuncts)
         {
-            if (ReferenceEquals(conjunct, competing) || BoundsColumn(source, conjunct, firstOrderOrdinal))
+            if (competing.Contains(conjunct) || BoundsColumn(source, conjunct, firstOrderOrdinal))
                 continue;
             if (!conjunct.TryGetEqualityOperands(out var left, out var right)
                 || !((TryIdentifyIndexableColumn(source, left, out var pinned) || TryIdentifyIndexableColumn(source, right, out pinned)) && consumed.Contains(pinned)))
@@ -3025,15 +3031,24 @@ internal sealed partial class Selection
                 return false;
             }
         }
-        if (ComputeKeyFence(source, table, batch, outerResolver, CollectColumnEqualities(source, [competing], allowCorrelatedColumnValue: true), []) is not { Intervals: [var sought] } fence)
+        if (ComputeKeyFence(source, table, batch, outerResolver, CollectColumnEqualities(source, competing, allowCorrelatedColumnValue: true), CollectRangeBounds(source, competing, allowCorrelatedColumnValue: true)) is not { Intervals: [var sought] } fence)
             return false;
+        // Counted no further than settles it.
+        var pages = (long)table.Heap.Pages.Count;
+        var enough = Math.Min((rowsWanted * rows / AlwaysPassed) + 1, (rowsWanted * rows * 5 / Math.Max(1, pages * 2)) + 1);
         var found = HeapSeekCache.For(table.Heap).Count(
-            table.Heap, table.StoredColumns, table.Heap, fence.Group.Ordinals, fence.Commons, sought.Lower, sought.LowerInclusive, sought.Upper, sought.UpperInclusive, rows);
+            table.Heap, table.StoredColumns, table.Heap, fence.Group.Ordinals, fence.Commons, sought.Lower, sought.LowerInclusive, sought.Upper, sought.UpperInclusive, (int)Math.Min(rows, enough));
         if (found == 0)
             return false;
         var passed = rowsWanted * rows / found;
-        return passed <= AlwaysPassed || passed * 5 < (long)table.Heap.Pages.Count * 2;
+        return passed <= AlwaysPassed || passed * 5 < pages * 2;
     }
+
+    // The conjuncts bounding one column: comparisons and BETWEENs.
+    private static List<BooleanExpression> RangesOf(FromSource source, List<BooleanExpression> conjuncts, int ordinal) =>
+        conjuncts.FindAll(conjunct =>
+            (conjunct.TryGetRangeOperands(out var left, out var op, out var right) && TryNormalizeRangeBound(source, left, op, right, out var bounded, out _, out _) && bounded == ordinal)
+            || (conjunct.TryGetBetweenOperands(out var value, out _, out _) && TryIdentifyIndexableColumn(source, value, out var between) && between == ordinal));
 
     // True when `columnSide` is a leading key column of THIS source carrying a
     // stable-value equality whose ordinal the chosen seek prefix doesn't consume

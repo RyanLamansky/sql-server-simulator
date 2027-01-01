@@ -46,7 +46,8 @@ partial class Simulation
         bool[]? readerDemand = null,
         bool browseFlatten = false,
         Selection.TableHintInfo lockHints = default,
-        List<BooleanExpression>? pushedPredicates = null)
+        List<BooleanExpression>? pushedPredicates = null,
+        BodyLimit? limit = null)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -62,7 +63,7 @@ partial class Simulation
 
         // The body binds and runs in the function's own database, one row at a
         // time, since the referencing statement consumes it lazily.
-        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, plan, readerDemand, browseFlatten, lockHints, pushedPredicates);
+        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, plan, readerDemand, browseFlatten, lockHints, pushedPredicates, limit);
         return ReferenceEquals(function.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, function.Schema.Database, rows);
@@ -116,7 +117,8 @@ partial class Simulation
         bool[]? readerDemand,
         bool browseFlatten,
         Selection.TableHintInfo lockHints,
-        List<BooleanExpression>? pushedPredicates)
+        List<BooleanExpression>? pushedPredicates,
+        BodyLimit? limit)
     {
         var connection = outerBatch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
@@ -178,8 +180,11 @@ partial class Simulation
             // into another database, or of an object with another owner,
             // answer to the caller's rights.
             PermissionEnforcement.CheckModuleBodyReads(outerBatch, function, function.Schema.Database, bodySelection);
-            if (pushedPredicates is not null)
-                bodySelection = bodySelection.PredicatePushdown?.Invoke(pushedPredicates) ?? bodySelection;
+            var pushed = pushedPredicates is null ? null : bodySelection.PredicatePushdown?.Invoke(pushedPredicates);
+            // The page is the body's only if the body took every test.
+            if (limit is not null && (pushed is not null || pushedPredicates is null))
+                pushed = (pushed ?? bodySelection).LimitPushdown?.Invoke(limit) ?? pushed;
+            bodySelection = pushed ?? bodySelection;
             foreach (var rowBytes in LeadingColumns(bodySelection.Execute(innerBatch, outerResolver: null), columnCount))
                 yield return rowBytes;
         }

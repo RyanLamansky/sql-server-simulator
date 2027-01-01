@@ -55,6 +55,7 @@ partial class Simulation
     /// </param>
     /// <param name="graphIdentity">Whether the body carries the graph table it reads through as hidden trailing columns.</param>
     /// <param name="carriesDeferredReads">Whether the body carries the columns its computed columns read as hidden trailing columns (see <see cref="ParserContext.CarriesDeferredReads"/>).</param>
+    /// <param name="limit">The rows the referencing statement takes, which the body yields alone where it takes every pushed conjunct (see <see cref="Selection.LimitPushdown"/>).</param>
     /// <param name="readerDemand">
     /// The columns the referencing query reads (see <see cref="Selection.AcceptDemand"/>),
     /// the rest of which the body leaves uncomputed; null when it reads every column.
@@ -72,12 +73,13 @@ partial class Simulation
         bool graphIdentity = false,
         bool carriesDeferredReads = false,
         bool[]? readerDemand = null,
-        Selection.TableHintInfo lockHints = default)
+        Selection.TableHintInfo lockHints = default,
+        BodyLimit? limit = null)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
             throw SimulatedSqlException.MaximumNestingLevelExceeded();
-        var rows = InvokeViewCore(outerBatch, view, columnCount, plan, pushedPredicates, systemTime ?? outerBatch.InheritedSystemTime, browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, readerDemand, lockHints);
+        var rows = InvokeViewCore(outerBatch, view, columnCount, plan, pushedPredicates, systemTime ?? outerBatch.InheritedSystemTime, browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, readerDemand, lockHints, limit);
         return ReferenceEquals(view.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, view.Schema.Database, rows);
@@ -327,7 +329,8 @@ partial class Simulation
         bool graphIdentity,
         bool carriesDeferredReads,
         bool[]? readerDemand,
-        Selection.TableHintInfo lockHints)
+        Selection.TableHintInfo lockHints,
+        BodyLimit? limit)
     {
         var connection = outerBatch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
@@ -388,9 +391,11 @@ partial class Simulation
             // body whose shape can't take them declines and runs unchanged; the
             // conjuncts are still applied by the referencing statement either
             // way, so this only ever narrows what the body produces.
-            var effective = pushedPredicates is null
-                ? bodySelection
-                : bodySelection.PredicatePushdown?.Invoke(pushedPredicates) ?? bodySelection;
+            var pushed = pushedPredicates is null ? null : bodySelection.PredicatePushdown?.Invoke(pushedPredicates);
+            // The page is the body's only if the body took every test.
+            if (limit is not null && (pushed is not null || pushedPredicates is null))
+                pushed = (pushed ?? bodySelection).LimitPushdown?.Invoke(limit) ?? pushed;
+            var effective = pushed ?? bodySelection;
             // A row-number bound reaches the body the same way: a ROW_NUMBER()
             // body takes the bound written against the column it projects the
             // row number at, which the reference reads at the same position.
