@@ -1217,6 +1217,7 @@ internal sealed partial class Selection
                 else
                 {
                     kind = SetOpKind.Union;
+                    context.RecursiveBranchConstructs.Union = true;
                 }
             }
             else
@@ -1231,9 +1232,12 @@ internal sealed partial class Selection
             // near '1').
             RejectBranchWithoutSelect(context);
             context.StatementBranches?.FollowWith(op);
+            var recursiveReferencesBefore = context.RecursiveReferencesParsed;
             Selection right;
             using (ParserScope.Enter(ref context.LaterSetOperationBranch, true))
                 right = ParseIntersectChain(context, scope, isFirstBranch: false);
+            if (kind == SetOpKind.Except && context.RecursiveReferencesParsed > recursiveReferencesBefore)
+                context.RecursiveBranchConstructs.ReferenceUnderExcept = true;
             SettleBranchOrdering(context, scope, right, setOperator: null);
             RecordSetOperationShape(context);
             // A branch that assigns fails the statement once its chain has
@@ -1411,7 +1415,9 @@ internal sealed partial class Selection
     {
         if (context.Token is not Operator { Character: '(' })
         {
+            var recursiveReferencesBefore = context.RecursiveReferencesParsed;
             var single = ParseSingleSelectStatement(context, scope, allowOrderBy);
+            single.RecursiveReferences = context.RecursiveReferencesParsed - recursiveReferencesBefore;
             context.StatementBranches?.Add(single.IsAssignmentOnly);
             return single;
         }

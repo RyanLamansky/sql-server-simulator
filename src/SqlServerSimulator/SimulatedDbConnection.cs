@@ -1342,8 +1342,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         public readonly IsolationLevel IsolationLevel = connection.SessionIsolationLevel;
         public readonly bool FmtOnly = connection.FmtOnly;
         public readonly bool NoBrowseTable = connection.NoBrowseTable;
-        public readonly string? IdentityInsertTable = connection.IdentityInsertTable;
-        public readonly string? IdentityInsertQualifiedName = connection.IdentityInsertQualifiedName;
+        public readonly HeapTable? IdentityInsertTable = connection.IdentityInsertTable;
 
         public void Restore(SimulatedDbConnection connection)
         {
@@ -1356,7 +1355,6 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             connection.FmtOnly = this.FmtOnly;
             connection.NoBrowseTable = this.NoBrowseTable;
             connection.IdentityInsertTable = this.IdentityInsertTable;
-            connection.IdentityInsertQualifiedName = this.IdentityInsertQualifiedName;
             if (connection.ExecutionCancellationRequested)
                 connection.CancelledUnderXactAbort ??= connection.XactAbort;
             connection.XactAbort = this.XactAbort;
@@ -3052,17 +3050,34 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     private const int FirstCursorHandle = 180150001;
 
     /// <summary>
-    /// Name of the table currently under <c>SET IDENTITY_INSERT ... ON</c>
-    /// for this connection, or <c>null</c> when no table is in that mode.
-    /// SQL Server allows only one table at a time per session; the simulator
-    /// enforces the same per connection.
+    /// The one table <c>SET IDENTITY_INSERT … ON</c> has on in this session, or
+    /// null. The setting is the table's, not its name's: it follows a rename,
+    /// and a table made under a dropped one's name starts without it, while a
+    /// drop rolled back leaves it on (probed 2027-01-01 against SQL Server
+    /// 2025). Whether a dropped table still holds it is
+    /// <see cref="IdentityInsertHolder"/>'s to say.
     /// </summary>
-    internal string? IdentityInsertTable;
+    internal HeapTable? IdentityInsertTable;
 
-    /// <summary>
-    /// <see cref="IdentityInsertTable"/> three-part, as Msg 8107 names it.
-    /// </summary>
-    internal string? IdentityInsertQualifiedName;
+    /// <summary><see cref="IdentityInsertTable"/> while that table exists, which keeps another from taking the setting.</summary>
+    internal HeapTable? IdentityInsertHolder
+    {
+        get
+        {
+            if (this.IdentityInsertTable is not { } table)
+                return null;
+            if (table.OwningDatabase is not { } owner)
+                return Exists(this.TempTables) || Exists(this.Simulation.GlobalTempTables) ? table : null;
+            foreach (var (_, schema) in owner.Schemas)
+            {
+                if (schema.SchemaId == table.SchemaId)
+                    return Exists(schema.HeapTables) ? table : null;
+            }
+            return null;
+
+            bool Exists(ConcurrentDictionary<string, HeapTable> tables) => tables.TryGetValue(table.Name, out var found) && ReferenceEquals(found, table);
+        }
+    }
 
     /// <summary>
     /// Per-session key/value store backing <c>SESSION_CONTEXT(key)</c> and

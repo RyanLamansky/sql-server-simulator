@@ -1562,8 +1562,7 @@ partial class Simulation
         var identityOrdinal = destinationTable.IdentityOrdinal;
         var identityColumn = identityOrdinal >= 0 ? destinationTable.Columns[identityOrdinal] : null;
         var identityInsertOn = identityColumn is not null
-            && context.Connection.IdentityInsertTable is string activeTable
-            && context.Batch.CurrentDatabase.Collation.Equals(activeTable, destinationTable.Name);
+            && ReferenceEquals(context.Connection.IdentityInsertTable, destinationTable);
 
         var identityListed = false;
         for (var i = 0; i < clause.InsertColumns!.Length; i++)

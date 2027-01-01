@@ -86,6 +86,14 @@ public sealed partial class BinderErrorReportTests
     [DataRow("declare @v int = 1;\nselect @v\nfrom t\nwhere\nx1 = 1", "207:5:x1")]
     [DataRow("update t\nset x1 = 1", "207:1:x1")]
     [DataRow("update t\nset\na = x1", "207:3:x1")]
+    [DataRow("select a\nfrom t\nwhere\nabs(x1) = 1", "207:1:x1")]
+    [DataRow("select a\nfrom t\nwhere\nupper(x1) = 'a'", "207:4:x1")]
+    [DataRow("select a\nfrom t\nwhere\nleft(c, 1) = 'a' and x1 = 1", "207:4:x1")]
+    [DataRow("select a\nfrom t\nwhere\nc = 'a' and x1 = @@rowcount", "207:4:x1")]
+    [DataRow("select a\nfrom t\nwhere\nc = 'a' and x1 = @@spid", "207:1:x1")]
+    [DataRow("select a\nfrom t\nwhere\na << 1 = 2 and x1 = 1", "207:4:x1")]
+    [DataRow("delete t\nwhere\njson_value(c, '$.a') = '1' and x1 = 1", "207:3:x1")]
+    [DataRow("insert t (c, a) values (upper('x'),\nx1)", "207:2:x1")]
     public void SimplyParameterizedStatement_ReportsItsFirstLine(string statement, string expected)
         => AreEqual(expected, Report(statement));
 

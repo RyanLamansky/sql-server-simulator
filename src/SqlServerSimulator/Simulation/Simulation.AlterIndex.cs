@@ -404,7 +404,8 @@ partial class Simulation
             foreach (var jsonIndex in table.JsonIndexes)
                 jsonIndex.IsDisabled = false;
         }
-        RecordDdlEvent(context, "ALTER_INDEX", EventSchemaName(tableName), table.Name, "INDEX", table.Name, "TABLE");
+        // ALL leaves the event's object name empty (probed 2027-01-01 against SQL Server 2025).
+        RecordDdlEvent(context, "ALTER_INDEX", EventSchemaName(tableName), "", "INDEX", table.Name, "TABLE");
         return true;
     }
 
@@ -529,7 +530,7 @@ partial class Simulation
             foreach (var (index, wasDisabled) in before)
                 index.IsDisabled = wasDisabled;
         });
-        RecordDdlEvent(context, "ALTER_INDEX", EventSchemaName(writtenName), indexName ?? "ALL", "INDEX", view.Name, "VIEW");
+        RecordDdlEvent(context, "ALTER_INDEX", EventSchemaName(writtenName), indexName ?? "", "INDEX", view.Name, "VIEW");
     }
 
     private enum AlterIndexForm

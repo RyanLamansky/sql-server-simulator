@@ -802,7 +802,9 @@ internal sealed class BindErrorReport(string command)
     /// first line: a single-table <c>SELECT</c> / <c>UPDATE</c> /
     /// <c>DELETE</c> / <c>INSERT</c> with no join, subquery, set operator,
     /// grouping, <c>DISTINCT</c>, <c>TOP</c>, <c>INTO</c>, window, <c>OPTION</c>,
-    /// <c>OUTPUT</c>, <c>IN</c> list, <c>LIKE</c>, <c>OR</c> or variable, carrying a
+    /// <c>OUTPUT</c>, <c>IN</c> list, <c>LIKE</c>, <c>OR</c>, variable, scalar
+    /// function of the user's or built-in
+    /// <see cref="Expression.BlocksSimpleParameterization(ReadOnlySpan{char})"/> names, carrying a
     /// literal it can parameterize — one in a <c>SELECT</c>'s or
     /// <c>DELETE</c>'s <c>WHERE</c>, an <c>UPDATE</c>'s <c>SET</c> or
     /// <c>WHERE</c>, or an <c>INSERT</c>'s <c>VALUES</c> or FROM-less
@@ -858,8 +860,14 @@ internal sealed class BindErrorReport(string command)
                     break;
                 case UnquotedString { Span: var word } when word.Equals("OUTPUT", StringComparison.OrdinalIgnoreCase) || word.Equals("APPLY", StringComparison.OrdinalIgnoreCase):
                 case AtPrefixedString:
+                case DoubleAtPrefixedString function when Expression.BlocksSimpleParameterization(function.Parse()):
+                case Operator { Character: '<' or '>' } shift when tokens[i - 1] is Operator lower && lower.Character == shift.Character:
                     return false;
                 case Operator { Character: '(' }:
+                    // Past an INSERT's target and column list, a name ahead of
+                    // it is a function's.
+                    if ((lead.Keyword != Keyword.Insert || literalRegion) && CallsBlockingFunction(tokens, i - 1))
+                        return false;
                     depth++;
                     break;
                 case Operator { Character: ')' }:
@@ -875,5 +883,23 @@ internal sealed class BindErrorReport(string command)
         // A SELECT reading no table isn't parameterized (probed 2026-10-06
         // against SQL Server 2025: `SELECT 1 WHERE 1 = 1` compiles as written).
         return literalSeen && (lead.Keyword != Keyword.Select || froms == 1);
+
+        static bool CallsBlockingFunction(List<Token> tokens, int at)
+        {
+            if (tokens[at] is Name && tokens[at - 1] is Operator { Character: '.' })
+                return true;
+            var word = tokens[at] switch
+            {
+                UnquotedString { Span: var name } => name,
+                ReservedKeyword { Keyword: Keyword.Left } => "LEFT",
+                ReservedKeyword { Keyword: Keyword.Right } => "RIGHT",
+                _ => [],
+            };
+            if (word.Length is 0 or > 32)
+                return false;
+            Span<char> uppercase = stackalloc char[word.Length];
+            _ = word.ToUpperInvariant(uppercase);
+            return Expression.BlocksSimpleParameterization(uppercase);
+        }
     }
 }

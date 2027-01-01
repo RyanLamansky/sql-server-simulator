@@ -107,6 +107,7 @@ An unrecognized name is **Msg 2740** class 16 state 1 (`SET LANGUAGE failed beca
 Inside a `BEGIN TRY` block real swallows the failure outright — nothing raised, no `CATCH` entered, the statement no-ops and the body continues (probe-confirmed, dynamic SQL included) — while an `IF` / `WHILE` / `BEGIN…END` body is not a TRY frame and still raises.
 
 The names follow the language too (probed 2026-10-04 against SQL Server 2025): `DATENAME`'s month and weekday read `sys.syslanguages`' own lists (`März`, `Sonntag`; Japanese months are `01` … `12`), a date string's month name is read in the session language alone (`'1 März 2020'` under Deutsch, where `'1 March 2020'` fails), `FORMAT` without a culture formats in the language's (`Language.CultureName`, `février` under French), and Msg 5703 is worded in the language switched to, sent only outside a procedure, trigger or dynamic batch.
+Date text goes out by it too: every style that names a month, `CAST` and `PRINT` of a `datetime` among them, writes the language's short name (`12 mei 2011`, `05 12 2011` under Japanese), which a `varchar` takes in its code page (`12 ??? 2011` under Russian), save the Hijri styles' (probed 2027-01-01 against SQL Server 2025).
 A procedure or dynamic batch's `SET LANGUAGE` reverts when it returns.
 
 **Not modeled yet**: the message language of every other diagnostic — real words its errors and DBCC's Msg 2528 in the session language (`Fehler beim Konvertieren des varchar-Werts "x" in den int-Datentyp.` for Msg 245 under Deutsch), where the simulator's stay English.

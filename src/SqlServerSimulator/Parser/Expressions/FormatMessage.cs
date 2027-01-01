@@ -120,7 +120,7 @@ internal sealed class FormatMessage : Expression
         for (var i = 0; i < this.substitutionArgs.Length; i++)
         {
             var argument = this.substitutionArgs[i];
-            if (!IsUntypedNullLiteral(argument) && argument.GetSqlType(batch, resolveColumnType) is var type && !MessageFormatter.TakesType(type, argument.ResultReportsNumeric))
+            if (!IsUntypedNullLiteral(argument) && argument.GetSqlType(batch, resolveColumnType) is var type && !MessageFormatter.TakesType(type, argument.ResultReportsNumeric || Reference.MayReadNumeric(argument)))
                 (refused ??= []).Add(SimulatedSqlException.SubstitutionParameterTypeNotAllowed(type.SqlServerName, i + 1));
         }
         if (refused is not null)

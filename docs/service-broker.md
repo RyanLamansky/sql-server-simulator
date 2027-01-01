@@ -32,7 +32,7 @@ None of the shipped objects can be dropped or altered — Msg 9663 at a state pe
   `ALTER QUEUE` takes the same options plus `ACTIVATION (DROP)`, `REBUILD`, `REORGANIZE` and `MOVE TO`, the last three accepted with nothing to do.
 - `CREATE SERVICE … ON QUEUE q [( contract [, …] )]`; `ALTER SERVICE … [ON QUEUE q] [( ADD | DROP CONTRACT c [, …] )]`.
   A contract named twice, or added when present, is Msg 8404; dropping one the service doesn't carry is Msg 15151.
-- `CREATE / ALTER ROUTE … WITH [SERVICE_NAME, BROKER_INSTANCE, LIFETIME,] ADDRESS [, MIRROR_ADDRESS]`: no address is Msg 102 state 22 at `WITH`, a malformed one Msg 9744.
+- `CREATE / ALTER ROUTE … WITH [SERVICE_NAME, BROKER_INSTANCE, LIFETIME,] ADDRESS [, MIRROR_ADDRESS]`: no address is Msg 102 state 22 at `WITH`, an empty one Msg 9659, a malformed one Msg 9744; the port may be left out, and a mirrored route takes hosts alone and names its service and broker (Msg 9743, 9661; probed 2027-01-01 against SQL Server 2025).
 - `CREATE / ALTER REMOTE SERVICE BINDING … TO SERVICE 's' WITH USER = u [, ANONYMOUS = ON | OFF]`.
 - `CREATE / ALTER BROKER PRIORITY … FOR CONVERSATION [SET (CONTRACT_NAME, LOCAL_SERVICE_NAME, REMOTE_SERVICE_NAME, PRIORITY_LEVEL)]`: a level outside 1 to 10 is Msg 33302, a second priority with the name or the same three properties Msg 33303.
 - `ALTER SCHEMA … TRANSFER` moves a queue, its object id and its services' binding kept, and `sp_rename` renames one; a queue real ships is Msg 15349 to the first and Msg 15001 to the second.

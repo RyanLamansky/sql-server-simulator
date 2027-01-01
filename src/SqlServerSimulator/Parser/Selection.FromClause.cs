@@ -1706,6 +1706,7 @@ internal sealed partial class Selection
                     if (cteBinding.IsRecursivePartParse && cteBinding.Schema is { } recursiveSchema)
                     {
                         cteBinding.SelfReferenceCountInCurrentBranch++;
+                        context.RecursiveReferencesParsed++;
                         var recursiveColumns = new HeapColumn[recursiveSchema.Length];
                         for (var ci = 0; ci < recursiveColumns.Length; ci++)
                             recursiveColumns[ci] = new HeapColumn(string.Empty, recursiveSchema[ci], maxLength: null, nullable: true) { DerivedMask = DataMask.WithClassified(cteBinding.Masks?[ci], []) };

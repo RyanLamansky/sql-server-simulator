@@ -435,6 +435,7 @@ partial class Simulation
         try
         {
             var previous = firstBranch;
+            var members = new List<(Selection Member, int References)>();
             while (context.Token is ReservedKeyword { Keyword: Keyword.Union or Keyword.Except } op)
             {
                 // A branch ahead of a set operator orders itself only beside a
@@ -467,19 +468,30 @@ partial class Simulation
                     branch = Selection.ParseIntersectChain(context, scope, isFirstBranch: false);
                 previous = branch;
                 var selfRefCount = binding.SelfReferenceCountInCurrentBranch;
-                if (selfRefCount > 1)
+                members.Clear();
+                if (kind == SetOpKind.UnionAll && selfRefCount > 0)
+                    branch.AddUnionAllMembers(members);
+                // What only some other shape of query holds stays one member.
+                if (members.Count == 0 || members.Sum(static member => member.References) != selfRefCount)
+                {
+                    members.Clear();
+                    members.Add((branch, selfRefCount));
+                }
+                if (members.Exists(static member => member.References > 1))
                     throw SimulatedSqlException.RecursiveCteMultipleReferences(binding.Name);
                 if (selfRefCount > 0)
                     RejectRecursiveMemberConstructs(context.RecursiveBranchConstructs, binding.Name);
 
-                branches.Add((branch, selfRefCount > 0, kind));
-                if (selfRefCount == 0)
+                foreach (var (member, references) in members)
                 {
-                    binding.Masks = Selection.CombinedMasks(binding.Masks, branch.ColumnMasks, binding.Schema.Length);
+                    branches.Add((member, references > 0, kind));
+                    if (references > 0)
+                        continue;
+                    binding.Masks = Selection.CombinedMasks(binding.Masks, member.ColumnMasks, binding.Schema.Length);
                     try
                     {
                         if (unfolded is null)
-                            anchor = Selection.CombineSetOps(anchor, branch, kind, namesOwnCollation: false);
+                            anchor = Selection.CombineSetOps(anchor, member, kind, namesOwnCollation: false);
                         binding.Schema = anchor.Schema;
                     }
                     catch (SimulatedSqlException error)
@@ -630,6 +642,10 @@ partial class Simulation
     /// </summary>
     private static void RejectRecursiveMemberConstructs(RecursiveMemberConstructs seen, string cteName)
     {
+        if (seen.ReferenceUnderExcept)
+            throw SimulatedSqlException.RecursiveReferenceUnderExcept();
+        if (seen.Union)
+            throw SimulatedSqlException.RecursiveCteUnionNotAllowed(cteName);
         if (seen.Distinct)
             throw SimulatedSqlException.RecursiveCteDistinctNotAllowed(cteName);
         if (seen.TopOrOffset)

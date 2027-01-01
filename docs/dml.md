@@ -310,6 +310,7 @@ Result type is `numeric(38, 0)` matching real SQL Server's projection (covers ti
 The counter is an `Int128`, since a `decimal(38, 0)` identity's seed, increment and values run past `bigint` — real generates, reseeds and reports them across the whole 38-digit range (probed 2026-09-28 against SQL Server 2025).
 
 `SET IDENTITY_INSERT <table> ON | OFF` (`Simulation.Set.cs`) sets / clears `SimulatedDbConnection.IdentityInsertTable`.
+The setting is the table's, not its name's: it goes with a dropped table, so that one made again under the name starts without it, comes back when the drop rolls back, and stays through a rename or a truncate (probed 2027-01-01 against SQL Server 2025).
 ON validates the target: a table with no identity column raises **Msg 8106** (`TableHasNoIdentityForSet`, "Table 't' does not have the identity property. Cannot perform SET operation."); a second table while one is already held raises **Msg 8107** (`IdentityInsertAlreadyOn`), naming the held one three-part — both probe-confirmed against SQL Server 2025.
 A view is Msg 8105 and a missing object Msg 1088, each named as written (probed 2026-10-01).
 

@@ -215,6 +215,7 @@ partial class Simulation
             else if (table.SpatialIndexes.Contains(created))
                 table.SpatialIndexes.Replace(created, replaced);
         });
+        RecordDdlEvent(context, "CREATE_SPATIAL_INDEX", EventSchemaName(targetTableName), indexName, "SPATIAL INDEX", table.Name, "TABLE");
         return true;
     }
 

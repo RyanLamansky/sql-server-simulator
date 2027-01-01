@@ -410,4 +410,27 @@ public sealed class FormatMessageAndLoginScalarTests
     [TestMethod]
     public void LoginProperty_NullProperty_ReturnsNull()
         => AreEqual(DBNull.Value, Scalar("select loginproperty('dbo', null)"));
+
+    /// <summary>
+    /// A numeric is taken wherever the column stands, where a decimal is
+    /// refused (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("create table u (n numeric(10, 2), fm as formatmessage('%I64d', n)); insert u (n) values (12.5); select fm from u")]
+    [DataRow("alter table t add constraint ck check (len(formatmessage('%I64d', n)) > 0); select formatmessage('%I64d', n) from t")]
+    [DataRow("select formatmessage('%I64d', n) from t order by formatmessage('%I64d', n)")]
+    [DataRow("merge t using (select 1 k) s on t.id = s.k when matched and formatmessage('%I64d', n) = '12' then update set id = 2; select formatmessage('%I64d', n) from t where id = 2")]
+    [DataRow("declare @t table (n numeric(5, 2), m as formatmessage('%I64d', n)); insert @t (n) values (12); select m from @t")]
+    [DataRow("select formatmessage('%I64d', n) from openjson('[{\"n\":12.5}]') with (n numeric(5, 2))")]
+    [DataRow("exec sp_executesql N'select formatmessage(''%I64d'', @a)', N'@a numeric(10, 2)', 12.5")]
+    public void FormatMessage_TakesANumericWhereverItStands(string statement)
+        => AreEqual("12", new Simulation().ExecuteScalar($"create table t (id int, n numeric(10, 2), d decimal(10, 2)); insert t values (1, 12.5, 2.5); exec ('{statement.Replace("'", "''", StringComparison.Ordinal)}')"));
+
+    [TestMethod]
+    [DataRow("create table u (d decimal(10, 2), fm as formatmessage('x', d))")]
+    [DataRow("alter table t add fm as formatmessage('%s', d)")]
+    [DataRow("select formatmessage('%d', n) from openjson('[{\"n\":12.5}]') with (n decimal(5, 2))")]
+    [DataRow("exec sp_executesql N'select formatmessage(''%d'', @a)', N'@a decimal(10, 2)', 12.5")]
+    public void FormatMessage_RefusesADecimal(string statement)
+        => _ = new Simulation().AssertSqlError($"create table t (id int, d decimal(10, 2)); exec ('{statement.Replace("'", "''", StringComparison.Ordinal)}')", 2748);
 }

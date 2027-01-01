@@ -939,7 +939,7 @@ internal sealed class Cast : Expression
     {
         if (coerced.IsNull
             || coerced.Type is not (VarcharSqlType or CharSqlType or TextSqlType)
-            || !SqlType.IsNationalStringCategory(sourceType)
+            || !(SqlType.IsNationalStringCategory(sourceType) || sourceType.Category == SqlTypeCategory.DateTime)
             || System.Text.Ascii.IsValid(coerced.AsString))
         {
             return coerced;

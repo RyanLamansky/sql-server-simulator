@@ -22,4 +22,10 @@ internal struct RecursiveMemberConstructs
 
     /// <summary>A PIVOT anywhere in the member — Msg 4190.</summary>
     public bool Pivot;
+
+    /// <summary>A UNION, not UNION ALL, anywhere in the member — Msg 466.</summary>
+    public bool Union;
+
+    /// <summary>A self-reference on the right of an EXCEPT anywhere in the member — Msg 5336.</summary>
+    public bool ReferenceUnderExcept;
 }

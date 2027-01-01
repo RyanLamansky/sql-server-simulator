@@ -218,6 +218,12 @@ public sealed class ServiceBrokerDdlTests
 
         _ = simulation.AssertSqlError("create route r3 with service_name = 'x'", 102);
         _ = simulation.AssertSqlError("create route r3 with address = 'garbage'", 9744);
+        _ = simulation.AssertSqlError("create route r3 with address = 'TCP://h:65536'", 9744);
+        _ = simulation.AssertSqlError("create route r3 with address = 'TCP://h/x'", 9744);
+        _ = simulation.AssertSqlError("create route r3 with address = ''", 9659);
+        _ = simulation.AssertSqlError("create route r3 with address = 'LOCAL', mirror_address = 'TCP://m'", 9743);
+        _ = simulation.AssertSqlError("create route r3 with address = 'TCP://h', mirror_address = 'TCP://m'", 9661);
+        _ = simulation.ExecuteNonQuery("begin tran; create route r3 with address = 'tcp://h'; create route r4 with address = 'TCP://[::1]:4022'; rollback");
         _ = simulation.AssertSqlError("create route r1 with address = 'LOCAL'", 2714);
         _ = simulation.AssertSqlError("create broker priority p3 for conversation set (priority_level = 11)", 33302);
         _ = simulation.AssertSqlError("create broker priority p3 for conversation set (priority_level = default)", 33303);

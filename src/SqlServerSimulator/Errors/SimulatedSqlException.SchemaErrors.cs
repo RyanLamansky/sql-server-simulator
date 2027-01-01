@@ -346,6 +346,13 @@ partial class SimulatedSqlException
         new($"Database '{databaseName}' does not exist. Make sure that the name is entered correctly.", 911, 16, state) { AbortsAsUnderXactAbort = endsBatch };
 
     /// <summary>
+    /// Mimics SQL Server error 2702: an <c>ALTER TABLE</c> or <c>TRUNCATE
+    /// TABLE</c> names its table in a database that isn't there.
+    /// </summary>
+    internal static SimulatedSqlException NamedDatabaseMissing(string databaseName) =>
+        new($"Database '{databaseName}' does not exist.", 2702, 16, 2) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>
     /// Mimics SQL Server error 5011: <c>ALTER DATABASE &lt;name&gt;</c> names a
     /// database this <see cref="Simulation"/> doesn't host. Wording
     /// probe-confirmed against SQL Server 2025 (severity 14, state 5), where a

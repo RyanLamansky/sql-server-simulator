@@ -284,6 +284,9 @@ partial class Simulation
             RejectNullComputedColumn(pending.Expression, pending.Definition, pending.Index + 1);
             if (context.Connection.Simulation.DeclaresColumnEncryption)
                 Parser.Expressions.Reference.RejectEncryptedArguments(pending.Expression, ResolveComputedReference, context.Batch);
+            // A numeric-spelled peer names the expression that reads it.
+            Parser.Expressions.Reference.MarkNumericSpelled(pending.Expression, name => heapColumns.Exists(
+                peer => peer is { SpelledNumeric: true } && context.DeclaredNames.Equals(peer.Name, name.Leaf)));
             var resolvedType = pending.Expression.GetSqlType(context.Batch, ResolveComputedReference);
             // The column has to settle on one collation, as a projection does.
             if (UnresolvedCollation.On(resolvedType) is { } conflict)
@@ -314,9 +317,6 @@ partial class Simulation
                 refused.AbortsAsUnderXactAbort = true;
                 throw refused;
             }
-            // A numeric-spelled peer names the expression that reads it.
-            Parser.Expressions.Reference.MarkNumericSpelled(pending.Expression, name => heapColumns.Exists(
-                peer => peer is { SpelledNumeric: true } && context.DeclaredNames.Equals(peer.Name, name.Leaf)));
             heapColumns[pending.Index] = new HeapColumn(
                 pending.Name,
                 resolvedType,
@@ -646,10 +646,7 @@ partial class Simulation
         }
         ExtendedEvents.XeObjectEvents.NoteKeyIndexes(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, heapTable);
         ExtendedEvents.XeObjectEvents.NoteTable(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, heapTable);
-        // Real raises no DDL event for a temp table (tempdb owns it), only for
-        // a permanent one in the current database.
-        if (!isTempTable)
-            RecordDdlEvent(context, "CREATE_TABLE", schema?.Name ?? Database.DefaultSchemaName, heapTable.Name, "TABLE");
+        RecordDdlEvent(context, "CREATE_TABLE", schema?.Name ?? Database.DefaultSchemaName, heapTable.Name, "TABLE");
         return true;
     }
 

@@ -36,7 +36,8 @@ partial class Simulation
         string? systemProcedureText = null)
     {
         Storage.VersionStore.SettleDefinitions(context.Batch);
-        if (!RaisesDdlEvents(context))
+        // Nothing done to a temp table raises one (probed 2027-01-01 against SQL Server 2025).
+        if (!RaisesDdlEvents(context) || (objectType == "TABLE" ? objectName : targetObjectType == "TABLE" ? targetObjectName : null) is ['#', ..])
             return;
         var statement = context.Batch.CurrentStatement;
         (statement.PendingDdlEvents ??= []).Add(new DdlEventInfo(

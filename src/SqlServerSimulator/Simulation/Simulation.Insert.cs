@@ -1918,7 +1918,7 @@ partial class Simulation
     /// </summary>
     private static void RejectIdentityInsertState(BatchContext batch, HeapTable table, bool listed)
     {
-        var on = batch.Connection.IdentityInsertTable is string active && batch.CurrentDatabase.Collation.Equals(active, table.Name);
+        var on = ReferenceEquals(batch.Connection.IdentityInsertTable, table);
         if (listed && !on)
             throw SimulatedSqlException.CannotInsertExplicitIdentity(table.Name);
         if (!listed && on)
@@ -2369,8 +2369,7 @@ partial class Simulation
     private static int ExplicitIdentityOrdinal(BatchContext batch, HeapTable table, HeapColumn[] destinationColumns)
     {
         if (batch.IsSkipping || table.IdentityOrdinal < 0
-            || batch.Connection.IdentityInsertTable is not string activeTable
-            || !batch.CurrentDatabase.Collation.Equals(activeTable, table.Name)
+            || !ReferenceEquals(batch.Connection.IdentityInsertTable, table)
             || HasInsteadOfTrigger(batch, table, TriggerActions.Insert))
         {
             return -1;

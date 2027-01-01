@@ -1088,6 +1088,20 @@ partial class SimulatedSqlException
         new($"Recursive member of a common table expression '{cteName}' has multiple recursive references.", 253, 16, 1);
 
     /// <summary>
+    /// Mimics SQL Server error 466: a recursive member holds a <c>UNION</c>,
+    /// where <c>UNION ALL</c> passes.
+    /// </summary>
+    internal static SimulatedSqlException RecursiveCteUnionNotAllowed(string cteName) =>
+        new($"UNION operator is not allowed in the recursive part of a recursive common table expression '{cteName}'.", 466, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server error 5336: a recursive member refers to its CTE on
+    /// the right of an <c>EXCEPT</c>.
+    /// </summary>
+    internal static SimulatedSqlException RecursiveReferenceUnderExcept() =>
+        new("Recursive references are not allowed on the right hand side of an EXCEPT operator in the recursive part of recursive CTEs.", 5336, 16, 1);
+
+    /// <summary>
     /// Mimics SQL Server error 530: the recursive CTE's iteration count
     /// exceeded MAXRECURSION. The literal <paramref name="limit"/> appears
     /// in the message — overrides via <c>OPTION (MAXRECURSION N)</c> are

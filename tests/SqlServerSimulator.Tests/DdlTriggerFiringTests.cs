@@ -440,4 +440,32 @@ public sealed class DdlTriggerFiringTests
         var ex = rolling.AssertSqlError("create schema s", 3609);
         AreEqual("3609|2759", string.Join("|", ex.Errors.Select(static e => e.Number)));
     }
+
+    /// <summary>Each kind of index raises its own event, and ALL names none (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void IndexEvents_NameTheirKind()
+    {
+        var sim = NewLoggingSimulation();
+        sim.ExecuteBatches(
+            "create table t1 (id int not null constraint pk primary key, x xml, g geometry, j json, a int)",
+            "create primary xml index px on t1 (x)",
+            "create spatial index sg on t1 (g) with (bounding_box = (0, 0, 10, 10))",
+            "create json index ji on t1 (j)",
+            "alter index all on t1 rebuild",
+            "drop index sg on t1");
+        AreEqual("CREATE_TABLE:t1,CREATE_XML_INDEX:px,CREATE_SPATIAL_INDEX:sg,CREATE_JSON_INDEX:ji,ALTER_INDEX:,DROP_INDEX:sg", sim.ExecuteScalar(
+            "select string_agg(concat(ev, ':', obj), ',') within group (order by id) from ddl_log"));
+        Assert.Contains(
+            "<ObjectType>SPATIAL INDEX</ObjectType><TargetObjectName>t1</TargetObjectName><TargetObjectType>TABLE</TargetObjectType>",
+            (string)sim.ExecuteScalar("select doc from ddl_log where ev = 'CREATE_SPATIAL_INDEX'")!);
+    }
+
+    /// <summary>Nothing done to a temp table, local or global, raises an event (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void TempTables_RaiseNothing()
+    {
+        var sim = NewLoggingSimulation();
+        _ = sim.ExecuteNonQuery("create table #t (a int, b int); create index ix on #t (a); alter index ix on #t rebuild; create statistics st on #t (b); update statistics #t; drop index ix on #t; alter table #t add c int; truncate table #t; drop table #t; create table ##t (a int); alter table ##t add b int; drop table ##t");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from ddl_log"));
+    }
 }

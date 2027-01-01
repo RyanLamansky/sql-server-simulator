@@ -56,6 +56,7 @@ partial class Simulation
             partitions = ParseTruncatePartitions(context);
             context.MoveNextOptional();
         }
+        batch.RequireNamedDatabase(name);
 
         if (batch.IsSkipping)
             return;

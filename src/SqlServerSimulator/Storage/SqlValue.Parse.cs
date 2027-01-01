@@ -111,7 +111,7 @@ internal readonly partial struct SqlValue
 
     /// <summary>
     /// Format SQL Server's legacy <c>datetime</c> emits when CAST to a string:
-    /// <c>"MMM d yyyy h:mmtt"</c> with the day right-aligned in 2 chars
+    /// <c>"MMM d yyyy h:mmtt"</c>, the month in the session's language, with the day right-aligned in 2 chars
     /// (single-digit days get a leading space) and the 12-hour hour likewise
     /// right-aligned. Length is always 19 chars (e.g. <c>"Jan  5 2024  1:00AM"</c>).
     /// Seconds and fractional seconds aren't included in the default format.
@@ -122,8 +122,8 @@ internal readonly partial struct SqlValue
         var ampm = value.Hour < 12 ? "AM" : "PM";
         return string.Format(
             CultureInfo.InvariantCulture,
-            "{0:MMM} {1,2} {0:yyyy} {2,2}:{0:mm}{3}",
-            value, value.Day, hour12, ampm);
+            "{4} {1,2} {0:yyyy} {2,2}:{0:mm}{3}",
+            value, value.Day, hour12, ampm, ShortMonth(value.Month));
     }
 
     /// <summary>Date-time-with-offset format string with N fractional digits, matching SQL Server's default datetimeoffset(N) ToString.</summary>

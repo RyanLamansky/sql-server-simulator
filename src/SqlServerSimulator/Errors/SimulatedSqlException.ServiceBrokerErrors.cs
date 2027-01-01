@@ -137,9 +137,21 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException ActivationProcedureNotFound(string name) =>
         new($"Could not find stored procedure '{name}'.", 2812, 16, 64);
 
-    /// <summary>Msg 9744: a route whose <c>ADDRESS</c> is no address.</summary>
-    internal static SimulatedSqlException RouteAddressInvalid(string route) =>
-        new($"The ADDRESS of route \"{route}\" is not a valid address.", 9744, 16, 1);
+    /// <summary>Msg 9744: a route whose <c>ADDRESS</c> or <c>MIRROR_ADDRESS</c> is no address.</summary>
+    internal static SimulatedSqlException RouteAddressInvalid(string option, string route, byte state) =>
+        new($"The {option} of route \"{route}\" is not a valid address.", 9744, 16, state);
+
+    /// <summary>Msg 9659: a route's address left empty.</summary>
+    internal static SimulatedSqlException RouteAddressEmpty(string option, string route, byte state) =>
+        new($"The {option} of route '{route}' cannot be empty.", 9659, 16, state);
+
+    /// <summary>Msg 9743: a mirrored route naming <c>LOCAL</c> or <c>TRANSPORT</c> for an address.</summary>
+    internal static SimulatedSqlException RouteAddressNotMirrored(string option, string route, byte state) =>
+        new($"The {option} of route \"{route}\" must be an address when using mirroring.", 9743, 16, state);
+
+    /// <summary>Msg 9661: a mirrored route naming no service or no broker.</summary>
+    internal static SimulatedSqlException RouteMirrorNeedsBroker(string route) =>
+        new($"The SERVICE_NAME and BROKER_INSTANCE of route \"{route}\" must be specified when using mirroring.", 9661, 16, 1);
 
     /// <summary>Msg 33302: a <c>PRIORITY_LEVEL</c> outside 1 to 10.</summary>
     internal static SimulatedSqlException PriorityLevelInvalid(string name) =>

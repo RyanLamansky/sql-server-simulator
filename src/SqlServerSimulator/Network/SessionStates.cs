@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Data;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using SqlServerSimulator.Storage;
 
@@ -205,8 +206,8 @@ internal sealed class SessionStates
                 BinaryPrimitives.WriteInt64LittleEndian(buffer, connection.RowCountLimit);
                 return buffer[..8];
             case IdentityInsert:
-                return connection.IdentityInsertTable is { } table
-                    ? MemoryMarshal.AsBytes($"{connection.IdentityInsertQualifiedName}\0{table}".AsSpan())
+                return connection.IdentityInsertHolder is { OwningDatabase: { } owner } table
+                    ? MemoryMarshal.AsBytes(string.Concat(owner.Name, "\0", table.ObjectId.ToString(CultureInfo.InvariantCulture)).AsSpan())
                     : [];
             case ContextInfo:
                 return connection.ContextInfo;
@@ -214,6 +215,19 @@ internal sealed class SessionStates
                 BinaryPrimitives.WriteInt32LittleEndian(buffer, id == LockTimeout ? connection.LockTimeoutMillis : connection.TextSize);
                 return buffer[..4];
         }
+    }
+
+    private static HeapTable? TableOf(Database database, int objectId)
+    {
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables)
+            {
+                if (table.ObjectId == objectId)
+                    return table;
+            }
+        }
+        return null;
     }
 
     private static void Write(SimulatedDbConnection connection, byte id, ReadOnlySpan<byte> value)
@@ -255,8 +269,10 @@ internal sealed class SessionStates
                 break;
             case (IdentityInsert, _):
                 var names = new string(MemoryMarshal.Cast<byte, char>(value)).Split('\0');
-                connection.IdentityInsertQualifiedName = names.Length == 2 ? names[0] : null;
-                connection.IdentityInsertTable = names.Length == 2 ? names[1] : null;
+                connection.IdentityInsertTable = names.Length == 2 && connection.Simulation.Databases.TryGetValue(names[0], out var owner)
+                    && int.TryParse(names[1], CultureInfo.InvariantCulture, out var objectId)
+                    ? TableOf(owner, objectId)
+                    : null;
                 break;
             case (ContextInfo, <= 128):
                 connection.ContextInfo = value.IsEmpty ? null : value.ToArray();

@@ -1335,15 +1335,13 @@ partial class Simulation
         {
             // Msg 8107 names the held table three-part and the requested one
             // as written.
-            if (context.Connection.IdentityInsertTable is string held && !context.Batch.CurrentDatabase.Collation.Equals(held, heapTable.Name))
-                throw SimulatedSqlException.IdentityInsertAlreadyOn(context.Connection.IdentityInsertQualifiedName ?? held, tableName.ToString()).EndingBatch();
-            context.Connection.IdentityInsertTable = heapTable.Name;
-            context.Connection.IdentityInsertQualifiedName = QualifyForTruncationMessage(heapTable);
+            if (context.Connection.IdentityInsertHolder is { } held && !ReferenceEquals(held, heapTable))
+                throw SimulatedSqlException.IdentityInsertAlreadyOn(QualifyForTruncationMessage(held), tableName.ToString()).EndingBatch();
+            context.Connection.IdentityInsertTable = heapTable;
         }
-        else if (context.Batch.CurrentDatabase.Collation.Equals(context.Connection.IdentityInsertTable, heapTable.Name))
+        else if (ReferenceEquals(context.Connection.IdentityInsertTable, heapTable))
         {
             context.Connection.IdentityInsertTable = null;
-            context.Connection.IdentityInsertQualifiedName = null;
         }
         return true;
     }

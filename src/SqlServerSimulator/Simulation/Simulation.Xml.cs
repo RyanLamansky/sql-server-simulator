@@ -546,6 +546,7 @@ partial class Simulation
             _ = table.XmlIndexes.Remove(index);
             table.XmlIndexes.AddRange(dropped);
         });
+        RecordDdlEvent(context, "CREATE_XML_INDEX", EventSchemaName(tableName), indexName, "XML INDEX", table.Name, "TABLE");
         return true;
     }
 

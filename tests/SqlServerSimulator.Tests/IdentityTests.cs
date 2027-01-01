@@ -940,4 +940,43 @@ public sealed class IdentityTests
         _ = simulation.AssertSqlError("alter table t alter column nosuch add not for replication", 4924);
         _ = simulation.AssertSqlError("alter table t alter column i add not null", 156);
     }
+
+    /// <summary>
+    /// <c>IDENTITY_INSERT</c> is the table's setting: it goes with a dropped
+    /// one, stays with a renamed or truncated one and comes back with a drop
+    /// rolled back (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void IdentityInsert_GoesWithItsTable()
+    {
+        var simulation = new Simulation();
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand("create table a (id int identity, v int); create table b (id int identity, v int); set identity_insert a on; drop table a; set identity_insert b on; insert b (id, v) values (5, 5); set identity_insert b off").ExecuteNonQuery();
+        _ = connection.CreateCommand("create table a (id int identity, v int); set identity_insert a on; drop table a").ExecuteNonQuery();
+        Assert.AreEqual(1, connection.CreateCommand("create table a (id int identity, v int); insert a (v) values (1); select id from a").ExecuteScalar());
+
+        _ = connection.CreateCommand("set identity_insert a on; begin tran; drop table a; rollback; insert a (id, v) values (9, 9)").ExecuteNonQuery();
+        Assert.AreEqual(8107, Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("set identity_insert b on").ExecuteNonQuery()).Number);
+        _ = connection.CreateCommand("exec sp_rename 'a', 'a2'; truncate table a2; insert a2 (id, v) values (59, 1)").ExecuteNonQuery();
+        Assert.AreEqual("IDENTITY_INSERT is already ON for table 'simulated.dbo.a2'. Cannot perform SET operation for table 'b'.",
+            Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("set identity_insert b on").ExecuteNonQuery()).Message);
+
+        _ = connection.CreateCommand("begin tran; drop table a2; set identity_insert b on; rollback").ExecuteNonQuery();
+        Assert.AreEqual(544, Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("insert a2 (id, v) values (60, 1)").ExecuteNonQuery()).Number);
+        _ = connection.CreateCommand("insert b (id, v) values (60, 1)").ExecuteNonQuery();
+    }
+
+    [TestMethod]
+    public void IdentityInsert_IsNoOtherSchemasTable()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create schema s", "create table t (id int identity, v int); create table s.t (id int identity, v int)");
+        _ = simulation.AssertSqlError("set identity_insert t on; insert s.t (id, v) values (5, 5)", 544);
+        Assert.AreEqual(1, simulation.ExecuteScalar("set identity_insert t on; insert s.t (v) values (5); select id from s.t"));
+        _ = simulation.AssertSqlError("set identity_insert t on; set identity_insert s.t on", 8107);
+    }
+
+    [TestMethod]
+    public void IdentityInsert_OnATempTableEndsWithIt()
+        => Assert.AreEqual(1, new Simulation().ExecuteScalar("create table #t (id int identity, v int); set identity_insert #t on; drop table #t; exec ('create table #t (id int identity, v int); insert #t (v) values (1); select id from #t')"));
 }

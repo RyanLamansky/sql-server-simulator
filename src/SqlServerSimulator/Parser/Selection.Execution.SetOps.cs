@@ -87,6 +87,30 @@ internal sealed partial class Selection
     /// <summary>A set operation's two operands and its kind; null on every other plan.</summary>
     internal (Selection Left, Selection Right, SetOpKind Kind)? SetOperands;
 
+    /// <summary>How many references this one <c>SELECT</c> of a recursive CTE's member makes to the CTE.</summary>
+    internal int RecursiveReferences;
+
+    /// <summary>
+    /// The members a parenthesized <c>UNION ALL</c> brings a recursive CTE,
+    /// each with the references it makes: real reads <c>… UNION ALL (a UNION
+    /// ALL b)</c> as three, so that <c>a</c> may be an anchor and <c>b</c>
+    /// recursive, or each refer to the CTE once (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </summary>
+    internal void AddUnionAllMembers(List<(Selection Member, int References)> members)
+    {
+        if (this.SetOperands is (var left, var right, SetOpKind.UnionAll))
+        {
+            left.AddUnionAllMembers(members);
+            right.AddUnionAllMembers(members);
+            return;
+        }
+        members.Add((this, References(this)));
+
+        static int References(Selection query) =>
+            query.SetOperands is var (left, right, _) ? References(left) + References(right) : query.RecursiveReferences;
+    }
+
     /// <summary>
     /// Set on a constant branch of a <c>UNION</c> / <c>UNION ALL</c> chain that
     /// an enclosing query's filter rejects outright, which real folds away

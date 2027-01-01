@@ -58,4 +58,41 @@ public sealed class RecursiveCteTypeTests
     [TestMethod]
     public void UntypedNullInAMember_TakesTheAnchorsType()
         => AreEqual("3 1.00", new Simulation().ExecuteScalar("with c (i, m, d) as (select 1, $1, getdate() union all select i + 1, null, null from c where i < 3) select concat(count(*), ' ', max(m)) from c"));
+
+    /// <summary>
+    /// A parenthesized <c>UNION ALL</c> brings its branches as members of their
+    /// own (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select 1 union all (select 7 union all select x + 1 from c where x < 3)", "1,2,3,7")]
+    [DataRow("select 1 union all ((select 7 union all select 8) union all select x + 1 from c where x < 3)", "1,2,3,7,8")]
+    [DataRow("select 1 union all (select x + 1 from c where x < 3 union all select x + 2 from c where x < 2)", "1,2,3,3")]
+    [DataRow("select 1 union all (select x + 1 from c where x < 3 except select 9)", "1,2,3")]
+    [DataRow("select 1 union all (select x + 1 from c where x < 3 intersect select 2)", "1,2")]
+    [DataRow("select 1 union all (select 2 intersect select x from c)", "1")]
+    [DataRow("select 1 union all select y from (select x + 1 y from c where x < 3 union all select 7 where 1 = 0) d", "1,2,3")]
+    public void ParenthesizedMembers(string body, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"with c (x) as ({body}) select string_agg(x, ',') within group (order by x) from c"));
+
+    [TestMethod]
+    [DataRow("select 1 union all (select x + 1 from c where x < 3 union all select 7)", 247)]
+    [DataRow("select 1 union (select 7 union all select x + 1 from c where x < 3)", 252)]
+    [DataRow("select 1 union all (select x + 1 from c where x < 3 except select x from c)", 253)]
+    [DataRow("select 1 union all (select x + 1 from c where x < 3 union select 7)", 466)]
+    [DataRow("select 1 union all select x + 1 from c where x < 3 and x not in (select 5 union select 6)", 466)]
+    [DataRow("select 1 union all select y from (select x + 1 y from c where x < 3 union select 7) d", 466)]
+    [DataRow("select 1 union all (select 2 except select x from c)", 5336)]
+    [DataRow("select 1 union all (select 2 except (select 3 union all select x from c))", 5336)]
+    [DataRow("select 1 union all select y from (select 2 y except select x from c) d", 5336)]
+    [DataRow("select 1 union all select 2 where exists (select 1 except select x from c)", 5336)]
+    public void SetOperatorsARecursiveMemberRefuses(string body, int number)
+        => _ = new Simulation().AssertSqlError($"with c (x) as ({body}) select * from c", number);
+
+    /// <summary>A recursive member reads an earlier CTE of constants anew each time round.</summary>
+    [TestMethod]
+    [DataRow("select 1 union all select 2")]
+    [DataRow("select 1 union select 2")]
+    [DataRow("select * from (values (1), (2)) v (b)")]
+    public void RecursiveMemberOverAnEarlierCte(string earlier)
+        => AreEqual("1,2,3", new Simulation().ExecuteScalar($"with v (b) as ({earlier}), c (x) as (select 1 union all select x + 1 from c join v on v.b = c.x) select string_agg(x, ',') within group (order by x) from c"));
 }

@@ -26,6 +26,25 @@ internal sealed class Reference : Expression
     internal override bool ResultReportsNumeric => this.readsNumericColumn;
 
     /// <summary>
+    /// Whether the column this reference binds to has been looked at for how it
+    /// is spelled. A clause typed by a resolver of types alone never does, so a
+    /// refusal of <c>decimal</c> that <c>numeric</c> is spared asks this first.
+    /// </summary>
+    private bool spellingKnown;
+
+    /// <summary>Whether some reference in <paramref name="root"/> may read a numeric column without <see cref="ResultReportsNumeric"/> saying so.</summary>
+    internal static bool MayReadNumeric(Expression root)
+    {
+        var unknown = false;
+        root.Walk(ref unknown, static (node, _, ref unknown) =>
+        {
+            unknown |= node is Reference { spellingKnown: false };
+            return !unknown;
+        });
+        return unknown;
+    }
+
+    /// <summary>
     /// Whether the column this reference binds to is a derived source's that
     /// holds only bare NULLs, which reads as the untyped NULL keyword despite
     /// its <see cref="SqlType.Int32"/> placeholder; set by <see cref="MarkBoundColumns"/>.
@@ -61,6 +80,7 @@ internal sealed class Reference : Expression
             {
                 // An unbindable name marks nothing; typing reports it.
                 var column = BoundColumn(scopes, reference.ReferencedName);
+                reference.spellingKnown |= column is not null;
                 if (column is { SpelledNumeric: true })
                     reference.readsNumericColumn = true;
                 reference.aliasType = column?.AliasType;
@@ -153,8 +173,11 @@ internal sealed class Reference : Expression
     internal static void MarkNumericSpelled(ExpressionNode root, Func<MultiPartName, bool> isNumericColumn) =>
         root.Walk(ref isNumericColumn, static (node, _, ref isNumericColumn) =>
         {
-            if (node is Reference reference && isNumericColumn(reference.ReferencedName))
-                reference.readsNumericColumn = true;
+            if (node is Reference reference)
+            {
+                reference.spellingKnown = true;
+                reference.readsNumericColumn |= isNumericColumn(reference.ReferencedName);
+            }
             return true;
         });
 

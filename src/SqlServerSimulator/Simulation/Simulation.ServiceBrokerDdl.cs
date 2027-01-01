@@ -418,9 +418,6 @@ partial class Simulation
             throw SimulatedSqlException.BrokerCreatePermissionDenied("CREATE QUEUE", database.Name, 18);
         if (!PermissionEnforcement.HasSchemaAlterForCreate(batch, schema))
             throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schema.Name);
-        if (filegroup is not null && !filegroup.Equals("DEFAULT", StringComparison.OrdinalIgnoreCase) && !database.Filegroups.ContainsKey(filegroup))
-            throw SimulatedSqlException.QueueFilegroupInvalid(filegroup);
-
         var settings = new QueueSettings
         {
             Enabled = options.Status ?? true,
@@ -431,6 +428,10 @@ partial class Simulation
             ApplyActivation(context, schema, options, ref settings);
 
         batch.LockDefinitionName(schema, queueName.Leaf, DefinitionNameUse.Creates);
+        if (schema.HasNameInSharedNamespace(queueName.Leaf))
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(queueName.Leaf, 14);
+        if (filegroup is not null && !filegroup.Equals("DEFAULT", StringComparison.OrdinalIgnoreCase) && !database.Filegroups.ContainsKey(filegroup))
+            throw SimulatedSqlException.QueueFilegroupInvalid(filegroup);
         var queue = new ServiceQueue(schema, queueName.Leaf, database.AllocateObjectId(), batch.CurrentStatement.UtcNow, settings)
         {
             InternalTableId = database.AllocateObjectId(),
@@ -904,20 +905,21 @@ partial class Simulation
 
         var database = context.CurrentDatabase;
         var broker = database.ServiceBroker;
-        if (address is not null && !IsRouteAddress(address))
-            throw SimulatedSqlException.RouteAddressInvalid(name);
         BrokerRoute route;
         if (alter)
         {
             database.RejectWriteWhenReadOnly();
             if (!broker.Routes.TryGetValue(name, out route!) || !MayChangeBrokerObject(context, "ALTER ANY ROUTE", 19, route.Id, route.PrincipalId))
                 throw SimulatedSqlException.BrokerObjectNotFound("alter", "route", name);
+            if (address is not null || mirror is not null)
+                CheckRouteAddresses(name, address ?? route.Address, mirror ?? route.MirrorAddress, (sawService ? serviceName : route.RemoteServiceName) is not null && (sawInstance ? brokerInstance : route.BrokerInstance) is not null);
             var (oldService, oldInstance, oldLifetime, oldAddress, oldMirror) = (route.RemoteServiceName, route.BrokerInstance, route.Lifetime, route.Address, route.MirrorAddress);
             RecordDdlUndo(context, () => (route.RemoteServiceName, route.BrokerInstance, route.Lifetime, route.Address, route.MirrorAddress) = (oldService, oldInstance, oldLifetime, oldAddress, oldMirror));
         }
         else
         {
             RequireBrokerCreatePermission(context, "CREATE ROUTE", 17);
+            CheckRouteAddresses(name, address!, mirror, serviceName is not null && brokerInstance is not null);
             if (broker.Routes.ContainsKey(name))
                 throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 16);
             route = new BrokerRoute(broker.AllocateRouteId(), name, ownerId);
@@ -947,16 +949,51 @@ partial class Simulation
             ? text
             : throw SimulatedSqlException.SyntaxErrorNear(context);
 
-    /// <summary><c>LOCAL</c>, <c>TRANSPORT</c> or a <c>TCP://host:port</c> address.</summary>
-    private static bool IsRouteAddress(string address)
+    /// <summary>
+    /// Refuses a route whose addresses aren't: each is <c>LOCAL</c>,
+    /// <c>TRANSPORT</c> or a host with an optional port, and a mirrored one
+    /// takes hosts alone and names its service and broker (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    private static void CheckRouteAddresses(string name, string address, string? mirror, bool namesBroker)
     {
-        if (address.Equals("LOCAL", StringComparison.OrdinalIgnoreCase) || address.Equals("TRANSPORT", StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!address.StartsWith("TCP://", StringComparison.OrdinalIgnoreCase))
-            return false;
-        var rest = address.AsSpan(6);
-        var colon = rest.LastIndexOf(':');
-        return colon > 0 && int.TryParse(rest[(colon + 1)..].TrimEnd('/'), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+        if (address.Length == 0)
+            throw SimulatedSqlException.RouteAddressEmpty("ADDRESS", name, 1);
+        if (InvalidAddressState(address) is > 0 and var state)
+            throw SimulatedSqlException.RouteAddressInvalid("ADDRESS", name, state);
+        if (mirror is null)
+            return;
+        if (Names(address) is > 0 and var addressWord)
+            throw SimulatedSqlException.RouteAddressNotMirrored("ADDRESS", name, addressWord);
+        if (mirror.Length == 0)
+            throw SimulatedSqlException.RouteAddressEmpty("MIRROR_ADDRESS", name, 2);
+        if (Names(mirror) is > 0 and var mirrorWord)
+            throw SimulatedSqlException.RouteAddressNotMirrored("MIRROR_ADDRESS", name, (byte)(mirrorWord + 2));
+        if (InvalidAddressState(mirror) > 0)
+            throw SimulatedSqlException.RouteAddressInvalid("MIRROR_ADDRESS", name, 4);
+        if (!namesBroker)
+            throw SimulatedSqlException.RouteMirrorNeedsBroker(name);
+
+        static byte Names(string address) =>
+            address.Equals("LOCAL", StringComparison.OrdinalIgnoreCase) ? (byte)1
+            : address.Equals("TRANSPORT", StringComparison.OrdinalIgnoreCase) ? (byte)2
+            : (byte)0;
+
+        static byte InvalidAddressState(string address)
+        {
+            if (Names(address) > 0)
+                return 0;
+            if (!address.StartsWith("TCP://", StringComparison.OrdinalIgnoreCase))
+                return address.Contains("://", StringComparison.Ordinal) ? (byte)3 : (byte)1;
+            var rest = address.AsSpan(6);
+            if (rest.Contains('/'))
+                return 2;
+            var host = rest.StartsWith('[') ? rest.IndexOf(']') + 1 : rest.IndexOf(':') is >= 0 and var colon ? colon : rest.Length;
+            var port = rest[host..];
+            return host == 0 || rest.ContainsAny('\\', ';') || (port.Length > 0 && !(port[0] == ':' && ushort.TryParse(port[1..], NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                ? (byte)1
+                : (byte)0;
+        }
     }
 
     // ---- remote service bindings ----

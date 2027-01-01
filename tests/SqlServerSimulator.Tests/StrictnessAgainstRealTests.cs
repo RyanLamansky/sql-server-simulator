@@ -268,4 +268,30 @@ public sealed class StrictnessAgainstRealTests
     [DataRow("-_-_", "0x")]
     public void Base64PassesOverOtherCharacters(string text, string expected)
         => AreEqual(expected, new Simulation().ExecuteScalar($"select convert(varchar(40), a, 1) from openjson('{{\"a\":\"{text}\"}}') with (a varbinary(10))"));
+
+    /// <summary>A bounded column with room for no further group of digits refuses what the text trails (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("YWJj!", 4, 13612)]
+    [DataRow("YWJjYWJj!", 8, 13612)]
+    [DataRow("YWJjYWJj!!!!", 8, 13613)]
+    public void Base64TrailingCharactersNeedRoom(string text, int length, int number)
+        => _ = new Simulation().AssertSqlError($"select a from openjson('{{\"a\":\"{text}\"}}') with (a varbinary({length}))", number);
+
+    /// <summary>
+    /// An ALTER TABLE or TRUNCATE TABLE naming a database that isn't there is
+    /// refused as its batch compiles, and in a module as that is called
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table nodb.dbo.t add b int")]
+    [DataRow("truncate table nodb..t")]
+    [DataRow("if 1 = 0 truncate table nodb.dbo.t")]
+    [DataRow("exec ('create procedure p as truncate table nodb.dbo.t'); exec p")]
+    public void TableInAMissingDatabase(string statement)
+        => new Simulation().AssertSqlError(statement, 2702, "Database 'nodb' does not exist.");
+
+    /// <summary>Recovery reads on past an undeclared variable FETCH names.</summary>
+    [TestMethod]
+    public void FetchIntoAnUndeclaredVariableInATry()
+        => AreEqual(1, Assert.ThrowsExactly<SimulatedSqlException>(() => new Simulation().ExecuteNonQuery("begin try fetch cu into @q end try begin catch select 1 end catch")).Errors.Count);
 }

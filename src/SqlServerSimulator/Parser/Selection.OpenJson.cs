@@ -101,6 +101,9 @@ internal sealed partial class Selection
             (batch, outerResolver) => EnumerateOpenJsonRows(jsonInput, docPath, withColumns, schema, batch, outerResolver))
         {
             ColumnNullability = withColumns is null ? OpenJsonDefaultNullability : null,
+            ColumnReportsNumeric = withColumns is not null && Array.Exists(withColumns, static column => column.WrittenNumeric)
+                ? Array.ConvertAll(withColumns, static column => column.WrittenNumeric)
+                : null,
             // No OPENJSON column is updatable (probed 2026-09-28 against SQL Server 2025).
             ColumnWireFlags = DerivedColumns(schema.Length),
         };
@@ -480,11 +483,18 @@ internal sealed partial class Selection
             throw SimulatedSqlException.OpenJsonBase64Truncated(1);
         var digits = new char[text.Length];
         var count = 0;
+        var passedOver = 0;
         foreach (var c in text)
         {
-            if (char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=')
+            var isDigit = char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=';
+            if (isDigit)
                 digits[count++] = c;
+            passedOver = isDigit ? 0 : passedOver + 1;
         }
+        // Past a last whole group the decoder wants room for another while
+        // the text has characters left, were it only to pass over them.
+        if (passedOver > 0 && count > 0 && count % 4 == 0 && digits[count - 1] != '=' && length - (count / 4 * 3) is > 0 and < 3)
+            throw passedOver < 4 ? SimulatedSqlException.OpenJsonNotBase64() : SimulatedSqlException.OpenJsonBase64Truncated(5);
         var bytes = new byte[(count * 3 / 4) + 3];
         return !Convert.TryFromBase64Chars(digits.AsSpan(0, count), bytes, out var written)
                 ? throw (rowVersion ? SimulatedSqlException.OpenJsonBase64Truncated(2) : SimulatedSqlException.OpenJsonNotBase64())
@@ -559,7 +569,7 @@ internal sealed partial class Selection
         // syntax error anywhere in it is reported ahead of a malformed path,
         // as real's compile reports it (probed 2026-10-25 against SQL Server
         // 2025: `v int N'$.' + x` is Msg 102 near '+').
-        var columns = new List<(string Name, SqlType Type, string Path, bool AsJson, bool WrittenDecimal)>();
+        var columns = new List<(string Name, SqlType Type, string Path, bool AsJson, bool WrittenDecimal, bool WrittenNumeric)>();
         while (true)
         {
             // A reserved table-hint word where a column name belongs is the
@@ -606,7 +616,7 @@ internal sealed partial class Selection
             if (context.Token is Name)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
 
-            var (resolvedType, _, _, _) = Simulation.ResolveTypeReference(
+            var (resolvedType, _, _, aliasType) = Simulation.ResolveTypeReference(
                 context.Batch, qualifiedTypeName, typeNameToken, declaredMaxLength, declaredScale,
                 index: columns.Count + 1, TypeSpecSite.Column, columnName: columnName);
 
@@ -695,7 +705,8 @@ internal sealed partial class Selection
             }
 
             columns.Add((columnName, resolvedType, path, asJson,
-                resolvedType is DecimalSqlType && typeNameToken.Value.Equals("decimal", StringComparison.OrdinalIgnoreCase)));
+                resolvedType is DecimalSqlType && typeNameToken.Value.Equals("decimal", StringComparison.OrdinalIgnoreCase),
+                resolvedType is DecimalSqlType && (aliasType?.SpelledNumeric ?? typeNameToken.Value.Equals("numeric", StringComparison.OrdinalIgnoreCase))));
 
             if (context.Token is Operator { Character: ')' })
                 break;
@@ -703,7 +714,7 @@ internal sealed partial class Selection
                 throw SimulatedSqlException.SyntaxErrorNear(context);
         }
 
-        return [.. columns.Select(static column => new OpenJsonColumn(column.Name, column.Type, JsonPath.Parse(column.Path), column.AsJson) { WrittenDecimal = column.WrittenDecimal })];
+        return [.. columns.Select(static column => new OpenJsonColumn(column.Name, column.Type, JsonPath.Parse(column.Path), column.AsJson) { WrittenDecimal = column.WrittenDecimal, WrittenNumeric = column.WrittenNumeric })];
     }
 }
 
@@ -725,4 +736,7 @@ internal sealed class OpenJsonColumn(string name, SqlType type, JsonPath path, b
 
     /// <summary>Whether the column's type was written <c>decimal</c>, the name its conversion errors carry.</summary>
     public bool WrittenDecimal;
+
+    /// <summary>Whether it was written <c>numeric</c>, or as an alias of one, which is how the column reads.</summary>
+    public bool WrittenNumeric;
 }

@@ -128,7 +128,7 @@ partial class Simulation
             if (replaced is not null)
                 table.JsonIndexes.Insert(position, replaced);
         });
-        RecordDdlEvent(context, "CREATE_INDEX", EventSchemaName(tableName), indexName, "INDEX", table.Name, "TABLE");
+        RecordDdlEvent(context, "CREATE_JSON_INDEX", EventSchemaName(tableName), indexName, "JSON INDEX", table.Name, "TABLE");
         return true;
     }
 

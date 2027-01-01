@@ -208,9 +208,10 @@ internal sealed partial class ConvertExpression : Expression
                     var prefix = style == 1 ? 2 : 0;
                     coerced = SqlValue.FromString(renderTarget, coerced.AsString[..(max < prefix ? 0 : prefix + ((max - prefix) / 2 * 2))]);
                 }
-                // The Hijri month's name isn't in most code pages (probed
-                // 2026-12-30 against SQL Server 2025: question marks).
-                if (style == 130 && renderTarget is VarcharSqlType)
+                // The Hijri month's name isn't in most code pages, nor a
+                // Russian one's (probed 2026-12-30 and 2027-01-01 against SQL
+                // Server 2025: question marks).
+                if (sourceValue.Type.Category == SqlTypeCategory.DateTime && renderTarget is VarcharSqlType && !coerced.IsNull && !System.Text.Ascii.IsValid(coerced.AsString))
                     coerced = RowEncoder.StorageForm(coerced, renderTarget.WithCollation(budgetCollation ?? dbCollation, Coercibility.CoercibleDefault));
                 coerced = Cast.EnforceTargetMaxLength(coerced, renderTarget, renderLength, sourceValue, budgetCollation);
                 if (renderTarget != this.targetType)

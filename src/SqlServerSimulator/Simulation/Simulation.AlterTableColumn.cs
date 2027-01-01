@@ -596,13 +596,13 @@ partial class Simulation
             }
             if (batch.Connection.Simulation.DeclaresColumnEncryption)
                 Parser.Expressions.Reference.RejectEncryptedArguments(pc.Expression, ResolveReference, batch);
+            Parser.Expressions.Reference.MarkNumericSpelled(pc.Expression, name =>
+                Array.Exists(table.Columns, peer => peer.SpelledNumeric && collation.Equals(peer.Name, name.Leaf))
+                || heapColumns.Exists(peer => peer is { SpelledNumeric: true } && collation.Equals(peer.Name, name.Leaf)));
             var computedType = pc.Expression.GetSqlType(batch, ResolveReference);
             if (UnresolvedCollation.On(computedType) is { } conflict)
                 throw SimulatedSqlException.UnresolvedCollationInOutputColumn(conflict.RightName, conflict.LeftName, conflict.OperatorName, "ALTER TABLE", table.Columns.Length + pc.Index + 1, state: 16);
             var inferredNullable = pc.Expression.ResultIsNullable(new NullabilityContext(batch, ResolveReferenceNullable, ResolveReference));
-            Parser.Expressions.Reference.MarkNumericSpelled(pc.Expression, name =>
-                Array.Exists(table.Columns, peer => peer.SpelledNumeric && collation.Equals(peer.Name, name.Leaf))
-                || heapColumns.Exists(peer => peer is { SpelledNumeric: true } && collation.Equals(peer.Name, name.Leaf)));
             heapColumns[pc.Index] = new HeapColumn(pc.Name, computedType, maxLength: null, nullable: pc.Nullable && inferredNullable, computedExpression: pc.Expression, isPersisted: pc.Persisted, computedDefinition: pc.Definition,
                 spelledNumeric: computedType is DecimalSqlType && pc.Expression.ResultReportsNumeric)
             {

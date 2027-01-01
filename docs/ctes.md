@@ -8,6 +8,7 @@ CTE name shadows a real table for the prefixed statement.
 Multiple comma-separated CTEs cascade — later ones see earlier ones.
 
 **Recursive form**: anchor branches (no self-ref) run once into a seed rowset; recursive branches (one self-ref each) iterate against the previous rowset until empty or the limit trips Msg 530.
+A parenthesized `UNION ALL` brings its branches as members of their own, so `… UNION ALL (SELECT 7 UNION ALL SELECT a + 1 FROM c)` has a second anchor (probed 2027-01-01 against SQL Server 2025).
 Each iteration's rows are in hand as it starts, so a few of them drive the join to the next level, seeking it, wherever the member's FROM names the CTE (`FROM o JOIN c ON o.pid = c.id`).
 The limit is 100 levels unless the statement's `OPTION (MAXRECURSION N)` says otherwise, `0` lifting it.
 It is the statement's (`RecursionLimit`), so it governs the recursive CTEs of whatever real inlines into the statement, however deep — a view it reads or writes through, an inline function, a scalar function that inlines — and none of a multi-statement function's or another scalar function's, whose statements are their own (probed 2026-12-31 against SQL Server 2025).
@@ -22,6 +23,8 @@ Errors:
 - **Msg 247**: anchor branch appears after a recursive branch.
 - **Msg 252**: self-reference but no top-level UNION ALL splitting it from an anchor; also fires when UNION-without-ALL is used between branches.
 - **Msg 253**: one recursive branch references the CTE more than once.
+- **Msg 466** for a `UNION` and **Msg 5336** for a self-reference on the right of an `EXCEPT`, wherever in the recursive member they stand, a subquery included (probed 2027-01-01 against SQL Server 2025).
+  Real reports every construct it refuses there (`DISTINCT`, `TOP`, an outer join, grouping, `UNION`) where the simulator stops at the first.
 - **Msg 530**: MAXRECURSION exceeded, which ends the batch and rolls its transaction back (probed 2026-12-31 against SQL Server 2025).
 - **Msg 8155** for each column with no name, in the body or a list, whether or not anything reads the CTE (probed 2026-12-27 against SQL Server 2025).
 - **Msg 239** duplicate CTE name; **Msg 8158**/**8159** rename-list count mismatch; **Msg 1033** ORDER BY in CTE body without TOP/OFFSET/FETCH.

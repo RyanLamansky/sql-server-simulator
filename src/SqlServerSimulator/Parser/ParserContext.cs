@@ -341,7 +341,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// an <c>IN</c> list, an <c>OR</c>, a <c>LIKE</c>, a comparison of two
     /// constants, a subquery, an <c>OPTION</c> clause, a <c>TABLESAMPLE</c>,
     /// an index hint or one of the built-ins
-    /// <see cref="Expression.BlocksSimpleParameterization"/> names (probed
+    /// <see cref="Expression.BlocksSimpleParameterization(ReadOnlySpan{char})"/> names (probed
     /// 2026-10-04 against SQL Server 2025). The statement's own structure is
     /// judged by <see cref="Selection.SimplyParameterizable"/>.
     /// </summary>
@@ -1052,6 +1052,9 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// sites rather than read off the branch's own plan.
     /// </remarks>
     public RecursiveMemberConstructs RecursiveBranchConstructs;
+
+    /// <summary>How many references a recursive CTE's members have made to it, which whoever parses a part of one counts by difference.</summary>
+    public int RecursiveReferencesParsed;
 
     /// <summary>
     /// When true, <see cref="Expression.Parse(ParserContext)"/>'s postfix

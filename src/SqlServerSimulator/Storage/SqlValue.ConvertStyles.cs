@@ -63,7 +63,7 @@ internal readonly partial struct SqlValue
     private static string FormatDateSourceWithStyle(DateOnly date, int style, string targetWord) => style switch
     {
         0 or 100 or 9 or 109 => FormatLegacyDate(date),
-        13 or 113 => string.Create(CultureInfo.InvariantCulture, $"{date:dd MMM yyyy}"),
+        13 or 113 => $"{date.Day:00} {ShortMonth(date.Month)} {date.Year:0000}",
         20 or 21 or 23 or 25 or 120 or 121 or 126 or 127 => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         22 or 1 => date.ToString("MM/dd/yy", CultureInfo.InvariantCulture),
         101 => date.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
@@ -76,10 +76,10 @@ internal readonly partial struct SqlValue
         5 => date.ToString("dd-MM-yy", CultureInfo.InvariantCulture),
         105 => date.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
         // The day is zero-padded (probed 2026-09-26 against SQL Server 2025).
-        6 => date.ToString("dd MMM yy", CultureInfo.InvariantCulture),
-        106 => date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture),
-        7 => date.ToString("MMM dd, yy", CultureInfo.InvariantCulture),
-        107 => date.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture),
+        6 => $"{date.Day:00} {ShortMonth(date.Month)} {date.Year % 100:00}",
+        106 => $"{date.Day:00} {ShortMonth(date.Month)} {date.Year:0000}",
+        7 => $"{ShortMonth(date.Month)} {date.Day:00}, {date.Year % 100:00}",
+        107 => $"{ShortMonth(date.Month)} {date.Day:00}, {date.Year:0000}",
         10 => date.ToString("MM-dd-yy", CultureInfo.InvariantCulture),
         110 => date.ToString("MM-dd-yyyy", CultureInfo.InvariantCulture),
         11 => date.ToString("yy/MM/dd", CultureInfo.InvariantCulture),
@@ -110,7 +110,7 @@ internal readonly partial struct SqlValue
         {
             0 or 100 => $"{FormatLegacyDate(date)} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: false, ':', "", spaceBeforeAmPm: false)}",
             9 or 109 => $"{FormatLegacyDate(date)} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, ':', frac, spaceBeforeAmPm: false)}",
-            13 or 113 => string.Create(CultureInfo.InvariantCulture, $"{date:dd MMM yyyy} {Format24HourTime(time, ':', frac)}"),
+            13 or 113 => $"{date.Day:00} {ShortMonth(date.Month)} {date.Year:0000} {Format24HourTime(time, ':', frac)}",
             20 or 120 => string.Create(CultureInfo.InvariantCulture, $"{date:yyyy-MM-dd} {Format24HourTime(time, '.', "")}"),
             21 or 25 or 121 => string.Create(CultureInfo.InvariantCulture, $"{date:yyyy-MM-dd} {Format24HourTime(time, '.', frac)}"),
             22 => string.Create(CultureInfo.InvariantCulture, $"{date:MM/dd/yy} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', "", spaceBeforeAmPm: true)}"),
@@ -140,7 +140,7 @@ internal readonly partial struct SqlValue
         {
             0 or 100 => $"{FormatLegacyDate(date)} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: false, '.', "", spaceBeforeAmPm: false)}",
             9 or 109 => $"{FormatLegacyDate(date)} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', frac, spaceBeforeAmPm: false)}",
-            13 or 113 => string.Create(CultureInfo.InvariantCulture, $"{date:dd MMM yyyy} {Format24HourTime(time, '.', frac)}"),
+            13 or 113 => $"{date.Day:00} {ShortMonth(date.Month)} {date.Year:0000} {Format24HourTime(time, '.', frac)}",
             20 or 120 => string.Create(CultureInfo.InvariantCulture, $"{date:yyyy-MM-dd} {Format24HourTime(time, '.', "")}"),
             21 or 25 or 121 => string.Create(CultureInfo.InvariantCulture, $"{date:yyyy-MM-dd} {Format24HourTime(time, '.', frac)}"),
             22 => string.Create(CultureInfo.InvariantCulture, $"{date:MM/dd/yy} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', "", spaceBeforeAmPm: true)}"),
@@ -202,7 +202,7 @@ internal readonly partial struct SqlValue
             22 => string.Create(CultureInfo.InvariantCulture, $"{date:MM/dd/yy} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', "", spaceBeforeAmPm: true)} {offset}"),
             130 => $"{FormatHijriDateOnly(dto.DateTime, withMonthName: true)} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', frac, spaceBeforeAmPm: false)} {offset}",
             131 => $"{FormatHijriDateOnly(dto.DateTime, withMonthName: false)} {FormatAmPm12HourTime(time, paddedHour: true, includeSeconds: true, '.', frac, spaceBeforeAmPm: false)} {offset}",
-            13 or 113 => string.Create(CultureInfo.InvariantCulture, $"{date:dd MMM yyyy} {Format24HourTime(time, '.', frac)} {offset}"),
+            13 or 113 => $"{date.Day:00} {ShortMonth(date.Month)} {date.Year:0000} {Format24HourTime(time, '.', frac)} {offset}",
             14 or 114 => $"{Format24HourTime(time, '.', frac)} {offset}",
             8 or 24 or 108 => $"{Format24HourTime(time, '.', "")} {offset}",
             20 or 120 => string.Create(CultureInfo.InvariantCulture, $"{date:yyyy-MM-dd} {Format24HourTime(time, '.', "")} {offset}"),
@@ -235,7 +235,14 @@ internal readonly partial struct SqlValue
     /// (single-digit days get a leading space).
     /// </summary>
     private static string FormatLegacyDate(DateOnly date) =>
-        string.Format(CultureInfo.InvariantCulture, "{0:MMM} {1,2} {0:yyyy}", date.ToDateTime(TimeOnly.MinValue), date.Day);
+        $"{ShortMonth(date.Month)} {date.Day,2} {date.Year:0000}";
+
+    /// <summary>
+    /// A month's short name in the session's language, as
+    /// <c>sys.syslanguages</c> has it, which every style writes that names a
+    /// month but the Hijri one (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static string ShortMonth(int month) => DateTextSettings.Current.Language.ShortMonthNames[month - 1];
 
     /// <summary>
     /// 12-hour time-of-day formatter for AM/PM styles. <paramref name="paddedHour"/>

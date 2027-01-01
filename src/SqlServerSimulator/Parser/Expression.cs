@@ -2481,13 +2481,8 @@ internal abstract class Expression : ExpressionNode
     /// </summary>
     private static AtAtKeyword MarkOpeningAtAt(ParserContext context, AtAtKeyword keyword)
     {
-        // The @@ functions real's simple parameterization declines a statement
-        // for (probed 2026-10-04 against SQL Server 2025).
-        if (keyword is AtAtKeyword.Dbts or AtAtKeyword.Error or AtAtKeyword.FetchStatus or AtAtKeyword.Identity
-            or AtAtKeyword.NestLevel or AtAtKeyword.ProcId or AtAtKeyword.RowCount)
-        {
+        if (BlocksSimpleParameterization(keyword))
             context.SimpleParameterizationBlocked = true;
-        }
         if (keyword is not (AtAtKeyword.CursorRows or AtAtKeyword.Error or AtAtKeyword.FetchStatus or AtAtKeyword.RowCount or AtAtKeyword.TranCount))
             context.Batch.CurrentStatement.MarkOpensTransaction();
         return keyword;
@@ -2533,28 +2528,43 @@ internal abstract class Expression : ExpressionNode
         _ => false,
     };
 
+    /// <summary>The <c>@@</c> functions real's simple parameterization declines a statement for (probed 2026-10-04 against SQL Server 2025).</summary>
+    internal static bool BlocksSimpleParameterization(AtAtKeyword keyword) =>
+        keyword is AtAtKeyword.Dbts or AtAtKeyword.Error or AtAtKeyword.FetchStatus or AtAtKeyword.Identity
+            or AtAtKeyword.NestLevel or AtAtKeyword.ProcId or AtAtKeyword.RowCount;
+
     /// <summary>
     /// The built-ins real's simple parameterization declines a statement for,
-    /// so a literal elsewhere in it stays a literal (probed 2026-10-04 against
-    /// SQL Server 2025, reading each one's showplan for a parameterized text):
-    /// most string, date-part and JSON functions among them, where the
+    /// so a literal elsewhere in it stays a literal and its errors keep lines of
+    /// their own (probed 2026-10-04 and 2027-01-01 against SQL Server 2025, by
+    /// each one's showplan and by the line of an error beside it): most
+    /// string, date-part and JSON functions among them, where the
     /// arithmetic, conversion and metadata built-ins outside this list
     /// parameterize. Read through <see cref="ParserContext.SimpleParameterizationBlocked"/>.
     /// </summary>
     internal static bool BlocksSimpleParameterization(ReadOnlySpan<char> uppercaseName) => uppercaseName switch
     {
-        "APPLOCK_MODE" or "BINARY_CHECKSUM" or "CEILING" or "CHARINDEX" or "CHECKSUM" or "CHOOSE" or "COLLATIONPROPERTY"
-            or "CONCAT" or "CONCAT_WS" or "CONTEXT_INFO" or "CURSOR_STATUS" or "DATABASEPROPERTYEX" or "DATALENGTH"
-            or "DATEADD" or "DATEDIFF" or "DATEDIFF_BIG" or "DATEFROMPARTS" or "DATENAME" or "DATEPART"
-            or "DATETIMEFROMPARTS" or "DATETRUNC" or "DATE_BUCKET" or "DAY" or "DIFFERENCE" or "ERROR_MESSAGE"
-            or "ERROR_NUMBER" or "FORMATMESSAGE" or "GETANSINULL" or "GREATEST" or "HASHBYTES" or "IDENT_CURRENT"
-            or "IDENT_SEED" or "ISDATE" or "ISJSON" or "ISNULL" or "ISNUMERIC" or "JSON_ARRAY" or "JSON_MODIFY"
-            or "JSON_OBJECT" or "JSON_QUERY" or "JSON_VALUE" or "LEAST" or "LEFT" or "LEN" or "LOWER" or "LTRIM"
-            or "MONTH" or "OBJECT_ID" or "PARSE" or "PATINDEX" or "RAND" or "REGEXP_COUNT" or "REGEXP_REPLACE"
-            or "REPLACE" or "REPLICATE" or "REVERSE" or "RIGHT" or "ROWCOUNT_BIG" or "RTRIM" or "SCHEMA_NAME"
-            or "SERVERPROPERTY" or "SESSION_CONTEXT" or "SOUNDEX" or "SPACE" or "SQL_VARIANT_PROPERTY" or "STR"
+        "APPLOCK_MODE" or "ASSEMBLYPROPERTY" or "BASE64_DECODE" or "BASE64_ENCODE" or "BINARY_CHECKSUM" or "BIT_COUNT"
+            or "CEILING" or "CHARINDEX" or "CHECKSUM" or "CHOOSE" or "COLLATIONPROPERTY" or "CONCAT" or "CONCAT_WS"
+            or "CONNECTIONPROPERTY" or "CONTEXT_INFO" or "CURRENT_TRANSACTION_ID" or "CURSOR_STATUS"
+            or "DATABASEPROPERTYEX" or "DATALENGTH" or "DATEADD" or "DATEDIFF" or "DATEDIFF_BIG" or "DATEFROMPARTS"
+            or "DATENAME" or "DATEPART" or "DATETIME2FROMPARTS" or "DATETIMEFROMPARTS" or "DATETIMEOFFSETFROMPARTS"
+            or "DATETRUNC" or "DATE_BUCKET" or "DAY" or "DIFFERENCE" or "EDGE_ID_FROM_PARTS" or "EDIT_DISTANCE"
+            or "EDIT_DISTANCE_SIMILARITY" or "ERROR_LINE" or "ERROR_MESSAGE" or "ERROR_NUMBER" or "ERROR_PROCEDURE"
+            or "ERROR_SEVERITY" or "ERROR_STATE" or "FORMATMESSAGE" or "GETANSINULL" or "GET_BIT"
+            or "GRAPH_ID_FROM_EDGE_ID" or "GRAPH_ID_FROM_NODE_ID" or "GREATEST" or "HASHBYTES" or "IDENT_CURRENT"
+            or "IDENT_INCR" or "IDENT_SEED" or "ISDATE" or "ISJSON" or "ISNULL" or "ISNUMERIC"
+            or "JARO_WINKLER_DISTANCE" or "JARO_WINKLER_SIMILARITY" or "JSON_ARRAY" or "JSON_CONTAINS" or "JSON_MODIFY"
+            or "JSON_OBJECT" or "JSON_PATH_EXISTS" or "JSON_QUERY" or "JSON_VALUE" or "LEAST" or "LEFT" or "LEFT_SHIFT"
+            or "LEN" or "LOWER" or "LTRIM" or "MONTH" or "NODE_ID_FROM_PARTS" or "OBJECTPROPERTYEX"
+            or "OBJECT_DEFINITION" or "OBJECT_ID" or "OBJECT_ID_FROM_EDGE_ID" or "OBJECT_ID_FROM_NODE_ID" or "PARSE"
+            or "PATINDEX" or "PWDENCRYPT" or "RAND" or "REGEXP_COUNT" or "REGEXP_INSTR" or "REGEXP_LIKE"
+            or "REGEXP_REPLACE" or "REGEXP_SUBSTR" or "REPLACE" or "REPLICATE" or "REVERSE" or "RIGHT" or "RIGHT_SHIFT"
+            or "ROWCOUNT_BIG" or "RTRIM" or "SCHEMA_ID" or "SCHEMA_NAME" or "SERVERPROPERTY" or "SESSION_CONTEXT"
+            or "SET_BIT" or "SMALLDATETIMEFROMPARTS" or "SOUNDEX" or "SPACE" or "SQL_VARIANT_PROPERTY" or "STR"
             or "STRING_ESCAPE" or "STUFF" or "SUBSTRING" or "SWITCHOFFSET" or "TIMEFROMPARTS" or "TODATETIMEOFFSET"
-            or "TRANSLATE" or "TRIM" or "TRY_PARSE" or "UPPER" or "XACT_STATE" or "YEAR" => true,
+            or "TRANSLATE" or "TRIM" or "TRY_PARSE" or "TYPE_ID" or "UPPER" or "VECTOR_DISTANCE" or "XACT_STATE"
+            or "YEAR" => true,
         _ => false,
     };
 

@@ -208,4 +208,40 @@ public sealed class SetLanguageTests
         _ = command.ExecuteNonQuery();
         CollectionAssert.AreEqual(new[] { "Die Spracheneinstellung wurde in Deutsch geändert.", "Changed language setting to us_english." }, messages);
     }
+
+    /// <summary>
+    /// Every style naming a month writes the session language's short name,
+    /// as a <c>CAST</c>, a <c>PRINT</c> and a concatenation do (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("dutch", "convert(varchar(30), @d, 0)", "mei 12 2011  3:16PM")]
+    [DataRow("dutch", "convert(varchar(30), @d, 6)", "12 mei 11")]
+    [DataRow("dutch", "convert(varchar(30), @d, 7)", "mei 12, 11")]
+    [DataRow("dutch", "convert(varchar(30), @d, 106)", "12 mei 2011")]
+    [DataRow("dutch", "convert(varchar(30), @d, 107)", "mei 12, 2011")]
+    [DataRow("dutch", "convert(varchar(40), @d, 109)", "mei 12 2011  3:16:17:123PM")]
+    [DataRow("dutch", "convert(varchar(40), @d, 113)", "12 mei 2011 15:16:17:123")]
+    [DataRow("dutch", "convert(varchar(40), cast(@d as datetime2(0)), 113)", "12 mei 2011 15:16:17")]
+    [DataRow("dutch", "convert(varchar(40), cast(@d as datetimeoffset(0)), 113)", "12 mei 2011 15:16:17 +00:00")]
+    [DataRow("dutch", "convert(varchar(40), cast(@d as date), 113)", "12 mei 2011")]
+    [DataRow("dutch", "cast(@d as varchar(30))", "mei 12 2011  3:16PM")]
+    [DataRow("dutch", "concat('x', @d)", "xmei 12 2011  3:16PM")]
+    [DataRow("german", "convert(varchar(30), cast('20110302' as date), 106)", "02 Mär 2011")]
+    [DataRow("russian", "convert(nvarchar(30), @d, 106)", "12 май 2011")]
+    [DataRow("russian", "convert(varchar(30), @d, 106)", "12 ??? 2011")]
+    [DataRow("japanese", "convert(varchar(30), @d, 106)", "12 05 2011")]
+    [DataRow("us_english", "convert(varchar(30), @d, 106)", "12 May 2011")]
+    public void AMonthIsWrittenInTheLanguage(string language, string expression, string expected)
+        => AreEqual(expected, Scalar($"declare @d datetime = '20110512 15:16:17.123'; set language {language}; select {expression}"));
+
+    /// <summary>A computed column over a month's name follows the session that reads it.</summary>
+    [TestMethod]
+    public void AComputedMonthFollowsTheReader()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (d datetime, c as convert(varchar(30), d, 106)); insert t values ('20110512')");
+        AreEqual("12 May 2011", sim.ExecuteScalar("select c from t"));
+        AreEqual("12 mai 2011", sim.ExecuteScalar("set language french; select c from t where convert(varchar(30), d, 106) = '12 mai 2011'"));
+    }
 }

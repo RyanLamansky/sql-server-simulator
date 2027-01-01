@@ -309,6 +309,21 @@ internal sealed partial class BatchContext
     public Schema? DefiningModuleSchema;
 
     /// <summary>
+    /// Refuses the three-part name an <c>ALTER TABLE</c> or <c>TRUNCATE
+    /// TABLE</c> gives its table when the database isn't there, which real does
+    /// as the batch compiles, in a branch not taken too, and for a module as it
+    /// is called (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public void RequireNamedDatabase(MultiPartName table)
+    {
+        if (table.Count == 3 && table[0] is { Length: > 0 } database && !table.Leaf.StartsWith('#') && !(this.CreateTimeBinding && !this.CompilingForRun)
+            && !this.Connection.Simulation.Databases.ContainsKey(database))
+        {
+            throw SimulatedSqlException.NamedDatabaseMissing(database);
+        }
+    }
+
+    /// <summary>
     /// Set by the dispatch loop for a statement that resolves its names as the
     /// caller does even inside a module body (see <see cref="ModuleSchema"/>):
     /// DDL, <c>EXEC</c> and the permission statements.

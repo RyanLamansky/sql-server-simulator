@@ -859,9 +859,11 @@ partial class Simulation
             int? declaredMaxLength;
             (XmlSchemaCollection Collection, bool Document)? xmlType = null;
             var typeResolved = true;
+            var spelledNumeric = IsNumericTypeWord(defContext);
             try
             {
-                (type, declaredMaxLength, _) = ParseProcedureParameterType(defContext, parameters.Count + 1, "@" + name.Value, out xmlType);
+                (type, declaredMaxLength, var aliasType) = ParseProcedureParameterType(defContext, parameters.Count + 1, "@" + name.Value, out xmlType);
+                spelledNumeric = aliasType?.SpelledNumeric ?? spelledNumeric;
             }
             catch (SimulatedSqlException error) when (error.Number == 2715)
             {
@@ -893,7 +895,7 @@ partial class Simulation
             // Server 2025).
             if (parameters.Exists(declared => BatchContext.VariableNameComparer.Equals(declared.Name, name.Value)))
                 throw SimulatedSqlException.VariableAlreadyDeclared(name.Value);
-            parameters.Add(new SpExecuteSqlParam(name.Value, type, declaredMaxLength, isOutput, defaultValue, xml: xmlType));
+            parameters.Add(new SpExecuteSqlParam(name.Value, type, declaredMaxLength, isOutput, defaultValue, xml: xmlType, spelledNumeric: spelledNumeric));
 
             if (defContext.Token is Operator { Character: ',' })
             {
@@ -1285,7 +1287,7 @@ partial class Simulation
     /// sp_executesql params have no defaults — every declared param must be
     /// bound by a positional/named arg.
     /// </summary>
-    private readonly struct SpExecuteSqlParam(string name, SqlType type, int? declaredMaxLength, bool isOutput, SqlValue? defaultValue, TableType? tableType = null, (XmlSchemaCollection Collection, bool Document)? xml = null, bool isCursor = false)
+    private readonly struct SpExecuteSqlParam(string name, SqlType type, int? declaredMaxLength, bool isOutput, SqlValue? defaultValue, TableType? tableType = null, (XmlSchemaCollection Collection, bool Document)? xml = null, bool isCursor = false, bool spelledNumeric = false)
     {
         /// <summary>Whether it is declared <c>CURSOR</c>, <see cref="Type"/> then standing for nothing.</summary>
         public readonly bool IsCursor = isCursor;
@@ -1315,6 +1317,6 @@ partial class Simulation
 
         /// <summary><see cref="NewSlot()"/> of <paramref name="type"/>, the parameter's own or its ciphertext's.</summary>
         public VariableSlot NewSlot(SqlType type) =>
-            new(type, this.DeclaredMaxLength, SqlValue.Null(type), parameter: null) { XmlSchemaCollection = this.Xml?.Collection, XmlDocument = this.Xml?.Document ?? false };
+            new(type, this.DeclaredMaxLength, SqlValue.Null(type), parameter: null) { SpelledNumeric = spelledNumeric, XmlSchemaCollection = this.Xml?.Collection, XmlDocument = this.Xml?.Document ?? false };
     }
 }

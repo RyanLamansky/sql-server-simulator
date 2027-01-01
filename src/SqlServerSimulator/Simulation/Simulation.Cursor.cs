@@ -657,18 +657,16 @@ partial class Simulation
             {
                 if (context.GetNextRequired() is not AtPrefixedString variable)
                     throw SimulatedSqlException.SyntaxErrorNear(context);
+                // One not declared is refused as the batch compiles, and the
+                // parser reads on past it (probed 2027-01-01 against SQL
+                // Server 2025).
+                if (!batch.HasCursorVariable(variable.Value))
+                    _ = batch.GetVariableSlot(variable.Value);
                 intoVariables.Add(variable.Value);
                 context.MoveNextOptional();
             } while (context.Token is Operator { Character: ',' });
             if (!EndsStatement(context.Token) && !IsLabelDeclaration(context))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
-            // One not declared is refused as the batch compiles (probed
-            // 2027-01-01 against SQL Server 2025).
-            foreach (var target in intoVariables)
-            {
-                if (!batch.HasCursorVariable(target))
-                    _ = batch.GetVariableSlot(target);
-            }
         }
         else
         {
