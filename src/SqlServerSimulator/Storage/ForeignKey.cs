@@ -41,6 +41,7 @@ internal sealed class ForeignKey(
     int[] childColumnOrdinals,
     HeapTable referencedTable,
     int[] referencedColumnOrdinals,
+    int keyIndexId,
     ReferentialAction deleteAction,
     ReferentialAction updateAction,
     bool isSystemNamed,
@@ -92,6 +93,17 @@ internal sealed class ForeignKey(
     /// that the FK targets, paired position-wise with <see cref="ChildColumnOrdinals"/>.
     /// </summary>
     public readonly int[] ReferencedColumnOrdinals = referencedColumnOrdinals;
+
+    /// <summary>
+    /// The <c>index_id</c>, on <see cref="ReferencedTable"/>, of the key or
+    /// unique index the FK is bound to, chosen as it is made
+    /// (<c>Simulation.KeyIndexFor</c>) and kept: another over the same columns
+    /// may come and go, and this one can't be dropped, redefined or made
+    /// clustered (probed 2027-01-01 against SQL Server 2025).
+    /// Mutable for <c>RESTORE DATABASE</c>, which makes the key again and then
+    /// binds it as it was.
+    /// </summary>
+    public int KeyIndexId = keyIndexId;
 
     public readonly ReferentialAction DeleteAction = deleteAction;
 

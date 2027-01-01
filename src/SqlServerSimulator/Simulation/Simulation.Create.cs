@@ -590,10 +590,12 @@ partial class Simulation
         // back atomically only after the per-FK validation completes.
         try
         {
-            if (pendingForeignKeys.Count > 0)
-                ResolveForeignKeys(heapTable, pendingForeignKeys, context);
+            // A foreign key to the table itself may rest on an index the same
+            // statement declares (probed 2027-01-01 against SQL Server 2025).
             if (pendingIndexes.Count > 0)
                 AddInlineIndexes(context.Batch, heapTable, tableName.ToString(), pendingIndexes, indexObjectIds);
+            if (pendingForeignKeys.Count > 0)
+                ResolveForeignKeys(heapTable, pendingForeignKeys, context);
             if (pendingEdgeConstraints.Count > 0)
                 heapTable.EdgeConstraints.AddRange([.. ResolveEdgeConstraints(context, heapTable, pendingEdgeConstraints)]);
         }
@@ -5276,6 +5278,7 @@ partial class Simulation
             // column list was omitted, default to the parent's PRIMARY KEY
             // columns (real SQL Server's behavior).
             int[] refOrdinals;
+            KeyConstraint? impliedKey = null;
             if (pf.ReferencedColumnNames.Length == 0)
             {
                 // The implied column list is the referenced table's primary
@@ -5288,6 +5291,7 @@ partial class Simulation
                         pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)),
                         pf.ReferencedTable.ToString());
                 refOrdinals = [.. pk.FullOrdinals];
+                impliedKey = pk;
             }
             else
             {
@@ -5333,11 +5337,20 @@ partial class Simulation
             }
 
             // Referenced columns must form a PRIMARY KEY or UNIQUE constraint,
-            // or an enabled unfiltered unique index (Msg 1776), matched in
-            // declared order — see ReferencedColumnsFormKey.
+            // or an enabled unfiltered unique index (Msg 1776) — see
+            // KeyIndexFor. With no columns written it is the primary key
+            // itself, which a disabled one can't be (probed 2027-01-01).
             // The message names the table as the key wrote it (probed
             // 2026-10-04 against SQL Server 2025: 'dbo.t' for dbo.t).
-            if (!ReferencedColumnsFormKey(referencedTable, refOrdinals))
+            if (impliedKey is { IsDisabled: true })
+            {
+                throw SimulatedSqlException.ForeignKeyReferencesDisabledPrimaryKey(
+                    pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)),
+                    pf.ReferencedTable.ToString(),
+                    impliedKey.Name);
+            }
+            referencedTable.SettleIndexIds();
+            if ((impliedKey?.IndexId ?? KeyIndexFor(referencedTable, refOrdinals)) is not { } keyIndexId)
             {
                 throw SimulatedSqlException.ForeignKeyNoMatchingKey(
                     pf.ReferencedTable.ToString(),
@@ -5438,6 +5451,7 @@ partial class Simulation
                 pf.ChildFullOrdinals,
                 referencedTable,
                 refOrdinals,
+                keyIndexId,
                 pf.DeleteAction,
                 pf.UpdateAction,
                 isSystemNamed: pf.ConstraintName is null,
@@ -5474,42 +5488,33 @@ partial class Simulation
         return null;
     }
 
-    private static bool ReferencedColumnsFormKey(HeapTable referencedTable, int[] refFullOrdinals)
+    /// <summary>
+    /// The <c>index_id</c> of the key or unique index a foreign key over
+    /// <paramref name="ordinals"/> is bound to, null where no enabled,
+    /// unfiltered one has exactly those key columns in that order (so
+    /// <c>REFERENCES p(y, x)</c> doesn't take a <c>UNIQUE (x, y)</c>), however
+    /// each sorts and whatever it includes. Of several, real takes a
+    /// nonclustered one before the clustered, and then the lowest id (probed
+    /// 2026-10-02 and 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static int? KeyIndexFor(HeapTable table, int[] ordinals)
     {
-        foreach (var key in referencedTable.KeyConstraints)
+        int? clustered = null;
+        foreach (var identity in table.IndexIdentities())
         {
-            // Order-sensitive: the referenced column list must match a key's
-            // columns in declared order. Probe-confirmed against SQL Server
-            // 2025 — REFERENCES p(y, x) against UNIQUE (x, y) raises Msg 1776,
-            // so the earlier set-equality match accepted an FK real rejects.
-            if (key.FullOrdinals.Length == refFullOrdinals.Length && SameSequence(key.FullOrdinals, refFullOrdinals))
-                return true;
-        }
-
-        // A unique index stands in for a constraint when it is enabled and
-        // unfiltered, its keys matched in the same declared order; DESC keys
-        // and INCLUDE columns don't matter (probed 2026-10-02 against SQL
-        // Server 2025).
-        foreach (var index in referencedTable.Indexes)
-        {
-            if (index is { IsUnique: true, Filter: null, IsDisabled: false }
-                && index.KeyFullOrdinals.Length == refFullOrdinals.Length
-                && SameSequence(index.KeyFullOrdinals, refFullOrdinals))
+            var isKey = identity switch
             {
-                return true;
-            }
+                { Constraint: { IsDisabled: false } key } => key.FullOrdinals.AsSpan().SequenceEqual(ordinals),
+                { Index: { IsUnique: true, Filter: null, IsDisabled: false } index } => index.KeyFullOrdinals.AsSpan().SequenceEqual(ordinals),
+                _ => false,
+            };
+            if (!isKey)
+                continue;
+            if (identity.IndexId != 1)
+                return identity.IndexId;
+            clustered = 1;
         }
-        return false;
-
-        static bool SameSequence(int[] a, int[] b)
-        {
-            for (var i = 0; i < a.Length; i++)
-            {
-                if (a[i] != b[i])
-                    return false;
-            }
-            return true;
-        }
+        return clustered;
     }
 
     /// <summary>

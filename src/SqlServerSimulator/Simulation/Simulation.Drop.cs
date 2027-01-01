@@ -1536,7 +1536,7 @@ partial class Simulation
                     throw SimulatedSqlException.NonclusteredDropWithClusteredClause($"{tableName}.{indexName}");
                 table.SettleIndexIds();
                 var indexId = dropped.IndexId;
-                if (table.IncomingForeignKeys.Exists(fk => BuiltInResources.ResolveForeignKeyIndexId(fk) == indexId))
+                if (table.IncomingForeignKeys.Exists(fk => fk.KeyIndexId == indexId))
                     throw SimulatedSqlException.ExplicitDropIndexNotAllowed(tableName.ToString(), indexName, "FOREIGN KEY", state: 6);
                 if (table.FullTextIndex is { } fullText && context.Batch.CurrentDatabase.Collation.Equals(indexName, fullText.KeyIndexName))
                     throw SimulatedSqlException.FullTextKeyIndexDropped(dropped.Name, tableName.ToString(), state: 2);

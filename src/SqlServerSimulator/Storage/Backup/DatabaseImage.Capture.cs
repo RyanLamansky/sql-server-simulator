@@ -570,6 +570,7 @@ partial class DatabaseImage
                 NotForReplication = foreignKey.NotForReplication,
                 IsDisabled = foreignKey.IsDisabled,
                 ModifyDate = foreignKey.ModifyDate,
+                KeyIndexId = foreignKey.KeyIndexId,
             });
             var referenced = foreignKey.ReferencedTable;
             var referencedSchema = database.Schemas.Select(static pair => pair.Value).First(candidate => candidate.SchemaId == referenced.SchemaId);

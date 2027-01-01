@@ -413,7 +413,7 @@ partial class Simulation
         // A table can carry at most one clustered index — a clustered PK/UQ
         // constraint or a prior CREATE CLUSTERED INDEX. Msg 1902 names the
         // existing one (a default PK is clustered).
-        if (isClustered && replacedConstraint is null && !indexOptions.StatisticsOnly)
+        if (isClustered && replacedConstraint is not { IsClustered: true } && !indexOptions.StatisticsOnly)
         {
             var existingClustered =
                 table.KeyConstraints.FirstOrDefault(k => k.IsClustered)?.Name
@@ -451,23 +451,58 @@ partial class Simulation
             resolvedIncludeOrdinals[i] = fullOrdinal;
         }
 
+        // Nor may the unique index a foreign key is bound to become another,
+        // though it may include what it likes, or the clustered one (probed
+        // 2027-01-01 against SQL Server 2025).
+        bool IsBoundTo(int indexId) => table.IncomingForeignKeys.Exists(fk => fk.KeyIndexId == indexId);
+        if (replaced is not null && IsBoundTo(replaced.IndexId))
+        {
+            if (!isUnique || filter is not null)
+                throw SimulatedSqlException.DropExistingConstraintMismatch(replaced.Name, state: 1);
+            if (!resolvedKeyColumns.AsSpan().SequenceEqual(replaced.KeyColumns))
+                throw SimulatedSqlException.DropExistingConstraintMismatch(replaced.Name, state: 2);
+            if (isClustered && !replaced.IsClustered)
+                throw SimulatedSqlException.DropExistingReferencedToClustered();
+        }
+
         // Recreating a constraint's index keeps the constraint, so the new
         // definition has to be the one it enforces — the same key, unique,
-        // unfiltered, nothing included — and only its options change.
+        // unfiltered, nothing included — and only its options, where it is
+        // stored and whether it is clustered change, which is how a table with
+        // a clustered key is partitioned (probed 2027-01-01 against SQL Server
+        // 2025).
         if (replacedConstraint is { } constraint)
         {
             if (!isUnique || filter is not null || resolvedIncludeColumns.Length > 0
                 || resolvedKeyColumns.Length != constraint.FullOrdinals.Length
                 || resolvedKeyColumns.Where((k, i) => k.ColumnOrdinal != constraint.FullOrdinals[i] || k.IsDescending != constraint.IsDescending(i)).Any())
             {
-                throw SimulatedSqlException.DropExistingConstraintMismatch(constraint.Name);
+                throw SimulatedSqlException.DropExistingConstraintMismatch(constraint.Name, state: !isUnique || filter is not null || resolvedIncludeColumns.Length > 0 ? (byte)1 : (byte)2);
             }
-            constraint.FillFactor = indexOptions.FillFactor ?? 0;
-            constraint.IsPadded = indexOptions.PadIndex ?? false;
-            constraint.DataCompression = indexOptions.DataCompression ?? 0;
-            constraint.XmlCompression = indexOptions.XmlCompression ?? false;
-            NoteIndexBuild(context.Batch, table, constraint.IndexId);
-            BuildStatistics(context.Batch, table, statistic => ReferenceEquals(statistic.State, constraint.Statistics));
+            if (isClustered && !constraint.IsClustered && IsBoundTo(constraint.IndexId))
+                throw SimulatedSqlException.DropExistingReferencedToClustered();
+            var keyPlacement = PlacementFor(context.Batch, table, indexOptions.DataSpace);
+            RequirePartitionColumnInUniqueKey(keyPlacement, table, constraint.FullOrdinals, indexName, isConstraint: false);
+            var keyFilegroup = FilegroupFor(context.Batch, table, indexOptions.DataSpace);
+            if (keyPlacement is null)
+                RejectIndexOnEmptyFilegroup(context.Batch, table, keyFilegroup);
+            var recreated = constraint.Recreated(isClustered, indexOptions);
+            (recreated.PartitionDataCompression, recreated.PartitionXmlCompression) = PartitionCompressionsOf(keyPlacement, indexOptions, indexName);
+            table.KeyConstraints.Replace(constraint, recreated);
+            table.SettleIndexIds();
+            if (isClustered)
+            {
+                table.Partitioning = keyPlacement;
+                table.FilegroupId = keyFilegroup;
+            }
+            else
+            {
+                recreated.Partitioning = keyPlacement;
+                recreated.FilegroupId = keyFilegroup;
+            }
+            var buildsEvery = isClustered && !constraint.IsClustered;
+            NoteIndexBuild(context.Batch, table, buildsEvery ? null : recreated.IndexId);
+            BuildStatistics(context.Batch, table, statistic => buildsEvery ? statistic.User is null : ReferenceEquals(statistic.State, recreated.Statistics));
             ExtendedEvents.XeObjectEvents.NoteIndexNamed(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, table, indexName);
             RecordDdlEvent(context, "CREATE_INDEX", EventSchemaName(targetTableName), indexName, "INDEX", table.Name, "TABLE");
             return true;
@@ -521,20 +556,7 @@ partial class Simulation
         }
         var placement = PlacementFor(context.Batch, table, index.WrittenDataSpace);
         var filegroup = FilegroupFor(context.Batch, table, index.WrittenDataSpace);
-        // Partition-level options need a partitioned index (probed 2026-10-05
-        // against SQL Server 2025).
-        if (placement is null && (indexOptions.CompressionOnPartitions || indexOptions.XmlPartitionCompressions is not null))
-            throw SimulatedSqlException.PartitionNumberOnUnpartitionedCreate(indexName);
-        if (placement is not null && indexOptions.PartitionCompressions is { } compressionClauses)
-        {
-            index.PartitionDataCompression = PartitionCompression.Apply(index.DataCompression, null, placement.Fanout, compressionClauses,
-                number => SimulatedSqlException.InvalidPartitionNumber(number, indexName, placement.Fanout, kind: "index"));
-        }
-        if (placement is not null && indexOptions.XmlPartitionCompressions is { } xmlClauses)
-        {
-            index.PartitionXmlCompression = PartitionCompression.Apply(index.XmlCompression ? (byte)1 : (byte)0, null, placement.Fanout, xmlClauses,
-                number => SimulatedSqlException.InvalidPartitionNumber(number, indexName, placement.Fanout, kind: "index"), xml: true);
-        }
+        (index.PartitionDataCompression, index.PartitionXmlCompression) = PartitionCompressionsOf(placement, indexOptions, indexName);
         if (placement is null && indexOptions.StatisticsIncremental)
             throw SimulatedSqlException.StatisticsCannotBeIncremental(state: 9);
         if (IndexCoversComputedColumn(table, index))
@@ -578,6 +600,26 @@ partial class Simulation
         ExtendedEvents.XeObjectEvents.NoteIndexNamed(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, table, indexName);
         RecordDdlEvent(context, "CREATE_INDEX", EventSchemaName(targetTableName), indexName, "INDEX", table.Name, "TABLE");
         return true;
+    }
+
+    /// <summary>
+    /// Each partition's data and XML compression as <paramref name="options"/>
+    /// writes them, which needs a partitioned index (probed 2026-10-05 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static (List<byte>? Data, List<byte>? Xml) PartitionCompressionsOf(Schemas.PartitionPlacement? placement, IndexOptions options, string indexName)
+    {
+        if (placement is null)
+        {
+            return options.CompressionOnPartitions || options.XmlPartitionCompressions is not null
+                ? throw SimulatedSqlException.PartitionNumberOnUnpartitionedCreate(indexName)
+                : (null, null);
+        }
+
+        SimulatedSqlException Missing(long number) => SimulatedSqlException.InvalidPartitionNumber(number, indexName, placement.Fanout, kind: "index");
+        return (
+            options.PartitionCompressions is { } data ? PartitionCompression.Apply(options.DataCompression ?? 0, null, placement.Fanout, data, Missing) : null,
+            options.XmlPartitionCompressions is { } xml ? PartitionCompression.Apply(options.XmlCompression == true ? (byte)1 : (byte)0, null, placement.Fanout, xml, Missing, xml: true) : null);
     }
 
     /// <summary>

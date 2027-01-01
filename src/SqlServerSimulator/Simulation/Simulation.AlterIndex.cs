@@ -623,7 +623,7 @@ partial class Simulation
     {
         foreach (var fk in table.IncomingForeignKeys)
         {
-            if (fk.IsDisabled || BuiltInResources.ResolveForeignKeyIndexId(fk) != indexId)
+            if (fk.IsDisabled || fk.KeyIndexId != indexId)
                 continue;
             fk.IsDisabled = true;
             fk.IsNotTrusted = true;

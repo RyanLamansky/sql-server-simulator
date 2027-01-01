@@ -567,6 +567,9 @@ internal struct ConstraintState
     public string? Definition;
     public DateTime ModifyDate;
 
+    /// <summary>A foreign key's <see cref="ForeignKey.KeyIndexId"/>.</summary>
+    public int KeyIndexId;
+
     public readonly void Write(BinaryWriter w)
     {
         w.Write(this.Name);
@@ -576,6 +579,7 @@ internal struct ConstraintState
         w.Write(this.IsDisabled);
         BackupBinary.WriteNullable(w, this.Definition);
         w.Write(this.ModifyDate.Ticks);
+        w.Write(this.KeyIndexId);
     }
 
     public static ConstraintState Read(BinaryReader r) => new()
@@ -587,6 +591,7 @@ internal struct ConstraintState
         IsDisabled = r.ReadBoolean(),
         Definition = BackupBinary.ReadNullable(r),
         ModifyDate = new DateTime(r.ReadInt64(), DateTimeKind.Utc),
+        KeyIndexId = r.ReadInt32(),
     };
 }
 

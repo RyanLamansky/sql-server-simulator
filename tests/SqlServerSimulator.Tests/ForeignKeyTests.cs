@@ -16,6 +16,74 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class ForeignKeyTests
 {
+    private const string TwoKeys = """
+        create table p (v int not null constraint uq unique, id int not null constraint pk primary key);
+        create table c (v int constraint fk references p(v));
+        alter table p drop constraint pk;
+        alter table p add constraint pk primary key (v);
+        """;
+
+    private const string BoundTo = "select i.name from sys.foreign_keys f join sys.indexes i on i.object_id = f.referenced_object_id and i.index_id = f.key_index_id where f.name = 'fk'";
+
+    /// <summary>A foreign key stays bound to the index it was made over, so another over the same column can go (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void BoundKey_OutlastsAnotherOverTheSameColumn()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery(TwoKeys);
+        AreEqual("uq", simulation.ExecuteScalar(BoundTo));
+        _ = simulation.AssertSqlError("alter table p drop constraint uq", 3725);
+        _ = simulation.ExecuteNonQuery("alter table p drop constraint pk");
+        AreEqual("uq", simulation.ExecuteScalar("select unique_constraint_name from information_schema.referential_constraints"));
+        _ = simulation.AssertSqlError("insert c values (1)", 547);
+    }
+
+    [TestMethod]
+    public void BoundKey_SurvivesRollbackAndRestore()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery(TwoKeys);
+        _ = simulation.ExecuteNonQuery("begin tran; alter table c drop constraint fk; alter table p drop constraint uq; alter table c add constraint fk foreign key (v) references p(v); rollback");
+        AreEqual("uq", simulation.ExecuteScalar(BoundTo));
+        // Made again, it would take the nonclustered one; bound to the primary key it stays there.
+        _ = simulation.ExecuteNonQuery("alter table c drop constraint fk; alter table c add constraint fk foreign key (v) references p");
+        AreEqual("pk", simulation.ExecuteScalar(BoundTo));
+        _ = simulation.ExecuteNonQuery("backup database simulated to disk = 'bound.bak'; restore database copied from disk = 'bound.bak' with move 'simulated' to 'copied.mdf', move 'simulated_log' to 'copied.ldf'");
+        AreEqual("pk", simulation.ExecuteScalar("use copied; " + BoundTo));
+    }
+
+    /// <summary>Of several indexes: in the referenced columns' order, nonclustered before clustered, then the lowest id (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create unique clustered index a on p(v); create unique index b on p(v) include (w)", "b")]
+    [DataRow("create unique index a on p(v) include (w); create unique index b on p(v)", "a")]
+    [DataRow("create unique index a on p(v) where v > 0; create unique clustered index b on p(v)", "b")]
+    [DataRow("create unique index a on p(v); alter index a on p disable; create unique index b on p(v)", "b")]
+    [DataRow("create unique clustered index a on p(v); alter table p add constraint b primary key nonclustered (v)", "b")]
+    public void BoundKey_IsChosenAmongSeveral(string indexes, string bound)
+        => AreEqual(bound, new Simulation().ExecuteScalar($"create table p (v int not null, w int); {indexes}; create table c (v int constraint fk references p(v)); {BoundTo}"));
+
+    [TestMethod]
+    public void OwnInlineIndex_IsAKey()
+        => AreEqual("ux", new Simulation().ExecuteScalar($"create table p (v int not null, parent int constraint fk references p(v), index ux unique (v)); {BoundTo}"));
+
+    [TestMethod]
+    public void DisabledPrimaryKey_Msg1775()
+        => _ = new Simulation().AssertSqlError("create table p (v int not null constraint pk primary key nonclustered); alter index pk on p disable; create table c (v int references p)", 1775);
+
+    [TestMethod]
+    [DataRow("create unique index ux on p(w) with (drop_existing = on)", 1907)]
+    [DataRow("create index ux on p(v) with (drop_existing = on)", 1907)]
+    [DataRow("create unique clustered index ux on p(v) with (drop_existing = on)", 1930)]
+    [DataRow("drop index ux on p", 3723)]
+    public void BoundIndex_StaysThatKey(string statement, int number)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table p (v int not null, w int not null); create unique index ux on p(v); create table c (v int constraint fk references p(v))");
+        _ = simulation.AssertSqlError(statement, number);
+        _ = simulation.ExecuteNonQuery("create unique index ux on p(v) include (w) with (drop_existing = on)");
+        AreEqual("ux", simulation.ExecuteScalar(BoundTo));
+    }
+
     [TestMethod]
     public void Inline_InsertChild_WithoutParent_RaisesMsg547()
     {

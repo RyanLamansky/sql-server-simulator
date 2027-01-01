@@ -157,10 +157,23 @@ internal static class IndexUsageAccounting
     }
 
     /// <summary>
-    /// A foreign key's check of <paramref name="rows"/> rows against
-    /// <paramref name="table"/>'s key on <paramref name="keyOrdinals"/>: one
-    /// seek of the statement, a singleton lookup per row when the key is
-    /// unique — or, with no index leading on those columns, a scan.
+    /// A foreign key's check of <paramref name="rows"/> rows against the index
+    /// it is bound to: one seek of the statement and a singleton lookup per
+    /// row (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public static void NoteReferencedKeyCheck(BatchContext batch, ForeignKey fk, int rows)
+    {
+        if (fk.ReferencedTable.OwningDatabase is null)
+            return;
+        Charge(batch, fk.ReferencedTable, fk.KeyIndexId, IndexOperation.Seek);
+        _ = Interlocked.Add(ref fk.ReferencedTable.UsageOf(fk.KeyIndexId).SingletonLookups, rows);
+    }
+
+    /// <summary>
+    /// A referential action's search of <paramref name="rows"/> keys among
+    /// <paramref name="table"/>'s columns <paramref name="keyOrdinals"/>: one
+    /// seek of the statement, a singleton lookup per key when an index has
+    /// them unique — or, with no index leading on those columns, a scan.
     /// </summary>
     public static void NoteKeyCheck(BatchContext batch, HeapTable table, int[] keyOrdinals, int rows)
     {

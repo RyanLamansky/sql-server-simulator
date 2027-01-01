@@ -234,6 +234,25 @@ internal sealed class KeyConstraint(KeyConstraintKind kind, string name, int[] s
     public readonly Schemas.DataSpaceClause? WrittenDataSpace = options.DataSpace;
 
     /// <summary>
+    /// The constraint as <c>CREATE INDEX … WITH (DROP_EXISTING = ON)</c> leaves
+    /// it: the same one, its index built again with
+    /// <paramref name="options"/>, in service whether or not it was disabled,
+    /// and clustered where that says so.
+    /// </summary>
+    public KeyConstraint Recreated(bool isClustered, IndexOptions options) =>
+        new(this.Kind, this.Name, this.StorageOrdinals, this.FullOrdinals, this.ObjectId, isClustered, options, this.CreateDate, this.descendingFlags)
+        {
+            IndexId = this.IndexId,
+            ModifyDate = this.ModifyDate,
+            IgnoreDupKey = this.IgnoreDupKey,
+            AllowRowLocks = options.AllowRowLocks ?? this.AllowRowLocks,
+            AllowPageLocks = options.AllowPageLocks ?? this.AllowPageLocks,
+            OptimizeForSequentialKey = options.OptimizeForSequentialKey ?? this.OptimizeForSequentialKey,
+            StatisticsNoRecompute = options.StatisticsNoRecompute ?? this.StatisticsNoRecompute,
+            KeyMayExceedLimit = this.KeyMayExceedLimit,
+        };
+
+    /// <summary>
     /// The phrase SQL Server emits in Msg 2627 for this constraint kind:
     /// <c>"PRIMARY KEY"</c> or <c>"UNIQUE KEY"</c>. SQL Server uses the
     /// <c>UNIQUE KEY</c> wording — not <c>UNIQUE</c> — for unique-constraint

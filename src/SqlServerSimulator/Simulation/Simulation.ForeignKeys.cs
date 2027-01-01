@@ -59,7 +59,7 @@ partial class Simulation
                     checkedRows++;
             }
             if (checkedRows > 0)
-                IndexUsageAccounting.NoteKeyCheck(context.Batch, fk.ReferencedTable, fk.ReferencedColumnOrdinals, checkedRows);
+                IndexUsageAccounting.NoteReferencedKeyCheck(context.Batch, fk, checkedRows);
             foreach (var newRow in newRows)
             {
                 if (FkTupleHasNull(fk.ChildColumnOrdinals, newRow))

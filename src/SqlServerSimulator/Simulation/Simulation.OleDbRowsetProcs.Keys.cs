@@ -358,7 +358,7 @@ partial class Simulation
                     var referencedSchema = SchemaNameOf(database, referenced);
                     if (!Matches(pkName, referenced.Name) || !Matches(pkSchema, referencedSchema))
                         continue;
-                    var keyIndexId = BuiltInResources.ResolveForeignKeyIndexId(fk);
+                    var keyIndexId = fk.KeyIndexId;
                     var keyName = referenced.IndexIdentities().Find(identity => identity.IndexId == keyIndexId).Name;
                     for (var i = 0; i < fk.ChildColumnOrdinals.Length; i++)
                     {

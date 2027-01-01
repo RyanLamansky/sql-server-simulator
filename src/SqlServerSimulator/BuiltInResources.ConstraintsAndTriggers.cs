@@ -882,7 +882,7 @@ internal static partial class BuiltInResources
                         falseBit,
                         falseBit,
                         SqlValue.FromInt32(fk.ReferencedTable.ObjectId),
-                        SqlValue.FromInt32(ResolveForeignKeyIndexId(fk)),
+                        SqlValue.FromInt32(fk.KeyIndexId),
                         fk.IsDisabled ? trueBit : falseBit,
                         fk.NotForReplication ? trueBit : falseBit,
                         fk.IsNotTrusted ? trueBit : falseBit,
@@ -895,57 +895,6 @@ internal static partial class BuiltInResources
                 }
             }
         }
-    }
-
-    /// <summary>
-    /// The <c>sys.foreign_keys.key_index_id</c> of <paramref name="fk"/>: the
-    /// index id on the referenced table whose key columns are exactly the
-    /// columns the FK targets, resolved through the same
-    /// <see cref="HeapTable.IndexIdentities"/> allocation authority
-    /// <c>sys.key_constraints.unique_index_id</c> reads. A NONCLUSTERED
-    /// referenced PK reports whatever id it landed on (2 when a clustered
-    /// index holds 1), and an FK pointing at a UNIQUE constraint reports that
-    /// constraint's own id — probe-confirmed against SQL Server 2025. Falls
-    /// back to 1 when nothing matches.
-    /// </summary>
-    internal static int ResolveForeignKeyIndexId(ForeignKey fk)
-    {
-        var referenced = fk.ReferencedTable;
-        var wanted = fk.ReferencedColumnOrdinals;
-        foreach (var identity in referenced.IndexIdentities())
-        {
-            if (identity.Constraint is { } key)
-            {
-                if (key.FullOrdinals.Length != wanted.Length)
-                    continue;
-                var matched = true;
-                foreach (var ordinal in key.FullOrdinals)
-                {
-                    if (Array.IndexOf(wanted, ordinal) < 0)
-                    {
-                        matched = false;
-                        break;
-                    }
-                }
-                if (matched)
-                    return identity.IndexId;
-            }
-            else if (identity.Index is { IsUnique: true } index && index.KeyColumns.Length == wanted.Length)
-            {
-                var matched = true;
-                foreach (var keyColumn in index.KeyColumns)
-                {
-                    if (Array.IndexOf(wanted, keyColumn.ColumnOrdinal) < 0)
-                    {
-                        matched = false;
-                        break;
-                    }
-                }
-                if (matched)
-                    return identity.IndexId;
-            }
-        }
-        return 1;
     }
 
     /// <summary>
@@ -1591,28 +1540,12 @@ internal static partial class BuiltInResources
     }
 
     /// <summary>
-    /// The name of the PRIMARY KEY / UNIQUE constraint on <paramref name="fk"/>'s
-    /// referenced table whose column set equals the FK's referenced columns,
-    /// else the unique index the FK rests on — real names that index here too
-    /// (probed 2026-10-02 against SQL Server 2025) — or <c>null</c> when
-    /// neither matches.
+    /// <c>INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS.UNIQUE_CONSTRAINT_NAME</c>
+    /// of <paramref name="fk"/>: the key it is bound to, or the unique index,
+    /// which real names here too (probed 2026-10-02 against SQL Server 2025).
     /// </summary>
-    private static string? ResolveReferencedKeyName(ForeignKey fk)
-    {
-        var referenced = fk.ReferencedTable;
-        var wanted = fk.ReferencedColumnOrdinals.OrderBy(o => o).ToArray();
-        foreach (var key in referenced.KeyConstraints)
-        {
-            if (key.FullOrdinals.Order().SequenceEqual(wanted))
-                return key.Name;
-        }
-        foreach (var index in referenced.Indexes)
-        {
-            if (index.IsUnique && index.KeyFullOrdinals.Order().SequenceEqual(wanted))
-                return index.Name;
-        }
-        return null;
-    }
+    private static string? ResolveReferencedKeyName(ForeignKey fk) =>
+        fk.ReferencedTable.IndexIdentities().Find(identity => identity.IndexId == fk.KeyIndexId).Name;
 
     private static string SchemaNameForTable(Database database, HeapTable table)
     {

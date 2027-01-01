@@ -85,7 +85,7 @@ partial class Simulation
 
                 var referenced = fk.ReferencedTable;
                 var child = fk.ChildTable;
-                var keyIndexId = BuiltInResources.ResolveForeignKeyIndexId(fk);
+                var keyIndexId = fk.KeyIndexId;
                 var keyName = referenced.IndexIdentities().Find(identity => identity.IndexId == keyIndexId).Name;
                 var pkOwnerValue = SqlValue.FromSystemName(SchemaNameOf(database, referenced));
                 var pkNameValue = SqlValue.FromSystemName(referenced.Name);

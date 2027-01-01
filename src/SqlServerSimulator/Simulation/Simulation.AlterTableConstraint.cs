@@ -1418,36 +1418,15 @@ partial class Simulation
     }
 
     /// <summary>
-    /// True iff a PK / UQ on the given table is referenced by some incoming
-    /// FK. Returns the offending child-table name + FK name for the Msg 3725
+    /// True iff some incoming FK is bound to a PK / UQ of the given table. Returns the offending child-table name + FK name for the Msg 3725
     /// payload via out params on the first match.
     /// </summary>
     private static bool IsKeyReferencedByForeignKey(HeapTable table, KeyConstraint key, out string referencingTable, out string referencingFkName)
     {
-        var keyFullOrdinals = key.FullOrdinals;
+        table.SettleIndexIds();
         foreach (var fk in table.IncomingForeignKeys)
         {
-            if (fk.ReferencedColumnOrdinals.Length != keyFullOrdinals.Length)
-                continue;
-            var allMatch = true;
-            foreach (var keyOrd in keyFullOrdinals)
-            {
-                var found = false;
-                foreach (var refOrd in fk.ReferencedColumnOrdinals)
-                {
-                    if (refOrd == keyOrd)
-                    {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found)
-                {
-                    allMatch = false;
-                    break;
-                }
-            }
-            if (allMatch)
+            if (fk.KeyIndexId == key.IndexId)
             {
                 referencingTable = fk.ChildTable.Name;
                 referencingFkName = fk.Name;

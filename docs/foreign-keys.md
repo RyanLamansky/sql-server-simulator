@@ -58,9 +58,11 @@ With no referenced list, more or fewer columns than the referenced primary key h
 
 1. **Referenced table must exist** — `MultiPartName` lookup against the live schema dict; missing → Msg 1767 naming the constraint and the table as written, then Msg 1750 (probed 2026-09-25).
 2. **Referenced columns must exist** — an unknown one → Msg 1770 naming the column and the referenced table, then Msg 1750.
-3. **Referenced column set must form a PRIMARY KEY or UNIQUE** — matched in declared order against `referencedTable.KeyConstraints`, then against its unique indexes: an enabled, unfiltered one stands in for a constraint, `DESC` keys and `INCLUDE` columns allowed (probed 2026-10-02 against SQL Server 2025).
-   Mismatch → Msg 1776; an omitted list over a table without a primary key → Msg 1773.
-   A key resting on a unique index pins it: `DROP INDEX` on it is Msg 3723 at state 6 (state 4 names a constraint's own index), and `ALTER INDEX … DISABLE` disables and distrusts every key resting on it with a Msg 1992 warning apiece, which a later rebuild doesn't undo.
+3. **Referenced columns must be a key's** — a PRIMARY KEY's, a UNIQUE's or a unique index's, in its order, enabled and unfiltered, `DESC` keys and `INCLUDE` columns allowed, and one the same `CREATE TABLE` declares included (probed 2026-10-02 and 2027-01-01 against SQL Server 2025).
+   Mismatch → Msg 1776; an omitted list is the primary key's, Msg 1773 without one and Msg 1775 with a disabled one.
+   The foreign key is **bound to that one index** from then on (`ForeignKey.KeyIndexId`, `sys.foreign_keys.key_index_id`): of several over the same columns a nonclustered one before the clustered, then the lowest id.
+   So with a UNIQUE and a PRIMARY KEY on one column, the one it isn't bound to can be dropped, which is how TypeORM changes a primary key, while the other is Msg 3725, or Msg 3723 at state 6 for an index (state 4 names a constraint's own index).
+   Nor can `DROP_EXISTING` give it another key (Msg 1907) or make it clustered (Msg 1930), and `ALTER INDEX … DISABLE` disables and distrusts every key bound to it with a Msg 1992 warning apiece, which a later rebuild doesn't undo.
 4. **Each column pair must agree** — another type → Msg 1778 (`numeric` and `decimal` are two types, an alias type is its base), the same type at another length, precision or scale → Msg 1753, another collation → Msg 1757, each then Msg 1750.
 5. **Cascade-cycle / multiple-path check** — see below. → Msg 1785, then Msg 1750.
 6. **The referencing columns can take the action** — `SET NULL` over a NOT NULL one is Msg 1761 then Msg 1750 (probed 2026-10-01); `SET DEFAULT`'s Msg 1762 is below.
@@ -267,16 +269,13 @@ Each FK emits a `'F '` / `FOREIGN_KEY_CONSTRAINT` row interleaved after its chil
 | `create_date` / `modify_date` | `ForeignKey.CreateDate` / `.ModifyDate` — the declaring statement's instant (see [`alter-table.md`](alter-table.md#per-constraint-dates)) |
 | `is_ms_shipped` / `is_published` / `is_schema_published` | 0 |
 | `referenced_object_id` | parent table's object id |
-| `key_index_id` | the referenced table's index that backs the FK, resolved through `HeapTable.IndexIdentities()` |
+| `key_index_id` | the index the FK is bound to, `ForeignKey.KeyIndexId` |
 | `is_disabled` / `is_not_for_replication` / `is_not_trusted` | `ForeignKey.IsDisabled` / `.NotForReplication` / `.IsNotTrusted` — a `NOT FOR REPLICATION` key is never trusted ([`constraints.md`](constraints.md#not-for-replication)) |
 | `delete_referential_action` | 0/1/2/3 |
 | `delete_referential_action_desc` | `NO_ACTION` / `CASCADE` / `SET_NULL` / `SET_DEFAULT` |
 | `update_referential_action` | 0/1/2/3 |
 | `update_referential_action_desc` | matching string |
 | `is_system_named` | `ForeignKey.IsSystemNamed` |
-
-`key_index_id` resolves through the same `HeapTable.IndexIdentities()` allocation authority `sys.key_constraints.unique_index_id` reads: the referenced table's PRIMARY KEY / UNIQUE constraint (or unique index) whose key columns are exactly the columns the FK targets reports its own `sys.indexes.index_id`.
-So an FK pointing at a NONCLUSTERED PK reports whatever id that PK landed on rather than 1 — probe-confirmed: with a clustered index holding id 1, real reported 3 for the PK-referencing FK and 2 for one referencing a UNIQUE constraint.
 
 ### `sys.foreign_key_columns` — 6 columns
 
@@ -320,5 +319,4 @@ Once tables exist:
 
 - An `UPDATE` that moves a row's clustered key checks its foreign keys again on real, so a row an untrusted key let through is Msg 547 there, though not where an index leads on the referencing column (probed 2026-12-30 against SQL Server 2025); here only an assigned referencing column is checked.
 
-- `ReferencedColumnsFormKey` matches in declared order, so `REFERENCES p(y, x)` against `UNIQUE (x, y)` raises **Msg 1776** as real does (probe-confirmed).
 - **`SET DEFAULT`**: a NOT NULL referencing column with no DEFAULT raises **Msg 1762** at declaration, matching real; its text names the constraint in double quotes where Msg 1776 beside it uses single. A **nullable** referencing column without a default is accepted, since NULL is then the value SET DEFAULT sets.

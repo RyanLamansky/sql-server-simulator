@@ -451,6 +451,7 @@ partial class DatabaseImage
             foreignKey.NotForReplication = state.NotForReplication;
             foreignKey.IsDisabled = state.IsDisabled;
             foreignKey.ModifyDate = state.ModifyDate;
+            foreignKey.KeyIndexId = state.KeyIndexId;
         }
         if (statistics is not null)
         {

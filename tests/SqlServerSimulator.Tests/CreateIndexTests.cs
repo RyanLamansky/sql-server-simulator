@@ -999,6 +999,33 @@ public sealed class CreateIndexTests
     }
 
     /// <summary>
+    /// A key recreated clustered is the clustered index, on the partition
+    /// scheme the statement names, and back again on a rollback (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void DropExisting_RecreatesAKeyClusteredAndPartitioned()
+    {
+        const string placed = "select string_agg(concat(i.index_id, ' ', i.type_desc, ' ', p.partition_number, ':', p.rows), ', ') within group (order by p.partition_number) from sys.indexes i join sys.partitions p on p.object_id = i.object_id and p.index_id = i.index_id where i.name = 'pk'";
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create partition function pf (int) as range right for values (10)");
+        _ = simulation.ExecuteNonQuery("create partition scheme ps as partition pf all to ([primary])");
+        _ = simulation.ExecuteNonQuery("create table t (a int not null constraint pk primary key nonclustered, b int); insert t values (1, 1), (15, 1), (16, 1)");
+        AreEqual("2 NONCLUSTERED 1:3", simulation.ExecuteScalar(placed));
+        _ = simulation.ExecuteNonQuery("begin tran; create unique clustered index pk on t (a) with (drop_existing = on) on ps(a); rollback");
+        AreEqual("2 NONCLUSTERED 1:3", simulation.ExecuteScalar(placed));
+        _ = simulation.ExecuteNonQuery("create unique clustered index pk on t (a) with (drop_existing = on) on ps(a)");
+        AreEqual("1 CLUSTERED 1:1, 1 CLUSTERED 2:2", simulation.ExecuteScalar(placed));
+        _ = simulation.ExecuteNonQuery("create unique clustered index pk on t (a) with (drop_existing = on) on [primary]");
+        AreEqual("1 CLUSTERED 1:3", simulation.ExecuteScalar(placed));
+        _ = simulation.AssertSqlError("insert t values (1, 1)", 2627);
+    }
+
+    [TestMethod]
+    public void DropExisting_KeyBesideAClusteredIndex_Msg1902()
+        => _ = new Simulation().AssertSqlError("create table t (a int not null constraint pk primary key nonclustered, b int, index c clustered (b)); create unique clustered index pk on t (a) with (drop_existing = on)", 1902);
+
+    /// <summary>
     /// <c>DROP_EXISTING = ON</c> replaces the named index, keeping its index_id;
     /// a constraint's index may be recreated only as the index it enforces.
     /// Probed 2026-09-26 against SQL Server 2025.

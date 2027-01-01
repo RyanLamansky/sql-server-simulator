@@ -2877,6 +2877,14 @@ partial class SimulatedSqlException
         $"Skipping FOREIGN KEY constraint '{tableName}' definition for temporary table. FOREIGN KEY constraints are not enforced on local or global temporary tables.";
 
     /// <summary>
+    /// Mimics SQL Server error 1775, followed by Msg 1750: a FOREIGN KEY
+    /// written without a referenced column list points at a table whose
+    /// primary key is disabled (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ForeignKeyReferencesDisabledPrimaryKey(string foreignKeyName, string referencedTable, string primaryKeyName) =>
+        FollowedByConstraintNotCreated(new($"Cannot create foreign key '{foreignKeyName}' because it references object '{referencedTable}' whose PRIMARY KEY index '{primaryKeyName}' is disabled.", 1775, 16, 1));
+
+    /// <summary>
     /// Mimics SQL Server error 1773: a FOREIGN KEY written without a
     /// referenced column list points at a table carrying no PRIMARY KEY, so
     /// the implied column list has nothing to resolve against. Real reports
@@ -3123,9 +3131,13 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException DropExistingClusteredToNonclustered() =>
         new("Cannot convert a clustered index to a nonclustered index by using the DROP_EXISTING option. To change the index type from clustered to nonclustered, delete the clustered index, and then create a nonclustered index by using two separate statements.", 1925, 16, 2);
 
-    /// <summary>Msg 1907: recreating a PRIMARY KEY / UNIQUE constraint's index as anything but the index the constraint enforces.</summary>
-    internal static SimulatedSqlException DropExistingConstraintMismatch(string indexName) =>
-        new($"Cannot recreate index '{indexName}'. The new index definition does not match the constraint being enforced by the existing index.", 1907, 16, 2);
+    /// <summary>Msg 1907: recreating a PRIMARY KEY / UNIQUE constraint's index, or the unique index a foreign key is bound to, as anything but the index it enforces — state 1 for one not unique or filtered, 2 for another key.</summary>
+    internal static SimulatedSqlException DropExistingConstraintMismatch(string indexName, byte state) =>
+        new($"Cannot recreate index '{indexName}'. The new index definition does not match the constraint being enforced by the existing index.", 1907, 16, state);
+
+    /// <summary>Msg 1930: making a nonclustered index a foreign key is bound to clustered (probed 2027-01-01 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException DropExistingReferencedToClustered() =>
+        new("Cannot convert a nonclustered index to a clustered index because a foreign key constraint references the index. Remove the foreign key constraint and then retry the operation.", 1930, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 1927: <c>CREATE STATISTICS</c> named something
