@@ -352,8 +352,8 @@ partial class SimulatedSqlException
     /// leaves a caller's going, its transaction open (probed 2027-01-01
     /// against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException NamedDatabaseMissing(string databaseName) =>
-        new($"Database '{databaseName}' does not exist.", 2702, 16, 2);
+    internal static SimulatedSqlException NamedDatabaseMissing(string databaseName, byte state = 2) =>
+        new($"Database '{databaseName}' does not exist.", 2702, 16, state);
 
     /// <summary>
     /// Mimics SQL Server error 5011: <c>ALTER DATABASE &lt;name&gt;</c> names a

@@ -197,14 +197,14 @@ partial class Selection
                     : (SqlValue?)null;
                 if (FullTextBinding.TextOf(value, extension) is not { Length: > 0 } text)
                     continue;
-                var language = FullTextLanguage.For(column.LanguageId);
+                var noise = index.Noise(FullTextLanguage.For(column.LanguageId), accentSensitive);
                 var last = 0;
                 foreach (var term in FullTextWordBreaker.Break(text, accentSensitive))
                 {
                     if (term.Kind != FullTextTermKind.Word)
                         continue;
                     last = Math.Max(last, term.Position);
-                    if (!index.StoplistOff && language.IsNoise(term.Text))
+                    if (noise is not null && noise.Contains(term.Text))
                         continue;
                     if (!encoded.TryGetValue(term.Text, out var entry))
                     {

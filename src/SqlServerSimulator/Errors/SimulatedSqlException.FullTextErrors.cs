@@ -112,15 +112,46 @@ partial class SimulatedSqlException
     /// naming no language <c>sys.syslanguages</c> knows by name or alias.
     /// </summary>
     internal static SimulatedSqlException FullTextLanguageAliasUnknown(string name) =>
-        new($"The following string is not defined as a language alias in syslanguages: {name}.", 7678, 16, 12);
+        new($"The following string is not defined as a language alias in syslanguages: {name}.", 7678, 16, 12) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 30092 — <c>sys.dm_fts_parser</c> given a
-    /// stoplist id other than 0 (the system stoplist) or NULL; no other
-    /// stoplist exists here.
+    /// stoplist id no stoplist of the database has.
     /// </summary>
     internal static SimulatedSqlException FullTextStoplistIdNotFound(int stoplistId) =>
-        new($"Full-text stoplist ID '{stoplistId}' does not exist.", 30092, 16, 1);
+        new($"Full-text stoplist ID '{stoplistId}' does not exist.", 30092, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>Msg 7625: a search naming no language over columns of several (probed 2027-01-01 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException FullTextColumnsOfSeveralLanguages() =>
+        new("Full-text table or indexed view has more than one LCID among its full-text indexed columns.", 7625, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>Msg 10736: a stoplist statement without its <c>;</c> — state 1 from <c>CREATE</c>, 2 from <c>ALTER</c>, 3 from <c>DROP</c>.</summary>
+    internal static SimulatedSqlException FullTextStoplistUnterminated(byte state) =>
+        new("A full-text stoplist statement must be terminated by a semi-colon (;).", 10736, 15, state);
+
+    /// <summary>Msg 30024: <c>CREATE FULLTEXT STOPLIST</c> over a name in use.</summary>
+    internal static SimulatedSqlException FullTextStoplistAlreadyExists(string stoplistName) =>
+        new($"The fulltext stoplist '{stoplistName}' already exists in the current database. Duplicate stoplist names are not allowed. Rerun the statement and specify a unique stoplist name.", 30024, 16, 1);
+
+    /// <summary>Msg 30032: <c>ALTER FULLTEXT STOPLIST … DROP</c> of a word the list lacks.</summary>
+    internal static SimulatedSqlException FullTextStopwordNotFound(string stoplistName, string stopword, int lcid) =>
+        new($"The stoplist '{stoplistName}' does not contain fulltext stopword '{stopword}' with locale ID {lcid}. Specify a valid stopword and locale identifier (LCID) in the Transact-SQL statement.", 30032, 16, 1);
+
+    /// <summary>Msg 30033: <c>ALTER FULLTEXT STOPLIST … ADD</c> of a word the list has.</summary>
+    internal static SimulatedSqlException FullTextStopwordAlreadyExists(string stoplistName, string stopword, int lcid) =>
+        new($"The stoplist '{stoplistName}' already contains full-text stopword '{stopword}' with locale ID {lcid}. Specify a unique stopword and locale identifier (LCID) in the Transact-SQL statement.", 30033, 16, 1);
+
+    /// <summary>Msg 30034: <c>DROP FULLTEXT STOPLIST</c> of one an index uses.</summary>
+    internal static SimulatedSqlException FullTextStoplistInUse(string stoplistName) =>
+        new($"Full-text stoplist '{stoplistName}' cannot be dropped because it is being used by at least one full-text index. To identify which full-text index is using a stoplist: obtain the stoplist ID from the stoplist_id column of the sys.fulltext_indexes catalog view, and then look up that stoplist ID in the stoplist_id column of the sys.fulltext_stoplists catalog view. Either drop the full-text index by using DROP FULLTEXT INDEX or change its stoplist setting by using ALTER FULLTEXT INDEX. Then retry dropping the stoplist.", 30034, 16, 1);
+
+    /// <summary>Msg 30043: adding an empty stopword.</summary>
+    internal static SimulatedSqlException FullTextStopwordEmpty() =>
+        new("Stopwords of zero length cannot be added to a full-text stoplist. Specify a unique stopword that contains at least one character.", 30043, 16, 1);
+
+    /// <summary>Msg 103: a stopword past 64 characters.</summary>
+    internal static SimulatedSqlException FullTextStopwordTooLong(string stopword) =>
+        new($"The character string that starts with '{stopword[..64]}' is too long. Maximum length is 64.", 103, 15, 1);
 
     /// <summary>
     /// Mimics SQL Server's Msg 7630 state 1 — the condition ran out while a
@@ -267,7 +298,7 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException FullTextChangeTrackingNotStarted(string tableName) =>
         new($"Full-text change tracking must be started on table or indexed view '{tableName}' before the changes can be flushed.", 7664, 16, 1);
 
-    /// <summary>Msg 30023: a named stoplist, none of which exist here — state 1 from <c>CREATE</c>, 3 from <c>ALTER</c>, 8 from <c>DROP FULLTEXT STOPLIST</c>.</summary>
+    /// <summary>Msg 30023: a stoplist that isn't there, or the caller may not use — state 1 from <c>CREATE</c>, 3 from <c>ALTER</c>, 8 from <c>DROP FULLTEXT STOPLIST</c>.</summary>
     internal static SimulatedSqlException FullTextStoplistNotFound(string stoplistName, byte state) =>
         new($"The fulltext stoplist '{stoplistName}' does not exist or the current user does not have permission to perform this action. Verify that the correct stoplist name is specified and that the user had the permission required by the Transact-SQL statement.", 30023, 16, state);
 

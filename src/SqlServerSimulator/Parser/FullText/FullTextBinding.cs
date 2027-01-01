@@ -59,6 +59,16 @@ internal sealed class FullTextBinding(HeapTable table, int[] columnOrdinals, Mul
     public FullTextLanguage DefaultQueryLanguage => this.ColumnLanguages.Length == 0 ? FullTextLanguage.English : this.ColumnLanguages[0];
 
     /// <summary>
+    /// Refuses, for a search naming no language, columns of more than one
+    /// (Msg 7625, as the batch compiles and ahead of what the condition says).
+    /// </summary>
+    public void RequireOneLanguage()
+    {
+        if (Array.Exists(this.ColumnLanguages, language => language.Lcid != this.ColumnLanguages[0].Lcid))
+            throw SimulatedSqlException.FullTextColumnsOfSeveralLanguages();
+    }
+
+    /// <summary>
     /// From the backing catalog's <c>ACCENT_SENSITIVITY</c> option (default
     /// ON). Controls whether the word breaker folds diacritics on both the
     /// indexed content and the condition's own terms.
@@ -66,11 +76,12 @@ internal sealed class FullTextBinding(HeapTable table, int[] columnOrdinals, Mul
     public readonly bool AccentSensitive = accentSensitive;
 
     /// <summary>
-    /// Whether the index drops the system stoplist's words, read when the
-    /// search runs so an <c>ALTER FULLTEXT INDEX … SET STOPLIST</c> reaches a
-    /// cached plan.
+    /// What the index's stoplist drops of <paramref name="language"/>, or null
+    /// when it uses none, read when the search runs so a changed stoplist
+    /// reaches a cached plan.
     /// </summary>
-    public bool UsesStoplist => this.Table.FullTextIndex is not { StoplistOff: true };
+    public FullTextNoiseWords? Noise(FullTextLanguage language) =>
+        this.Table.FullTextIndex is { } index ? index.Noise(language, this.AccentSensitive) : language.SystemNoise;
 
     /// <summary>
     /// Builds a document from one row by word-breaking each searched column in
@@ -79,9 +90,8 @@ internal sealed class FullTextBinding(HeapTable table, int[] columnOrdinals, Mul
     public FullTextDocument BuildDocument(Func<MultiPartName, SqlValue> resolveColumn)
     {
         var document = new FullTextDocument();
-        var stoplist = this.UsesStoplist;
         for (var i = 0; i < this.ColumnNames.Length; i++)
-            document.AddColumn(TextOf(resolveColumn(this.ColumnNames[i]), this.TypeColumnNames[i] is { } typeColumn ? resolveColumn(typeColumn) : null), this.AccentSensitive, stoplist ? this.ColumnLanguages[i] : null);
+            document.AddColumn(TextOf(resolveColumn(this.ColumnNames[i]), this.TypeColumnNames[i] is { } typeColumn ? resolveColumn(typeColumn) : null), this.AccentSensitive, this.Noise(this.ColumnLanguages[i]));
         return document;
     }
 

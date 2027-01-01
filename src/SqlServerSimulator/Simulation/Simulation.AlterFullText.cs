@@ -17,9 +17,11 @@ partial class Simulation
         return context.Token switch
         {
             UnquotedString { Value: var w } when w.Equals("CATALOG", StringComparison.OrdinalIgnoreCase)
-                => ParseAlterFullTextCatalog(context),
+                => RunFullTextStatement(context, ParseAlterFullTextCatalog),
             ReservedKeyword { Keyword: Keyword.Index }
-                => ParseAlterFullTextIndex(context),
+                => RunFullTextStatement(context, ParseAlterFullTextIndex),
+            UnquotedString { Value: var w } when w.Equals("STOPLIST", StringComparison.OrdinalIgnoreCase)
+                => RunFullTextStatement(context, ParseAlterFullTextStoplist),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
     }
@@ -211,11 +213,12 @@ partial class Simulation
                 index.ChangeTracking = changeTracking;
                 break;
             case AlterFullTextIndexAction.SetStoplist:
-                if (namedList is not null)
-                    throw SimulatedSqlException.FullTextStoplistNotFound(namedList, state: 3);
-                if (noPopulation && stoplistOff != index.StoplistOff)
+                var stoplist = ReferencedStoplist(context, namedList, state: 3);
+                if (noPopulation && (stoplistOff != index.StoplistOff || !ReferenceEquals(stoplist, index.Stoplist)))
                     messages.Enqueue(SimulatedSqlException.FullTextStoplistNoPopulationMessage(batch));
                 index.StoplistOff = stoplistOff;
+                index.Stoplist = stoplist;
+                context.Connection.Simulation.BumpSchemaVersion();
                 break;
             case AlterFullTextIndexAction.SetSearchPropertyList:
                 if (namedList is not null)

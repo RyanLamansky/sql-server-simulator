@@ -360,7 +360,7 @@ partial class Simulation
             foreach (var edge in table.EdgeConstraints)
             {
                 if (collation.Equals(edge.Name, name.Leaf))
-                    return RenameConstraint(table, _ => edge.Name = newName, "EDGE CONSTRAINT");
+                    return RenameConstraint(table, _ => edge.Name = newName, "UNKNOWN TYPE");
             }
             foreach (var column in table.Columns)
             {
@@ -374,7 +374,7 @@ partial class Simulation
         {
             if (!PermissionEnforcement.HasObjectAlter(batch, database, table.ObjectId, table.SchemaId))
                 throw NotFound();
-            if (schema.HasNameInSharedNamespace(newName))
+            if (!collation.Equals(newName, name.Leaf) && schema.HasNameInSharedNamespace(newName))
                 throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
             database.RejectWriteWhenReadOnly();
             batch.AcquireTableRedefinitionLock(table);

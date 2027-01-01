@@ -2887,3 +2887,497 @@ begin try exec sp_describe_first_result_set N'select a from nosuch' end try begi
 go
 begin try exec sp_describe_undeclared_parameters N'select a from nosuch where a = @a' end try begin catch select error_number() end catch
 go
+
+-- ## corners 23 full-text stoplists
+create fulltext stoplist s2;
+go
+create fulltext stoplist S2;
+go
+create fulltext stoplist s3 from system stoplist;
+go
+create fulltext stoplist s4 from s2;
+go
+create fulltext stoplist s5 from nosuch;
+go
+create fulltext stoplist s6 from tempdb.s2;
+go
+create fulltext stoplist s7 from nodb.s2;
+go
+create fulltext stoplist s8 authorization dbo;
+go
+create fulltext stoplist s9 authorization nosuch;
+go
+create fulltext stoplist s10 from s2 authorization guest;
+go
+create fulltext stoplist dbo.s11;
+go
+create fulltext stoplist [a b];
+go
+create fulltext stoplist s12; create fulltext stoplist s13;
+go
+alter fulltext stoplist s2 add 'Foo' language 'English';
+go
+alter fulltext stoplist s2 add N'bar' language 1033;
+go
+alter fulltext stoplist s2 add 'bar' language 0x0409;
+go
+alter fulltext stoplist s2 add 'FOO' language 1033;
+go
+alter fulltext stoplist s2 add 'bär' language 1033;
+go
+alter fulltext stoplist s2 add 'baz' language 'German';
+go
+alter fulltext stoplist s2 add 'baz' language 99;
+go
+alter fulltext stoplist s2 add 'baz' language 'Nosuch';
+go
+alter fulltext stoplist s2 add 'two words' language 1033;
+go
+alter fulltext stoplist s2 add '' language 1033;
+go
+alter fulltext stoplist s2 add ' ' language 1033;
+go
+alter fulltext stoplist s2 add 'a-b' language 1033;
+go
+alter fulltext stoplist s2 add '12' language 1033;
+go
+alter fulltext stoplist s2 add 'neutral' language 0;
+go
+alter fulltext stoplist s2 add 'neutral' language 'Neutral';
+go
+alter fulltext stoplist s2 add 'x';
+go
+alter fulltext stoplist s2 add x language 1033;
+go
+alter fulltext stoplist s2 add 'aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggggg' language 1033;
+go
+alter fulltext stoplist s2 add N'aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggg' language 1033;
+go
+select name, stopword, language, language_id from sys.fulltext_stopwords w join sys.fulltext_stoplists l on l.stoplist_id = w.stoplist_id where name = 's2' order by language_id, stopword
+go
+alter fulltext stoplist s2 drop 'nosuch' language 1033;
+go
+alter fulltext stoplist s2 drop 'FOO' language 1033;
+go
+alter fulltext stoplist s2 drop 'baz' language 1033;
+go
+alter fulltext stoplist s2 drop all language 'German';
+go
+alter fulltext stoplist s2 drop all language 'German';
+go
+alter fulltext stoplist s2 drop all language 99;
+go
+select name, stopword, language, language_id from sys.fulltext_stopwords w join sys.fulltext_stoplists l on l.stoplist_id = w.stoplist_id where name = 's2' order by language_id, stopword
+go
+alter fulltext stoplist s2 drop all;
+go
+select count(*) from sys.fulltext_stopwords where stoplist_id = 5
+go
+alter fulltext stoplist nosuch drop all;
+go
+alter fulltext stoplist nosuch add 'a' language 1033;
+go
+select count(*), count(distinct language_id), min(stopword collate latin1_general_bin2), max(language_id) from sys.fulltext_stopwords w join sys.fulltext_stoplists l on l.stoplist_id = w.stoplist_id where name = 's3'
+go
+select count(*) from sys.fulltext_system_stopwords
+go
+drop fulltext stoplist s4;
+go
+drop fulltext stoplist s4
+go
+drop fulltext stoplist s8
+go
+drop fulltext stoplist if exists s8;
+go
+drop fulltext stoplist s12, s13;
+go
+select stoplist_id, name from sys.fulltext_stoplists
+go
+create fulltext stoplist s20; 
+go
+select stoplist_id, name from sys.fulltext_stoplists where name = 's20'
+go
+select name, type_name(user_type_id), max_length, is_nullable, collation_name from sys.all_columns where object_id in (object_id('sys.fulltext_stoplists'), object_id('sys.fulltext_stopwords')) order by object_id, column_id
+go
+begin tran; alter fulltext stoplist s2 add 'q' language 1033; rollback
+go
+begin tran; drop fulltext stoplist s2; rollback
+go
+begin try exec ('create fulltext stoplist s2;') end try begin catch select error_number(), error_state(), error_message(), xact_state() end catch
+go
+begin try exec ('alter fulltext stoplist nosuch add ''a'' language 1033;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('alter fulltext stoplist s2 add ''two words'' language 1033;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('alter fulltext stoplist s2 add ''b'' language 99;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('alter fulltext stoplist s2 drop ''b'' language 1033;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('drop fulltext stoplist nosuch;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('create fulltext stoplist z1 from nosuch;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('create fulltext stoplist z1 from nodb.nosuch;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+begin try exec ('create fulltext stoplist z1 authorization nosuch;') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+exec ('create fulltext stoplist s1')
+go
+begin try exec ('create fulltext stoplist s1') end try begin catch select error_number(), error_state(), error_message() end catch
+go
+
+-- ## corners 24 a stoplist statement's grammar
+create fulltext stoplist s1 select 1
+go
+create fulltext stoplist s1 foo;
+go
+create fulltext stoplist s1
+;
+select 2
+go
+create fulltext stoplist s2 from system;
+go
+create fulltext stoplist s2 from system stoplist foo;
+go
+create fulltext stoplist 's3';
+go
+create fulltext stoplist s3 authorization dbo from s1;
+go
+alter fulltext stoplist s1 add 'a' language 'English', add 'b' language 'English';
+go
+alter fulltext stoplist s1 add 'a' language;
+go
+alter fulltext stoplist s1 add 'a' 'b' language 1033;
+go
+alter fulltext stoplist s1 drop;
+go
+alter fulltext stoplist s1;
+go
+alter fulltext stoplist s1 drop 'a';
+go
+alter fulltext stoplist s1 add 'a' language 1033 foo;
+go
+alter fulltext stoplist s1 remove 'a' language 1033;
+go
+declare @w nvarchar(10) = 'q'; alter fulltext stoplist s1 add @w language 1033;
+go
+declare @l int = 1033; alter fulltext stoplist s1 add 'z' language @l;
+go
+alter fulltext stoplist s1 add 'z' language English;
+go
+alter fulltext stoplist s1 add 'z' language '1033';
+go
+alter fulltext stoplist s1 add 'zz' language -1;
+go
+alter fulltext stoplist s1 add 0x41 language 1033;
+go
+alter fulltext stoplist s1 add 5 language 1033;
+go
+select stopword, language from sys.fulltext_stopwords order by 1
+go
+drop fulltext stoplist dbo.s1;
+go
+drop fulltext stoplist 's1';
+go
+if 1 = 0 create fulltext stoplist s1;
+go
+select 1; create fulltext stoplist s1; select @@error
+go
+select 1; create fulltext stoplist s9
+go
+set xact_abort on; begin try create fulltext stoplist s1; end try begin catch select error_number(), xact_state() end catch
+go
+create procedure p as create fulltext stoplist s11;
+go
+exec p
+go
+select name, stoplist_id from sys.fulltext_stoplists order by 2
+go
+select @@trancount; begin tran; create fulltext stoplist s20;
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+create fulltext stoplist s21; select @@rowcount
+go
+create fulltext stoplist s22 from [system] ;
+go
+
+-- ## corners 25 which full-text errors end the batch
+create fulltext catalog c; create fulltext catalog c; select 1
+go
+create fulltext catalog c2 authorization nosuch; select 1
+go
+drop fulltext catalog nosuch; select 1
+go
+alter fulltext catalog nosuch rebuild; select 1
+go
+alter fulltext catalog nosuch as default; select 1
+go
+create table t (id int not null constraint pk primary key, s nvarchar(200), n int)
+go
+create fulltext index on t (s) key index pk; select 1
+go
+create fulltext index on t (s) key index nosuch on c; select 1
+go
+create fulltext index on t (n) key index pk on c; select 1
+go
+create fulltext index on t (nosuch) key index pk on c; select 1
+go
+create fulltext index on t (s language 99) key index pk on c; select 1
+go
+create fulltext index on t (s language 'nosuch') key index pk on c; select 1
+go
+create fulltext index on t (s, s) key index pk on c; select 1
+go
+create fulltext index on nosuch (s) key index pk on c; select 1
+go
+create fulltext index on t (s) key index pk on nosuch; select 1
+go
+create fulltext index on t (s) key index pk on c with search property list = nosuch; select 1
+go
+alter fulltext index on t enable; select 1
+go
+drop fulltext index on t; select 1
+go
+create fulltext index on t (s) key index pk on c; select 1
+go
+create fulltext index on t (s) key index pk on c; select 1
+go
+alter fulltext index on t add (s); select 1
+go
+alter fulltext index on t add (nosuch); select 1
+go
+alter fulltext index on t drop (nosuch); select 1
+go
+alter fulltext index on t drop (n); select 1
+go
+alter fulltext index on t set search property list = nosuch; select 1
+go
+alter fulltext index on nosuch enable; select 1
+go
+drop fulltext index on nosuch; select 1
+go
+drop fulltext catalog c; select 1
+go
+drop index pk on t; select 1
+go
+begin tran; create fulltext catalog q; select 1
+go
+if @@trancount > 0 rollback
+go
+select * from t where contains(s, 'x', language 99); select 1
+go
+select * from t where contains(s, 'x', language 'nosuch'); select 1
+go
+select * from sys.dm_fts_parser('"x"', 99, 0, 0); select 1
+go
+select * from sys.dm_fts_parser('"x"', 1033, 99, 0); select 1
+go
+
+-- ## corners 26 a stoplist through the parser
+create fulltext stoplist s1; alter fulltext stoplist s1 add 'a' language 1033;
+go
+create fulltext stoplist s1; select 1
+go
+alter fulltext stoplist s1 add 'a' language 1033; select 1
+go
+alter fulltext stoplist s1 add '' language 1033; select 1
+go
+alter fulltext stoplist s1 add 'b' language 99; select 1
+go
+alter fulltext stoplist s1 add 'b' language 'nosuch'; select 1
+go
+alter fulltext stoplist s1 drop 'b' language 1033; select 1
+go
+alter fulltext stoplist nosuch drop all; select 1
+go
+drop fulltext stoplist nosuch; select 1
+go
+create fulltext stoplist s2 from nosuch; select 1
+go
+create fulltext stoplist s2 from nodb.nosuch; select 1
+go
+create fulltext stoplist s2 authorization nosuch; select 1
+go
+create table t (id int not null constraint pk primary key, s nvarchar(200)); create fulltext catalog c as default
+go
+create fulltext index on t (s) key index pk with stoplist = nosuch; select 1
+go
+create fulltext index on t (s) key index pk with stoplist = s1; select 1
+go
+drop fulltext stoplist s1; select 1
+go
+alter fulltext index on t set stoplist = nosuch; select 1
+go
+begin tran; select @@trancount; alter fulltext stoplist s1 drop all; select @@trancount
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+begin tran; begin try alter fulltext stoplist s1 drop all; end try begin catch select error_number(), xact_state(), @@trancount end catch
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+create fulltext stoplist s4 from s1 authorization dbo;
+go
+alter fulltext index on t set stoplist = s1 with no population
+go
+alter fulltext index on t set stoplist off with no population
+go
+alter fulltext index on t set stoplist = s1 with no population
+go
+select objectproperty(object_id('t'), 'TableFulltextItemCount'), databasepropertyex(db_name(), 'IsFulltextEnabled')
+go
+alter fulltext stoplist s1 add 'running' language 1033; alter fulltext stoplist s1 add 'u.s.' language 1033; alter fulltext stoplist s1 add 'e-mail' language 1033; alter fulltext stoplist s1 add '25' language 1033; alter fulltext stoplist s1 add 'c++' language 1033; alter fulltext stoplist s1 add N'café' language 1033;
+go
+select special_term, display_term from sys.dm_fts_parser('"running run ran u.s. us e-mail email e mail 25 nn25 2 c++ c cafe café CAFÉ"', 1033, (select stoplist_id from sys.fulltext_stoplists where name = 's1'), 0)
+go
+select special_term, display_term from sys.dm_fts_parser('"cafe café CAFÉ"', 1033, (select stoplist_id from sys.fulltext_stoplists where name = 's1'), 1)
+go
+select special_term, display_term from sys.dm_fts_parser('"running u.s. café"', 0, (select stoplist_id from sys.fulltext_stoplists where name = 's1'), 1)
+go
+select special_term, display_term from sys.dm_fts_parser('"running u.s. café"', 2057, (select stoplist_id from sys.fulltext_stoplists where name = 's1'), 1)
+go
+select special_term, display_term from sys.dm_fts_parser('formsof(inflectional, run)', 1033, (select stoplist_id from sys.fulltext_stoplists where name = 's1'), 1)
+go
+select special_term, display_term from sys.dm_fts_parser('formsof(inflectional, running)', 1033, (select stoplist_id from sys.fulltext_stoplists where name = 's1'), 1)
+go
+
+-- ## corners 27 searches over columns of several languages
+create table t (id int not null constraint pk primary key, s nvarchar(200), g nvarchar(200), e nvarchar(200), n nvarchar(200)); create fulltext catalog c as default
+go
+create fulltext index on t (s language 1033, g language 1031, e language 1033, n language 0) key index pk
+go
+select id from t where contains(*, 'bar')
+go
+select id from t where contains((s, g), 'bar')
+go
+select id from t where contains((s, e), 'bar')
+go
+select id from t where contains((s, n), 'bar')
+go
+select id from t where contains(*, 'bar', language 1033)
+go
+select id from t where freetext(*, 'bar')
+go
+select id from t where freetext((s, g), 'bar')
+go
+select id from t where freetext(*, 'bar', language 'English')
+go
+select * from containstable(t, *, 'bar')
+go
+select * from freetexttable(t, (s, g), 'bar')
+go
+select * from freetexttable(t, (s, g), 'bar', language 1033)
+go
+select * from freetexttable(t, (s, g), 'bar', 5)
+go
+begin tran; select id from t where contains(*, 'bar'); select 1
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+begin tran; begin try select id from t where contains(*, 'bar') end try begin catch select error_number(), xact_state() end catch
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+if 1 = 0 select id from t where contains(*, 'bar')
+go
+declare @c nvarchar(20) = 'bar'; select id from t where contains(*, @c)
+go
+declare @c nvarchar(20); select id from t where contains(*, @c)
+go
+create procedure p as select id from t where contains(*, 'bar')
+go
+exec p
+go
+select id from t where contains(*, 'bar and')
+go
+
+-- ## corners 28 the entities and the DTD of a document
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "v">]><r k="p&e;q">a&e;b<c>&e;</c><d>x&e;</d></r>'; select * from openxml(@h, '/r', 0) with (x nvarchar(max) '@mp:xmltext', y nvarchar(20) '.', k nvarchar(20) '@k', c nvarchar(20) 'c', d nvarchar(20) 'd', t nvarchar(20) 'text()')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "<i>v</i>">]><r>a&e;b</r>'; select * from openxml(@h, '/r', 2) with (x nvarchar(max) '@mp:xmltext', y nvarchar(20) '.', i nvarchar(20) 'i')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "v"><!ENTITY f "1&e;2">]><r>&f;</r>'; select * from openxml(@h, '/r', 2) with (x nvarchar(max) '@mp:xmltext', y nvarchar(20) '.')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "v">]><r><c>&e;</c><c>w</c></r>'; select * from openxml(@h, '/r/c[.="v"]', 2) with (y nvarchar(20) '.')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "v">]><r><c>&e;</c><c>w</c></r>'; select * from openxml(@h, '/r/c', 2) with (y nvarchar(20) '.', z nvarchar(20) '../c')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "v">]><r>&nosuch;</r>'; select 1
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ATTLIST r k CDATA "dflt">]><r/>'; select * from openxml(@h, '/r', 1) with (x nvarchar(max) '@mp:xmltext', k nvarchar(20))
+go
+
+-- ## corners 29 a document's own row
+declare @h int; exec sp_xml_preparedocument @h output, N'<?xml version="1.0" standalone="no"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<?xml version="1.0" standalone="yes"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, N'<?xml version="1.0" encoding="UTF-16"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, N'<?xml version="1.0" encoding="utf-16" standalone="yes"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<?xml version="1.0" encoding="utf-8" standalone="yes"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<?xml version="1.0" encoding="iso-8859-1"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<?xml version="1.0" encoding="windows-1252"?><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r><r/>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ELEMENT r ANY><!ENTITY e "v">]><r>&e;</r>'; select * from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<!DOCTYPE r [<!ENTITY e "v">]><r>a&e;b</r>'; select * from openxml(@h, '/r', 0) with (x nvarchar(max) '@mp:xmltext', y nvarchar(20) '.')
+go
+declare @h int; exec sp_xml_preparedocument @h output, '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY e "v">]><!--c--><r/><?pi d?>'; select * from openxml(@h, '/', 8) with (x nvarchar(max) '@mp:xmltext')
+go
+declare @h int; exec sp_xml_preparedocument @h output, N'<?xml version="1.0" standalone="no"?><r/>'; select * from openxml(@h, '/', 8) with (x nvarchar(max) '@mp:xmltext')
+go
+
+-- ## corners 30 shrinking in a transaction, temporary tables, same names
+create table q (a int identity constraint pk primary key, b int); create index ix on q (b); insert q (b) values (1), (2), (3)
+go
+begin tran; dbcc shrinkfile (1, 1) with no_infomsgs; select @@trancount
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+begin tran; dbcc shrinkdatabase (0) with no_infomsgs; select @@trancount
+go
+select @@trancount; if @@trancount > 0 rollback
+go
+begin tran; begin try dbcc shrinkdatabase (0) with no_infomsgs end try begin catch select error_number(), error_state(), error_message(), xact_state() end catch
+go
+if @@trancount > 0 rollback
+go
+begin tran; begin try dbcc shrinkfile (1, 1) with no_infomsgs end try begin catch select error_number(), error_state(), error_message(), xact_state() end catch
+go
+if @@trancount > 0 rollback
+go
+create table #t (a int identity primary key, b int); create index ix on #t (b); dbcc show_statistics (#t, ix) with stat_header, no_infomsgs
+go
+dbcc show_statistics ('tempdb..#t', ix) with stat_header, no_infomsgs
+go
+dbcc show_statistics ('#t', ix) with stat_header, no_infomsgs
+go
+dbcc checktable (#t) with no_infomsgs
+go
+dbcc checkident (#t) with no_infomsgs
+go
+dbcc show_statistics (q, nosuch)
+go
+dbcc show_statistics (q, nosuch) with stat_header
+go
+exec sp_rename 'pk', 'PK'
+go
+exec sp_rename 'pk', 'PK', 'object'
+go
+exec sp_rename 'ix', 'ix'
+go
+exec sp_rename 'q', 'q'
+go
+exec sp_rename 'q.b', 'b', 'column'
+go
+exec sp_rename 'q.ix', 'ix', 'index'
+go
+exec sp_rename 'q.b', 'B', 'column'
+go

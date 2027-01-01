@@ -829,7 +829,8 @@ Node ids follow real's numbering, which is not plain document order (probe-confi
 MSXML drops a document's text of white space alone as it reads it, outside an `xml:space="preserve"`, so an indented document's lines are no nodes: no edge row, no id, nothing for `text()` to match (`PreparedXmlDocument.DropWhitespace`, probed 2026-12-30 against SQL Server 2025).
 What is read of a node has lost the white space at its ends too — `<a> x </a>` and `a=" x "` are both `x`, in a column and in the edge table's `text` — but for a CDATA section's.
 An element's text shows one space for each run dropped between its descendants (`<r>\n  <a>1</a>\n  <a>2</a>\n</r>` at `.` is `1 2`), and `@mp:xmltext` puts a new line there, indented by a tab for each level under the row's node, with every line ending in CR LF — but for flag 8, whose text has none.
-The row pattern `/` takes the document, whose text is each of its nodes on a line, under a declaration without its encoding, or an `<overflow>` element around them under flag 8 (probed 2027-01-01).
+The row pattern `/` takes the document, whose text is each of its nodes on a line, under a declaration that keeps no encoding but UTF-16, or an `<overflow>` element around them under flag 8 (probed 2027-01-01).
+An entity the document's own DTD declares reads as what it stands for and is written as its reference, and an attribute its DTD defaults is read but not written (probed 2027-01-01).
 A pattern's predicate compares the text untrimmed (`[.=" x "]`).
 
 An `xml` column needs a node: one with no pattern of its own, or with a metaproperty, is **Msg 6630** as the rowset opens unless the mapping is element-centric (flag 2), and one whose pattern matches an attribute is **Msg 6629**.

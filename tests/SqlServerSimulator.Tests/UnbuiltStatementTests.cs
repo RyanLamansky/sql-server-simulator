@@ -75,7 +75,7 @@ public sealed class UnbuiltStatementTests
     [DataRow("drop availability group zzn", 35208, 242)]
     [DataRow("drop database encryption key", 33104, 1)]
     [DataRow("drop search property list zzn", 30025, 13)]
-    [DataRow("drop fulltext stoplist zzn", 30023, 8)]
+    [DataRow("drop fulltext stoplist zzn;", 30023, 8)]
     [DataRow("drop external data source if exists zzn", 156, 1)]
     [DataRow("drop fulltext stoplist if exists zzn", 156, 1)]
     public void ADropOfAKindNothingCreates_IsRealsMissingObject(string statement, int number, int state)

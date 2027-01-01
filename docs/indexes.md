@@ -787,8 +787,9 @@ The optimizer's part is `LoadQueryStatistics`, run for each base-table column a 
 The modification count is the heap's visible inserts and deletes plus each column's updated rows (`HeapTable.ModificationCount`), which `modification_counter` reports.
 
 The histogram has one step per distinct value up to 200, a leading `NULL` step counting the rows whose leading column is NULL; past 200 values, 200 boundaries spread evenly over the sorted values, MIN and MAX always among them, `RANGE_ROWS` / `DISTINCT_RANGE_ROWS` folded from the values between and `AVG_RANGE_ROWS` = `RANGE_ROWS / DISTINCT_RANGE_ROWS` (**1** with no range rows).
+Real folds neighbours seen once into one step even below 200: the values 1 to 12 make steps at 1, 3, 5, 7, 9, 11 and 12 (probed 2027-01-01).
 The MIN-first, MAX-last envelope is load-bearing for DacFx, whose bacpac-export chunker interpolates boundary parameters between adjacent steps and overflows client-side when the MIN anchor is missing.
-A nonclustered index's density vector runs on over the clustered key, unique or not (`a`, then `a, id`).
+A nonclustered index's density vector runs on over the clustered key, unique or not (`a`, then `a, id`), and so does the header's average key length, but for columns the index includes (probed 2027-01-01 against SQL Server 2025).
 
 A build decodes only the statistic's own columns from each row, or the whole row when one of them is computed or a filter reads others (`StoredColumnsAlone`).
 Decoding every column, off-row values included, made the automatic statistic on a 1.2-million-row table's `uniqueidentifier` column over half of the first seek's 10 seconds on a 3.7 GB Configured Commerce export (measured 2026-12-07).

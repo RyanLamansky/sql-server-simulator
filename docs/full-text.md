@@ -67,7 +67,8 @@ DROP FULLTEXT INDEX ON table
   `STOPLIST OFF` does: a search then treats the system stoplist's words as ordinary terms (probed 2026-09-26 against SQL Server 2025: `CONTAINS(s, 'the')` matched), and `FULLTEXTCATALOGPROPERTY`'s `UniqueKeyCount` counts them.
   The binding reads the stoplist setting when the search runs, so an `ALTER` reaches a cached plan; an accent-sensitivity change bumps the schema version instead, since the fold binds at compile.
 - Every full-text DDL statement refuses to run inside a user transaction (Msg 574, naming the statement), and a column list is checked column by column as real does — missing, not a text or document type, a document type without `TYPE COLUMN`, named twice, `STATISTICAL_SEMANTICS` — see `ResolveFullTextColumns` (probed 2026-09-26).
-- Only the system stoplist exists here, and no search property list, so naming one is Msg 30023 / 30025.
+- No search property list exists here, so naming one is Msg 30025.
+- Any of these statements' errors but the transaction's ends its batch, and the batch that called it (`RunFullTextStatement`, probed 2027-01-01 against SQL Server 2025).
 - The column list may be left out, creating a disabled index with no columns; `KEY INDEX` may not.
   The key index must be unique, single-column, unfiltered, enabled and over a NOT NULL column, each failure real's Msg 7653 at its own state (`ResolveFullTextKeyIndex`), and dropping it — by `DROP INDEX` or as a constraint — is Msg 7613.
   A full-text-indexed column refuses `DROP COLUMN` with Msg 7614 alone, and a `TYPE COLUMN` blocks its own drop as the table's 5074 / 4922 pair.
@@ -167,6 +168,13 @@ The bytes decode by their byte-order mark (UTF-8, UTF-16) or else as code page 1
 English's 154 hold the single letters and digits, which is why `CONTAINS(col, '7')` and `CONTAINS(col, 'o')` match nothing while `CONTAINS(col, '42')` matches; a number's companion is noise when the number is (`nn5`).
 A noise word is never indexed — so `the` finds nothing even searched under a language whose stoplist lacks it — but it keeps its position.
 
+**A stoplist of a database's own** (`Simulation.FullTextStoplist.cs`, `Schemas/FullTextStoplist.cs`; probed 2027-01-01 against SQL Server 2025) takes the system's place for the indexes that name it: `CREATE FULLTEXT STOPLIST name [FROM {[db.]name | SYSTEM STOPLIST}] [AUTHORIZATION owner];`, `ALTER … {ADD 'word' LANGUAGE n | DROP {'word' LANGUAGE n | ALL [LANGUAGE n]}};` and `DROP …;`, each of which wants its `;` (Msg 10736).
+An entry is kept as written, `Foo` beside `FOO`, and is itself broken into the words dropped, in the case and accents of the search: `'two words'` drops both, and `'25'` its companion `nn25` too.
+A change reaches the next search, where real's takes a repopulation.
+It takes the owner, `CONTROL` of the list or `ALTER ANY FULLTEXT CATALOG` in the database, and an index `REFERENCES` on it; those rules follow the documentation rather than probes.
+
+A search over columns of several languages has to name one (Msg 7625 as the batch compiles).
+
 An ignored word doesn't merely fail to match — it collapses the clause holding it, matching real: `the AND quick` and `quick AND NOT the` both return nothing, while `the OR quick` returns `quick`'s rows.
 Any ignored word in the condition also raises real's severity-10 **Msg 9927** (`Informational: The full-text search condition contained noise word(s).`, state 10) through the `InfoMessage` surface, once per statement.
 So does a compound with a noise part even though the composite searches on (`well-known`), and a term or `FREETEXT` string with no word in it at all (`'`, `""`, `!`) — but not a prefix term, whose noise words search as prefixes (all probed 2026-10-05 against SQL Server 2025).
@@ -199,7 +207,7 @@ Every language breaks words by the English rules; how far the real breakers diff
 ### `sys.dm_fts_parser`
 
 `sys.dm_fts_parser('condition', lcid, stoplist_id, accent_sensitivity)` (`Parser/Selection.FullTextParser.cs`) parses a condition the way `CONTAINS` does and lists what the engine makes of it: one group per leaf in written order (a word, a phrase, each `FORMSOF` argument), each term at its occurrence with its noise flag, the markers, an inflectional leaf's expansions ahead of the word they grow from, and the leaf's source text.
-The stoplist argument is 0 for the language's system stoplist or NULL for none (anything else is **Msg 30092**); an accent sensitivity of 0 folds accents; a NULL condition, LCID or accent sensitivity is **Msg 7645** at severity 16 with states 201, 202 and 203.
+The stoplist argument is 0 for the language's system stoplist, the id of one of the database's own (**Msg 30092** for no such id) or NULL for none; an accent sensitivity of 0 folds accents; a NULL condition, LCID or accent sensitivity is **Msg 7645** at severity 16 with states 201, 202 and 203.
 A differential over 44 conditions matched real in every column but `keyword` for 43; the other lists verb forms real's lexicon withholds (see [The stemmer](#the-stemmer)).
 `keyword` and `display_term` are the [index keyword](#the-index-keyword-dmvs) a term is stored under and what real reads back from it.
 
@@ -268,7 +276,8 @@ A 68-word differential — one word per row, `FREETEXT` for each — put the sim
 A surface form real's lexicon files under two lemmas reaches both, and an inflection of either stays with its own (probed 2026-10-06 against SQL Server 2025): `leaves` reaches `leaf` and `leave` through the two irregular rows it sits in, and an irregular form that is a lemma of its own — `saw`, `found`, `left`, `lives`, the `-ing` nouns such as `building`, about fifty in all, read off `sys.dm_fts_parser` listings that include their own plurals — reaches its own paradigm beside its irregular one, so `saw` finds `sawing` and `seen` while `sawing` doesn't find `seen`, and `buildings` finds `building` but not `build`.
 A stem ending in a single `s` restores its silent `e` (`based` → `base`, `used` → `use`) unless it is one of the few that never had one (`focus`, `bias`).
 Two dozen accented spellings the lexicon files under their plain lemma — `café`, `naïve`, `régime`, `jalapeño` — reach it and its inflections on an accent-sensitive catalog in both directions, where `résumé` stays apart from `resume`; each pair was confirmed by search.
-A noise word the irregular table holds (`see`, `is`, `be`) never reaches the index but still reaches its forms, so `FREETEXT(b, 'see')` finds `saw` and `seen`.
+A noise word never reaches the index, but 89 of English's still reach their forms, so `FREETEXT(b, 'see')` finds `saw`, `they` `theirs` and `where can I use this` every `using`; the embedded `EnglishNoiseForms.txt` holds the families of those words, every form as real lists it, and they match by those forms rather than by stem (probed 2027-01-01 against SQL Server 2025).
+A word whose forms hold a noise word reports it (Msg 9927).
 Over 194 searches built on these classes, both predicates, the simulator returns real's rows for all but eight (see [Not modeled yet](#not-modeled-yet)).
 
 `sys.dm_fts_parser` lists a word's forms as those the stemmer maps back to it: the irregular row, or the regular plural, past and gerund with the two possessives — `run` gets real's exact five, `ran`, `run's`, `running`, `runs`, `runs'`.
@@ -396,13 +405,13 @@ A table named in another database lists nothing; one that doesn't resolve, or a 
 
 - **The `SEMANTIC*` rowsets** (`SEMANTICKEYPHRASETABLE`, `SEMANTICSIMILARITYTABLE`, `SEMANTICSIMILARITYDETAILSTABLE`) — `NotSupportedException` at parse, naming the function. `STATISTICAL_SEMANTICS` on a column is real's Msg 41209, as no semantic language statistics database is ever registered.
 - **Filesystem-placement semantics** (`ON FILEGROUP` / `IN PATH`) — parse-and-discard.
-- **Custom stoplists and search property lists** (`CREATE FULLTEXT STOPLIST`, `CREATE SEARCH PROPERTY LIST`) — `sys.fulltext_stoplists` ships empty, so naming a stoplist or property list is refused as a missing one.
+- **Search property lists** (`CREATE SEARCH PROPERTY LIST`) — none can be made, so naming one is refused as a missing one.
 - **A populated thesaurus** — a thesaurus of one's own is XML edited into the server's install tree, which no statement reaches and no probe here may write, so its expansion and replacement sets have no oracle.
 - **Document filters beyond the plain-text, HTML and XML ones** — an Office or PDF document, which real on Windows filters through its installed iFilters, contributes nothing; `sys.fulltext_document_types` and `sp_help_fulltext_system_components 'filter'` list real's 110 registered filters all the same.
 - **Other languages' breakers and morphologies** — see [Divergences](#divergences).
 - **The `_cursor` forms of the deprecated help procedures** (`sp_help_fulltext_catalogs_cursor` and its siblings) are Msg 2812.
 - **A condition real finds too complex or too long** (probed 2026-10-25 against SQL Server 2025): real refuses one nested past its own limit with Msg 9937 (`Too many full-text columns or the full-text query is too complex to be executed.`, state 3) — 497 parenthesized levels read and 498 don't, 166 levels of `(alpha OR …)` or `(alpha AND …)` and 165 of `alpha OR (…)` — and a literal past 4,000 characters with Msg 103; the simulator reads both, as deep as the thread's stack allows ([Msg 8631](grammar.md#msg-8631-backstop)).
-- **The rest of the part-of-speech lexicon** (probed 2026-10-06 against SQL Server 2025): real inflects nearly every noise word — `use` finds `used`, `after` finds `afters`, a pronoun reaches its case forms (`he`, `him`, `his`) — where only the irregular table's lemmas expand here; it reads some `-ed` forms as adjectives of their own (`exposed` finds `expose` but not `exposé`); it strips a three-letter plural (`ams` finds `am`); and it lists every paradigm a lemma has in `sys.dm_fts_parser` (`leaf` gets `leafed`, `foot` gets `footing`), where the stemmer here matches those forms but lists only the row.
+- **The rest of the part-of-speech lexicon** (probed 2026-10-06 against SQL Server 2025): real reads some `-ed` forms as adjectives of their own (`exposed` finds `expose` but not `exposé`); it strips a three-letter plural (`ams` finds `am`); and it lists every paradigm a lemma has in `sys.dm_fts_parser` (`leaf` gets `leafed`, `foot` gets `footing`), where the stemmer here matches those forms but lists only the row.
   Its regular forms come from the lexicon too, so a listing differs where a rule can't tell (probed 2026-10-07 against SQL Server 2025): a final consonant doubles in a word of one syllable here (`stop` → `stopped`) but real doubles `admit`, `commit` and `prefer` too, lists `travelled` beside `traveled`, doesn't double `quit`'s vowel pair yet lists `quitted`, gives `hit`, `cut`, `set` and `put` no `-ed` form, lists `shown`, withholds the possessives of `admit`, `quit`, `prefer` and `beg`, and gives a single letter its plural possessive (`x` → `x's`, `xs'`) and `i` its pronoun forms.
   A search whose expansion reaches a noise word (`FREETEXT(b, 'saw')`, through `see`) reports real's noise-word informational message there, which the simulator doesn't.
 

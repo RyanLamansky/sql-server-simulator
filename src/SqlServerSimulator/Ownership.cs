@@ -228,6 +228,11 @@ internal static class Ownership
             if (catalog.PrincipalId == principalId)
                 throw SimulatedSqlException.PrincipalOwnsA("a fulltext catalog");
         }
+        foreach (var (_, stoplist) in database.FullTextStoplists)
+        {
+            if (stoplist.PrincipalId == principalId)
+                throw SimulatedSqlException.PrincipalOwnsA("a fulltext stoplist");
+        }
     }
 
     /// <summary>The <c>principal_id</c> a catalog view projects for an explicit owner — NULL when ownership follows the schema.</summary>

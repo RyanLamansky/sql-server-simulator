@@ -652,6 +652,7 @@ internal static partial class BuiltInResources
                 24 => "SYMMETRIC_KEYS",
                 25 => "CERTIFICATE",
                 26 => "ASYMMETRIC_KEY",
+                29 => "FULLTEXT_STOPLIST",
                 32 => "DATABASE_SCOPED_CREDENTIAL",
                 _ => "DATABASE",
             };

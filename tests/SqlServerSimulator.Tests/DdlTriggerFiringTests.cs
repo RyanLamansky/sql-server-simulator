@@ -497,9 +497,25 @@ public sealed class DdlTriggerFiringTests
         string Document(int id) => (string)sim.ExecuteScalar($"select doc from ddl_log where id = {id}")!;
         Assert.Contains("<ObjectName>ty</ObjectName><ObjectType>TYPE</ObjectType><TargetObjectName/><TargetObjectType/><NewObjectName>ty2</NewObjectName>", Document(1));
         Assert.Contains("<ObjectName>st2</ObjectName><ObjectType>STATISTICS</ObjectType><TargetObjectName>t1</TargetObjectName><TargetObjectType>TABLE</TargetObjectType><NewObjectName>st2</NewObjectName>", Document(2));
-        Assert.Contains("<SchemaName>dbo</SchemaName><ObjectName>tr1</ObjectName><ObjectType>TRIGGER</ObjectType><TargetObjectName>t1</TargetObjectName><TargetObjectType>TABLE</TargetObjectType><Parameters><Param>tr1</Param><Param>First</Param><Param>INSERT</Param><Param/></Parameters>", Document(3));
-        Assert.Contains("<SchemaName/><ObjectName>logging</ObjectName><ObjectType>TRIGGER</ObjectType><TargetObjectName/><TargetObjectType/><Parameters><Param>logging</Param><Param>First</Param><Param>create_table</Param><Param>DATABASE</Param></Parameters>", Document(4));
+        Assert.Contains("<SchemaName>dbo</SchemaName><ObjectName>tr1</ObjectName><ObjectType>TRIGGER</ObjectType><TargetObjectName>t1</TargetObjectName><TargetObjectType>TABLE</TargetObjectType><Parameters><Param>tr1</Param><Param>first</Param><Param>insert</Param><Param/></Parameters>", Document(3));
+        Assert.Contains("<SchemaName/><ObjectName>logging</ObjectName><ObjectType>TRIGGER</ObjectType><TargetObjectName/><TargetObjectType/><Parameters><Param>logging</Param><Param>first</Param><Param>create_table</Param><Param>DATABASE</Param></Parameters>", Document(4));
         Assert.Contains("<ObjectName>t1</ObjectName><ObjectType>TABLE</ObjectType><Parameters><Param>t1</Param><Param>large value types out of row</Param><Param>1</Param></Parameters>", Document(5));
         _ = sim.AssertSqlError("exec sp_refreshsqlmodule 'logging', 'OBJECT'", 15165);
+    }
+
+    /// <summary>A constraint renamed to its own name in another case is renamed, and the event of a trigger's order spells its order and statement in lowercase (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void SystemProcedureEventSpelling()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table log (e nvarchar(max)); create table t (a int constraint pk primary key)",
+            "create trigger tr on t for insert as select 1",
+            "create trigger ev on database for alter_trigger, rename as insert log select cast(eventdata().query('//Parameters') as nvarchar(max))",
+            "exec sp_rename 'pk', 'PK'; exec sp_settriggerorder 'tr', 'First', 'INSERT'");
+        Assert.AreEqual("PK", simulation.ExecuteScalar("select name from sys.key_constraints"));
+        Assert.AreEqual(
+            "<Parameters><Param>pk</Param><Param>PK</Param><Param/></Parameters>,<Parameters><Param>tr</Param><Param>first</Param><Param>insert</Param><Param/></Parameters>",
+            simulation.ExecuteScalar("select string_agg(e, ',') from log"));
     }
 }

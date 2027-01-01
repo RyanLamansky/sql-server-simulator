@@ -144,8 +144,10 @@ internal sealed partial class Selection
                 yield break;
 
             // The document node carries no edge row of its own — a rowpattern
-            // of `/` reports the document element's subtree, not a wrapper.
-            if (node.NodeType != XmlNodeType.Document)
+            // of `/` reports the document element's subtree, not a wrapper. Nor
+            // does a reference to an entity, whose parts name it as their
+            // parent all the same (probed 2027-01-01 against SQL Server 2025).
+            if (node.NodeType is not (XmlNodeType.Document or XmlNodeType.EntityReference))
                 yield return EncodeOpenXmlEdgeRow(document, node, parentId, schema);
             var id = document.IdOf(node);
             if (node.Attributes is { } attributes)

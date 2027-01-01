@@ -1421,3 +1421,249 @@
 (2715)
 (11529)
 (11501)
+## corners 23 full-text stoplists #b2157d96
+
+30024/16/1 L1
+
+
+30023/16/10 L1
+30023/16/10 L1
+2702/16/4 L1
+
+9938/16/1 L1
+
+102/15/1 L1
+
+
+
+
+30033/16/1 L1
+
+
+
+7696/16/10 L1
+7678/16/12 L1
+
+30043/16/1 L1
+
+
+
+
+30033/16/1 L1
+102/15/1 L1
+102/15/1 L1
+103/15/1 L1
+
+(s2,neutral,Neutral,0) ; (s2,baz,German,1031) ; (s2, ,English,1033) ; (s2,12,English,1033) ; (s2,FOO,English,1033) ; (s2,Foo,English,1033) ; (s2,a-b,English,1033) ; (s2,aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggg,English,1033) ; (s2,bar,English,1033) ; (s2,bär,English,1033) ; (s2,two words,English,1033)
+30032/16/1 L1
+
+30032/16/1 L1
+
+
+7696/16/10 L1
+(s2,neutral,Neutral,0) ; (s2, ,English,1033) ; (s2,12,English,1033) ; (s2,Foo,English,1033) ; (s2,a-b,English,1033) ; (s2,aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggg,English,1033) ; (s2,bar,English,1033) ; (s2,bär,English,1033) ; (s2,two words,English,1033)
+
+(0)
+30023/16/6 L1
+30023/16/6 L1
+(15829,46,$,3098)
+(15829)
+
+10736/15/3 L1
+10736/15/3 L1
+156/15/1 L1
+102/15/1 L1
+(5,s2) ; (7,s3) ; (9,s8) ; (10,s10) ; (11,a b) ; (12,s12) ; (13,s13)
+
+(14,s20)
+(stoplist_id,int,4,False,NULL) ; (stopword,nvarchar,128,False,Latin1_General_BIN) ; (language,nvarchar,256,False,SQL_Latin1_General_CP1_CI_AS) ; (language_id,int,4,False,NULL) ; (stoplist_id,int,4,False,NULL) ; (name,sysname,256,False,SQL_Latin1_General_CP1_CI_AS) ; (create_date,datetime,8,False,NULL) ; (modify_date,datetime,8,False,NULL) ; (principal_id,int,4,True,NULL)
+574/16/0 L1
+574/16/0 L1
+(30024,1,The fulltext stoplist 's2' already exists in the current database. Duplicate stoplist names are not allowed. Rerun the statement and specify a unique stoplist name.,0)
+(30023,6,The fulltext stoplist 'nosuch' does not exist or the current user does not have permission to perform this action. Verify that the correct stoplist name is specified and that the user had the permission required by the Transact-SQL statement.)
+
+(7696,10,Invalid locale ID was specified. Please verify that the locale ID is correct and corresponding language resource has been installed.)
+(30032,1,The stoplist 's2' does not contain fulltext stopword 'b' with locale ID 1033. Specify a valid stopword and locale identifier (LCID) in the Transact-SQL statement.)
+(30023,8,The fulltext stoplist 'nosuch' does not exist or the current user does not have permission to perform this action. Verify that the correct stoplist name is specified and that the user had the permission required by the Transact-SQL statement.)
+(30023,10,The fulltext stoplist 'nosuch' does not exist or the current user does not have permission to perform this action. Verify that the correct stoplist name is specified and that the user had the permission required by the Transact-SQL statement.)
+(2702,4,Database 'nodb' does not exist.)
+(9938,1,Cannot find the specified user or role 'nosuch'.)
+10736/15/1 L1
+(10736,1,A full-text stoplist statement must be terminated by a semi-colon (;).)
+## corners 24 a stoplist statement's grammar #b7d845f0
+10736/15/1 L1
+102/15/1 L1
+(2)
+30023/16/10 L1
+102/15/1 L1
+102/15/1 L1
+156/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+
+7678/16/12 L1
+102/15/1 L1
+102/15/1 L1
+102/15/1 L1
+(z,English)
+102/15/1 L1
+102/15/1 L1
+
+(1) ; 30024/16/1 L1
+10736/15/1 L1
+(30024,0)
+
+
+(s1,5) ; (s11,8)
+(0) ; 574/16/0 L1
+(0)
+(0)
+30023/16/10 L1
+## corners 25 which full-text errors end the batch #3255647f
+7642/16/2 L1
+9938/16/1 L1
+7641/16/4 L1
+7641/16/2 L1
+7641/16/2 L1
+
+9967/16/1 L1
+7653/16/1 L1
+7670/16/1 L1
+1911/16/4 L1
+7696/16/10 L1
+7678/16/12 L1
+7672/16/1 L1
+208/16/49 L1
+7641/16/1 L1
+30025/16/1 L1
+7658/16/2 L1
+7658/16/5 L1
+(1)
+7652/16/1 L1
+7672/16/1 L1
+1911/16/4 L1
+1911/16/5 L1
+7677/16/1 L1
+30025/16/3 L1
+208/16/52 L1
+208/16/55 L1
+7668/16/1 L1
+3723/16/4 L1
+574/16/0 L1 ; (1)
+
+7696/16/10 L1
+7678/16/12 L1
+7696/16/10 L1
+30092/16/1 L1
+## corners 26 a stoplist through the parser #9135c759
+~
+30024/16/1 L1
+~
+30043/16/1 L1
+7696/16/10 L1
+7678/16/12 L1
+30032/16/1 L1
+30023/16/6 L1
+30023/16/8 L1
+30023/16/10 L1
+2702/16/4 L1 ; (1)
+9938/16/1 L1
+
+30023/16/1 L1
+(1)
+30034/16/1 L1
+30023/16/3 L1
+(1) ; 574/16/0 L1 ; (1)
+(1)
+(574,1,1)
+(1)
+
+
+30022/0/1 L1
+30022/0/1 L1
+(0,1)
+
+(Noise Word,running) ; (Exact Match,run) ; (Exact Match,ran) ; (Noise Word,u.s.) ; (Noise Word,us) ; (Noise Word,us) ; (Noise Word,e-mail) ; (Exact Match,email) ; (Exact Match,e) ; (Exact Match,mail) ; (Noise Word,25) ; (Noise Word,nn25) ; (Noise Word,nn25) ; (Exact Match,2) ; (Exact Match,nn2) ; (Noise Word,c++) ; (Exact Match,c) ; (Noise Word,cafe) ; (Noise Word,cafe) ; (Noise Word,cafe)
+(Exact Match,cafe) ; (Noise Word,café) ; (Noise Word,café)
+(Exact Match,running) ; (Exact Match,u.s.) ; (Exact Match,us) ; (Exact Match,café)
+(Exact Match,running) ; (Exact Match,u.s.) ; (Exact Match,us) ; (Exact Match,café)
+(Exact Match,ran) ; (Exact Match,run's) ; (Noise Word,running) ; (Exact Match,runs) ; (Exact Match,runs') ; (Exact Match,run)
+(Exact Match,ran) ; (Exact Match,run) ; (Exact Match,run's) ; (Exact Match,running's) ; (Exact Match,runs) ; (Exact Match,runs') ; (Noise Word,running)
+## corners 27 searches over columns of several languages #4c8c27d4
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+(0)
+~
+(0)
+~
+~
+~
+~
+2812/16/62 L1
+~
+## corners 28 the entities and the DTD of a document #23f5417d
+(<r k="p&e;q">a&e;b<c>&e;</c><d>x&e;</d></r>,avbvxv,pvq,v,xv,a)
+(<r>a&e;b</r>,avb,v)
+(<r>&f;</r>,1v2)
+(v)
+(v,v) ; (w,v)
+6601/0/1 L1 sp_xml_preparedocument ; 6602/16/2 L1 sp_xml_preparedocument ; (1)
+(<r/>,dflt)
+## corners 29 a document's own row #0e1f917d
+(<?xml version="1.0" standalone="no"?>\r\n<r/>\r\n)
+(<?xml version="1.0" standalone="yes"?>\r\n<r/>\r\n)
+(<?xml version="1.0" encoding="UTF-16"?>\r\n<r/>\r\n)
+(<?xml version="1.0" encoding="utf-16" standalone="yes"?>\r\n<r/>\r\n)
+(<?xml version="1.0" standalone="yes"?>\r\n<r/>\r\n)
+(<?xml version="1.0"?>\r\n<r/>\r\n)
+(<?xml version="1.0"?>\r\n<r/>\r\n)
+(<!DOCTYPE r>\r\n<r/>\r\n)
+(<!DOCTYPE r [<!ELEMENT r ANY><!ENTITY e "v">]>\r\n<r>&e;</r>\r\n)
+(<r>a&e;b</r>,avb)
+(<overflow><!DOCTYPE r [<!ENTITY e "v">]><!--c--><r/><?pi d?></overflow>)
+(<overflow><r/></overflow>)
+## corners 30 shrinking in a transaction, temporary tables, same names #1e32d8c1
+
+8920/16/2 L1 ; (1)
+(1)
+8920/16/2 L1 ; (1)
+(1)
+(8920,2,Cannot perform a shrinkdatabase operation inside a user transaction. Terminate the transaction and reissue the statement.,1)
+
+(8920,2,Cannot perform a shrinkfile operation inside a user transaction. Terminate the transaction and reissue the statement.,1)
+
+2501/16/45 L1
+(ix,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)
+2501/16/45 L1
+
+
+2767/16/1 L1 ; 2528/0/1 L1
+2767/16/1 L1 ; 2528/0/1 L1
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+15225/11/1 L637 sp_rename
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename
+15477/0/1 L801 sp_rename

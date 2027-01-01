@@ -16,7 +16,7 @@ Everything below was probed 2026-09-28 against SQL Server 2025 through the `.vs/
   Msg 2528 closes every successful run, `WITH NO_INFOMSGS` silencing it and every other informational line — and, for `INDEXDEFRAG` and `SHRINKFILE`, the result set too.
   A command's rows close with their own counted DONE before Msg 2528, which a second DONE follows; `CHECKCONSTRAINTS` alone sends Msg 2528 before its rows' DONE and leaves that DONE uncounted (`AfterDbccRows`, and the wire test in `StatementDoneWireTests`).
 - **`@@ROWCOUNT`.**
-  A command returning rows leaves it at their count, `DBREINDEX` at the table's row count, and `CHECKPOINT`, `CHECKCONSTRAINTS` and the consistency checks at 0; every other command leaves it alone, `CHECKIDENT`, `SHRINK*`, `SHOW_STATISTICS` and `TRACEON` included.
+  A command returning rows leaves it at their count, `DBREINDEX` at the table's row count, and `CHECKPOINT`, `CHECKCONSTRAINTS` and the database checks at 0; every other command leaves it alone, `CHECKTABLE`, `CHECKIDENT`, `SHRINK*`, `SHOW_STATISTICS` and `TRACEON` included.
 - **`SET FMTONLY ON`** makes a DBCC statement, like most others, do nothing and report nothing ([`session-options.md`](session-options.md#set-fmtonly-on)).
 - **Permissions.**
   The server-scope commands refuse with Msg 2571 naming the command, each with its own state: `FREEPROCCACHE`, `DROPCLEANBUFFERS` and `FREESYSTEMCACHE` take `ALTER SERVER STATE`, while `FREESESSIONCACHE`, `FLUSHAUTHCACHE`, `PINTABLE` / `UNPINTABLE`, `TRACEON` / `TRACEOFF`, `LOGINFO` and `HELP` take a sysadmin login, `CONTROL SERVER` not sufficing — see [`permissions.md`](permissions.md#statement-gates).
@@ -120,7 +120,7 @@ The ids are the simulator's own: real's follow its allocation history, interleav
 - **Messages** Msg 7942 through 7954, each a message of its own, a heap's without Msg 7950; `FAST` keeps the pages, switches, scan density and — for an index — logical fragmentation, or — for a heap — extents and extent fragmentation.
   `NO_INFOMSGS` silences Msg 2528 alone, the report still sent.
 - **`TABLERESULTS`** returns real's 20 columns, a heap's index name empty, the record sizes and free bytes cut to three decimals, the forwarding stubs among a heap's rows; `ALL_LEVELS` adds every level above the leaf, whose scan figures read 0; `FAST` leaves what it didn't read NULL and the levels out.
-  `@@ROWCOUNT` reads the rows, or 0 for the messages.
+  `@@ROWCOUNT` reads the rows, and the messages leave it alone.
 - **The table**: by name or object id; without one, every user table and queue of the current database in object-id order, a queue under `queue_clustered_index`, which takes `db_owner` (Msg 7983 state 10 naming `SHOWCONTIG`).
   One table takes `ALTER` on it (Msg 229), a `#temp` table only through `tempdb..` (Msg 2501 otherwise), and a `sys` system table reports nothing but Msg 2528.
 - **The index**: by name (Msg 7999 state 8 when the table lacks it) or id (state 7), the base rowset without one; `ALL_INDEXES` reports every index, whatever the second argument names.
@@ -183,7 +183,7 @@ A caller outside `db_owner` is Msg 7983 state 36 and a non-integer argument Msg 
   Real's allocation interleaves a table's in-row, LOB and other rowsets' extents, so its extent fragmentation runs higher — 85.71% for a clustered index beside its LOB unit, 0 here — and a build's or an `INSERT … SELECT`'s first pages can sit in extents the replay doesn't give them (a partition's two leaf pages in one extent on real, in two here).
 - `CHECKALLOC`'s system tables carry the fresh database's figures, where real's Query Store tables fill as it runs (three of them holding 14 pages here and none in a probed database), so the totals differ by those pages; real gives a few system tables' clustered indexes a `Dpages` count (`sysrscols` 18) and lists a few system tables' LOB units ahead of their headings (`sysxmitbody`) by an order it doesn't show.
 - A queue's `SHOWCONTIG` figures read as empty, and `IND` and the page DMV find every unit on file 1, where real puts a partition's on its filegroup's file.
-- Real leaves `@@ROWCOUNT` after the consistency checks at a count its internal queries leave behind; the simulator leaves 0.
+- Real leaves `@@ROWCOUNT` after `CHECKDB`, `CHECKFILEGROUP`, `CHECKALLOC` and a check's `TABLERESULTS` at a count its internal queries leave behind; the simulator leaves 0.
 - Real's Query Store opens a transaction of its own in each user database, which `OPENTRAN` reports as the oldest (`QDS batch nested transaction`) — and as written to a user transaction that has only read, where the simulator, keeping no such transaction, reports none (probed 2026-10-04 against SQL Server 2025).
 - Messages other than Msg 2528, which follows `SET LANGUAGE` (`Language.DbccCompletedMessage`, the texts real's `sys.messages` holds), stay in English, as the engine's other messages do.
 

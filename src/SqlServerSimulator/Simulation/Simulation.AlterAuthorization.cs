@@ -85,11 +85,8 @@ partial class Simulation
             case "DATABASE SCOPED CREDENTIAL":
                 ChangeScopedCredentialOwner(context, entityName.Leaf, ownerName);
                 break;
-            case "AVAILABILITY GROUP" or "FULLTEXT STOPLIST" or "SEARCH PROPERTY LIST":
-                // None of these exists here — the full-text stoplists and
-                // property lists and availability groups aren't built — so
-                // every name is missing, the system stoplist included, as
-                // real's is (probed 2026-10-16 against SQL Server 2025).
+            case "AVAILABILITY GROUP" or "SEARCH PROPERTY LIST":
+                // Neither exists here, so every name is missing.
                 throw SimulatedSqlException.CannotFindSecurable(ClassKind(securableClass), entity);
             case "CERTIFICATE":
                 ChangeKeyOwner(context, entityName.Leaf, ownerName, PermissionChecker.ClassCertificate);
@@ -105,6 +102,9 @@ partial class Simulation
                 break;
             case "FULLTEXT CATALOG":
                 ChangeFullTextCatalogOwner(context, entity, ownerName);
+                break;
+            case "FULLTEXT STOPLIST":
+                ChangeFullTextStoplistOwner(context, entity, ownerName);
                 break;
             case "LOGIN":
                 throw SimulatedSqlException.OwnershipChangeNotSupported("login");
@@ -473,6 +473,24 @@ partial class Simulation
         if (previous != newOwner)
             DropSecurablePermissions(context, database, PermissionChecker.ClassDatabasePrincipal, role.PrincipalId);
         RecordDdlEvent(context, "ALTER_AUTHORIZATION_DATABASE", null, role.Name, "ROLE", ownerName: ownerName);
+    }
+
+    private static void ChangeFullTextStoplistOwner(ParserContext context, string stoplistName, string? ownerName)
+    {
+        var database = context.CurrentDatabase;
+        if (!database.FullTextStoplists.TryGetValue(stoplistName, out var stoplist))
+            throw SimulatedSqlException.CannotFindSecurable("fulltext stoplist", stoplistName);
+        RejectUnknownNewOwner(database, ownerName);
+        if (!PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.TakeOwnership, PermissionChecker.ClassFulltextStoplist, stoplist.Id, 0))
+            throw SimulatedSqlException.CannotFindSecurable("fulltext stoplist", stoplistName);
+        database.RejectWriteWhenReadOnly();
+        var newOwner = ResolveNewOwner(context, database, ownerName, acceptsSchemaOwner: false)!.Value;
+        var previous = stoplist.PrincipalId;
+        stoplist.PrincipalId = newOwner;
+        RecordDdlUndo(context, () => stoplist.PrincipalId = previous);
+        if (previous != newOwner)
+            DropSecurablePermissions(context, database, PermissionChecker.ClassFulltextStoplist, stoplist.Id);
+        RecordDdlEvent(context, "ALTER_AUTHORIZATION_DATABASE", "", stoplist.Name, "FULLTEXT STOPLIST", ownerName: ownerName);
     }
 
     private static void ChangeFullTextCatalogOwner(ParserContext context, string catalogName, string? ownerName)

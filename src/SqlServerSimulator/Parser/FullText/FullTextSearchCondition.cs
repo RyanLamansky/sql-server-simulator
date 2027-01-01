@@ -61,14 +61,15 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
     /// Parses a <c>CONTAINS</c>-style condition. <paramref name="accentSensitive"/>
     /// comes from the catalog backing the table's index, so the condition's own
     /// terms fold exactly the way the indexed content did;
-    /// <paramref name="language"/> names the stoplist and morphology, and
-    /// <paramref name="stoplist"/> is false when the index uses none.
+    /// <paramref name="language"/> names the morphology, and
+    /// <paramref name="noise"/> the words the index's stoplist drops of it, or
+    /// null when it uses none.
     /// <paramref name="report"/>, when given, collects the leaves the way
     /// <c>sys.dm_fts_parser</c> lists them.
     /// </summary>
-    public static FullTextSearchCondition ParseContains(string condition, bool accentSensitive, FullTextLanguage language, bool stoplist, FullTextParserReport? report = null)
+    public static FullTextSearchCondition ParseContains(string condition, bool accentSensitive, FullTextLanguage language, FullTextNoiseWords? noise, FullTextParserReport? report = null)
     {
-        var parser = new ConditionParser(condition, accentSensitive, language, stoplist ? language : null, report);
+        var parser = new ConditionParser(condition, accentSensitive, language, noise, report);
         var root = parser.ParseOr();
         parser.ExpectEnd();
         return new FullTextSearchCondition(root, parser.SawStopword);
@@ -82,23 +83,22 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
     /// holding <c>mice</c>). Punctuation and quotes carry no operator meaning
     /// here; they are break characters like any other.
     /// </summary>
-    public static FullTextSearchCondition ParseFreeText(string condition, bool accentSensitive, FullTextLanguage language, bool stoplist)
+    public static FullTextSearchCondition ParseFreeText(string condition, bool accentSensitive, FullTextLanguage language, FullTextNoiseWords? noise)
     {
         var sawStopword = false;
         List<FullTextNode> alternatives = [];
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (var term in FullTextWordBreaker.Break(condition, accentSensitive))
         {
-            if (stoplist && language.IsNoise(term.Text))
-            {
-                sawStopword = true;
-                // A noise word the lexicon inflects still reaches its forms.
-                if (language.EnglishMorphology && FullTextLexicon.HasIrregularForms(term.Text) && seen.Add(term.Text))
-                    alternatives.Add(FullTextTermNode.Word(term.Text, inflectional: true));
+            var inflects = language.EnglishMorphology;
+            var dropped = noise is not null && noise.Contains(term.Text);
+            sawStopword |= dropped || (inflects && noise is not null && FullTextLexicon.HasNoiseForm(term.Text, noise));
+            // A noise word the lexicon inflects still reaches its forms.
+            if ((dropped && !(inflects && FullTextLexicon.ExpandsAsNoise(term.Text))) || !seen.Add(term.Text))
                 continue;
-            }
-            if (seen.Add(term.Text))
-                alternatives.Add(FullTextTermNode.Word(term.Text, inflectional: language.EnglishMorphology));
+            alternatives.Add(inflects && FullTextLexicon.NoiseFamily(term.Text) is { } family
+                ? FullTextTermNode.AnyOf(dropped ? family : [term.Text, .. family])
+                : FullTextTermNode.Word(term.Text, inflects));
         }
         // A string with nothing to search at all (`'!'`) reports noise too
         // (probed 2026-10-05 against SQL Server 2025).
@@ -117,7 +117,7 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
     /// the accent fold; every error it raises carries the whole original
     /// condition, matching real's message.
     /// </summary>
-    private sealed class ConditionParser(string condition, bool accentSensitive, FullTextLanguage language, FullTextLanguage? stoplist, FullTextParserReport? report)
+    private sealed class ConditionParser(string condition, bool accentSensitive, FullTextLanguage language, FullTextNoiseWords? noise, FullTextParserReport? report)
     {
         private readonly string text = condition;
         private int index;
@@ -314,7 +314,7 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
             var morphological = inflectional && language.EnglishMorphology;
             // The source a report lists is the term as written, a quoted one
             // without its stars.
-            report?.AddLeaf(quoted ? string.Join(' ', body.Split(' ').Select(static w => w.TrimEnd('*'))) : body, terms, morphological, stoplist);
+            report?.AddLeaf(quoted ? string.Join(' ', body.Split(' ').Select(static w => w.TrimEnd('*'))) : body, terms, morphological, noise);
 
             List<FullTextElement> elements = [];
             var firstPosition = 0;
@@ -336,7 +336,7 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
                     if (terms[i].Kind != FullTextTermKind.Word)
                         continue;
                     all.Add(terms[i].Text);
-                    if (stoplist is null || !stoplist.IsNoise(terms[i].Text))
+                    if (noise is null || !noise.Contains(terms[i].Text))
                         searchable.Add(terms[i].Text);
                     else
                         noiseAtPosition = true;
@@ -354,8 +354,18 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
                 // composite searches on (`well-known`, probed 2026-10-05
                 // against SQL Server 2025).
                 this.SawStopword |= noiseAtPosition;
+                // A word alone at its position whose forms hold a noise word,
+                // or a noise word with forms, matches by those forms.
+                if (morphological && (searchable.Count == 0 || all.Count == 1) && all.Find(static t => FullTextLexicon.NoiseFamily(t) is not null) is { } member)
+                {
+                    var family = FullTextLexicon.NoiseFamily(member)!;
+                    this.SawStopword |= noise is not null && Array.Exists(family, noise.Contains);
+                    elements.Add(new FullTextElement(offset, [.. searchable, .. family], prefix: false, wildcard: false, exact: true));
+                    continue;
+                }
                 if (searchable.Count > 0)
                 {
+                    this.SawStopword |= morphological && noise is not null && searchable.Exists(t => FullTextLexicon.HasNoiseForm(t, noise));
                     elements.Add(new FullTextElement(offset, [.. searchable], prefix: false, wildcard: false));
                     continue;
                 }
@@ -371,10 +381,10 @@ internal sealed class FullTextSearchCondition(FullTextNode root, bool sawStopwor
                     elements.Add(new FullTextElement(offset, [.. FullTextLexicon.InflectionalForms(singleCharacter)], prefix: false, wildcard: false));
                     continue;
                 }
-                // So does one the lexicon inflects (`see` → `saw`, `seen`):
-                // the word itself never reaches the index, so its stem finds
-                // just its forms.
-                if (morphological && all.Find(FullTextLexicon.HasIrregularForms) is { } inflected)
+                // So does one only a stoplist of the database's own drops: the
+                // word itself never reaches the index, so its stem finds just
+                // its forms.
+                if (morphological && all.Find(FullTextLexicon.ExpandsAsNoise) is { } inflected)
                 {
                     elements.Add(new FullTextElement(offset, [inflected], prefix: false, wildcard: false));
                     continue;

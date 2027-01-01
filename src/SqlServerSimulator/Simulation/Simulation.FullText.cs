@@ -26,9 +26,11 @@ partial class Simulation
         return context.Token switch
         {
             UnquotedString { Value: var w } when w.Equals("CATALOG", StringComparison.OrdinalIgnoreCase)
-                => ParseCreateFullTextCatalog(context),
+                => RunFullTextStatement(context, ParseCreateFullTextCatalog),
             ReservedKeyword { Keyword: Keyword.Index }
-                => ParseCreateFullTextIndex(context),
+                => RunFullTextStatement(context, ParseCreateFullTextIndex),
+            UnquotedString { Value: var w } when w.Equals("STOPLIST", StringComparison.OrdinalIgnoreCase)
+                => RunFullTextStatement(context, ParseCreateFullTextStoplist),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
     }
@@ -43,29 +45,13 @@ partial class Simulation
         return context.Token switch
         {
             UnquotedString { Value: var w } when w.Equals("CATALOG", StringComparison.OrdinalIgnoreCase)
-                => ParseDropFullTextCatalog(context),
+                => RunFullTextStatement(context, ParseDropFullTextCatalog),
             ReservedKeyword { Keyword: Keyword.Index }
-                => ParseDropFullTextIndex(context),
+                => RunFullTextStatement(context, ParseDropFullTextIndex),
             UnquotedString { Value: var w } when w.Equals("STOPLIST", StringComparison.OrdinalIgnoreCase)
-                => ParseDropFullTextStoplist(context),
+                => RunFullTextStatement(context, ParseDropFullTextStoplist),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
-    }
-
-    /// <summary>
-    /// Parses <c>DROP FULLTEXT STOPLIST name</c>, cursor on <c>STOPLIST</c>:
-    /// as no stoplist of one's own exists here, every name is real's Msg
-    /// 30023 state 8 as the statement runs, and <c>IF EXISTS</c> Msg 156 near
-    /// <c>IF</c> (probed 2026-10-21 against SQL Server 2025).
-    /// </summary>
-    private static bool ParseDropFullTextStoplist(ParserContext context)
-    {
-        if (context.GetNextRequired() is ReservedKeyword { Keyword: Keyword.If } ifKeyword)
-            throw SimulatedSqlException.SyntaxErrorNearKeyword(ifKeyword);
-        if (context.Token is not Name nameToken)
-            throw SimulatedSqlException.SyntaxErrorNear(context);
-        context.MoveNextOptional();
-        return context.Batch.IsSkipping ? true : throw SimulatedSqlException.FullTextStoplistNotFound(nameToken.Value, state: 8);
     }
 
     private static bool ParseCreateFullTextCatalog(ParserContext context)
@@ -343,8 +329,7 @@ partial class Simulation
         var uniqueIndexId = ResolveFullTextKeyIndex(context, table, keyIndexName);
 
         var columns = ResolveFullTextColumns(context, table, columnSpecs, [], missingState: 4);
-        if (options.StoplistName is { } stoplistName)
-            throw SimulatedSqlException.FullTextStoplistNotFound(stoplistName, state: 1);
+        var stoplist = ReferencedStoplist(context, options.StoplistName, state: 1);
         if (options.PropertyListName is { } propertyListName)
             throw SimulatedSqlException.SearchPropertyListNotFound(propertyListName, state: 1);
 
@@ -355,6 +340,7 @@ partial class Simulation
         {
             ChangeTracking = options.ChangeTracking,
             StoplistOff = options.StoplistOff,
+            Stoplist = stoplist,
             // An index created without columns starts disabled.
             IsEnabled = columns.Count > 0,
             InternalTableObjectIds = [.. Enumerable.Range(0, 5).Select(_ => context.CurrentDatabase.AllocateObjectId())],
@@ -667,8 +653,8 @@ partial class Simulation
 
     /// <summary>
     /// Parses <c>STOPLIST [=] {OFF | SYSTEM | name}</c>, cursor entering on
-    /// <c>STOPLIST</c>: the pair is <c>(off, named)</c>, where only the
-    /// system stoplist exists here, so a name is one real would reject.
+    /// <c>STOPLIST</c>: the pair is <c>(off, named)</c>, the name null for the
+    /// system stoplist's.
     /// </summary>
     private static (bool Off, string? Name) ParseStoplistValue(ParserContext context)
     {
@@ -780,7 +766,7 @@ partial class Simulation
                 throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 3);
         }
         if (!TryResolveTableToChange(context.Batch, tableName, admit, out var table))
-            throw SimulatedSqlException.InvalidObjectName(tableName);
+            throw SimulatedSqlException.InvalidObjectName(tableName, state: 55);
         if (table.FullTextIndex is null)
             throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 5);
         table.FullTextIndex = null;

@@ -68,6 +68,8 @@ partial class Simulation
         // Shrinking takes db_owner (Msg 7983, probed 2026-10-04 against SQL
         // Server 2025), and SHRINKFILE's file must be one of the database's.
         RequireDbccDatabaseOwner(batch, target, isFile ? "shrinkfile" : "shrinkdatabase");
+        if (batch.Connection.CurrentTransaction is not null)
+            throw SimulatedSqlException.DbccInsideTransaction(isFile ? "shrinkfile" : "shrinkdatabase", endsTransaction: false);
         var fileId = isFile ? ResolveShrinkFile(target, dbcc.Arguments[0].Evaluate(batch)) : 1;
 
         ShrinkDatabaseStorage(simulation, target);
@@ -140,7 +142,11 @@ partial class Simulation
         var statName = dbcc.StringArgument(batch, 1) ?? throw SimulatedSqlException.DbccParameterIsIncorrect(2);
         var outcomes = new List<SimulatedStatementOutcome>();
 
-        if (!batch.TryResolveTable(tableName, out var table))
+        // A temporary table is found in tempdb alone, where CHECKIDENT finds
+        // it by its bare name too (probed 2027-01-01 against SQL Server 2025).
+        var bareTemporary = tableName.Count < 3 && (BatchContext.IsLocalTempName(tableName.Leaf) || BatchContext.IsGlobalTempName(tableName.Leaf))
+            && !BuiltInToken.Equals(batch.CurrentDatabase.Name, TempdbDatabaseName);
+        if (bareTemporary || !batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.CannotFindTableOrObject(tableText);
         // Reading statistics takes SELECT on the table: Msg 229 then Msg 2557
         // without it (probed 2026-10-04 against SQL Server 2025), and

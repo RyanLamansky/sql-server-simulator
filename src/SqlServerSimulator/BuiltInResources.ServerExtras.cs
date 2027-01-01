@@ -274,15 +274,6 @@ internal static partial class BuiltInResources
             new("assembly_method", binary128, 128, true),
             new("execute_as_principal_id", SqlType.Int32, null, true),
         ], static (_, _) => EmptyCatalogRows);
-
-        // The words of user-defined full-text stoplists, which aren't built.
-        Sys("fulltext_stopwords",
-        [
-            new("stoplist_id", SqlType.Int32, null, false),
-            new("stopword", NVarcharSqlType.Get(64, Collation.Get("Latin1_General_BIN"), Coercibility.Implicit), 64, false),
-            new("language", SqlType.NVarchar, 128, false),
-            new("language_id", SqlType.Int32, null, false),
-        ], static (_, _) => EmptyCatalogRows);
     }
 
     /// <summary>

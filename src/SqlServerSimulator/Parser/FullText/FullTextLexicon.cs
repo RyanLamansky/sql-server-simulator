@@ -283,6 +283,8 @@ internal static class FullTextLexicon
     /// </summary>
     public static List<string> InflectionalForms(string word)
     {
+        if (NoiseFamilies.TryGetValue(word, out var family))
+            return [.. family];
         foreach (var ch in word)
         {
             if (!char.IsLetter(ch) && ch != '\'')
@@ -327,21 +329,54 @@ internal static class FullTextLexicon
     }
 
     /// <summary>
-    /// True for a noise word an inflectional leaf still expands: a single
-    /// letter (<c>x</c> → <c>x's</c>, <c>xs'</c> on real), where a function
-    /// word such as <c>of</c> has no forms — which is why real's
-    /// <c>FORMSOF(INFLECTIONAL, "vitamin b complex")</c> finds nothing and
-    /// <c>FORMSOF(INFLECTIONAL, "word of mouth")</c> finds the phrase.
+    /// The forms of every English word that is a system noise word or has one
+    /// among its forms, in the embedded <c>EnglishNoiseForms.txt</c>: a line
+    /// is the words sharing one family and, behind a <c>|</c>, the forms those
+    /// have that share another (probed 2027-01-01 against SQL Server 2025,
+    /// where <c>they</c> reaches <c>theirs</c> and <c>use</c> <c>using</c>,
+    /// while <c>of</c> and some thirty others have no forms and aren't here).
     /// </summary>
-    public static bool ExpandsAsNoise(string term) => (term.Length == 1 && char.IsLetter(term[0])) || HasIrregularForms(term);
+    private static readonly FrozenDictionary<string, string[]> NoiseFamilies = LoadNoiseFamilies();
+
+    private static FrozenDictionary<string, string[]> LoadNoiseFamilies()
+    {
+        using var stream = typeof(FullTextLexicon).Assembly.GetManifestResourceStream("SqlServerSimulator.FullText.EnglishNoiseForms.txt")
+            ?? throw new InvalidOperationException("The full-text inflection resource is missing.");
+        using var reader = new StreamReader(stream);
+        var families = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { } line)
+        {
+            var bar = line.IndexOf('|', StringComparison.Ordinal);
+            var words = (bar < 0 ? line : line[..bar]).Split(' ');
+            var members = bar < 0 ? words : [.. words, .. line[(bar + 1)..].Split(' ')];
+            Array.Sort(members, StringComparer.Ordinal);
+            foreach (var word in words)
+                families[word] = Array.FindAll(members, member => member != word);
+        }
+        return families.ToFrozenDictionary(StringComparer.Ordinal);
+    }
 
     /// <summary>
-    /// True for a word the irregular table holds — a noise word such as
-    /// <c>see</c> or <c>is</c> that real's lexicon still expands, so a search
-    /// for it reaches its forms the stoplist keeps (<c>saw</c>, <c>seen</c>;
-    /// probed 2026-10-06 against SQL Server 2025).
+    /// The forms of a word whose family holds a noise word (<see cref="NoiseFamilies"/>),
+    /// null for any other. They match as they stand rather than by stem.
     /// </summary>
-    public static bool HasIrregularForms(string term) => IrregularLemmas.ContainsKey(StripPossessive(term));
+    public static string[]? NoiseFamily(string term) => NoiseFamilies.GetValueOrDefault(term);
+
+    /// <summary>
+    /// True for a noise word an inflectional leaf still expands: one with a
+    /// <see cref="NoiseFamily"/>, a single letter (<c>x</c> → <c>x's</c>,
+    /// <c>xs'</c> on real) and any word only a database's own stoplist drops,
+    /// where a function word such as <c>of</c> has no forms — which is why
+    /// real's <c>FORMSOF(INFLECTIONAL, "vitamin b complex")</c> finds nothing
+    /// and <c>FORMSOF(INFLECTIONAL, "word of mouth")</c> finds the phrase.
+    /// </summary>
+    public static bool ExpandsAsNoise(string term) =>
+        NoiseFamilies.ContainsKey(term) || (term.Length == 1 && char.IsLetter(term[0])) || !FullTextLanguage.English.SystemNoise.Contains(term);
+
+    /// <summary>Whether an inflectional search for <paramref name="term"/> reaches a word <paramref name="noise"/> drops, which real reports.</summary>
+    public static bool HasNoiseForm(string term, FullTextNoiseWords noise) =>
+        NoiseFamilies.TryGetValue(term, out var family) ? Array.Exists(family, noise.Contains)
+        : noise != FullTextLanguage.English.SystemNoise && InflectionalForms(term).Exists(noise.Contains);
 
     private static bool IsVowel(char ch) => ch is 'a' or 'e' or 'i' or 'o' or 'u';
 

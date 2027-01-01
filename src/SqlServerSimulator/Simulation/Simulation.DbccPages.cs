@@ -121,7 +121,6 @@ partial class Simulation
         }
         if (tableResults)
             return DbccCompleted(batch, dbcc, DbccRows(batch, ShowContigSchema(batch), ShowContigColumnNames, rows));
-        batch.Connection.LastStatementRowCount = 0;
         return DbccCompleted(batch, dbcc, []);
 
         void Figure(int number, string value) => Info(batch, SimulatedSqlException.ShowContigFigureMessage(batch, number, value));

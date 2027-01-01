@@ -26,7 +26,8 @@ partial class Selection
     /// a <c>CONTAINS</c> condition — each term the word breaker produced, its
     /// occurrence, whether the stoplist drops it, the sentence and paragraph
     /// markers, and a <c>FORMSOF(INFLECTIONAL, …)</c> leaf's expansions. The
-    /// stoplist is 0 for the language's system stoplist or NULL for none;
+    /// stoplist is 0 for the language's system stoplist, a database's own by its
+    /// id, or NULL for none;
     /// accent sensitivity 0 folds accents. Probed 2026-09-29 against SQL
     /// Server 2025, including the argument errors.
     /// </summary>
@@ -53,21 +54,20 @@ partial class Selection
         if (accent.IsNull)
             throw SimulatedSqlException.FullTextParserNullArgument(203);
         var language = FullTextLanguage.Resolve(lcid);
-        var useStoplist = false;
-        if (!stoplistId.IsNull)
+        var accentSensitive = accent.CoerceTo(SqlType.Int32).AsInt32 != 0;
+        FullTextNoiseWords? noise = null;
+        if (!stoplistId.IsNull && stoplistId.CoerceTo(SqlType.Int32).AsInt32 is var id)
         {
-            var id = stoplistId.CoerceTo(SqlType.Int32).AsInt32;
-            if (id != 0)
-                throw SimulatedSqlException.FullTextStoplistIdNotFound(id);
-            useStoplist = true;
+            noise = id == 0 ? language.SystemNoise
+                : (batch.CurrentDatabase.FullTextStoplists.EnumerateValues().FirstOrDefault(stoplist => stoplist.Id == id)
+                    ?? throw SimulatedSqlException.FullTextStoplistIdNotFound(id)).Noise(language.Lcid, accentSensitive);
         }
         var text = query.CoerceTo(SqlType.NVarcharMax).AsString;
         if (string.IsNullOrWhiteSpace(text))
             throw SimulatedSqlException.FullTextNullOrEmptyPredicate();
-        var accentSensitive = accent.CoerceTo(SqlType.Int32).AsInt32 != 0;
 
         var report = new FullTextParserReport(accentSensitive);
-        _ = FullTextSearchCondition.ParseContains(text, accentSensitive, language, useStoplist, report);
+        _ = FullTextSearchCondition.ParseContains(text, accentSensitive, language, noise, report);
         List<byte[]> rows = new(report.Rows.Count);
         foreach (var row in report.Rows)
         {

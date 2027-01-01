@@ -119,6 +119,8 @@ partial class DatabaseImage
             throw Unsupported("CLR assemblies");
         if (!database.FullTextCatalogs.IsEmptyLockFree())
             throw Unsupported("full-text catalogs");
+        if (!database.FullTextStoplists.IsEmptyLockFree())
+            throw Unsupported("full-text stoplists");
         if (database.ChangeTracking is not null)
             throw Unsupported("change tracking");
         foreach (var (_, trigger) in database.DdlTriggers)

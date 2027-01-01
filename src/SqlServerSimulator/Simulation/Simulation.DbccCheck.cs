@@ -154,7 +154,6 @@ partial class Simulation
             if (!table.IndexIdentities().Exists(identity => identity.IndexId == indexId))
                 throw SimulatedSqlException.DbccIndexNotFound(indexId.ToString(CultureInfo.InvariantCulture), table.Name, 7);
         }
-        batch.Connection.LastStatementRowCount = 0;
         // Real's line names the table in full and an index by its name.
         var logTarget = $"{database.Name}.{SchemaNameOf(database, table)}.{table.Name}";
         if (dbcc.Arguments.Count == 2)

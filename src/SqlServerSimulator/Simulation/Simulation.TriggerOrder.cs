@@ -52,12 +52,12 @@ partial class Simulation
 
         // Past its argument checks the procedure works in a transaction of its
         // own, committed after a refusal it raises.
-        foreach (var outcome in InProcedureTransaction(batch, Ordered(batch, calledAs, triggerName, order, statementType, scoped, serverScope, isFirst, isLast), ProcedureTransactionEnding.CommitAfter))
+        foreach (var outcome in InProcedureTransaction(batch, Ordered(batch, calledAs, triggerName, order, statementType, triggerNamespace, scoped, serverScope, isFirst, isLast), ProcedureTransactionEnding.CommitAfter))
             yield return outcome;
     }
 
     /// <summary><see cref="InvokeSpSetTriggerOrder"/>'s work once its transaction is open.</summary>
-    private static IEnumerable<SimulatedStatementOutcome> Ordered(BatchContext batch, string calledAs, string? triggerName, string order, string statementType, bool scoped, bool serverScope, bool isFirst, bool isLast)
+    private static IEnumerable<SimulatedStatementOutcome> Ordered(BatchContext batch, string calledAs, string? triggerName, string order, string statementType, string? triggerNamespace, bool scoped, bool serverScope, bool isFirst, bool isLast)
     {
         // A database- or server-scope trigger takes no schema prefix.
         if (scoped && triggerName is not null && triggerName.Contains('.', StringComparison.Ordinal))
@@ -110,11 +110,11 @@ partial class Simulation
         {
             if (!RaisesDdlEvents(batch.Parser))
                 return;
-#pragma warning disable CA1308 // Real's event spells a scoped trigger's in lowercase.
-            var spelledType = scoped ? statementType.ToLowerInvariant() : statementType;
+#pragma warning disable CA1308 // Real's event spells the order and the statement in lowercase.
+            var (spelledOrder, spelledType) = (order.ToLowerInvariant(), statementType.ToLowerInvariant());
 #pragma warning restore CA1308
             RecordDdlEvent(batch.Parser, "ALTER_TRIGGER", schemaName ?? "", name.Trim('[', ']'), "TRIGGER", parentName, parentType,
-                trailingElements: RenderEventParameters(triggerName, order, spelledType, scoped ? "DATABASE" : null));
+                trailingElements: RenderEventParameters(triggerName, spelledOrder, spelledType, triggerNamespace));
         }
     }
 

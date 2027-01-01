@@ -35,12 +35,12 @@ internal sealed class FullTextDocument
     /// <summary>
     /// Adds one column's content. <paramref name="gap"/> positions are left
     /// between columns so no phrase or proximity match straddles a column
-    /// boundary. A noise word under <paramref name="stoplist"/> — the column's
-    /// language, or null when the index uses no stoplist — occupies its
+    /// boundary. A word of <paramref name="noise"/> — what the index's stoplist
+    /// drops of the column's language, null when it uses none — occupies its
     /// position but is not indexed, which is why real finds no row for
     /// <c>the</c> even under a language whose stoplist lacks it.
     /// </summary>
-    public void AddColumn(string? text, bool accentSensitive, FullTextLanguage? stoplist, int gap = 1000)
+    public void AddColumn(string? text, bool accentSensitive, FullTextNoiseWords? noise, int gap = 1000)
     {
         if (string.IsNullOrEmpty(text))
             return;
@@ -51,7 +51,7 @@ internal sealed class FullTextDocument
             _ = this.occupiedPositions.Add(position);
             if (position > this.MaxPosition)
                 this.MaxPosition = position;
-            if (stoplist is not null && stoplist.IsNoise(term.Text))
+            if (noise is not null && noise.Contains(term.Text))
                 continue;
             Append(this.exactPositions, term.Text, position);
             var (stem, secondStem) = FullTextLexicon.Stems(term.Text);

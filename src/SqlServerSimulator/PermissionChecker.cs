@@ -1521,6 +1521,9 @@ internal static class PermissionChecker
     internal const byte ClassRemoteServiceBinding = 18;
     internal const byte ClassRoute = 19;
     internal const byte ClassFulltextCatalog = 23;
+
+    /// <summary>A full-text stoplist, keyed by its <c>stoplist_id</c>.</summary>
+    internal const byte ClassFulltextStoplist = 29;
     internal const byte ClassSymmetricKey = 24;
     internal const byte ClassCertificate = 25;
     internal const byte ClassAsymmetricKey = 26;
@@ -1704,6 +1707,13 @@ internal static class PermissionChecker
                 {
                     if (catalog.Id == majorId)
                         return closure.Contains(catalog.PrincipalId);
+                }
+                return false;
+            case ClassFulltextStoplist:
+                foreach (var (_, stoplist) in database.FullTextStoplists)
+                {
+                    if (stoplist.Id == majorId)
+                        return closure.Contains(stoplist.PrincipalId);
                 }
                 return false;
             case ClassAssembly:
@@ -2205,18 +2215,18 @@ internal static class PermissionChecker
     }
 
     /// <summary>
-    /// Whether a restricted principal sees a full-text catalog's
-    /// <c>sys.fulltext_catalogs</c> row: as its owner, with full metadata
-    /// visibility, or holding any permission on the catalog.
+    /// Whether a restricted principal sees the row of a full-text catalog or
+    /// stoplist: as its owner, with full metadata visibility, or holding any
+    /// permission on it.
     /// </summary>
-    internal static bool CanViewFullTextCatalogMetadata(Database database, int principalId, int catalogId, int ownerId, ServerLoginRights server)
+    internal static bool CanViewFullTextMetadata(Database database, int principalId, byte securableClass, int id, int ownerId, ServerLoginRights server)
     {
         var closure = BuildClosure(database, principalId);
         if (closure.Contains(ownerId) || HasFullMetadataVisibility(database, closure, server))
             return true;
         foreach (var name in (string[])["ALTER", "CONTROL", "REFERENCES", "TAKE OWNERSHIP", "VIEW DEFINITION"])
         {
-            if (IsGrantedInClosure(database, closure, name, ClassFulltextCatalog, catalogId, 0, server, Permission.Resolve(name)))
+            if (IsGrantedInClosure(database, closure, name, securableClass, id, 0, server, Permission.Resolve(name)))
                 return true;
         }
         return false;
@@ -2563,6 +2573,8 @@ internal static class PermissionChecker
                 return "CERTIFICATE";
             case ClassAsymmetricKey:
                 return "ASYMMETRIC KEY";
+            case ClassFulltextStoplist:
+                return "FULLTEXT STOPLIST";
             case ClassScopedCredential:
                 return "DATABASE SCOPED CREDENTIAL";
             default:

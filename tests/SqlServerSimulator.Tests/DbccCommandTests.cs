@@ -902,4 +902,25 @@ public sealed class DbccCommandTests
         AreEqual($"Parameter {position} is incorrect for this DBCC statement.", error.Errors[0].Message);
         AreEqual(state, error.State);
     }
+
+    [TestMethod]
+    [DataRow("begin tran; dbcc shrinkdatabase (0)", 8920)]
+    [DataRow("begin tran; dbcc shrinkfile (1, 1)", 8920)]
+    [DataRow("create table #t (a int primary key, index ix (a)); dbcc show_statistics (#t, ix)", 2501)]
+    [DataRow("create table #t (a int primary key, index ix (a)); dbcc show_statistics ('tempdb..#t', ix)", null)]
+    [DataRow("create table #t (a int identity); dbcc checkident (#t)", null)]
+    public void TransactionsAndTemporaryTables(string sql, int? error)
+    {
+        if (error is { } number)
+            _ = new Simulation().AssertSqlError(sql, number);
+        else
+            _ = new Simulation().ExecuteNonQuery(sql);
+    }
+
+    [TestMethod]
+    [DataRow("checktable (t)")]
+    [DataRow("showcontig (t)")]
+    [DataRow("checkident (t)")]
+    public void LeavesTheRowCountAlone(string command)
+        => AreEqual(3, new Simulation().ExecuteScalar($"create table t (a int identity, b int); insert t (b) values (1), (2), (3); dbcc {command} with no_infomsgs; select @@rowcount"));
 }

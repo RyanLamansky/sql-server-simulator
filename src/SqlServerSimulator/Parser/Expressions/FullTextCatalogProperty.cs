@@ -108,10 +108,10 @@ internal sealed class FullTextCatalogProperty : Expression
                         : (SqlValue?)null;
                     if (FullText.FullTextBinding.TextOf(value, extension) is not { } text)
                         continue;
-                    var language = FullText.FullTextLanguage.For(column.LanguageId);
+                    var noise = index.Noise(FullText.FullTextLanguage.For(column.LanguageId), catalog.IsAccentSensitive);
                     foreach (var term in FullText.FullTextWordBreaker.Break(text, catalog.IsAccentSensitive))
                     {
-                        if (index.StoplistOff || !language.IsNoise(term.Text))
+                        if (noise is null || !noise.Contains(term.Text))
                             _ = terms.Add(term.Text);
                     }
                 }

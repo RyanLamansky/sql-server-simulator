@@ -125,7 +125,7 @@ internal static class PermissionGraph
         "EXTERNAL LANGUAGE" => 34,
         "EXTERNAL MODEL" => 35,
         "FULLTEXT CATALOG" => PermissionChecker.ClassFulltextCatalog,
-        "FULLTEXT STOPLIST" => 29,
+        "FULLTEXT STOPLIST" => PermissionChecker.ClassFulltextStoplist,
         "MESSAGE TYPE" => 15,
         "OBJECT" => PermissionChecker.ClassObject,
         "REMOTE SERVICE BINDING" => 18,

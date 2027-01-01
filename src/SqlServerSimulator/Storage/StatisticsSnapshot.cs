@@ -36,7 +36,7 @@ internal sealed class StatisticsSnapshot(
     /// <summary>The header's <c>Density</c>: the range rows' own density, 0 when every value is a step.</summary>
     public readonly float HeaderDensity = headerDensity;
 
-    /// <summary>The average byte length of the statistic's key over the rows it describes.</summary>
+    /// <summary>The average byte length of the statistic's key over the rows it describes, a clustered key it runs on over included.</summary>
     public readonly float AverageKeyLength = averageKeyLength;
 
     /// <summary>Whether the leading column is a string, which the header's <c>String Index</c> reports.</summary>

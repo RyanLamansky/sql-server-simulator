@@ -94,7 +94,8 @@ internal sealed class PreparedXmlDocument
                     Space();
                 switch (child.NodeType)
                 {
-                    case XmlNodeType.Element:
+                    // An entity of the document's own reads as what it stands for.
+                    case XmlNodeType.Element or XmlNodeType.EntityReference:
                         Append(child);
                         break;
                     case XmlNodeType.Text or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA:
@@ -434,10 +435,34 @@ internal sealed class PreparedXmlDocument
         foreach (XmlNode child in document.ChildNodes)
         {
             var from = sb.Length;
-            if (child is XmlDeclaration { Version: var version } && indents)
-                _ = sb.Append("<?xml version=\"").Append(version).Append("\"?>");
+            if (child is XmlDeclaration declaration)
+            {
+                // It keeps the encoding of the text it is, and no other.
+                if (!indents)
+                    continue;
+                _ = sb.Append("<?xml version=\"").Append(declaration.Version).Append('"');
+                if (declaration.Encoding.Equals("utf-16", StringComparison.OrdinalIgnoreCase))
+                    _ = sb.Append(" encoding=\"").Append(declaration.Encoding).Append('"');
+                if (declaration.Standalone.Length > 0)
+                    _ = sb.Append(" standalone=\"").Append(declaration.Standalone).Append('"');
+                _ = sb.Append("?>");
+            }
+            else if (child is XmlDocumentType type)
+            {
+                // Spelled as MSXML spells it, its subset a space behind.
+                _ = sb.Append("<!DOCTYPE ").Append(type.Name);
+                if (type.PublicId is { Length: > 0 } publicId)
+                    _ = sb.Append(" PUBLIC \"").Append(publicId).Append("\" \"").Append(type.SystemId).Append('"');
+                else if (type.SystemId is { Length: > 0 } systemId)
+                    _ = sb.Append(" SYSTEM \"").Append(systemId).Append('"');
+                if (type.InternalSubset is { Length: > 0 } subset)
+                    _ = sb.Append(" [").Append(subset).Append(']');
+                _ = sb.Append('>');
+            }
             else
+            {
                 Write(child, 0);
+            }
             if (indents && sb.Length > from)
                 _ = sb.Append("\r\n");
         }
@@ -453,11 +478,11 @@ internal sealed class PreparedXmlDocument
                     _ = sb.Append('<').Append(current.Name);
                     foreach (XmlAttribute attribute in current.Attributes!)
                     {
-                        if (consumed.Contains(attribute))
+                        // One its DTD defaulted isn't written.
+                        if (consumed.Contains(attribute) || !attribute.Specified)
                             continue;
-                        _ = sb.Append(' ').Append(attribute.Name).Append("=\"");
-                        Selection.AppendForXmlText(sb, attribute.Value, isAttribute: true);
-                        _ = sb.Append('"');
+                        _ = sb.Append(' ');
+                        Write(attribute, depth);
                     }
                     if (((XmlElement)current).IsEmpty || (!indents && !current.HasChildNodes && this.endsInSpace.Contains(current)))
                     {
@@ -477,8 +502,17 @@ internal sealed class PreparedXmlDocument
                     break;
                 case XmlNodeType.Attribute:
                     _ = sb.Append(current.Name).Append("=\"");
-                    Selection.AppendForXmlText(sb, current.Value!, isAttribute: true);
+                    foreach (XmlNode part in current.ChildNodes)
+                    {
+                        if (part is XmlEntityReference)
+                            Write(part, depth);
+                        else
+                            Selection.AppendForXmlText(sb, part.Value!, isAttribute: true);
+                    }
                     _ = sb.Append('"');
+                    break;
+                case XmlNodeType.EntityReference:
+                    _ = sb.Append('&').Append(current.Name).Append(';');
                     break;
                 case XmlNodeType.Comment:
                     _ = sb.Append("<!--").Append(current.Value).Append("-->");

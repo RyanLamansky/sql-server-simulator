@@ -94,6 +94,8 @@ internal sealed partial class Selection
 
         var binding = FullTextColumnSpec.Bind(
             spec, table, tableName.ToString(), context.Batch.CurrentDatabase, qualifier: null);
+        if (language is null)
+            binding.RequireOneLanguage();
         var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, table.FullTextIndex!);
         var keyType = table.StoredColumns[keyStorageOrdinal].Type;
 
@@ -186,8 +188,8 @@ internal sealed partial class Selection
 
         var queryLanguage = language is null ? binding.DefaultQueryLanguage : FullTextLanguage.Resolve(language.Run(runtime));
         var compiled = freeText
-            ? FullTextSearchCondition.ParseFreeText(conditionText, binding.AccentSensitive, queryLanguage, binding.UsesStoplist)
-            : FullTextSearchCondition.ParseContains(conditionText, binding.AccentSensitive, queryLanguage, binding.UsesStoplist);
+            ? FullTextSearchCondition.ParseFreeText(conditionText, binding.AccentSensitive, queryLanguage, binding.Noise(queryLanguage))
+            : FullTextSearchCondition.ParseContains(conditionText, binding.AccentSensitive, queryLanguage, binding.Noise(queryLanguage));
         if (compiled.SawStopword)
             batch.AppendFullTextNoiseWordMessage();
 
@@ -220,12 +222,11 @@ internal sealed partial class Selection
         {
             rowCount++;
             var document = new FullTextDocument();
-            var usesStoplist = binding.UsesStoplist;
             for (var c = 0; c < searchedStorageOrdinals.Length; c++)
             {
                 var value = RowDecoder.DecodeColumn(storedSchema, bytes, searchedStorageOrdinals[c], table.Heap);
                 var extension = typeStorageOrdinals[c] < 0 ? (SqlValue?)null : RowDecoder.DecodeColumn(storedSchema, bytes, typeStorageOrdinals[c], table.Heap);
-                document.AddColumn(FullTextBinding.TextOf(value, extension), binding.AccentSensitive, usesStoplist ? binding.ColumnLanguages[c] : null);
+                document.AddColumn(FullTextBinding.TextOf(value, extension), binding.AccentSensitive, binding.Noise(binding.ColumnLanguages[c]));
             }
             totalLength += document.Length;
 

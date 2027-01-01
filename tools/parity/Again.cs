@@ -24,6 +24,17 @@ internal static partial class Transcripts
     [GeneratedRegex("__#?[0-9A-F]{6,}")]
     private static partial Regex GeneratedName();
 
+    [GeneratedRegex(@"\b\d\d/\d\d/\d{4} \d\d:\d\d:\d\d\b")]
+    private static partial Regex Instant();
+
+    /// <summary>
+    /// <paramref name="answer"/> with the time it is given out of it, which a
+    /// module that reads the clock tells a second later the next time.
+    /// </summary>
+    private static string WithoutTheTime(string answer) => Instant().Replace(answer, static instant =>
+        DateTime.TryParseExact(instant.Value, "MM/dd/yyyy HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var told)
+            && Math.Abs((DateTime.UtcNow - told).TotalMinutes) < 1 ? "<now>" : instant.Value);
+
     private static int PlayAgain(List<Case> cases)
     {
         var (next, played, wrong) = (-1, 0, 0);
@@ -50,7 +61,7 @@ internal static partial class Transcripts
                             first = Answer(connection, batch, parameterized);
                         _ = Interlocked.Increment(ref played);
                         var again = Answer(connection, batch, parameterized);
-                        if (again == first)
+                        if (again == first || WithoutTheTime(again) == WithoutTheTime(first))
                             continue;
                         _ = Interlocked.Increment(ref wrong);
                         lock (cases)

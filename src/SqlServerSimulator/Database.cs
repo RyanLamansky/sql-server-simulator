@@ -192,6 +192,7 @@ internal sealed partial class Database
         this.DdlTriggers = new(concurrencyLevel: 1, capacity: 0, collation.NameKeys);
         this.Principals = new(concurrencyLevel: 1, capacity: 16, collation.NameKeys);
         this.FullTextCatalogs = new(concurrencyLevel: 1, capacity: 0, collation);
+        this.FullTextStoplists = new(concurrencyLevel: 1, capacity: 0, collation);
         this.Filegroups = new(concurrencyLevel: 1, capacity: 0, collation) { ["PRIMARY"] = PrimaryFilegroupId };
         this.Files = [.. BuiltInResources.InitialFiles(name)];
         // tempdb's PRIMARY grows its files together (probed 2026-10-16 against
@@ -1076,6 +1077,17 @@ internal sealed partial class Database
     public bool FullTextDisabled;
 
     private int nextFullTextCatalogId;
+
+    /// <summary>The full-text stoplists <c>CREATE FULLTEXT STOPLIST</c> made here, by name.</summary>
+    public readonly ConcurrentDictionary<string, FullTextStoplist> FullTextStoplists;
+
+    private int nextFullTextStoplistId = 4;
+
+    /// <summary>
+    /// The next full-text stoplist's id, from 5; one refused for its name
+    /// spends an id too (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public int AllocateFullTextStoplistId() => Interlocked.Increment(ref this.nextFullTextStoplistId);
 
     /// <summary>
     /// Registered CLR assemblies, keyed by name. Populated by

@@ -30,7 +30,7 @@ internal sealed class FullTextParserReport(bool accentSensitive)
     /// <summary>The keyword real reports for a sentence or paragraph marker.</summary>
     private static readonly byte[] MarkerKeyword = FullTextKeyword.EndOfFile;
 
-    public void AddLeaf(string source, List<FullTextTerm> terms, bool expand, FullTextLanguage? stoplist)
+    public void AddLeaf(string source, List<FullTextTerm> terms, bool expand, FullTextNoiseWords? noiseWords)
     {
         this.groupId++;
         foreach (var term in terms)
@@ -46,13 +46,13 @@ internal sealed class FullTextParserReport(bool accentSensitive)
                 default:
                     break;
             }
-            var noise = stoplist is not null && stoplist.IsNoise(term.Text);
+            var noise = noiseWords is not null && noiseWords.Contains(term.Text);
             if (expand && (!noise || FullTextLexicon.ExpandsAsNoise(term.Text)))
             {
                 foreach (var form in FullTextLexicon.InflectionalForms(term.Text))
                 {
                     var (formKeyword, formDisplay) = FullTextKeyword.Encode(form, accentSensitive);
-                    this.Rows.Add(new FullTextParserRow(formKeyword, this.groupId, term.Position, "Exact Match", formDisplay, 2, source));
+                    this.Rows.Add(new FullTextParserRow(formKeyword, this.groupId, term.Position, noiseWords is not null && noiseWords.Contains(form) ? "Noise Word" : "Exact Match", formDisplay, 2, source));
                 }
             }
             var (keyword, display) = FullTextKeyword.Encode(term.Text, accentSensitive);

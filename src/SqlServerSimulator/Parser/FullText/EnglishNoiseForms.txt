@@ -1,0 +1,134 @@
+a a's|as'
+after after's afters|afters'
+all all'd all'll all're all's all've alls|alls'
+am|am's ams ams' are aren't be been being is isn't was wasn't were weren't
+and and's ands|ands'
+another another'd another'll another's
+any any'd any'll any's
+are's|are ares ares'
+aren't be been is isn't was wasn't were weren't|am are being
+ares|are are's ares' ares's
+are|am are's aren't ares ares' be been being is isn't was wasn't were weren't
+as as's
+at at's ats|ats'
+b b's|bs'
+because|'cause
+being's beings|being beings'
+being|am are aren't be been being's beings beings' is isn't was wasn't were weren't
+both both'd both'll both're both've
+but but's buts|buts'
+c c's|cs'
+came come come's comes|coming
+can can's can't can't've canned cannot cans|canning cans'
+canning|can can's can't can't've canned canning's cannot cans cans'
+coming|came come come's comes coming's comings comings'
+could could've couldn't couldn't've
+d d's|ds'
+did didn't do do's doesn't don't done|does doing dos dos'
+doe doe's|does does'
+does|did didn't do do's doe doe's does' doesn't doing don't done dos dos'
+doing|did didn't do do's does doesn't doing's doings doings' don't done dos dos'
+dos|did didn't do do's does doesn't doing don't done dos' dos's doses doses'
+e e's|es'
+each each'd each'll each's
+else else's
+f f's|fs'
+g g's|gs'
+get get's gets got gotten|gets' getting
+getting|get get's gets gets' getting's got gotten
+h h's|hs'
+had hadn't has hasn't have have's haven't haves|haves' having
+having|had hadn't has hasn't have have's haven't haves haves' having's
+he he'd he'll he's him himself his his'd his'll his're his's his've
+her hers hers'd hers'll hers're hers's hers've herself she she'd she'll she's
+here here'd here'll here're here's here've
+how how'd how'll how're how's how've
+i i'd i'll i'm i's i've mine'd mine'll mine're mine've myself|is' me mine mine's
+if if's ifs|ifs'
+in in's ins|ins'
+it it'd it'll it's its its'd its'll its're its's its've itself
+j j's|js'
+k k's|ks'
+l l's|ls'
+like like's liked likes|likes' liking
+liking|like like's liked likes likes' liking's likings likings'
+m m's|ms'
+made make make's makes|makes' making
+making|made make make's makes makes' making's makings makings'
+many many'd many'll many're many've
+me's|me
+me|i i'd i'll i'm i's i've is' me's mine mine'd mine'll mine're mine's mine've myself
+might might's might've mightn't mightn't've
+mine mine's|i i'd i'll i'm i's i've is' me mine'd mine'll mine're mine've mined mines mines' mining myself
+more more'd more'll more're more's more've
+most most'd most'll most're most've
+much much'd much'll much's
+must must's must've mustn't mustn't've musts|musts'
+n n's|ns'
+no no's noes|noes' nos nos'
+nos|no no's noes noes' nos' nos's
+now now's nows|nows'
+o o's|os'
+o'er o'er's o'ers over over's overs|o'ers' overs'
+on on's ons|ons'
+or or's
+other other's others|others'
+ours ours'd ours'll ours're ours's ours've ourselves we we'd we'll we're we've|us
+out out's outed outs|outing outs'
+outing|out out's outed outing's outings outings' outs outs'
+p p's|ps ps'
+ps|p p's ps' ps's pss pss'
+q q's qs|qs'
+r r's|rs'
+s s's|ss'
+said's|said
+said|said's say say's saying says
+saw|saw's sawed sawing saws saws' see see's seeing seen sees sees'
+say say's says|said saying
+saying|said say say's saying's sayings sayings' says
+see see's seen sees|saw seeing sees'
+seeing|saw see see's seeing's seen sees sees'
+should should've shouldn't shouldn't've
+some some'd some'll some're some's some've
+still still's stilled stills|stilling stills'
+stilling|still still's stilled stilling's stills stills'
+such such'd such'll such're such's such've
+t t's|ts'
+take take's taken takes took|takes' taking
+taking|take take's taken takes takes' taking's takings takings' took
+that that'd that'll that're that's that've those those'd those'll those're those've
+their theirs theirs'd theirs'll theirs're theirs's theirs've themself themselves they they'd they'll they're they's they've|them
+them|'em their theirs theirs'd theirs'll theirs're theirs's theirs've themself themselves they they'd they'll they're they's they've
+there there'd there'll there're there's there've
+these these'd these'll these're these've this this'd this'll this's
+through thru
+u u'd u'll u're u's u've|us'
+up up's upped|upping ups ups'
+upping|up up's upped upping's ups ups'
+ups|up up's upped upping ups' ups's upss upss'
+use use's used uses|uses' using
+using|use use's used uses uses' using's
+us|ours ours'd ours'll ours're ours's ours've ourselves us's uss uss' we we'd we'll we're we've
+v v's|vs'
+w w's|ws'
+want want's wanted wants|wanting wants'
+wanting|want want's wanted wanting's wants wants'
+way way's ways|ways'
+well well's welled wells|welling wells'
+welling|well well's welled welling's wells wells'
+what what'd what'll what're what's what've
+when when'd when'll when're when's when've
+where where'd where'll where're where's where've
+which which'd which'll which're which's which've
+while while's whiled whiles|whiles' whiling
+whiling|while while's whiled whiles whiles' whiling's
+who who'd who'll who're who's who've whom whose
+will will's will've willed wills won't won't've|willing wills'
+willing|will will's will've willed willing's wills wills' won't won't've
+would would've wouldn't wouldn't've
+x x's|xs'
+y y's|ys'
+ye ye'd ye'll ye're ye've|you yours yours'd yours'll yours're yours's yours've yourselves
+you yours yours'd yours'll yours're yours's yours've yourselves|ye ye'd ye'll ye're ye've you'd you'll you're you've yourself
+you'd you'll you're you've yourself|you yours yours'd yours'll yours're yours's yours've yourselves
+z z's|zs'

@@ -25,13 +25,13 @@ internal sealed class FullTextLanguage
     /// </summary>
     public bool EnglishMorphology => this.Lcid is 0 or 1033 or 2057;
 
-    /// <summary>The system stoplist, folded to lower case.</summary>
-    private readonly FrozenSet<string> stopwords;
+    /// <summary>What the system stoplist drops of this language, folded to lower case.</summary>
+    public readonly FullTextNoiseWords SystemNoise;
 
     private FullTextLanguage(int lcid, FrozenSet<string> stopwords)
     {
         this.Lcid = lcid;
-        this.stopwords = stopwords;
+        this.SystemNoise = new(stopwords);
     }
 
     /// <summary>
@@ -54,15 +54,6 @@ internal sealed class FullTextLanguage
     public static bool IsKnown(int lcid) => ByLcid.ContainsKey(lcid);
 
     /// <summary>
-    /// True when real reports <paramref name="term"/> as a noise word under
-    /// this language's system stoplist: a stopword, or the <c>nn</c> companion
-    /// of a number that is one (<c>nn5</c> beside a stopword <c>5</c>).
-    /// </summary>
-    public bool IsNoise(string term) =>
-        this.stopwords.Contains(term)
-        || (term.Length == 3 && term[0] == 'n' && term[1] == 'n' && char.IsAsciiDigit(term[2]) && this.stopwords.Contains(term[2..]));
-
-    /// <summary>
     /// Resolves a <c>LANGUAGE</c> argument: an LCID (an integer, or a binary
     /// such as <c>0x407</c>), or a name <c>sys.fulltext_languages</c> lists
     /// (<c>'German'</c>, <c>'Neutral'</c>, <c>'British English'</c>) — not a
@@ -80,9 +71,15 @@ internal sealed class FullTextLanguage
     /// <summary>The LCID a language name or alias names; see <see cref="Resolve"/>.</summary>
     public static int ResolveName(string name)
     {
+        return int.TryParse(name.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var lcid)
+            ? IsKnown(lcid) ? lcid : throw SimulatedSqlException.FullTextInvalidLocale()
+            : NamedLcid(name);
+    }
+
+    /// <summary>The LCID of the language named <paramref name="name"/>, where a number in quotes names none: a stoplist's <c>LANGUAGE</c>.</summary>
+    public static int NamedLcid(string name)
+    {
         var trimmed = name.Trim();
-        if (int.TryParse(trimmed, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var lcid))
-            return IsKnown(lcid) ? lcid : throw SimulatedSqlException.FullTextInvalidLocale();
         foreach (var (known, knownName, _, _) in BuiltInResources.FullTextLanguages)
         {
             if (string.Equals(knownName, trimmed, StringComparison.OrdinalIgnoreCase))

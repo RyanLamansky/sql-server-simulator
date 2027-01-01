@@ -150,10 +150,6 @@ internal static partial class BuiltInResources
             return rows;
         });
 
-        // sys.fulltext_stoplists / sys.registered_search_property_lists:
-        // full-text stoplists and search property lists aren't modeled, so both
-        // are empty views with the documented SQL Server 2025 shape. SMO's
-        // CREATE-scripting full-text-index query LEFT JOINs both by id.
         Sys("fulltext_stoplists",
         [
             new("stoplist_id", SqlType.Int32, null, false),
@@ -161,7 +157,33 @@ internal static partial class BuiltInResources
             new("create_date", SqlType.DateTime, null, false),
             new("modify_date", SqlType.DateTime, null, false),
             new("principal_id", SqlType.Int32, null, true),
-        ], static (batch, database) => []);
+        ], static (batch, database) => database.FullTextStoplists.EnumerateValues().OrderBy(static stoplist => stoplist.Id).Select(static stoplist => new[]
+        {
+            SqlValue.FromInt32(stoplist.Id),
+            SqlValue.FromSystemName(stoplist.Name),
+            SqlValue.FromDateTime(stoplist.CreateDate),
+            SqlValue.FromDateTime(stoplist.ModifyDate),
+            SqlValue.FromInt32(stoplist.PrincipalId),
+        }));
+
+        // The words of a database's own stoplists, as written.
+        Sys("fulltext_stopwords",
+        [
+            new("stoplist_id", SqlType.Int32, null, false),
+            new("stopword", NVarcharSqlType.Get(64, Collation.Get("Latin1_General_BIN"), Coercibility.Implicit), 64, false),
+            new("language", SqlType.NVarchar, 128, false),
+            new("language_id", SqlType.Int32, null, false),
+        ], static (batch, database) =>
+        {
+            var names = FullTextLanguages.ToDictionary(static language => language.Lcid, static language => SqlValue.FromNVarchar(language.Name));
+            return database.FullTextStoplists.EnumerateValues().OrderBy(static stoplist => stoplist.Id).SelectMany(stoplist => stoplist.Words
+                .OrderBy(static entry => entry.Stopword, StringComparer.Ordinal)
+                .Select(entry => new[] { SqlValue.FromInt32(stoplist.Id), SqlValue.FromNVarchar(entry.Stopword), names[entry.Lcid], SqlValue.FromInt32(entry.Lcid) }));
+        });
+
+        // sys.registered_search_property_lists: search property lists aren't
+        // built, so the view is empty. SMO's CREATE-scripting full-text-index
+        // query LEFT JOINs it by id.
 
         Sys("registered_search_property_lists",
         [
@@ -525,7 +547,7 @@ internal static partial class BuiltInResources
                     fullDesc,
                     nullDate,
                     nullDate,
-                    fti.StoplistOff ? nullInt : systemStoplistId,
+                    fti.StoplistOff ? nullInt : fti.Stoplist is { } stoplist ? SqlValue.FromInt32(stoplist.Id) : systemStoplistId,
                     primaryDataSpaceId,
                     nullInt,
                 ];

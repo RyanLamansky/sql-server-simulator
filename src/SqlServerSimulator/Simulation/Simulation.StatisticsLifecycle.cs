@@ -37,7 +37,8 @@ partial class Simulation
     /// Every statistic of <paramref name="table"/> in <c>stats_id</c> order —
     /// its rowstore indexes' and keys', then its standalone ones. A
     /// nonclustered index's density vector runs on over the clustered key,
-    /// unique or not (probed 2026-10-05 against SQL Server 2025).
+    /// unique or not (probed 2026-10-05 against SQL Server 2025), but for the
+    /// columns the index includes.
     /// </summary>
     internal static List<TableStatistic> StatisticsOn(HeapTable table)
     {
@@ -62,7 +63,7 @@ partial class Simulation
                     break;
                 case { Index: { IsColumnstore: false, IsHypothetical: false } index }:
                     statistics.Add(new(index.Name, identity.IndexId, index.KeyFullOrdinals,
-                        index.IsClustered ? index.KeyFullOrdinals : WithClusteredKey(index.KeyFullOrdinals, clusteredKey),
+                        index.IsClustered ? index.KeyFullOrdinals : WithClusteredKey(index.KeyFullOrdinals, [.. clusteredKey.Except(index.IncludedColumnOrdinals)]),
                         index.Filter, index.FilterDefinition, index.Statistics, index.StatisticsNoRecompute, null));
                     break;
             }
@@ -154,7 +155,6 @@ partial class Simulation
         var prefixLengths = new double[prefixCount];
         for (var p = 0; p < prefixCount; p++)
             prefixSets[p] = [];
-        double keyLength = 0;
         var counts = new Dictionary<SqlValueKey, (SqlValue Value, long Count)>();
         long nulls = 0, rows = 0, unfiltered = 0;
         SqlValue[]? fullRow = null;
@@ -186,8 +186,6 @@ partial class Simulation
                     tuple[k] = fullRow[densityOrdinals[k]];
                 _ = prefixSets[p].Add(new SqlValueKey(tuple));
             }
-            foreach (var ordinal in keyOrdinals)
-                keyLength += fullRow[ordinal] is { IsNull: false } part ? Parser.Expressions.DataLength.ByteCount(part) : 0;
             var lead = fullRow[leading];
             if (lead.IsNull)
             {
@@ -222,7 +220,7 @@ partial class Simulation
             histogram,
             densityVector,
             distinctRange == 0 ? 0 : (float)(rangeRows / distinctRange),
-            rows == 0 ? 0 : (float)(keyLength / rows),
+            rows == 0 ? 0 : (float)(prefixLengths[^1] / rows),
             table.Columns[leading].Type.Category == SqlTypeCategory.String,
             table.Columns[leading].Type,
             table.ModificationCount(leading));

@@ -1,3 +1,4 @@
+using SqlServerSimulator.Parser.FullText;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator.Schemas;
@@ -71,6 +72,13 @@ internal sealed class FullTextIndex(
     /// <c>sys.fulltext_indexes.stoplist_id</c> is NULL.
     /// </summary>
     public bool StoplistOff;
+
+    /// <summary>The stoplist of the database's own that <c>STOPLIST = name</c> gave it, null for the system's or none.</summary>
+    public FullTextStoplist? Stoplist;
+
+    /// <summary>What the index's stoplist drops of <paramref name="language"/>, or null with <c>STOPLIST OFF</c>.</summary>
+    public FullTextNoiseWords? Noise(FullTextLanguage language, bool accentSensitive) =>
+        this.StoplistOff ? null : this.Stoplist?.Noise(language.Lcid, accentSensitive) ?? language.SystemNoise;
 
     /// <summary>
     /// The document id each key of a table whose key isn't an integer holds,

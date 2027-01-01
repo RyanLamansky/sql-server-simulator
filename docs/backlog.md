@@ -39,6 +39,10 @@ A standing survey of areas with work left, one entry each pointing at the deep-d
 Presence here is status, not a priority claim — the ordering caveat at the top of this file applies.
 The subsections that follow carry the areas whose detail no single feature doc owns.
 
+- **Change Data Capture** — `sys.sp_cdc_enable_db` / `_enable_table` and their kin, the `cdc` schema's tables, `cdc.fn_cdc_get_all_changes_*` / `_net_changes_*` and the `sys.fn_cdc_*` LSN functions; the nearest built thing is [change tracking](change-tracking.md).
+- **Ledger tables** — `CREATE TABLE … WITH (LEDGER = ON)`, their history and view, `sys.ledger_*`, `sp_generate_database_ledger_digest`.
+- **Change event streaming** — `sys.sp_enable_event_stream` and the event stream groups of SQL Server 2025.
+- **Selective XML indexes** — `CREATE SELECTIVE XML INDEX`, its promoted paths and `sys.selective_xml_index_paths`.
 - **Full-text residue** — a populated thesaurus, the deprecated `_cursor` help procedures and `RANK` values → [`full-text.md`](full-text.md#not-modeled-yet); an accented term past the keyword size limit → [`full-text.md`](full-text.md#divergences).
   **Deferred until requested:** the linguistic data — the languages other than English (their breakers' locale rules and their morphologies), the rest of the part-of-speech lexicon behind real's inflection (noise words beyond the irregular table, adjective lemmas, its full listing) and the `SEMANTIC*` rowsets over the semantic language statistics database — each a large dataset to carry in the assembly.
 - **Spatial residue** — curve-producing results, `IsValidDetailed()` beyond a single line or ring, `geography` operations spanning a hemisphere, the last digits of oblique crossings and buffers, `STPointOnSurface` over a polygon with a hole, SRID-aware operations beyond the measures, an aggregate result's UDT database on the wire and planner use of the spatial index → [`spatial.md`](spatial.md#not-modeled-yet).

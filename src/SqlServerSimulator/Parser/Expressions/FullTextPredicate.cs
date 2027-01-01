@@ -95,6 +95,8 @@ internal sealed class FullTextPredicate : BooleanExpression
         context.MoveNextOptional();
 
         var binding = FullTextScope.Bind(context, spec);
+        if (language is null)
+            binding.RequireOneLanguage();
         var parsed = TryParseLiteralCondition(context, condition, language, binding, freeText);
         return new FullTextPredicate(binding, condition, language, freeText, parsed);
     }
@@ -170,8 +172,8 @@ internal sealed class FullTextPredicate : BooleanExpression
         var text = value.AsString;
         var language = languageValue is { } written ? FullTextLanguage.Resolve(written) : binding.DefaultQueryLanguage;
         return freeText
-            ? FullTextSearchCondition.ParseFreeText(text, binding.AccentSensitive, language, binding.UsesStoplist)
-            : FullTextSearchCondition.ParseContains(text, binding.AccentSensitive, language, binding.UsesStoplist);
+            ? FullTextSearchCondition.ParseFreeText(text, binding.AccentSensitive, language, binding.Noise(language))
+            : FullTextSearchCondition.ParseContains(text, binding.AccentSensitive, language, binding.Noise(language));
     }
 
     public override bool? Run(RuntimeContext runtime)

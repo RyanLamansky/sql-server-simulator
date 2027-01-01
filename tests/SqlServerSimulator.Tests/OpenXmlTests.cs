@@ -874,4 +874,19 @@ public sealed class OpenXmlTests
     [DataRow("8", "<overflow><!-- c --><r a=\"1\"><b>t</b></r></overflow>")]
     public void DocumentRowsXmlText(string flags, string expected)
         => AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, '<?xml version=\"1.0\" encoding=\"utf-8\"?><!-- c --><r a=\"1\"><b>t</b></r>'; select * from openxml(@h, '/', {flags}) with (x ntext '@mp:xmltext')"));
+
+    /// <summary>An entity of the document's own DTD reads as what it stands for and is written as the reference, and a defaulted attribute is read and not written (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("<!DOCTYPE r [<!ENTITY e \"v\">]><r k=\"p&e;q\">a&e;b</r>", "avb|pvq|<r k=\"p&e;q\">a&e;b</r>")]
+    [DataRow("<!DOCTYPE r [<!ENTITY e \"v\"><!ENTITY f \"1&e;2\">]><r>&f;</r>", "1v2||<r>&f;</r>")]
+    [DataRow("<!DOCTYPE r [<!ATTLIST r k CDATA \"d\">]><r/>", "|d|<r/>")]
+    public void DocumentTypeEntities(string document, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, '{document}'; select concat(y, '|', k, '|', x) from openxml(@h, '/r', 0) with (x nvarchar(max) '@mp:xmltext', y nvarchar(20) '.', k nvarchar(20) '@k')"));
+
+    /// <summary>A document's row keeps its declaration's standalone and the encoding of the text it is, and its DTD.</summary>
+    [TestMethod]
+    [DataRow("N'<?xml version=\"1.0\" encoding=\"UTF-16\" standalone=\"no\"?><r/>'", "<?xml version=\"1.0\" encoding=\"UTF-16\" standalone=\"no\"?>\r\n<r/>\r\n")]
+    [DataRow("'<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><!DOCTYPE r [<!ENTITY e \"v\">]><r/>'", "<?xml version=\"1.0\"?>\r\n<!DOCTYPE r [<!ENTITY e \"v\">]>\r\n<r/>\r\n")]
+    public void DocumentRowsDeclaration(string document, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"declare @h int; exec sp_xml_preparedocument @h output, {document}; select x from openxml(@h, '/', 0) with (x nvarchar(max) '@mp:xmltext')"));
 }

@@ -167,6 +167,10 @@ partial class Simulation
                     permClass = PermissionChecker.ClassFulltextCatalog;
                     objectSecurableName = securableName;
                     break;
+                case "FULLTEXT STOPLIST":
+                    permClass = PermissionChecker.ClassFulltextStoplist;
+                    objectSecurableName = securableName;
+                    break;
                 case "LOGIN":
                     serverScopeSecurable = true;
                     loginSecurableName = securableName.Leaf;
@@ -720,6 +724,7 @@ partial class Simulation
                 PermissionChecker.ClassAsymmetricKey => "ASYMMETRIC KEY",
                 PermissionChecker.ClassScopedCredential => "DATABASE SCOPED CREDENTIAL",
                 >= PermissionChecker.ClassMessageType and <= PermissionChecker.ClassRoute => BrokerClassWord(permClass),
+                PermissionChecker.ClassFulltextStoplist => "FULLTEXT STOPLIST",
                 _ => "FULLTEXT CATALOG",
             };
             if (permClass is PermissionChecker.ClassType or PermissionChecker.ClassXmlSchemaCollection)
@@ -1212,7 +1217,7 @@ partial class Simulation
     /// principal, each resolved by <see cref="ResolveDerivedSecurable"/>.
     /// </summary>
     private static bool IsDerivedSecurableClass(byte permClass) =>
-        permClass is PermissionChecker.ClassType or PermissionChecker.ClassXmlSchemaCollection or PermissionChecker.ClassFulltextCatalog
+        permClass is PermissionChecker.ClassType or PermissionChecker.ClassXmlSchemaCollection or PermissionChecker.ClassFulltextCatalog or PermissionChecker.ClassFulltextStoplist
             or PermissionChecker.ClassAssembly or (>= PermissionChecker.ClassMessageType and <= PermissionChecker.ClassRoute)
             or PermissionChecker.ClassSymmetricKey or PermissionChecker.ClassCertificate or PermissionChecker.ClassAsymmetricKey
             or PermissionChecker.ClassScopedCredential;
@@ -1305,6 +1310,10 @@ partial class Simulation
                     && PermissionEnforcement.SeesKey(batch, database, PermissionChecker.ClassAsymmetricKey, asymmetricKey.Id, asymmetricKey.PrincipalId)
                     ? asymmetricKey.Id
                     : throw SimulatedSqlException.CannotFindKey("find", "asymmetric key", name.Leaf);
+            case PermissionChecker.ClassFulltextStoplist:
+                return name.Count == 1 && database.FullTextStoplists.TryGetValue(name.Leaf, out var stoplist)
+                    ? stoplist.Id
+                    : throw SimulatedSqlException.CannotFindSecurable("fulltext stoplist", name.ToString());
             case PermissionChecker.ClassScopedCredential:
                 // Probed 2026-10-21 against SQL Server 2025.
                 _ = FindSettledKey(batch, database, permClass, name.Leaf);

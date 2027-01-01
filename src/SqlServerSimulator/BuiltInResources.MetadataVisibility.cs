@@ -178,6 +178,11 @@ internal static partial class BuiltInResources
         // on an indexed table reveals its index row, not its catalog's).
         if (views.TryGetValue("sys.fulltext_catalogs", out var catalogs))
             catalogs.MetadataKey = new MetadataVisibilityKey(OrdinalOf(catalogs, "fulltext_catalog_id"), -1, -1, kind: MetadataVisibilityKind.FullTextCatalog);
+        foreach (var key in (string[])["sys.fulltext_stoplists", "sys.fulltext_stopwords"])
+        {
+            var view = views[key];
+            view.MetadataKey = new MetadataVisibilityKey(OrdinalOf(view, "stoplist_id"), -1, -1, kind: MetadataVisibilityKind.FullTextStoplist);
+        }
         // An XML schema collection shows as a full-text catalog does, EXECUTE
         // on it revealing nothing, and every component view follows its
         // collection's (probed 2026-10-16 against SQL Server 2025).
@@ -265,7 +270,10 @@ internal static partial class BuiltInResources
             : key.Kind switch
             {
                 MetadataVisibilityKind.Type => FilterByType(rows, key, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
-                MetadataVisibilityKind.FullTextCatalog => FilterByFullTextCatalog(rows, key, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
+                MetadataVisibilityKind.FullTextCatalog => FilterByFullTextId(rows, key, targetDatabase, principalId, PermissionChecker.ClassFulltextCatalog,
+                    targetDatabase.FullTextCatalogs.EnumerateValues().Select(static catalog => (catalog.Id, catalog.PrincipalId)), ServerLoginRights.For(batch.Connection)),
+                MetadataVisibilityKind.FullTextStoplist => FilterByFullTextId(rows, key, targetDatabase, principalId, PermissionChecker.ClassFulltextStoplist,
+                    targetDatabase.FullTextStoplists.EnumerateValues().Select(static stoplist => (stoplist.Id, stoplist.PrincipalId)), ServerLoginRights.For(batch.Connection)),
                 MetadataVisibilityKind.XmlSchemaCollection or MetadataVisibilityKind.XmlSchemaComponent =>
                     FilterByXmlSchemaCollection(rows, key, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
                 MetadataVisibilityKind.Definition => FilterByDefinition(rows, targetDatabase, principalId, ServerLoginRights.For(batch.Connection)),
@@ -294,13 +302,14 @@ internal static partial class BuiltInResources
     private static IEnumerable<SqlValue[]> FilterByDefinition(IEnumerable<SqlValue[]> rows, Database database, int principalId, ServerLoginRights server) =>
         PermissionChecker.IsGranted(database, principalId, Permission.ViewDefinition, PermissionChecker.ClassDatabase, 0, 0, server) ? rows : [];
 
-    private static IEnumerable<SqlValue[]> FilterByFullTextCatalog(IEnumerable<SqlValue[]> rows, MetadataVisibilityKey key, Database database, int principalId, ServerLoginRights server)
+    private static IEnumerable<SqlValue[]> FilterByFullTextId(
+        IEnumerable<SqlValue[]> rows, MetadataVisibilityKey key, Database database, int principalId, byte securableClass, IEnumerable<(int Id, int OwnerId)> held, ServerLoginRights server)
     {
         var visible = new HashSet<int>();
-        foreach (var (_, catalog) in database.FullTextCatalogs)
+        foreach (var (id, ownerId) in held)
         {
-            if (PermissionChecker.CanViewFullTextCatalogMetadata(database, principalId, catalog.Id, catalog.PrincipalId, server))
-                _ = visible.Add(catalog.Id);
+            if (PermissionChecker.CanViewFullTextMetadata(database, principalId, securableClass, id, ownerId, server))
+                _ = visible.Add(id);
         }
         foreach (var row in rows)
         {

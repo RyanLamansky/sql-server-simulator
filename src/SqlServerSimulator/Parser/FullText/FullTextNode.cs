@@ -50,7 +50,7 @@ internal sealed class FullTextNeverMatchNode : FullTextNode
 /// and its first part) — any one of which matches, at its offset from the
 /// leaf's first position.
 /// </summary>
-internal readonly struct FullTextElement(int offset, string[] alternatives, bool prefix, bool wildcard)
+internal readonly struct FullTextElement(int offset, string[] alternatives, bool prefix, bool wildcard, bool exact = false)
 {
     public readonly int Offset = offset;
 
@@ -60,6 +60,9 @@ internal readonly struct FullTextElement(int offset, string[] alternatives, bool
     /// forms in an inflectional leaf.
     /// </summary>
     public readonly string[] Alternatives = alternatives;
+
+    /// <summary>The terms match as they stand in an inflectional leaf too: they are a word and its forms (<see cref="FullTextLexicon.NoiseFamily"/>).</summary>
+    public readonly bool Exact = exact;
 
     /// <summary>A <c>"word*"</c> element, matching any term the alternative starts.</summary>
     public readonly bool Prefix = prefix;
@@ -105,6 +108,10 @@ internal sealed class FullTextTermNode : FullTextNode
     /// </summary>
     public static FullTextTermNode Word(string term, bool inflectional) =>
         new([new FullTextElement(0, [term], prefix: false, wildcard: false)], inflectional);
+
+    /// <summary>A leaf of one position any of <paramref name="terms"/> matches as it stands.</summary>
+    public static FullTextTermNode AnyOf(string[] terms) =>
+        new([new FullTextElement(0, terms, prefix: false, wildcard: false, exact: true)], inflectional: true);
 
     public override bool Matches(FullTextDocument document) => Occurrences(document).Count > 0;
 
@@ -177,31 +184,31 @@ internal sealed class FullTextTermNode : FullTextNode
     {
         foreach (var alternative in element.Alternatives)
         {
-            if (Holds(document, alternative, element.Prefix, position))
+            if (Holds(document, alternative, element, position))
                 return true;
         }
         return false;
     }
 
-    private bool Holds(FullTextDocument document, string term, bool prefix, int position) =>
-        prefix ? document.HoldsPrefix(term, position)
-        : this.inflectional ? HoldsStems(document, FullTextLexicon.Stems(term), position)
+    private bool Holds(FullTextDocument document, string term, FullTextElement element, int position) =>
+        element.Prefix ? document.HoldsPrefix(term, position)
+        : this.inflectional && !element.Exact ? HoldsStems(document, FullTextLexicon.Stems(term), position)
         : document.HoldsExact(term, position);
 
     /// <summary>Every position holding one of the element's terms, ascending.</summary>
     private List<int> PositionsOf(FullTextDocument document, FullTextElement element)
     {
         if (element.Alternatives.Length == 1)
-            return PositionsOf(document, element.Alternatives[0], element.Prefix);
+            return PositionsOf(document, element.Alternatives[0], element);
         var merged = new SortedSet<int>();
         foreach (var alternative in element.Alternatives)
-            merged.UnionWith(PositionsOf(document, alternative, element.Prefix));
+            merged.UnionWith(PositionsOf(document, alternative, element));
         return [.. merged];
     }
 
-    private List<int> PositionsOf(FullTextDocument document, string term, bool prefix) =>
-        prefix ? document.Prefixed(term)
-        : this.inflectional ? StemmedPositions(document, FullTextLexicon.Stems(term))
+    private List<int> PositionsOf(FullTextDocument document, string term, FullTextElement element) =>
+        element.Prefix ? document.Prefixed(term)
+        : this.inflectional && !element.Exact ? StemmedPositions(document, FullTextLexicon.Stems(term))
         : document.Exact(term);
 
     private static bool HoldsStems(FullTextDocument document, (string Primary, string? Secondary) stems, int position) =>
