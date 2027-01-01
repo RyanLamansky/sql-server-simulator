@@ -212,6 +212,8 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var name = BatchContext.ParseObjectName(context);
+        if (name.Count > 2)
+            throw SimulatedSqlException.TooManyXmlSchemaCollectionNamePrefixes(name);
         context.MoveNextRequired();
 
         if (context.Token is not ReservedKeyword { Keyword: Keyword.As })
@@ -231,7 +233,11 @@ partial class Simulation
             return true;
 
         if (!context.Batch.TryResolveCreateSchema(name, out var ownerSchema, missingDefaultState: 2))
-            throw SimulatedSqlException.XmlSchemaCollectionSchemaNotFound(name.ImmediateQualifier ?? Database.DefaultSchemaName);
+        {
+            throw BatchContext.IsSystemSchemaName(name.ImmediateQualifier)
+                ? SimulatedSqlException.UserDoesNotHavePermission().AbortingAsUnderXactAbort()
+                : SimulatedSqlException.XmlSchemaCollectionSchemaNotFound(name.ImmediateQualifier ?? Database.DefaultSchemaName);
+        }
         var schemaName = ownerSchema.Name;
 
         // Dual DDL gate — and this one runs the two halves in the opposite order
@@ -301,6 +307,8 @@ partial class Simulation
         if (context.GetNextRequired() is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var name = BatchContext.ParseObjectName(context);
+        if (name.Count > 2)
+            throw SimulatedSqlException.TooManyXmlSchemaCollectionNamePrefixes(name);
         if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Add })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextRequired();
@@ -702,6 +710,50 @@ partial class Simulation
         token.Source.ToString().ToUpperInvariant() is "COLUMNSTORE" or "COLUMNSTORE_ARCHIVE" or "NONE" or "PAGE" or "ROW";
 
     /// <summary>
+    /// The object of lowest id typed by <paramref name="collection"/>, which
+    /// keeps it: a table, a table type by its table's name, a view or a
+    /// function returning it, or a parameter's module — a variable in a body
+    /// doesn't (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static string? FirstXmlSchemaCollectionUser(Simulation simulation, Database database, XmlSchemaCollection collection)
+    {
+        (int Id, string Name)? first = null;
+        void Consider(bool uses, int id, string schema, string name)
+        {
+            if (uses && (first is null || id < first.Value.Id))
+                first = (id, $"{schema}.{name}");
+        }
+        bool Types(HeapColumn[] columns) => Array.Exists(columns, column => ReferenceEquals(column.XmlSchemaCollection, collection));
+
+        foreach (var procedure in ProceduresOver(simulation, database))
+            Consider(Array.Exists(procedure.Parameters, parameter => ReferenceEquals(parameter.XmlSchemaCollection, collection)), procedure.ObjectId, procedure.Schema.Name, procedure.Name);
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables)
+                Consider(Types(table.Columns), table.ObjectId, schema.Name, table.Name);
+            foreach (var (_, tableType) in schema.TableTypes)
+                Consider(Types(tableType.Columns), tableType.ObjectId, "sys", tableType.BackingTableName);
+            foreach (var (_, view) in schema.Views)
+                Consider(Types(view.OutputColumns), view.ObjectId, schema.Name, view.Name);
+            foreach (var (_, function) in schema.Functions)
+            {
+                Consider(
+                    Array.Exists(function.Parameters, parameter => ReferenceEquals(parameter.XmlSchemaCollection, collection)) || function switch
+                    {
+                        ScalarFunction scalar => ReferenceEquals(scalar.ReturnXmlSchemaCollection, collection),
+                        InlineTableValuedFunction inline => Types(inline.OutputColumns),
+                        MultiStatementTableValuedFunction several => Types(several.OutputColumns),
+                        _ => false,
+                    },
+                    function.ObjectId,
+                    schema.Name,
+                    function.Name);
+            }
+        }
+        return first?.Name;
+    }
+
+    /// <summary>
     /// Reads the clause that follows <c>ONLINE = ON | OFF</c> — <c>( name (
     /// MAX_DURATION = n [MINUTES], ABORT_AFTER_WAIT = NONE | SELF | BLOCKERS ) )</c>
     /// — the cursor on its opening parenthesis and left on its closing one.
@@ -743,23 +795,27 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var name = BatchContext.ParseObjectName(context);
+        if (name.Count > 2)
+            throw SimulatedSqlException.TooManyXmlSchemaCollectionNamePrefixes(name);
         context.MoveNextOptional();
 
         if (context.Batch.IsSkipping)
             return true;
 
         if (!context.Batch.TryResolveXmlSchemaCollectionSchema(name, out var ownerSchema))
-            throw SimulatedSqlException.InvalidObjectName(name);
+            throw SimulatedSqlException.CannotDropXmlSchemaCollection(name.Leaf);
         var schemaName = ownerSchema.Name;
         // Real gates the drop on ALTER of the owning schema or CONTROL on the
         // collection, and reports Msg 15151 naming the collection's leaf.
         if (!ownerSchema.XmlSchemaCollections.TryGetValue(name.Leaf, out var existing))
-            throw SimulatedSqlException.InvalidObjectName(name);
+            throw SimulatedSqlException.CannotDropXmlSchemaCollection(name.Leaf);
         if (!PermissionEnforcement.HasSchemaAlter(context.Batch, ownerSchema)
             && !PermissionEnforcement.HoldsPermission(context.Batch, ownerSchema.Database, Permission.Control, PermissionChecker.ClassXmlSchemaCollection, existing.Id, ownerSchema.SchemaId))
         {
             throw SimulatedSqlException.CannotDropXmlSchemaCollection(name.Leaf);
         }
+        if (FirstXmlSchemaCollectionUser(context.Simulation, ownerSchema.Database, existing) is { } user)
+            throw SimulatedSqlException.XmlSchemaCollectionInUse(name.Leaf, user);
         _ = ownerSchema.XmlSchemaCollections.TryRemove(name.Leaf, out _);
         DropSecurablePermissions(context, ownerSchema.Database, PermissionChecker.ClassXmlSchemaCollection, existing.Id);
         ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, ownerSchema.Database, existing.Id, "SX", 0, existing.Name);

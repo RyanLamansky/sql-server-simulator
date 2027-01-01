@@ -265,20 +265,17 @@ partial class SimulatedSqlException
     /// stripped).
     /// </summary>
     internal static SimulatedSqlException CannotAlterIncompatibleObjectType(MultiPartName name) =>
-        new($"Cannot perform alter on '{name}' because it is an incompatible object type.", 2010, 16, 1);
+        new($"Cannot perform alter on '{name}' because it is an incompatible object type.", 2010, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
-    /// Mimics SQL Server error 166: a <c>CREATE</c> / <c>ALTER</c> /
-    /// <c>CREATE OR ALTER</c> of a programmable module carries a
-    /// database-name prefix. <paramref name="moduleKind"/> is the bare kind
-    /// keyword (<c>VIEW</c> / <c>FUNCTION</c> / <c>PROCEDURE</c> /
-    /// <c>TRIGGER</c>) — real always names the statement in the combined
-    /// <c>'CREATE/ALTER X'</c> form regardless of which verb was written, and
-    /// rejects a prefix naming the current database as readily as any other
-    /// (probe-confirmed against SQL Server 2025).
+    /// Mimics SQL Server error 166: a name carrying a database prefix, the
+    /// current database's included, where <paramref name="statement"/> takes
+    /// none. Real names a module's <c>CREATE</c>, <c>ALTER</c> and <c>CREATE OR
+    /// ALTER</c> alike <c>CREATE/ALTER VIEW</c> and so on (probed against SQL
+    /// Server 2025).
     /// </summary>
-    internal static SimulatedSqlException ModuleNameMayNotBeDatabaseQualified(string moduleKind) =>
-        new($"'CREATE/ALTER {moduleKind}' does not allow specifying the database name as a prefix to the object name.", 166, 15, 1);
+    internal static SimulatedSqlException NameMayNotBeDatabaseQualified(string statement) =>
+        new($"'{statement}' does not allow specifying the database name as a prefix to the object name.", 166, 15, 1);
 
     /// <summary>
     /// Mimics SQL Server error 117: an object name carries more prefixes than
@@ -293,6 +290,14 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException TooManyTypeNamePrefixes(string name) =>
         new($"The type name '{name}' contains more than the maximum number of prefixes. The maximum is 1.", 117, 15, 2);
+
+    /// <summary><see cref="TooManyTypeNamePrefixes"/> of an <c>xml schema collection</c> (probed 2027-01-01 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException TooManyXmlSchemaCollectionNamePrefixes(MultiPartName name) =>
+        new($"The xml schema collection name '{name}' contains more than the maximum number of prefixes. The maximum is 1.", 117, 15, 2);
+
+    /// <summary>Msg 117 of a queue named with a server prefix (probed 2027-01-01 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException TooManyQueueNamePrefixes(MultiPartName name) =>
+        new($"The queue name '{name}' contains more than the maximum number of prefixes. The maximum is 2.", 117, 15, 1);
 
     /// <inheritdoc cref="TooManyNamePrefixes(MultiPartName, int)"/>
     internal static SimulatedSqlException TooManyNamePrefixes(string name, int maximum) =>
@@ -735,12 +740,12 @@ partial class SimulatedSqlException
     /// confirmed wording — real SQL Server uses the same Msg / wording for
     /// <c>CREATE TABLE missingschema.t</c>, <c>CREATE SCHEMA dbo</c> (when
     /// targeting a built-in / reserved schema), and a few other lookups.
-    /// A TRY catches it, and uncaught it ends the batch (probed 2026-10-04
-    /// against SQL Server 2025 for <c>CREATE TABLE</c>) — but only the
-    /// statement for <c>CREATE SYNONYM</c> (probed 2026-10-06).
+    /// Uncaught it ends the batch and its transaction, and a TRY catching it
+    /// has the transaction doomed (probed 2027-01-01 against SQL Server 2025)
+    /// — but it ends only the statement for <c>CREATE SYNONYM</c>.
     /// </summary>
     internal static SimulatedSqlException SpecifiedSchemaNameDoesNotExist(string schemaName, bool terminatesBatch = true) =>
-        new($"The specified schema name \"{schemaName}\" either does not exist or you do not have permission to use it.", 2760, 16, 1) { TerminatesBatch = terminatesBatch };
+        new($"The specified schema name \"{schemaName}\" either does not exist or you do not have permission to use it.", 2760, 16, 1) { TerminatesBatch = terminatesBatch, AbortsAsUnderXactAbort = terminatesBatch };
 
     /// <summary>
     /// Msg 2797: an unqualified <c>CREATE</c> (or <c>SELECT … INTO</c>) by a
@@ -994,7 +999,7 @@ partial class SimulatedSqlException
     /// when the parent is a view. Probe-confirmed verbatim wording.
     /// </summary>
     internal static SimulatedSqlException InsteadOfTriggerAlreadyExists(string triggerName, string parentKind, string parentName, string actionName) =>
-        new($"Cannot create trigger '{triggerName}' on {parentKind} '{parentName}' because an INSTEAD OF {actionName} trigger already exists on this object.", 2111, 16, 1);
+        new($"Cannot create trigger '{triggerName}' on {parentKind} '{parentName}' because an INSTEAD OF {actionName} trigger already exists on this object.", 2111, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 2110: an <c>ALTER TRIGGER</c> (or the ALTER leg
@@ -1004,7 +1009,7 @@ partial class SimulatedSqlException
     /// Class 15, State 1.
     /// </summary>
     internal static SimulatedSqlException CannotAlterTriggerOnDifferentObject(MultiPartName triggerName, MultiPartName parentName) =>
-        new($"Cannot alter trigger '{triggerName}' on '{parentName}' because this trigger does not belong to this object. Specify the correct trigger name or the correct target object name.", 2110, 15, 1);
+        new($"Cannot alter trigger '{triggerName}' on '{parentName}' because this trigger does not belong to this object. Specify the correct trigger name or the correct target object name.", 2110, 15, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 334: a DML statement whose <c>OUTPUT</c> clause
@@ -1047,7 +1052,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException SequenceIncrementCannotBeZero(string fullName) =>
-        new($"The increment for sequence object '{fullName}' cannot be zero.", 11700, 16, 1) { TerminatesBatch = true };
+        new($"The increment for sequence object '{fullName}' cannot be zero.", 11700, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11702: <c>CREATE SEQUENCE</c> declared a
@@ -1056,14 +1061,14 @@ partial class SimulatedSqlException
     /// Server 2025.
     /// </summary>
     internal static SimulatedSqlException SequenceInvalidType(string fullName) =>
-        new($"The sequence object '{fullName}' must be of data type int, bigint, smallint, tinyint, or decimal or numeric with a scale of 0, or any user-defined data type that is based on one of the above integer data types.", 11702, 16, 2);
+        new($"The sequence object '{fullName}' must be of data type int, bigint, smallint, tinyint, or decimal or numeric with a scale of 0, or any user-defined data type that is based on one of the above integer data types.", 11702, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11708: a sequence option's value is outside
     /// the sequence's data type (probed 2026-10-02 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SequenceArgumentOutOfRange(string argument) =>
-        new($"An invalid value was specified for argument '{argument}' for the given data type.", 11708, 16, 1) { TerminatesBatch = true };
+        new($"An invalid value was specified for argument '{argument}' for the given data type.", 11708, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11703: <c>CREATE SEQUENCE</c> declared a
@@ -1072,7 +1077,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed verbatim wording.
     /// </summary>
     internal static SimulatedSqlException SequenceStartOutOfRange(string fullName) =>
-        new($"The start value for sequence object '{fullName}' must be between the minimum and maximum value of the sequence object.", 11703, 16, 1) { TerminatesBatch = true };
+        new($"The start value for sequence object '{fullName}' must be between the minimum and maximum value of the sequence object.", 11703, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11704: an <c>ALTER SEQUENCE</c> leaves the
@@ -1082,7 +1087,7 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException SequenceCurrentValueOutOfRange(string currentValue, string name) =>
-        new($"The current value '{currentValue}' for sequence object '{name}' must be between the minimum and maximum value of the sequence object.", 11704, 16, 1) { TerminatesBatch = true };
+        new($"The current value '{currentValue}' for sequence object '{name}' must be between the minimum and maximum value of the sequence object.", 11704, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11705: a sequence's minimum is not below its
@@ -1090,14 +1095,14 @@ partial class SimulatedSqlException
     /// range (probed 2026-10-04 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SequenceMinNotBelowMax(string name) =>
-        new($"The minimum value for sequence object '{name}' must be less than its maximum value.", 11705, 16, 1) { TerminatesBatch = true };
+        new($"The minimum value for sequence object '{name}' must be less than its maximum value.", 11705, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11706: <c>CACHE 0</c> (probed 2026-10-04
     /// against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SequenceCacheMustBePositive(string name) =>
-        new($"The cache size for sequence object '{name}' must be greater than 0.", 11706, 16, 1) { TerminatesBatch = true };
+        new($"The cache size for sequence object '{name}' must be greater than 0.", 11706, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 11710 / 11711: an <c>ALTER SEQUENCE</c> naming
@@ -1164,11 +1169,11 @@ partial class SimulatedSqlException
     /// positive (probed 2026-10-04 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SequenceRangeExceedsLimit(string name) =>
-        FromSequenceRangeInternal(new($"The requested range for sequence object '{name}' exceeds the maximum or minimum limit. Retry with a smaller range.", 11732, 16, 1) { TerminatesBatch = true });
+        FromSequenceRangeInternal(new($"The requested range for sequence object '{name}' exceeds the maximum or minimum limit. Retry with a smaller range.", 11732, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true });
 
     /// <inheritdoc cref="SequenceRangeExceedsLimit"/>
     internal static SimulatedSqlException SequenceRangeSizeNotPositive() =>
-        FromSequenceRangeInternal(new("Parameter '@range_size' must be a positive integer.", 11733, 16, 1) { TerminatesBatch = true });
+        FromSequenceRangeInternal(new("Parameter '@range_size' must be a positive integer.", 11733, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true });
 
     /// <summary>
     /// Mimics the Msg 208 <c>sp_sequence_get_range</c> raises, at state 134
@@ -1176,7 +1181,7 @@ partial class SimulatedSqlException
     /// 2026-10-04 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SequenceRangeObjectNotFound(string name) =>
-        FromSequenceRangeInternal(new($"Invalid object name '{name}'.", 208, 16, 134));
+        FromSequenceRangeInternal(new($"Invalid object name '{name}'.", 208, 16, 134) { AbortsAsUnderXactAbort = true });
 
     private static SimulatedSqlException FromSequenceRangeInternal(SimulatedSqlException error)
     {
@@ -1332,7 +1337,7 @@ partial class SimulatedSqlException
     /// any schema (probed 2026-09-23).
     /// </summary>
     internal static SimulatedSqlException SequenceExhausted(string name) =>
-        new($"The sequence object '{name}' has reached its minimum or maximum value. Restart the sequence object to allow new values to be generated.", 11728, 16, 1) { TerminatesBatch = true };
+        new($"The sequence object '{name}' has reached its minimum or maximum value. Restart the sequence object to allow new values to be generated.", 11728, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 219: <c>CREATE TYPE</c> targeted a name that
@@ -1398,6 +1403,14 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException TypeDoesNotExist(string fullName) =>
         new($"Could not find the type '{fullName}'. Either it does not exist or you do not have the necessary permission.", 218, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>
+    /// Mimics SQL Server error 6328: <c>DROP XML SCHEMA COLLECTION</c> of one
+    /// <paramref name="user"/>, a two-part name, is typed by (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException XmlSchemaCollectionInUse(string collection, string user) =>
+        new($"Specified collection '{collection}' cannot be dropped because it is used by object '{user}'.", 6328, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 3732: <c>DROP TYPE</c> targeted a type that is
@@ -1595,10 +1608,14 @@ partial class SimulatedSqlException
     /// and so is a procedure call's table (<paramref name="parameterName"/>
     /// null), whose client named the type.
     /// </summary>
-    internal static SimulatedSqlException CannotFindDataType(int parameterIndex, string typeFullName, string? parameterName) =>
-        Aggregate(
+    internal static SimulatedSqlException CannotFindDataType(int parameterIndex, string typeFullName, string? parameterName)
+    {
+        var refused = Aggregate(
             [new($"Column, parameter, or variable #{parameterIndex}: Cannot find data type {typeFullName}.", 2715, 16, 3)],
             parameterName is null ? null : [new SimulatedError(@class: 0, lineNumber: 0, $"Parameter or variable '{parameterName}' has an invalid data type.", 2724, procedure: "", server: SimulatedDbConnection.DataSourceName, source: SourceName, state: 2)]);
+        refused.CatchReadsFirstEntry = true;
+        return refused;
+    }
 
     /// <summary>
     /// Mimics SQL Server error 2724 state 3: a function parameter declared
@@ -1840,14 +1857,14 @@ partial class SimulatedSqlException
     /// named an object that doesn't exist, spelled as written.
     /// </summary>
     internal static SimulatedSqlException IdentityInsertObjectNotFound(string writtenName) =>
-        new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 11);
+        new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 11) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8105: <c>SET IDENTITY_INSERT</c> named an
     /// object that exists but isn't a user table, a view say.
     /// </summary>
     internal static SimulatedSqlException IdentityInsertNotUserTable(string writtenName) =>
-        new($"'{writtenName}' is not a user table. Cannot perform SET operation.", 8105, 16, 1);
+        new($"'{writtenName}' is not a user table. Cannot perform SET operation.", 8105, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8107: <c>SET IDENTITY_INSERT</c> is already ON
@@ -1855,7 +1872,7 @@ partial class SimulatedSqlException
     /// different table without first turning the first one OFF.
     /// </summary>
     internal static SimulatedSqlException IdentityInsertAlreadyOn(string heldTable, string requestedTable) =>
-        new($"IDENTITY_INSERT is already ON for table '{heldTable}'. Cannot perform SET operation for table '{requestedTable}'.", 8107, 16, 1);
+        new($"IDENTITY_INSERT is already ON for table '{heldTable}'. Cannot perform SET operation for table '{requestedTable}'.", 8107, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8106: <c>SET IDENTITY_INSERT &lt;table&gt; ON</c>
@@ -1863,7 +1880,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025 (2026-07-21).
     /// </summary>
     internal static SimulatedSqlException TableHasNoIdentityForSet(string tableName) =>
-        new($"Table '{tableName}' does not have the identity property. Cannot perform SET operation.", 8106, 16, 1);
+        new($"Table '{tableName}' does not have the identity property. Cannot perform SET operation.", 8106, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8147: a column cannot be both <c>IDENTITY</c>
@@ -2073,7 +2090,7 @@ partial class SimulatedSqlException
     /// verbatim (probe-confirmed against SQL Server 2025).
     /// </remarks>
     internal static SimulatedSqlException InsteadOfTriggerOnCascadingForeignKey(string triggerName, string qualifiedTableName) =>
-        new($"Cannot create INSTEAD OF DELETE or INSTEAD OF UPDATE TRIGGER '{triggerName}' on table '{qualifiedTableName}'. This is  because the table has a FOREIGN KEY with cascading DELETE or UPDATE.", 2113, 16, 1);
+        new($"Cannot create INSTEAD OF DELETE or INSTEAD OF UPDATE TRIGGER '{triggerName}' on table '{qualifiedTableName}'. This is  because the table has a FOREIGN KEY with cascading DELETE or UPDATE.", 2113, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 1787: the same conflict reached from the other
@@ -2294,14 +2311,14 @@ partial class SimulatedSqlException
     /// 2025).
     /// </summary>
     internal static SimulatedSqlException CannotSchemaBindSystemObject(string moduleKind, string qualifiedModuleName, string referencedName) =>
-        new($"Cannot schema bind {moduleKind} '{qualifiedModuleName}' because it references system object '{referencedName}'.", 2720, 16, 1);
+        new($"Cannot schema bind {moduleKind} '{qualifiedModuleName}' because it references system object '{referencedName}'.", 2720, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 2788: a schema-bound module's body naming a
     /// synonym (probed 2026-10-04 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SynonymInSchemaBoundObject() =>
-        new("Synonyms are invalid in a schemabound object or a constraint expression.", 2788, 16, 1);
+        new("Synonyms are invalid in a schemabound object or a constraint expression.", 2788, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 4512: a <c>WITH SCHEMABINDING</c> body named a
@@ -2312,7 +2329,7 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException CannotSchemaBindInvalidName(
         string moduleKind, string qualifiedModuleName, string referencedName) =>
-        new($"Cannot schema bind {moduleKind} '{qualifiedModuleName}' because name '{referencedName}' is invalid for schema binding. Names must be in two-part format and an object cannot reference itself.", 4512, 16, 3);
+        new($"Cannot schema bind {moduleKind} '{qualifiedModuleName}' because name '{referencedName}' is invalid for schema binding. Names must be in two-part format and an object cannot reference itself.", 4512, 16, 3) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 4513: a <c>WITH SCHEMABINDING</c> body
@@ -2322,7 +2339,7 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException CannotSchemaBindNotSchemaBound(
         string moduleKind, string qualifiedModuleName, string referencedName) =>
-        new($"Cannot schema bind {moduleKind} '{qualifiedModuleName}'. '{referencedName}' is not schema bound.", 4513, 16, 2);
+        new($"Cannot schema bind {moduleKind} '{qualifiedModuleName}'. '{referencedName}' is not schema bound.", 4513, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 2789 state 2: a <c>WITH SCHEMABINDING</c>
@@ -2595,14 +2612,14 @@ partial class SimulatedSqlException
     /// and before any column-shape comparison. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableHasUniqueKeys(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has custom unique keys defined. Consider dropping all unique keys and trying again.", 13515, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has custom unique keys defined. Consider dropping all unique keys and trying again.", 13515, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13516: the candidate history table declares
     /// FOREIGN KEY constraints. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableHasForeignKeys(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has foreign keys defined. Consider dropping all foreign keys and trying again.", 13516, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has foreign keys defined. Consider dropping all foreign keys and trying again.", 13516, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13517: the candidate history table declares
@@ -2611,21 +2628,21 @@ partial class SimulatedSqlException
     /// wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableHasConstraints(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has table or column constraints defined. Consider dropping all table and column constraints and trying again.", 13517, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has table or column constraints defined. Consider dropping all table and column constraints and trying again.", 13517, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13518: the candidate history table has an
     /// IDENTITY column. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableHasIdentityColumn(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has IDENTITY column specification. Consider dropping all IDENTITY column specifications and trying again.", 13518, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has IDENTITY column specification. Consider dropping all IDENTITY column specifications and trying again.", 13518, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13523: base and candidate history table have
     /// different column counts. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableColumnCountMismatch(string qualifiedTableName, int baseColumnCount, string qualifiedHistoryName, int historyColumnCount) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because table '{qualifiedTableName}' has {baseColumnCount} columns and table '{qualifiedHistoryName}' has {historyColumnCount} columns.", 13523, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because table '{qualifiedTableName}' has {baseColumnCount} columns and table '{qualifiedHistoryName}' has {historyColumnCount} columns.", 13523, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13524: the columns at the same 1-based ordinal
@@ -2635,7 +2652,7 @@ partial class SimulatedSqlException
     /// earlier one. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableColumnNameMismatch(string historyColumnName, int ordinal, string qualifiedHistoryName, string baseColumnName, string qualifiedTableName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because column '{historyColumnName}' at ordinal {ordinal} in history table '{qualifiedHistoryName}' has a different name than the column '{baseColumnName}' at the same ordinal in table '{qualifiedTableName}'.", 13524, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because column '{historyColumnName}' at ordinal {ordinal} in history table '{qualifiedHistoryName}' has a different name than the column '{baseColumnName}' at the same ordinal in table '{qualifiedTableName}'.", 13524, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13525: matching columns have different declared
@@ -2644,21 +2661,21 @@ partial class SimulatedSqlException
     /// wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableColumnTypeMismatch(string columnName, string historyType, string qualifiedHistoryName, string baseType, string qualifiedTableName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' has data type {historyType.Replace("(MAX)", "(max)", StringComparison.Ordinal)} in history table '{qualifiedHistoryName}' which is different from corresponding column type {baseType.Replace("(MAX)", "(max)", StringComparison.Ordinal)} in table '{qualifiedTableName}'.", 13525, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' has data type {historyType.Replace("(MAX)", "(max)", StringComparison.Ordinal)} in history table '{qualifiedHistoryName}' which is different from corresponding column type {baseType.Replace("(MAX)", "(max)", StringComparison.Ordinal)} in table '{qualifiedTableName}'.", 13525, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13526: matching columns resolve to different
     /// collations. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableColumnCollationMismatch(string columnName, string qualifiedTableName, string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' does not have the same collation in tables '{qualifiedTableName}' and '{qualifiedHistoryName}'.", 13526, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' does not have the same collation in tables '{qualifiedTableName}' and '{qualifiedHistoryName}'.", 13526, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13531: matching columns differ in nullability,
     /// in either direction. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableColumnNullabilityMismatch(string columnName, string qualifiedTableName, string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' does not have the same nullability attribute in tables '{qualifiedTableName}' and '{qualifiedHistoryName}'.", 13531, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' does not have the same nullability attribute in tables '{qualifiedTableName}' and '{qualifiedHistoryName}'.", 13531, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13574: the candidate history table declares a
@@ -2666,7 +2683,7 @@ partial class SimulatedSqlException
     /// history-table rejection. Probe-confirmed wording.
     /// </summary>
     internal static SimulatedSqlException HistoryTableContainsPeriod(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because temporal history table '{qualifiedHistoryName}' contains SYSTEM_TIME period.", 13574, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because temporal history table '{qualifiedHistoryName}' contains SYSTEM_TIME period.", 13574, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13743: <c>HISTORY_RETENTION_PERIOD</c> was given
@@ -2695,7 +2712,7 @@ partial class SimulatedSqlException
     /// naming of both tables.
     /// </summary>
     internal static SimulatedSqlException FiniteRetentionRequiresHistoryClusteredIndex(string qualifiedTableName, string qualifiedHistoryName, byte state) =>
-        new($"Setting finite retention period failed on system-versioned temporal table '{qualifiedTableName}' because the history table '{qualifiedHistoryName}' does not contain required clustered index. Consider creating a clustered columnstore or B-tree index starting with the column that matches end of SYSTEM_TIME period, on the history table.", 13765, 16, state);
+        new($"Setting finite retention period failed on system-versioned temporal table '{qualifiedTableName}' because the history table '{qualifiedHistoryName}' does not contain required clustered index. Consider creating a clustered columnstore or B-tree index starting with the column that matches end of SYSTEM_TIME period, on the history table.", 13765, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13766: <c>DROP INDEX</c> targeted the clustered
@@ -3678,7 +3695,7 @@ partial class SimulatedSqlException
     /// <c>DROP INDEX</c> still work, which is how the table is recovered.
     /// </summary>
     internal static SimulatedSqlException QueryProcessorDisabledIndex(string indexName, string tableName) =>
-        new($"The query processor is unable to produce a plan because the index '{indexName}' on table or view '{tableName}' is disabled.", 8655, 16, 1);
+        new($"The query processor is unable to produce a plan because the index '{indexName}' on table or view '{tableName}' is disabled.", 8655, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 1902: a <c>CREATE CLUSTERED INDEX</c> targeted a
@@ -4329,7 +4346,7 @@ partial class SimulatedSqlException
     /// reports state 2, <c>ALTER TABLE … SET</c> state 1.
     /// </summary>
     internal static SimulatedSqlException SystemVersioningRequiresPeriod(byte state = 2) =>
-        new($"Cannot set SYSTEM_VERSIONING to ON when SYSTEM_TIME period is not defined and the LEDGER=ON option is not specified.", 13510, 16, state);
+        new($"Cannot set SYSTEM_VERSIONING to ON when SYSTEM_TIME period is not defined and the LEDGER=ON option is not specified.", 13510, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 12002: <c>CREATE SPATIAL INDEX</c> referenced a
@@ -4390,15 +4407,15 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 12005: a parameter the index can't take — a geography box or an AUTO scheme's grids (state 1, as written), numeric grids (29) or a fractional cell count (40).</summary>
     internal static SimulatedSqlException SpatialIndexParametersIncorrect(string near, byte state) =>
-        new($"Incorrect parameters were passed to the CREATE SPATIAL INDEX statement near '{near}'. Validate the statement against the index-creation syntax.", 12005, 16, state);
+        new($"Incorrect parameters were passed to the CREATE SPATIAL INDEX statement near '{near}'. Validate the statement against the index-creation syntax.", 12005, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 12006: a spatial index parameter, or one of its parts, given twice.</summary>
     internal static SimulatedSqlException SpatialIndexDuplicateParameter() =>
-        new("Duplicate parameters were passed to the create index statement. Validate the statement against the index-creation syntax.", 12006, 16, 1);
+        new("Duplicate parameters were passed to the create index statement. Validate the statement against the index-creation syntax.", 12006, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 12014: a box or grid list missing parts — state 1 positional (as written), 4 for a named box.</summary>
     internal static SimulatedSqlException SpatialIndexParameterIncomplete(string parameter, byte state) =>
-        new($"The '{parameter}' parameter of CREATE SPATIAL INDEX is incompletely defined. If the parameter has more than one part, all the parts must be defined.", 12014, 16, state);
+        new($"The '{parameter}' parameter of CREATE SPATIAL INDEX is incompletely defined. If the parameter has more than one part, all the parts must be defined.", 12014, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 12013: a bounding box whose maximum doesn't pass its minimum.</summary>
     internal static SimulatedSqlException SpatialIndexBoundInverted(string maximum, string minimum) =>
@@ -4422,7 +4439,7 @@ partial class SimulatedSqlException
     /// 2026-10-20 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XmlSchemaNamespaceNotInCollection(string namespaceName, string collectionName) =>
-        new($"Could not find schema components with target namespace '{namespaceName}' in collection '{collectionName}'.", 6312, 16, 1);
+        new($"Could not find schema components with target namespace '{namespaceName}' in collection '{collectionName}'.", 6312, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 6314: <c>XML_SCHEMA_NAMESPACE</c> named a

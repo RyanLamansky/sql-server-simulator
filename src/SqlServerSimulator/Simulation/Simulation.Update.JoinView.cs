@@ -42,11 +42,10 @@ partial class Simulation
 
         // Compile-time bind of the SET values and the predicate against the
         // view's own output columns — same contract as the single-base path,
-        // so an unknown column or an unresolved collation reports before any
-        // row is read.
+        // so an unknown column, an unresolved collation or a type its column
+        // doesn't take reports before any row is read.
         var typeResolver = Selection.ViewOutputColumnTypeResolver(batch.CurrentDatabase, view);
-        foreach (var (_, expr) in rawAssignments)
-            UnresolvedCollation.RequireAssignable(expr.GetSqlType(batch, typeResolver));
+        BindSetValues(batch, table, assignments, typeResolver, static _ => false);
 
         // OUTPUT binds against the view's columns now that the SET list has
         // named the table written; INSERTED may name only the columns reading

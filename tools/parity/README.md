@@ -29,6 +29,8 @@ Both exit 0 when nothing differs but what is known to, and are parts of [the gat
   A changed case has to be captured again, its answers being filed under a digest of its script.
   Its text may be another's, over tables of its own: the plans of the case before are gone when it begins, which real otherwise runs again without looking at a branch not taken.
 
+The topic `failures` asks of each statement that fails, some 900 of them, what its error leaves of an open transaction, uncaught and in a `TRY`.
+
 The cases come from hunting differences one feature at a time in the autumn of 2026: tables small enough to read, batches built from every combination of a few clauses, and whatever once answered wrongly.
 Their tables are small, so what goes wrong only past some number of rows isn't found here; [sqllogictest](../sqllogictest/README.md) and EF Core's own suite ask of more.
 

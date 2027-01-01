@@ -123,8 +123,11 @@ partial class Simulation
             {
                 // A refusal the deduction already settled outranks what the
                 // placeholder type then tripped over downstream of it.
-                throw deduction.Failure
-                    ?? SimulatedSqlException.Aggregate([error, SimulatedSqlException.BatchCouldNotBeAnalyzed(state: 2)]);
+                if (deduction.Failure is { } settled)
+                    throw settled;
+                var whole = SimulatedSqlException.Aggregate([error, SimulatedSqlException.BatchCouldNotBeAnalyzed(state: 2)]);
+                whole.SystemProcedureBindingError = true;
+                throw whole;
             }
             finally
             {

@@ -605,7 +605,7 @@ partial class Simulation
 
         var plan = new JoinViewInsertPlan(
             columns,
-            [.. Array.ConvertAll(baseOrdinals, ordinal => table.Columns[ordinal]).Where(IsImplicitlyInserted)],
+            [.. Array.ConvertAll(baseOrdinals, ordinal => table.Columns[ordinal]).Where(static column => column is { Computed: null, Identity: null })],
             JoinViewCheckOption(chain, path, table),
             () => JoinViewOutputShape(batch, ViewColumnsFor(batch, destinationView, destinationName), chain, chain.Sources, path, table, tuplesByRow: null));
 

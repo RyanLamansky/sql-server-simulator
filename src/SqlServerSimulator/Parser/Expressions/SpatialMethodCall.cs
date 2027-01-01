@@ -353,8 +353,23 @@ internal sealed class SpatialMethodCall : Expression
     {
         context.MoveNextRequired();
         var args = Expression.ParseArgumentList(context);
-        return new SpatialMethodCall(target, memberName, [.. args], writtenAsMethod: true);
+        // Real counts the arguments while compiling, over a NULL instance and
+        // no rows too (probed 2027-01-01 against SQL Server 2025).
+        return IsKnownMethodName(memberName) && RequiredArgumentCount(memberName) is var required && args.Count != required
+            ? throw SimulatedSqlException.FunctionRequiresNArguments(memberName, required)
+            : new SpatialMethodCall(target, memberName, [.. args], writtenAsMethod: true);
     }
+
+    private static int RequiredArgumentCount(string method) => method switch
+    {
+        "BufferWithTolerance" => 3,
+        "CurveToLineWithTolerance" or "STRelate" => 2,
+        "BufferWithCurves" or "Filter" or "InstanceOf" or "Reduce" or "RingN"
+            or "STBuffer" or "STContains" or "STCrosses" or "STCurveN" or "STDifference" or "STDisjoint" or "STDistance" or "STEquals"
+            or "STGeometryN" or "STInteriorRingN" or "STIntersection" or "STIntersects" or "STOverlaps" or "STPointN"
+            or "STSymDifference" or "STTouches" or "STUnion" or "STWithin" or "ShortestLineTo" => 1,
+        _ => 0,
+    };
 
     /// <summary>Builds the property form <c>expr.MemberName</c>; the parser has already consumed the name.</summary>
     public static SpatialMethodCall Property(Expression target, string memberName) =>

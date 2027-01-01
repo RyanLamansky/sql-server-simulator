@@ -5,6 +5,13 @@ namespace SqlServerSimulator.Parser;
 partial class Selection
 {
     /// <summary>
+    /// Whether an <c>AUTO</c> query has no table to name a level after: no
+    /// FROM clause at all, or only sources AUTO doesn't count as tables.
+    /// </summary>
+    private static bool HasNoAutoTable(Selection inner) =>
+        inner.AutoSourceNames is { } names && (names.Length == 0 || (inner.AutoNonTables is { } nonTables && Array.TrueForAll(nonTables, static nonTable => nonTable)));
+
+    /// <summary>
     /// Splits a projection into the nesting levels <c>FOR XML AUTO</c> /
     /// <c>FOR JSON AUTO</c> serialize it as, following SQL Server's rules
     /// (probe-confirmed against SQL Server 2025):
@@ -36,10 +43,8 @@ partial class Selection
                 : "FOR XML AUTO over a query whose sources carry no level binding isn't modeled; use FOR XML PATH.");
         }
 
-        // No FROM clause at all, or only sources AUTO doesn't count as tables:
-        // there is no table to name a level after.
         var nonTables = inner.AutoNonTables;
-        if (sourceNames.Length == 0 || (nonTables is not null && Array.TrueForAll(nonTables, static nonTable => nonTable)))
+        if (HasNoAutoTable(inner))
             throw forJson ? SimulatedSqlException.ForJsonAutoRequiresTable() : SimulatedSqlException.ForXmlAutoRequiresTable();
 
         var levels = new List<AutoLevel>();

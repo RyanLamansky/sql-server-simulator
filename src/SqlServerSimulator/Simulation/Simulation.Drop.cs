@@ -144,6 +144,10 @@ partial class Simulation
                 name = BatchContext.TemporaryTableName(context, name);
             else if (targetKind == DropTargetKind.Table)
                 name = BatchContext.TableDefinitionName(context, name);
+            if (targetKind == DropTargetKind.Type && name.Count > 2)
+                throw SimulatedSqlException.TooManyTypeNamePrefixes(name.ToString());
+            if (targetKind is not (DropTargetKind.Table or DropTargetKind.Type or DropTargetKind.Schema))
+                RejectDatabasePrefix(name, $"DROP {targetKind.ToString().ToUpperInvariant()}");
             try
             {
                 switch (targetKind)

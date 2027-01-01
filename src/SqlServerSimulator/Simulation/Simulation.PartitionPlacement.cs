@@ -111,7 +111,7 @@ partial class Simulation
         // A sparse column keys nothing, a partition included (probed
         // 2026-10-05 against SQL Server 2025).
         if (column.IsSparse)
-            throw SimulatedSqlException.VectorKeyColumnInvalid(column.Name, table.Name, state: 2);
+            throw SimulatedSqlException.VectorKeyColumnInvalid(column.Name, table.Name, state: 2).AbortingAsUnderXactAbort();
         var parameterType = function.ParameterType;
         var parameterColumn = function.ParameterColumn;
         if (column.SystemTypeId != parameterColumn.SystemTypeId

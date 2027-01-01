@@ -106,7 +106,7 @@ partial class Simulation
             : isGlobalTemp
                 ? batch.Connection.Simulation.GlobalTempTables
                 : batch.TryResolveCreateSchema(targetName, out schema) ? schema.HeapTables
-                    : throw SimulatedSqlException.InvalidObjectName(targetName);
+                    : throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(targetName.ImmediateQualifier ?? Database.DefaultSchemaName);
         // A three-part target lands in the named database, so both the object
         // id and the owning-database stamp come from the resolved schema.
         var owningDatabase = schema?.Database;

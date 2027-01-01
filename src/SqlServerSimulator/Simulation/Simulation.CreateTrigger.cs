@@ -384,7 +384,7 @@ partial class Simulation
         if ((isAlter || createOrAlter) && !existed && triggerSchema.HasNameInSharedNamespace(triggerName.Leaf))
             throw SimulatedSqlException.CannotAlterIncompatibleObjectType(triggerName);
         if (isAlter && !existed)
-            throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6);
+            throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6).AbortingAsUnderXactAbort();
         SendModuleNotes(context);
         if (existed && (isAlter || createOrAlter) && !ReferenceEquals(existing!.Parent, parent))
             throw SimulatedSqlException.CannotAlterTriggerOnDifferentObject(triggerName, parentName);
@@ -786,7 +786,7 @@ partial class Simulation
             if (!isAlter && !createOrAlter && existed)
                 throw SimulatedSqlException.ThereIsAlreadyAnObject(triggerName.Leaf, state: 2);
             if (isAlter && !existed)
-                throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6);
+                throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6).AbortingAsUnderXactAbort();
         }
         else
         {
@@ -799,7 +799,7 @@ partial class Simulation
             if (!isAlter && !createOrAlter && existed)
                 throw SimulatedSqlException.ThereIsAlreadyAnObject(triggerName.Leaf, state: 2);
             if (isAlter && !existed)
-                throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6);
+                throw SimulatedSqlException.InvalidObjectName(triggerName, state: 6).AbortingAsUnderXactAbort();
         }
         SendModuleNotes(context);
         RejectClrTriggerKindChange(existing, clrEntry, triggerName);

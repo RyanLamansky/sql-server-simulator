@@ -645,6 +645,10 @@ internal sealed partial class BatchContext
         return false;
     }
 
+    /// <summary>Whether <paramref name="name"/> is a schema only the server's own objects live in.</summary>
+    public static bool IsSystemSchemaName(string? name) =>
+        name is not null && (Collation.Baseline.Equals(name, "sys") || Collation.Baseline.Equals(name, "INFORMATION_SCHEMA"));
+
     /// <summary>
     /// Resolves the schema a <c>CREATE</c> (or <c>SELECT … INTO</c>) of
     /// <paramref name="name"/> places its object in: a written schema as
@@ -663,6 +667,14 @@ internal sealed partial class BatchContext
         // schema stays, dbo aside, which nothing drops.
         if (name.Count != 1 && !name.SchemaOmitted)
         {
+            // The system schemas hold what the server ships alone, and are
+            // refused as a schema that doesn't exist (probed 2026-10-04 and
+            // 2027-01-01 against SQL Server 2025).
+            if (IsSystemSchemaName(name.ImmediateQualifier))
+            {
+                schema = null;
+                return false;
+            }
             while (this.TryResolveSchemaOf(name, static (candidate, leaf) => candidate.HoldsObjectNamed(leaf), callerScope: false, types: false, out schema))
             {
                 if (schema.SchemaId == Database.DboSchemaId || this.IsSkipping)

@@ -150,6 +150,11 @@ partial class Selection
 
     private static Selection WrapForJson(Selection inner, ForJsonOptions options)
     {
+        // AUTO's missing table comes first (probed 2027-01-01 against SQL
+        // Server 2025).
+        if (options.Mode == ForJsonMode.Auto && HasNoAutoTable(inner))
+            throw SimulatedSqlException.ForJsonAutoRequiresTable();
+
         // Every column needs a name (Msg 13605), checked once at parse and
         // ahead of the type check below (probed 2026-10-05 against SQL Server
         // 2025: an unnamed spatial column is Msg 13605).

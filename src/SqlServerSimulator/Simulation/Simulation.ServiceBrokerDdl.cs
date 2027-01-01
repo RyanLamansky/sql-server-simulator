@@ -214,10 +214,10 @@ partial class Simulation
         RequireBrokerCreatePermission(context, "CREATE MESSAGE TYPE", 17);
         var broker = context.CurrentDatabase.ServiceBroker;
         if (broker.MessageTypes.ContainsKey(name))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 10);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 10);
         var type = new BrokerMessageType(broker.AllocateMessageTypeId(), name, ownerId, validation, collection, isSystem: false);
         if (!broker.MessageTypes.TryAdd(name, type))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 10);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 10);
         RecordSlotUndo<BrokerMessageType>(context, broker.MessageTypes, name, null);
         RecordDdlEvent(context, "CREATE_MESSAGE_TYPE", schemaName: null, name, "MESSAGE TYPE");
     }
@@ -346,7 +346,7 @@ partial class Simulation
         RequireBrokerCreatePermission(context, "CREATE CONTRACT", 17);
         var broker = context.CurrentDatabase.ServiceBroker;
         if (broker.Contracts.ContainsKey(name))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 11);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 11);
         var usages = new List<ContractUsage>(written.Count);
         foreach (var (typeName, initiator, target) in written)
         {
@@ -358,7 +358,7 @@ partial class Simulation
         }
         var contract = new BrokerContract(broker.AllocateContractId(), name, ownerId, [.. usages], isSystem: false);
         if (!broker.Contracts.TryAdd(name, contract))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 11);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 11);
         RecordSlotUndo<BrokerContract>(context, broker.Contracts, name, null);
         RecordDdlEvent(context, "CREATE_CONTRACT", schemaName: null, name, "CONTRACT");
     }
@@ -385,7 +385,7 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var nameToken = context.Token;
-        var queueName = BatchContext.ParseObjectName(context);
+        var queueName = ReadQueueName(context);
         context.MoveNextOptional();
         var options = new QueueOptions();
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
@@ -407,7 +407,11 @@ partial class Simulation
 
         var batch = context.Batch;
         if (!batch.TryResolveCreateSchema(queueName, out var schema))
-            throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(queueName.ImmediateQualifier ?? Database.DefaultSchemaName);
+        {
+            throw BatchContext.IsSystemSchemaName(queueName.ImmediateQualifier)
+                ? SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(queueName.ImmediateQualifier!, terminatesBatch: false)
+                : SimulatedSqlException.BrokerObjectNotFound("find", "schema", queueName.ImmediateQualifier ?? Database.DefaultSchemaName);
+        }
         var database = schema.Database;
         database.RejectWriteWhenReadOnly();
         if (!PermissionEnforcement.HoldsDatabasePermission(batch, database, "CREATE QUEUE"))
@@ -433,7 +437,7 @@ partial class Simulation
         };
         batch.LockDefinition(schema, queue, created: true);
         if (schema.HasNameInSharedNamespace(queue.Name) || !schema.Queues.TryAdd(queue.Name, queue))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(queueName.Leaf, 14);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(queueName.Leaf, 14);
         RecordSlotUndo<ServiceQueue>(context, schema.Queues, queue.Name, null);
         RecordDdlEvent(context, "CREATE_QUEUE", schema.Name, queue.Name, "QUEUE");
     }
@@ -444,7 +448,7 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var nameToken = context.Token;
-        var queueName = BatchContext.ParseObjectName(context);
+        var queueName = ReadQueueName(context);
         context.MoveNextRequired();
         var options = new QueueOptions();
         var maintenance = false;
@@ -750,7 +754,7 @@ partial class Simulation
         RequireBrokerCreatePermission(context, "CREATE SERVICE", 17);
         var broker = context.CurrentDatabase.ServiceBroker;
         if (broker.Services.ContainsKey(name))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 13);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 13);
         var queue = ResolveQueueForDdl(context, queueName, "find");
         var contracts = new List<BrokerContract>(contractNames.Count);
         foreach (var contractName in contractNames)
@@ -763,7 +767,7 @@ partial class Simulation
         }
         var service = new BrokerService(broker.AllocateServiceId(), name, ownerId, queue, [.. contracts], isSystem: false);
         if (!broker.Services.TryAdd(name, service))
-            throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 13);
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 13);
         RecordSlotUndo<BrokerService>(context, broker.Services, name, null);
         RecordDdlEvent(context, "CREATE_SERVICE", schemaName: null, name, "SERVICE");
     }
@@ -915,7 +919,7 @@ partial class Simulation
         {
             RequireBrokerCreatePermission(context, "CREATE ROUTE", 17);
             if (broker.Routes.ContainsKey(name))
-                throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 16);
+                throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 16);
             route = new BrokerRoute(broker.AllocateRouteId(), name, ownerId);
         }
         if (!alter || sawService)
@@ -931,7 +935,7 @@ partial class Simulation
         if (!alter)
         {
             if (!broker.Routes.TryAdd(name, route))
-                throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 16);
+                throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 16);
             RecordSlotUndo<BrokerRoute>(context, broker.Routes, name, null);
         }
         RecordDdlEvent(context, alter ? "ALTER_ROUTE" : "CREATE_ROUTE", schemaName: null, name, "ROUTE");
@@ -1028,7 +1032,7 @@ partial class Simulation
             RequireBrokerCreatePermission(context, "CREATE REMOTE SERVICE BINDING", 17);
             var binding = new RemoteServiceBinding(broker.AllocateBindingId(), name, ownerId, serviceName!, remotePrincipal!.Value, anonymous ?? false);
             if (!broker.RemoteServiceBindings.TryAdd(name, binding))
-                throw SimulatedSqlException.ThereIsAlreadyAnObject(name, 17);
+                throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 17);
             RecordSlotUndo<RemoteServiceBinding>(context, broker.RemoteServiceBindings, name, null);
         }
         RecordDdlEvent(context, alter ? "ALTER_REMOTE_SERVICE_BINDING" : "CREATE_REMOTE_SERVICE_BINDING", schemaName: null, name, "REMOTE SERVICE BINDING");
@@ -1116,7 +1120,7 @@ partial class Simulation
         {
             database.RejectWriteWhenReadOnly();
             if (!broker.Priorities.TryGetValue(name, out priority!) || !PermissionEnforcement.HoldsDatabasePermission(context.Batch, database, "ALTER"))
-                throw SimulatedSqlException.BrokerObjectNotFound("alter", "broker priority", name);
+                throw SimulatedSqlException.BrokerObjectNotFound("alter", "broker priority", name, 135);
             var (oldContract, oldLocal, oldRemote, oldLevel) = (priority.ContractId, priority.LocalServiceId, priority.RemoteServiceName, priority.Level);
             RecordDdlUndo(context, () => (priority.ContractId, priority.LocalServiceId, priority.RemoteServiceName, priority.Level) = (oldContract, oldLocal, oldRemote, oldLevel));
         }
@@ -1156,6 +1160,12 @@ partial class Simulation
 
     // ---- DROP ----
 
+    private static MultiPartName ReadQueueName(ParserContext context)
+    {
+        var name = BatchContext.ParseObjectName(context);
+        return name.Count > 3 ? throw SimulatedSqlException.TooManyQueueNamePrefixes(name) : name;
+    }
+
     /// <summary>
     /// Parses <c>DROP { MESSAGE TYPE | CONTRACT | QUEUE | SERVICE | ROUTE |
     /// REMOTE SERVICE BINDING | BROKER PRIORITY } name</c>, which take neither
@@ -1170,7 +1180,7 @@ partial class Simulation
         string name;
         if (kind == BrokerObjectKind.Queue)
         {
-            queueName = BatchContext.ParseObjectName(context);
+            queueName = ReadQueueName(context);
             name = queueName.ToString();
         }
         else
@@ -1235,8 +1245,6 @@ partial class Simulation
                         throw SimulatedSqlException.BrokerObjectBound("queue", name, "service", 14);
                     if (!batch.TryResolveSchema(queueName, out var schema) || !schema.Queues.TryGetValue(queueName.Leaf, out var queue))
                     {
-                        if (batch.TryResolveSchema(queueName, out var otherSchema))
-                            RejectDropOfOtherKind(otherSchema, queueName, "QUEUE");
                         throw SimulatedSqlException.BrokerObjectNotFound("drop", "queue", name);
                     }
                     if (!PermissionEnforcement.HasDropAuthority(batch, schema, queue.ObjectId))
@@ -1300,7 +1308,7 @@ partial class Simulation
             default:
                 {
                     if (!broker.Priorities.TryGetValue(name, out var priority) || !PermissionEnforcement.HoldsDatabasePermission(batch, database, "ALTER"))
-                        throw SimulatedSqlException.BrokerObjectNotFound("drop", "broker priority", name);
+                        throw SimulatedSqlException.BrokerObjectNotFound("drop", "broker priority", name, 133);
                     database.RejectWriteWhenReadOnly();
                     _ = broker.Priorities.TryRemove(name, out _);
                     RecordSlotUndo(context, broker.Priorities, name, priority);

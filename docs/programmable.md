@@ -508,8 +508,7 @@ The map composes through view-on-view chains so a renamed column at level 1 refe
 **DML routing**:
 - **INSERT**: `ProcessViewInsert` routes through `RouteViewWrite` (an `INSTEAD OF` trigger, the base table, a join view, else Msg 4403 / Msg 4405 by `RejectionReason`); a view with a `BaseTable` goes to `ProcessHeapInsert(baseTable, context, destinationView)`.
   Column-name lookups in the explicit list translate through `BaseColumnOrdinals`; touching a `-1` ordinal raises **Msg 4406**.
-  Implicit column list (no `(cols)` after view name) expands to the view's projection columns mapped to base ordinals — the base table's computed and identity columns drop out while a projected `rowversion` keeps its position, and defaults fire normally for unlisted base columns.
-  A projected **derived** column has no position to fill, so the column-list-less form is **Msg 4406** whatever the value count.
+  Implicit column list (no `(cols)` after view name) expands to the view's projection columns mapped to base ordinals, by [an INSERT's rules](dml.md#the-positional-column-list), and defaults fire normally for unlisted base columns.
   The resulting width is what the statement's value count is measured against — see [INSERT value counts](dml.md#insert-value-counts) for the Msg 213 / 110 / 109 split, which applies to a view target exactly as to a table.
   A `BaseTable`-less but `IsJoinUpdatable` view branches to [DML through a join view](#dml-through-a-join-view), which reads the column list off a parser checkpoint before it can name a target.
 - **UPDATE**: `ParseUpdate` resolves the leading identifier as a view, threads `leadingView` into `ResolveSetAssignments` (view-name → base-ordinal translation, same Msg 4406 path) and `ExecuteUpdateAgainstTable`.
@@ -936,6 +935,7 @@ Probed against SQL Server 2025 (2026-07-31).
 **A database-qualified name is rejected** on every one of these statements, `CREATE` / `ALTER` / `CREATE OR ALTER` alike: **Msg 166** `'CREATE/ALTER {VIEW | FUNCTION | PROCEDURE | TRIGGER}' does not allow specifying the database name as a prefix to the object name.`
 Real always names the statement in that combined `CREATE/ALTER` form whichever verb was written, and rejects a prefix naming the *current* database as readily as any other (probe-confirmed).
 A server prefix (four-part name) is **Msg 117** instead (`"contains more than the maximum number of prefixes. The maximum is 2."`).
+A `DROP` of one takes none either, nor does a synonym's or a sequence's `CREATE` or `DROP`, each named as `'DROP VIEW'` and so on, an `ALTER SEQUENCE` as `'CREATE SEQUENCE'` (`RejectDatabasePrefix`, probed 2027-01-01).
 Both live in `RejectQualifiedModuleName` (`Simulation.ModuleDefinition.cs`), called by each module parser right after it reads its name.
 
 **Both legs are permission-gated**, through the shared `CheckModuleDdlPermission` in `Simulation.ModuleDefinition.cs`.

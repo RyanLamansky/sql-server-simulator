@@ -45,7 +45,7 @@ partial class SimulatedSqlException
     /// 2026-10-16 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException VectorHeaderInvalid() =>
-        new($"The vector is invalid. Error details: '{System.Text.Encoding.Unicode.GetString("BAD HEADER"u8)}'.", 42206, 16, 4);
+        new($"The vector is invalid. Error details: '{System.Text.Encoding.Unicode.GetString("BAD HEADER"u8)}'.", 42206, 16, 4) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13670: text converted to a vector is JSON, but not a flat array of
@@ -73,7 +73,7 @@ partial class SimulatedSqlException
     /// base type either way.
     /// </summary>
     internal static SimulatedSqlException VectorElementOutOfRange(bool float16 = false, byte state = 1) =>
-        new($"Input JSON contains out-of-range values for {(float16 ? "float16" : "float32")}.", 42241, 16, state);
+        new($"Input JSON contains out-of-range values for {(float16 ? "float16" : "float32")}.", 42241, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 42238: a vector converted to one of the other base type — a
@@ -81,29 +81,29 @@ partial class SimulatedSqlException
     /// float32.
     /// </summary>
     internal static SimulatedSqlException VectorBaseTypeConversion(string from, string to) =>
-        new($"Conversion of vector from data type {from} to {to} is not allowed.", 42238, 16, 1);
+        new($"Conversion of vector from data type {from} to {to} is not allowed.", 42238, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 42243: <c>VECTOR_DISTANCE</c> (or <c>VECTOR_SEARCH</c>) over a float16 and a float32 vector, raised as the statement runs and ending the batch.</summary>
     internal static SimulatedSqlException VectorDistanceBaseTypesDiffer() =>
-        new("VECTOR_DISTANCE function does not support different base types for vector arguments.", 42243, 16, 1) { TerminatesBatch = true };
+        new("VECTOR_DISTANCE function does not support different base types for vector arguments.", 42243, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 42246: <c>VECTOR_NORM</c> or <c>VECTOR_NORMALIZE</c> over a float16 vector.</summary>
     internal static SimulatedSqlException VectorNormFloat16(string functionName) =>
-        new($"{functionName} function does not support vector with base type float16.", 42246, 16, 1);
+        new($"{functionName} function does not support vector with base type float16.", 42246, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 42211: a vector's text form is longer than the character type it
     /// is converted to, which real refuses rather than truncating.
     /// </summary>
     internal static SimulatedSqlException VectorTruncation() =>
-        new("Truncation of vector is not allowed during the conversion. Ensure the vector size is appropriate before conversion.", 42211, 16, 1);
+        new("Truncation of vector is not allowed during the conversion. Ensure the vector size is appropriate before conversion.", 42211, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 42213: a vector in a sorting or grouping slot — ORDER BY, GROUP BY,
     /// a window's ORDER BY or PARTITION BY.
     /// </summary>
     internal static SimulatedSqlException VectorCannotBeComparedOrSorted() =>
-        new("The vector data types cannot be compared or sorted, except when using the IS NULL operator.", 42213, 16, 1);
+        new("The vector data types cannot be compared or sorted, except when using the IS NULL operator.", 42213, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 42201: <c>VECTOR_DISTANCE</c>'s metric isn't <c>cosine</c>, <c>euclidean</c> or <c>dot</c>.</summary>
     internal static SimulatedSqlException VectorDistanceMetricNotSupported(string metric) =>

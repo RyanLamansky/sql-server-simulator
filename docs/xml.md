@@ -79,6 +79,8 @@ CREATE XML INDEX name ON table(col)
 
 ### The compile passes
 
+`DROP` is refused while a table, a table type, a view, a function or a parameter is typed by the collection (Msg 6328, naming the one of lowest id), a variable in a procedure's body not holding it (probed 2027-01-01 against SQL Server 2025).
+
 Real reads a schema collection's text in three passes, and a refusal is whichever the first pass to meet one raises (probed 2026-10-16 against SQL Server 2025):
 
 1. **The top level of each document**, in document order: an element the schema element doesn't take there (an unknown name, one of another namespace, a misplaced one, an `import` after the first declaration), a declaration without its `name`, `include` and `notation` (Msg 9336, named `'<xsd:include>'` with real's own prefix whatever the text writes), `redefine` (Msg 2391), and a type name declared twice (Msg 2302).
@@ -1302,6 +1304,7 @@ A `CONVERT` style against an `xml` target is whitespace and DTD handling, not a 
 
 The other direction is refused rather than cut: an instance longer than a sized string target is **Msg 6354** state 10, counting UTF-16 units, and a character an ANSI target's code page has no best fit for **Msg 6355** (`Ā` best-fits to `A`, `日` refuses), both absorbed by `TRY_CAST`.
 A binary target holds the byte-order mark and the UTF-16 bytes (`0xFFFE3C00…`), counted against its length the same way (probed 2026-10-02).
+A style there is 0 to 3 as well, else Msg 6358: 1 and 3 write a text of whitespace alone as it is, whose last character is otherwise a reference (`&#x20;`), and a NULL style is 0 in both directions (probed 2027-01-01).
 A binary source is decoded in the encoding its bytes announce — a byte-order mark, an unmarked UTF-16 `<`, or the declaration — and as UTF-8 otherwise, so a stray Latin-1 byte is Msg 9420 there (probed 2026-09-23; `SqlValue.DecodeXmlBytes`).
 
 The same pass answers the **canonical form** real serializes the stored value as, and that text is what the column or variable holds — so `CAST('<a b=''x''></a>' AS xml)` reads back as `<a b="x"/>` through a text cast, and SqlClient's own re-rendering of the value on the wire (`<a b="x" />`) matches what it renders for real (probed 2026-09-23; the rules are in the class's remarks).

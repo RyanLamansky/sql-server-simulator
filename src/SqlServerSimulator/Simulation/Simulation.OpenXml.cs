@@ -28,6 +28,14 @@ public partial class Simulation
         var args = ParseXmlDocumentProcArguments(batch, isRemove: false);
         if (batch.IsSkipping)
             yield break;
+        if (!args.Any)
+            throw SimulatedSqlException.ProcedureExpectsParameter("sp_xml_preparedocument", "hdocument", state: 30);
+        if (args.HandleSlot is null)
+        {
+            var refused = SimulatedSqlException.FormalParameterNotOutput("sp_xml_preparedocument", "@hdocument", 58).AbortingAsUnderXactAbort();
+            refused.PreserveDiagnostics(1, "sp_xml_preparedocument");
+            throw refused;
+        }
 
         static string? DocumentText(SqlValue value) =>
             value.IsNull ? null : value.CoerceTo(SqlType.NVarcharMax).AsString;
@@ -66,8 +74,12 @@ public partial class Simulation
         var args = ParseXmlDocumentProcArguments(batch, isRemove: true);
         if (batch.IsSkipping)
             yield break;
+        if (!args.Any)
+            throw SimulatedSqlException.ProcedureExpectsParameter("sp_xml_removedocument", "hdocument", state: 32);
+        if (args.HasHandle && args.Handle.IsNull)
+            throw SimulatedSqlException.XmlDocumentHandleNull();
 
-        var handle = args.HasHandle && !args.Handle.IsNull
+        var handle = args.HasHandle
             ? ScalarArguments.CoerceProcedureParameter(args.Handle, SqlType.Int32)
             : 0;
         if (!batch.Connection.PreparedXmlDocuments.TryRemove(handle, out _))
@@ -89,6 +101,8 @@ public partial class Simulation
     // SqlValue at all, so reading .IsNull off the default would fault.
     private struct XmlDocumentProcArguments
     {
+        public bool Any;
+
         /// <summary>The <c>@hdoc OUTPUT</c> slot sp_xml_preparedocument writes the new handle into.</summary>
         public VariableSlot? HandleSlot;
 
@@ -112,7 +126,7 @@ public partial class Simulation
     {
         var procName = isRemove ? "sp_xml_removedocument" : "sp_xml_preparedocument";
         var arguments = ParseExecArguments(batch.Parser, batch);
-        var result = default(XmlDocumentProcArguments);
+        var result = new XmlDocumentProcArguments { Any = arguments.Count > 0 };
         var positional = 0;
         foreach (var arg in arguments)
         {

@@ -313,7 +313,7 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException OutputParameterConversionFailed(SqlType source, bool fromNumeric, SqlType target, bool toNumeric) =>
-        new($"Error converting data type {(fromNumeric ? "numeric" : FamilyRootName(source))} to {(toNumeric ? "numeric" : FamilyRootName(target))}.", 8114, 16, 2) { TerminatesBatch = true };
+        new($"Error converting data type {(fromNumeric ? "numeric" : FamilyRootName(source))} to {(toNumeric ? "numeric" : FamilyRootName(target))}.", 8114, 16, 2) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 8114 state 31: a <c>datetimeoffset</c> string whose offset moves its

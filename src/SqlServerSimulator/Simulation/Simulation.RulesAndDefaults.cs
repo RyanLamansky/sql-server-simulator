@@ -33,6 +33,7 @@ partial class Simulation
         if (context.Token is not Name)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var name = BatchContext.ParseObjectName(context);
+        RejectDatabasePrefix(name, isRule ? "CREATE RULE" : "CREATE DEFAULT");
         context.Batch.ErrorProcedureName = name.Leaf;
         // A temporary name is refused as an object that doesn't exist (probed
         // 2026-10-16 against SQL Server 2025).

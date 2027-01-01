@@ -209,7 +209,7 @@ Everything through the `24nnn: ` message is reproduced verbatim.
 - `STGeomFromWKB(bytes, srid)` and the matching per-kind `ST<Kind>FromWKB` family.
 - `Point(x, y, srid)` — coordinates in the type's own order: `(x, y)` for geometry, `(latitude, longitude)` for geography, both spelled in WKT's (longitude, latitude) order on the way out.
 
-Argument counts are checked at parse time as real checks them — **Msg 174**, severity 15, naming the function with the *caller's* casing (unlike the built-in function path, which lowercases).
+Argument counts are checked at parse time as real checks them — **Msg 174**, severity 15, naming the function with the *caller's* casing (unlike the built-in function path, which lowercases), a method's over a NULL instance too.
 The numeric parameters — `Point`'s three and every constructor's SRID — refuse NULL with **Msg 6569** (probed 2026-10-05 against SQL Server 2025), while a NULL text or binary argument yields NULL.
 A CAST from bytes too short for what their header promises raises real's bare `System.FormatException: One of the identified items was in an invalid format.` with no 24xxx code, and `TRY_CAST` / `TRY_CONVERT` answer NULL for text that doesn't read as a spatial value (but still raise for bytes).
 `GeomFromGml(gml, srid)` reads [GML](#gml--asgml-and-geomfromgml).

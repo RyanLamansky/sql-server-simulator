@@ -52,7 +52,7 @@ See [`docs/schemas.md`](schemas.md) for the full multi-database resolution rules
 Per-element exceptions land on `Skipped` with a `"Load failed: …"` prefix and the load continues; the entire load doesn't abort because one constraint / view / proc fails.
 A data entry outside a `Data/schema.table/` folder is skipped the same way.
 What can't load at all — an archive that doesn't read, one without `model.xml`, a model that doesn't parse — throws, and the half-made database is unregistered first, so its name takes the next import.
-Deferred-computed-column failures (phase 8, for the rare UDF-forward-ref table) use a `"Deferred: …"` prefix instead, which tells a known unmodeled-function gap from an element that failed to load.
+Deferred-computed-column failures (phase 8, for the rare table phase 2 fell back on) use a `"Deferred: …"` prefix instead, which tells a known unmodeled-function gap from an element that failed to load.
 
 ## Code layout
 
@@ -73,13 +73,13 @@ The public types sit at the project root in namespace `SqlServerSimulator`, besi
 | Phase | Elements |
 |---|---|
 | 1 | DB options + schemas + UDDTs + sequences + roles + **logins + users** + table types + XML schema collections + **full-text catalogs** + **filegroups** (registered on `Database.Filegroups` so `sys.filegroups` / `sys.data_spaces` surface them, each rowstore one with a data file) + **partition functions**, then at the end of the phase the **partition schemes** (DacFx lists a scheme ahead of the filegroups it names) |
-| 2 | Tables (columns + computed columns inline at model ordinal, defaults inline, `ON scheme(column)` for a table the model places on a partition scheme; a computed expression that forward-references a not-yet-created UDF makes the CREATE TABLE throw, so that one table is re-created with computed columns stripped and they defer to phase 8) |
+| 2 | Tables (columns + computed columns inline at model ordinal, defaults inline, `ON scheme(column)` for a table the model places on a partition scheme), each scalar function a computed column calls made ahead of its table; a table whose CREATE still fails is re-created with computed columns stripped, which defer to phase 8 |
 | 3 | Constraints (PK / UQ / CHECK / DEFAULT — DACFx already parenthesizes `DefaultExpressionScript` (`(NEXT VALUE FOR …)`), so `EmitDefaultConstraint` wraps only an unparenthesized script; wrapping an already-`(…)` script would double the parens the `ALTER … DEFAULT (…)` parser re-derives, diverging from real's single-pair `sys.default_constraints.definition`) |
 | 4 | Foreign keys |
 | 5 | Deferred system-versioning links (`ALTER TABLE … SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = …))`) + **full-text indexes** (`CREATE FULLTEXT INDEX … KEY INDEX … ON catalog`; needs the table from phase 2, the catalog from phase 1 and the KEY INDEX, which for a PK / UNIQUE constraint landed in phase 3 — one whose KEY INDEX is a standalone unique index instead fails here and is retried at the end of phase 8, where it reports for real) |
 | 6 | Views, then **their indexes** (clustered first — a module body reading a view `WITH (NOEXPAND)` is Msg 8171 at `CREATE` while the view has none (probed 2026-10-04 against SQL Server 2025), which skipped two procedures of a reference bacpac while the indexes landed in phase 8) + **role memberships** (`ALTER ROLE … ADD MEMBER`; waits until every role and user exists whatever order the model listed them in, and still lands before the phase-7 GRANTs) |
 | 7 | Programmable objects (procs, scalar / **inline** / multi-stmt TVFs, DML + DDL triggers, GRANT statements). An inline TVF binds its body at CREATE to derive the output columns, so one naming a function declared later in the model fails its first attempt and is re-tried at the end of the phase, looping while each pass lands at least one |
-| 8 | Deferred computed columns (only for tables phase 2 fell back on — a forward UDF reference; these append at the end, so their `sys.columns.column_id` lands after the simple columns rather than at the model ordinal) + indexes (order matters: computed cols before filtered indexes that reference them) + **columnstore indexes** (`CREATE … COLUMNSTORE INDEX`, a clustered one without the column list DacFx writes for it) + **XML indexes** (`CREATE [PRIMARY] XML INDEX`; primaries precede secondaries in DACFx's name-sorted document order, so a secondary's `USING XML INDEX` reference resolves) + the **full-text-index retries** phase 5 deferred |
+| 8 | Deferred computed columns (only for tables phase 2 fell back on; these append at the end, so their `sys.columns.column_id` lands after the simple columns rather than at the model ordinal) + indexes (order matters: computed cols before filtered indexes that reference them) + **columnstore indexes** (`CREATE … COLUMNSTORE INDEX`, a clustered one without the column list DacFx writes for it) + **XML indexes** (`CREATE [PRIMARY] XML INDEX`; primaries precede secondaries in DACFx's name-sorted document order, so a secondary's `USING XML INDEX` reference resolves) + the **full-text-index retries** phase 5 deferred |
 | 9 | Extended properties (incl. the database-DDL-trigger + filegroup host kinds — `@level0type=N'TRIGGER'` / `N'FILEGROUP'`) + **statistics** (`CREATE STATISTICS`; after the indexes so each `stats_id` lands past every index id, the numbering real reports) |
 
 After all 9 phases: BCP data load (parallel per-table with LPT scheduling — see `BacpacReader.cs`).
@@ -220,11 +220,11 @@ Tables *without* a persisted computed column keep the untouched fast path — no
 This matters for system-versioned pairs: DacFx re-export orders `model.xml` columns by `column_id`, and re-import into real SQL Server fails with **Msg 13524** if the base table and its history sibling disagree on ordinals.
 WWI's `Application.People` (computed `SearchName` at 4, `OtherLanguages` at 18) and its `People_Archive` sibling (all simple columns, true order) share identical ordinals; all 17 WWI temporal pairs align.
 
-A computed expression that forward-references a user function can't resolve in the CREATE TABLE column-list parser (the UDF only lands in phase 7).
-`EmitTable` runs a **two-attempt** strategy per table: build the full DDL with computed columns inline and try it; on any failure *when the table has computed columns*, re-create with computed columns stripped and register the table in a `deferredComputedTables` set that phase 8 consumes (it processes only those tables).
-The stripped-then-appended path leaves those computed columns at the **end** of `sys.columns` for that one table — the accepted tradeoff.
-AW's `Sales.Customer.AccountNumber` (`isnull('AW'+[dbo].[ufnLeadingZeros]([CustomerID]),'')`) is the only such column across AW + WWI; it lands at ordinal 7 rather than its true 5.
-No temporal table in either reference has a UDF-referencing computed column, so no history pair is affected.
+A computed expression can call a user function, which otherwise lands in phase 7, so `EmitTable` tries up to three times: the full DDL with computed columns inline; the same once the scalar functions the model lists in the columns' `ExpressionDependencies` are made (`EarlyFunctions`), which a function can be ahead of its tables unless it is bound to them; and the table with its computed columns stripped, registered in the `deferredComputedTables` set phase 8 consumes.
+Only the last leaves those columns at the **end** of `sys.columns`, for a function bound to a table the model lists later.
+AdventureWorks' `Sales.Customer.AccountNumber` (`isnull('AW'+[dbo].[ufnLeadingZeros]([CustomerID]),'')`) is one the second attempt places.
+
+A column of type `sysname` whose model says nothing of `IsNullable` is nullable, as any other is, so its DDL says `NULL`: the type's own default is NOT NULL.
 
 The alias side-map (`TableColumnIsAlias`, consumed by the BCP decoder) is built index-aligned to the resulting `HeapTable.Columns` order: full model order (computed slots `false`, never read since BCP filters computed columns out) on the inline path, simple-columns-only on the fallback path (computed appended last).
 

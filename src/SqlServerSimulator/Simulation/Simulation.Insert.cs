@@ -527,7 +527,10 @@ partial class Simulation
             RejectConflictingExplicitCollations(valueTuples);
             RejectSequenceDefaultOutsideColumnList(valueTuples, tupleSequences, destinationTable, destinationColumns);
             RejectSequenceDefaultUnderRowCount(context, destinationTable, destinationColumns, valueTuples);
+            if (valueTuples.Count > 1)
+                RefuseImpliedComputedColumn(destinationColumns, hasExplicitColumnList, severalRowsInto: destinationName.ToString());
             ReportingArity(context, () => RejectValuesArityMismatch(valueTuples, destinationColumns, hasExplicitColumnList, identityColumn is null ? null : destinationTable.Name));
+            RefuseImpliedComputedColumn(destinationColumns, hasExplicitColumnList);
         }
         Selection.ParseOptionalDmlOptionClause(context);
 
@@ -601,6 +604,7 @@ partial class Simulation
                 throw SimulatedSqlException.ExplicitIdentityNeedsColumnList(destinationTable.Name);
             if (!batch.IsSkipping && identityColumn is not null)
                 RejectIdentityInsertState(batch, destinationTable, listed: Array.IndexOf(destinationColumns, identityColumn) >= 0);
+            RefuseImpliedComputedColumn(destinationColumns, hasExplicitColumnList);
             var sourceRows = ExecuteExecSource(context, destinationColumns, out var endedBody, out var holdsSession);
             var written = InsertRows(
                 context,
@@ -1925,6 +1929,10 @@ partial class Simulation
         List<Expression[]>? valueTuples,
         ParserContext context)
     {
+        // A wrong number of values is refused alone (probed 2027-01-01
+        // against SQL Server 2025).
+        if (valueTuples?.TrueForAll(tuple => tuple.Length == valueTuples[0].Length && tuple.Length != destinationColumns.Length) == true)
+            return;
         for (var i = 0; i < destinationColumns.Length; i++)
         {
             var column = destinationColumns[i];
@@ -2185,6 +2193,7 @@ partial class Simulation
                 ? SimulatedSqlException.ExplicitIdentityNeedsColumnList(identityOwner)
                 : SimulatedSqlException.ColumnCountDoesNotMatchTableDefinition();
         }
+        RefuseImpliedComputedColumn(destinationColumns, hasExplicitColumnList);
 
         // Each projected column meets its target's one-way assignment rule
         // while compiling, over an empty rowset too; a bare NULL is exempt.
@@ -2774,39 +2783,39 @@ partial class Simulation
     }
 
     /// <summary>
-    /// The implicit insert column list a <c>MERGE … WHEN NOT MATCHED THEN
-    /// INSERT</c> with no column list uses against a view target. Unlike
-    /// INSERT's positional list, this one silently drops the columns MERGE
-    /// can't source — MERGE has no DEFAULT-keyword position to fill, so a
-    /// derived, rowversion or identity projection is skipped rather than
-    /// occupying a slot.
+    /// The columns a <c>MERGE</c>'s <c>INSERT</c> without a column list fills
+    /// of a view: those an <c>INSERT</c> through it fills, a derived one
+    /// counting too, which <paramref name="touchesDerived"/> tells (probed
+    /// 2027-01-01 against SQL Server 2025).
     /// </summary>
-    private static HeapColumn[] BuildMergeInsertColumnsForView(View destinationView, HeapTable baseTable)
+    private static HeapColumn[] BuildMergeInsertColumnsForView(View destinationView, HeapTable baseTable, out bool touchesDerived)
     {
+        touchesDerived = false;
         var implicitList = new List<HeapColumn>();
         for (var i = 0; i < destinationView.OutputColumns.Length; i++)
         {
             var baseOrd = destinationView.BaseColumnOrdinals[i];
             if (baseOrd < 0)
-                continue;
-            var col = baseTable.Columns[baseOrd];
-            if (col.Computed is not null || col.Type == SqlType.RowVersion || col.Identity is not null)
-                continue;
-            implicitList.Add(col);
+            {
+                touchesDerived = true;
+                implicitList.Add(new HeapColumn(destinationView.OutputColumns[i].Name, SqlType.Int32, null, nullable: true));
+            }
+            else if (IsImplicitlyInserted(baseTable.Columns[baseOrd], destinationView))
+            {
+                implicitList.Add(baseTable.Columns[baseOrd]);
+            }
         }
         return [.. implicitList];
     }
 
     /// <summary>
     /// Implicit-column-list expansion for an INSERT through a view (no
-    /// explicit <c>(col, …)</c> list after the view name). The implicit
-    /// list is the view's projected columns mapped to their base ordinals,
-    /// filtered to writable shape (skip computed, skip rowversion, skip
-    /// identity unless <c>SET IDENTITY_INSERT ON</c> is active on the base
-    /// table). Derived view columns drop out of the implicit list since
-    /// they can't be written anyway — INSERTs that omit them are valid
-    /// (only an explicit name reference to a derived column would raise
-    /// Msg 4406).
+    /// explicit <c>(col, …)</c> list after the view name): the view's
+    /// columns mapped to their base ordinals, but for the identity and a
+    /// HIDDEN one. A view's computed column counts, which then refuses the
+    /// statement (<see cref="RefuseImpliedComputedColumn"/>), where a CTE's or
+    /// a derived table's drops out as a table's does (probed 2027-01-01
+    /// against SQL Server 2025).
     /// </summary>
     private static HeapColumn[] BuildImplicitInsertColumnsForView(View destinationView, HeapTable baseTable, string writtenName)
     {
@@ -2821,17 +2830,32 @@ partial class Simulation
             if (baseOrd < 0)
                 throw SimulatedSqlException.ViewDmlTouchesDerivedField(writtenName);
             var col = baseTable.Columns[baseOrd];
-            // The base table's identity and computed columns drop out of the
-            // positional list; a projected rowversion / GENERATED ALWAYS column
-            // keeps its slot and takes DEFAULT, as it does on a table target.
-            if (IsImplicitlyInserted(col))
+            // A projected rowversion / GENERATED ALWAYS column keeps its slot
+            // and takes DEFAULT, as it does on a table target.
+            if (IsImplicitlyInserted(col, destinationView))
                 implicitList.Add(col);
         }
         return [.. implicitList];
     }
 
-    /// <summary>Whether an <c>INSERT</c> through a view without a column list has a value for the base <paramref name="column"/>.</summary>
-    private static bool IsImplicitlyInserted(HeapColumn column) => column is { Computed: null, Identity: null };
+    /// <summary>Whether an <c>INSERT</c> through <paramref name="view"/> without a column list has a value for the base <paramref name="column"/>.</summary>
+    private static bool IsImplicitlyInserted(HeapColumn column, View view) =>
+        column is { Identity: null, IsHidden: false } && (column.Computed is null || view.UnstoredBody is null || view.CalledFunction is not null);
+
+    /// <summary>
+    /// Msg 271 where an <c>INSERT</c> through a view without a column list
+    /// would fill a computed column: once the number of values agrees with the
+    /// view's columns, or whatever it is for rows an <c>EXEC</c> returns and
+    /// for a <c>VALUES</c> of several rows, which Msg 4406 then follows
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static void RefuseImpliedComputedColumn(HeapColumn[] destinationColumns, bool hasExplicitColumnList, string? severalRowsInto = null)
+    {
+        if (hasExplicitColumnList || Array.Find(destinationColumns, static column => column.Computed is not null && column.GraphKind == GraphColumnKind.None && !column.IsColumnSet) is not { } computed)
+            return;
+        var refused = SimulatedSqlException.ColumnCannotBeModified(computed.Name);
+        throw severalRowsInto is null ? refused : SimulatedSqlException.Aggregate([refused, SimulatedSqlException.ViewDmlTouchesDerivedField(severalRowsInto)]);
+    }
 
     private static string QualifyTableName(HeapTable table, ParserContext context) =>
         Simulation.QualifyTableName(table, context.CurrentDatabase);

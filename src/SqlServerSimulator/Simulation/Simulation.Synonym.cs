@@ -22,6 +22,7 @@ partial class Simulation
     {
         context.MoveNextRequired();
         var synonymName = BatchContext.ParseObjectName(context);
+        RejectDatabasePrefix(synonymName, "CREATE SYNONYM", serverToo: true);
         if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.For })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextRequired();

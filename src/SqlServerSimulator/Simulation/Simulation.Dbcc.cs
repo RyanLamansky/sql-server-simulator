@@ -258,6 +258,13 @@ partial class Simulation
         if (found is not { } statistic)
         {
             var missing = SimulatedSqlException.CouldNotLocateStatistics(statName.Leaf);
+            // Inside a TRY the error is neither caught nor sent (probed
+            // 2027-01-01 against SQL Server 2025).
+            if (informational && batch.Connection.OpenTryFrames > 0)
+            {
+                batch.Connection.PendingMessages.Enqueue(SimulatedSqlException.DbccExecutionCompletedMessage(batch));
+                return true;
+            }
             throw informational ? SimulatedSqlException.FollowedByDbccCompleted(missing, batch.Connection.Language) : missing;
         }
         // A statistic leading on a column the principal reads masked is

@@ -404,7 +404,7 @@ partial class SimulatedSqlException
     /// 2025).
     /// </summary>
     internal static SimulatedSqlException NotAValidIdentifier(string name) =>
-        new($"The name '{name}' is not a valid identifier.", 203, 16, 2);
+        new($"The name '{name}' is not a valid identifier.", 203, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 8199: <c>EXEC @v</c> names its procedure through
@@ -510,7 +510,7 @@ partial class SimulatedSqlException
     /// number). The 1-based column position is embedded in the message.
     /// </summary>
     internal static SimulatedSqlException InlineTvfMissingColumnName(int columnPosition) =>
-        new($"CREATE FUNCTION failed because a column name is not specified for column {columnPosition}.", 4514, 16, 1);
+        new($"CREATE FUNCTION failed because a column name is not specified for column {columnPosition}.", 4514, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 4506 — fired at <c>CREATE VIEW</c> /
@@ -521,7 +521,7 @@ partial class SimulatedSqlException
     /// uniqueness rule).
     /// </summary>
     internal static SimulatedSqlException DuplicateColumnInViewOrFunction(string columnName, string objectName) =>
-        new($"Column names in each view or function must be unique. Column name '{columnName}' in view or function '{objectName}' is specified more than once.", 4506, 16, 1);
+        new($"Column names in each view or function must be unique. Column name '{columnName}' in view or function '{objectName}' is specified more than once.", 4506, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 4103: a view named as a temporary object, raised
@@ -550,7 +550,7 @@ partial class SimulatedSqlException
     /// 2025).
     /// </summary>
     internal static SimulatedSqlException ViewExceedsMaximumColumns(string columnName, string viewName) =>
-        new($"CREATE VIEW failed because column '{columnName}' in view '{viewName}' exceeds the maximum of 1024 columns.", 4505, 16, 1);
+        new($"CREATE VIEW failed because column '{columnName}' in view '{viewName}' exceeds the maximum of 1024 columns.", 4505, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 270: a write naming a multi-statement
@@ -575,7 +575,7 @@ partial class SimulatedSqlException
     /// is embedded in the message.
     /// </summary>
     internal static SimulatedSqlException CreateViewMissingColumnName(int columnPosition) =>
-        new($"Create View or Function failed because no column name was specified for column {columnPosition}.", 4511, 16, 1);
+        new($"Create View or Function failed because no column name was specified for column {columnPosition}.", 4511, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 4403 — DML through a view whose body has an

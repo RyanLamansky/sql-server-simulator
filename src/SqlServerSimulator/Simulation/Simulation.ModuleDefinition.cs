@@ -69,7 +69,7 @@ public sealed partial class Simulation
                 : SimulatedSqlException.ThereIsAlreadyAnObject(name.Leaf, state: 3);
         }
         if (isAlter)
-            throw SimulatedSqlException.InvalidObjectName(name, state: 6);
+            throw SimulatedSqlException.InvalidObjectName(name, state: 6).AbortingAsUnderXactAbort();
         SendModuleNotes(context);
         return null;
     }
@@ -188,7 +188,26 @@ public sealed partial class Simulation
         // SQL Server 2025), so the callers raise them ahead of their own
         // attribution.
         if (name.Count == 3)
-            throw SimulatedSqlException.ModuleNameMayNotBeDatabaseQualified(moduleKind).PinLine(12);
+            throw SimulatedSqlException.NameMayNotBeDatabaseQualified($"CREATE/ALTER {moduleKind}").PinLine(12);
+    }
+
+    /// <summary>
+    /// <see cref="RejectQualifiedModuleName"/> for the other statements that
+    /// take no database prefix, <paramref name="statement"/> being how real
+    /// names each: the <c>DROP</c> of a module, a synonym or a sequence, and
+    /// <c>CREATE SEQUENCE</c> (an <c>ALTER</c> too), <c>CREATE SYNONYM</c>,
+    /// which refuse a server prefix the same way (<paramref name="serverToo"/>),
+    /// <c>CREATE RULE</c> and <c>CREATE DEFAULT</c> (probed 2027-01-01 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static void RejectDatabasePrefix(MultiPartName name, string statement, bool serverToo = false)
+    {
+        if (name.Count < 3)
+            return;
+        if (name.Count > 3 && !serverToo)
+            throw SimulatedSqlException.TooManyNamePrefixes(name, 2);
+        var refused = SimulatedSqlException.NameMayNotBeDatabaseQualified(statement);
+        throw statement == "CREATE SYNONYM" ? refused : refused.PinLine(12);
     }
 
     /// <summary>
@@ -266,18 +285,10 @@ public sealed partial class Simulation
                 return new Schema(context.CurrentDatabase, qualifier, 0);
             }
             throw isAlter
-                ? SimulatedSqlException.InvalidObjectName(name, state: 6)
+                ? SimulatedSqlException.InvalidObjectName(name, state: 6).AbortingAsUnderXactAbort()
                 : SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(name.ImmediateQualifier ?? Database.DefaultSchemaName);
         }
 
-        // The system schemas take no module, refused as a schema that doesn't
-        // exist (probed 2026-10-04 against SQL Server 2025 for a view, a
-        // procedure and a function).
-        if (!isAlter && name.ImmediateQualifier is { } systemQualifier
-            && (Collation.Baseline.Equals(systemQualifier, "sys") || Collation.Baseline.Equals(systemQualifier, "INFORMATION_SCHEMA")))
-        {
-            throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(systemQualifier);
-        }
         schema.Database.RejectWriteWhenReadOnly();
         context.Batch.DefiningModuleSchema = schema;
         return schema;

@@ -27,7 +27,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// style propagates the entire result to <c>NULL</c>.
 /// Reference: https://learn.microsoft.com/en-us/sql/t-sql/functions/cast-and-convert-transact-sql
 /// </remarks>
-internal sealed class ConvertExpression : Expression
+internal sealed partial class ConvertExpression : Expression
 {
     public readonly Expression Source;
     public readonly Expression? Style;
@@ -44,6 +44,8 @@ internal sealed class ConvertExpression : Expression
 
     /// <summary>The call's first argument, which a whole-statement bind error report places an illegal conversion at.</summary>
     private readonly Token? openToken;
+
+    internal override XmlTyping ResultXmlTyping => new(this.TargetCollection, this.targetDocument);
 
     public ConvertExpression(ParserContext context, bool tryMode)
     {
@@ -110,6 +112,7 @@ internal sealed class ConvertExpression : Expression
     private SqlValue RunUnredacted(RuntimeContext runtime)
     {
         int? styleCode = null;
+        var nullStyle = false;
         if (this.Style is { } styleExpr)
         {
             var styleValue = styleExpr.Run(runtime);
@@ -120,12 +123,20 @@ internal sealed class ConvertExpression : Expression
             // short-circuit. An in-family value past int narrows through the
             // ordinary overflow surface instead (Msg 8115).
             ScalarArguments.RequireIntegerArgument(styleValue, styleExpr.ResultReportsNumeric, 3, this.tryMode ? "try_convert" : "convert");
-            if (styleValue.IsNull)
-                return SqlValue.Null(this.targetType);
-            styleCode = ScalarArguments.CoerceToInt(styleValue);
+            nullStyle = styleValue.IsNull;
+            if (!nullStyle)
+                styleCode = ScalarArguments.CoerceToInt(styleValue);
         }
 
         var sourceValue = this.Source.Run(runtime);
+        if (nullStyle)
+        {
+            // To and from xml a NULL style is none (probed 2027-01-01 against
+            // SQL Server 2025).
+            if (this.targetType is not XmlSqlType && sourceValue.Type is not XmlSqlType)
+                return SqlValue.Null(this.targetType);
+            styleCode = 0;
+        }
         var dbCollation = runtime.Batch.CurrentDatabase.Collation;
         if (sourceValue.Type is EncryptedSqlType encrypted)
             return sourceValue.CoerceTo(encrypted.ConvertedTo(this.targetType, dbCollation));
@@ -170,7 +181,9 @@ internal sealed class ConvertExpression : Expression
                     // against SQL Server 2025).
                     (DecimalSqlType, NVarcharSqlType or NCharSqlType) when sc == 128
                         => SqlValue.FromString(renderTarget, WithoutTrailingFractionZeros(sourceValue.CoerceTo(SqlType.NVarchar).AsString)),
-                    (_, XmlSqlType) => CoerceToXmlWithStyle(sourceValue, sc),
+                    (XmlSqlType, ({ Category: SqlTypeCategory.String } and not XmlSqlType) or VarbinarySqlType or BinarySqlType)
+                        => Cast.ApplyExplicitCoercion(WithWhitespaceOfStyle(sourceValue, sc), this.targetType, this.TargetMaxLength, budgetCollation),
+                    (not XmlSqlType, XmlSqlType) => CoerceToXmlWithStyle(sourceValue, sc),
                     (VarbinarySqlType or BinarySqlType or ImageSqlType, { Category: SqlTypeCategory.String })
                         => sourceValue.CoerceBinaryToStringWithStyle(renderTarget, sc),
                     ({ Category: SqlTypeCategory.String }, VarbinarySqlType or BinarySqlType)
@@ -221,6 +234,28 @@ internal sealed class ConvertExpression : Expression
                 ? Cast.ValidateTypedXml(coerced, this.TargetCollection, this.targetDocument)
                 : Cast.RecollateStringResult(coerced, this.targetType, sourceValue.Type, dbCollation);
     }
+
+    /// <summary>
+    /// An <c>xml</c> source as <paramref name="style"/> has it written: 1 and 3
+    /// leave a text of whitespace alone as it is, where its last character is
+    /// otherwise a reference, so that the text survives being parsed again;
+    /// 2 is as 0, and any other is Msg 6358 (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </summary>
+    private static SqlValue WithWhitespaceOfStyle(SqlValue source, int style) => style switch
+    {
+        0 or 2 => source,
+        1 or 3 => SqlValue.FromXml(LastOfWhitespaceText().Replace(source.AsString, static match => match.ValueSpan[4] switch
+        {
+            '0' when match.ValueSpan[3] == '2' => " ",
+            '9' => "\t",
+            _ => "\n",
+        })),
+        _ => throw SimulatedSqlException.XmlStyleInvalid(style),
+    };
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=>[ \t\n]*)&#x(?:20|09|0A);(?=<)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex LastOfWhitespaceText();
 
     /// <summary>
     /// An <c>xml</c> target reads the style as whitespace and DTD handling

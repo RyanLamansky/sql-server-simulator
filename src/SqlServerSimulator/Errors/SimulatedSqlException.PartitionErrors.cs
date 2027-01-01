@@ -8,7 +8,7 @@ partial class SimulatedSqlException
 {
     /// <summary>Msg 7702: a partition function declared with an empty parameter list, refused as the batch compiles (probed 2026-10-05 against SQL Server 2025).</summary>
     internal static SimulatedSqlException PartitionFunctionEmptyParameterList() =>
-        new("Empty Partition function type-parameter-list is not allowed when defining a partition function.", 7702, 16, 1);
+        new("Empty Partition function type-parameter-list is not allowed when defining a partition function.", 7702, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 7703: a partition function declared with more than one parameter.</summary>
     internal static SimulatedSqlException PartitionFunctionMultipleParameters() =>
@@ -121,7 +121,7 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 2703: the same partition column named twice.</summary>
     internal static SimulatedSqlException PartitionColumnDuplicate(string columnName) =>
-        new($"Cannot use duplicate column names in the partition columns list. Column name '{columnName}' appears more than once.", 2703, 16, 2) { AbortsAsUnderXactAbort = true };
+        new($"Cannot use duplicate column names in the partition columns list. Column name '{columnName}' appears more than once.", 2703, 16, 2);
 
     /// <summary>Msg 7726: a partition column whose type isn't exactly the function's parameter type.</summary>
     internal static SimulatedSqlException PartitionColumnTypeMismatch(string columnName, string columnType, string functionName, string parameterType) =>

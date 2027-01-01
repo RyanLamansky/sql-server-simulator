@@ -19,7 +19,7 @@ partial class SimulatedSqlException
     /// primary key. A TRY catches it; uncaught it ends the batch.
     /// </summary>
     internal static SimulatedSqlException TemporalTableRequiresPrimaryKey(string qualifiedTableName) =>
-        new($"System versioned temporal table '{qualifiedTableName}' must have primary key defined.", 13553, 16, 1) { TerminatesBatch = true };
+        new($"System versioned temporal table '{qualifiedTableName}' must have primary key defined.", 13553, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13539: a <c>HISTORY_TABLE</c> named in one or three parts rather than two, echoed as written.</summary>
     internal static SimulatedSqlException HistoryTableNotTwoPartName(string writtenName) =>
@@ -31,7 +31,7 @@ partial class SimulatedSqlException
 
     /// <summary>Mimics SQL Server error 13511: a <c>HISTORY_TABLE</c> naming an object that is no table, as <c>schema.name</c>.</summary>
     internal static SimulatedSqlException ObjectCannotBeHistoryTable(string schemaQualifiedName) =>
-        new($"Specified object '{schemaQualifiedName}' cannot be used as history table.", 13511, 16, 1) { TerminatesBatch = true };
+        new($"Specified object '{schemaQualifiedName}' cannot be used as history table.", 13511, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13567: a temporary <c>HISTORY_TABLE</c> name.</summary>
     internal static SimulatedSqlException HistoryTableInTempdb(string name) =>
@@ -39,7 +39,7 @@ partial class SimulatedSqlException
 
     /// <summary>Mimics SQL Server error 13568: a temporary table declared system-versioned.</summary>
     internal static SimulatedSqlException TemporalTableInTempdb(string name) =>
-        new($"System-versioned temporal table '{name}' cannot be created in a 'tempdb' database.", 13568, 16, 1);
+        new($"System-versioned temporal table '{name}' cannot be created in a 'tempdb' database.", 13568, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13572: a table variable declaring a period column.</summary>
     internal static SimulatedSqlException TableVariableWithPeriod() =>
@@ -55,19 +55,19 @@ partial class SimulatedSqlException
 
     /// <summary>Mimics SQL Server error 13519: an adopted history table with a computed column, refused ahead of the column count.</summary>
     internal static SimulatedSqlException HistoryTableHasComputedColumn(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has computed column specification. Consider dropping all computed column specifications and trying again.", 13519, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has computed column specification. Consider dropping all computed column specifications and trying again.", 13519, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13580: an adopted history table with a <c>ROWGUIDCOL</c>, refused ahead of the column count.</summary>
     internal static SimulatedSqlException HistoryTableHasRowGuidColumn(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has ROWGUID column specification. Consider dropping all ROWGUID column specifications and trying again.", 13580, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has ROWGUID column specification. Consider dropping all ROWGUID column specifications and trying again.", 13580, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13530: an adopted history table's column matching a period column is nullable.</summary>
     internal static SimulatedSqlException HistoryPeriodColumnNullable(string columnName, string qualifiedHistoryName, string qualifiedTableName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because system column '{columnName}' in history table '{qualifiedHistoryName}' corresponds to a period column in table '{qualifiedTableName}' and cannot be nullable.", 13530, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because system column '{columnName}' in history table '{qualifiedHistoryName}' corresponds to a period column in table '{qualifiedTableName}' and cannot be nullable.", 13530, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13533: matching columns differ in being sparse.</summary>
     internal static SimulatedSqlException HistoryColumnSparseMismatch(string columnName, string qualifiedTableName, string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' does not have the same sparse storage attribute in tables '{qualifiedTableName}' and '{qualifiedHistoryName}'.", 13533, 16, 1) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because column '{columnName}' does not have the same sparse storage attribute in tables '{qualifiedTableName}' and '{qualifiedHistoryName}'.", 13533, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13541 / 13543 / 13573, the data consistency
@@ -76,15 +76,15 @@ partial class SimulatedSqlException
     /// future, and two periods of one key overlapping.
     /// </summary>
     internal static SimulatedSqlException HistoryEndBeforeStart(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' contains invalid records with end of period set before start.", 13541, 16, 0) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' contains invalid records with end of period set before start.", 13541, 16, 0) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <inheritdoc cref="HistoryEndBeforeStart"/>
     internal static SimulatedSqlException HistoryEndInFuture(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' contains invalid records with end of period set to a value in the future.", 13543, 16, 0) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' contains invalid records with end of period set to a value in the future.", 13543, 16, 0) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <inheritdoc cref="HistoryEndBeforeStart"/>
     internal static SimulatedSqlException HistoryOverlappingRecords(string qualifiedHistoryName) =>
-        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' contains overlapping records.", 13573, 16, 0) { TerminatesBatch = true };
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' contains overlapping records.", 13573, 16, 0) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13542: <c>ADD PERIOD FOR SYSTEM_TIME</c> over a row whose period starts in the future.</summary>
     internal static SimulatedSqlException AddPeriodStartInFuture(string qualifiedTableName) =>
@@ -108,7 +108,7 @@ partial class SimulatedSqlException
 
     /// <summary>Mimics SQL Server error 13569: an <c>INSTEAD OF</c> trigger on a system-versioned table (state 2), or any trigger on its history (state 1).</summary>
     internal static SimulatedSqlException CannotCreateTriggerOnTemporalTable(string qualifiedTableName, byte state) =>
-        new($"Cannot create a trigger on a system-versioned temporal table '{qualifiedTableName}'.", 13569, 16, state);
+        new($"Cannot create a trigger on a system-versioned temporal table '{qualifiedTableName}'.", 13569, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 13590: a <c>FOR SYSTEM_TIME</c> query of a view whose definition already applies one to the same table.</summary>
     internal static SimulatedSqlException ForSystemTimeAppliedTwice(string tableName) =>
@@ -129,7 +129,7 @@ partial class SimulatedSqlException
     /// one (probed 2026-12-30 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SparseColumnsIncompatibleWithCompression(string tableName, bool creating = false) =>
-        new($"Cannot {(creating ? "create" : "alter")} table '{tableName}' because the table either contains sparse columns or a column set column which are incompatible with compression.", 11418, 16, creating ? (byte)3 : (byte)2);
+        new($"Cannot {(creating ? "create" : "alter")} table '{tableName}' because the table either contains sparse columns or a column set column which are incompatible with compression.", 11418, 16, creating ? (byte)3 : (byte)2) { AbortsAsUnderXactAbort = creating };
 
     /// <summary>
     /// Mimics SQL Server error 10622: a compressed index over a table with a

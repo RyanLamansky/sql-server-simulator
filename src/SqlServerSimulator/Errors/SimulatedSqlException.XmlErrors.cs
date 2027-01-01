@@ -108,7 +108,7 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 6865: a <c>FOR XML</c> column of a spatial or CLR user-defined type.</summary>
     internal static SimulatedSqlException ForXmlClrType() =>
-        new("FOR XML does not support CLR types - cast CLR types explicitly into one of the supported types in FOR XML queries.", 6865, 16, 1);
+        new("FOR XML does not support CLR types - cast CLR types explicitly into one of the supported types in FOR XML queries.", 6865, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6841: under <c>TYPE</c> a value holds a character XML can't, where
@@ -116,14 +116,14 @@ partial class SimulatedSqlException
     /// Server 2025). An unnamed column is <c>NoName</c>.
     /// </summary>
     internal static SimulatedSqlException ForXmlUnserializableCharacter(string node, char offender) =>
-        new($"FOR XML could not serialize the data for node '{node}' because it contains a character (0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) which is not allowed in XML. To retrieve this data using FOR XML, convert it to binary, varbinary or image data type and use the BINARY BASE64 directive.", 6841, 16, 1);
+        new($"FOR XML could not serialize the data for node '{node}' because it contains a character (0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) which is not allowed in XML. To retrieve this data using FOR XML, convert it to binary, varbinary or image data type and use the BINARY BASE64 directive.", 6841, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6810: two columns would write the same attribute on one tag,
     /// named by the second column's alias as written.
     /// </summary>
     internal static SimulatedSqlException ForXmlRepeatedAttribute(string column) =>
-        new($"Column name '{column}' is repeated. The same attribute cannot be generated more than once on the same XML tag.", 6810, 16, 1);
+        new($"Column name '{column}' is repeated. The same attribute cannot be generated more than once on the same XML tag.", 6810, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6809: a <c>FOR XML RAW</c> / <c>AUTO</c> projection contains a
@@ -132,7 +132,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlUnnamedColumn() =>
-        new("Unnamed tables cannot be used as XML identifiers as well as unnamed columns cannot be used for attribute names. Name unnamed columns/tables using AS in the SELECT statement.", 6809, 16, 1);
+        new("Unnamed tables cannot be used as XML identifiers as well as unnamed columns cannot be used for attribute names. Name unnamed columns/tables using AS in the SELECT statement.", 6809, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6800: <c>FOR XML AUTO</c> on a SELECT with no FROM clause — AUTO
@@ -140,7 +140,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlAutoRequiresTable() =>
-        new("FOR XML AUTO requires at least one table for generating XML tags. Use FOR XML RAW or add a FROM clause with a table name.", 6800, 16, 1);
+        new("FOR XML AUTO requires at least one table for generating XML tags. Use FOR XML RAW or add a FROM clause with a table name.", 6800, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6851: a <c>FOR XML PATH</c> projection maps an <c>xml</c>-typed
@@ -149,7 +149,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlAttributeInvalidType(string column) =>
-        new($"Column '{column}' has invalid data type for attribute-centric XML serialization in FOR XML PATH.", 6851, 16, 1);
+        new($"Column '{column}' has invalid data type for attribute-centric XML serialization in FOR XML PATH.", 6851, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6864: a <c>FOR XML PATH('')</c> (row-tag omission) projection maps
@@ -158,7 +158,7 @@ partial class SimulatedSqlException
     /// Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlAttributeWithoutRowTag() =>
-        new("Row tag omission (empty row tag name) cannot be used with attribute-centric FOR XML serialization.", 6864, 16, 1);
+        new("Row tag omission (empty row tag name) cannot be used with attribute-centric FOR XML serialization.", 6864, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6852: a <c>FOR XML PATH</c> attribute-centric column
@@ -167,14 +167,14 @@ partial class SimulatedSqlException
     /// content on an element. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlAttributeAfterNonAttribute(string column) =>
-        new($"Attribute-centric column '{column}' must not come after a non-attribute-centric sibling in XML hierarchy in FOR XML PATH.", 6852, 16, 1);
+        new($"Attribute-centric column '{column}' must not come after a non-attribute-centric sibling in XML hierarchy in FOR XML PATH.", 6852, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6861: <c>FOR XML … ROOT('')</c> — the ROOT tag name is empty.
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlEmptyRootTag() =>
-        new("Empty root tag name can't be specified with FOR XML.", 6861, 16, 1);
+        new("Empty root tag name can't be specified with FOR XML.", 6861, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6850: a <c>FOR XML PATH</c> column alias, or any mode's explicit row
@@ -184,7 +184,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlInvalidName(ForXmlNameKind kind, string name, char offender) =>
-        new($"{NameKindWord(kind)} name '{name}' contains an invalid XML identifier as required by FOR XML; '{offender}'(0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) is the first character at fault.", 6850, 16, 1);
+        new($"{NameKindWord(kind)} name '{name}' contains an invalid XML identifier as required by FOR XML; '{offender}'(0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) is the first character at fault.", 6850, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6846: a <c>FOR XML</c> name carries a namespace prefix that is
@@ -193,7 +193,7 @@ partial class SimulatedSqlException
     /// Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlUndeclaredPrefix(string prefix, string name, ForXmlNameKind kind) =>
-        new($"XML name space prefix '{prefix}' declaration is missing for FOR XML {NameKindPhrase(kind)} name '{name}'.", 6846, 16, 4);
+        new($"XML name space prefix '{prefix}' declaration is missing for FOR XML {NameKindPhrase(kind)} name '{name}'.", 6846, 16, 4) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6867: a <c>FOR XML</c> name is <c>xmlns</c> or carries it as a
@@ -201,7 +201,7 @@ partial class SimulatedSqlException
     /// or ROOT name may claim. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlXmlnsName() =>
-        new("'xmlns' is invalid in XML tag name in FOR XML PATH, or when WITH XMLNAMESPACES is used with FOR XML.", 6867, 16, 1);
+        new("'xmlns' is invalid in XML tag name in FOR XML PATH, or when WITH XMLNAMESPACES is used with FOR XML.", 6867, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6849: a <c>FOR XML PATH</c> column alias has an empty path step — a
@@ -209,7 +209,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlPathSlashPlacement(string column) =>
-        new($"FOR XML PATH error in column '{column}' - '//' and leading and trailing '/' are not allowed in simple path expressions.", 6849, 16, 1);
+        new($"FOR XML PATH error in column '{column}' - '//' and leading and trailing '/' are not allowed in simple path expressions.", 6849, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6819: a <c>FOR XML</c> clause sits on the SELECT an
@@ -219,7 +219,7 @@ partial class SimulatedSqlException
     /// article agreement.
     /// </summary>
     internal static SimulatedSqlException ForXmlNotAllowedIn(string statementKind) =>
-        new($"The FOR XML clause is not allowed in a {statementKind} statement.", 6819, 16, 1);
+        new($"The FOR XML clause is not allowed in a {statementKind} statement.", 6819, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6819 or 13602 at state 5: an <c>INSERT … EXEC</c>'s called batch
@@ -240,7 +240,7 @@ partial class SimulatedSqlException
     /// SELECT INTO paths give FOR JSON its own Msg 13602.
     /// </summary>
     internal static SimulatedSqlException ForXmlNotAllowedInAssignment() =>
-        new("The FOR XML clause is not allowed in a ASSIGNMENT statement.", 6819, 16, 3);
+        new("The FOR XML clause is not allowed in a ASSIGNMENT statement.", 6819, 16, 3) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6853: a <c>FOR XML PATH</c> alias whose last step is a node function
@@ -251,14 +251,14 @@ partial class SimulatedSqlException
     /// Server 2025; the message quotes the whole alias.
     /// </summary>
     internal static SimulatedSqlException ForXmlPathLastStepNotApplicable(string column) =>
-        new($"Column '{column}': the last step in the path can't be applied to XML data type or CLR type in FOR XML PATH.", 6853, 16, 1);
+        new($"Column '{column}': the last step in the path can't be applied to XML data type or CLR type in FOR XML PATH.", 6853, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6854: a <c>processing-instruction()</c> step names no target.
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlProcessingInstructionForm(string column) =>
-        new($"Invalid column alias '{column}' for formatting column as XML processing instruction in FOR XML PATH - it must be in 'processing-instruction(target)' format.", 6854, 16, 1);
+        new($"Invalid column alias '{column}' for formatting column as XML processing instruction in FOR XML PATH - it must be in 'processing-instruction(target)' format.", 6854, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6879: a <c>processing-instruction(xml)</c> step would construct an
@@ -266,7 +266,7 @@ partial class SimulatedSqlException
     /// (probe-confirmed against SQL Server 2025, wording included).
     /// </summary>
     internal static SimulatedSqlException ForXmlProcessingInstructionXmlTarget() =>
-        new("'xml' is an invalid XML processing instruction target. Possible attempt to construct XML declaration using XML processing instruction constructor. XML declaration construction with FOR XML is not supported.", 6879, 16, 1);
+        new("'xml' is an invalid XML processing instruction target. Possible attempt to construct XML declaration using XML processing instruction constructor. XML declaration construction with FOR XML is not supported.", 6879, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9322: a value placed in a <c>comment()</c> step carries a <c>--</c>
@@ -276,7 +276,7 @@ partial class SimulatedSqlException
     /// unescaped. Probe-confirmed wording and both states against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlCommentDashes(bool trailing) =>
-        new("Two consecutive '-' can only appear in a comment constructor if they are used to close the comment ('-->').", 9322, 16, trailing ? (byte)3 : (byte)2);
+        new("Two consecutive '-' can only appear in a comment constructor if they are used to close the comment ('-->').", 9322, 16, trailing ? (byte)3 : (byte)2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>The Msg 6850 leading word for each name position.</summary>
     private static string NameKindWord(ForXmlNameKind kind) => kind switch
@@ -304,7 +304,7 @@ partial class SimulatedSqlException
     /// option says).
     /// </summary>
     internal static SimulatedSqlException ForXmlBinaryRaw(string column) =>
-        new($"FOR XML EXPLICIT and RAW modes currently do not support addressing binary data as URLs in column '{column}'. Remove the column, or use the BINARY BASE64 mode, or create the URL directly using the 'dbobject/TABLE[@PK1=\"V1\"]/@COLUMN' syntax.", 6829, 16, 1);
+        new($"FOR XML EXPLICIT and RAW modes currently do not support addressing binary data as URLs in column '{column}'. Remove the column, or use the BINARY BASE64 mode, or create the URL directly using the 'dbobject/TABLE[@PK1=\"V1\"]/@COLUMN' syntax.", 6829, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6830: a <c>FOR XML AUTO</c> binary column without <c>BINARY
@@ -313,7 +313,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlBinaryAuto(string column) =>
-        new($"FOR XML AUTO could not find the table owning the following column '{column}' to create a URL address for it. Remove the column, or use the BINARY BASE64 mode, or create the URL directly using the 'dbobject/TABLE[@PK1=\"V1\"]/@COLUMN' syntax.", 6830, 16, 1);
+        new($"FOR XML AUTO could not find the table owning the following column '{column}' to create a URL address for it. Remove the column, or use the BINARY BASE64 mode, or create the URL directly using the 'dbobject/TABLE[@PK1=\"V1\"]/@COLUMN' syntax.", 6830, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6831: a <c>FOR XML AUTO</c> binary column without <c>BINARY
@@ -322,7 +322,7 @@ partial class SimulatedSqlException
     /// carry every key column. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlBinaryAutoNeedsPrimaryKey(string column) =>
-        new($"FOR XML AUTO requires primary keys to create references for '{column}'. Select primary keys, or use BINARY BASE64 to obtain binary data in encoded form if no primary keys exist.", 6831, 16, 1);
+        new($"FOR XML AUTO requires primary keys to create references for '{column}'. Select primary keys, or use BINARY BASE64 to obtain binary data in encoded form if no primary keys exist.", 6831, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 102 reported against the <c>XML</c> keyword: a <c>FOR XML</c> clause
@@ -341,7 +341,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlRowTagNotAllowedInMode() =>
-        new("Row tag name is only allowed with RAW or PATH mode of FOR XML.", 6859, 15, 1);
+        new("Row tag name is only allowed with RAW or PATH mode of FOR XML.", 6859, 15, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6825: the <c>ELEMENTS</c> option on <c>FOR XML EXPLICIT</c>, whose
@@ -349,7 +349,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlElementsNotAllowedInMode() =>
-        new("ELEMENTS option is only allowed in RAW, AUTO, and PATH modes of FOR XML.", 6825, 16, 1);
+        new("ELEMENTS option is only allowed in RAW, AUTO, and PATH modes of FOR XML.", 6825, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 3625 state 17: <c>FOR XML EXPLICIT, XMLSCHEMA</c> — real's own
@@ -361,19 +361,19 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 6855: <c>XMLSCHEMA</c> or <c>XMLDATA</c> on <c>FOR XML PATH</c> (probed 2026-10-17 against SQL Server 2025).</summary>
     internal static SimulatedSqlException ForXmlPathInlineSchema() =>
-        new("Inline schema is not supported with FOR XML PATH.", 6855, 16, 1);
+        new("Inline schema is not supported with FOR XML PATH.", 6855, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6860: <c>XMLDATA</c> beside <c>ROOT</c> or a <c>RAW('name')</c> row tag (probed 2026-10-17 against SQL Server 2025).</summary>
     internal static SimulatedSqlException ForXmlXmlDataWithRootOrRowTag() =>
-        new("FOR XML directive XMLDATA is not allowed with ROOT directive or row tag name specified.", 6860, 16, 1);
+        new("FOR XML directive XMLDATA is not allowed with ROOT directive or row tag name specified.", 6860, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6862: <c>XMLSCHEMA('')</c> (probed 2026-10-17 against SQL Server 2025).</summary>
     internal static SimulatedSqlException ForXmlEmptyInlineSchemaUri() =>
-        new("Empty FOR XML target inline schema URI is not allowed.", 6862, 16, 1);
+        new("Empty FOR XML target inline schema URI is not allowed.", 6862, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6847: a <c>sql_variant</c> column in attribute-centric <c>FOR XML … XMLSCHEMA</c> (probed 2026-10-17 against SQL Server 2025).</summary>
     internal static SimulatedSqlException ForXmlVariantAttributeWithSchema(string columnName) =>
-        new($"The column '{columnName}' is of type sql_variant, which is not supported in attribute-centric FOR XML, with XML Schema.", 6847, 16, 1);
+        new($"The column '{columnName}' is of type sql_variant, which is not supported in attribute-centric FOR XML, with XML Schema.", 6847, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6848: a column whose type XDR has no mapping for — the date-time
@@ -381,7 +381,7 @@ partial class SimulatedSqlException
     /// under <c>FOR XML … XMLDATA</c> (probed 2026-10-17 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException ForXmlXmlDataUnmappedType(string columnName) =>
-        new($"XMLDATA does not support the mapping of the type of column '{columnName}' to an XDR type. Please use XMLSCHEMA instead for AUTO and RAW mode.", 6848, 16, 1);
+        new($"XMLDATA does not support the mapping of the type of column '{columnName}' to an XDR type. Please use XMLSCHEMA instead for AUTO and RAW mode.", 6848, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6801: a <c>FOR XML EXPLICIT</c> projection is shorter than the
@@ -389,7 +389,7 @@ partial class SimulatedSqlException
     /// column. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitNeedsThreeColumns() =>
-        new("FOR XML EXPLICIT requires at least three columns, including the tag column, the parent column, and at least one data column.", 6801, 16, 1);
+        new("FOR XML EXPLICIT requires at least three columns, including the tag column, the parent column, and at least one data column.", 6801, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6802: a <c>FOR XML EXPLICIT</c> data column's name doesn't follow
@@ -399,7 +399,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitInvalidColumnName(string name) =>
-        new($"FOR XML EXPLICIT query contains the invalid column name '{name}'. Use the TAGNAME!TAGID!ATTRIBUTENAME[!..] format where TAGID is a positive integer.", 6802, 16, 1);
+        new($"FOR XML EXPLICIT query contains the invalid column name '{name}'. Use the TAGNAME!TAGID!ATTRIBUTENAME[!..] format where TAGID is a positive integer.", 6802, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6803: the <c>Tag</c> column isn't usable. State 1 is the compile-time
@@ -409,7 +409,7 @@ partial class SimulatedSqlException
     /// 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitTagColumn(byte state) =>
-        new("FOR XML EXPLICIT requires the first column to hold positive integers that represent XML tag IDs.", 6803, 16, state);
+        new("FOR XML EXPLICIT requires the first column to hold positive integers that represent XML tag IDs.", 6803, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6804: the <c>Parent</c> column isn't usable — state 1 for the
@@ -417,28 +417,28 @@ partial class SimulatedSqlException
     /// row. Probe-confirmed wording and state split against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitParentColumn(byte state) =>
-        new("FOR XML EXPLICIT requires the second column to hold NULL or nonnegative integers that represent XML parent tag IDs.", 6804, 16, state);
+        new("FOR XML EXPLICIT requires the second column to hold NULL or nonnegative integers that represent XML parent tag IDs.", 6804, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6805 state 2: a row would open a tag that is already an ancestor of
     /// itself. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitCircularTags() =>
-        new("FOR XML EXPLICIT stack overflow occurred. Circular parent tag relationships are not allowed.", 6805, 16, 2);
+        new("FOR XML EXPLICIT stack overflow occurred. Circular parent tag relationships are not allowed.", 6805, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6806 state 2: a row's <c>Tag</c> value names a tag number no column
     /// declared. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitUndeclaredTag(int tagId) =>
-        new($"Undeclared tag ID {tagId.ToString(CultureInfo.InvariantCulture)} is used in a FOR XML EXPLICIT query.", 6806, 16, 2);
+        new($"Undeclared tag ID {tagId.ToString(CultureInfo.InvariantCulture)} is used in a FOR XML EXPLICIT query.", 6806, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6807 state 2: a row's <c>Parent</c> value names a tag number no
     /// column declared. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitUndeclaredParentTag(int tagId) =>
-        new($"Undeclared parent tag ID {tagId.ToString(CultureInfo.InvariantCulture)} is used in a FOR XML EXPLICIT query.", 6807, 16, 2);
+        new($"Undeclared parent tag ID {tagId.ToString(CultureInfo.InvariantCulture)} is used in a FOR XML EXPLICIT query.", 6807, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6812: two columns give one tag number different element names. The
@@ -446,14 +446,14 @@ partial class SimulatedSqlException
     /// against SQL Server 2025, wording included).
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitTagRedeclared(int tagId, string declared, string redeclared) =>
-        new($"XML tag ID {tagId.ToString(CultureInfo.InvariantCulture)} that was originally declared as '{declared}' is being redeclared as '{redeclared}'.", 6812, 16, 1);
+        new($"XML tag ID {tagId.ToString(CultureInfo.InvariantCulture)} that was originally declared as '{declared}' is being redeclared as '{redeclared}'.", 6812, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6813: a column carries two of the identity directives. Probe-confirmed
     /// wording — the stray "and/or" included — against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitConflictingIdDirectives(string column) =>
-        new($"FOR XML EXPLICIT cannot combine multiple occurrences of ID, IDREF, IDREFS, NMTOKEN, and/or NMTOKENS in column name '{column}'.", 6813, 16, 1);
+        new($"FOR XML EXPLICIT cannot combine multiple occurrences of ID, IDREF, IDREFS, NMTOKEN, and/or NMTOKENS in column name '{column}'.", 6813, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6835: a column writes <c>hide</c> twice. Real checks this ahead of
@@ -461,14 +461,14 @@ partial class SimulatedSqlException
     /// as a "field" where its siblings say "column name".
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitDuplicateHide(string column) =>
-        new($"FOR XML EXPLICIT field '{column}' can specify the directive HIDE only once.", 6835, 16, 1);
+        new($"FOR XML EXPLICIT field '{column}' can specify the directive HIDE only once.", 6835, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6815: a column carries both <c>hide</c> and one of the identity
     /// directives. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitIdCannotHide(string column) =>
-        new($"In the FOR XML EXPLICIT clause, ID, IDREF, IDREFS, NMTOKEN, and NMTOKENS attributes cannot be hidden in '{column}'.", 6815, 16, 1);
+        new($"In the FOR XML EXPLICIT clause, ID, IDREF, IDREFS, NMTOKEN, and NMTOKENS attributes cannot be hidden in '{column}'.", 6815, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6816: a column carries one of the identity directives beside
@@ -476,7 +476,7 @@ partial class SimulatedSqlException
     /// 6815 and ahead of Msg 6817 (probed 2026-10-08 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitIdCannotBeRaw(string column) =>
-        new($"In the FOR XML EXPLICIT clause, ID, IDREF, IDREFS, NMTOKEN, and NMTOKENS attributes cannot be generated as CDATA, XML, or XMLTEXT in '{column}'.", 6816, 16, 1);
+        new($"In the FOR XML EXPLICIT clause, ID, IDREF, IDREFS, NMTOKEN, and NMTOKENS attributes cannot be generated as CDATA, XML, or XMLTEXT in '{column}'.", 6816, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6839: a row of a tag declaring an <c>idrefs</c> / <c>nmtokens</c>
@@ -485,14 +485,14 @@ partial class SimulatedSqlException
     /// (probed 2026-10-08 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitXmlTextBesideIdrefs(string tag) =>
-        new($"FOR XML EXPLICIT does not support XMLTEXT field on tag '{tag}' that has IDREFS or NMTOKENS fields.", 6839, 16, 1);
+        new($"FOR XML EXPLICIT does not support XMLTEXT field on tag '{tag}' that has IDREFS or NMTOKENS fields.", 6839, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6817: a column carries two of the mutually exclusive content
     /// directives. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitConflictingDirectives(string column) =>
-        new($"FOR XML EXPLICIT cannot combine multiple occurrences of ELEMENT, XML, XMLTEXT, and CDATA in column name '{column}'.", 6817, 16, 1);
+        new($"FOR XML EXPLICIT cannot combine multiple occurrences of ELEMENT, XML, XMLTEXT, and CDATA in column name '{column}'.", 6817, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6820: the universal table's first two columns must be named
@@ -501,7 +501,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitColumnMisnamed(int position, string expected, string actual) =>
-        new($"FOR XML EXPLICIT requires column {position.ToString(CultureInfo.InvariantCulture)} to be named '{expected}' instead of '{actual}'.", 6820, 16, 1);
+        new($"FOR XML EXPLICIT requires column {position.ToString(CultureInfo.InvariantCulture)} to be named '{expected}' instead of '{actual}'.", 6820, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6824: a column name's fourth-or-later segment isn't a directive the
@@ -509,7 +509,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitInvalidDirective(string directive) =>
-        new($"In the FOR XML EXPLICIT clause, mode '{directive}' in a column name is invalid.", 6824, 16, 1);
+        new($"In the FOR XML EXPLICIT clause, mode '{directive}' in a column name is invalid.", 6824, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6826: a row carries an <c>idrefs</c> / <c>nmtokens</c> value with no
@@ -518,14 +518,14 @@ partial class SimulatedSqlException
     /// SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitIdrefsNeedsSeparateSelect() =>
-        new("Every IDREFS or NMTOKENS column in a FOR XML EXPLICIT query must appear in a separate SELECT clause, and the instances must be ordered directly after the element to which they belong.", 6826, 16, 1);
+        new("Every IDREFS or NMTOKENS column in a FOR XML EXPLICIT query must appear in a separate SELECT clause, and the instances must be ordered directly after the element to which they belong.", 6826, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6827: a second <c>xmltext</c> column on one tag. Probe-confirmed
     /// wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitDuplicateXmlText(string column) =>
-        new($"FOR XML EXPLICIT queries allow only one XMLTEXT column per tag. Column '{column}' declares another XMLTEXT column that is not permitted.", 6827, 16, 1);
+        new($"FOR XML EXPLICIT queries allow only one XMLTEXT column per tag. Column '{column}' declares another XMLTEXT column that is not permitted.", 6827, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6833: a row's <c>Parent</c> names a declared tag that isn't among
@@ -533,7 +533,7 @@ partial class SimulatedSqlException
     /// of tree order. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitParentNotOpen(int tagId) =>
-        new($"Parent tag ID {tagId.ToString(CultureInfo.InvariantCulture)} is not among the open tags. FOR XML EXPLICIT requires parent tags to be opened first. Check the ordering of the result set.", 6833, 16, 1);
+        new($"Parent tag ID {tagId.ToString(CultureInfo.InvariantCulture)} is not among the open tags. FOR XML EXPLICIT requires parent tags to be opened first. Check the ordering of the result set.", 6833, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6834: an <c>xmltext</c> column's value isn't a document with a root
@@ -543,7 +543,7 @@ partial class SimulatedSqlException
     /// state split against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlExplicitXmlTextInvalid(string field, byte state) =>
-        new($"XMLTEXT field '{field}' contains an invalid XML document. Check the root tag and its attributes.", 6834, 16, state);
+        new($"XMLTEXT field '{field}' contains an invalid XML document. Check the root tag and its attributes.", 6834, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6868: a <c>WITH XMLNAMESPACES</c> prefix scopes a <c>FOR XML</c>
@@ -552,7 +552,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForXmlNamespacesUnsupportedFeature() =>
-        new("The following FOR XML features are not supported with WITH XMLNAMESPACES list: EXPLICIT mode, XMLSCHEMA and XMLDATA directives.", 6868, 16, 1);
+        new("The following FOR XML features are not supported with WITH XMLNAMESPACES list: EXPLICIT mode, XMLSCHEMA and XMLDATA directives.", 6868, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6869: a <c>WITH XMLNAMESPACES</c> clause binds the same prefix twice
@@ -562,7 +562,7 @@ partial class SimulatedSqlException
     /// 2025.
     /// </summary>
     internal static SimulatedSqlException XmlNamespaceRedefined(string prefix) =>
-        new($"Attempt to redefine namespace prefix '{prefix}'", 6869, 16, 1);
+        new($"Attempt to redefine namespace prefix '{prefix}'", 6869, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6870: a <c>WITH XMLNAMESPACES</c> prefix isn't a legal XML name.
@@ -570,7 +570,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlNamespacePrefixNotAName(string prefix, char offender) =>
-        new($"Prefix '{prefix}' used in WITH XMLNAMESPACES clause contains an invalid XML identifier. '{offender}'(0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) is the first character at fault.", 6870, 16, 1);
+        new($"Prefix '{prefix}' used in WITH XMLNAMESPACES clause contains an invalid XML identifier. '{offender}'(0x{((int)offender).ToString("X4", CultureInfo.InvariantCulture)}) is the first character at fault.", 6870, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6871: a <c>WITH XMLNAMESPACES</c> clause tries to bind <c>xmlns</c>,
@@ -578,7 +578,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlNamespacePrefixReserved() =>
-        new("Prefix 'xmlns' used in WITH XMLNAMESPACES is reserved and cannot be used as a user-defined prefix.", 6871, 16, 1);
+        new("Prefix 'xmlns' used in WITH XMLNAMESPACES is reserved and cannot be used as a user-defined prefix.", 6871, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6872: the predefined <c>xml</c> prefix and its URI must be bound to
@@ -587,7 +587,7 @@ partial class SimulatedSqlException
     /// some other prefix; both carry the same text.
     /// </summary>
     internal static SimulatedSqlException XmlNamespaceXmlPrefixMisbound(byte state) =>
-        new("XML namespace prefix 'xml' can only be associated with the URI http://www.w3.org/XML/1998/namespace. This URI cannot be used with other prefixes.", 6872, 16, state);
+        new("XML namespace prefix 'xml' can only be associated with the URI http://www.w3.org/XML/1998/namespace. This URI cannot be used with other prefixes.", 6872, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6873: a <c>WITH XMLNAMESPACES</c> clause rebinds <c>xsi</c> while
@@ -595,14 +595,14 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlNamespaceXsiRedefinedWithXsinil() =>
-        new("Redefinition of 'xsi' XML namespace prefix is not supported with ELEMENTS XSINIL option of FOR XML.", 6873, 16, 1);
+        new("Redefinition of 'xsi' XML namespace prefix is not supported with ELEMENTS XSINIL option of FOR XML.", 6873, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6874: a <c>WITH XMLNAMESPACES</c> binding carries an empty URI.
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlNamespaceEmptyUri() =>
-        new("Empty URI is not allowed in WITH XMLNAMESPACES clause.", 6874, 16, 1);
+        new("Empty URI is not allowed in WITH XMLNAMESPACES clause.", 6874, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2722: an xml method in a <c>PRINT</c> operand, refused while the
@@ -694,7 +694,7 @@ partial class SimulatedSqlException
     /// produce, named as written.
     /// </summary>
     internal static SimulatedSqlException XmlValueTypeInvalid(string written) =>
-        new($"The data type '{written}' used in the VALUE method is invalid.", 9500, 16, 1);
+        new($"The data type '{written}' used in the VALUE method is invalid.", 9500, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6335: a converted xml instance nests past 128 levels — state 102
@@ -705,18 +705,18 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 6354: an xml instance converted to a string or binary type too short for it.</summary>
     internal static SimulatedSqlException XmlTooLongForTarget() =>
-        new("Target string size is too small to represent the XML instance", 6354, 16, 10);
+        new("Target string size is too small to represent the XML instance", 6354, 16, 10) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6355: an xml instance converted to an ANSI type holds a character its code page can't map.</summary>
     internal static SimulatedSqlException XmlCharacterNotInTargetCodePage() =>
-        new("Conversion of one or more characters from XML to target collation impossible", 6355, 16, 1);
+        new("Conversion of one or more characters from XML to target collation impossible", 6355, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6358: a <c>CONVERT</c> to <c>xml</c> with a style other than 0
     /// to 3, checked once the value converting is non-NULL.
     /// </summary>
     internal static SimulatedSqlException XmlStyleInvalid(int style) =>
-        new($"{style.ToString(CultureInfo.InvariantCulture)} is not a valid style number when converting to XML.", 6358, 16, 1);
+        new($"{style.ToString(CultureInfo.InvariantCulture)} is not a valid style number when converting to XML.", 6358, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 318: a <c>.nodes()</c> rowset without its <c>alias(column)</c>.
@@ -741,7 +741,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlExpressionRequired() =>
-        new("XQuery data manipulation expression required in XML data type method.", 6305, 16, 1);
+        new("XQuery data manipulation expression required in XML data type method.", 6305, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6306: the argument carries no expression at all — an empty or
@@ -749,7 +749,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryExpressionMissing() =>
-        new("Invalid XQuery expression passed to XML data type method.", 6306, 16, 1);
+        new("Invalid XQuery expression passed to XML data type method.", 6306, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2209: the XML-DML text fails to parse, naming the token at fault
@@ -771,7 +771,10 @@ partial class SimulatedSqlException
             $"XQuery [{method}()]: Only constant expressions are supported for the name expression of computed element and attribute constructors.",
             9315,
             16,
-            1);
+            1)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Msg 9325 / 9326: the computed processing-instruction and comment
@@ -782,7 +785,7 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException XQueryComputedConstructorNotSupported(string method, bool isComment) =>
         isComment
             ? new($"XQuery [{method}()]: Computed comment constructors are not supported.", 9326, 16, 1)
-            : new($"XQuery [{method}()]: Computed processing instruction constructors are not supported.", 9325, 16, 1);
+            : new($"XQuery [{method}()]: Computed processing instruction constructors are not supported.", 9325, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2209: an XQuery expression fails to parse. Every XML method's
@@ -790,7 +793,7 @@ partial class SimulatedSqlException
     /// (<c>XQuery [value()]:</c> …), probe-confirmed across all five.
     /// </summary>
     internal static SimulatedSqlException XQuerySyntaxError(string method, string token) =>
-        new($"XQuery [{method}()]: Syntax error near '{token}'", 2209, 16, 1);
+        new($"XQuery [{method}()]: Syntax error near '{token}'", 2209, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 2267: a direct element constructor whose
@@ -799,7 +802,7 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryExpectedEndTag(string method, string name) =>
-        new($"XQuery [{method}()]: Expected end tag '{name}'", 2267, 16, 1);
+        new($"XQuery [{method}()]: Expected end tag '{name}'", 2267, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 2222: a direct element constructor's start tag
@@ -808,7 +811,7 @@ partial class SimulatedSqlException
     /// (probed 2026-10-20 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryEndInsideStartTag(string method, bool attributeWritten) =>
-        new($"XQuery [{method}()]: Invalid source character 0x1a found in an identifier near '{(attributeWritten ? "=" : "<none>")}'.", 2222, 16, 1);
+        new($"XQuery [{method}()]: Invalid source character 0x1a found in an identifier near '{(attributeWritten ? "=" : "<none>")}'.", 2222, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9303: a construct whose grammar names the one word that belongs at
@@ -817,7 +820,7 @@ partial class SimulatedSqlException
     /// predicate's <c>]</c>. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQuerySyntaxErrorExpecting(string method, string token, string expected) =>
-        new($"XQuery [{method}()]: Syntax error near '{token}', expected '{expected}'.", 9303, 16, 1);
+        new($"XQuery [{method}()]: Syntax error near '{token}', expected '{expected}'.", 9303, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9332: what follows a FLWOR's <c>for</c> / <c>let</c> clauses is none
@@ -828,7 +831,10 @@ partial class SimulatedSqlException
             $"XQuery [{method}()]: Syntax error near '{token}', expected 'where', '(stable) order by' or 'return'.",
             9332,
             16,
-            1);
+            1)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Msg 2205: a word the grammar requires is missing outright — a
@@ -837,7 +843,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryTokenExpected(string method, string token) =>
-        new($"XQuery [{method}()]: \"{token}\" was expected.", 2205, 16, 1);
+        new($"XQuery [{method}()]: \"{token}\" was expected.", 2205, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2227: a <c>$</c>-variable reference no enclosing <c>for</c> /
@@ -845,7 +851,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryVariableNotFound(string method, string name) =>
-        new($"XQuery [{method}()]: The variable '${name}' was not found in the scope in which it was referenced.", 2227, 16, 1);
+        new($"XQuery [{method}()]: The variable '${name}' was not found in the scope in which it was referenced.", 2227, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2204: a condition — an <c>if</c> test, a <c>where</c>, a
@@ -860,7 +866,10 @@ partial class SimulatedSqlException
             + $"expressions allowed in conditions and with logical operators, found '{staticType}'",
             2204,
             16,
-            1);
+            1)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Msg 2210: a sequence — a comma list or an <c>if</c>'s two branches —
@@ -868,7 +877,7 @@ partial class SimulatedSqlException
     /// first whichever side wrote it (probe-confirmed against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryHeterogeneousSequence(string method, string atomicType, string nodeType) =>
-        new($"XQuery [{method}()]: Heterogeneous sequences are not allowed: found '{atomicType}' and '{nodeType}'", 2210, 16, 1);
+        new($"XQuery [{method}()]: Heterogeneous sequences are not allowed: found '{atomicType}' and '{nodeType}'", 2210, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9311: a function comparing its argument's items — <c>min</c>,
@@ -876,7 +885,7 @@ partial class SimulatedSqlException
     /// compare (probed 2026-10-20 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryHeterogeneousSequenceIn(string method, string function, string firstType, string secondType) =>
-        new($"XQuery [{method}()]: Heterogeneous sequences are not allowed in '{function}', found '{firstType}' and '{secondType}'.", 9311, 16, 1);
+        new($"XQuery [{method}()]: Heterogeneous sequences are not allowed in '{function}', found '{firstType}' and '{secondType}'.", 9311, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2371: <c>position()</c> or <c>last()</c> outside a predicate, where
@@ -884,7 +893,7 @@ partial class SimulatedSqlException
     /// Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryPositionOutsidePredicate(string method, string localName) =>
-        new($"XQuery [{method}()]: '{localName}()' can only be used within a predicate or XPath selector", 2371, 16, 1);
+        new($"XQuery [{method}()]: '{localName}()' can only be used within a predicate or XPath selector", 2371, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2373: a node constructor in a method that can't take one —
@@ -893,7 +902,7 @@ partial class SimulatedSqlException
     /// (probe-confirmed against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryConstructedXmlNotSupported(string method, string detail) =>
-        new($"XQuery [{method}()]: {detail} is not supported with constructed XML", 2373, 16, 1);
+        new($"XQuery [{method}()]: {detail} is not supported with constructed XML", 2373, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2203: a predicate's static type is neither numeric (positional),
@@ -906,7 +915,10 @@ partial class SimulatedSqlException
             + $"'http://www.w3.org/2001/XMLSchema#boolean?' or 'node()*' expressions allowed as predicates, found '{staticType}'",
             2203,
             16,
-            1);
+            1)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Msg 2234: a comparison's two operands have known, incompatible static
@@ -915,14 +927,14 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryOperatorTypeMismatch(string method, string op, string leftType, string rightType) =>
-        new($"XQuery [{method}()]: The operator \"{op}\" cannot be applied to \"{leftType}\" and \"{rightType}\" operands.", 2234, 16, 1);
+        new($"XQuery [{method}()]: The operator \"{op}\" cannot be applied to \"{leftType}\" and \"{rightType}\" operands.", 2234, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2229: a name test or function name carries a prefix the prolog never
     /// declared. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryUndeclaredNamespace(string method, string prefix) =>
-        new($"XQuery [{method}()]: The name \"{prefix}\" does not denote a namespace.", 2229, 16, 1);
+        new($"XQuery [{method}()]: The name \"{prefix}\" does not denote a namespace.", 2229, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2389: a construct that admits at most one item — a value comparison,
@@ -932,7 +944,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryNotSingleton(string method, string construct, string staticType) =>
-        new($"XQuery [{method}()]: '{construct}' requires a singleton (or empty sequence), found operand of type '{staticType}'", 2389, 16, 1);
+        new($"XQuery [{method}()]: '{construct}' requires a singleton (or empty sequence), found operand of type '{staticType}'", 2389, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2236: a function call short of its declared arity. Probe-confirmed
@@ -940,7 +952,7 @@ partial class SimulatedSqlException
     /// 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryTooFewArguments(string method, string localName) =>
-        new($"XQuery [{method}()]: There are not enough actual arguments in the call to function \"{localName}()\".", 2236, 16, 1);
+        new($"XQuery [{method}()]: There are not enough actual arguments in the call to function \"{localName}()\".", 2236, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2238: a function call past its declared arity. Real writes this one
@@ -948,7 +960,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryTooManyArguments(string method, string localName) =>
-        new($"XQuery [{method}()]: Too many arguments in call to function '{localName}()'", 2238, 16, 1);
+        new($"XQuery [{method}()]: Too many arguments in call to function '{localName}()'", 2238, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2395: a function name the XQuery library doesn't carry. The message
@@ -956,7 +968,7 @@ partial class SimulatedSqlException
     /// wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQueryNoSuchFunction(string method, string namespaceUri, string localName) =>
-        new($"XQuery [{method}()]: There is no function '{{{namespaceUri}}}:{localName}()'", 2395, 16, 1);
+        new($"XQuery [{method}()]: There is no function '{{{namespaceUri}}}:{localName}()'", 2395, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9335: an XQuery operator real parses but refuses to evaluate
@@ -965,7 +977,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XQuerySyntaxNotSupported(string method, string construct) =>
-        new($"XQuery [{method}()]: The XQuery syntax '{construct}' is not supported.", 9335, 16, 1);
+        new($"XQuery [{method}()]: The XQuery syntax '{construct}' is not supported.", 9335, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2205: a <c>replace value of</c> has no <c>with</c> clause.
@@ -980,7 +992,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlReplaceTargetNotSingleton(string method, string staticType) =>
-        new($"XQuery [{method}()]: The target of 'replace' must be at most one node, found '{staticType}'", 2337, 16, 1);
+        new($"XQuery [{method}()]: The target of 'replace' must be at most one node, found '{staticType}'", 2337, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9306: the <c>replace value of</c> target's static type is a union —
@@ -988,7 +1000,7 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException XmlDmlReplaceTargetUnion(string method, string staticType) =>
-        new($"XQuery [{method}()]: The target of 'replace value of' cannot be a union type, found '{staticType}'.", 9306, 16, 1);
+        new($"XQuery [{method}()]: The target of 'replace value of' cannot be a union type, found '{staticType}'.", 9306, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2356: the <c>replace value of</c> target is a node whose value can't
@@ -996,7 +1008,7 @@ partial class SimulatedSqlException
     /// <c>text()</c> node. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlReplaceTargetNotSimpleContent(string method, string staticType) =>
-        new($"XQuery [{method}()]: The target of 'replace value of' must be a non-metadata attribute or an element with simple typed content, found '{staticType}'", 2356, 16, 1);
+        new($"XQuery [{method}()]: The target of 'replace value of' must be a non-metadata attribute or an element with simple typed content, found '{staticType}'", 2356, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9310: the <c>with</c> clause of a <c>replace value of</c> holds an
@@ -1004,21 +1016,21 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlReplaceWithConstructedXml(string method) =>
-        new($"XQuery [{method}()]: The 'with' clause of 'replace value of' cannot contain constructed XML.", 9310, 16, 1);
+        new($"XQuery [{method}()]: The 'with' clause of 'replace value of' cannot contain constructed XML.", 9310, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2226: the <c>insert</c> target isn't statically a single node.
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlInsertTargetNotSingleton(string method, string staticType) =>
-        new($"XQuery [{method}()]: The target of 'insert' must be a single node, found '{staticType}'", 2226, 16, 1);
+        new($"XQuery [{method}()]: The target of 'insert' must be a single node, found '{staticType}'", 2226, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2240: an <c>insert … into</c> names something other than an element
     /// or the document node. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlInsertIntoTargetKind(string method, string staticType) =>
-        new($"XQuery [{method}()]: The target of 'insert into' must be an element/document node, found '{staticType}'", 2240, 16, 1);
+        new($"XQuery [{method}()]: The target of 'insert into' must be an element/document node, found '{staticType}'", 2240, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2249: an <c>insert … before</c> / <c>after</c> names a node kind
@@ -1026,7 +1038,7 @@ partial class SimulatedSqlException
     /// Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlInsertBeforeAfterTargetKind(string method, string staticType) =>
-        new($"XQuery [{method}()]: The target of 'insert before/after' must be an element/PI/comment/text node, found '{staticType}'", 2249, 16, 1);
+        new($"XQuery [{method}()]: The target of 'insert before/after' must be an element/PI/comment/text node, found '{staticType}'", 2249, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2258: an attribute constructor is inserted with a positional
@@ -1034,7 +1046,7 @@ partial class SimulatedSqlException
     /// wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlAttributeInsertHasPosition(string method, string staticType) =>
-        new($"XQuery [{method}()]: The position may not be specified when inserting an attribute node, found '{staticType}'", 2258, 16, 1);
+        new($"XQuery [{method}()]: The position may not be specified when inserting an attribute node, found '{staticType}'", 2258, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2207: an <c>insert</c>'s content is an atomic value rather than a
@@ -1042,14 +1054,14 @@ partial class SimulatedSqlException
     /// the double-quoted type — against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlOnlyNodesInsertable(string method, string staticType) =>
-        new($"XQuery [{method}()]: Only non-document nodes can be inserted. Found \"{staticType}\".", 2207, 16, 1);
+        new($"XQuery [{method}()]: Only non-document nodes can be inserted. Found \"{staticType}\".", 2207, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2264: a <c>delete</c> names the document node or an atomic value.
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException XmlDmlOnlyNodesDeletable(string method, string staticType) =>
-        new($"XQuery [{method}()]: Only non-document nodes may be deleted, found '{staticType}'", 2264, 16, 1);
+        new($"XQuery [{method}()]: Only non-document nodes may be deleted, found '{staticType}'", 2264, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6308: an <c>insert</c> would give an element two attributes of the
@@ -1147,6 +1159,14 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException ProcedureExpectsParameterOfType(string parameterName, string typeName, byte state = 2) =>
         new($"Procedure expects parameter '{parameterName}' of type '{typeName}'.", 214, 16, state);
 
+    /// <summary>Msg 6607: <c>sp_xml_removedocument</c> of a NULL handle (probed 2027-01-01 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException XmlDocumentHandleNull()
+    {
+        var refused = new SimulatedSqlException("sp_xml_removedocument: The value supplied for parameter number 1 is invalid.", 6607, 16, 5);
+        refused.PreserveDiagnostics(1, "sp_xml_removedocument");
+        return refused;
+    }
+
     /// <summary>Msg 591: a procedure's OUTPUT parameter given an argument not marked OUTPUT, which ends the batch.</summary>
     internal static SimulatedSqlException FormalParameterNotOutput(string procedure, string parameterName, byte state) =>
         new($"{procedure}: The formal parameter \"{parameterName}\" was defined as OUTPUT, but the actual parameter was not declared as OUTPUT.", 591, 16, state) { TerminatesBatch = true };
@@ -1241,7 +1261,7 @@ partial class SimulatedSqlException
     /// instance holds.
     /// </summary>
     internal static SimulatedSqlException XQueryAttributeOutsideElement(string method) =>
-        new($"XQuery [{method}()]: Attribute may not appear outside of an element", 2396, 16, 1);
+        new($"XQuery [{method}()]: Attribute may not appear outside of an element", 2396, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6307: an attribute node lands where no element can take it — after an
@@ -1258,61 +1278,61 @@ partial class SimulatedSqlException
     /// the method prefix the <c>FOR XML</c> one doesn't.
     /// </summary>
     internal static SimulatedSqlException XQueryCommentDoubleHyphen(string method) =>
-        new($"XQuery [{method}()]: Two consecutive '-' can only appear in a comment constructor if they are used to close the comment ('-->').", 9322, 16, 1);
+        new($"XQuery [{method}()]: Two consecutive '-' can only appear in a comment constructor if they are used to close the comment ('-->').", 9322, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2294: a direct processing-instruction constructor whose target is
     /// <c>xml</c> in any case.
     /// </summary>
     internal static SimulatedSqlException XQueryProcessingInstructionTargetXml(string method) =>
-        new($"XQuery [{method}()]: 'xml' is not allowed as a processing instruction target.", 2294, 16, 1);
+        new($"XQuery [{method}()]: 'xml' is not allowed as a processing instruction target.", 2294, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2278: a direct constructor's name starts with a character a name
     /// can't — the space in <c>&lt;? p?&gt;</c>.
     /// </summary>
     internal static SimulatedSqlException XQueryTagNameInvalidStart(string method, char character) =>
-        new($"XQuery [{method}()]: A tag name may not start with the character '{character}'", 2278, 16, 1);
+        new($"XQuery [{method}()]: A tag name may not start with the character '{character}'", 2278, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9313: a direct constructor's attribute value mixing an enclosed
     /// expression with literal text, or holding more than one.
     /// </summary>
     internal static SimulatedSqlException XQueryAttributeValueMixed(string method) =>
-        new($"XQuery [{method}()]: This version of the server does not support multiple expressions or expressions mixed with strings in an attribute constructor.", 9313, 16, 1);
+        new($"XQuery [{method}()]: This version of the server does not support multiple expressions or expressions mixed with strings in an attribute constructor.", 9313, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 9316: a computed attribute constructor named <c>xmlns</c>.</summary>
     internal static SimulatedSqlException XQueryComputedAttributeXmlns(string method) =>
-        new($"XQuery [{method}()]: Cannot use 'xmlns' in the name expression of computed attribute constructor.", 9316, 16, 1);
+        new($"XQuery [{method}()]: Cannot use 'xmlns' in the name expression of computed attribute constructor.", 9316, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2282: an <c>&amp;</c> in a string literal that doesn't open one of
     /// the five predefined entity references or a character reference.
     /// </summary>
     internal static SimulatedSqlException XQueryInvalidEntityReference(string method) =>
-        new($"XQuery [{method}()]: Invalid entity reference", 2282, 16, 1);
+        new($"XQuery [{method}()]: Invalid entity reference", 2282, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2283: an entity reference's name ran into a character a name
     /// can't hold before its <c>;</c>.
     /// </summary>
     internal static SimulatedSqlException XQueryEntityReferenceCharacter(string method, char character) =>
-        new($"XQuery [{method}()]: The character '{character}' may not be part of an entity reference", 2283, 16, 1);
+        new($"XQuery [{method}()]: The character '{character}' may not be part of an entity reference", 2283, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2285: a numeric character reference that names no character.</summary>
     internal static SimulatedSqlException XQueryInvalidNumericEntityReference(string method) =>
-        new($"XQuery [{method}()]: Invalid numeric entity reference", 2285, 16, 1);
+        new($"XQuery [{method}()]: Invalid numeric entity reference", 2285, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9301: <c>cast as</c> without the <c>?</c> occurrence indicator, the
     /// only form real accepts.
     /// </summary>
     internal static SimulatedSqlException XQueryCastRequiresOptional(string method) =>
-        new($"XQuery [{method}()]: In this version of the server, 'cast as <type>' is not available. Please use the 'cast as <type> ?' syntax.", 9301, 16, 1);
+        new($"XQuery [{method}()]: In this version of the server, 'cast as <type>' is not available. Please use the 'cast as <type> ?' syntax.", 9301, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2364: a function argument whose static type the parameter takes no implicit conversion from.</summary>
     internal static SimulatedSqlException XQueryCannotImplicitlyConvert(string method, string sourceType, string targetType) =>
-        new($"XQuery [{method}()]: Cannot implicitly convert from '{sourceType}' to '{targetType}'", 2364, 16, 1);
+        new($"XQuery [{method}()]: Cannot implicitly convert from '{sourceType}' to '{targetType}'", 2364, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2365: a <c>cast as</c> or constructor function whose operand real
@@ -1320,7 +1340,7 @@ partial class SimulatedSqlException
     /// <c>empty</c> — or whose source type has no conversion to the target.
     /// </summary>
     internal static SimulatedSqlException XQueryCannotConvert(string method, string sourceType, string targetType) =>
-        new($"XQuery [{method}()]: Cannot explicitly convert from '{sourceType}' to '{targetType}'", 2365, 16, 1);
+        new($"XQuery [{method}()]: Cannot explicitly convert from '{sourceType}' to '{targetType}'", 2365, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9319: a literal cast or constructor argument the target type
@@ -1328,22 +1348,22 @@ partial class SimulatedSqlException
     /// that won't convert answers the empty sequence instead.
     /// </summary>
     internal static SimulatedSqlException XQueryStaticInvalidValue(string method, string value) =>
-        new($"XQuery [{method}()]: Static simple type validation: Invalid simple type value '{value}'.", 9319, 16, 1);
+        new($"XQuery [{method}()]: Static simple type validation: Invalid simple type value '{value}'.", 9319, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2232: a sequence type naming an atomic type that doesn't exist.</summary>
     internal static SimulatedSqlException XQueryUndefinedType(string method, string name) =>
-        new($"XQuery [{method}()]: The name \"{name}\" does not denote a defined type.", 2232, 16, 1);
+        new($"XQuery [{method}()]: The name \"{name}\" does not denote a defined type.", 2232, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2392: a named axis step whose axis XQuery doesn't have (<c>namespace::</c> included).</summary>
     internal static SimulatedSqlException XQueryInvalidAxis(string method, string axis) =>
-        new($"XQuery [{method}()]: '{axis}::' is not a valid axis", 2392, 16, 1);
+        new($"XQuery [{method}()]: '{axis}::' is not a valid axis", 2392, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2261: a <c>self::</c> step naming an element the preceding step's
     /// static type says can't be there.
     /// </summary>
     internal static SimulatedSqlException XQueryNoSuchElementInType(string method, string name, string staticType) =>
-        new($"XQuery [{method}()]: There is no element named '{name}' in the type '{staticType}'.", 2261, 16, 1);
+        new($"XQuery [{method}()]: There is no element named '{name}' in the type '{staticType}'.", 2261, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2263: a child step naming an element in a namespace that no
@@ -1352,15 +1372,15 @@ partial class SimulatedSqlException
     /// namespace, with its own quotes.
     /// </summary>
     internal static SimulatedSqlException XQueryNoSuchNamespacedElementInType(string method, string name, string staticType) =>
-        new($"XQuery [{method}()]: There is no element named \"{name}\" in the type \"{staticType}\".", 2263, 16, 1);
+        new($"XQuery [{method}()]: There is no element named \"{name}\" in the type \"{staticType}\".", 2263, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2260: a step from a typed document naming a top-level element in no namespace the collection doesn't declare.</summary>
     internal static SimulatedSqlException XQueryNoSuchTopLevelElement(string method, string name) =>
-        new($"XQuery [{method}()]: There is no element named '{name}'", 2260, 16, 1);
+        new($"XQuery [{method}()]: There is no element named '{name}'", 2260, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2262: <see cref="XQueryNoSuchTopLevelElement"/> for a name in a namespace, written <c>{uri}:local</c>.</summary>
     internal static SimulatedSqlException XQueryNoSuchTopLevelNamespacedElement(string method, string name) =>
-        new($"XQuery [{method}()]: There is no element named '{name}'", 2262, 16, 1);
+        new($"XQuery [{method}()]: There is no element named '{name}'", 2262, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9314: atomizing an element whose schema type has complex content,
@@ -1369,18 +1389,18 @@ partial class SimulatedSqlException
     /// inferred type (probed 2026-10-20 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryAtomizesComplexContent(string method, string foundType, string inferredType) =>
-        new($"XQuery [{method}()]: Cannot implicitly atomize or apply 'fn:data()' to complex content elements, found type '{foundType}' within inferred type '{inferredType}'.", 9314, 16, 1);
+        new($"XQuery [{method}()]: Cannot implicitly atomize or apply 'fn:data()' to complex content elements, found type '{foundType}' within inferred type '{inferredType}'.", 9314, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2213: <see cref="XQueryAtomizesComplexContent"/> for an element whose type declares no content at all.</summary>
     internal static SimulatedSqlException XQueryAtomizesEmptyContent(string method, string foundType, string inferredType) =>
-        new($"XQuery [{method}()]: Cannot atomize/apply data() on expression that contains type '{foundType}' within inferred type '{inferredType}'", 2213, 16, 1);
+        new($"XQuery [{method}()]: Cannot atomize/apply data() on expression that contains type '{foundType}' within inferred type '{inferredType}'", 2213, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2342: a decimal or integer literal past the 28 integer digits real's
     /// <c>xs:decimal</c> holds (probed 2026-10-06 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryInvalidNumericConstant(string method) =>
-        new($"XQuery [{method}()]: Invalid numeric constant.", 2342, 16, 1);
+        new($"XQuery [{method}()]: Invalid numeric constant.", 2342, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2377: an expression whose result the static types settle as empty —
@@ -1388,7 +1408,7 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryStaticallyEmpty(string method, string expression) =>
-        new($"XQuery [{method}()]: Result of '{expression}' expression is statically 'empty'", 2377, 16, 1);
+        new($"XQuery [{method}()]: Result of '{expression}' expression is statically 'empty'", 2377, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2219: an attribute step from a node the static type says can't
@@ -1396,11 +1416,11 @@ partial class SimulatedSqlException
     /// on (probed 2026-10-06 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XQueryNoSuchAttributeInType(string method, string name, string staticType) =>
-        new($"XQuery [{method}()]: There is no attribute named '{name}' in the type '{staticType}'.", 2219, 16, 1);
+        new($"XQuery [{method}()]: There is no attribute named '{name}' in the type '{staticType}'.", 2219, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2221: <see cref="XQueryNoSuchAttributeInType"/> for an attribute in a namespace, written <c>@{uri}:local</c>.</summary>
     internal static SimulatedSqlException XQueryNoSuchNamespacedAttributeInType(string method, string name, string staticType) =>
-        new($"XQuery [{method}()]: There is no attribute named '{name}' in the type '{staticType}'.", 2221, 16, 1);
+        new($"XQuery [{method}()]: There is no attribute named '{name}' in the type '{staticType}'.", 2221, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9308: an arithmetic operand real types as neither numeric nor
@@ -1408,14 +1428,14 @@ partial class SimulatedSqlException
     /// type included.
     /// </summary>
     internal static SimulatedSqlException XQueryArithmeticOperandType(string method, string op, string staticType) =>
-        new($"XQuery [{method}()]: The argument of '{op}' must be of a single numeric primitive type or 'http://www.w3.org/2004/07/xpath-datatypes#untypedAtomic'. Found argument of type '{staticType}'.", 9308, 16, 1);
+        new($"XQuery [{method}()]: The argument of '{op}' must be of a single numeric primitive type or 'http://www.w3.org/2004/07/xpath-datatypes#untypedAtomic'. Found argument of type '{staticType}'.", 9308, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9342: a <c>sql:variable</c> / <c>sql:column</c> of type <c>xml</c>
     /// anywhere but an <c>insert</c>'s direct content.
     /// </summary>
     internal static SimulatedSqlException XQuerySqlAccessorXmlNotAllowed(string method) =>
-        new($"XQuery [{method}()]: An XML instance is only supported as the direct source of an insert using sql:column/sql:variable.", 9342, 16, 1);
+        new($"XQuery [{method}()]: An XML instance is only supported as the direct source of an insert using sql:column/sql:variable.", 9342, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9344: a <c>sql:variable</c> / <c>sql:column</c> over a type with no
@@ -1423,36 +1443,36 @@ partial class SimulatedSqlException
     /// spatial types.
     /// </summary>
     internal static SimulatedSqlException XQuerySqlAccessorTypeNotSupported(string method, string sqlTypeName) =>
-        new($"XQuery [{method}()]: The SQL type '{sqlTypeName}' is not supported with sql:column() and sql:variable().", 9344, 16, 1);
+        new($"XQuery [{method}()]: The SQL type '{sqlTypeName}' is not supported with sql:column() and sql:variable().", 9344, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 9501 state 2: a <c>sql:variable</c> naming a variable the batch
     /// never declared. Real writes no method bracket on this one.
     /// </summary>
     internal static SimulatedSqlException XQuerySqlVariableNotFound(string name) =>
-        new($"XQuery: Unable to resolve sql:variable('{name}'). The variable must be declared as a scalar TSQL variable.", 9501, 16, 2);
+        new($"XQuery: Unable to resolve sql:variable('{name}'). The variable must be declared as a scalar TSQL variable.", 9501, 16, 2) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 9519: a <c>sql:variable</c> argument that doesn't start with <c>@</c>.</summary>
     internal static SimulatedSqlException XQuerySqlVariableNameInvalid(string name) =>
-        new($"XQuery: The name supplied to sql:variable('{name}') is not a valid SQL variable name. Variable names must start with the '@' symbol followed by at least one character.", 9519, 16, 1);
+        new($"XQuery: The name supplied to sql:variable('{name}') is not a valid SQL variable name. Variable names must start with the '@' symbol followed by at least one character.", 9519, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2225: a <c>sql:</c> accessor whose argument isn't a string literal.</summary>
     internal static SimulatedSqlException XQueryStringLiteralExpected(string method) =>
-        new($"XQuery [{method}()]: A string literal was expected", 2225, 16, 1);
+        new($"XQuery [{method}()]: A string literal was expected", 2225, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2236 for a constructor function or <c>sql:</c> accessor, which real
     /// names without the parentheses a library function's message carries.
     /// </summary>
     internal static SimulatedSqlException XQueryTooFewArgumentsBare(string method, string name) =>
-        new($"XQuery [{method}()]: There are not enough actual arguments in the call to function \"{name}\".", 2236, 16, 1);
+        new($"XQuery [{method}()]: There are not enough actual arguments in the call to function \"{name}\".", 2236, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2238 for a constructor function or <c>sql:</c> accessor, named
     /// without parentheses.
     /// </summary>
     internal static SimulatedSqlException XQueryTooManyArgumentsBare(string method, string name) =>
-        new($"XQuery [{method}()]: Too many arguments in call to function '{name}'", 2238, 16, 1);
+        new($"XQuery [{method}()]: Too many arguments in call to function '{name}'", 2238, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6325: a <c>replace value of</c> whose <c>with</c> expression
@@ -1466,7 +1486,7 @@ partial class SimulatedSqlException
     /// atomic argument — <c>number("12")</c>.
     /// </summary>
     internal static SimulatedSqlException XQueryNodeRequired(string method, string function) =>
-        new($"XQuery [{method}()]: A node or set of nodes is required for {function}", 2374, 16, 1);
+        new($"XQuery [{method}()]: A node or set of nodes is required for {function}", 2374, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6320: a <c>replace value of</c> over an attribute or element whose
@@ -1481,7 +1501,7 @@ partial class SimulatedSqlException
     /// types with simple content, whose value is typed rather than a text node.
     /// </summary>
     internal static SimulatedSqlException XQueryTextOnSimpleTypedElement(string method, string staticType) =>
-        new($"XQuery [{method}()]: 'text()' is not supported on simple typed or 'http://www.w3.org/2001/XMLSchema#anyType' elements, found '{staticType}'.", 9312, 16, 1);
+        new($"XQuery [{method}()]: 'text()' is not supported on simple typed or 'http://www.w3.org/2001/XMLSchema#anyType' elements, found '{staticType}'.", 9312, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 2247: the <c>with</c> value of a <c>replace value of</c> over a
@@ -1490,7 +1510,7 @@ partial class SimulatedSqlException
     /// derivation runs the other way.
     /// </summary>
     internal static SimulatedSqlException XmlDmlReplaceValueTypeMismatch(string method, string valueType, string expectedType) =>
-        new($"XQuery [{method}()]: The value is of type \"{valueType}\", which is not a subtype of the expected type \"{expectedType}\".", 2247, 16, 1);
+        new($"XQuery [{method}()]: The value is of type \"{valueType}\", which is not a subtype of the expected type \"{expectedType}\".", 2247, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6901: an <c>xml(DOCUMENT …)</c> target given something other than one top-level element; the state is <c>XmlSchemaValidation.DocumentViolation</c>'s.</summary>
     internal static SimulatedSqlException XmlValidationNotADocument(byte state) =>
@@ -1935,15 +1955,15 @@ partial class SimulatedSqlException
     /// collide (probed 2026-10-16 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException XmlSchemaCollectionCannotBeCreated(string name) =>
-        new($"Specified collection '{name}' cannot be created because it already exists or you do not have permission.", 6348, 16, 1);
+        new($"Specified collection '{name}' cannot be created because it already exists or you do not have permission.", 6348, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6347: <c>ALTER XML SCHEMA COLLECTION</c> naming a collection that doesn't resolve or can't be altered.</summary>
     internal static SimulatedSqlException XmlSchemaCollectionCannotBeAltered(string name) =>
-        new($"Specified collection '{name}' cannot be altered because it does not exist or you do not have permission.", 6347, 16, 1);
+        new($"Specified collection '{name}' cannot be altered because it does not exist or you do not have permission.", 6347, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 2378: an <c>ALTER XML SCHEMA COLLECTION … ADD</c> whose text isn't a schema document.</summary>
     internal static SimulatedSqlException XmlSchemaDocumentExpected() =>
-        new("Expected XML schema document", 2378, 16, 1);
+        new("Expected XML schema document", 2378, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 6310: an <c>ALTER XML SCHEMA COLLECTION … ADD</c> redeclaring a
@@ -1951,7 +1971,7 @@ partial class SimulatedSqlException
     /// spaces after the first sentence.
     /// </summary>
     internal static SimulatedSqlException XmlSchemaComponentExists(string componentNamespace, string name, string kind) =>
-        new($"Altering existing schema components is not allowed.  There was an attempt to modify an existing XML Schema component, component namespace: '{componentNamespace}' component name: '{name}' component kind:{kind}", 6310, 16, 1);
+        new($"Altering existing schema components is not allowed.  There was an attempt to modify an existing XML Schema component, component namespace: '{componentNamespace}' component name: '{name}' component kind:{kind}", 6310, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 6917: <c>xsi:nil="true"</c> on an element not declared <c>nillable</c> (or carrying a fixed value).</summary>
     internal static SimulatedSqlException XmlValidationNilNotAllowed(string name, string location) =>
@@ -2008,7 +2028,7 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException NodesNeedsXmlColumn(SimulatedSqlException? unbound = null)
     {
-        var refused = new SimulatedSqlException("The XMLDT method 'nodes' can only be invoked on columns of type xml.", 9506, 16, 1);
-        return unbound is null ? refused : FollowedBy(unbound, refused);
+        var refused = new SimulatedSqlException("The XMLDT method 'nodes' can only be invoked on columns of type xml.", 9506, 16, 1) { AbortsAsUnderXactAbort = true };
+        return unbound is null ? refused : FollowedBy(unbound, refused).AbortingAsUnderXactAbort();
     }
 }

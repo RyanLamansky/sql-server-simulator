@@ -45,7 +45,7 @@ partial class SimulatedSqlException
     /// it takes.
     /// </summary>
     internal static SimulatedSqlException JsonUnsupportedModifyPath() =>
-        new("Unsupported JSON path found in argument 2 of JSON_MODIFY.", 13619, 16, 1);
+        new("Unsupported JSON path found in argument 2 of JSON_MODIFY.", 13619, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13621: a <c>strict</c>-mode <c>append</c> path named a value that
@@ -92,14 +92,14 @@ partial class SimulatedSqlException
     /// SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException JsonBuilderClrType(string functions, byte state) =>
-        new($"{functions} does not support CLR type as parameters", 13666, 16, state);
+        new($"{functions} does not support CLR type as parameters", 13666, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13612: an <c>OPENJSON … WITH</c> binary column met a scalar that
     /// isn't base64.
     /// </summary>
     internal static SimulatedSqlException OpenJsonNotBase64() =>
-        new("Cannot convert a string value found in the JSON text to binary value because it is not Base64 encoded.", 13612, 16, 5);
+        new("Cannot convert a string value found in the JSON text to binary value because it is not Base64 encoded.", 13612, 16, 5) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13613: an <c>OPENJSON … WITH</c> binary column's base64 decodes to
@@ -107,15 +107,15 @@ partial class SimulatedSqlException
     /// <c>rowversion</c> column.
     /// </summary>
     internal static SimulatedSqlException OpenJsonBase64Truncated(byte state) =>
-        new("Base64 encoded string cannot be converted to binary value. Binary data would be truncated.", 13613, 16, state);
+        new("Base64 encoded string cannot be converted to binary value. Binary data would be truncated.", 13613, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 13614: an <c>OPENJSON … WITH</c> column of a legacy LOB type or <c>sql_variant</c>.</summary>
     internal static SimulatedSqlException OpenJsonUnsupportedLobType() =>
-        new("TEXT, NTEXT, SQL_VARIANT and IMAGE types cannot be used as column types in OPENJSON function with explicit schema. These types are not supported in WITH clause.", 13614, 16, 1);
+        new("TEXT, NTEXT, SQL_VARIANT and IMAGE types cannot be used as column types in OPENJSON function with explicit schema. These types are not supported in WITH clause.", 13614, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 13616: an <c>OPENJSON … WITH</c> column of a CLR type.</summary>
     internal static SimulatedSqlException OpenJsonUnsupportedClrType() =>
-        new("CLR types cannot be used as column types in OPENJSON function with explicit schema. CLR types are not supported in WITH clause.", 13616, 16, 1);
+        new("CLR types cannot be used as column types in OPENJSON function with explicit schema. CLR types are not supported in WITH clause.", 13616, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13625: a strict <c>JSON_VALUE</c> over a MAX document matched a
@@ -129,7 +129,7 @@ partial class SimulatedSqlException
     /// (State 1), or a path of more than 128 steps (State 4).
     /// </summary>
     internal static SimulatedSqlException JsonTooDeep(byte state) =>
-        new("JSON text/path that has more than 128 nesting levels cannot be parsed.", 13606, 16, state);
+        new("JSON text/path that has more than 128 nesting levels cannot be parsed.", 13606, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13609: the document argument of JSON_VALUE / JSON_QUERY /
@@ -154,18 +154,18 @@ partial class SimulatedSqlException
     /// against SQL Server 2025 (2026-05-23).
     /// </summary>
     internal static SimulatedSqlException JsonObjectNullKey() =>
-        new("User error : Name parameter value in 'json_object' cannot be null", 13638, 16, 1);
+        new("User error : Name parameter value in 'json_object' cannot be null", 13638, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 13604: a <c>FOR JSON</c> column of a spatial or CLR user-defined type.</summary>
     internal static SimulatedSqlException ForJsonClrType() =>
-        new("FOR JSON cannot serialize CLR objects. Cast CLR types explicitly into one of the supported types in FOR JSON queries.", 13604, 16, 1);
+        new("FOR JSON cannot serialize CLR objects. Cast CLR types explicitly into one of the supported types in FOR JSON queries.", 13604, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13603: a <c>FOR JSON PATH</c> column alias with an empty step — one
     /// that starts or ends with <c>.</c> or holds <c>..</c>.
     /// </summary>
     internal static SimulatedSqlException ForJsonInvalidPropertyName(string property) =>
-        new($"Property '{property}' cannot be generated in JSON output due to invalid character in the column name or alias. Column name or alias that contains '..', starts or ends with '.' is not allowed in query that has FOR JSON clause.", 13603, 16, 1);
+        new($"Property '{property}' cannot be generated in JSON output due to invalid character in the column name or alias. Column name or alias that contains '..', starts or ends with '.' is not allowed in query that has FOR JSON clause.", 13603, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13601: two columns in a <c>FOR JSON PATH</c> projection resolve to
@@ -175,7 +175,7 @@ partial class SimulatedSqlException
     /// confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForJsonPropertyConflict(string property) =>
-        new($"Property '{property}' cannot be generated in JSON output due to a conflict with another column name or alias. FOR JSON PATH requires that the column expressions are ordered based on the JSON document paths specified in the column aliases.", 13601, 16, 1);
+        new($"Property '{property}' cannot be generated in JSON output due to a conflict with another column name or alias. FOR JSON PATH requires that the column expressions are ordered based on the JSON document paths specified in the column aliases.", 13601, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13600: <c>FOR JSON AUTO</c> on a SELECT with no FROM clause — AUTO
@@ -183,14 +183,14 @@ partial class SimulatedSqlException
     /// Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForJsonAutoRequiresTable() =>
-        new("FOR JSON AUTO requires at least one table for generating JSON objects. Use FOR JSON PATH or add a FROM clause with a table name.", 13600, 16, 1);
+        new("FOR JSON AUTO requires at least one table for generating JSON objects. Use FOR JSON PATH or add a FROM clause with a table name.", 13600, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13605: a <c>FOR JSON</c> projection contains a column expression
     /// with no name or alias. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForJsonColumnWithoutName() =>
-        new("Column expressions and data sources without names or aliases cannot be formatted as JSON text using FOR JSON clause. Add alias to the unnamed column or table.", 13605, 16, 1);
+        new("Column expressions and data sources without names or aliases cannot be formatted as JSON text using FOR JSON clause. Add alias to the unnamed column or table.", 13605, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13620: <c>FOR JSON</c> can't combine <c>ROOT</c> with
@@ -198,7 +198,7 @@ partial class SimulatedSqlException
     /// SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForJsonRootWithoutWrapperConflict() =>
-        new("ROOT option and WITHOUT_ARRAY_WRAPPER option cannot be used together in FOR JSON. Remove one of these options.", 13620, 16, 1);
+        new("ROOT option and WITHOUT_ARRAY_WRAPPER option cannot be used together in FOR JSON. Remove one of these options.", 13620, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13602: a <c>FOR JSON</c> clause sits on the SELECT an
@@ -208,5 +208,5 @@ partial class SimulatedSqlException
     /// raises for both clauses. Probe-confirmed wording against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException ForJsonNotAllowedIn(string statementKind) =>
-        new($"The FOR JSON clause is not allowed in a {statementKind} statement.", 13602, 16, 1);
+        new($"The FOR JSON clause is not allowed in a {statementKind} statement.", 13602, 16, 1) { AbortsAsUnderXactAbort = true };
 }

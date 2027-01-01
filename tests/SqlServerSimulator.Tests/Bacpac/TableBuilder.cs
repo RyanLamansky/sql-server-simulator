@@ -151,10 +151,12 @@ public sealed class TableBuilder
     /// translates to a <c>PERSISTED</c> / <c>PERSISTED NOT NULL</c> marker — the
     /// column then has a storage slot and its value is computed at BCP-load
     /// time (the BCP wire carries no bytes for computed columns).
+    /// <paramref name="dependsOn"/> is the bracketed names the model lists as
+    /// what the expression depends on, which a real one always does.
     /// </summary>
-    public TableBuilder ComputedColumn(string name, string expression, bool persisted = false, bool persistedNullable = true)
+    public TableBuilder ComputedColumn(string name, string expression, bool persisted = false, bool persistedNullable = true, params string[] dependsOn)
     {
-        _computedColumns.Add(new ComputedColumnDef(name, expression, persisted, persistedNullable));
+        _computedColumns.Add(new ComputedColumnDef(name, expression, persisted, persistedNullable, dependsOn));
         _order.Add((Computed: true, _computedColumns.Count - 1));
         return this;
     }
@@ -327,6 +329,12 @@ public sealed class TableBuilder
             element.Add(new XElement(ns + "Property",
                 new XAttribute("Name", "IsPersistedNullable"),
                 new XAttribute("Value", computed.PersistedNullable ? "True" : "False")));
+        }
+        if (computed.DependsOn.Length > 0)
+        {
+            element.Add(new XElement(ns + "Relationship",
+                new XAttribute("Name", "ExpressionDependencies"),
+                computed.DependsOn.Select(name => new XElement(ns + "Entry", new XElement(ns + "References", new XAttribute("Name", name))))));
         }
         return element;
     }
@@ -653,7 +661,7 @@ public sealed class TableBuilder
                 new XAttribute("Name", "Type"),
                 new XElement(ns + "Entry",
                     new XElement(ns + "References",
-                        new XAttribute("Name", $"[{baseName}]"),
+                        new XAttribute("Name", baseName == "sysname" ? "[sys].[sysname]" : $"[{baseName}]"),
                         new XAttribute("ExternalSource", "BuiltIns")))));
 
         if (isMax)
@@ -735,4 +743,4 @@ internal sealed record ForeignKeyDef(
 internal readonly record struct IndexDef(string Name, string[] KeyColumns, string[] IncludedColumns, bool Unique, bool Clustered);
 
 /// <summary>Computed column declaration accumulated via <see cref="TableBuilder.ComputedColumn"/>.</summary>
-internal readonly record struct ComputedColumnDef(string Name, string Expression, bool Persisted, bool PersistedNullable);
+internal readonly record struct ComputedColumnDef(string Name, string Expression, bool Persisted, bool PersistedNullable, string[] DependsOn);

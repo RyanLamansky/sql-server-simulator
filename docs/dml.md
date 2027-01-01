@@ -204,8 +204,9 @@ Identity drops out whatever `IDENTITY_INSERT` says, which is why the ON case can
 They hold a position that has to be filled with the `DEFAULT` keyword, so against `t(a int, ts rowversion, b int)` the intuitive `INSERT INTO t VALUES (1, 2)` is Msg 213 rather than a two-column write, and `VALUES (1, DEFAULT, 2)` is the accepted form.
 A column carrying a `DEFAULT` *clause* likewise keeps its position — a default makes a column omissible from a column list, never from the positional one.
 
-A **view** target is measured against its own projection the same way, its base table's identity and computed columns dropping out and a projected `rowversion` keeping its slot.
-A view projecting a **derived** column (`x + 1 AS d`) has no position to fill, so the column-list-less form is **Msg 4406** whatever the value count.
+A **view** target is measured against its own projection the same way, its base table's identity dropping out and a projected `rowversion` keeping its slot.
+A projected computed column keeps its slot too, and refuses the statement once the count is right (**Msg 271**), where a CTE's, a derived table's and a table's drops out; rows from an `EXEC`, and a `VALUES` of several rows, are Msg 271 whatever their width (probed 2027-01-01 against SQL Server 2025).
+A view projecting a **derived** column (`x + 1 AS d`) has no position to fill, so the column-list-less form is **Msg 4406** whatever the value count — but in a `MERGE`, where a wrong count is Msg 213 first.
 
 ### Which diagnostic a mismatch reports
 

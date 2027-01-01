@@ -64,7 +64,7 @@ partial class SimulatedSqlException
     /// uncaught, it ends the batch (probed 2026-10-06 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException CannotFindTriggerParent(string writtenName) =>
-        new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 21) { TerminatesBatch = true };
+        new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 21) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 311: an <c>AFTER</c> trigger's body reading a
@@ -81,7 +81,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025). An unqualified name takes the parent's schema.
     /// </summary>
     internal static SimulatedSqlException TriggerSchemaDiffersFromParent(string triggerName) =>
-        new($"Cannot create trigger '{triggerName}' because its schema is different from the schema of the target table or view.", 2103, 15, 1);
+        new($"Cannot create trigger '{triggerName}' because its schema is different from the schema of the target table or view.", 2103, 15, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 1034: a DML trigger's action list naming one

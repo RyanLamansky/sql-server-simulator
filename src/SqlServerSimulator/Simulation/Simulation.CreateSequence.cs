@@ -29,6 +29,7 @@ partial class Simulation
         if (context.Token is not Name)
             return false;
         var sequenceName = BatchContext.ParseObjectName(context);
+        RejectDatabasePrefix(sequenceName, "CREATE SEQUENCE", serverToo: true);
         if (BatchContext.IsLocalTempName(sequenceName.Leaf) || BatchContext.IsGlobalTempName(sequenceName.Leaf))
             throw SimulatedSqlException.InvalidSequenceName(sequenceName.Leaf);
 

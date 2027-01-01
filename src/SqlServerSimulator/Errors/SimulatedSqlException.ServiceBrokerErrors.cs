@@ -14,10 +14,12 @@ partial class SimulatedSqlException
     /// Msg 15151: a Service Broker object a statement names that doesn't
     /// exist — <paramref name="verb"/> is <c>find</c>, <c>alter</c> or
     /// <c>drop</c> and <paramref name="kind"/> the class (<c>message type</c>,
-    /// <c>contract</c>, <c>queue</c>, <c>service</c>, <c>route</c>, …).
+    /// <c>contract</c>, <c>queue</c>, <c>service</c>, <c>route</c>, …). A
+    /// <c>DROP</c>'s ends its transaction, the others their statement alone
+    /// (probed 2027-01-01 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException BrokerObjectNotFound(string verb, string kind, string name, byte state = 1) =>
-        new($"Cannot {verb} the {kind} '{name}', because it does not exist or you do not have permission.", 15151, 16, state);
+        new($"Cannot {verb} the {kind} '{name}', because it does not exist or you do not have permission.", 15151, 16, state) { AbortsAsUnderXactAbort = verb == "drop" };
 
     /// <summary>Msg 262 for a Service Broker <c>CREATE</c> without its permission: state 18 for a queue, 17 for the others.</summary>
     internal static SimulatedSqlException BrokerCreatePermissionDenied(string permission, string databaseName, byte state) =>

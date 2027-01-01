@@ -293,7 +293,7 @@ partial class SimulatedSqlException
     /// 2026-10-05 against SQL Server 2025).
     /// </param>
     internal static SimulatedSqlException ForceSeekPlanInfeasible(byte state = 1) =>
-        new("Query processor could not produce a query plan because of the hints defined in this query. Resubmit the query without specifying any hints and without using SET FORCEPLAN.", 8622, 16, state);
+        new("Query processor could not produce a query plan because of the hints defined in this query. Resubmit the query without specifying any hints and without using SET FORCEPLAN.", 8622, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 8635 — an <c>INDEX</c> hint naming a spatial index beside a
@@ -309,7 +309,10 @@ partial class SimulatedSqlException
             4 => "Spatial indexes do not support the comparator supplied in the predicate",
             9 => "Could not find required binary spatial method in a condition",
             _ => "Could not find required comparison predicate",
-        }}.  Try removing the index hints or removing SET FORCEPLAN.", 8635, 16, state);
+        }}.  Try removing the index hints or removing SET FORCEPLAN.", 8635, 16, state)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Msg 363 — a <c>FORCESEEK</c> naming seek columns of a spatial index
@@ -447,7 +450,7 @@ partial class SimulatedSqlException
     /// schema doesn't declare (probed 2026-10-05 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException UsePlanFailsShowplanSchema(string rootName) =>
-        new($"XML Validation: Declaration not found for element '{rootName}'. Location: /*:{rootName}[1]", 6913, 16, 1);
+        new($"XML Validation: Declaration not found for element '{rootName}'. Location: /*:{rootName}[1]", 6913, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 8720 — two <c>TABLE HINT</c> clauses for one object (probed
@@ -461,7 +464,7 @@ partial class SimulatedSqlException
     /// object's own <c>WITH</c> clause lacks.
     /// </summary>
     internal static SimulatedSqlException SemanticTableHintMismatch(string hint, string objectName) =>
-        new($"Cannot execute query. Semantic affecting hint '{hint}' appears in the 'TABLE HINT' clause of object '{objectName}' but not in the corresponding 'WITH' clause.  Change the OPTION (TABLE HINTS...) clause so the semantic affecting hints match the WITH clause.", 8722, 16, 1);
+        new($"Cannot execute query. Semantic affecting hint '{hint}' appears in the 'TABLE HINT' clause of object '{objectName}' but not in the corresponding 'WITH' clause.  Change the OPTION (TABLE HINTS...) clause so the semantic affecting hints match the WITH clause.", 8722, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 8723 — a <c>TABLE HINT</c> clause naming no exposed name of the
@@ -469,7 +472,7 @@ partial class SimulatedSqlException
     /// when it has one.
     /// </summary>
     internal static SimulatedSqlException TableHintObjectNotInQuery(string objectName) =>
-        new($"Cannot execute query. Object '{objectName}' is specified in the TABLE HINT clause, but is not used in the query or does not match the alias specified in the query. Table references in the TABLE HINT clause must match the WITH clause.", 8723, 16, 1);
+        new($"Cannot execute query. Object '{objectName}' is specified in the TABLE HINT clause, but is not used in the query or does not match the alias specified in the query. Table references in the TABLE HINT clause must match the WITH clause.", 8723, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 10746 — <c>FORCESCAN</c> and <c>FORCESEEK</c> on one table

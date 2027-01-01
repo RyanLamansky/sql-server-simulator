@@ -3166,7 +3166,9 @@ public sealed partial class Simulation
     /// </summary>
     private static void ApplyXactAbortPromotion(SimulatedDbConnection connection, SimulatedSqlException ex, bool changesTableStructure = false, int framesThatCannotCatch = 0)
     {
-        if (ex.RaisedUnderXactAbort is not null)
+        // A failed SET LANGUAGE ends nothing (probed 2027-01-01 against SQL
+        // Server 2025).
+        if (ex.RaisedUnderXactAbort is not null || ex.Number == 2740)
             return;
         // A DROP that times out on another session's change ends what must
         // stand or fall with it, a trigger's firing statement and an INSERT …
@@ -3181,9 +3183,9 @@ public sealed partial class Simulation
         var xactAbort = catches > 0 && connection.DdlTriggerCaller is { } caller && catches <= caller.TryFrames ? caller.XactAbort : connection.XactAbort;
         ex.RaisedUnderXactAbort = xactAbort;
         // A structure-changing statement's own failure takes the same path,
-        // save those it raises while compiling (Msg 4902 / 2705, and a
+        // save those it raises while compiling (IsRaisedCompilingStructure, and a
         // constraint refused there), which end the batch alone (probed
-        // 2026-09-26 and 2026-12-30 against SQL Server 2025), its
+        // 2026-09-26, 2026-12-30 and 2027-01-01 against SQL Server 2025), its
         // refusal in a transaction already doomed (Msg 3930), and a
         // DROP TABLE a foreign key refuses (Msg 3726) outside a transaction,
         // after which the batch goes on (probed 2026-10-01), as it does past
@@ -3192,8 +3194,13 @@ public sealed partial class Simulation
         // ALTER INDEX's missing index (Msg 2727) takes the path too, though its
         // class is 11, where UPDATE STATISTICS' does only for a TRY to catch
         // (probed 2026-12-29).
-        var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number is not (4902 or 2705 or 3930) && !ex.RefusedRecompilingDeferred
+        var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number != 3930 && !IsRaisedCompilingStructure(ex) && !ex.RefusedRecompilingDeferred
             && !(ex.Number is 3726 or 3729 or 3705 && connection.CurrentTransaction is null) && !ex.RaisedBuildingStatistics;
+        if (changesTableStructure && !xactAbort && catches == 0 && IsRaisedCompilingStructure(ex))
+        {
+            ex.XactAbortPromoted = true;
+            return;
+        }
         // A divide by zero or an arithmetic overflow under ARITHABORT ON with
         // ANSI_WARNINGS OFF ends the batch and rolls the transaction back as
         // under XACT_ABORT, dooming it when caught, from a procedure body too
@@ -3445,6 +3452,18 @@ public sealed partial class Simulation
     }
 
     /// <summary>
+    /// Whether real raises <paramref name="error"/> as it compiles a statement
+    /// changing a table or an index, where the transaction outlives it: a
+    /// missing table, a repeated column name, a column's missing type, SPARSE
+    /// or IDENTITY where its type takes none, an online change of a table that
+    /// takes none, a period's columns, or a filtered index's predicate (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static bool IsRaisedCompilingStructure(SimulatedSqlException error) =>
+        error.Number is 1731 or 2703 or 2705 or 2715 or 2749 or 4902 or 4909 or 10609 or 10611 or 10612 or 11426 or 13501 or 13509 or 13513 or 13587 or 13597 or 13599 or 13724 or 16007
+        || error is { Number: 208, State: 101 } or { Number: 11418, State: 2 };
+
+    /// <summary>
     /// Whether the statement at <paramref name="parser"/>'s cursor changes a
     /// table's or index's structure (see
     /// <see cref="StatementContext.ChangesTableStructure"/>); peeks without
@@ -3466,8 +3485,8 @@ public sealed partial class Simulation
                     case ReservedKeyword { Keyword: Keyword.Statistics } when lead.Keyword is Keyword.Create or Keyword.Drop or Keyword.Update:
                         return true;
                     // CREATE's index modifiers precede the INDEX keyword.
-                    case ReservedKeyword { Keyword: Keyword.Unique or Keyword.Clustered or Keyword.NonClustered } when lead.Keyword == Keyword.Create:
-                    case UnquotedString { Span: var modifier } when lead.Keyword == Keyword.Create && modifier.Equals("COLUMNSTORE", StringComparison.OrdinalIgnoreCase):
+                    case ReservedKeyword { Keyword: Keyword.Unique or Keyword.Clustered or Keyword.NonClustered or Keyword.Primary } when lead.Keyword == Keyword.Create:
+                    case UnquotedString { Span: var modifier } when lead.Keyword == Keyword.Create && IsIndexKind(modifier):
                         continue;
                 }
                 return false;
@@ -3479,6 +3498,13 @@ public sealed partial class Simulation
             parser.RestoreCheckpoint(checkpoint);
         }
     }
+
+    private static bool IsIndexKind(ReadOnlySpan<char> word) =>
+        word.Equals("COLUMNSTORE", StringComparison.OrdinalIgnoreCase)
+        || word.Equals("JSON", StringComparison.OrdinalIgnoreCase)
+        || word.Equals("SPATIAL", StringComparison.OrdinalIgnoreCase)
+        || word.Equals("VECTOR", StringComparison.OrdinalIgnoreCase)
+        || word.Equals("XML", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether the DDL statement that began at <paramref name="start"/> changed

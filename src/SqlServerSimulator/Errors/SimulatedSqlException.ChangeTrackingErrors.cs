@@ -100,7 +100,7 @@ partial class SimulatedSqlException
     /// tracked, which is every table of a database whose tracking is off.
     /// </summary>
     internal static SimulatedSqlException ChangeTrackingNotEnabledOnTable(string tableName) =>
-        new($"Change tracking is not enabled on table '{tableName}'.", 22105, 16, 1);
+        new($"Change tracking is not enabled on table '{tableName}'.", 22105, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 22107: <c>CHANGETABLE</c> over a view, a catalog

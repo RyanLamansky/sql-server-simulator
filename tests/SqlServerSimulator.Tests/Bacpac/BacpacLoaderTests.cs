@@ -1098,16 +1098,72 @@ public class BacpacLoaderTests
         AreEqual(6, sim.ExecuteScalar("SELECT column_id FROM sys.columns WHERE object_id = OBJECT_ID('dbo.People') AND name = 'PhoneNumber';"));
     }
 
+    /// <summary>
+    /// A scalar function a computed column calls is made ahead of the table,
+    /// which so keeps its columns' order, as AdventureWorks' Sales.Customer does.
+    /// </summary>
+    [TestMethod]
+    public void ComputedColumn_CallingAFunction_KeepsItsPlace()
+    {
+        using var bacpac = BacpacBuilder.Create()
+            .Table("dbo", "Widget", t => t
+                .Column("Id", "int")
+                .ComputedColumn("Bumped", "([dbo].[AddOne]([Id]))", dependsOn: ["[dbo].[AddOne]", "[dbo].[Widget].[Id]"])
+                .Column("Label", "nvarchar(20)")
+                .Row(41, "x"))
+            .ScalarFunction("dbo", "AddOne", "CREATE FUNCTION dbo.AddOne(@n int) RETURNS int AS BEGIN RETURN @n + 1 END")
+            .Build();
+
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out var diag);
+        IsEmpty(diag.Skipped);
+        AreEqual("Id,Bumped,Label", sim.ExecuteScalar("select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('dbo.Widget')"));
+        AreEqual("42 x", sim.ExecuteScalar("select concat(Bumped, ' ', Label) from Widget"));
+        AreEqual(1, sim.ExecuteScalar("select count(*) from sys.objects where name = 'AddOne'"));
+    }
+
+    /// <summary>One whose function is bound to a later table is appended once all three exist.</summary>
+    [TestMethod]
+    public void ComputedColumn_CallingAFunctionBoundToALaterTable_LandsAtEnd()
+    {
+        using var bacpac = BacpacBuilder.Create()
+            .ScalarFunction("dbo", "CountAll", "CREATE FUNCTION dbo.CountAll(@n int) RETURNS int WITH SCHEMABINDING AS BEGIN RETURN (SELECT COUNT(Id) + @n FROM dbo.Zone) END")
+            .Table("dbo", "Widget", t => t
+                .Column("Id", "int")
+                .ComputedColumn("Total", "([dbo].[CountAll]([Id]))", dependsOn: ["[dbo].[CountAll]", "[dbo].[Widget].[Id]"])
+                .Column("Label", "nvarchar(20)"))
+            .Table("dbo", "Zone", t => t.Column("Id", "int"))
+            .Build();
+
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out var diag);
+        IsEmpty(diag.Skipped);
+        AreEqual("Id,Label,Total", sim.ExecuteScalar("select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('dbo.Widget')"));
+    }
+
+    /// <summary>A sysname column without IsNullable is nullable, as any other is, though the type itself is not.</summary>
+    [TestMethod]
+    public void SysnameColumn_IsNullableAsItsModelSays()
+    {
+        using var bacpac = BacpacBuilder.Create()
+            .Table("dbo", "Log", t => t
+                .Column("Id", "int")
+                .Column("SchemaName", "sysname", nullable: true)
+                .Column("ObjectName", "sysname"))
+            .Build();
+
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out _);
+        AreEqual("0,1,0", sim.ExecuteScalar("select string_agg(cast(is_nullable as char(1)), ',') within group (order by column_id) from sys.columns where object_id = object_id('dbo.Log')"));
+    }
+
     [TestMethod]
     public void ComputedColumn_ForwardUdfRef_DefersToPhaseEight_LandsAtEnd()
     {
-        // A computed expression that forward-references a user function
-        // (which only exists after phase 7) can't resolve in the CREATE
-        // TABLE column list, so the table is re-created with the computed
-        // column stripped and the column is appended in phase 8 — landing
-        // at the end of sys.columns for that one table. This is the
-        // documented tradeoff (matches AW's Sales.Customer.AccountNumber,
-        // which references dbo.ufnLeadingZeros).
+        // A model that doesn't say what the expression depends on leaves its
+        // function to the functions' phase, so the table is re-created with
+        // the computed column stripped and the column is appended in phase 8,
+        // at the end of sys.columns for that one table.
         using var bacpac = BacpacBuilder.Create()
             .ScalarFunction("dbo", "AddOne", "CREATE FUNCTION dbo.AddOne(@n int) RETURNS int AS BEGIN RETURN @n + 1 END")
             .Table("dbo", "Widget", t => t

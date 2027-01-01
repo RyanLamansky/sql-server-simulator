@@ -541,8 +541,7 @@ partial class Simulation
         FunctionBodyShape.NoteTableWrite(batch, "UPDATE", table);
         LockWriteTable(batch, table, "UPDATE", checkFilegroup: true);
         var tupleTypeResolver = Selection.ColumnTypeResolverFor(sources);
-        foreach (var (_, expr) in rawAssignments)
-            UnresolvedCollation.RequireAssignable(expr.GetSqlType(batch, tupleTypeResolver));
+        BindSetValues(batch, table, assignments, tupleTypeResolver, static _ => false);
 
         OutputProjection? output = null;
         Dictionary<SqlValue[], byte[]?[]>? tuplesByRow = null;

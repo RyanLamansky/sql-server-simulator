@@ -79,14 +79,14 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 7313: the target of a write through a four-part name omits its schema.</summary>
     internal static SimulatedSqlException RemoteSchemaOrCatalogInvalid(LinkedServer server) =>
-        new($"An invalid schema or catalog was specified for the provider \"{server.ProviderInMessages}\" for linked server \"{server.Name}\".", 7313, 16, 1);
+        new($"An invalid schema or catalog was specified for the provider \"{server.ProviderInMessages}\" for linked server \"{server.Name}\".", 7313, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// <see cref="RemoteSchemaOrCatalogInvalid"/> for a four-part name whose
     /// server is this one (probed 2026-12-27 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException LocalSchemaOrCatalogInvalid() =>
-        new("An invalid schema or catalog was specified for the provider \"Local Server\" for linked server \"(null)\".", 7313, 16, 1);
+        new("An invalid schema or catalog was specified for the provider \"Local Server\" for linked server \"(null)\".", 7313, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 7411: the server's <c>rpc out</c> option is off for <c>EXEC … AT</c>
@@ -363,11 +363,11 @@ partial class SimulatedSqlException
     /// (probed 2026-10-05 against SQL Server 2025), ending the batch.
     /// </summary>
     internal static SimulatedSqlException XmlInDistributedQuery(string remoteObject) =>
-        new($"Xml data type is not supported in distributed queries. Remote object '{remoteObject}' has xml column(s).", 9514, 16, 1) { TerminatesBatch = true };
+        new($"Xml data type is not supported in distributed queries. Remote object '{remoteObject}' has xml column(s).", 9514, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <inheritdoc cref="XmlInDistributedQuery"/>
     internal static SimulatedSqlException XmlInRemoteCallRowset() =>
-        new("Xml data type is not supported in distributed queries. Remote object 'IROWSET' has xml column(s).", 9514, 16, 1) { TerminatesBatch = true };
+        new("Xml data type is not supported in distributed queries. Remote object 'IROWSET' has xml column(s).", 9514, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 7325: a four-part name's table or view has a CLR-typed column —

@@ -512,7 +512,7 @@ partial class Simulation
         if (SchemaRowsetServer(batch, values[0]) is not { } server)
         {
             var missing = MissingSchemaRowsetServer(calledAs, values[0], line: 177);
-            if (CaughtByTryFrame(batch, missing))
+            if (batch.Connection.OpenTryFrames > 0)
                 throw missing;
             yield return new SimulatedErrorOutcome(missing) { DoneKind = StatementDoneKind.Insert, InModule = true };
             var terminated = SimulatedSqlException.StatementTerminatedMessage(batch);

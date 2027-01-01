@@ -72,7 +72,7 @@ partial class SimulatedSqlException
     /// <c>WITHIN GROUP</c> order, that no one order of its rows serves.
     /// </summary>
     internal static SimulatedSqlException IncompatibleAggregateOrders() =>
-        new("Multiple ordered aggregate functions in the same scope have mutually incompatible orderings.", 8711, 16, 1);
+        new("Multiple ordered aggregate functions in the same scope have mutually incompatible orderings.", 8711, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 324 — <c>INTERSECT ALL</c> (state 1) or
@@ -652,7 +652,7 @@ partial class SimulatedSqlException
     /// NULL value (probed 2026-10-01 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException WriteMutatorOnNull(string columnName) =>
-        new($"Mutator 'write()' on '{columnName}' cannot be called on a null value.", 5302, 16, 1);
+        new($"Mutator 'write()' on '{columnName}' cannot be called on a null value.", 5302, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 582: a <c>.WRITE</c> offset past the value's
@@ -1303,7 +1303,7 @@ partial class SimulatedSqlException
     /// (2026-05-27): Class 16, State 1.
     /// </summary>
     internal static SimulatedSqlException PercentileInputOutOfRange() =>
-        new("Input parameter of percentile function is outside of range [0, 1].", 8727, 16, 1);
+        new("Input parameter of percentile function is outside of range [0, 1].", 8727, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 5308 — an <c>OVER (ORDER BY …)</c> or
@@ -1374,7 +1374,7 @@ partial class SimulatedSqlException
     /// (2026-09-24).
     /// </summary>
     internal static SimulatedSqlException NegativeLagLeadOffset(byte state) =>
-        new("Offset parameter for Lag and Lead functions cannot be a negative value.", 8730, 16, state);
+        new("Offset parameter for Lag and Lead functions cannot be a negative value.", 8730, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 10738 — an <c>INSERT … VALUES</c> list of more
@@ -1389,7 +1389,7 @@ partial class SimulatedSqlException
     /// Probe-confirmed against SQL Server 2025 (2026-09-24).
     /// </summary>
     internal static SimulatedSqlException StringAggSeparatorNotLiteralOrVariable() =>
-        new("Separator parameter for STRING_AGG must be a string literal or variable.", 8733, 16, 1);
+        new("Separator parameter for STRING_AGG must be a string literal or variable.", 8733, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 263 — a bare <c>*</c> in a SELECT with no FROM
@@ -1769,7 +1769,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025.
     /// </summary>
     internal static SimulatedSqlException OpenJsonAsJsonRequiresNVarcharMax() =>
-        new($"AS JSON option can be specified only for column of nvarchar(max) type in WITH clause.", 13618, 16, 1);
+        new($"AS JSON option can be specified only for column of nvarchar(max) type in WITH clause.", 13618, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 13544: <c>FOR SYSTEM_TIME</c> clause targeted a

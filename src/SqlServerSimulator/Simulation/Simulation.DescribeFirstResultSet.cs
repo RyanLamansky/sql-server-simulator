@@ -141,7 +141,12 @@ partial class Simulation
             foreach (var entry in missing ? [.. error.Errors] : (List<SimulatedError>)[])
                 entry.Procedure = "sp_describe_first_result_set";
             followUp.ResolveDiagnostics(0, last.LineNumber, missing ? "sp_describe_first_result_set" : last.Procedure);
-            throw SimulatedSqlException.Aggregate([error, followUp]);
+            var whole = SimulatedSqlException.Aggregate([error, followUp]);
+            // A CATCH reads the compile error itself, but of a missing object the
+            // report that closes it (probed 2027-01-01 against SQL Server 2025).
+            whole.CatchReadsFirstEntry = !missing;
+            whole.SystemProcedureBindingError = true;
+            throw whole;
         }
     }
 

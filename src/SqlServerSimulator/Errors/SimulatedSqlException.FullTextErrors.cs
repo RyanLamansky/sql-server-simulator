@@ -57,7 +57,10 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException FullTextTableNotIndexed(string tableName, byte state = 2) =>
         new($"Cannot use a CONTAINS or FREETEXT predicate on table or indexed view '{tableName}' because it is not full-text indexed.",
-            7601, 16, state);
+            7601, 16, state)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Mimics SQL Server's Msg 7601 state 3 — the table is indexed but the
@@ -65,7 +68,10 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException FullTextColumnNotIndexed(string columnName) =>
         new($"Cannot use a CONTAINS or FREETEXT predicate on column '{columnName}' because it is not full-text indexed.",
-            7601, 16, 3);
+            7601, 16, 3)
+        {
+            AbortsAsUnderXactAbort = true,
+        };
 
     /// <summary>
     /// Mimics SQL Server's Msg 7645 — the search condition was NULL or held no
@@ -83,7 +89,7 @@ partial class SimulatedSqlException
     /// the LCID and 203 for the accent sensitivity.
     /// </summary>
     internal static SimulatedSqlException FullTextParserNullArgument(byte state) =>
-        new("Null or empty full-text predicate.", 7645, 16, state);
+        new("Null or empty full-text predicate.", 7645, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 7680: a full-text index column given no
@@ -99,7 +105,7 @@ partial class SimulatedSqlException
     /// <c>sys.dm_fts_parser</c>.
     /// </summary>
     internal static SimulatedSqlException FullTextInvalidLocale() =>
-        new("Invalid locale ID was specified. Please verify that the locale ID is correct and corresponding language resource has been installed.", 7696, 16, 10);
+        new("Invalid locale ID was specified. Please verify that the locale ID is correct and corresponding language resource has been installed.", 7696, 16, 10) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server's Msg 7678 state 12 — a <c>LANGUAGE</c> argument

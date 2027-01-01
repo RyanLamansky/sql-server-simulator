@@ -263,10 +263,10 @@ partial class Simulation
                 if (!context.Batch.DateFormatSetExplicitly)
                     context.Connection.DateFormat = DateOrder.Find(language.DateFormat)!;
             }
-            else if (context.Batch.TryFrameDepth == 0)
+            else if (context.Connection.OpenTryFrames == 0)
             {
-                // Real swallows the failed SET LANGUAGE inside a TRY block
-                // outright — no error raised and no CATCH entered, the
+                // Real swallows the failed SET LANGUAGE inside a TRY block,
+                // a caller's too, outright — no error raised and no CATCH entered, the
                 // statement simply no-ops and the body carries on
                 // (probe-confirmed, dynamic SQL included). Outside one it is
                 // an ordinary statement-terminating Msg 2740.

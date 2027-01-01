@@ -125,9 +125,9 @@ internal static class ModelXmlReader
 
         // Ordered passes: phase 1 = schemas + UDDTs + sequences + roles +
         // table types + db options (no deps); phase 2 = tables, with computed
-        // columns inline at their model ordinal (depend on phase 1) — a
-        // computed expression that forward-references a not-yet-created UDF
-        // makes CREATE TABLE throw, so that one table re-creates with computed
+        // columns inline at their model ordinal (depend on phase 1), the scalar
+        // functions those call made ahead of them where they can be — a table
+        // whose CREATE still throws re-creates with computed
         // columns stripped and they defer to phase 8;
         // phase 3 = PK/UQ/CHECK/DEFAULT constraints (depend on tables);
         // phase 4 = FK constraints (depend on PK/UQ on referenced tables);
@@ -145,10 +145,15 @@ internal static class ModelXmlReader
         // columns and indexes just landed in phase 8). Skipped-element
         // recording happens on the last phase so each unhandled type is
         // reported once.
-        // Tables whose inline computed-column emission failed in phase 2 (a
-        // forward UDF reference) and so were re-created with computed columns
+        // Tables whose inline computed-column emission failed in phase 2 and
+        // so were re-created with computed columns
         // stripped; phase 8 appends those columns once the functions exist.
         var deferredComputedTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // The scalar functions a table's computed columns call, each made ahead
+        // of the first table to need it where it can be, which phase 7 then
+        // passes over.
+        var earlyFunctions = new EarlyFunctions(elements);
 
         // Full-text indexes whose phase-5 attempt failed — their KEY INDEX is a
         // standalone unique index rather than a PK / UNIQUE constraint, so it
@@ -161,7 +166,7 @@ internal static class ModelXmlReader
 
         const int LastPhase = 9;
         for (var phase = 1; phase <= LastPhase; phase++)
-            RunPhase(elements, connection, result, phase, viewNames, bracketedDb, deferredComputedTables, deferredFullTextIndexes, memoryOptimizedKeys, isLastPhase: phase == LastPhase);
+            RunPhase(elements, connection, result, phase, viewNames, bracketedDb, deferredComputedTables, earlyFunctions, deferredFullTextIndexes, memoryOptimizedKeys, isLastPhase: phase == LastPhase);
     }
 
     /// <summary>
@@ -172,7 +177,7 @@ internal static class ModelXmlReader
     /// </summary>
     private static string BracketName(string name) => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]";
 
-    private static void RunPhase(List<XElement> elements, DbConnection connection, BacpacImportResult result, int phase, HashSet<string> viewNames, string bracketedDb, HashSet<string> deferredComputedTables, List<XElement> deferredFullTextIndexes, Dictionary<string, XElement?> memoryOptimizedKeys, bool isLastPhase)
+    private static void RunPhase(List<XElement> elements, DbConnection connection, BacpacImportResult result, int phase, HashSet<string> viewNames, string bracketedDb, HashSet<string> deferredComputedTables, EarlyFunctions earlyFunctions, List<XElement> deferredFullTextIndexes, Dictionary<string, XElement?> memoryOptimizedKeys, bool isLastPhase)
     {
         // Inline TVFs whose first CREATE attempt failed; drained at the end of
         // the phase, once their siblings exist.
@@ -212,7 +217,7 @@ internal static class ModelXmlReader
                     // other no-dep objects. Its indexes land in phase 8 (they
                     // need the KEY INDEX + catalog).
                     ("SqlFullTextCatalog", 1) => Run(() => EmitFullTextCatalog(element, name, connection)),
-                    ("SqlTable", 2) => Run(() => EmitTable(element, name, connection, result, deferredComputedTables, memoryOptimizedKeys)),
+                    ("SqlTable", 2) => Run(() => EmitTable(element, name, connection, result, deferredComputedTables, earlyFunctions, memoryOptimizedKeys)),
                     ("SqlPrimaryKeyConstraint", 3) => Run(() =>
                     {
                         if (!memoryOptimizedKeys.ContainsValue(element))
@@ -236,6 +241,7 @@ internal static class ModelXmlReader
                     // at CREATE while the view has no index (Msg 8171).
                     ("SqlIndex", 6) when IndexesAView(element, viewNames) => Run(() => viewIndexes.Add(element)),
                     ("SqlIndex", 8) when IndexesAView(element, viewNames) => true,
+                    ("SqlScalarFunction", 7) when earlyFunctions.Made.Contains(element) => true,
                     ("SqlScalarFunction", 7) => Run(() => EmitProgrammableObject(element, name, connection, result, "SqlScalarFunction", "BodyScript")),
                     ("SqlMultiStatementTableValuedFunction", 7) => Run(() => EmitProgrammableObject(element, name, connection, result, "SqlMultiStatementTableValuedFunction", "BodyScript")),
                     // An inline TVF carries BodyScript like the other function
@@ -1078,9 +1084,10 @@ internal static class ModelXmlReader
     /// ordinal so <c>sys.columns.column_id</c> matches the source database —
     /// critical for system-versioned pairs, whose base and history tables must
     /// share identical column ordinals (else SQL Server rejects the exported
-    /// bacpac with Msg 13524). Computed expressions that forward-reference a
-    /// user function (which only lands in phase 7) can't resolve inside the
-    /// CREATE TABLE column-list parser; when the inline attempt throws, the
+    /// bacpac with Msg 13524). A computed expression calling a user function,
+    /// which otherwise lands in phase 7, has it made first
+    /// (<see cref="EarlyFunctions"/>); where it can't be, or the inline attempt
+    /// throws for another reason, the
     /// table is re-created with computed columns stripped and those columns are
     /// registered in <paramref name="deferredComputedTables"/> for phase 8 to
     /// append via <c>ALTER TABLE … ADD col AS (expr)</c> (ordinals then land at
@@ -1088,7 +1095,7 @@ internal static class ModelXmlReader
     /// arrive as separate top-level Elements; they layer onto the table later
     /// via <c>ALTER TABLE … ADD CONSTRAINT</c>.
     /// </summary>
-    private static void EmitTable(XElement element, string? qualifiedName, DbConnection connection, BacpacImportResult result, HashSet<string> deferredComputedTables, Dictionary<string, XElement?> memoryOptimizedKeys)
+    private static void EmitTable(XElement element, string? qualifiedName, DbConnection connection, BacpacImportResult result, HashSet<string> deferredComputedTables, EarlyFunctions earlyFunctions, Dictionary<string, XElement?> memoryOptimizedKeys)
     {
         if (string.IsNullOrEmpty(qualifiedName))
             throw new InvalidDataException("bacpac: SqlTable element missing Name attribute.");
@@ -1175,12 +1182,22 @@ internal static class ModelXmlReader
                 : " WITH (MEMORY_OPTIMIZED = ON)";
         }
 
+        // The model names the LOB filegroup for a table holding a LOB column;
+        // the stripped retry below may have dropped the only one, so only
+        // these attempts place it.
+        void CreateInline() => ExecuteCreateTable(qualifiedName, inlineDdls, connection, options.Length > 0 ? options : PlacementClause(element, partitionedOnly: true) + TextImageClause(element));
         try
         {
-            // The model names the LOB filegroup for a table holding a LOB
-            // column; the stripped retry below may have dropped the only one,
-            // so only this attempt places it.
-            ExecuteCreateTable(qualifiedName, inlineDdls, connection, options.Length > 0 ? options : PlacementClause(element, partitionedOnly: true) + TextImageClause(element));
+            try
+            {
+                CreateInline();
+            }
+            catch (SimulatedSqlException) when (hasComputed)
+            {
+                if (!earlyFunctions.Make(columnsRelationship, connection, result))
+                    throw;
+                CreateInline();
+            }
             // Inline succeeded: HeapTable.Columns is in model order, so the
             // alias side-map keeps a slot per model column (computed slots are
             // false and never read — BCP filters computed columns out before
@@ -1189,8 +1206,9 @@ internal static class ModelXmlReader
         }
         catch (Exception ex) when (hasComputed && ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // A computed expression forward-referenced a not-yet-created UDF (or
-            // otherwise couldn't parse in the column list). Re-create with
+            // A computed expression reads a function that can't be made ahead
+            // of the tables (or otherwise doesn't parse in the column list).
+            // Re-create with
             // computed columns stripped and defer them to phase 8, which runs
             // after functions land. A second failure here is a genuine table
             // error and propagates to the resilient-loader "Load failed" path.
@@ -1212,6 +1230,41 @@ internal static class ModelXmlReader
             ExecuteTableOption(qualifiedName, "large value types out of row", "1", connection);
         if (ReadStringProperty(element, "TextInRowSize") is { } textInRowSize)
             ExecuteTableOption(qualifiedName, "text in row", textInRowSize, connection);
+    }
+
+    /// <summary>
+    /// The model's scalar functions by name, and those already made for a
+    /// computed column calling them.
+    /// </summary>
+    private sealed class EarlyFunctions(List<XElement> elements)
+    {
+        private readonly Dictionary<string, XElement> functions = elements
+            .Where(static element => element.Attribute("Type")?.Value == "SqlScalarFunction" && element.Attribute("Name") is not null)
+            .ToDictionary(static element => element.Attribute("Name")!.Value, StringComparer.OrdinalIgnoreCase);
+
+        public readonly HashSet<XElement> Made = [];
+
+        /// <summary>
+        /// Makes each function the computed columns under <paramref name="columns"/>
+        /// depend on, answering whether any was tried. One bound to a table that
+        /// doesn't exist yet stays for its own phase.
+        /// </summary>
+        public bool Make(XElement columns, DbConnection connection, BacpacImportResult result)
+        {
+            var made = false;
+            var refused = new List<XElement>();
+            foreach (var reference in columns.Descendants(Ns + "Relationship")
+                .Where(static relationship => relationship.Attribute("Name")?.Value == "ExpressionDependencies")
+                .Descendants(Ns + "References"))
+            {
+                if (reference.Attribute("Name")?.Value is not { } name || !this.functions.TryGetValue(name, out var function) || !this.Made.Add(function))
+                    continue;
+                EmitProgrammableObject(function, name, connection, result, "SqlScalarFunction", "BodyScript", refused);
+                made = true;
+            }
+            this.Made.ExceptWith(refused);
+            return made;
+        }
     }
 
     private static void ExecuteTableOption(string qualifiedName, string option, string value, DbConnection connection)
@@ -1248,17 +1301,21 @@ internal static class ModelXmlReader
     /// 1-byte-prefix wire format in BCP regardless of nullability — see
     /// <see cref="BacpacImportResult.TableColumnIsAlias"/>.
     /// </summary>
-    private static bool IsAliasTypedColumn(XElement columnElement)
-    {
-        var typeRef = columnElement.Elements(Ns + "Relationship")
+    private static bool IsAliasTypedColumn(XElement columnElement) =>
+        TypeReference(columnElement) is { } typeRef && typeRef.Attribute("ExternalSource")?.Value != "BuiltIns";
+
+    private static bool IsSysname(XElement columnElement) =>
+        TypeReference(columnElement) is { } typeRef && typeRef.Attribute("ExternalSource")?.Value == "BuiltIns" && typeRef.Attribute("Name")?.Value == "[sys].[sysname]";
+
+    /// <summary>The type a column's specifier names, or null for a column without a plain one.</summary>
+    private static XElement? TypeReference(XElement columnElement) =>
+        columnElement.Elements(Ns + "Relationship")
             .FirstOrDefault(r => r.Attribute("Name")?.Value == "TypeSpecifier")
             ?.Elements(Ns + "Entry").Elements(Ns + "Element")
             .FirstOrDefault(e => e.Attribute("Type")?.Value is "SqlTypeSpecifier")
             ?.Elements(Ns + "Relationship")
             .FirstOrDefault(r => r.Attribute("Name")?.Value == "Type")
             ?.Elements(Ns + "Entry").Elements(Ns + "References").FirstOrDefault();
-        return typeRef is not null && typeRef.Attribute("ExternalSource")?.Value != "BuiltIns";
-    }
 
     /// <summary>
     /// Builds the per-column DDL fragment for a single <c>SqlSimpleColumn</c>
@@ -1298,7 +1355,8 @@ internal static class ModelXmlReader
         // SalesOrderHeader.OnlineOrderFlag which uses the dbo.Flag alias
         // (NOT NULL default) — emitting "NULL" explicitly would override
         // the alias and cause BCP NULL-marker misalignment downstream.
-        var isNullableExplicit = ReadStringProperty(columnElement, "IsNullable") is not null;
+        // sysname's own default is NOT NULL, which isn't the column's.
+        var isNullableExplicit = ReadStringProperty(columnElement, "IsNullable") is not null || IsSysname(columnElement);
         var isNullable = ReadBoolProperty(columnElement, "IsNullable", nullableByDefault);
         var isIdentity = ReadBoolProperty(columnElement, "IsIdentity", defaultValue: false);
         var isRowGuid = ReadBoolProperty(columnElement, "IsRowGuidColumn", defaultValue: false);

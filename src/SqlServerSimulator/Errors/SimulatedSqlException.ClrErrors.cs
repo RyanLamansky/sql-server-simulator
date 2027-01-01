@@ -547,7 +547,7 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException ClrMutatorOnNull(string memberName, string target) =>
-        new($"Mutator '{memberName}' on '{target}' cannot be called on a null value.", 5302, 16, 1) { TerminatesBatch = true };
+        new($"Mutator '{memberName}' on '{target}' cannot be called on a null value.", 5302, 16, 1) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 5303: a mutator that left the CLR type's value

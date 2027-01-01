@@ -1988,18 +1988,18 @@ partial class Simulation
         context.MoveNextOptional();
 
         HeapColumn[] columns;
+        var touchesDerived = false;
         if (insertColumns.Count == 0)
         {
-            // Implicit column list: the writable shape of the view's
-            // projection (mapped through BaseColumnOrdinals) when targeting
-            // a view, otherwise the base table's writable columns.
+            // Implicit column list: the view's columns when targeting a view,
+            // otherwise the base table's writable ones.
             // IDENTITY_INSERT-on doesn't apply to MERGE — its source-list
             // structure precludes the same opt-in shape INSERT supports —
             // so implicit-list IDENTITY columns drop the same way real
             // SQL Server's MERGE INTO does.
             if (sourceView is not null)
             {
-                columns = BuildMergeInsertColumnsForView(sourceView, destinationTable);
+                columns = BuildMergeInsertColumnsForView(sourceView, destinationTable, out touchesDerived);
             }
             else
             {
@@ -2027,12 +2027,17 @@ partial class Simulation
         // against SQL Server 2025.
         if (columns.Length != insertValues.Count)
         {
-            throw insertColumns.Count == 0
-                ? SimulatedSqlException.ColumnCountDoesNotMatchTableDefinition()
-                : columns.Length < insertValues.Count
+            throw insertColumns.Count != 0
+                ? columns.Length < insertValues.Count
                     ? SimulatedSqlException.FewerInsertColumnsThanValues()
-                    : SimulatedSqlException.MoreInsertColumnsThanValues();
+                    : SimulatedSqlException.MoreInsertColumnsThanValues()
+                : columns.Length < insertValues.Count && destinationTable.IdentityOrdinal >= 0
+                    ? SimulatedSqlException.ExplicitIdentityNeedsColumnList(destinationTable.Name)
+                    : SimulatedSqlException.ColumnCountDoesNotMatchTableDefinition();
         }
+        if (touchesDerived)
+            throw SimulatedSqlException.ViewDmlTouchesDerivedField(writtenName);
+        RefuseImpliedComputedColumn(columns, hasExplicitColumnList: insertColumns.Count != 0);
 
         // Each value meets its column's one-way assignment rule while
         // compiling (probe-confirmed against SQL Server 2025); a rowversion

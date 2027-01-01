@@ -1577,6 +1577,7 @@ partial class Simulation
         if (context.Token is not Name)
             return false;
         var sequenceName = BatchContext.ParseObjectName(context);
+        RejectDatabasePrefix(sequenceName, "CREATE SEQUENCE", serverToo: true);
 
         var seen = new SequenceOptionsSeen();
         Int128? restartWith = null;

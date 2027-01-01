@@ -26,15 +26,15 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 13645: text converted to <c>json</c> nests containers more than 128 deep.</summary>
     internal static SimulatedSqlException JsonNestingTooDeep() =>
-        new("Nested level of JSON document exceeds limit 128.", 13645, 16, 1);
+        new("Nested level of JSON document exceeds limit 128.", 13645, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 13647: an object or array in text converted to <c>json</c> holds more than 65535 members.</summary>
     internal static SimulatedSqlException JsonTooManyItems() =>
-        new("Number of items in one object/array exceeds limit 65535 in JSON type.", 13647, 16, 1);
+        new("Number of items in one object/array exceeds limit 65535 in JSON type.", 13647, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 13649: text converted to <c>json</c> names more than 32768 distinct property names.</summary>
     internal static SimulatedSqlException JsonTooManyKeys() =>
-        new("Number of unique keys exceeds limit 32768 in JSON type.", 13649, 16, 1);
+        new("Number of unique keys exceeds limit 32768 in JSON type.", 13649, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13639: a <c>json</c> value's text is longer than the bounded
@@ -42,7 +42,7 @@ partial class SimulatedSqlException
     /// truncating.
     /// </summary>
     internal static SimulatedSqlException JsonTargetTooSmall() =>
-        new("Target string size is too small to represent the JSON instance.", 13639, 16, 1);
+        new("Target string size is too small to represent the JSON instance.", 13639, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13636: a <c>json</c> value met a comparison (state 1) or a sorting
@@ -50,7 +50,7 @@ partial class SimulatedSqlException
     /// PARTITION BY (state 2).
     /// </summary>
     internal static SimulatedSqlException JsonCannotBeComparedOrSorted(byte state) =>
-        new("The JSON data type cannot be compared or sorted, except when using the IS NULL operator.", 13636, 16, state);
+        new("The JSON data type cannot be compared or sorted, except when using the IS NULL operator.", 13636, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 102 at state 19: a JSON builder's <c>RETURNING</c> clause names a
@@ -71,18 +71,18 @@ partial class SimulatedSqlException
     /// Server 2025).
     /// </summary>
     internal static SimulatedSqlException JsonAdvancedAccessorNotSupported(string what, byte state) =>
-        new($"{what} not yet supported for advanced JSON array accessors.", 13660, 16, state);
+        new($"{what} not yet supported for advanced JSON array accessors.", 13660, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 13665: a wildcard path in <c>OPENJSON</c> over a <c>json</c>
     /// document — state 5 as the document path, 3 as a <c>WITH</c> column's.
     /// </summary>
     internal static SimulatedSqlException JsonOpenJsonComplexPath(byte state) =>
-        new("OpenJson support with complex path parameters not yet supported for JSON native data type.", 13665, 16, state);
+        new("OpenJson support with complex path parameters not yet supported for JSON native data type.", 13665, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Msg 13692: <c>JSON_CONTAINS</c>'s fourth argument is neither 0 nor 1.</summary>
     internal static SimulatedSqlException JsonContainsModeInvalid() =>
-        new("The comparison_mode argument of JSON_CONTAINS must be 0 or 1.", 13692, 16, 1);
+        new("The comparison_mode argument of JSON_CONTAINS must be 0 or 1.", 13692, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Msg 102 at state 29: <c>JSON_VALUE … RETURNING</c> names a type real

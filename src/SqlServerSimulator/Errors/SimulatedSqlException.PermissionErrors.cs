@@ -580,7 +580,7 @@ public sealed partial class SimulatedSqlException
     /// SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException IdentityInsertDenied(string writtenName) =>
-        new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 11) { TerminatesBatch = true };
+        new($"Cannot find the object \"{writtenName}\" because it does not exist or you do not have permissions.", 1088, 16, 11) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// A schema-bound module's creator lacks REFERENCES on an object the body

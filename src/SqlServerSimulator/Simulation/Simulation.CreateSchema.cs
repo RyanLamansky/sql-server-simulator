@@ -101,7 +101,8 @@ partial class Simulation
                 while (context.Token is not null)
                     context.MoveNextOptional();
             }
-            throw SimulatedSqlException.Aggregate([exception, SimulatedSqlException.CreateSchemaFailed()]);
+            var failed = SimulatedSqlException.Aggregate([exception, SimulatedSqlException.CreateSchemaFailed()]);
+            throw exception.AbortsAsUnderXactAbort ? failed.AbortingAsUnderXactAbort() : failed;
         }
 
         // CREATE SCHEMA is its batch's only statement: a `;` ends the element
@@ -151,7 +152,7 @@ partial class Simulation
         // Built-ins: dbo lives in every database; sys / INFORMATION_SCHEMA are
         // server-owned. Real SQL Server raises Msg 2760 on each — replicated.
         if (IsReservedSchemaName(context.CurrentDatabase.Collation, schemaName))
-            throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schemaName);
+            throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schemaName, terminatesBatch: false);
 
         // A schema belongs to the principal that creates it unless
         // AUTHORIZATION names another — one the creator must be able to act as
