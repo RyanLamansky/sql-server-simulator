@@ -1482,3 +1482,187 @@ SELECT COUNT(DISTINCT id) c, firm_id FROM accounts GROUP BY firm_id ORDER BY c D
 go
 SELECT SUM(credit) c, firm_id FROM accounts GROUP BY firm_id ORDER BY 1 DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
 go
+-- ## queries 19 ISNULL's second argument, unread
+create table t (id int not null primary key, v int null, w int not null); insert t values (1, 2, 5), (2, 1, 6)
+go
+create table e (id int not null, v int null)
+go
+select isnull(id, cast('x' as int)) y from t
+go
+select isnull(id, 1/0) y from t
+go
+select isnull(v, 1/0) y from t
+go
+select isnull(w, 1/0) y from t
+go
+select isnull(id + 1, 1/0) y from t
+go
+select isnull(id + v, 1/0) y from t
+go
+select coalesce(id, 1/0) y from t
+go
+select coalesce(v, 1/0) y from t
+go
+select isnull(id, 1/0) y from e
+go
+select isnull(v, 1/0) y from e
+go
+select isnull(count(*), 1/0) y from t
+go
+select isnull(sum(id), 1/0) y from t
+go
+select id from t where isnull(id, 1/0) = 1
+go
+select id from t where isnull(w, 1/0) = 5
+go
+select id from t where isnull(v, 1/0) = 1
+go
+select isnull(t.id, 1/0) from e left join t on t.id = e.id
+go
+select isnull(t.id, 1/0) from t left join e on t.id = e.id
+go
+select isnull(e.id, 1/0) from t left join e on t.id = e.id
+go
+select isnull(1, 1/0) y from t
+go
+select isnull(null, 1/0) y from t
+go
+select isnull(x.id, 1/0) y from (select id from t) x
+go
+select isnull(nullif(id, 1), 1/0) y from t
+go
+select case when id is null then 1/0 else 1 end y from t
+go
+select case when id is not null then 1 else 1/0 end y from t
+go
+select iif(1 = 1, id, 1/0) y from t
+go
+update t set v = isnull(id, 1/0)
+go
+declare @v int = 5; select isnull(@v, 1/0) y from t
+go
+declare @v int = 5; select isnull(@v, 1/0) y
+go
+select isnull(getdate(), cast('x' as datetime)) y from e
+go
+select isnull(rtrim(s), cast('x' as int)) y from (select cast(id as varchar(5)) s from t) q
+go
+-- ## queries 20 the same over expressions and in writes
+create table t (id int not null primary key, v int null, w int not null); insert t values (1, 2, 5), (2, 1, 6)
+go
+select isnull(sum(v), 1/0) y from t
+go
+select isnull(max(v) + 1, 1/0) y from t group by w
+go
+select isnull(row_number() over (order by id), 1/0) y from t
+go
+select isnull(sum(v) over (), 1/0) y from t
+go
+select isnull(v, isnull(id, 1/0)) y from t
+go
+select isnull(isnull(v, id), 1/0) y from t
+go
+select isnull(cast(id as varchar(5)), cast(1/0 as varchar(5))) y from t
+go
+select isnull(-id, 1/0) y from t
+go
+select isnull(abs(id), 1/0) y from t
+go
+select isnull(case when id = 1 then 1 else 2 end, 1/0) y from t
+go
+select isnull(coalesce(v, 1), 1/0) y from t
+go
+select isnull('a' + 'b', cast(1/0 as varchar(5))) y from t
+go
+declare @v int; select isnull(@v, 1/0) y from t
+go
+select isnull(@@rowcount, 1/0) y from t
+go
+select isnull((select max(id) from t), 1/0) y from t
+go
+update t set v = isnull(w, 1/0) where isnull(id, 1/0) = 1
+go
+update t set v = isnull(v, 1/0) where id = 99
+go
+delete t where isnull(id, 1/0) = 9
+go
+select id from t order by isnull(id, 1/0)
+go
+select a.id from t a join t b on isnull(a.id, 1/0) = b.id
+go
+insert t (id, v, w) select isnull(id, 1/0) + 10, 1, 1 from t
+go
+select isnull(v, 1/0) y from t where 1 = 0
+go
+select isnull(v, 0) y, id from t
+go
+-- ## queries 21 the same over aggregates and functions
+create table t (id int not null primary key, v int null, w int not null); insert t values (1, 2, 5), (2, 1, 6)
+go
+select isnull(max(v), 1/0) y from t group by w
+go
+select isnull(max(id), 1/0) y from t group by w
+go
+select isnull(count(*), 1/0) y from t group by w
+go
+select isnull(w, 1/0) y from t group by w
+go
+select isnull(max(v) + 1, 1/0) y from t
+go
+select isnull(sum(v), 1/0) + 1 y from t
+go
+select isnull(max(v), 1/0) y from t having max(v) > 0
+go
+select isnull(count(*) over (), 1/0) y from t
+go
+select isnull(rank() over (order by v), 1/0) y from t
+go
+select isnull(isnull(id, v), 1/0) y from t
+go
+select isnull(iif(id = 1, 1, 2), 1/0) y from t
+go
+select isnull(nullif(id, 5), 1/0) y from t
+go
+select isnull(convert(varchar(9), id), cast(1/0 as varchar)) y from t
+go
+select isnull(id * 2, 1/0) y from t
+go
+select isnull(len('abc'), 1/0) y from t
+go
+select isnull(newid(), cast('x' as uniqueidentifier)) y from t where id = 0
+go
+select isnull(user_name(), cast(1/0 as sysname)) y from t
+go
+select isnull(choose(id, 1, 2), 1/0) y from t
+go
+select isnull(max(v), 1/0) y from t where id = 99
+go
+-- ## queries 22 the same over a variable and a column
+create table t (id int not null primary key, v int null, w int not null); insert t values (1, 2, 5), (2, 1, 6)
+go
+declare @v int; select isnull(@v, v), isnull(@v, v + 0), isnull(null, v), isnull(@v, (select max(id) from t)) from t
+go
+declare @v int = 3; select isnull(@v, v + 1/0), isnull(@v, v) from t
+go
+declare @v int; select isnull(@v, v + 1/0) from t
+go
+declare @v int; select isnull(@v, v + 1/0) from t where id = 99 and w = 1
+go
+declare @v int; select v from t where id = isnull(@v, id) and v = isnull(@v, v)
+go
+select isnull(1/0, v) from t
+go
+select isnull(1/0, v) from t where w = 99
+go
+declare @v int; update t set v = isnull(@v, v), w = isnull(@v, w)
+go
+declare @v int = 7; update t set v = isnull(@v, v) where id = isnull(@v, 1)
+go
+declare @v int; select isnull(isnull(@v, id), 1/0) from t
+go
+declare @v int; select isnull(@v, isnull(v, 1/0)) from t
+go
+declare @v int; select isnull(@v, isnull(w, 1/0)) from t
+go
+declare @v int = 3; select isnull(@v, isnull(v, 1/0)) from t
+go

@@ -138,3 +138,28 @@
 (5,1)
 (57,1)
 (1,0,1)
+## cursors 7 what a live cursor's query computes without a row #ccd970ce
+
+(opened) ; 3623/16/1 L1
+
+(opened,1) ; 8134/16/1 L1
+
+(opened,1) ; 8134/16/1 L1
+
+(opened,1) ; 8134/16/1 L1
+
+(opened) ; 8134/16/1 L1
+
+(opened) ; 8134/16/1 L1
+
+(opened) ; 8134/16/1 L1
+
+(opened) ; 8134/16/1 L1
+
+(opened) ; 8134/16/1 L1
+
+(opened) ; 8134/16/1 L1
+
+(opened)
+
+(opened) ; 8134/16/1 L1

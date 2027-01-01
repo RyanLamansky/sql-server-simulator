@@ -38,6 +38,47 @@ public sealed class StartupConstantTests
         return string.Join("|", rows);
     }
 
+    /// <summary>
+    /// ISNULL's second argument is nothing to evaluate where the first is a NOT
+    /// NULL column, reads no row and isn't NULL, or holds an aggregate of no
+    /// GROUP BY that isn't; anything over the column, a grouped aggregate and a
+    /// window function leave it to the plan's start (probed 2027-01-01 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select isnull(id, 1/0) from pk", "1")]
+    [DataRow("select isnull(id, cast('x' as int)) from pk where v = 99", "")]
+    [DataRow("select v from pk where isnull(id, 1/0) = 1", "10")]
+    [DataRow("select isnull(isnull(id, v), 1/0) from pk", "1")]
+    [DataRow("select isnull(x.id, 1/0) from (select id from pk) x", "1")]
+    [DataRow("select isnull(pk.id, 1/0) from pk left join e on e.id = pk.id", "1")]
+    [DataRow("select isnull(1, 1/0), isnull(len('abc'), 1/0), isnull('a' + 'b', cast(1/0 as varchar(5))) from pk", "1,3,ab")]
+    [DataRow("declare @v int = 5; select isnull(@v, 1/0) from pk", "5")]
+    [DataRow("declare @v int; select isnull(@v, v), isnull(@v, v + 0), isnull(null, v), isnull(@v, (select max(id) from pk)) from pk", "10,10,10,1")]
+    [DataRow("declare @v int = 3; select isnull(@v, v) from pk", "3")]
+    [DataRow("declare @v int = 3; select isnull(@v, v + 1/0) from pk", null)]
+    [DataRow("declare @v int; select v from pk where id = isnull(@v, id) and v = isnull(@v, v)", "10")]
+    [DataRow("declare @v int; select isnull(1/0, v) from pk", null)]
+    [DataRow("declare @v int; select isnull(@v, v + 1/0) from pk", null)]
+    [DataRow("select isnull(count(*), 1/0), isnull(sum(v), 1/0), isnull(max(v) + 1, 1/0) from pk", "1,10,11")]
+    [DataRow("select isnull(id, 1/0) from pk group by id", "1")]
+    [DataRow("select isnull(v, 1/0) from pk", null)]
+    [DataRow("select isnull(id + 1, 1/0) from pk", null)]
+    [DataRow("select isnull(isnull(v, id), 1/0) from pk", null)]
+    [DataRow("select isnull(case when id = 1 then 1 else 2 end, 1/0) from pk", null)]
+    [DataRow("select isnull(pk.id, 1/0) from e right join t on 1 = 1 left join pk on pk.id = t.id", null)]
+    [DataRow("select isnull(max(v), 1/0) from pk group by id", null)]
+    [DataRow("select isnull(count(*) over (), 1/0) from pk", null)]
+    [DataRow("select isnull(max(v), 1/0) from pk where id = 99", null)]
+    [DataRow("declare @v int; select isnull(@v, 1/0) from pk", null)]
+    public void IsNull_LeavesItsSecondArgument(string sql, string? expected)
+    {
+        if (expected is null)
+            _ = OneRow().AssertSqlError(sql, 8134);
+        else
+            AreEqual(expected, Rows(OneRow(), sql));
+    }
+
     [TestMethod]
     [DataRow("select 1/0 from t where id = 999", 8134)]
     [DataRow("select 1/0 from e", 8134)]

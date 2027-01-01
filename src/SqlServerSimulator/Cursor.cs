@@ -448,6 +448,8 @@ internal sealed class Cursor(
                 batch.Connection.LastCursorRows = this.keysetIdentities.Count;
                 break;
             default: // Dynamic
+                if (this.IsApiCursor)
+                    this.Selection.StartCursor(batch, this.FastForward);
                 this.dynamicLast = null;
                 this.dynamicBeforeFirst = true;
                 this.dynamicAfterLast = false;
@@ -823,6 +825,8 @@ internal sealed class Cursor(
             throw SimulatedSqlException.CursorNotOpen(state: 2);
         this.EnsureDirectionAllowed(direction);
         this.stood = this.Place;
+        if (this.Sensitivity == CursorSensitivity.Dynamic && !this.fetchedSinceOpen && !this.IsApiCursor)
+            this.Selection.StartCursor(batch, this.FastForward);
         var (status, values) = this.Sensitivity == CursorSensitivity.Static
             ? this.FetchStatic(batch, direction, offset)
             : this.FetchLive(batch, direction, offset);

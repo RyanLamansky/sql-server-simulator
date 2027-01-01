@@ -535,4 +535,27 @@ public sealed class CursorReadTests
         }
         AreEqual(expected, said.Trim());
     }
+
+    /// <summary>
+    /// What of a live cursor's query reads no row is evaluated as its plan
+    /// starts, which is a T-SQL cursor's first fetch, whether it returns a row
+    /// or not; a keyset's select list waits for the row (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "select 1 / 0 from t", 8134)]
+    [DataRow("", "select 1 / 0 from t where v = 99", 8134)]
+    [DataRow("fast_forward", "select 1 / 0 from t where v = 99", 8134)]
+    [DataRow("", "select id from t where 1 / 0 = 1", 8134)]
+    [DataRow("keyset", "select 1 / 0 from t where v = 99", 0)]
+    [DataRow("", "select 1 / 0 from t where 1 = 0", 0)]
+    public void ALiveCursorsConstants_StartWithItsFirstFetch(string kind, string query, int error)
+    {
+        using var connection = Rows().CreateOpenConnection();
+        _ = connection.CreateCommand(Declare(kind, query)).ExecuteNonQuery();
+        if (error == 0)
+            IsNull(connection.CreateCommand("fetch next from c").ExecuteScalar());
+        else
+            AreEqual(error, ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand("fetch next from c").ExecuteScalar()).Number);
+    }
 }

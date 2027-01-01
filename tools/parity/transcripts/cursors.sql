@@ -275,3 +275,52 @@ declare @x int = 5; declare c cursor fast_forward for select sum(v) + @x y from 
 go
 declare c cursor fast_forward for select @@trancount y, @@rowcount r; open c; begin tran; fetch next from c; commit; close c; deallocate c
 go
+-- ## cursors 7 what a live cursor's query computes without a row
+create table t (id int primary key, v int); insert t values (1, 2), (2, 1)
+go
+declare c cursor for select sqrt(-100) y from t; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor for select 1/0 y from t; open c; select 'opened', cursor_status('global', 'c'); fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor fast_forward for select 1/0 y from t; open c; select 'opened', cursor_status('global', 'c'); fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor keyset for select 1/0 y from t; open c; select 'opened', cursor_status('global', 'c'); fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare @z int = 0; declare c cursor for select 1/@z y from t; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare @z int = 0; declare c cursor fast_forward for select id from t where id = 1/@z; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare @z int = 0; declare c cursor for select id from t where id = 1/@z; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare @z int = 0; declare c cursor for select id from t where 1/@z = 1; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor for select 1/0 y from t where id = 1; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor fast_forward for select 1/0 y from t where id = 1; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor for select 1/0 y from t where id = 99; open c; select 'opened'; fetch next from c; close c; deallocate c
+go
+if cursor_status('global', 'c') > -3 begin if cursor_status('global', 'c') > -1 close c; deallocate c end
+go
+declare c cursor for select 1/0 y from t where v = 99; open c; select 'opened'; fetch next from c; close c; deallocate c
+go

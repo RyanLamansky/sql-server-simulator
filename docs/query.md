@@ -576,6 +576,7 @@ Three kinds qualify, and only where evaluating one can raise: a written constant
 What real leaves to the row, the walk leaves too:
 
 - a branch real may not take — `CASE`, `IIF`, `COALESCE`, `NULLIF` and `CHOOSE` are not entered;
+- an `ISNULL`'s second argument, where the first is a `NOT NULL` column, or neither reads a row and the first turns out to have a value, or the first holds an aggregate of no `GROUP BY`: `ISNULL(id, 1/0)` answers, as `ISNULL(LEN('abc'), 1/0)` and `ISNULL(SUM(v), 1/0)` do, where a nullable column, an expression over a `NOT NULL` one (`id + 1`, a `CASE`), a grouped aggregate and a window function raise (probed 2027-01-01);
 - an aggregate's or window function's operand — `SUM(1/0)` over no rows is NULL;
 - a subquery, which starts its own plan — `WHERE EXISTS (SELECT 1/0 FROM t)` ignores the projection;
 - an `AND` with a constant that is FALSE or an `OR` with one that is TRUE, which real drops whole: `1 = 1 OR i = 'abc'`, `i = 1/0 OR 1 = 1` and `(1 = 0 AND i = 'abc') OR id = 1` all answer, where one that is UNKNOWN (`NULL = 1 OR i = 'abc'`) or read from a variable (`@all = 1 OR i = 'abc'`) decides nothing (`BooleanExpression.IsDecidedByConstant`, probed 2026-12-30);

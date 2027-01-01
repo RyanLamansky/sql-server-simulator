@@ -121,6 +121,8 @@ public sealed class PrincipalOptionTests
     {
         var simulation = new Simulation();
         AreEqual("zs", simulation.ExecuteScalar("use master; alter user guest with default_schema = zs; select default_schema_name from sys.database_principals where name = 'guest'"));
+        _ = simulation.ExecuteNonQuery("use master; exec('create schema other authorization guest')");
+        AreEqual("other", simulation.ExecuteScalar("use master; setuser 'guest'; exec('alter user guest with default_schema = other'); select schema_name()"));
         _ = simulation.AssertSqlError("use master; alter user guest with name = other", 15150);
         _ = simulation.AssertSqlError("use simulated; alter user guest with default_schema = zs", 15150);
     }

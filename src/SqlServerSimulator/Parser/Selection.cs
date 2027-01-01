@@ -4712,7 +4712,7 @@ internal sealed partial class Selection
             // expressions nullable) — matching real's result metadata
             // (`select 1` → Int, not IntN). The resolver is never consulted
             // (no column can appear without a source).
-            ColumnNullability = ComputeColumnNullability(expressions, [], [], groupingSetsWritten: false, parseBatch, TypeResolver),
+            ColumnNullability = ComputeColumnNullability(expressions, ColumnNullabilityContext([], [], groupingSetsWritten: false, parseBatch, TypeResolver)),
             OrderColumns = orderColumns,
             Browse = browse ? TablelessBrowseInfo(expressions.Count) : null,
             BrowseFlattened = browseFlattened,

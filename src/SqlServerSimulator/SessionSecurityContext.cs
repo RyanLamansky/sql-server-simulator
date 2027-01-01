@@ -151,24 +151,20 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     /// The effective principal's default schema in <paramref name="database"/>:
     /// the schema an unqualified name searches before <c>dbo</c> and an
     /// unqualified <c>CREATE</c> lands in. <c>dbo</c>'s is always <c>dbo</c>,
-    /// <c>guest</c>'s <c>guest</c>, and a user's or application role's its
-    /// declared <c>DEFAULT_SCHEMA</c> as written — possibly naming no schema —
-    /// or <c>dbo</c> when it declared none (probed 2026-10-04 against SQL
+    /// and a user's or application role's its declared <c>DEFAULT_SCHEMA</c> as
+    /// written — possibly naming no schema — or, when it declared none,
+    /// <c>dbo</c>, and <c>guest</c> for <c>guest</c> (probed 2026-10-04 against SQL
     /// Server 2025, a <c>db_owner</c> member keeping its own).
     /// </summary>
     public string EffectiveDefaultSchemaName(Database database)
     {
         var effective = this.Effective;
-        return effective.DatabasePrincipalId switch
-        {
-            Database.DboPrincipalId => Database.DefaultSchemaName,
-            Database.GuestPrincipalId => "guest",
-            _ => database.Principals.TryGetValue(effective.DatabasePrincipalName, out var principal)
+        return effective.DatabasePrincipalId == Database.DboPrincipalId ? Database.DefaultSchemaName
+            : database.Principals.TryGetValue(effective.DatabasePrincipalName, out var principal)
                 && principal.PrincipalId == effective.DatabasePrincipalId
-                && principal.DefaultSchemaName is { } declared
-                    ? declared
-                    : Database.DefaultSchemaName,
-        };
+                && principal.DefaultSchemaName is { } declared ? declared
+            : effective.DatabasePrincipalId == Database.GuestPrincipalId ? "guest"
+            : Database.DefaultSchemaName;
     }
 
     /// <summary>True when the effective database principal is <c>dbo</c> — the same-database enforcement bypass. A reference that crosses a database boundary asks the boundary-aware form instead, since a <c>dbo</c> frame can be database-scoped.</summary>

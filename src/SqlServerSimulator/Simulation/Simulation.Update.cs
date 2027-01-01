@@ -3084,8 +3084,12 @@ partial class Simulation
         var constants = new List<Expression>();
         var resolve = sources is not null ? Selection.ColumnTypeResolverFor(sources)
             : name => Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))?.Type ?? throw SimulatedSqlException.InvalidColumnName(name);
+        var columns = new NullabilityContext(
+            context.Batch,
+            name => sources is not null || Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))?.ReadsNullable != false,
+            resolve);
         foreach (var predicate in predicates)
-            ConstantFolding.CollectStartupConstants(predicate, context, constants, resolve);
+            ConstantFolding.CollectStartupConstants(predicate, context, constants, columns);
         var startupValues = new List<(HeapColumn Column, Expression Value)>();
         // A four-part target's SET list is evaluated by the server, row by
         // row, so nothing of it runs ahead of the rows here (probed 2026-10-06
@@ -3097,7 +3101,7 @@ partial class Simulation
             if (ordinal >= 0 && expr is not AssignmentExpression && ConstantFolding.IsStartupValue(expr))
                 startupValues.Add((table.Columns[ordinal], expr));
             else
-                ConstantFolding.CollectStartupConstants(expr, context, constants, resolve);
+                ConstantFolding.CollectStartupConstants(expr, context, constants, columns);
         }
         Selection.RunStartupConstants(constants, context.Batch);
         ConvertStartupValues(context, table, startupValues);

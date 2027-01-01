@@ -290,20 +290,30 @@ internal static class ConstantFolding
     /// (<see cref="Expression.ParallelSafe"/>), so <c>RAND()</c>,
     /// <c>NEXT VALUE FOR</c> and a UDF call never run an extra time.
     /// <para>
-    /// With <paramref name="resolveColumnType"/>, a string that converts to
+    /// The second argument of an <c>ISNULL</c> is left alone where the first is
+    /// a NOT NULL column, real dropping it, so that <c>ISNULL(id, 1 / 0)</c>
+    /// raises nothing; where neither reads a row, the first's value being known
+    /// as the plan starts; and where it holds an aggregate of no <c>GROUP BY</c>
+    /// (<paramref name="grouped"/>), whose one row is asked. An expression over
+    /// the column, a grouped aggregate and a window function aren't told to be
+    /// NOT NULL (probed 2027-01-01 against SQL Server 2025).
+    /// </para>
+    /// <para>
+    /// With <paramref name="columns"/>, a string that converts to
     /// what it is compared or computed with is collected as that conversion
     /// (<see cref="StartupConversion"/>), so <c>WHERE id = 'abc'</c> is Msg 245
     /// over an empty table (probed 2026-12-30 against SQL Server 2025).
     /// </para>
     /// </remarks>
-    internal static void CollectStartupConstants(ExpressionNode root, ParserContext context, List<Expression> sink, Func<MultiPartName, SqlType>? resolveColumnType = null)
+    internal static void CollectStartupConstants(ExpressionNode root, ParserContext context, List<Expression> sink, NullabilityContext? columns = null, bool grouped = false)
     {
+        var resolveColumnType = columns?.ColumnType;
         Action<Expression, Expression>? noteConversion = resolveColumnType is null ? null : (left, right) =>
         {
             NoteStartupConversion(left, right, context, sink, resolveColumnType);
             NoteStartupConversion(right, left, context, sink, resolveColumnType);
         };
-        var walk = (Context: context, Sink: sink, NoteConversion: noteConversion);
+        var walk = (Context: context, Sink: sink, NoteConversion: noteConversion, Columns: columns, Grouped: grouped);
         root.Walk(ref walk, static (node, _, ref walk) =>
         {
             if (node is BooleanExpression predicate && BooleanExpression.IsDecidedByConstant(predicate, walk.Context))
@@ -318,6 +328,18 @@ internal static class ConstantFolding
                     if (FoldRaises(expression, walk.Context))
                         walk.Sink.Add(expression);
                     return false;
+                case IsNullExpression conditional when walk.Columns is { } known:
+                    var (readsRow, aggregates, windowed) = WhatItReads(conditional.Check);
+                    if (!readsRow && !WhatItReads(conditional.Replacement).Row)
+                    {
+                        if (conditional.ParallelSafe)
+                            walk.Sink.Add(conditional);
+                        return false;
+                    }
+                    if (!NeverNull(conditional.Check, known) && (!aggregates || walk.Grouped || windowed))
+                        return true;
+                    CollectStartupConstants(conditional.Check, walk.Context, walk.Sink, known, walk.Grouped);
+                    return false;
                 case Expression expression when IsVariableComputation(expression):
                     walk.Sink.Add(expression);
                     return false;
@@ -325,6 +347,27 @@ internal static class ConstantFolding
                     return true;
             }
         });
+    }
+
+    /// <summary>Whether <paramref name="expression"/> is a NOT NULL column, or an <c>ISNULL</c> of one.</summary>
+    private static bool NeverNull(Expression expression, NullabilityContext columns) => expression switch
+    {
+        Reference column => !column.ResultIsNullable(columns),
+        IsNullExpression { Check: var check } => NeverNull(check, columns),
+        _ => false,
+    };
+
+    private static (bool Row, bool Aggregates, bool Windowed) WhatItReads(Expression expression)
+    {
+        var reads = (Row: false, Aggregates: false, Windowed: false);
+        expression.Walk(ref reads, static (node, shape, ref reads) =>
+        {
+            reads.Aggregates |= node is AggregateExpression;
+            reads.Windowed |= node is WindowExpression;
+            reads.Row |= shape.Column is not null || shape.Locals.Exists(static local => local is Selection) || node is AggregateExpression or WindowExpression or UserFunctionCall;
+            return true;
+        });
+        return reads;
     }
 
     private static void NoteStartupConversion(Expression value, Expression partner, ParserContext context, List<Expression> sink, Func<MultiPartName, SqlType> resolveColumnType)

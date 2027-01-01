@@ -2327,7 +2327,8 @@ internal sealed partial class Selection
         var (updatabilityProfile, updatabilityRejection) = ComputeViewUpdatabilityProfile(
             sources, joins, expressions, fromClause, distinct, aggregates);
 
-        var columnNullability = ComputeColumnNullability(expressions, sources, joins, fromClause.GroupingSetsWritten, parseBatch, resolveColumnType);
+        var nullability = ColumnNullabilityContext(sources, joins, fromClause.GroupingSetsWritten, parseBatch, resolveColumnType);
+        var columnNullability = ComputeColumnNullability(expressions, nullability);
 
         ReduceConstantCounts(aggregates, fromClause);
 
@@ -2374,13 +2375,13 @@ internal sealed partial class Selection
         {
             startsConstants = false;
             foreach (var equality in keyEqualities)
-                ConstantFolding.CollectStartupConstants(equality, parseBatch.Parser, startupConstants, resolveColumnType);
+                ConstantFolding.CollectStartupConstants(equality, parseBatch.Parser, startupConstants, nullability);
         }
         if (startsConstants)
         {
             for (var i = 0; i < expressions.Count; i++)
             {
-                ConstantFolding.CollectStartupConstants(expressions[i], parseBatch.Parser, projectionStartupConstants, resolveColumnType);
+                ConstantFolding.CollectStartupConstants(expressions[i], parseBatch.Parser, projectionStartupConstants, nullability, grouped: fromClause.GroupingSets.Count != 0);
                 while (projectionStartupOwners.Count < projectionStartupConstants.Count)
                     projectionStartupOwners.Add(i);
             }
@@ -2390,13 +2391,13 @@ internal sealed partial class Selection
             foreach (var conjunct in conjuncts)
             {
                 if (startupFilter?.Raises(conjunct) != true)
-                    ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants, resolveColumnType);
+                    ConstantFolding.CollectStartupConstants(conjunct, parseBatch.Parser, startupConstants, nullability);
             }
             var beforeJoins = startupConstants.Count;
             for (var i = 0; i < joins.Length; i++)
             {
                 if (joins[i].OnPredicate is { } on)
-                    ConstantFolding.CollectStartupConstants(on, parseBatch.Parser, startupConstants, resolveColumnType);
+                    ConstantFolding.CollectStartupConstants(on, parseBatch.Parser, startupConstants, nullability);
                 while (startupJoins.Count < startupConstants.Count)
                     startupJoins.Add(startupJoins.Count < beforeJoins ? null : joins[i]);
             }
@@ -2405,7 +2406,7 @@ internal sealed partial class Selection
                 foreach (var term in orderBy)
                 {
                     if (term.Expr is { } sortKey)
-                        ConstantFolding.CollectStartupConstants(sortKey, parseBatch.Parser, startupConstants, resolveColumnType);
+                        ConstantFolding.CollectStartupConstants(sortKey, parseBatch.Parser, startupConstants, nullability);
                 }
             }
         }
@@ -2533,7 +2534,11 @@ internal sealed partial class Selection
                 : null,
             parseBatch, resolveColumnType);
         if (selection.CursorShape is not null)
+        {
             selection.CursorOrderBy = orderBy;
+            if (startupFilter is not null || startupConstants.Count != 0 || projectionStartupConstants.Count != 0)
+                selection.cursorStartup = (startupFilter, startupConstants, projectionStartupConstants);
+        }
         selection.AssignedAtEnd = assignedAtEnd;
         selection.SortDecidesAssignments = sortDecides;
         self = selection;
@@ -2860,15 +2865,8 @@ internal sealed partial class Selection
     /// reads nullable, since a set that groups the column away emits it NULL;
     /// claiming NOT NULL there and then sending a NULL kills the TDS session.
     /// </summary>
-    private static bool[]? ComputeColumnNullability(
-        List<Expression> expressions,
-        FromSource[] sources,
-        JoinSpec[] joins,
-        bool groupingSetsWritten,
-        BatchContext parseBatch,
-        Func<MultiPartName, SqlType> resolveColumnType)
+    private static bool[]? ComputeColumnNullability(List<Expression> expressions, NullabilityContext context)
     {
-        var context = ColumnNullabilityContext(sources, joins, groupingSetsWritten, parseBatch, resolveColumnType);
         var nullability = new bool[expressions.Count];
         for (var i = 0; i < expressions.Count; i++)
             nullability[i] = expressions[i].ResultIsNullable(context);

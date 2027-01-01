@@ -170,6 +170,26 @@ partial class Selection
         }
     }
 
+    /// <summary>What a cursor that reads its tables' rows as it is fetched evaluates as it opens; null for nothing.</summary>
+    private (StartupFilter? Filter, List<Expression> Where, List<Expression> Projection)? cursorStartup;
+
+    /// <summary>
+    /// Evaluates what of the query reads no row, as the plan of a dynamic or
+    /// fast-forward cursor does as it starts, for the error one raises: a WHERE
+    /// of constants alone, then the select list's, a fast-forward one's
+    /// comparands between the two. An API cursor's starts at its open and a
+    /// T-SQL one's at its first <c>FETCH</c>; a keyset cursor leaves its select
+    /// list to the rows it fetches (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal void StartCursor(BatchContext batch, bool fastForward)
+    {
+        if (this.cursorStartup is not var (filter, where, projection) || filter?.Passes(batch, outerResolver: null) == false)
+            return;
+        if (fastForward)
+            RunStartupConstants(where, batch);
+        RunStartupConstants(projection, batch);
+    }
+
     /// <summary>
     /// The predicates of a write's <paramref name="where"/> whose constants its
     /// plan evaluates as it starts: those that aren't its startup filter's,
