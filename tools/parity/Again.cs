@@ -9,7 +9,8 @@ namespace ParityRunner;
 /// <summary>
 /// The scripts' reads, each played again on its connection as it stands,
 /// without a parameter and with one: the plans kept of a text have to answer
-/// as its first run did.
+/// as its first run did. Each query is also cut to a page, by a constant and by
+/// a parameter, which takes other routes to as many rows.
 /// </summary>
 internal static partial class Transcripts
 {
@@ -37,7 +38,7 @@ internal static partial class Transcripts
 
     private static int PlayAgain(List<Case> cases)
     {
-        var (next, played, wrong) = (-1, 0, 0);
+        var (next, played, paged, wrong) = (-1, 0, 0, 0);
         var threads = Enumerable.Range(0, Environment.ProcessorCount).Select(_ => new Thread(() =>
         {
             for (int at; (at = Interlocked.Increment(ref next)) < cases.Count;)
@@ -68,15 +69,71 @@ internal static partial class Transcripts
                             Console.WriteLine($"{cases[at].Name}{(parameterized ? ", with a parameter" : "")}: ANSWERS OTHERWISE AGAIN\n    {batch.ReplaceLineEndings("\n    ")}\n  first: {Shown(first)}\n  again: {Shown(again)}");
                         break;
                     }
+                    foreach (var (constant, parameter) in Pages(batch))
+                    {
+                        _ = Interlocked.Increment(ref paged);
+                        var (written, given) = (RowsOf(connection, constant), RowsOf(connection, parameter));
+                        if (written == given)
+                            continue;
+                        _ = Interlocked.Increment(ref wrong);
+                        lock (cases)
+                            Console.WriteLine($"{cases[at].Name}: A PAGE'S LENGTH DEPENDS ON HOW IT IS GIVEN\n    {parameter.ReplaceLineEndings("\n    ")}\n  constant:  {written}\n  parameter: {given}");
+                    }
                 }
             }
         }, 32 << 20)).ToList();
         threads.ForEach(static thread => thread.Start());
         threads.ForEach(static thread => thread.Join());
-        Console.WriteLine($"{played} reads played again, {wrong} answered otherwise");
+        Console.WriteLine($"{played} reads played again and {paged} cut to a page, {wrong} answered otherwise");
         return wrong == 0 ? 0 : 1;
 
         static string Shown(string answer) => answer.Length <= 300 ? answer : $"{answer[..300]}…";
+    }
+
+    [GeneratedRegex(@"^\s*select(\s+(distinct|all))?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SelectVerb();
+
+    [GeneratedRegex(@"\border\s+by\b[^()]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex EndsOrdered();
+
+    /// <summary>What can't take a page, or has one.</summary>
+    [GeneratedRegex(@";|@|\b(top|offset|for\s+(xml|json|browse)|option|union|intersect|except)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex TakesNoPage();
+
+    /// <summary><paramref name="batch"/>'s query cut to its first two rows, and where it is ordered to the two after its first, each by constants and by parameters.</summary>
+    private static IEnumerable<(string Constant, string Parameter)> Pages(string batch)
+    {
+        if (TakesNoPage().IsMatch(batch) || !SelectVerb().IsMatch(batch))
+            yield break;
+        yield return (SelectVerb().Replace(batch, static verb => $"{verb.Value} top (2)"), SelectVerb().Replace(batch, static verb => $"{verb.Value} top (@take)"));
+        if (EndsOrdered().IsMatch(batch))
+            yield return ($"{batch} offset 1 rows fetch next 2 rows only", $"{batch} offset @skip rows fetch next @take rows only");
+    }
+
+    /// <summary>How many rows <paramref name="query"/> gives, or that it is refused.</summary>
+    private static string RowsOf(DbConnection connection, string query)
+    {
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = query;
+            command.CommandTimeout = 20;
+            foreach (var (name, value) in new[] { ("@take", 2), ("@skip", 1) })
+            {
+                var parameter = command.CreateParameter();
+                (parameter.ParameterName, parameter.Value) = (name, value);
+                _ = command.Parameters.Add(parameter);
+            }
+            using var reader = command.ExecuteReader();
+            var rows = 0;
+            while (reader.Read())
+                rows++;
+            return $"{rows} rows";
+        }
+        catch (Exception refused) when (refused is DbException or NotSupportedException)
+        {
+            return "refused";
+        }
     }
 
     private static string Answer(DbConnection connection, string batch, bool parameterized)

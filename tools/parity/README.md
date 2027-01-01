@@ -21,6 +21,7 @@ Both exit 0 when nothing differs but what is known to, and are parts of [the gat
   `--show` prints the known ones too.
 - **One that `NOW AGREES`** has been fixed, on purpose or not: run with `--accept`, which writes the known differences anew, and look at what `git diff` says of the `.known` files before committing them.
 - **`--again`** plays each read of the scripts seven times on one connection, four of them with a parameter, and prints those a later run answers otherwise than the first of its kind: what a plan kept too long gives.
+  Each query is cut to a page too, once by constants and once by parameters, and both have to be of one length: a `GROUP BY`'s `FETCH NEXT @n ROWS ONLY` once gave every group, in scripts that only ever wrote numbers.
   It takes half as long as the comparison, and the gate runs both.
 - **To add a case**, append it to its topic: `-- ## <topic> <next number>`, then its batches, each followed by `go`.
   A batch opening with `-- reconnect` is the first of a new connection.
