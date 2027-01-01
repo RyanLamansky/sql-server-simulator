@@ -464,8 +464,7 @@ partial class Simulation
             var ordinals = new List<int>();
             do
             {
-                if (context.GetNextRequired() is not StringToken columnNameTok)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
+                var columnNameTok = ReadListedColumn(context, out _);
                 var matched = -1;
                 for (var i = 0; i < targetTable.Columns.Length; i++)
                 {
@@ -480,7 +479,6 @@ partial class Simulation
                 if (targetTable.Columns[matched] is { Computed: not null, IsColumnSet: false })
                     throw SimulatedSqlException.ColumnCannotBeModified(targetTable.Columns[matched].Name);
                 ordinals.Add(matched);
-                context.MoveNextRequired();
             } while (context.Token is Operator { Character: ',' });
             if (context.Token is not Operator { Character: ')' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);

@@ -929,4 +929,44 @@ public class InsertTests
     [DataRow("c rowversion", false)]
     public void RowversionNullability_FollowsTheDeclaration(string column, bool nullable)
         => AreEqual(nullable, new Simulation().ExecuteScalar<bool>($"create table t ({column}, k int); select is_nullable from sys.columns where object_id = object_id('t') and name = 'c'"));
+
+    /// <summary>
+    /// A column list's names may be qualified by anything at all, which isn't
+    /// looked at (probed 2027-01-01 against SQL Server 2025); Prisma's
+    /// createMany writes them so.
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert into dbo.t (dbo.t.a, dbo.t.b) values (1, 2)")]
+    [DataRow("insert t ([t].[a], b) select 1, 2")]
+    [DataRow("insert t (x.y.z.w.a, nosuch.b) values (1, 2)")]
+    [DataRow("insert t (..a, t..b) values (1, 2)")]
+    [DataRow("insert v (v.a, dbo.v.b) values (1, 2)")]
+    [DataRow("insert w (w.a, w.b) values (1, 2)")]
+    [DataRow("insert t (t.a, t.b) exec ('select 1, 2')")]
+    [DataRow("insert u (u.a) output 1, 2 into t (t.a, other.b) values (9)")]
+    [DataRow("create table n (a int, b int); insert n (n.a, dbo.n.b) values (1, 2); insert t select * from n")]
+    [DataRow("create table #t (a int, b int); insert #t (#t.a, b) values (1, 2); insert t select * from #t")]
+    [DataRow("declare @t table (a int, b int); insert @t (t.a, x.b) values (1, 2); insert t select * from @t")]
+    public void ColumnList_QualifiedNames(string statements)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int, b int); create table u (a int)", "create view v as select a, b from t",
+            "create view w as select a, b from t", "create trigger tw on w instead of insert as insert t (inserted.a, b) select a, b from inserted");
+        AreEqual("1:2", simulation.ExecuteScalar($"{statements}; select concat(a, ':', b) from t"));
+    }
+
+    [TestMethod]
+    [DataRow("insert t (t.nosuch) values (1)", 207)]
+    [DataRow("insert t (t.a, x.a) values (1, 2)", 264)]
+    [DataRow("insert t (t.) values (1)", 102)]
+    [DataRow("insert t (t.$identity) values (1)", 102)]
+    [DataRow("declare @t table (a int); insert @t (@t.a) values (1)", 102)]
+    [DataRow("merge t using (values (1)) s (x) on 1 = 0 when not matched then insert (t.a) values (s.x);", 10739)]
+    public void ColumnList_QualifiedNames_Refused(string statement, int error)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int, b int)");
+        _ = simulation.AssertSqlError(statement, error);
+    }
 }

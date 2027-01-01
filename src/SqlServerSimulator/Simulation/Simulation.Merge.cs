@@ -1925,8 +1925,7 @@ partial class Simulation
         {
             while (true)
             {
-                if (context.GetNextRequired() is not StringToken colTok)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
+                var colTok = ReadListedColumn(context, out var sep, ofMerge: true);
                 // Same helper INSERT … through view uses: looks up the
                 // name against view.OutputColumns when applicable and
                 // translates to the base table column, rejecting writes
@@ -1960,7 +1959,6 @@ partial class Simulation
                         throw duplicate;
                 }
                 insertColumns.Add(col);
-                var sep = context.GetNextRequired();
                 if (sep is Operator { Character: ')' })
                     break;
                 if (sep is not Operator { Character: ',' })

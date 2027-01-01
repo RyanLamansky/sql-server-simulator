@@ -195,6 +195,11 @@ Probe-confirmed semantics (SQL Server 2025):
 
 ## INSERT value counts
 
+### A written column list
+
+Its names may be qualified, and by anything: `INSERT t (x.y.z.a, other.b, ..c)` writes `a`, `b` and `c`, an `OUTPUT … INTO`'s list alike, and only a `MERGE`'s is refused, **Msg 10739** (`Simulation.ReadListedColumn`, probed 2027-01-01 against SQL Server 2025).
+Prisma's `createMany` writes `INSERT INTO [dbo].[Post] ([dbo].[Post].[id], …)`.
+
 ### The positional column list
 
 An INSERT that writes no column list of its own is measured against a **positional list**: every column of the target *except* its identity and computed ones.

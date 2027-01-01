@@ -213,8 +213,7 @@ partial class Simulation
             var usedColumns = new List<HeapColumn>();
             while (true)
             {
-                if (context.GetNextRequired() is not StringToken column)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
+                var column = ReadListedColumn(context, out var separator);
 
                 var columnName = column.Value;
                 var resolved = ResolveViewColumnForInsteadOf(context.Batch.CurrentDatabase.Collation, columnName, statementColumns);
@@ -222,7 +221,6 @@ partial class Simulation
                     throw SimulatedSqlException.ColumnAssignedMoreThanOnce(resolved.Name);
                 usedColumns.Add(resolved);
 
-                var separator = context.GetNextRequired();
                 if (separator is Operator { Character: ')' })
                     break;
                 if (separator is not Operator { Character: ',' })
@@ -330,6 +328,39 @@ partial class Simulation
         return new SimulatedNonQuery(sourceRows.Count) { ClosesSessionHold = holdsSession };
     }
 
+    /// <summary>
+    /// The next column of an <c>INSERT</c>'s, an <c>OUTPUT … INTO</c>'s or a
+    /// <c>MERGE</c>'s column list, leaving the cursor on the
+    /// <paramref name="separator"/> after it. What qualifies the name is read
+    /// past unasked, be it another table's, left empty or of any number of
+    /// parts, as Prisma's <c>INSERT INTO [dbo].[Post] ([dbo].[Post].[id])</c>
+    /// needs, and refused in a <c>MERGE</c>, Msg 10739 (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    private static StringToken ReadListedColumn(ParserContext context, out Token separator, bool ofMerge = false)
+    {
+        StringToken? column = null;
+        var qualified = false;
+        while (true)
+        {
+            separator = context.GetNextRequired();
+            switch (separator)
+            {
+                case StringToken name and not AtPrefixedString and not DoubleAtPrefixedString when column is null && !(qualified && name.Value.StartsWith('$')):
+                    column = name;
+                    break;
+                case Operator { Character: '.' }:
+                    qualified = true;
+                    column = null;
+                    break;
+                default:
+                    if (column is null)
+                        throw SimulatedSqlException.SyntaxErrorNear(context);
+                    return qualified && ofMerge ? throw SimulatedSqlException.MergeInsertColumnsQualified() : column;
+            }
+        }
+    }
+
     /// <summary>Whether column <paramref name="ordinal"/> of <paramref name="view"/> is its one base table's identity column.</summary>
     private static bool IsIdentityOf(View view, int ordinal) =>
         view.BaseTable is { IdentityOrdinal: >= 0 and var identity } && ordinal < view.BaseColumnOrdinals.Length && view.BaseColumnOrdinals[ordinal] == identity;
@@ -408,8 +439,7 @@ partial class Simulation
             var usedColumns = new List<HeapColumn>();
             while (true)
             {
-                if (context.GetNextRequired() is not StringToken column)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
+                var column = ReadListedColumn(context, out var separator);
 
                 var columnName = column.Value;
                 // A join-view target resolved the whole list against its chain
@@ -458,7 +488,6 @@ partial class Simulation
                 }
                 usedColumns.Add(tableColumn);
 
-                var separator = context.GetNextRequired();
                 if (separator is Operator { Character: ')' })
                     break;
                 if (separator is not Operator { Character: ',' })

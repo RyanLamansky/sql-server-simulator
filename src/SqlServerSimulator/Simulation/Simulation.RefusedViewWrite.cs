@@ -77,15 +77,13 @@ partial class Simulation
             listed = 0;
             while (true)
             {
-                if (context.GetNextRequired() is not StringToken column)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
+                var column = ReadListedColumn(context, out var separator);
                 listed++;
                 var ordinal = IndexOfViewOutputColumn(view, column.Value);
                 if (ordinal < 0)
                     report.Record(SimulatedSqlException.InvalidColumnName(column.Value), column.StartIndex, BindClause.InsertColumns);
                 else
                     anyDerived |= derived?[ordinal] == true;
-                var separator = context.GetNextRequired();
                 if (separator is Operator { Character: ')' })
                     break;
                 if (separator is not Operator { Character: ',' })

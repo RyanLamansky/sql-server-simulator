@@ -677,12 +677,16 @@ partial class Simulation
         if (context.Token is not Operator { Character: '(' })
             return null;
         var columns = new List<string>();
-        while (context.GetNextOptional() is Name column)
+        string? column = null;
+        while (context.GetNextOptional() is Name or Operator { Character: '.' or ',' })
         {
-            columns.Add(column.Value);
-            if (context.GetNextOptional() is not Operator { Character: ',' })
-                break;
+            if (context.Token is Name name)
+                column = name.Value;
+            else if (context.Token is Operator { Character: ',' } && column is not null)
+                columns.Add(column);
         }
+        if (column is not null)
+            columns.Add(column);
         return columns;
     }
 

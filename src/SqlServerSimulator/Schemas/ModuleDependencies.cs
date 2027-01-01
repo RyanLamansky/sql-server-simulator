@@ -1087,7 +1087,7 @@ internal static class ModuleDependencies
             if (this.InMergeInsertColumnList)
                 return;
             var mention = new Mention(
-                this.InInsertColumnList ? qualifier ?? this.InsertColumnListQualifier : qualifier,
+                this.InInsertColumnList ? this.InsertColumnListQualifier ?? qualifier : qualifier,
                 name,
                 scope ?? this.Scope)
             {

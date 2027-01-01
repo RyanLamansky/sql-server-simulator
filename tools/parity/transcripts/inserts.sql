@@ -641,3 +641,84 @@ truncate table t; set identity_insert t on; insert t (v, id) values (ident_curre
 go
 truncate table t; set identity_insert t on; insert top (2) t (v, id) values (ident_current('t'), ident_current('t') + 1), (ident_current('t'), ident_current('t') + 1), (ident_current('t'), ident_current('t') + 1); set identity_insert t off; select id, v from t order by id
 go
+-- ## inserts 75 what qualifies a column in an INSERT's list
+create table t (a int, b int, [c d] int); create table u (a int, z int)
+go
+create view v as select a, b from t
+go
+insert into dbo.t (dbo.t.a, dbo.t.b) values (1, 2)
+go
+insert t (t.a, b) values (3, 4)
+go
+insert t (x.a, b) values (5, 6)
+go
+insert t (x.y.a, u.b) values (7, 8)
+go
+insert t (x.y.z.a, b) values (9, 10)
+go
+insert t (x.y.z.w.a, b) values (9, 10)
+go
+insert t (..a, b) values (11, 12)
+go
+insert t (t..b) values (13)
+go
+insert t (t.nosuch) values (1)
+go
+insert t (x.nosuch) values (1)
+go
+insert t (t.a, a) values (1, 2)
+go
+insert t (t.a, u.a) values (1, 2)
+go
+insert t ([t].[c d]) values (1)
+go
+insert dbo.t (dbo.t.a) select a from u
+go
+insert v (v.a, dbo.v.b) values (21, 22)
+go
+insert t as q (q.a) values (1)
+go
+declare @t table (a int, b int); insert @t (t.a) values (1); insert @t (x.a, x.b) values (2, 3); select * from @t
+go
+declare @t table (a int); insert @t (@t.a) values (1)
+go
+create table #t (a int); insert #t (#t.a) values (1); select * from #t
+go
+merge t using (values (31, 32)) s (x, y) on 1 = 0 when not matched then insert (t.a, t.b) values (s.x, s.y);
+go
+merge t using (values (33, 34)) s (x, y) on 1 = 0 when not matched then insert (dbo.t.a, b) values (s.x, s.y);
+go
+merge t as tt using (values (35, 36)) s (x, y) on 1 = 0 when not matched then insert (tt.a, t.b) values (s.x, s.y);
+go
+insert t (t.a) output inserted.a into u (u.a) values (41)
+go
+insert t (t.a) output inserted.a into u (a) values (42)
+go
+update t set t.a = 51 where a = 41
+go
+update t set dbo.t.a = 52 where a = 51
+go
+update t set x.a = 53 where a = 52
+go
+insert t (t.a) exec ('select 61')
+go
+insert t (t.a) default values
+go
+insert into t (inserted.a) values (71)
+go
+insert t (t.$identity) values (1)
+go
+create table i (id int identity, a int)
+go
+set identity_insert i on; insert i (i.$identity, i.a) values (5, 6); set identity_insert i off
+go
+insert i ($identity, a) values (7, 8)
+go
+insert i (i.$action) values (7)
+go
+select * from t order by a, b
+go
+select * from u
+go
+select * from i
+go

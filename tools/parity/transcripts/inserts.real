@@ -249,3 +249,44 @@
 (5,1) ; (9,5) ; (10,9)
 (5,10) ; (9,50)
 (2,1) ; (3,2)
+## inserts 75 what qualifies a column in an INSERT's list #5f3a0d0c
+
+
+
+
+
+
+
+
+
+
+207/16/1 L1
+207/16/1 L1
+264/16/1 L1
+264/16/1 L1
+
+
+
+156/15/1 L1
+(1,NULL) ; (2,3)
+102/15/1 L1
+(1)
+10739/15/1 L1
+10739/15/1 L1
+10739/15/1 L1
+
+
+
+
+4104/16/1 L1
+
+
+
+102/15/1 L1
+
+102/15/1 L1
+544/16/1 L1
+102/15/1 L1
+(NULL,NULL,1) ; (NULL,NULL,NULL) ; (NULL,13,NULL) ; (1,2,NULL) ; (3,4,NULL) ; (5,6,NULL) ; (7,8,NULL) ; (9,10,NULL) ; (9,10,NULL) ; (11,12,NULL) ; (21,22,NULL) ; (42,NULL,NULL) ; (52,NULL,NULL) ; (61,NULL,NULL) ; (71,NULL,NULL)
+(41,NULL) ; (42,NULL)
+

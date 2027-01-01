@@ -568,15 +568,13 @@ partial class Simulation
         {
             while (true)
             {
-                if (context.GetNextRequired() is not StringToken column)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
+                var column = ReadListedColumn(context, out var separator);
                 var ordinal = Array.FindIndex(viewColumns, candidate => collation.Equals(candidate.Name, column.Value));
                 if (ordinal < 0)
                     throw SimulatedSqlException.InvalidColumnName(column.Value);
                 if (listed.Contains(ordinal))
                     throw SimulatedSqlException.ColumnAssignedMoreThanOnce(viewColumns[ordinal].Name);
                 listed.Add(ordinal);
-                var separator = context.GetNextRequired();
                 if (separator is Operator { Character: ')' })
                     break;
                 if (separator is not Operator { Character: ',' })

@@ -712,6 +712,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException MergeInsertNotAllowedInClause(string clauseType) =>
         new($"An action of type 'INSERT' is not allowed in the '{clauseType}' clause of a MERGE statement.", 10711, 15, 1);
 
+    /// <summary>Msg 10739: a qualified name in the column list of a <c>MERGE</c>'s insert action, which an <c>INSERT</c>'s own list takes.</summary>
+    internal static SimulatedSqlException MergeInsertColumnsQualified() =>
+        new("The insert column list used in the MERGE statement cannot contain multi-part identifiers. Use single part identifiers instead.", 10739, 15, 1);
+
     /// <summary>
     /// Msg 10723: a <c>MERGE</c> update action's <c>SET @variable = column =
     /// expression</c>, the UPDATE statement's form, which a MERGE refuses as

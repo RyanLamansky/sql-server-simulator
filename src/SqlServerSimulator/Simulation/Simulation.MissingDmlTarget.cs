@@ -179,9 +179,7 @@ partial class Simulation
         {
             while (true)
             {
-                if (context.GetNextRequired() is not StringToken)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
-                var separator = context.GetNextRequired();
+                _ = ReadListedColumn(context, out var separator);
                 if (separator is Operator { Character: ')' })
                     break;
                 if (separator is not Operator { Character: ',' })

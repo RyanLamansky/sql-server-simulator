@@ -837,11 +837,9 @@ partial class Simulation
         var names = new List<string>();
         while (true)
         {
-            if (context.GetNextRequired() is not StringToken column)
-                throw SimulatedSqlException.SyntaxErrorNear(context);
+            var column = ReadListedColumn(context, out var separator);
             names.Add(column.Value);
 
-            var separator = context.GetNextRequired();
             if (separator is Operator { Character: ')' })
                 return names;
             if (separator is not Operator { Character: ',' })
