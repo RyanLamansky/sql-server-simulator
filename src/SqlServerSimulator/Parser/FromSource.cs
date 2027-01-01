@@ -802,6 +802,13 @@ internal sealed class FromSource(
     public int WrittenPlace = -1;
 
     /// <summary>
+    /// Whether a join reads no further into this source, its first, than a page
+    /// of its rows takes, so that none of its operators reads ahead
+    /// (<c>Selection.TryDriveInOrder</c>).
+    /// </summary>
+    public bool DrivesPage;
+
+    /// <summary>
     /// The first of the sources, by <see cref="WrittenPlace"/>, whose rows an
     /// <c>APPLY</c>'s right side sees, which are those from there to itself; -1
     /// for a source that neither is one nor stands in a group that is.

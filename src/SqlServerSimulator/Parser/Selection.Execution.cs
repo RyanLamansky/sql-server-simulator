@@ -2483,7 +2483,7 @@ internal sealed partial class Selection
                 // not their values, so it projects nothing — unless an ORDER BY
                 // reads the projection.
                 var projection = orderBy.Count == 0 && ReferenceEquals(batch.ExistenceProbe, self) ? []
-                    : ReferenceEquals(batch.RowAddressProbe, self) ? [.. expressions, new RowAddress(0)]
+                    : ReferenceEquals(batch.RowAddressProbe, self) ? [.. expressions, AddressOfWritten(sources, batch)]
                     : expressions;
                 // The windows a reader reads; one whose column nothing reads
                 // isn't computed.
@@ -2539,6 +2539,9 @@ internal sealed partial class Selection
             || (sources is [{ BackingTable: { } loneTable, HeapPlan: not null } loneSource] && PinsUniqueKey(loneTable, loneSource, fromClause.Excluders, out _, byOuterRow: true, (parseBatch, resolveColumnType)));
         selection.InstallsRowAddresses = installsRowAddresses;
         selection.CarriesRowAddresses = updatabilityProfile is { Sources.Length: 1 };
+        selection.JoinedSources = updatabilityProfile is { Sources: { Length: > 1 } joined } ? joined : null;
+        if (updatabilityProfile is not null && windows.Count > 0)
+            selection.WindowsOver = OverRowsOf(updatabilityProfile, outputColumnNames, windows, windowOperandTypes, windowResultTypes);
         selection.ColumnNullability = columnNullability;
         selection.ProjectionExpressions = [.. expressions];
         var drawnProjection = PassThroughDrawnColumns(expressions, sources);
@@ -3823,10 +3826,10 @@ internal sealed partial class Selection
             return ProjectStreaming(orderedSources, joins, expressions, excluders, top.Count, offsetCount - skipped, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
-            && TryApplyLeftmostOrderedScan(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostOrdered)
+            && TryDriveInOrder(sources, joins, expressions, sortedBy, excluders, rowsWanted, batch, outerResolver) is var (driven, drivenJoins))
         {
-            (joins, excluders) = TestAheadOfJoins(leftmostOrdered, joins, excluders);
-            return ProjectStreaming(leftmostOrdered, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
+            (joins, excluders) = TestAheadOfJoins(driven, drivenJoins, excluders);
+            return ProjectStreaming(driven, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
             && TrySortLeftmostSource(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostSorted)

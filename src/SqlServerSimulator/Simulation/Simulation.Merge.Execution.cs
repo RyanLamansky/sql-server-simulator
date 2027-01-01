@@ -389,7 +389,7 @@ partial class Simulation
         // the view row each base row showed as (probed 2026-09-30 against SQL
         // Server 2025).
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positioned: false);
-        var viewRowOf = viewRows is null ? null : new Dictionary<SqlValue[], SqlValue[]>(ReferenceEqualityComparer.Instance);
+        var viewRowOf = viewRows is null ? null : context.Batch.CurrentStatement.YieldedRows = new(ReferenceEqualityComparer.Instance);
         bool TryReadDerivedTargetColumn(SqlValue[]? targetValues, string leaf, out SqlValue value)
         {
             value = default;
@@ -898,6 +898,8 @@ partial class Simulation
         // names goes and comes back, which only the whole of them tells.
         if (writesAsSent && !(!destinationTable.IncomingForeignKeys.IsEmpty && InsertsTakeDeletedKeys(destinationTable, pendingInserts, pendingDeletes)))
             return SentAsWritten(output!, CommitMergeAsSent(context, destinationTable, pendingInserts, pendingUpdates, pendingDeletes, output!, outputOrder!, whenClauses));
+        NumberWrittenRows(context.Batch, sourceView, destinationTable, output,
+            [.. pendingUpdates.Select(static row => (row.Page, row.Slot, (SqlValue[]?)row.OldValues)), .. pendingDeletes.Select(static row => (row.Page, row.Slot, (SqlValue[]?)row.OldValues))]);
         return CommitMerge(context, destinationTable, sourceView, pendingInserts, pendingUpdates, pendingDeletes, output, outputOrder, whenClauses, viewRowsTarget, joinWrite);
 
         // Whether the seek path judges and writes each source row's action in

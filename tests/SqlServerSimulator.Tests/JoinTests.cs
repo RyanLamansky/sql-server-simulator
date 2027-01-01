@@ -854,7 +854,7 @@ public sealed class JoinTests
     [DataRow("select count(*) from heap h join (values ('a'), ('b')) s (value) on h.id = s.value", 0)]
     [DataRow("select count(*) from heap h left join (select 'a' value from full1) s on h.id = s.value", 0)]
     [DataRow("select count(*) from heap h right join (values ('a'), ('b')) s (value) on h.id = s.value", 2)]
-    [DataRow("select count(*) from heap h full join (values ('a'), ('b')) s (value) on h.id = s.value", 2)]
+    [DataRow("select count(*) from full1 f join heap h on h.id = f.id right join (values ('a'), ('b')) s (value) on h.id = s.value", null)]
     [DataRow("select count(*) from full1 h join (values ('a')) s (value) on h.id = s.value where h.v = 99", 0)]
     [DataRow("select count(*) from keyed h join (values ('a')) s (value) on h.v = s.value", 0)]
     [DataRow("select count(*) from keyed h left join (values ('a')) s (value) on h.id = s.value", 0)]

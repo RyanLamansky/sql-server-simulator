@@ -261,7 +261,7 @@ partial class Simulation
     private static void RejectCheckOptionOverRowLimit(View view, string written)
     {
         var checkOptionSeen = false;
-        for (var level = view; level is not null; level = level.UpstreamView)
+        for (var level = view; level is not null; level = level.UpstreamView ?? level.SourceView)
         {
             checkOptionSeen |= level.WithCheckOption;
             if (checkOptionSeen && level.IsRowLimited)
@@ -837,7 +837,7 @@ partial class Simulation
     /// </summary>
     private static bool AdmitsDmlPlan(BatchContext batch, HeapTable table, View? view, OutputProjection? output) =>
         !batch.CurrentStatement.ReadsNestedWrite
-        && (view is null || (view is { UnstoredBody: null, PartitionedBase: null } && ReferenceEquals(view.BaseTable, table) && !ViewChainHasTrigger(batch, view)))
+        && (view is null || (view is { UnstoredBody: null, WrittenBody: null, PartitionedBase: null } && ReferenceEquals(view.BaseTable, table) && !ViewChainHasTrigger(batch, view)))
         && output is not { TargetBlocksDmlPlan: true }
         && !BlocksDmlPlan(batch, table, clientOutput: output is { HasTarget: false });
 

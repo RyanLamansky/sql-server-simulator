@@ -510,11 +510,12 @@ partial class Selection
                 execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 return ProjectSqlRows(
-                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, read, shape.ColumnNames, shape.OrderBy,
+                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, AddressOfWritten(shape.Sources, batch)] : shape.Expressions, read, shape.ColumnNames, shape.OrderBy,
                     shape.Distinct, top: default, offsetCount: null, fetchCount: null, batch: batch, outerResolver: outerResolver);
             })
         {
             CarriesRowAddresses = shape.Sources.Length == 1,
+            JoinedSources = shape.Sources.Length == 1 ? null : shape.Sources,
             PredicatePushdown = pushdown,
             PushdownReadsWholeRows = shape.Distinct,
             projectedSources = shape.Sources,
@@ -844,13 +845,14 @@ partial class Selection
                 execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 var (windows, operandTypes, resultTypes) = shape.Body.ComputedWindows(shape.Windows, shape.OperandTypes, shape.ResultTypes);
-                var projection = ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions;
+                var projection = ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, AddressOfWritten(shape.Sources, batch)] : shape.Expressions;
                 return windows.Count > 0
                     ? ProjectWindowedRows(execSources, execJoins, projection, read, shape.ColumnNames, orderBy: [], distinct: false, top: default, offsetCount: null, fetchCount: null, windows, operandTypes, resultTypes, writesRows: false, batch, outerResolver)
                     : ProjectSqlRows(execSources, execJoins, projection, read, shape.ColumnNames, orderBy: [], distinct: false, top: default, offsetCount: null, fetchCount: null, batch, outerResolver);
             })
         {
             CarriesRowAddresses = shape.Body.CarriesRowAddresses,
+            JoinedSources = shape.Body.JoinedSources,
             PredicatePushdown = more => BuildPushedWindows(shape, [.. templates, .. more]),
             PushdownReadsWholeRows = true,
         };

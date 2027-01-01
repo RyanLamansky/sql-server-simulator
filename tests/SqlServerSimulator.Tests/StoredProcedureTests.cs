@@ -1178,6 +1178,45 @@ public sealed class StoredProcedureTests
     }
 
     /// <summary>
+    /// A query in parentheses after a procedure's name is the next statement,
+    /// not an argument, so what was meant to be handed over is sent beside
+    /// what the procedure does without it (probed 2027-01-01 against SQL Server
+    /// 2025: Bitwarden's <c>OrganizationUser_UpdateMany</c> has one).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec p (select 1)", "5|1")]
+    [DataRow("exec dbo.p\n(\n  select id from t\n)", "5|2")]
+    [DataRow("p (select 1)", "5|1")]
+    [DataRow("declare @r int; exec @r = p ((select 1)) union all select 3", "5|1|3")]
+    [DataRow("exec p with recompile (select 1) select 4", "5|1|4")]
+    [DataRow("exec p 7 (select 1)", "7|1")]
+    [DataRow("if 1 = 0 exec p (select 1)", "1")]
+    public void ParenthesizedQueryAfterAProcedure_IsTheNextStatement(string batch, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int); insert t values (2)", "create procedure p @a int = 5 as select @a");
+        using var reader = simulation.ExecuteReader(batch);
+        List<int> values = [];
+        do
+        {
+            while (reader.Read())
+                values.Add(reader.GetInt32(0));
+        } while (reader.NextResult());
+        AreEqual(expected, string.Join("|", values));
+        _ = simulation.AssertSqlError("exec p (1)", 102);
+        _ = simulation.AssertSqlError("exec p ()", 102);
+    }
+
+    [TestMethod]
+    public void QueryAfterAMissingProcedure_StillRuns()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int)");
+        _ = simulation.AssertSqlError("exec nosuch (select 1); insert t values (1)", 2812);
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from t"));
+    }
+
+    /// <summary>
     /// A module that isn't there to alter is the one thing said of its ALTER,
     /// whatever its body calls (probed 2026-12-31 against SQL Server 2025).
     /// </summary>

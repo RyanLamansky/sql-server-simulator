@@ -326,7 +326,13 @@ partial class Simulation
         if (leadingView is not null && viewRoute == DmlViewRoute.InsteadOf)
             return ExecuteInsteadOfViewUpdate(context, leadingIdent, leadingView, rawAssignments, top, SerializesWrite(targetHints, leadingView));
         if (leadingView is not null && viewRoute == DmlViewRoute.JoinView)
-            return ExecuteJoinViewUpdate(context, leadingIdent, leadingView, rawAssignments, top);
+        {
+            if (LimitedJoinTarget(context.Batch, leadingView, leadingIdent, rawAssignments) is not { } limited)
+                return ExecuteJoinViewUpdate(context, leadingIdent, leadingView, rawAssignments, top);
+            (leadingView, leadingTable) = (limited, limited.BaseTable!);
+            FunctionBodyShape.NoteTableWrite(context.Batch, "UPDATE", leadingTable);
+            LockWriteTable(context.Batch, leadingTable, "UPDATE", checkFilegroup: true, hints: targetHints, through: leadingView);
+        }
 
         // A table target's OUTPUT clause may read the other sources of a FROM
         // clause that follows it, which is read ahead for it.
@@ -824,8 +830,8 @@ partial class Simulation
         var readsNoRow = context.Batch.IsSkipping || DmlTopIsZero(top, context.Batch);
         if (readsNoRow)
             rows = [];
-        else if (positionedCursor is null && Selection.MutationPlanStarts(table, where))
-            RunUpdateStartupConstants(context, table, where is null ? [] : Selection.BesidesStartupTests(table, where), assignments);
+        else if (positionedCursor is null)
+            RunUpdateStartupConstants(context, table, Selection.WriteStartPredicates(table, where, out var assigns), assigns ? assignments : []);
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null, plan.TargetName, where);
         var test = TargetRowTest.For(table, sourceView, where, context.Batch);
         // A statement whose client reads its OUTPUT rows as they come writes
@@ -894,6 +900,7 @@ partial class Simulation
         if (positionedCursor is null)
             CheckConflicts();
 
+        NumberWrittenRows(context.Batch, sourceView, table, output, affected.Select(static row => (row.PageIndex, row.SlotIndex, row.FullOld)));
         var committed = CommitUpdate(context, table, affected, output, setOrdinals, sourceView, rowsLocked: true);
         positionedCursor?.Cursor.RefreshOptimisticSnapshot();
         return committed;
@@ -1051,6 +1058,7 @@ partial class Simulation
                 throw SimulatedSqlException.ViewCheckOptionViolation();
 
             var oldSnapshot = UpdateNeedsOldRows(context.Batch, table, sourceView, output) ? fullValues : null;
+            NoteYieldedRow(context.Batch, sourceView, oldSnapshot, viewRow);
             return (newValues, oldSnapshot);
         }
     }
@@ -1645,7 +1653,10 @@ partial class Simulation
     /// <paramref name="original"/> yielding only <paramref name="row"/>, its
     /// off-row values read from <paramref name="lobStore"/>.
     /// </summary>
-    private static FromSource SingleRowSource(FromSource original, byte[] row, Heap? lobStore) =>
+    private static FromSource SingleRowSource(FromSource original, byte[] row, Heap? lobStore) => RowsSource(original, [row], lobStore);
+
+    /// <summary><see cref="SingleRowSource"/> of several rows.</summary>
+    private static FromSource RowsSource(FromSource original, IEnumerable<byte[]> rows, Heap? lobStore) =>
         new(
             qualifier: original.Qualifier,
             columnNames: original.ColumnNames,
@@ -1653,9 +1664,12 @@ partial class Simulation
             storedSchema: original.StoredSchema,
             storageOrdinals: original.StorageOrdinals,
             lobStore: lobStore,
-            rows: [row],
+            rows: rows,
             backingTable: original.BackingTable,
-            unaliasedName: original.UnaliasedName);
+            unaliasedName: original.UnaliasedName)
+        {
+            WrittenPlace = original.WrittenPlace,
+        };
 
     /// <summary>
     /// How many times a statement writing a table runs its target read again
@@ -2488,7 +2502,7 @@ partial class Simulation
         {
             var baseOrd = view.BaseColumnOrdinals[i];
             projected[i] = baseOrd >= 0 ? baseRow[baseOrd]
-                : batch is null || table is null || view.IsWindowed ? SqlValue.Null(view.OutputColumns[i].Type)
+                : batch is null || table is null || ReadsYieldedRows(view) ? SqlValue.Null(view.OutputColumns[i].Type)
                 : (readDerived ??= SingleBaseViewReader(batch, view, table))(baseRow, i, batch);
         }
         return projected;
@@ -3054,6 +3068,8 @@ partial class Simulation
     private static void RunUpdateStartupConstants(
         ParserContext context, HeapTable table, List<BooleanExpression> predicates, List<(int Ordinal, Expression Expr)> assignments, FromSource[]? sources = null)
     {
+        if (predicates.Count == 0 && assignments.Count == 0)
+            return;
         var constants = new List<Expression>();
         var resolve = sources is not null ? Selection.ColumnTypeResolverFor(sources)
             : name => Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))?.Type ?? throw SimulatedSqlException.InvalidColumnName(name);

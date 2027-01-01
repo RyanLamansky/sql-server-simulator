@@ -2727,68 +2727,6 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// The ORDER BY elimination above for a join whose sort reads only its
-    /// leftmost source: <c>TOP (1) … FROM c CROSS JOIN o ORDER BY c.id</c> scans
-    /// <c>c</c> in key order and streams, where a sort would buffer every joined
-    /// tuple to keep one. Returns the sources with the leftmost replaced by its
-    /// ordered scan, or null to sort as before.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The fold drives from the leftmost source and every join kind admitted
-    /// here — INNER, CROSS, LEFT and the two APPLYs — emits a left row's
-    /// tuples together, before the next left row's, so the joined stream is in
-    /// the leftmost source's order. The sort columns must hold a unique key of
-    /// that source: two of its rows then never tie, so the stable sort the
-    /// stream replaces kept each left row's tuples in exactly the order the
-    /// fold emits them, and the streamed rows are the sorted rows, ties and
-    /// all. A WHERE declines, since its narrowing may reorder the chain to
-    /// drive from another source, as does a select list drawing
-    /// <c>NEXT VALUE FOR</c>, which the sort draws for every row it ranks.
-    /// </para>
-    /// </remarks>
-    private static FromSource[]? TryApplyLeftmostOrderedScan(
-        FromSource[] sources,
-        JoinSpec[] joins,
-        List<Expression> expressions,
-        List<OrderBySpec> orderBy,
-        List<BooleanExpression> excluders,
-        BatchContext batch,
-        Func<MultiPartName, SqlValue>? outerResolver)
-    {
-        if (sources.Length < 2 || excluders.Count != 0 || sources[0].BackingTable is not { } table)
-            return null;
-        foreach (var join in joins)
-        {
-            if (join.Kind is not (JoinKind.Inner or JoinKind.Cross or JoinKind.Left or JoinKind.CrossApply or JoinKind.OuterApply))
-                return null;
-        }
-
-        var orderOrdinals = new HashSet<int>();
-        foreach (var spec in orderBy)
-        {
-            if (spec.Expr is not Reference { ReferencedName: { ImmediateQualifier: not null } name } column
-                || FindSourceColumn(sources, name).SourceIndex != 0
-                || !TryIdentifyIndexableColumn(sources[0], column, out var ordinal))
-            {
-                return null;
-            }
-            _ = orderOrdinals.Add(ordinal);
-        }
-        if (!HoldsUniqueKey(table, orderOrdinals))
-            return null;
-
-        if (expressions.Exists(DrawsNextValue))
-            return null;
-
-        if (!TryApplyOrderedScan([sources[0]], NoJoins, orderBy, excluders, 0, batch, outerResolver, out var ordered, out _))
-            return null;
-        var rewritten = (FromSource[])sources.Clone();
-        rewritten[0] = ordered[0];
-        return rewritten;
-    }
-
-    /// <summary>
     /// The sort under an <c>APPLY</c> chain whose <c>ORDER BY</c> reads only its
     /// leftmost source: real sorts that source's rows and runs each body as its
     /// row comes out, so the rows of the outer rows ahead of a body's error
@@ -2802,7 +2740,7 @@ internal sealed partial class Selection
     /// A stable sort of the leftmost rows, each followed by its bodies' rows,
     /// is the stable sort of the joined rows by the same keys, ties included,
     /// so the rows come out exactly as the full sort put them. A WHERE
-    /// declines, as for <see cref="TryApplyLeftmostOrderedScan"/>, and so does a
+    /// declines, as for <see cref="TryDriveInOrder"/>, and so does a
     /// select list drawing <c>NEXT VALUE FOR</c>.
     /// </remarks>
     private static FromSource[]? TrySortLeftmostSource(
@@ -4487,17 +4425,30 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// Whether a single-table UPDATE / DELETE over <paramref name="table"/>
-    /// starts its plan the way a table-reading SELECT does, evaluating its
-    /// runtime constants before any row: not under a WHERE settled
-    /// never-TRUE, and not for a unique-key singleton lookup (see
-    /// <see cref="PinsUniqueKey"/>) — probed 2026-09-26 against SQL Server
-    /// 2025, where <c>UPDATE t SET v = 1/0 WHERE pk = 99</c> affects nothing
-    /// and <c>… WHERE id = 99</c> over a heap raises.
+    /// The conjuncts of <paramref name="where"/> whose runtime constants a
+    /// single-table UPDATE / DELETE over <paramref name="table"/> evaluates
+    /// before any row, as a table-reading SELECT does, and through
+    /// <paramref name="assigns"/> whether its SET list's run then too: none
+    /// under a WHERE settled never-TRUE, and for a unique-key singleton lookup
+    /// (see <see cref="PinsUniqueKey"/>) the key's own values alone — probed
+    /// 2026-09-26 and 2027-01-01 against SQL Server 2025, where over an empty
+    /// table <c>UPDATE t SET v = 1/0 WHERE pk = 99</c> affects nothing, the same
+    /// <c>WHERE id = 99</c> of a heap raises, and so does
+    /// <c>UPDATE t SET v = 1 WHERE pk = 'a'</c>.
     /// </summary>
-    internal static bool MutationPlanStarts(HeapTable table, BooleanExpression? where) =>
-        where is null || (!where.IsNeverTrue && BuildBaseTableSeekSource(table) is var source
-            && !PinsUniqueKey(table, source, [where], out _) && !ContradictsItself([source], [], [where]));
+    internal static List<BooleanExpression> WriteStartPredicates(HeapTable table, BooleanExpression? where, out bool assigns)
+    {
+        assigns = where is null;
+        if (where is null || where.IsNeverTrue)
+            return [];
+        var source = BuildBaseTableSeekSource(table);
+        if (ContradictsItself([source], [], [where]))
+            return [];
+        if (PinsUniqueKey(table, source, [where], out var keyEqualities))
+            return keyEqualities;
+        assigns = true;
+        return BesidesStartupTests(table, where);
+    }
 
     private static bool KeyColumnsCovered(int[] keyOrdinals, HashSet<int> available)
     {

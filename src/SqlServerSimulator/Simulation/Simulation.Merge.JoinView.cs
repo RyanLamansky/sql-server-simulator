@@ -45,6 +45,9 @@ partial class Simulation
 
         public readonly bool ChecksOption = chain.HasCheckOptionAlong(path);
 
+        /// <summary>The view as one over <see cref="Table"/> alone, where something on the way there limits or numbers its rows (<see cref="LimitedJoinTarget(BatchContext, View, JoinViewChain, int[], MultiPartName, bool)"/>).</summary>
+        public View? Limited;
+
         /// <summary>
         /// Per view column, whether the statement reads it, the rest going
         /// uncomputed as a read of the view leaves them — save one projecting
@@ -182,7 +185,7 @@ partial class Simulation
         }
 
         _ = batch.AcquireDataLockIfApplicable(table, default, isWrite: true);
-        return new JoinViewMergePlan(chain, path, table, viewToBase, assigned);
+        return new JoinViewMergePlan(chain, path, table, viewToBase, assigned) { Limited = LimitedJoinTarget(batch, view, chain, path, writtenName) };
     }
 
     /// <summary>
@@ -211,6 +214,19 @@ partial class Simulation
         var addresses = new RowAddressMap();
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
         var snapshot = TargetSnapshot(batch, table, where: null);
+        if (plan.Limited is { } limited)
+        {
+            foreach (var (row, found) in batch.ReadForWrite(limited, () => ViewRowsWithAddresses(batch, limited)))
+            {
+                if (snapshot is null && found is var (page, at))
+                {
+                    plan.HeldRows.Add((page, at));
+                    _ = batch.HoldTargetRowForUpdate(table, page, at);
+                }
+                Insert(row[..viewRows.Columns.Length], found);
+            }
+            return;
+        }
 
         // Hoisted scaffolding: one mutable tuple slot and one resolver per
         // level, reused across the walk and the reads of single rows.
@@ -312,10 +328,18 @@ partial class Simulation
                     values[i] = SqlValue.Null(columns[i].Type);
                     continue;
                 }
-                var value = resolvers[topLevel](names[i]);
-                values[i] = value.Type == columns[i].Type ? value
-                    : value.IsNull ? SqlValue.Null(columns[i].Type)
-                    : value.CoerceTo(columns[i].Type);
+                values[i] = resolvers[topLevel](names[i]);
+            }
+            Insert(values, address);
+        }
+
+        void Insert(SqlValue[] values, (int Page, int Slot)? address)
+        {
+            var columns = viewRows.Columns;
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (values[i].Type != columns[i].Type)
+                    values[i] = values[i].IsNull ? SqlValue.Null(columns[i].Type) : values[i].CoerceTo(columns[i].Type);
             }
             var slot = viewRows.Heap.Insert(RowEncoder.EncodeRow(viewRows.StoredColumns, ProjectStoredValues(viewRows, values), viewRows.Heap), undoLog: null);
             plan.Addresses[slot] = address;
@@ -349,6 +373,15 @@ partial class Simulation
     {
         var batch = context.Batch;
         var table = plan.Table;
+        if (plan.Limited is { IsWindowed: true } numbered && output is not null)
+        {
+            var body = YieldingBody.Of(batch, numbered, numbered);
+            output.VisitTargetReads(name =>
+            {
+                if (numbered.OrdinalOf(name) is >= 0 and var ordinal && body.ReadsWindow(ordinal))
+                    throw new NotSupportedException($"A MERGE's OUTPUT reading a window function's column of '{numbered.Name}', which joins, isn't modeled.");
+            });
+        }
         var baseInserts = new List<(SqlValue[] NewValues, SqlValue[]? SourceValues)>(pendingInserts.Count);
         var baseUpdates = new List<(int Page, int Slot, SqlValue[] OldValues, SqlValue[] NewValues, SqlValue[]? SourceValues)>(pendingUpdates.Count);
         var baseDeletes = new List<(int Page, int Slot, SqlValue[] OldValues, SqlValue[]? SourceValues)>(pendingDeletes.Count);

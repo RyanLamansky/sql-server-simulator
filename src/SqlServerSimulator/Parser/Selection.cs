@@ -260,6 +260,21 @@ internal sealed partial class Selection
     internal bool CarriesRowAddresses;
 
     /// <summary>
+    /// The sources of a plan like that reading several, whose rows carry the
+    /// address of the one a write goes through
+    /// (<see cref="BatchContext.WritesThrough"/>); null for any other plan.
+    /// </summary>
+    internal FromSource[]? JoinedSources;
+
+    /// <summary>
+    /// For a plan like that numbering its rows, its select list over the rows
+    /// handed over alone as those of the source at a place of its
+    /// <c>FROM</c>, each once however many rows of a join show it and with its
+    /// address at its end (<see cref="RowAddress"/>); null for any other plan.
+    /// </summary>
+    internal Func<BatchContext, int, FromSource, IEnumerable<SqlValue[]>>? WindowsOver;
+
+    /// <summary>
     /// Set on a parenthesized set-operation branch whose <c>ORDER BY</c>
     /// chooses the rows its <c>TOP</c> or <c>OFFSET</c> takes, which a nested
     /// query's branch may carry where a bare one may not.
@@ -747,7 +762,8 @@ internal sealed partial class Selection
     /// per-batch / per-session / per-database access.
     /// </summary>
     public SimulatedSqlResultSet Execute(BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver = null) =>
-        batch.RowAddressProbe is { } probe && !ReferenceEquals(probe, this) && this.CarriesRowAddresses
+        batch.RowAddressProbe is { } probe && !ReferenceEquals(probe, this)
+            && (this.CarriesRowAddresses || (this.JoinedSources is { } joined && Array.Exists(joined, batch.WritesThrough)))
             && batch.CurrentStatement.RowAddresses is { } addresses
             ? this.ExecuteCarryingRowAddresses(batch, outerResolver, addresses)
             : this.ExecuteRows(batch, outerResolver);
@@ -758,10 +774,12 @@ internal sealed partial class Selection
             : new SimulatedSqlResultSet(this.Schema, this.ColumnNames, this.rowSource!(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, LegacyLobTables = this.LegacyLobTables, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
 
     /// <summary>
-    /// Runs this plan with the heap address of its first FROM source's row
-    /// appended to every row it yields, as a <c>bigint</c>
-    /// <see cref="RowLocator.Unpack"/> reads (NULL when that source's row came
-    /// from no heap). The address is projected alongside the body's own
+    /// Runs this plan with the heap address of its first FROM source's row, or
+    /// of a join's the one the write goes through
+    /// (<see cref="BatchContext.WritesThrough"/>), appended to every row it
+    /// yields, as a <c>bigint</c> <see cref="RowLocator.Unpack"/> reads (NULL
+    /// when that source's row came from no heap, or the join extends it with
+    /// NULLs). The address is projected alongside the body's own
     /// columns, so it passes through a <c>TOP</c>, a sort or a window function
     /// with the row it belongs to — what a write through a row-limited or
     /// windowed body needs to find the base row behind each row it yields. A
@@ -774,6 +792,29 @@ internal sealed partial class Selection
         batch.CurrentStatement.RowAddresses ??= new();
         return [.. this.Execute(batch).RowValues];
     }
+
+    // Apart from the parse, whose state a plan the cache keeps may not reach.
+    private static Func<BatchContext, int, FromSource, IEnumerable<SqlValue[]>> OverRowsOf(
+        ViewUpdatabilityProfile body, string[] columnNames, List<WindowExpression> windows, SqlType[] operandTypes, SqlType[] resultTypes) =>
+        (batch, place, rows) =>
+        {
+            var sources = (FromSource[])body.Sources.Clone();
+            sources[place] = rows;
+            List<BooleanExpression> excluders = [.. body.Excluders];
+            if (sources.Length > 1)
+                excluders.Add(new FirstOfEachRow(place));
+            (sources, var joins) = MaterializeAndJoin(sources, body.Joins, excluders, batch, outerResolver: null);
+            return ProjectWindowedRows(
+                sources, joins, [.. body.Projections, new RowAddress(place)], excluders, columnNames, orderBy: [], distinct: false, top: default, offsetCount: null, fetchCount: null,
+                windows, operandTypes, resultTypes, writesRows: false, batch, outerResolver: null);
+        };
+
+    /// <summary>
+    /// The address a plan over <paramref name="sources"/> appends to its rows:
+    /// its one source's, or of a join's the one the write goes through.
+    /// </summary>
+    private static RowAddress AddressOfWritten(FromSource[] sources, BatchContext batch) =>
+        new(sources.Length == 1 ? 0 : Math.Max(Array.FindIndex(sources, batch.WritesThrough), 0));
 
     /// <summary>
     /// The <see cref="BatchContext.RowAddressProbe"/> a joined write installs

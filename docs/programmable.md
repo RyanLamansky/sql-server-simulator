@@ -548,6 +548,9 @@ DELETE never fires Msg 550 (a row leaving the view is fine).
 **OUTPUT through a view** (probed 2026-09-27 against SQL Server 2025): `INSERTED` / `DELETED` are the **view's** columns, in its order and under its names — `INSERTED.*` expands to them, a base column the view renamed or doesn't project is Msg 207, and the view's own name as a qualifier is Msg 4104.
 A derived column is computed from the written row (`Simulation.ViewOutput.cs` runs each level's projection down the chain to the base row), and only when the clause names it: `OUTPUT inserted.id` succeeds where `OUTPUT inserted.q` over a `10 / a` column raises Msg 8134 and rolls the statement back.
 A masked column masks as the view reads it, to the client and into an `INTO` target.
+A window's column real computes again there, over the rows written: `DELETE d OUTPUT deleted.rn WHERE rn = 4` answers 1, and two rows numbered 2 and 4 come out as 1 and 2, where the `WHERE` and `SET` read the body's own numbers (`NumberWrittenRows`); `INSERTED` may not name one, Msg 404 (probed 2027-01-01 against SQL Server 2025).
+A row several of a join's rows show counts once there.
+A window another view, CTE or derived table under the one written computes raises `NotSupportedException`, as a `MERGE` into a joined view does for any window's column.
 The base table's AFTER triggers refuse an `OUTPUT` without `INTO` (Msg 334), and the message names that **base table**, not the view.
 Through a join view `INSERTED` may name only columns reading nothing but the table written — a column of the other table, or one derived from both, is **Msg 404** (`The column reference "inserted.n" is not allowed because it refers to a base table that is not being modified in this statement.`, the view's own spelling, lowercase `inserted` whatever was written), one per column and ahead of any Msg 207 the clause also raises — while `DELETED` reads each row's join as it stood, the other table's columns included.
 Under an `INSTEAD OF` trigger the rows are the trigger's pseudo-table rows — see [`triggers.md`](triggers.md#instead-of-on-views).
@@ -637,6 +640,10 @@ Dedupe is what makes a base row appearing in several join tuples take the SET **
 When the SET reads the many side, the tuple it lands on is undefined in real and the first one here — the walk's order, the same rule the alias-form joined UPDATE follows.
 Through an outer-join view the preserved side is writable on a NULL-extended row while the nullable side has nothing to write and the statement affects zero rows rather than raising (probe-confirmed).
 
+**A join that limits or numbers its rows** writes the rows its body yields alone, each base row once: `WITH d AS (SELECT TOP (1) j.id, j.v FROM job j JOIN queue q ON … ORDER BY j.due) UPDATE d SET v = 1` writes one row, as does one over a `TOP` a source of the join holds (probed 2027-01-01 against SQL Server 2025).
+Walking the join can't tell which those are, so once the `SET` list has named the table, the view stands for one over that table alone (`LimitedJoinTarget`, `View.WritingOnly`) and takes the single-table path: its body runs once carrying the address of the written source's row (`BatchContext.WritesThrough`), and the other tables' columns are what its rows hold.
+A `DELETE` goes the same way through a join reading one table beside sources that build their rows, `VALUES` or a `SELECT` without a `FROM`, as a CTE computing with `CROSS APPLY (VALUES (LOWER(t.name))) x(k)` does (`LoneTableTarget`; probed 2027-01-01); over two tables it is Msg 4405.
+
 **WITH CHECK OPTION** covers the body's WHERE *and* the join at every level that carries one: the written row must find a join partner and pass every WHERE from the bottom up through that level.
 `ChainRowRemainsVisible` re-runs the join with the target source narrowed to the one written row, so a row that changed which partner it matches is judged on its new partner — real accepts exactly that, and refuses a value that leaves the WHERE or a join key that matches nothing (all three probe-confirmed, on INSERT as on UPDATE).
 Only the **highest** CHECK OPTION level is evaluated, since visibility there implies visibility at every level below.
@@ -674,7 +681,6 @@ The rules the translation adds, each probed 2026-09-28:
 **Not modeled yet**:
 - `OUTPUT` through a join view whose written table sits under a **nested join view** raises `NotSupportedException`, for UPDATE, INSERT and MERGE alike.
   Under a single-table view source it ships: `INSERTED` computes that view's row from the written one, a derived column included, and `DELETED` reads the row's own join tuple (probed 2026-09-30 against SQL Server 2025).
-- A join view or CTE whose body takes a `TOP` over a join of one written table (`WITH c AS (SELECT TOP (1) a.k, a.v FROM a CROSS JOIN b ORDER BY a.k) UPDATE c …`) writes every row its join shows where real writes the row the limit chose, and a `DELETE` through it is Msg 4405 where real deletes that row (probed 2026-10-11 against SQL Server 2025).
 - The broken-chain check gathers only the outermost chain's own base tables, and real reports the SELECT and the write denials together where the simulator raises the first.
 - `WITH CHECK OPTION` over a join of the written table with itself is judged against the table as it was: `INSERT` through `SELECT d.id, d.k FROM a x JOIN a d ON d.id = x.id … WITH CHECK OPTION` is Msg 550 where real, which judges the rows once all are written, inserts it (probed 2026-12-30 against SQL Server 2025).
 - A write through a view that left-joins a partitioned view is Msg 4405, where real writes the table beside it (probed 2026-12-30).

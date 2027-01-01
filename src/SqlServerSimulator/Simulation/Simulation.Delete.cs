@@ -53,6 +53,11 @@ partial class Simulation
         RejectQueryAfterDeleteTarget(context);
         if (leadingView is not null && RouteViewWrite(context.Batch, leadingView, TriggerActions.Delete) == DmlViewRoute.Refused)
         {
+            if (LoneTableTarget(context.Batch, leadingView, leadingIdent) is { } lone)
+                (leadingView, leadingTable) = (lone, lone.BaseTable);
+        }
+        if (leadingView is { BaseTable: null } && RouteViewWrite(context.Batch, leadingView, TriggerActions.Delete) == DmlViewRoute.Refused)
+        {
             var refusal = NonUpdatableViewError(leadingView, leadingIdent.ToString(), delete: true);
             context.MoveNextOptional();
             return ReadPastRefusedViewWrite(context, leadingIdent, leadingView, refusal, isUpdate: false) ? new SimulatedNonQuery(0) : throw refusal;
@@ -270,11 +275,11 @@ partial class Simulation
             // TOP (0) reads no row at all, so nothing per row can raise either.
             rows = [];
         }
-        else if (where is not null && Selection.MutationPlanStarts(table, where))
+        else if (where is not null)
         {
             // Real evaluates the WHERE's runtime constants as its plan starts,
             // so `DELETE t WHERE id = 1/0` raises over an empty table.
-            RunUpdateStartupConstants(context, table, Selection.BesidesStartupTests(table, where), []);
+            RunUpdateStartupConstants(context, table, Selection.WriteStartPredicates(table, where, out _), []);
         }
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null, plan.TargetName, where);
         // A statement whose client reads its OUTPUT rows as they come deletes
@@ -340,6 +345,7 @@ partial class Simulation
         if (positionedCursor is null)
             CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
 
+        NumberWrittenRows(context.Batch, sourceView, table, output, deleted);
         return CommitDelete(context, table, deleted, output, sourceView, rowsLocked: true);
 
         // Judges the row the walk met last and keeps it, judged again should
@@ -494,6 +500,7 @@ partial class Simulation
             }
 
             fullOld = needsFull ? fullValues : null;
+            NoteYieldedRow(context.Batch, sourceView, fullOld, viewRow);
             return true;
         }
     }

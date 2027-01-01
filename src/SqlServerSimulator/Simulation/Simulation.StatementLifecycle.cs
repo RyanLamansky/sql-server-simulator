@@ -1150,6 +1150,10 @@ partial class Simulation
                 {
                     return;
                 }
+                else if (token.StartIndex >= resumeAt && parens <= 0 && kind is Keyword.Exec or Keyword.Execute && previous is not null and not ReservedKeyword && LeadsToSelect(parser))
+                {
+                    return;
+                }
                 switch (token)
                 {
                     case Operator { Character: '(' }:

@@ -51,9 +51,9 @@ internal static class RowLocator
     public static MultiPartName TextPointerName(MultiPartName column) =>
         column.WithLeaf(TextPointerMarker + column.Leaf);
 
-    /// <summary>The name the address of FROM source <paramref name="sourceIndex"/>'s current row resolves as.</summary>
-    public static MultiPartName AddressName(int sourceIndex) =>
-        new(AddressMarker + sourceIndex.ToString(CultureInfo.InvariantCulture));
+    /// <summary>The name the address of the current row of the FROM source written at <paramref name="place"/> resolves as.</summary>
+    public static MultiPartName AddressName(int place) =>
+        new(AddressMarker + place.ToString(CultureInfo.InvariantCulture));
 
     public static bool IsLocatorName(MultiPartName name) =>
         name.Leaf is [TextPointerMarker or AddressMarker, ..];
@@ -62,15 +62,18 @@ internal static class RowLocator
     /// Binds a locator name across <paramref name="sources"/>: <c>(-2 - s, c)</c>
     /// for a text pointer of source <c>s</c>'s column <c>c</c>, <c>(-2 - s, -1)</c>
     /// for source <c>s</c>'s address, or <c>(-1, -1)</c> when the column is
-    /// the enclosing scope's.
+    /// the enclosing scope's. An address is asked for by the source's
+    /// <see cref="FromSource.WrittenPlace"/>, since a join runs its sources in
+    /// an order of its own.
     /// </summary>
     public static (int SourceIndex, int ColumnIndex) Find(FromSource[] sources, MultiPartName name)
     {
         var leaf = name.Leaf;
         if (leaf[0] == AddressMarker)
         {
-            var index = int.Parse(leaf.AsSpan(1), CultureInfo.InvariantCulture);
-            return index < sources.Length ? (-2 - index, -1) : (-1, -1);
+            var place = int.Parse(leaf.AsSpan(1), CultureInfo.InvariantCulture);
+            var index = sources.Length == 1 ? 0 : Array.FindIndex(sources, source => source.WrittenPlace == place);
+            return index >= 0 ? (-2 - index, -1) : (-1, -1);
         }
         var (s, c) = Selection.FindSourceColumn(sources, name.WithLeaf(leaf[1..]));
         return s < 0 ? (-1, -1) : (-2 - s, c);
@@ -218,14 +221,14 @@ internal sealed class RowAddressMap(bool newestOnly = false)
 }
 
 /// <summary>
-/// The address of FROM source <c>sourceIndex</c>'s current row, as a
-/// <c>bigint</c> <see cref="RowLocator.Pack"/> reads back — the column
+/// The address of the current row of the FROM source written at
+/// <paramref name="place"/>, as a <c>bigint</c> <see cref="RowLocator.Pack"/> reads back — the column
 /// <see cref="Selection.ExecuteWithRowAddresses"/> appends to a body's
 /// projection. Never parsed from text.
 /// </summary>
-internal sealed class RowAddress(int sourceIndex) : Expression
+internal sealed class RowAddress(int place) : Expression
 {
-    private readonly MultiPartName name = RowLocator.AddressName(sourceIndex);
+    private readonly MultiPartName name = RowLocator.AddressName(place);
 
     public override SqlValue Run(RuntimeContext runtime) => runtime.ResolveColumn(this.name);
 
@@ -234,4 +237,26 @@ internal sealed class RowAddress(int sourceIndex) : Expression
     internal override string DebugDisplay() => $"ROW_ADDRESS({this.name.Leaf[1..]})";
 
     internal override void Describe(NodeShape shape) => shape.Local(this.name.Leaf);
+}
+
+/// <summary>
+/// Passes the first joined row that shows each row of the FROM source written
+/// at <paramref name="place"/>, and none that shows no row of it — a filter for
+/// one run, which it keeps the rows met in, so it goes last of the filters.
+/// Never parsed from text.
+/// </summary>
+internal sealed class FirstOfEachRow(int place) : BooleanExpression
+{
+    private readonly RowAddress address = new(place);
+    private readonly HashSet<long> met = [];
+
+    public override bool? Run(RuntimeContext runtime) => this.address.Run(runtime) is { IsNull: false } row && this.met.Add(row.AsInt64);
+
+    internal override string DebugDisplay() => $"FIRST_OF_EACH({this.address.DebugDisplay()})";
+
+    internal override void Describe(NodeShape shape) => shape.Local(this.met).Child(this.address);
+
+    internal override bool ParallelSafe => false;
+
+    internal override void VisitOperandExpressions(Action<Expression> visitor) => visitor(this.address);
 }

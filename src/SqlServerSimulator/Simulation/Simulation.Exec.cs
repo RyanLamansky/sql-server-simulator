@@ -868,8 +868,14 @@ partial class Simulation
         // no keyword starts: `EXEC LogError THROW` passes 'THROW', and the
         // error it meant to raise again is lost (probed 2026-12-31 against SQL
         // Server 2025).
-        if (IsStatementBoundary(context.Token) && context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.Throw })
+        // Nor does a query in parentheses, the next statement, which `EXEC p
+        // (SELECT id FROM t)` runs beside the procedure it was meant to be
+        // handed to (probed 2027-01-01).
+        if ((IsStatementBoundary(context.Token) && context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.Throw })
+            || LeadsToSelect(context))
+        {
             return arguments;
+        }
 
         var sawNamed = false;
         var seenNames = new HashSet<string>(batch.CurrentDatabase.Collation);
@@ -919,6 +925,22 @@ partial class Simulation
             break;
         }
         return arguments;
+    }
+
+    /// <summary>
+    /// Whether a parenthesis opens at the cursor, and it or one inside it on a
+    /// <c>SELECT</c>: the statement after an <c>EXEC</c>.
+    /// </summary>
+    private static bool LeadsToSelect(ParserContext context)
+    {
+        if (context.Token is not Operator { Character: '(' })
+            return false;
+        var opening = context.SaveCheckpoint();
+        while (context.Token is Operator { Character: '(' })
+            context.MoveNextOptional();
+        var selects = context.Token is ReservedKeyword { Keyword: Keyword.Select };
+        context.RestoreCheckpoint(opening);
+        return selects;
     }
 
     /// <summary>

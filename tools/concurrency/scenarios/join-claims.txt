@@ -1,0 +1,29 @@
+-- work claimed off a queue by the first rows of a body that joins it
+@hint: no hint = 
+@hint: UPDLOCK = with (updlock)
+@hint: READPAST = with (readpast)
+@hint: UPDLOCK READPAST = with (updlock, readpast)
+@hint: ROWLOCK UPDLOCK READPAST = with (rowlock, updlock, readpast)
+@body: a CTE = with d as (select top (1) j.id, j.state from jobs j {hint} join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+@body: a derived table = update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j {hint} join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+@body: numbered rows = with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j {hint} join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+@body: a nested limit = with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs {hint} where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+
+## two claims through {body}, {hint}
+S: create table queues (id int not null primary key, name varchar(10) not null); insert queues values (1, 'a'), (2, 'b'); create table jobs (id int not null primary key, queue int not null, state int not null); insert jobs values (1, 1, 0), (2, 2, 0), (3, 1, 0)
+A: begin tran; {body}
+B: begin tran; {body}
+waits
+A: commit
+B?
+B: commit
+O: select id, state from jobs order by id
+
+## two claims through {body}, {hint}, the first rolled back
+S: create table queues (id int not null primary key, name varchar(10) not null); insert queues values (1, 'a'), (2, 'b'); create table jobs (id int not null primary key, queue int not null, state int not null); insert jobs values (1, 1, 0), (2, 2, 0), (3, 1, 0)
+A: begin tran; {body}
+B: begin tran; {body}
+A: rollback
+B?
+B: commit
+O: select id, state from jobs order by id

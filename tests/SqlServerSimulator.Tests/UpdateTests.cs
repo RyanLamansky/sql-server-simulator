@@ -31,6 +31,30 @@ public sealed class UpdateTests
         return values;
     }
 
+    /// <summary>
+    /// A write seeking its one row by key computes the key's value as it
+    /// starts, so one that fails is an error over an empty table too, where the
+    /// values it would have set stay uncomputed (probed 2027-01-01 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update e set v = 1 where id = 'a'", 245)]
+    [DataRow("declare @x nvarchar(50) = N'a'; delete e where id = @x", 245)]
+    [DataRow("declare @x nvarchar(50) = N'a'; update e set v = 1 where v = 1 and id = @x", 245)]
+    [DataRow("declare @z int = 0; delete e where id = 1 / @z", 8134)]
+    [DataRow("with c as (select * from e) delete c where id = 'a'", 245)]
+    [DataRow("declare @z int = 0; update e set v = 1 / @z where id = 9", 0)]
+    [DataRow("declare @z int = 0; delete e where id = 9 and v = 1 / @z", 0)]
+    public void WriteByKey_ComputesTheKeyOverNoRows(string write, int number)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table e (id int primary key, v int)");
+        if (number == 0)
+            _ = simulation.ExecuteNonQuery(write);
+        else
+            _ = simulation.AssertSqlError(write, number);
+    }
+
     [TestMethod]
     public void Update_BasicWhere_OneRow()
     {

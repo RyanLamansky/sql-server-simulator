@@ -254,7 +254,7 @@ partial class Simulation
     /// wait for its tables before the <c>LOCK_TIMEOUT</c> of its own batch is set.
     /// </summary>
     internal Selection ParseViewBodyPlan(BatchContext outerBatch, View view) =>
-        view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, bindsOnly: false);
+        view.WrittenBody ?? view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, bindsOnly: false);
 
     private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool bindsOnly, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false, Selection.TableHintInfo lockHints = default, bool locksForOuter = false, bool declaresCursor = false, bool keepsNames = false)
     {
@@ -380,6 +380,8 @@ partial class Simulation
             // that boundary) or of an object with another owner: the caller
             // needs its own rights there (probe-confirmed).
             PermissionEnforcement.CheckModuleBodyReads(outerBatch, view, view.Schema.Database, bodySelection);
+            if (outerBatch.WrittenSourceOf(view) is { } writtenPlace)
+                innerBatch.WrittenSource = bodySelection.UpdatabilityProfile!.Sources[writtenPlace];
             // A referencing statement's pushed WHERE conjuncts land here, after
             // the body bound (so its own errors report as they always did) and
             // after the permission check (which reads the body as written). A

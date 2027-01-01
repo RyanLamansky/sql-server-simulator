@@ -142,6 +142,14 @@ internal sealed class StatementContext
     public RowAddressMap? RowAddresses;
 
     /// <summary>
+    /// For a write through a body numbering its rows or joining them, the row
+    /// it yielded for each base row judged, by the base row's decoded values:
+    /// what <c>DELETED</c> and a <c>MERGE</c>'s clauses read of a column the
+    /// base row alone can't compute. Null for any other statement.
+    /// </summary>
+    public Dictionary<SqlValue[], SqlValue[]>? YieldedRows;
+
+    /// <summary>
     /// Existing rows' key tuples for each unique index or constraint whose key
     /// names a <em>non-persisted computed</em> column, keyed by the index /
     /// constraint instance (reference identity). Such a key can't be seeked —
@@ -947,6 +955,7 @@ internal sealed class StatementContext
         this.OrderedSequenceDraws = null;
         this.AutoOpenedKeys = null;
         this.RowAddresses = null;
+        this.YieldedRows = null;
         this.CatalogViewRows = null;
         this.HandleIndex = null;
         this.UserCatalogRowCounts = null;

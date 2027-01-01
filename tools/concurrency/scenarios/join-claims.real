@@ -1,0 +1,576 @@
+## two claims through a CTE, no hint #b6cb3f47
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a CTE, UPDLOCK #fd439920
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a CTE, READPAST #d9e5615a
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a CTE, UPDLOCK READPAST #9e39558f
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a CTE, ROWLOCK UPDLOCK READPAST #d216dd61
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a derived table, no hint #3e61ef98
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a derived table, UPDLOCK #fedaac9a
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a derived table, READPAST #f18e92e1
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a derived table, UPDLOCK READPAST #d567a6aa
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a derived table, ROWLOCK UPDLOCK READPAST #c21721c7
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through numbered rows, no hint #8d41c178
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j  join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j  join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through numbered rows, UPDLOCK #fcd49a9e
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through numbered rows, READPAST #d437bb1c
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through numbered rows, UPDLOCK READPAST #6371309f
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through numbered rows, ROWLOCK UPDLOCK READPAST #e2d3ebdb
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a nested limit, no hint #d5dd4faa
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs  where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs  where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a nested limit, UPDLOCK #57822e11
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 1 rows [2] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a nested limit, READPAST #5cd42b3a
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a nested limit, UPDLOCK READPAST #dfa6f384
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a nested limit, ROWLOCK UPDLOCK READPAST #34511a97
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (rowlock, updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (rowlock, updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+waits
+  none
+A: commit
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|1 3|0]
+
+## two claims through a CTE, no hint, the first rolled back #43cfb4bf
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through a CTE, UPDLOCK, the first rolled back #b524b39e
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through a CTE, READPAST, the first rolled back #28af492d
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a CTE, UPDLOCK READPAST, the first rolled back #77300f4a
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a CTE, ROWLOCK UPDLOCK READPAST, the first rolled back #b6c0c60b
+A: begin tran; with d as (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a derived table, no hint, the first rolled back #855cdb12
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j  join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through a derived table, UPDLOCK, the first rolled back #2431a87f
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through a derived table, READPAST, the first rolled back #2c4e0802
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a derived table, UPDLOCK READPAST, the first rolled back #3764e857
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a derived table, ROWLOCK UPDLOCK READPAST, the first rolled back #307a0c27
+A: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  A: 1 rows [1] 1 affected
+B: begin tran; update d set state = 1 output inserted.id from (select top (1) j.id, j.state from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.id) d
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through numbered rows, no hint, the first rolled back #7cf0694f
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j  join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j  join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through numbered rows, UPDLOCK, the first rolled back #4d1b0969
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through numbered rows, READPAST, the first rolled back #a414c3c1
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through numbered rows, UPDLOCK READPAST, the first rolled back #834ddbc6
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through numbered rows, ROWLOCK UPDLOCK READPAST, the first rolled back #c34dc187
+A: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select j.id, j.state, row_number() over (order by j.id) rn from jobs j with (rowlock, updlock, readpast) join queues q on q.id = j.queue where j.state = 0) update d set state = 1 output inserted.id where rn = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a nested limit, no hint, the first rolled back #78d6c902
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs  where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs  where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through a nested limit, UPDLOCK, the first rolled back #69806d00
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|1 2|0 3|0]
+
+## two claims through a nested limit, READPAST, the first rolled back #2bed1b72
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a nested limit, UPDLOCK READPAST, the first rolled back #f0deb2ba
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+
+## two claims through a nested limit, ROWLOCK UPDLOCK READPAST, the first rolled back #d1dfeed3
+A: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (rowlock, updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: begin tran; with d as (select x.id, x.state, q.name from (select top (1) id, queue, state from jobs with (rowlock, updlock, readpast) where state = 0 order by id) x join queues q on q.id = x.queue) update d set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+O: select id, state from jobs order by id
+  3 rows [1|0 2|1 3|0]
+

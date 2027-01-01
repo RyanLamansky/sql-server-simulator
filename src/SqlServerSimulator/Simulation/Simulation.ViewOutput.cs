@@ -1,4 +1,5 @@
 using SqlServerSimulator.Parser;
+using SqlServerSimulator.Parser.Expressions;
 using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 
@@ -72,7 +73,8 @@ partial class Simulation
     /// column is read off one through the chain's projections.
     /// </summary>
     private static ViewOutputShape SingleBaseViewOutputShape(BatchContext batch, View view, MultiPartName writtenName, HeapTable table) =>
-        new(ViewColumnsFor(batch, view, writtenName), SingleBaseViewReader(batch, view, table), insertedRefused: null);
+        ReadsYieldedRows(view) ? YieldedRowOutputShape(batch, view, writtenName, table)
+            : new(ViewColumnsFor(batch, view, writtenName), SingleBaseViewReader(batch, view, table), insertedRefused: null);
 
     /// <summary>
     /// A view's columns as a write through it reads them — re-bound, so a
@@ -80,7 +82,7 @@ partial class Simulation
     /// are the ones its definition recorded.
     /// </summary>
     private static HeapColumn[] ViewColumnsFor(BatchContext batch, View view, MultiPartName writtenName) =>
-        view.UnstoredBody is null ? batch.Connection.Simulation.BindViewColumns(batch, view, writtenName, out _) : view.OutputColumns;
+        view is { UnstoredBody: null, WrittenBody: null } ? batch.Connection.Simulation.BindViewColumns(batch, view, writtenName, out _) : view.OutputColumns;
 
     /// <summary>
     /// Reads a view column off a row of the one base table the view's chain
@@ -235,11 +237,13 @@ partial class Simulation
     /// <summary>
     /// Whether column <paramref name="ordinal"/> of the chain's level
     /// <paramref name="level"/> reads, anywhere down the chain, a column of a
-    /// bottom source other than <paramref name="targetIndex"/>.
+    /// bottom source other than <paramref name="targetIndex"/>, or the rows
+    /// beside its own, as a window does.
     /// </summary>
     private static bool JoinViewColumnReadsOtherSource(BatchContext batch, JoinViewChain chain, int level, int ordinal, int targetIndex)
     {
         var readsOther = false;
+        chain.Profiles[level].Projections[ordinal].Walk(ref readsOther, static (node, _, ref windowed) => !(windowed |= node is WindowExpression));
         chain.Profiles[level].Projections[ordinal].VisitColumnReferences(name =>
         {
             if (readsOther)

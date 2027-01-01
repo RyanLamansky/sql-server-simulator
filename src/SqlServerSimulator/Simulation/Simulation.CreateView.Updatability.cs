@@ -441,8 +441,13 @@ partial class Simulation
         body.HasWindows
         || (body.UpdatabilityProfile is { Sources: [var source] } && source.UpdatableView() is { IsWindowed: true });
 
-    // Whether a write through the view reaches only the rows its body numbers or limits.
-    private static bool IsRowSelective([NotNullWhen(true)] View? view) => view is { IsWindowed: true } or { IsRowLimited: true };
+    // Whether a write through the view reaches only the rows its body numbers,
+    // limits or joins, which running it finds.
+    private static bool IsRowSelective([NotNullWhen(true)] View? view) => view is { IsWindowed: true } or { IsRowLimited: true } or { WrittenSources: not null };
+
+    // Whether a column no base column of its table answers is read off the row
+    // its body yielded, where the base row alone can't compute it.
+    private static bool ReadsYieldedRows(View view) => view.IsWindowed || view.WrittenSources is not null;
 
     /// <summary>
     /// Whether the body of <paramref name="view"/>, read once for the rows a
@@ -489,13 +494,17 @@ partial class Simulation
             templates = Selection.TargetTemplates(sources, [], where, targetIndex: 0, batch);
         }
         var passes = templates is null ? null : Selection.RowTest(templates, batch);
-        foreach (var (row, address) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, ColumnsStatementNames(context, view), out _, sources, targetIndex: 0, templates, where, defers: false)))
+        foreach (var (row, found) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, ColumnsStatementNames(context, view), out _, sources, targetIndex: 0, templates, where, defers: false)))
         {
+            // A join's row may hold none of the table written, and a row of it
+            // several of the join's show is written by the first.
+            if (found is not { } address)
+                continue;
             // A row the WHERE turns away by its number is let go unwritten.
             if (passes is null || Passes(passes, row))
-                rows[address!.Value] = row;
-            else
-                batch.LetGoTargetRow(view.BaseTable!, address!.Value.Page, address.Value.Slot);
+                _ = rows.TryAdd(address, row);
+            else if (!rows.ContainsKey(address))
+                batch.LetGoTargetRow(view.BaseTable!, address.Page, address.Slot);
         }
         return rows;
 
@@ -592,7 +601,7 @@ partial class Simulation
         deferred = null;
         if (computes is not null)
         {
-            if (defers && body.DeferrableColumns() is { } offered)
+            if (defers && view.WrittenSources is null && body.DeferrableColumns() is { } offered)
             {
                 for (var c = 0; c < computes.Length && c < offered.Length; c++)
                 {

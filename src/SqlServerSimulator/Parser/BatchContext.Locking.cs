@@ -62,6 +62,19 @@ internal sealed partial class BatchContext
     /// </summary>
     private Schemas.View? writtenBody;
 
+    /// <summary>The source of the join view's body this batch runs that a write goes through (<see cref="WritesThrough"/>); null for any other.</summary>
+    internal FromSource? WrittenSource;
+
+    /// <summary>
+    /// Whether the write reading its target's rows goes through
+    /// <paramref name="source"/>, one of a join's, to the table it writes
+    /// (<see cref="Schemas.View.WrittenSources"/>).
+    /// </summary>
+    internal bool WritesThrough(FromSource source) => ReferenceEquals(source, this.WrittenSource) || this.writtenBody?.WrittenSources?.Contains(source) == true;
+
+    /// <summary>Which source of the join view <paramref name="view"/> the write being read for goes through; null where it goes through none.</summary>
+    internal int? WrittenSourceOf(Schemas.View view) => this.writtenBody?.WrittenViews?.TryGetValue(view, out var place) == true ? place : null;
+
     /// <summary>The locks of the statement of another batch this one reads a view's body for (<see cref="ReadForWriteOf"/>); null for a batch's own.</summary>
     private List<(LockResource Resource, LockMode Mode, SessionToken Owner)>? writerLocks;
 

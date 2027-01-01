@@ -182,6 +182,8 @@ partial class Simulation
             return ExecutePartitionedViewUpdate(context, leadingIdent, view, rawAssignments, top, from, targetIndex, partitionedReads ?? []);
         if (RefuseJoinedViewWrite(context, view, sources[targetIndex].WrittenObjectName ?? view.Name, TriggerActions.Update, written, [.. SetColumnNames(rawAssignments)], sources, joins, from.After))
             return new SimulatedNonQuery(0);
+        if (view.BaseTable is null && view.IsJoinUpdatable)
+            view = LimitedJoinTarget(batch, view, leadingIdent, rawAssignments) ?? view;
         if (view.BaseTable is not { } table)
             return ExecuteJoinedJoinViewUpdate(context, written, view, sources, joins, targetIndex, rawAssignments, top, from.After);
 
@@ -257,7 +259,7 @@ partial class Simulation
                 if (snapshot is null && !batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
                     continue;
                 var judged = ReferenceEquals(rowBytes, baseImage) || rowBytes.AsSpan().SequenceEqual(baseImage)
-                    ? JudgeTuple(baseImage)
+                    ? JudgeTuple(address, baseImage)
                     : Rejudge(address, rowBytes);
                 if (judged is not { } entry)
                 {
@@ -281,11 +283,12 @@ partial class Simulation
             }, snapshot: snapshot);
         }
 
+        NumberWrittenRows(batch, view, table, output, affected.Select(static row => (row.PageIndex, row.SlotIndex, row.FullOld)));
         return CommitUpdate(context, table, affected, output, [.. SetColumnOrdinals(assignments)], rowsLocked: true, partners: partners);
 
         // The current tuple's target row's new values, and its old image when
         // something reads that.
-        (SqlValue[] NewValues, SqlValue[]? OldSnapshot) JudgeTuple(byte[] baseImage)
+        (SqlValue[] NewValues, SqlValue[]? OldSnapshot) JudgeTuple((int Page, int Slot) address, byte[] baseImage)
         {
             var fullValues = DecodeFullRow(table, baseImage);
             EvaluateComputedColumns(table, fullValues, batch);
@@ -293,12 +296,13 @@ partial class Simulation
             var newValues = ComputeUpdatedRow(context, table, fullValues, assignments, resolveTuple, setMasks);
             if (view.CheckOptionCheck is { } checkOption && !checkOption(newValues, batch))
                 throw SimulatedSqlException.ViewCheckOptionViolation();
+            NoteYieldedRow(batch, view, oldSnapshotNeeded ? fullValues : null, target.Rows.GetValueOrDefault(address));
             return (newValues, oldSnapshotNeeded ? fullValues : null);
         }
 
         // The row at address as rowBytes, judged again against its partners.
         (SqlValue[] NewValues, SqlValue[]? OldSnapshot)? Rejudge((int Page, int Slot) address, byte[] rowBytes) =>
-            QualifyingTuple(address, rowBytes) is not null ? JudgeTuple(rowBytes) : null;
+            QualifyingTuple(address, rowBytes) is not null ? JudgeTuple(address, rowBytes) : null;
 
         // The first tuple showing the row at address as rowBytes that passes
         // the join and WHERE, made current; null when none does.
@@ -360,6 +364,8 @@ partial class Simulation
             return ExecuteInsteadOfViewDelete(context, InsteadOfTargetName(leadingIdent, sources[0], view), view, top, serializableHint: null, from);
         if (view.PartitionedBase is not null && !HasInsteadOfTrigger(batch, view, TriggerActions.Delete))
             return ExecutePartitionedViewDelete(context, leadingIdent, view, top, from, targetIndex);
+        if (view.BaseTable is null)
+            view = LoneTableTarget(batch, view, leadingIdent) ?? view;
         if (RefuseJoinedViewWrite(context, view, sources[targetIndex].WrittenObjectName ?? view.Name, TriggerActions.Delete, written, setColumns: null, sources, joins, from.After))
             return new SimulatedNonQuery(0);
         var table = view.BaseTable!;
@@ -427,7 +433,7 @@ partial class Simulation
                     batch.LetGoTargetRow(table, address.Page, address.Slot);
                     continue;
                 }
-                deleted.Add((address.Page, address.Slot, FullImage(rowBytes)));
+                deleted.Add((address.Page, address.Slot, FullImage(address, rowBytes)));
                 judgedRows.Add((address.Page, address.Slot, rowBytes));
                 partners?.Note(address, currentTuple);
             }
@@ -439,21 +445,23 @@ partial class Simulation
                 var (page, slot, _) = deleted[i];
                 if (!Qualifies((page, slot), rowBytes))
                     return false;
-                deleted[i] = (page, slot, FullImage(rowBytes));
+                deleted[i] = (page, slot, FullImage((page, slot), rowBytes));
                 partners?.Note((page, slot), currentTuple);
                 return true;
             }, snapshot: snapshot);
         }
 
+        NumberWrittenRows(batch, view, table, output, deleted);
         return CommitDelete(context, table, deleted, output, rowsLocked: true, partners: partners);
 
         // The base row's full image, when something reads it.
-        SqlValue[]? FullImage(byte[] baseImage)
+        SqlValue[]? FullImage((int Page, int Slot) address, byte[] baseImage)
         {
             if (!needsFull)
                 return null;
             var fullValues = DecodeFullRow(table, baseImage);
             EvaluateComputedColumns(table, fullValues, batch);
+            NoteYieldedRow(batch, view, fullValues, target.Rows.GetValueOrDefault(address));
             return fullValues;
         }
 
@@ -829,7 +837,7 @@ partial class Simulation
             for (var i = 0; i < values.Length; i++)
             {
                 values[i] = view.BaseColumnOrdinals[i] is var ordinal and >= 0 ? baseValues[ordinal]
-                    : view.IsWindowed && this.Rows.TryGetValue(address, out var row) ? row[i]
+                    : ReadsYieldedRows(view) && this.Rows.TryGetValue(address, out var row) ? row[i]
                     : this.Computes?[i] == false ? SqlValue.Null(source.Columns[i].Type)
                     : (this.readDerived ??= SingleBaseViewReader(batch, view, table))(baseValues, i, batch);
             }
@@ -869,7 +877,7 @@ partial class Simulation
         var templates = target.Correlated ? null : Selection.TargetTemplates(sources, joins, where, targetIndex, batch);
         if (snapshot is null)
         {
-            var passes = templates is null || view.IsWindowed ? null : Selection.RowTest(templates, batch);
+            var passes = templates is null || ReadsYieldedRows(view) ? null : Selection.RowTest(templates, batch);
             target.Settling = new(table, (address, image) =>
             {
                 if (passes is not null)
@@ -890,7 +898,8 @@ partial class Simulation
         // one, which a row is matched to its base image by — and leaves the
         // ones it offers to evaluate where the statement reads them; a CTE
         // narrows so only when no other reference to it reads its rows.
-        var computes = targetReads is null || (source.Cte is { } binding && !binding.Readers.TrueForAll(reader => ReferenceEquals(reader, source)))
+        // A join's rows are all there is to read its other tables by.
+        var computes = targetReads is null || view.WrittenSources is not null || (source.Cte is { } binding && !binding.Readers.TrueForAll(reader => ReferenceEquals(reader, source)))
             ? null
             : (bool[])targetReads.Clone();
         for (var i = 0; computes is not null && i < computes.Length && i < view.BaseColumnOrdinals.Length; i++)

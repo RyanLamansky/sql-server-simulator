@@ -461,8 +461,8 @@ internal sealed partial class Selection
             JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(keys={equiPlan.Keys.Length},residual={equiPlan.Residual.Length})");
         return (join.Kind, equiPlan) switch
         {
-            (JoinKind.Inner, { } p) => EquiJoinSeekOrHash(left, right, p, join, tuple, level, batch, resolve, emitUnmatchedLeft: false),
-            (JoinKind.Left, { } p) => EquiJoinSeekOrHash(left, right, p, join, tuple, level, batch, resolve, emitUnmatchedLeft: true),
+            (JoinKind.Inner, { } p) => EquiJoinSeekOrHash(left, right, p, join, tuple, level, batch, resolve, emitUnmatchedLeft: false, sources[0].DrivesPage),
+            (JoinKind.Left, { } p) => EquiJoinSeekOrHash(left, right, p, join, tuple, level, batch, resolve, emitUnmatchedLeft: true, sources[0].DrivesPage),
             (JoinKind.Right, { } p) => HashEquiJoin(left, right, p, tuple, level, batch, resolve, emitUnmatchedLeft: false, emitUnmatchedRight: true, first),
             (JoinKind.Full, { } p) => HashEquiJoin(left, right, p, tuple, level, batch, resolve, emitUnmatchedLeft: true, emitUnmatchedRight: true, first),
             (JoinKind.Inner or JoinKind.Cross or JoinKind.CrossApply, _) => InnerOrCross(left, right, join, tuple, level, batch, resolve),
@@ -1461,7 +1461,8 @@ internal sealed partial class Selection
         int level,
         BatchContext batch,
         Func<MultiPartName, SqlValue> resolve,
-        bool emitUnmatchedLeft)
+        bool emitUnmatchedLeft,
+        bool drivesPage)
     {
         void LogHash() => JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(keys={plan.Keys.Length},residual={plan.Residual.Length})");
 
@@ -1477,11 +1478,17 @@ internal sealed partial class Selection
         var buffer = new List<byte[]?[]>();
         using var le = left.GetEnumerator();
         var overflow = false;
+        // A page reads no outer row ahead of the one it joins: the rows come
+        // as they are sought, and go on hashed once more have been than seeks
+        // are worth.
+        var soughtAsRead = drivesPage ? 0 : -1;
         while (le.MoveNext())
         {
             var snap = new byte[]?[level];
             Array.Copy(tuple, snap, level);
             buffer.Add(snap);
+            if (drivesPage)
+                break;
             if (buffer.Count > SeekOuterBufferCap)
             {
                 overflow = true;
@@ -1524,7 +1531,7 @@ internal sealed partial class Selection
         if (firstSeek.Rows is null || (narrowed is not null && (found < 0 || (long)found * buffer.Count > narrowed.Rows)))
         {
             LogHash();
-            foreach (var t in HashEquiJoin(Replay(buffer, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
+            foreach (var t in HashEquiJoin(ReplayThenContinue(buffer, le, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
                 yield return t;
             yield break;
         }
@@ -1535,16 +1542,17 @@ internal sealed partial class Selection
         var runtime = new RuntimeContext(resolve, batch);
         var filter = narrowed?.Filter();
         var sought = 0L;
+        var seekedAnew = false;
         for (var i = 0; i < buffer.Count; i++)
         {
             batch.ThrowIfCancelled();
             Array.Copy(buffer[i], tuple, level);
-            var seeked = i == 0 ? firstSeek : NarrowedRows(inner, on, batch, resolve, null, out found, out _, shape: shape);
+            var seeked = i == 0 && !seekedAnew ? firstSeek : NarrowedRows(inner, on, batch, resolve, null, out found, out _, shape: shape);
             if (narrowed is not null && (found < 0 || (sought += found) > narrowed.Rows))
             {
                 buffer.RemoveRange(0, i);
                 LogHash();
-                foreach (var t in HashEquiJoin(Replay(buffer, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
+                foreach (var t in HashEquiJoin(ReplayThenContinue(buffer, le, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
                     yield return t;
                 yield break;
             }
@@ -1568,6 +1576,22 @@ internal sealed partial class Selection
             }
 
             tuple[level] = null;
+
+            if (soughtAsRead >= 0 && i == buffer.Count - 1 && le.MoveNext())
+            {
+                // The one row held makes way for the next.
+                soughtAsRead++;
+                Array.Copy(tuple, buffer[0], level);
+                if (soughtAsRead > SeekOuterRowCap && (long)soughtAsRead * SeekInnerRowsPerOuterRow > right.BackingTable.Heap.RowCount)
+                {
+                    LogHash();
+                    foreach (var t in HashEquiJoin(ReplayThenContinue(buffer, le, tuple, level), right, plan, tuple, level, batch, resolve, emitUnmatchedLeft, emitUnmatchedRight: false))
+                        yield return t;
+                    yield break;
+                }
+                i = -1;
+                seekedAnew = true;
+            }
         }
     }
 
@@ -1756,7 +1780,10 @@ internal sealed partial class Selection
         Dictionary<long, (int Head, int Tail)>? integerBuckets = null;
         // A whole cached catalog view carries an index built once per
         // generation of its rowset, keyed exactly as this build would key it.
-        if (!leftHasRow && emitUnmatchedRight)
+        // Real's plan for a RIGHT join keeps to that only over a lone table or
+        // query on its left, and for a FULL one by its shape (probed
+        // 2027-01-01), which computes its keys here.
+        if (!leftHasRow && emitUnmatchedRight && !emitUnmatchedLeft && level == 1 && right.CatalogRows is null)
         {
             (rightRows, next) = ([.. right.RowsFor(batch)], []);
         }

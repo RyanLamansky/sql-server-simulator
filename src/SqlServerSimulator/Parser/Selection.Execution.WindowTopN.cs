@@ -407,11 +407,12 @@ partial class Selection
                 execSources = ReduceBodiesByJoinKeys(execSources, readJoins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, readJoins, read, batch, outerResolver);
                 return ProjectBoundedRowNumberRows(
-                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, read, shape.Window,
+                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, AddressOfWritten(shape.Sources, batch)] : shape.Expressions, read, shape.Window,
                     bound.Lower, bound.Upper, batch, outerResolver);
             })
         {
             CarriesRowAddresses = shape.Sources.Length == 1,
+            JoinedSources = shape.Sources.Length == 1 ? null : shape.Sources,
         };
     }
 
@@ -447,6 +448,14 @@ partial class Selection
         if (TryScanInRowNumberOrder(sources, joins, window, excluders, Math.Min(lower - 1, upper), batch, outerResolver, out var inOrder, out var skipped))
         {
             foreach (var row in ProjectRowNumberWindowInOrder(inOrder, joins, expressions, excluders, window, lower, upper, skipped, batch, outerResolver))
+                yield return row;
+            yield break;
+        }
+
+        if (window.PartitionBy.Length == 0
+            && TryDriveInOrder(sources, joins, expressions, [.. window.OrderBy], excluders, rowsWanted: upper, batch, outerResolver, onlyForLocks: true) is var (driven, drivenJoins))
+        {
+            foreach (var row in ProjectRowNumberWindowInOrder(driven, drivenJoins, expressions, excluders, window, lower, upper, skipped: 0, batch, outerResolver))
                 yield return row;
             yield break;
         }
@@ -711,6 +720,9 @@ partial class Selection
         var rowRuntime = new RuntimeContext(resolveSource, batch);
 
         long rowNumber = skipped;
+        // Reads, and so locks, no row past the last it numbers.
+        if (rowNumber >= upper)
+            yield break;
         foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
         {
             currentTuple = tuple;
@@ -725,16 +737,16 @@ partial class Selection
             }
             if (!include)
                 continue;
-            if (++rowNumber > upper)
+            if (++rowNumber >= lower)
+            {
+                window.BindResult(batch, SqlValue.FromInt64(rowNumber));
+                var projected = new SqlValue[expressions.Count];
+                for (var j = 0; j < expressions.Count; j++)
+                    projected[j] = expressions[j].Run(rowRuntime);
+                yield return projected;
+            }
+            if (rowNumber >= upper)
                 yield break;
-            if (rowNumber < lower)
-                continue;
-
-            window.BindResult(batch, SqlValue.FromInt64(rowNumber));
-            var projected = new SqlValue[expressions.Count];
-            for (var j = 0; j < expressions.Count; j++)
-                projected[j] = expressions[j].Run(rowRuntime);
-            yield return projected;
         }
     }
 }

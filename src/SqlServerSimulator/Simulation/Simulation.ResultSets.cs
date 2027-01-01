@@ -96,7 +96,7 @@ partial class Simulation
         // reports the stray token (Msg 102). The check is scoped to statements
         // that actually carried a WITH clause, so the bare-identifier argument
         // form EXEC accepts elsewhere is untouched.
-        return IsStatementBoundary(context.Token)
+        return IsStatementBoundary(context.Token) || LeadsToSelect(context)
             ? contract
             : throw SimulatedSqlException.SyntaxErrorNear(context);
     }

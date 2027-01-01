@@ -2975,11 +2975,14 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void OrderByLeftmostNonUniqueColumn_OverJoin_Sorts()
+    public void OrderByLeftmostNonUniqueColumn_OverJoin_SortsButForAPage()
     {
-        var (trace, rows) = Run(ScrambledJoin, "select top 2 a.id * 100 + b.id from a cross join b order by a.val");
+        var (trace, rows) = Run(ScrambledJoin, "select a.id * 100 + b.id from a join b on b.aid = a.id order by a.val");
         DoesNotContain("OrderedScan(a)", trace);
-        AreEqual("111,112", Seq(rows));
+        AreEqual("111,114,212,313", Seq(rows));
+        (trace, rows) = Run(ScrambledJoin, "select top 3 a.id * 100 + b.id from a join b on b.aid = a.id order by a.val");
+        Contains("OrderedScan(a)", trace);
+        AreEqual("111,114,212", Seq(rows));
     }
 
     [TestMethod]

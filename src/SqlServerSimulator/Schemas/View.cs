@@ -76,7 +76,7 @@ internal sealed class View(
     /// the body's own projection inference
     /// (<see cref="Selection.ColumnNullability"/>).
     /// </summary>
-    public readonly HeapColumn[] OutputColumns = outputColumns;
+    public HeapColumn[] OutputColumns = outputColumns;
 
     /// <summary>The collation its columns' names compare under: its own database's (see <see cref="HeapTable.Names"/>).</summary>
     public Collation Names => this.Schema.Database.Collation;
@@ -216,6 +216,16 @@ internal sealed class View(
     public HeapTable? BaseTable = baseTable;
 
     /// <summary>
+    /// For a join view standing for the one table a statement writes
+    /// (<see cref="WritingOnly"/>), the source of each unstored join body its
+    /// rows come from that the write goes through; null for any other view.
+    /// </summary>
+    public HashSet<Parser.FromSource>? WrittenSources;
+
+    /// <summary><see cref="WrittenSources"/> of the stored join views under it, each by its place in the body's <c>FROM</c>.</summary>
+    public Dictionary<View, int>? WrittenViews;
+
+    /// <summary>
     /// Per-output-column mapping to <see cref="BaseTable"/>'s
     /// <see cref="HeapTable.Columns"/> ordinal, or <c>-1</c> when the view
     /// projection at that index is a derived expression (arithmetic /
@@ -340,6 +350,9 @@ internal sealed class View(
     /// <summary>The parsed body of a CTE or derived table, which has no stored text to re-parse; null for a stored view.</summary>
     public Parser.Selection? UnstoredBody;
 
+    /// <summary>For a join view standing for one table (<see cref="WritingOnly"/>), the body the write runs, whether the view is stored or not.</summary>
+    public Parser.Selection? WrittenBody;
+
     /// <summary>
     /// The <c>WHERE</c> conjuncts of <see cref="UnstoredBody"/> when it reads
     /// <see cref="BaseTable"/> directly, row by row (no <c>TOP</c>, window or
@@ -413,4 +426,30 @@ internal sealed class View(
     /// and UPDATEs that move rows out of view (probe-confirmed).
     /// </summary>
     public Func<SqlValue[], BatchContext, bool>? CheckOptionCheck = checkOptionCheck;
+
+    /// <summary>
+    /// This join view as the one table a statement writes through it,
+    /// <paramref name="table"/>, whose columns <paramref name="ordinals"/>
+    /// gives its own by: each other column is the row's that
+    /// <paramref name="body"/> yielded.
+    /// </summary>
+    public View WritingOnly(HeapTable table, int[] ordinals, Parser.Selection body, HeapColumn[] outputColumns)
+    {
+        var target = (View)this.MemberwiseClone();
+        target.BaseTable = table;
+        target.BaseColumnOrdinals = ordinals;
+        target.OutputColumns = outputColumns;
+        target.WrittenBody = body;
+        target.RejectionReason = ViewUpdatabilityRejection.None;
+        target.IsJoinUpdatable = false;
+        target.VisibilityCheck = null;
+        target.CheckOptionCheck = null;
+        target.DerivedOutputColumns = Array.ConvertAll(ordinals, static ordinal => ordinal < 0);
+        target.UpstreamView = null;
+        target.SourceView = null;
+        target.SeekExcluders = null;
+        target.WrittenSources = new(ReferenceEqualityComparer.Instance);
+        target.WrittenViews = new(ReferenceEqualityComparer.Instance);
+        return target;
+    }
 }
