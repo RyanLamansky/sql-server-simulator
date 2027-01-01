@@ -70,6 +70,13 @@ public sealed class StartupConstantTests
     [DataRow("select isnull(max(v), 1/0) from pk group by id", null)]
     [DataRow("select isnull(count(*) over (), 1/0) from pk", null)]
     [DataRow("select isnull(max(v), 1/0) from pk where id = 99", null)]
+    [DataRow("select isnull(1/0, sqrt(4)) from e", null)]
+    [DataRow("select id from e order by isnull(1/0, sqrt(1))", null)]
+    [DataRow("declare @r int; set @r = (select isnull(1/0, rand()) from e)", null)]
+    [DataRow("update e set id = isnull(1/0, sqrt(1))", null)]
+    [DataRow("select isnull(rand(1/0), 1) from e", null)]
+    [DataRow("select isnull(pi(), 1/0) * 0 from pk", "0")]
+    [DataRow("declare @v int = 1; select isnull(@v, sqrt(-1)) from e", "")]
     [DataRow("declare @v int; select isnull(@v, 1/0) from pk", null)]
     public void IsNull_LeavesItsSecondArgument(string sql, string? expected)
     {

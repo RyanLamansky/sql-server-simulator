@@ -332,8 +332,12 @@ internal static class ConstantFolding
                     var (readsRow, aggregates, windowed) = WhatItReads(conditional.Check);
                     if (!readsRow && !WhatItReads(conditional.Replacement).Row)
                     {
-                        if (conditional.ParallelSafe)
+                        // One that would draw a value of its own isn't drawn
+                        // from for this, and its second argument is left alone.
+                        if (Selection.RepeatsWhole(conditional))
                             walk.Sink.Add(conditional);
+                        else
+                            CollectStartupConstants(conditional.Check, walk.Context, walk.Sink, known, walk.Grouped);
                         return false;
                     }
                     if (!NeverNull(conditional.Check, known) && (!aggregates || walk.Grouped || windowed))

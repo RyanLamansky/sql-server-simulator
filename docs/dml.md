@@ -558,7 +558,8 @@ A view target is written through its base table when it has one; a view with non
   A parameter is no constant.
 - **By the key, `NULL`s first**, where the `ON` equates a unique key of the target with source columns of its own kind of type: a merge join over a sort, equal keys falling as in any sort of real's.
   Into a heap, or beside a `DELETE`, identity values are drawn in the source's order and `OUTPUT` lists by key.
-  A key that has to be converted, `varchar` to `int` or to `nvarchar`, leaves the source's order on real too.
+  Not followed: an `OUTPUT` naming a `deleted` column has real draw by key into a heap too.
+  A source column real converts to another kind of value for it, `varchar` to `int` or to `nvarchar`, `int` or `real` to `float`, leaves the source's order, where one exact number type for another doesn't.
 - **Inserts first, as the source gives them, then the matched rows in the target's order**, for any other `ON` and under a `NOT MATCHED BY SOURCE` clause, whose own rows come last.
 
 GORM depends on the second: its upsert over parameters gives the ids `OUTPUT` returns to its new objects first, whose key is `NULL`, and gave them another row's in the source's order.

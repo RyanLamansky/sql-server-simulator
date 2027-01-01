@@ -71,11 +71,14 @@ public sealed class MergeTests
     [DataRow("k int unique, z int default 0 index cz clustered", "k", "update set v = s.v", "1 2 7 8 13 30")]
     [DataRow("k int primary key", "c", "update set v = s.v", "13 8 7 2 30 1")]
     [DataRow("k nvarchar(9) primary key", "c", "update set v = s.v", "13 8 7 2 30 1")]
+    [DataRow("k decimal(9, 0) primary key", "k", "update set v = s.v", "1 2 7 8 13 30")]
+    [DataRow("k int primary key", "m", "update set v = s.v", "1 2 7 8 13 30")]
+    [DataRow("k float primary key", "k", "update set v = s.v", "13 8 7 2 30 1")]
     [DataRow("k varchar(9) primary key", "c", "update set v = s.v", "1 13 2 30 7 8")]
     [DataRow("k int primary key", "k", "delete", "13 8 7 2 30 1")]
     public void Upsert_DrawsIdentityInRealsOrder(string key, string source, string matched, string expected) =>
         AreEqual(expected, new Simulation().ExecuteScalar($"""
-            create table s (k int, v int, c varchar(9)); insert s select x, 1, x from (values (13), (8), (7), (2), (30), (1)) q(x);
+            create table s (k int, v int, c varchar(9), m money); insert s select x, 1, x, x from (values (13), (8), (7), (2), (30), (1)) q(x);
             create table t (r int identity, {key}, v int);
             merge t using s on t.k = s.{source} when matched then {matched} when not matched then insert (k, v) values (s.{source}, s.v);
             select string_agg(cast(k as varchar(9)), ' ') within group (order by r) from t

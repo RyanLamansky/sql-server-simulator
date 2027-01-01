@@ -1444,3 +1444,48 @@ truncate table b
 go
 merge b t using s on t.k = s.k when matched then delete when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
 go
+-- ## merge-shapes 130 identity values by key and source type
+create table s (k int, v int, m decimal(9,2), y money, r real, f float, dt datetime, d2 datetime2, d date, g bit); insert s select x, 1, x, x, x, x, dateadd(day, x, '2026-01-01'), dateadd(day, x, '2026-01-01'), dateadd(day, x, '2026-01-01'), 1 from (values (13), (8), (7), (2), (30), (1)) q(x)
+go
+create table a (r int identity, k int primary key, v int); create table b (r int identity, k decimal(9,2) primary key, v int); create table c (r int identity, k money primary key, v int); create table d (r int identity, k float primary key, v int); create table e (r int identity, k real primary key, v int); create table f (r int identity, k datetime2 primary key, v int); create table g (r int identity, k date primary key, v int); create table h (r int identity, k int primary key nonclustered, v int)
+go
+create table u1 (r int identity, k int primary key, v int, j int unique); create table u2 (r int identity, k int primary key, v int, j int, index ix (j)); create table u3 (r int identity, k int primary key, v int, j int, index ix unique (r)); create table u4 (r int identity primary key, k int unique, v int, j int unique); create table u5 (r int identity, k int primary key, v int, j int, index ix unique (v, r))
+go
+merge a t using s on t.k = s.m when matched then update set v = s.v when not matched then insert (k, v) values (s.m, s.v) output inserted.r, inserted.k;
+go
+truncate table a; merge a t using s on t.k = s.y when matched then update set v = s.v when not matched then insert (k, v) values (s.y, s.v) output inserted.r, inserted.k;
+go
+truncate table a; merge a t using s on t.k = s.f when matched then update set v = s.v when not matched then insert (k, v) values (s.f, s.v) output inserted.r, inserted.k;
+go
+merge b t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+truncate table b; merge b t using s on t.k = s.y when matched then update set v = s.v when not matched then insert (k, v) values (s.y, s.v) output inserted.r, inserted.k;
+go
+merge c t using s on t.k = s.m when matched then update set v = s.v when not matched then insert (k, v) values (s.m, s.v) output inserted.r, inserted.k;
+go
+merge d t using s on t.k = s.r when matched then update set v = s.v when not matched then insert (k, v) values (s.r, s.v) output inserted.r, inserted.k;
+go
+truncate table d; merge d t using s on t.k = s.f when matched then update set v = s.v when not matched then insert (k, v) values (s.f, s.v) output inserted.r, inserted.k;
+go
+truncate table d; merge d t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v) values (s.k, s.v) output inserted.r, inserted.k;
+go
+merge e t using s on t.k = s.f when matched then update set v = s.v when not matched then insert (k, v) values (s.f, s.v) output inserted.r, inserted.k;
+go
+truncate table f; merge f t using s on t.k = s.d2 when matched then update set v = s.v when not matched then insert (k, v) values (s.d2, s.v) output inserted.r, day(inserted.k);
+go
+truncate table f; merge f t using s on t.k = s.d when matched then update set v = s.v when not matched then insert (k, v) values (s.d, s.v) output inserted.r, day(inserted.k);
+go
+merge g t using s on t.k = s.d2 when matched then update set v = s.v when not matched then insert (k, v) values (s.d2, s.v) output inserted.r, day(inserted.k);
+go
+merge u1 t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
+go
+merge u2 t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
+go
+merge u3 t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
+go
+merge u4 t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
+go
+merge u5 t using s on t.k = s.k when matched then update set v = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
+go
+truncate table u1; merge u1 t using s on t.k = s.k when matched then update set j = s.v when not matched then insert (k, v, j) values (s.k, s.v, s.k) output inserted.r, inserted.k;
+go

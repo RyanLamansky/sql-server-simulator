@@ -1188,7 +1188,12 @@ partial class Simulation
     }
 
     /// <summary>Whether real compares a key of type <paramref name="target"/> with a source column without turning the one's kind of value into the other's.</summary>
-    private static bool KeepsItsKind(SqlType target, SqlType source) => target.Category == source.Category && SqlType.IsNationalStringCategory(target) == SqlType.IsNationalStringCategory(source);
+    private static bool KeepsItsKind(SqlType target, SqlType source) => (target.Category, source.Category) switch
+    {
+        (SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money, SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money) => true,
+        (SqlTypeCategory.Approximate, SqlTypeCategory.Approximate) => target == source,
+        _ => target.Category == source.Category && SqlType.IsNationalStringCategory(target) == SqlType.IsNationalStringCategory(source),
+    };
 
     /// <summary>Source rows by the values at <paramref name="ordinals"/>, a <c>NULL</c> first.</summary>
     private sealed class MergeSourceOrder(int[] ordinals) : IComparer<SqlValue[]>

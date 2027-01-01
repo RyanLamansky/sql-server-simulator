@@ -1666,3 +1666,66 @@ declare @v int; select isnull(@v, isnull(w, 1/0)) from t
 go
 declare @v int = 3; select isnull(@v, isnull(v, 1/0)) from t
 go
+-- ## queries 23 ISNULL over functions, and no rows
+create table e (a int not null, b int null); create table t (a int not null, b int null); insert t values (1, null), (2, 5)
+go
+select isnull(sqrt(-1), 1) from e
+go
+select isnull(1/0, sqrt(4)) from e
+go
+update e set b = isnull(1/0, sqrt(1))
+go
+select isnull(convert(int,'x'), sqrt(1)) from e
+go
+declare @r int; set @r = (select isnull(1/0, rand()) from e)
+go
+declare @v int; select isnull(@v, sqrt(-1)) from e
+go
+declare @v int = 1; select isnull(@v, sqrt(-1)) from e
+go
+declare @v int; select isnull(@v, power(2, 40)) from e
+go
+declare @v int = 1; select isnull(@v, power(2, 40)) from t
+go
+select isnull(pi(), 1/0) from t
+go
+select isnull(datepart(year, getdate()) * 0, 1/0) from t
+go
+select isnull(sign(-3), 1/0), isnull(floor(2.5), 1/0), isnull(round(2.5, 0), 1/0) from t
+go
+select isnull(exp(1000), 1) from e
+go
+select isnull(log(0), 1) from e
+go
+select a from e order by isnull(1/0, sqrt(1))
+go
+select a from e where isnull(1/0, sqrt(1)) = 1
+go
+select a from e where a = isnull(sqrt(-1), 1)
+go
+select isnull(cast(null as int), sqrt(-1)) from e
+go
+select isnull(nullif(1, 1), 1/0) from e
+go
+select isnull(nullif(1, 2), 1/0) from e
+go
+select isnull(case when 1 = 1 then null else 1 end, 1/0) from e
+go
+select isnull(case when 1 = 1 then 3 else 1 end, 1/0) from t
+go
+select isnull(coalesce(null, 3), 1/0) from t
+go
+select isnull(object_id('e'), 1/0) * 0 from t
+go
+select isnull(object_id('nosuch'), 1/0) from e
+go
+select isnull(@@rowcount, 1/0) * 0 from t
+go
+select isnull(rand(1), 1/0) from t
+go
+select isnull(rand(1/0), 1) from e
+go
+create sequence sq start with 1
+go
+select isnull(next value for sq, 1) from t
+go

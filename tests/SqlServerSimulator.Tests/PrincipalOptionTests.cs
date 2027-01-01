@@ -102,6 +102,9 @@ public sealed class PrincipalOptionTests
     [DataRow("a", "grant alter any user to a", "alter user b with name = c", true)]
     [DataRow("a", "grant alter any user to a; grant control to b", "alter user b with name = c", false)]
     [DataRow("a", "grant alter any user to a; alter role db_owner add member b", "alter user b with name = c", false)]
+    [DataRow("a", "grant alter any user to a; create role r; alter role r add member b; alter role db_owner add member r", "alter user b with name = c", false)]
+    [DataRow("a", "alter role db_accessadmin add member a; alter role db_owner add member b", "alter user b with name = c", false)]
+    [DataRow("a", "alter role db_accessadmin add member a", "alter user b with name = c", true)]
     [DataRow("a", "grant alter any user to a", "alter user b with login = l2", false)]
     [DataRow("a", "grant control to a", "alter user b with login = l2", true)]
     public void AlterUser_ByWhomItIsAllowed(string caller, string grants, string statement, bool allowed)
