@@ -1167,6 +1167,8 @@ partial class Simulation
             RejectDropOfPolicyTarget(context.CurrentDatabase, removedTable, name);
         }
         HoldTemporaryConstraintNames(context.Batch, removedTable);
+        if (removedTable.CaptureInstances.Length != 0)
+            context.Connection.Simulation.DropInstances(context.Batch, removedTable, removedTable.CaptureInstances);
         if (isLocalTempTable)
         {
             context.Connection.RemoveTempTable(removedTable);

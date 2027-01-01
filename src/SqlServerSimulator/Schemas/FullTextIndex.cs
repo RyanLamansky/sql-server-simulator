@@ -115,6 +115,29 @@ internal sealed class FullTextIndex(
         }
     }
 
+    /// <summary>Writes the document ids handed out, for a backup.</summary>
+    public void WriteDocumentIds(BinaryWriter writer)
+    {
+        lock (this.documentIds)
+        {
+            writer.Write(this.lastDocumentId);
+            writer.Write(this.documentIds.Count);
+            foreach (var (key, id) in this.documentIds)
+            {
+                Storage.Backup.BackupBinary.WriteVariant(writer, key);
+                writer.Write(id);
+            }
+        }
+    }
+
+    /// <summary>Reads what <see cref="WriteDocumentIds"/> wrote into a new index.</summary>
+    public void ReadDocumentIds(BinaryReader reader)
+    {
+        this.lastDocumentId = reader.ReadInt64();
+        for (var i = reader.ReadInt32(); i > 0; i--)
+            this.documentIds.Add(Storage.Backup.BackupBinary.ReadVariant(reader), reader.ReadInt64());
+    }
+
     /// <summary>
     /// Ends the initial crawl: the next id handed out starts the block after
     /// the last one it used.

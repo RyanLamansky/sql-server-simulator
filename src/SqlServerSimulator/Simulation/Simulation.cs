@@ -2630,6 +2630,9 @@ public sealed partial class Simulation
                 yield break;
         }
 
+        // Changes a commit couldn't write, another session holding their
+        // table, are there once it lets go, for any statement that looks.
+        batch.Connection.Simulation.CaptureQueued();
         var lifecycle = new StatementLifecycle(batch, atBatchStart);
         lifecycle.Enter(batch);
         List<SimulatedStatementOutcome> outcomes = [];

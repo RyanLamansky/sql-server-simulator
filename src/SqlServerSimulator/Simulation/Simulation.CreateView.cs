@@ -243,6 +243,7 @@ partial class Simulation
             isJoinUpdatable: false)
         {
             DefinitionText = options.Encryption ? null : BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter),
+            EncryptedText = options.Encryption ? BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter) : null,
             HasViewMetadata = options.ViewMetadata,
             BodyLineOffset = CountNewlines(commandText, 0, bodyStart),
             UsesQuotedIdentifier = context.QuotedIdentifiers,

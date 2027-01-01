@@ -155,6 +155,12 @@ internal abstract class SchemaObject(string name, int objectId, int schemaId, Da
     public string? DefinitionText;
 
     /// <summary>
+    /// What <see cref="DefinitionText"/> would be of a module created <c>WITH
+    /// ENCRYPTION</c>, which a backup carries and nothing shows.
+    /// </summary>
+    public string? EncryptedText;
+
+    /// <summary>
     /// The session <c>QUOTED_IDENTIFIER</c> setting captured when this object
     /// was created, re-stamped by <c>ALTER</c> / <c>CREATE OR ALTER</c>.
     /// A module's body executes under this setting rather than the calling

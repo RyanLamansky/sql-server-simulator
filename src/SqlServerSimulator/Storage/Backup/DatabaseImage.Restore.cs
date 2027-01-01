@@ -128,6 +128,7 @@ partial class DatabaseImage
             ClearRows(entry.Table);
             LoadRows(entry.Table, entry.Image);
         });
+        this.ApplyFeatures(simulation, database);
         foreach (var (image, table, statistics) in tables)
         {
             ApplyTableState(database, table, image, statistics);
@@ -310,6 +311,7 @@ partial class DatabaseImage
 
         var tables = this.Tables.Select(image => (Image: image, Table: FindTable(database, image))).ToList();
         _ = Parallel.ForEach(tables, static pair => LoadRows(pair.Table, pair.Image));
+        this.ApplyFeatures(simulation, database);
         foreach (var (image, table) in tables)
             ApplyTableState(database, table, image);
         this.ApplyObjectState(database);
@@ -469,6 +471,7 @@ partial class DatabaseImage
             }
             table.UserStatistics.Refill([.. statistics]);
         }
+        ApplyTableFeatures(database, table, image.Features);
         table.ModifyDate = image.ModifyDate;
     }
 

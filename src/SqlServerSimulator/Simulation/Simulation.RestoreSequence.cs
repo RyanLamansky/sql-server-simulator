@@ -497,6 +497,10 @@ partial class Simulation
             case RestoreEnding.Recovered:
                 this.EndRestoreSequence(batch, restored);
                 brokerNotice = this.SwitchRestoredBroker(batch, restored, options.Broker);
+                // By the documentation, which a restore under the name the
+                // database had needs no option for.
+                if (restored.ChangeDataCapture is { } capture && !options.KeepCapture && !BuiltInToken.Equals(restored.Name, run.Image.DatabaseName))
+                    this.DropCapture(batch, restored, capture);
                 break;
             case RestoreEnding.Standby:
                 this.EnterStandby(batch, restored, options.Standby!);

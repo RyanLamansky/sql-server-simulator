@@ -317,6 +317,9 @@ partial class Simulation
         for (var i = 1; i < listed.Count; i++)
         {
             var path = listed[i].FileName!;
+            // A container is a directory, which holds nothing of its own here.
+            if (image.Files.Exists(file => file.IsContainer && file.PhysicalName.TrimEnd('/', '\\').Equals(path.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase)))
+                continue;
             var content = this.OpenAttachFile(batch, path, mustExist: true)!;
             if (content.IsPrimary)
                 throw SimulatedSqlException.AttachTwoPrimaryFiles(primaryPath, path);

@@ -918,7 +918,7 @@ partial class Simulation
                 WriteHistoryRow(childTable, history, period, oldRow, context, undoLog);
             var rewritten = RowEncoder.EncodeRow(childTable.StoredColumns, ProjectStoredValues(childTable, newRow), childTable.Heap);
             tracking?.RecordUpdate(context.Batch, childTable, keyOrdinals, oldRow, newRow, trackedColumns, setsKey, ref keyMoves);
-            ChangeDataCapture.Update(context.Batch, childTable, oldRow, newRow, several: true, ref capturedMoves, splits: true);
+            ChangeDataCapture.Update(context.Batch, childTable, oldRow, newRow, several: matching.Count > 1, ref capturedMoves);
             RewriteRowAt(context, childTable, pageIndex, slotIndex, rewritten, undoLog, rowLocked: true);
             IndexUsageAccounting.NoteWrite(context.Batch, childTable, WriteKind.Update, 1, fk.ChildColumnOrdinals);
             ClusteredScan.NoteKeyAssignment(childTable, fk.ChildColumnOrdinals, (pageIndex, slotIndex), undoLog);
@@ -928,7 +928,7 @@ partial class Simulation
         if (mode == CascadeWriteMode.SetDefault)
             RequireDefaultedParents(fk, newPairs, context, verb);
         tracking?.RecordKeyMoves(context.Batch, childTable, keyMoves);
-        ChangeDataCapture.Moves(context.Batch, childTable, capturedMoves);
+        ChangeDataCapture.Updated(context.Batch, childTable, capturedMoves);
         NoteColumnsAssigned(context.Batch, childTable, fk.ChildColumnOrdinals, newPairs.Count);
         // Recurse: the child rows just got their FK columns rewritten — if
         // those columns are themselves a key referenced by another FK, that

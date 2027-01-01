@@ -238,6 +238,8 @@ internal sealed partial class DatabaseImage
         this.WritePartitioning(w);
         this.WriteBroker(w);
         this.WriteAuditSpecifications(w);
+        w.Write(this.features.Length);
+        w.Write(this.features);
     }
 
     private static DatabaseImage Read(BinaryReader r)
@@ -355,6 +357,7 @@ internal sealed partial class DatabaseImage
         ReadPartitioning(r, image);
         ReadBroker(r, image);
         ReadAuditSpecifications(r, image);
+        image.features = r.ReadBytes(r.ReadInt32());
         return image;
     }
 
@@ -671,6 +674,9 @@ internal sealed class TableImage
     public readonly List<ConstraintState> ForeignKeys = [];
     public readonly List<StatisticState> Statistics = [];
 
+    /// <summary>The indexes, tracking and versioning that are no more than values, as <c>DatabaseImage.Features.cs</c> writes them.</summary>
+    public byte[] Features = [];
+
     /// <summary>The rows, each stored column value as <see cref="BackupRowCodec"/> writes it.</summary>
     public byte[] Rows = [];
     public int RowCount;
@@ -721,6 +727,8 @@ internal sealed class TableImage
         WriteList(w, this.Defaults, static (writer, state) => state.Write(writer));
         WriteList(w, this.ForeignKeys, static (writer, state) => state.Write(writer));
         WriteList(w, this.Statistics, static (writer, state) => state.Write(writer));
+        w.Write(this.Features.Length);
+        w.Write(this.Features);
         w.Write(this.RowCount);
         w.Write(this.Rows.Length);
         w.Write(this.Rows);
@@ -785,6 +793,7 @@ internal sealed class TableImage
         ReadList(r, table.Defaults, ConstraintState.Read);
         ReadList(r, table.ForeignKeys, ConstraintState.Read);
         ReadList(r, table.Statistics, StatisticState.Read);
+        table.Features = r.ReadBytes(r.ReadInt32());
         table.RowCount = r.ReadInt32();
         table.Rows = r.ReadBytes(r.ReadInt32());
         return table;

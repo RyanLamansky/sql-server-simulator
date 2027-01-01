@@ -13,7 +13,7 @@ Nothing depends on SQL Server Agent, which is stopped here; `sys.sp_cdc_scan` su
   A write to a table without an instance pays one length check.
 - `UndoLog.Commit` queues what is left on the database's `ChangeDataCapture` while the transaction's locks are still held, which makes the queue's order the order any one row was written in.
 - `Simulation.CaptureQueued`, called after every commit, writes the change tables in a session of its own, so the writer needs no rights on them, its `@@ROWCOUNT` and open transactions are left alone, and a snapshot it holds doesn't see them.
-  That session waits for no lock: where another one holds a change table, the rows stay queued and the next commit takes them up, the holder's own included.
+  That session waits for no lock: where another one holds a change table, the rows stay queued until it lets go, and the next statement of any session takes them up.
 
 The change tables, the functions and the five tables that describe them are ordinary tables and functions in an ordinary schema, made and read by T-SQL of the procedures' own, so catalog views, permissions, isolation levels and plans need nothing special for them.
 
@@ -25,8 +25,8 @@ The change tables, the functions and the five tables that describe them are ordi
 | `UPDATE` | two, 3 with the old values and 4 with the new, the mask naming the captured columns whose stored value changed |
 | `UPDATE` that changed no captured column's stored value | none; a change of case alone is a change |
 | `UPDATE` of a primary key column | a delete and an insert |
-| `UPDATE` of several rows that changed another unique key's column | a delete and an insert for each row whose key changed |
-| A cascade's rewrite of a referencing row | a delete and an insert |
+| `UPDATE` of several rows that changed a unique key's column in any of them | a delete and an insert for each of its rows |
+| A cascade's rewrite of a referencing row | two, 3 and 4 |
 | `MERGE`, a write through a view or a cursor, a trigger's write, a bulk copy, composable DML | what the same writes by themselves leave |
 
 - **Order.** `__$command_id` counts the transaction's commands over every instance, an update's two rows sharing one; all of a statement's deletes come before its inserts.
@@ -59,13 +59,15 @@ A table has at most two instances, each with its own columns and start.
 - `cdc.ddl_history` records the `ALTER TABLE` statements that added, altered or dropped a column, as written, and no others.
 
 Refused while a table is captured: `TRUNCATE TABLE` (Msg 4711), renaming any of its columns (Msg 4928, which calls the column `REPLICATED`), dropping the key an instance goes by (Msg 22979), `WRITETEXT` / `UPDATETEXT` of a captured column (Msg 7138, 7137), and making it a temporal table's history (Msg 13521).
-Dropping the table is allowed and leaves the instance, its functions and its rows.
+Dropping the table is allowed and takes its instances along, which real's capture does at its next scan.
 The `cdc` tables refuse `DROP TABLE` and `ALTER TABLE` (Msg 3764) and `sp_rename` (Msg 15001), but take an index, a trigger or a write.
 
 Tables that can't be captured: a history table (Msg 13571), a node or edge table (13927), one with a clustered columnstore index (35353), a memory-optimized one (41385) and one with an encrypted column among those to capture (11430); the last two are by real's message catalog, unprobed.
 
 A role named by `@role_name` is created when it doesn't exist, and holds the `SELECT` on the functions that `public` holds otherwise.
 For a caller that is no `db_owner` member, `sys.sp_cdc_help_change_data_capture`, `sys.sp_cdc_get_captured_columns` and `sys.sp_cdc_get_ddl_history` leave out the instances whose role it isn't in or whose columns it can't all select.
+
+A backup carries the capture, and a restore under the name the database had keeps it; under another name it is dropped, unless `WITH KEEP_CDC` asks for it, which then has no jobs until `sys.sp_cdc_add_job` makes them (by the documentation).
 
 ## The jobs
 
@@ -78,6 +80,7 @@ No job ever runs: changes past their retention stay until `sys.sp_cdc_cleanup_ch
 
 - Real captures a DDL statement as its log scan reaches it, by which time the source may have changed again: two `ALTER COLUMN`s between scans set `required_column_update` on the first alone, and a type changed just ahead of the column's drop never reaches the change table.
   Each is captured here as it happens, which is what a running capture job sees of statements five seconds apart.
+- A cascade of several parents' new keys is an update here; real writes that or a delete and an insert by the plan it chose, the same cascade turning with the statement's `WHERE`.
 - `cdc.lsn_time_mapping` has no rows for transactions that captured nothing, which real adds for an enabling procedure, an update that changed nothing, and an idle scan.
 - Dropping the key an instance goes by is one error, without the Msg 3609 of the DDL trigger real raises it from, so it leaves the transaction open; that trigger, `tr_MScdc_ddl_event`, isn't listed in `sys.triggers`.
 - The placeholder functions `cdc.fn_cdc_get_all_changes_...` and `cdc.fn_cdc_get_net_changes_...`, `dbo.systranschemas` and the `cdc.sp_*` procedures real keeps for its own use aren't there.
@@ -87,5 +90,4 @@ No job ever runs: changes past their retention stay until `sys.sp_cdc_cleanup_ch
 ## Not modeled yet
 
 - `sys.sp_cdc_generate_wrapper_function`.
-- Backing up a database under change data capture, `RESTORE … WITH KEEP_CDC` included, is a `NotSupportedException`.
 - The Agent's running jobs, and with them a retention that clears rows by itself.

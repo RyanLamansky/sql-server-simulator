@@ -271,6 +271,7 @@ partial class Simulation
                 schema, procName.Leaf, 0, [.. parameters], bodyText, context.Batch.CurrentStatement.UtcNow, bodyLineOffset)
             {
                 DefinitionText = options.Encryption ? null : BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter),
+                EncryptedText = options.Encryption ? BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter) : null,
                 ExecuteAsClause = executeAsClause,
                 ExecuteAsPrincipalId = ResolveExecuteAsPrincipalId(context, executeAsClause),
                 UsesQuotedIdentifier = context.QuotedIdentifiers,
@@ -310,6 +311,7 @@ partial class Simulation
             bodyLineOffset: bodyLineOffset)
         {
             DefinitionText = options.Encryption ? null : BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter),
+            EncryptedText = options.Encryption ? BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter) : null,
             ExecuteAsClause = executeAsClause,
             ExecuteAsPrincipalId = ResolveExecuteAsPrincipalId(context, executeAsClause),
             UsesQuotedIdentifier = context.QuotedIdentifiers,
@@ -420,6 +422,7 @@ partial class Simulation
         var stored = new Procedure(schema, key, group!.ObjectId, numbered.Parameters, numbered.BodyText, existing?.CreateDate ?? numbered.CreateDate, numbered.BodyLineOffset)
         {
             DefinitionText = numbered.DefinitionText,
+            EncryptedText = numbered.EncryptedText,
             ExecuteAsClause = numbered.ExecuteAsClause,
             ExecuteAsPrincipalId = numbered.ExecuteAsPrincipalId,
             UsesQuotedIdentifier = numbered.UsesQuotedIdentifier,

@@ -95,6 +95,7 @@ partial class DatabaseImage
         image.CaptureAuditSpecifications(database);
         image.CapturePartitioning(database);
         image.CaptureBroker(database, conversations);
+        image.CaptureFeatures(database);
 
         foreach (var schema in database.Schemas.Select(static pair => pair.Value).OrderBy(static schema => schema.SchemaId))
         {
@@ -117,35 +118,13 @@ partial class DatabaseImage
 
         if (!database.Assemblies.IsEmptyLockFree())
             throw Unsupported("CLR assemblies");
-        if (!database.FullTextCatalogs.IsEmptyLockFree())
-            throw Unsupported("full-text catalogs");
-        if (!database.FullTextStoplists.IsEmptyLockFree())
-            throw Unsupported("full-text stoplists");
-        if (database.ChangeTracking is not null)
-            throw Unsupported("change tracking");
-        if (database.ChangeDataCapture is not null)
-            throw Unsupported("change data capture");
         foreach (var (_, trigger) in database.DdlTriggers)
         {
-            if (trigger.ClrEntry is not null || trigger.DefinitionText is null || trigger.FirstForEvents is not null || trigger.LastForEvents is not null)
-                throw Unsupported($"the DDL trigger '{trigger.Name}' (CLR, encrypted, or with a firing order)");
+            if (trigger.ClrEntry is not null)
+                throw Unsupported($"the CLR trigger '{trigger.Name}'");
         }
         foreach (var (_, schema) in database.Schemas)
         {
-            if (!schema.SecurityPolicies.IsEmptyLockFree())
-                throw Unsupported("security policies");
-            if (!schema.Defaults.IsEmptyLockFree() || !schema.Rules.IsEmptyLockFree())
-                throw Unsupported("CREATE DEFAULT / CREATE RULE objects");
-            foreach (var (_, alias) in schema.AliasTypes)
-            {
-                if (alias.BoundDefault is not null || alias.BoundRule is not null)
-                    throw Unsupported("bound defaults or rules");
-            }
-            foreach (var (_, type) in schema.TableTypes)
-            {
-                if (type.IsMemoryOptimized)
-                    throw Unsupported("memory-optimized table types");
-            }
             foreach (var (_, table) in schema.HeapTables)
                 RejectUnsupportedTable(table, Unsupported);
             foreach (var obj in schema.SchemaObjects())
@@ -154,12 +133,6 @@ partial class DatabaseImage
                 {
                     case Procedure { ClrEntry: not null } or Trigger { ClrEntry: not null } or ClrFunction:
                         throw Unsupported($"the CLR module '{obj.Name}'");
-                    case Procedure { Numbered: not null }:
-                        throw Unsupported($"the numbered procedure '{obj.Name}'");
-                    case Procedure or Trigger or View or UserDefinedFunction when obj.DefinitionText is null:
-                        throw Unsupported($"the module '{obj.Name}' created WITH ENCRYPTION");
-                    case Procedure or Trigger or View or UserDefinedFunction when obj.IsNativelyCompiled:
-                        throw Unsupported($"the natively compiled module '{obj.Name}'");
                 }
             }
         }
@@ -168,42 +141,19 @@ partial class DatabaseImage
     private static void RejectUnsupportedTable(HeapTable table, Func<string, NotSupportedException> unsupported)
     {
         var name = table.Name;
-        if (table.IsMemoryOptimized)
-            throw unsupported($"the memory-optimized table '{name}'");
-        if (table.PeriodColumns is not null || table.SystemVersioning is not null || table.IsHistoryTable)
-            throw unsupported($"the temporal table '{name}'");
-        if (table.GraphKind != GraphTableKind.None)
-            throw unsupported($"the graph table '{name}'");
-        if (table.FullTextIndex is not null)
-            throw unsupported($"the full-text index on '{name}'");
-        if (table.ChangeTracking is not null)
-            throw unsupported($"change tracking on '{name}'");
-        if (!table.XmlIndexes.IsEmpty || !table.SpatialIndexes.IsEmpty || !table.JsonIndexes.IsEmpty || !table.VectorIndexes.IsEmpty)
-            throw unsupported($"an XML, spatial, JSON or vector index on '{name}'");
-        if (!table.HypotheticalIndexes.IsEmpty)
-            throw unsupported($"a hypothetical index on '{name}'");
-        if (!table.EdgeConstraints.IsEmpty)
-            throw unsupported($"an edge constraint on '{name}'");
+        // A graph table's internal columns are named by a digest of its name,
+        // which one renamed since doesn't have.
+        if (table.GraphKind != GraphTableKind.None
+            && !GraphColumns.Create(table.GraphKind, name, table.Names).Select(static column => column.Name).SequenceEqual(table.Columns.Where(static column => column.GraphKind != GraphColumnKind.None).Select(static column => column.Name)))
+        {
+            throw unsupported($"the graph table '{name}', renamed since it was made,");
+        }
         foreach (var column in table.Columns)
         {
-            if (column.MaskingFunction is not null)
-                throw unsupported($"the masked column '{name}.{column.Name}'");
-            if (column.GeneratedAs != GeneratedAlwaysAsRow.None || column.IsHidden)
+            if (column.GeneratedAs is not (GeneratedAlwaysAsRow.None or GeneratedAlwaysAsRow.Start or GeneratedAlwaysAsRow.End) || (column.IsHidden && column.GeneratedAs == GeneratedAlwaysAsRow.None && column.GraphKind == GraphColumnKind.None))
                 throw unsupported($"the GENERATED ALWAYS column '{name}.{column.Name}'");
-            if (column.BoundDefault is not null || column.BoundRule is not null)
-                throw unsupported("bound defaults or rules");
             if (column.Type is ClrUdtSqlType)
                 throw unsupported($"the CLR-typed column '{name}.{column.Name}'");
-        }
-        foreach (var key in table.KeyConstraints)
-        {
-            if (key.IsHash)
-                throw unsupported($"the hash key '{key.Name}'");
-        }
-        foreach (var index in table.Indexes)
-        {
-            if (index.IsColumnstore || index.IsHash)
-                throw unsupported($"the columnstore or hash index '{index.Name}'");
         }
     }
 
@@ -288,6 +238,22 @@ partial class DatabaseImage
         {
             this.AddModuleStep(procedure, schema);
             this.AddObject(procedure, schema);
+            // The group's numbered procedures, under its object id and after it.
+            if (procedure.Numbered is { } numbered)
+            {
+                foreach (var (_, member) in numbered)
+                    this.AddModuleStep(member, schema);
+            }
+        }
+        foreach (var bindable in schema.Defaults.Select(static pair => (BindableObject)pair.Value).Concat(schema.Rules.Select(static pair => pair.Value)))
+        {
+            this.AddModuleStep(bindable, schema);
+            this.AddObject(bindable, schema);
+        }
+        foreach (var (_, policy) in schema.SecurityPolicies)
+        {
+            this.Steps.Add(SecurityPolicyStep(database, schema, policy));
+            this.AddObject(policy, schema);
         }
         foreach (var (_, trigger) in schema.Triggers)
         {
@@ -309,7 +275,7 @@ partial class DatabaseImage
 
     private void AddModuleStep(SchemaObject module, Schema? schema) => this.Steps.Add(new ReplayStep
     {
-        Sql = module.DefinitionText!,
+        Sql = (module.DefinitionText ?? module.EncryptedText)!,
         DefaultSchema = schema?.Name,
         MayDrawMoreIds = true,
         SortKey = module.ObjectId,
@@ -393,6 +359,7 @@ partial class DatabaseImage
             PageCompressed = table.PageCompressed,
             TextInRowLimit = table.TextInRowLimit,
             LargeValueTypesOutOfRow = table.LargeValueTypesOutOfRow,
+            Features = CaptureTableFeatures(table, database),
             LockOnBulkLoad = table.LockOnBulkLoad,
             HeapAllowRowLocks = table.HeapAllowRowLocks,
             HeapAllowPageLocks = table.HeapAllowPageLocks,
@@ -424,7 +391,9 @@ partial class DatabaseImage
         for (var c = 0; c < table.Columns.Length; c++)
         {
             var column = table.Columns[c];
-            if (c > 0)
+            if (column.GraphKind != GraphColumnKind.None)
+                continue;
+            if (sql[^1] != '(')
                 _ = sql.Append(", ");
             AppendColumn(sql, column, database);
             if (column.DefaultConstraint is { } columnDefault)
@@ -464,19 +433,40 @@ partial class DatabaseImage
         // The keys declared with the table, in its id order: the clustered one
         // first, then the rest in reverse declaration order (see
         // Simulation.AllocateDeclarationObjectIds), so each comes back under its id.
-        var inlineKeys = table.KeyConstraints.Where(key => key.CreateDate == table.CreateDate).ToList();
+        // A memory-optimized table takes its keys and indexes in its CREATE alone.
+        var inlineKeys = table.KeyConstraints.Where(key => table.IsMemoryOptimized || key.CreateDate == table.CreateDate).ToList();
         foreach (var key in inlineKeys)
             _ = sql.Append(", ").Append(KeySql(table, key));
         var keyIds = new List<int>();
         var clustered = inlineKeys.FindIndex(static key => key.IsClustered);
         if (clustered >= 0)
             keyIds.Add(inlineKeys[clustered].ObjectId);
+        // The index real keeps over a graph table's graph_id is declared last.
+        var graphIndex = table.GraphKind == GraphTableKind.None ? null : table.Indexes.Find(index => index.KeyColumns is [{ } key] && table.Columns[key.ColumnOrdinal].GraphKind == GraphColumnKind.GraphId);
+        if (graphIndex is not null)
+            keyIds.Add(graphIndex.ObjectId);
+        if (table.IsMemoryOptimized)
+        {
+            foreach (var index in table.Indexes)
+                _ = sql.Append(", ").Append(InlineIndexSql(table, index));
+            keyIds.AddRange(table.Indexes.Items.Reverse().Select(static index => index.ObjectId));
+        }
         for (var k = inlineKeys.Count - 1; k >= 0; k--)
         {
             if (k != clustered)
                 keyIds.Add(inlineKeys[k].ObjectId);
         }
-        _ = sql.Append(')');
+        if (table.PeriodColumns is { } period && !table.PeriodInheritedFromBase)
+            _ = sql.Append(", PERIOD FOR SYSTEM_TIME (").Append(ColumnList(table.Columns, [period.StartOrdinal, period.EndOrdinal])).Append(')');
+        // An edge table of no columns of its own has no list.
+        _ = (sql[^1] == '(' ? sql.Remove(sql.Length - 2, 2) : sql.Append(')')).Append(table.GraphKind switch
+        {
+            GraphTableKind.Node => " AS NODE",
+            GraphTableKind.Edge => " AS EDGE",
+            _ => "",
+        });
+        if (table.IsMemoryOptimized)
+            _ = sql.Append(" WITH (MEMORY_OPTIMIZED = ON, DURABILITY = ").Append(table.Durability == 0 ? "SCHEMA_AND_DATA)" : "SCHEMA_ONLY)");
         this.Steps.Add(new ReplayStep
         {
             Sql = sql.ToString(),
@@ -493,7 +483,7 @@ partial class DatabaseImage
                 key.FilegroupId, key.KeyMayExceedLimit, key.IgnoreDupKey, key.Statistics, key.ModifyDate);
             keyState.Placement = CapturePlacement(key.Partitioning, key.PartitionDataCompression, key.PartitionXmlCompression);
             image.Keys.Add(keyState);
-            if (key.CreateDate != table.CreateDate)
+            if (key.CreateDate != table.CreateDate && !table.IsMemoryOptimized)
             {
                 this.Steps.Add(new ReplayStep
                 {
@@ -535,7 +525,14 @@ partial class DatabaseImage
                 index.FilegroupId, index.KeyMayExceedLimit, index.IgnoreDupKey, index.Statistics, default);
             indexState.Placement = CapturePlacement(index.Partitioning, index.PartitionDataCompression, index.PartitionXmlCompression);
             image.Indexes.Add(indexState);
-            this.Steps.Add(IndexStep(schema, table.Name, table.Columns, index));
+            if (index != graphIndex && !table.IsMemoryOptimized)
+                this.Steps.Add(IndexStep(schema, table.Name, table.Columns, index));
+        }
+        foreach (var index in table.HypotheticalIndexes)
+        {
+            var hypothetical = IndexStep(schema, table.Name, table.Columns, index);
+            hypothetical.Sql += " WITH STATISTICS_ONLY = -1";
+            this.Steps.Add(hypothetical);
         }
         foreach (var statistic in table.UserStatistics)
         {
@@ -600,7 +597,8 @@ partial class DatabaseImage
                 });
             }
         }
-        if (rows)
+        // A table that is durable in its definition alone keeps no rows through a restore.
+        if (rows && table.Durability == 0)
             CaptureRows(table, image);
         this.Tables.Add(image);
     }
@@ -645,6 +643,19 @@ partial class DatabaseImage
     private static ReplayStep IndexStep(Schema schema, string tableName, HeapColumn[] columns, Index index)
     {
         var sql = new StringBuilder("CREATE ");
+        if (index.IsColumnstore)
+        {
+            _ = sql.Append(index.IsClustered ? "CLUSTERED" : "NONCLUSTERED").Append(" COLUMNSTORE INDEX ").Append(Quote(index.Name)).Append(" ON ").Append(Qualified(schema, tableName));
+            if (!index.IsClustered)
+                _ = sql.Append(" (").Append(ColumnList(columns, index.IncludedColumnOrdinals)).Append(')');
+            if (index.ColumnstoreOrder.Length != 0)
+                _ = sql.Append(" ORDER (").Append(ColumnList(columns, index.ColumnstoreOrder)).Append(')');
+            if (index.FilterDefinition is { } rows)
+                _ = sql.Append(" WHERE ").Append(Unwrap(rows));
+            if (index.CompressionDelay != 0)
+                _ = sql.Append(" WITH (COMPRESSION_DELAY = ").Append(CultureInfo.InvariantCulture, $"{index.CompressionDelay})");
+            return new ReplayStep { Sql = sql.ToString(), SortKey = index.ObjectId, ObjectIds = [index.ObjectId] };
+        }
         if (index.IsUnique)
             _ = sql.Append("UNIQUE ");
         _ = sql.Append(index.IsClustered ? "CLUSTERED" : "NONCLUSTERED").Append(" INDEX ").Append(Quote(index.Name))
@@ -719,7 +730,7 @@ partial class DatabaseImage
                 AppendTypeCheck(sql, check);
             }
         }
-        _ = sql.Append(')');
+        _ = sql.Append(type.IsMemoryOptimized ? ") WITH (MEMORY_OPTIMIZED = ON)" : ")");
 
         var keyIds = new List<int>();
         var clustered = sequence.FindIndex(static entry => entry.Clustered);
@@ -755,6 +766,11 @@ partial class DatabaseImage
         _ = sql.Append(key.Kind == KeyConstraintKind.PrimaryKey ? "PRIMARY KEY" : "UNIQUE");
         if (key.Clustered is { } clustered)
             _ = sql.Append(clustered ? " CLUSTERED" : " NONCLUSTERED");
+        if (key.Options.IsHash)
+        {
+            _ = sql.Append(" HASH (").Append(ColumnList(type.Columns, key.FullOrdinals)).Append(CultureInfo.InvariantCulture, $") WITH (BUCKET_COUNT = {IndexOptions.BucketCountFor(key.Options)})");
+            return;
+        }
         _ = sql.Append(" (");
         for (var i = 0; i < key.FullOrdinals.Length; i++)
         {
@@ -772,6 +788,11 @@ partial class DatabaseImage
         _ = sql.Append("INDEX ").Append(Quote(index.Name));
         if (index.IsUnique)
             _ = sql.Append(" UNIQUE");
+        if (index.Options.IsHash)
+        {
+            _ = sql.Append(" HASH (").Append(string.Join(", ", index.Columns.Select(static column => Quote(column.ColumnName)))).Append(CultureInfo.InvariantCulture, $") WITH (BUCKET_COUNT = {IndexOptions.BucketCountFor(index.Options)})");
+            return;
+        }
         _ = sql.Append(index.IsClustered ? " CLUSTERED" : " NONCLUSTERED").Append(" (")
             .Append(string.Join(", ", index.Columns.Select(static column => Quote(column.ColumnName) + (column.IsDescending ? " DESC" : " ASC"))))
             .Append(')');
@@ -795,7 +816,9 @@ partial class DatabaseImage
     {
         var sql = new StringBuilder("CONSTRAINT ").Append(Quote(key.Name)).Append(' ')
             .Append(key.Kind == KeyConstraintKind.PrimaryKey ? "PRIMARY KEY" : "UNIQUE")
-            .Append(key.IsClustered ? " CLUSTERED (" : " NONCLUSTERED (");
+            .Append(key.IsClustered ? " CLUSTERED (" : key.IsHash ? " NONCLUSTERED HASH (" : " NONCLUSTERED (");
+        if (key.IsHash)
+            return sql.Append(ColumnList(table.Columns, key.FullOrdinals)).Append(CultureInfo.InvariantCulture, $") WITH (BUCKET_COUNT = {key.BucketCount})").ToString();
         for (var i = 0; i < key.FullOrdinals.Length; i++)
         {
             if (i > 0)
@@ -806,6 +829,42 @@ partial class DatabaseImage
         if (key.IgnoreDupKey)
             _ = sql.Append(" WITH (IGNORE_DUP_KEY = ON)");
         return sql.ToString();
+    }
+
+    /// <summary>A memory-optimized table's index as its <c>CREATE TABLE</c> declares it.</summary>
+    private static string InlineIndexSql(HeapTable table, Index index)
+    {
+        var sql = new StringBuilder("INDEX ").Append(Quote(index.Name));
+        return index switch
+        {
+            { IsColumnstore: true } => sql.Append(" CLUSTERED COLUMNSTORE").ToString(),
+            { IsHash: true } => sql.Append(" HASH (").Append(ColumnList(table.Columns, index.KeyFullOrdinals)).Append(CultureInfo.InvariantCulture, $") WITH (BUCKET_COUNT = {index.BucketCount})").ToString(),
+            _ => sql.Append(index.IsUnique ? " UNIQUE" : "").Append(" NONCLUSTERED (")
+                .Append(string.Join(", ", index.KeyColumns.Select(key => Quote(table.Columns[key.ColumnOrdinal].Name) + (key.IsDescending ? " DESC" : " ASC")))).Append(')').ToString(),
+        };
+    }
+
+    private static ReplayStep SecurityPolicyStep(Database database, Schema schema, SecurityPolicy policy)
+    {
+        var state = policy.State;
+        var sql = new StringBuilder("CREATE SECURITY POLICY ").Append(Qualified(schema, policy.Name));
+        for (var i = 0; i < state.Predicates.Length; i++)
+        {
+            var predicate = state.Predicates[i];
+            var target = database.Schemas.Select(static pair => pair.Value).First(candidate => candidate.SchemaId == predicate.Target.SchemaId);
+            _ = sql.Append(i == 0 ? " ADD " : ", ADD ").Append(predicate.Kind == SecurityPredicateKind.Filter ? "FILTER" : "BLOCK").Append(" PREDICATE ").Append(Unwrap(predicate.Definition))
+                .Append(" ON ").Append(Qualified(target, predicate.Target.Name)).Append(predicate.Operation switch
+                {
+                    BlockOperation.AfterInsert => " AFTER INSERT",
+                    BlockOperation.AfterUpdate => " AFTER UPDATE",
+                    BlockOperation.BeforeDelete => " BEFORE DELETE",
+                    BlockOperation.BeforeUpdate => " BEFORE UPDATE",
+                    _ => "",
+                });
+        }
+        _ = sql.Append(" WITH (STATE = ").Append(state.IsEnabled ? "ON" : "OFF").Append(", SCHEMABINDING = ").Append(state.IsSchemaBound ? "ON)" : "OFF)")
+            .Append(state.NotForReplication ? " NOT FOR REPLICATION" : "");
+        return new ReplayStep { Sql = sql.ToString(), SortKey = policy.ObjectId, ObjectIds = [policy.ObjectId], CreateDate = policy.CreateDate };
     }
 
     private static string CheckDefinition(CheckConstraint check) =>
@@ -847,6 +906,10 @@ partial class DatabaseImage
         }
         if (column.Collation is { } collation)
             _ = sql.Append(" COLLATE ").Append(collation);
+        if (column.MaskingFunction is { } mask)
+            _ = sql.Append(" MASKED WITH (FUNCTION = '").Append(mask.Definition.Replace("'", "''", StringComparison.Ordinal)).Append("')");
+        if (column.GeneratedAs != GeneratedAlwaysAsRow.None)
+            _ = sql.Append(column.GeneratedAs == GeneratedAlwaysAsRow.Start ? " GENERATED ALWAYS AS ROW START" : " GENERATED ALWAYS AS ROW END").Append(column.IsHidden ? " HIDDEN" : "");
         if (column.Identity is { } identity)
         {
             _ = sql.Append(" IDENTITY(").Append(identity.Seed.ToString(CultureInfo.InvariantCulture)).Append(", ")

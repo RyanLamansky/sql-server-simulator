@@ -92,6 +92,41 @@ internal sealed class TableChangeTracking(bool trackColumnsUpdated, long minVali
         }
     }
 
+    /// <summary>Writes the tracking and its history, for a backup; <paramref name="table"/>'s key columns say how a row's key is written.</summary>
+    public void Write(BinaryWriter writer, HeapTable table)
+    {
+        var columns = Array.ConvertAll(KeyOrdinals(table), ordinal => table.Columns[ordinal]);
+        writer.Write(this.TrackColumnsUpdated);
+        writer.Write(this.MinValidVersion);
+        writer.Write(this.InternalTableId);
+        writer.Write(this.EnabledAt.Ticks);
+        lock (this.rows)
+        {
+            writer.Write(this.rows.Count);
+            foreach (var (_, history) in this.rows)
+            {
+                writer.Write(history.Count);
+                foreach (var change in history)
+                    change.Write(writer, columns);
+            }
+        }
+    }
+
+    /// <summary>Reads what <see cref="Write"/> wrote.</summary>
+    public static TableChangeTracking Read(BinaryReader reader, HeapTable table)
+    {
+        var columns = Array.ConvertAll(KeyOrdinals(table), ordinal => table.Columns[ordinal]);
+        var tracking = new TableChangeTracking(reader.ReadBoolean(), reader.ReadInt64(), reader.ReadInt32(), new DateTime(reader.ReadInt64(), DateTimeKind.Unspecified));
+        for (var rows = reader.ReadInt32(); rows > 0; rows--)
+        {
+            var history = new List<CommittedRowChange>();
+            for (var changes = reader.ReadInt32(); changes > 0; changes--)
+                history.Add(CommittedRowChange.Read(reader, columns));
+            tracking.rows.Add(new SqlValueKey(history[^1].Key), history);
+        }
+        return tracking;
+    }
+
     /// <summary>The committed changes held, one per row per transaction that changed it — the internal change table's rows.</summary>
     public long ChangeCount
     {
@@ -326,22 +361,69 @@ internal sealed class PendingRowChange(TableChangeTracking tracking, Database da
 /// against SQL Server 2025, where a later context-less statement clears an
 /// earlier one's).
 /// </summary>
-internal sealed class CommittedRowChange(long version, PendingRowChange change)
+internal sealed class CommittedRowChange
 {
-    public readonly long Version = version;
+    public readonly long Version;
 
-    public readonly ChangeTrackingOperation First = change.Operation;
+    public readonly ChangeTrackingOperation First;
 
-    public SqlValue[] Key = change.Key;
+    public SqlValue[] Key;
 
-    public ChangeTrackingOperation Last = change.Operation;
+    public ChangeTrackingOperation Last;
 
-    public bool Inserted = change.Operation == ChangeTrackingOperation.Insert;
+    public bool Inserted;
 
     /// <summary>Column ids in first-set order; null once any write in the entry covered every column.</summary>
-    public List<int>? Columns = change.Operation == ChangeTrackingOperation.Update && change.Columns is { } columns ? [.. columns] : null;
+    public List<int>? Columns;
 
-    public byte[]? Context = change.Context;
+    public byte[]? Context;
+
+    public CommittedRowChange(long version, PendingRowChange change)
+    {
+        this.Version = version;
+        this.First = this.Last = change.Operation;
+        this.Key = change.Key;
+        this.Inserted = change.Operation == ChangeTrackingOperation.Insert;
+        this.Columns = change.Operation == ChangeTrackingOperation.Update && change.Columns is { } columns ? [.. columns] : null;
+        this.Context = change.Context;
+    }
+
+    private CommittedRowChange(BinaryReader reader, HeapColumn[] keyColumns)
+    {
+        this.Version = reader.ReadInt64();
+        this.First = (ChangeTrackingOperation)reader.ReadByte();
+        this.Last = (ChangeTrackingOperation)reader.ReadByte();
+        this.Inserted = reader.ReadBoolean();
+        this.Columns = reader.ReadBoolean() ? [.. Backup.BackupBinary.ReadInts(reader)] : null;
+        this.Context = reader.ReadBoolean() ? reader.ReadBytes(reader.ReadInt32()) : null;
+        this.Key = new SqlValue[keyColumns.Length];
+        var offset = 0;
+        Backup.BackupRowCodec.ReadRow(keyColumns, reader.ReadBytes(reader.ReadInt32()), ref offset, this.Key);
+    }
+
+    /// <summary>Reads what <see cref="Write"/> wrote.</summary>
+    public static CommittedRowChange Read(BinaryReader reader, HeapColumn[] keyColumns) => new(reader, keyColumns);
+
+    /// <summary>Writes the change for a backup, its key as <paramref name="keyColumns"/> store it.</summary>
+    public void Write(BinaryWriter writer, HeapColumn[] keyColumns)
+    {
+        writer.Write(this.Version);
+        writer.Write((byte)this.First);
+        writer.Write((byte)this.Last);
+        writer.Write(this.Inserted);
+        writer.Write(this.Columns is not null);
+        if (this.Columns is { } columns)
+            Backup.BackupBinary.WriteInts(writer, [.. columns]);
+        writer.Write(this.Context is not null);
+        if (this.Context is { } context)
+        {
+            writer.Write(context.Length);
+            writer.Write(context);
+        }
+        var key = Backup.BackupRowCodec.Portable(keyColumns, this.Key);
+        writer.Write(key.Length);
+        writer.Write(key);
+    }
 
     public void Merge(PendingRowChange change)
     {

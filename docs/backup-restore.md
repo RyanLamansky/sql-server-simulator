@@ -84,6 +84,10 @@ Each needs the authority a restore creating a database needs before it opens a d
 A [`DatabaseImage`](../src/SqlServerSimulator/Storage/Backup/DatabaseImage.cs): the database's settings, files, filegroups, schemas, principals, permissions, role memberships, extended properties, keys and plan guides as values; every schema object as the T-SQL that recreates it, with the object ids it allocates; the state that DDL can't set (column and index ids, constraint trust and disabled flags, system-named marks, index options, identity and sequence positions, owners, `EXECUTE AS` principals, trigger switches and order, modification dates); and every table's rows.
 Modules replay their stored definition verbatim, under the `QUOTED_IDENTIFIER` and `ANSI_NULLS` they were created with and in their own schema.
 
+What a feature keeps as no more than values travels as those values, ids and dates included, and is put back as an object rather than replayed ([`DatabaseImage.Features.cs`](../src/SqlServerSimulator/Storage/Backup/DatabaseImage.Features.cs)): XML, spatial, JSON and vector indexes, full-text catalogs, stoplists and indexes with their document ids, change tracking with its history, the period and the history table of system versioning, edge constraints, the defaults and rules bound to columns and types, DDL trigger order and change data capture.
+A module created `WITH ENCRYPTION` keeps its text for this alone (`SchemaObject.EncryptedText`).
+A memory-optimized table durable in its schema alone comes back empty.
+
 Partition functions and schemes come back as values under their own ids, and each table's, key's and index's placement on a scheme is stamped on the recreated object, since a partition is never stored apart.
 Recreating objects through the engine's DDL, rather than copying the object graph, is what rebinds every parsed expression — a default calling a sequence, a computed column calling a function, a view's bound base tables — to the restored database's own objects.
 A copy would leave those pointing into the source database, which a deep clone of this graph can't detect.
@@ -211,7 +215,7 @@ Going back restores that image, in place where the source's definitions haven't 
 - A stop inside a log set with a definition change on both sides of it, or inside a span its database's log stopped recording; both raise `NotSupportedException`.
 - `RESTORE DATABASE … WITH RECOVERY` alone combined with a stop point, and `RESTORE LOG` of a full or differential set its LSNs don't refuse.
 - Striped media (more than one device), `TAPE` and `URL` devices written as such (a registered tape device is refused as real's Linux server refuses it), `MIRROR TO`, encryption, `BACKUP`'s `EXPIREDATE` / `RETAINDAYS` / `FILE_SNAPSHOT` / `RESTART`, `BACKUP LOG … WITH STANDBY`, `METADATA_ONLY`, and `RESTORE`'s `PASSWORD` / `MEDIAPASSWORD` / `RESTART` / `FILESTREAM`.
-- Backing up a database holding CLR assemblies or modules, full-text catalogs and stoplists, change tracking, change data capture, security policies, `CREATE DEFAULT` / `CREATE RULE` objects or bindings, memory-optimized tables or table types, temporal or graph tables, XML / spatial / JSON / vector / columnstore / hash / hypothetical indexes, masked or `GENERATED ALWAYS` columns, edge constraints, encrypted or numbered modules, or a DDL trigger with a firing order.
+- Backing up a database holding CLR assemblies, modules or types, a graph table renamed since it was made, or the `GENERATED ALWAYS` columns of a ledger table.
 - Restoring `model` or `msdb`.
 - Detaching, attaching or snapshotting a database holding what a backup can't yet carry (above); `@keepfulltextindexfile` has nothing to keep.
 - Attaching a database whose log was lost without a clean shutdown, which no simulator detach leaves.

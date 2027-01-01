@@ -56,6 +56,9 @@ partial class Simulation
         public bool RestrictedUser;
         public bool LoadHistory;
 
+        /// <summary><c>KEEP_CDC</c>: a restore under another name keeps the change data capture it otherwise drops.</summary>
+        public bool KeepCapture;
+
         /// <summary>The broker switch a restore names; one alone, though it may be written twice.</summary>
         public BrokerSwitch? Broker;
 
@@ -895,6 +898,7 @@ partial class Simulation
                     _ = options.Flags.Add(name);
                     break;
                 case "KEEP_CDC" or "KEEP_REPLICATION" when restore:
+                    options.KeepCapture |= name == "KEEP_CDC";
                     break;
                 case "RECOVERY" when restore:
                     _ = options.Flags.Add(name);

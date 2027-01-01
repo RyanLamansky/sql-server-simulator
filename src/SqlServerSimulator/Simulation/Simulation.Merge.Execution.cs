@@ -1317,7 +1317,7 @@ partial class Simulation
             this.tracking?.RecordUpdate(batch, table, this.keyOrdinals, oldValues, newValues, this.trackedColumns, setsKey: false, ref keyMoves);
             List<(SqlValue[] Before, SqlValue[] After)>? capturedMoves = null;
             ChangeDataCapture.Update(batch, table, oldValues, newValues, this.pendingUpdates.Count > 1, ref capturedMoves);
-            ChangeDataCapture.Moves(batch, table, capturedMoves);
+            ChangeDataCapture.Updated(batch, table, capturedMoves);
             var storedNew = ProjectStoredValues(table, newValues);
             if (this.lockableTable)
             {
@@ -1876,7 +1876,7 @@ partial class Simulation
             }
             undoLog?.EndRewrites();
             tracking?.RecordKeyMoves(context.Batch, destinationTable, keyMoves);
-            ChangeDataCapture.Moves(context.Batch, destinationTable, capturedMoves);
+            ChangeDataCapture.Updated(context.Batch, destinationTable, capturedMoves);
             NoteColumnsAssigned(context.Batch, destinationTable, updatedColumnOrdinals, pendingUpdates.Count);
             IndexUsageAccounting.NoteWrite(context.Batch, destinationTable, WriteKind.Update, pendingUpdates.Count, updatedColumnOrdinals);
         }

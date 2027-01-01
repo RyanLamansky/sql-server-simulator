@@ -2089,7 +2089,7 @@ partial class Simulation
             EnforceOutgoingForeignKeys(table, newRows, context, "UPDATE", updatedOrdinals: updatedColumnOrdinals);
         }
         tracking?.RecordKeyMoves(context.Batch, table, keyMoves);
-        ChangeDataCapture.Moves(context.Batch, table, capturedMoves);
+        ChangeDataCapture.Updated(context.Batch, table, capturedMoves);
         NoteColumnsAssigned(context.Batch, table, updatedColumnOrdinals, affected.Count);
 
         // Incoming-FK cascade: if any of the updated rows participate in a

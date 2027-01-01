@@ -420,6 +420,7 @@ partial class Simulation
             bodyLineOffset: bodyLineOffset)
         {
             DefinitionText = options.Encryption || clrEntry is not null ? null : BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter),
+            EncryptedText = options.Encryption && clrEntry is null ? BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter) : null,
             ClrEntry = clrEntry,
             ExecuteAsClause = executeAsClause,
             ExecuteAsPrincipalId = ResolveExecuteAsPrincipalId(context, executeAsClause),
@@ -846,6 +847,7 @@ partial class Simulation
             isServerScoped: serverScope)
         {
             DefinitionText = options.Encryption || clrEntry is not null ? null : BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter),
+            EncryptedText = options.Encryption && clrEntry is null ? BuildModuleDefinition(commandText, context.Batch.CurrentStatement.StartIndex, isAlter, createOrAlter) : null,
             ClrEntry = clrEntry,
             UsesQuotedIdentifier = context.QuotedIdentifiers,
             UsesAnsiNulls = context.Batch.Connection.AnsiNulls,

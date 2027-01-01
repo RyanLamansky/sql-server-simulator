@@ -45,6 +45,7 @@ public sealed class ChangeDataCaptureTests
     [DataRow("update t set b = 'A', a = a where id = 1;", "2.1:3:04(1,1,a) 2.1:4:04(1,1,A)")]
     [DataRow("delete t where id = 2;", "2.1:1:07(2,2,b)")]
     [DataRow("update t set id = 5 where id = 1;", "2.1:1:07(1,1,a) 2.1:2:07(5,1,a)")]
+    [DataRow("update t set id = case id when 1 then 9 else id end;", "2.1:1:07(1,1,a) 2.2:1:07(2,2,b) 2.2:2:07(2,2,b) 2.3:2:07(9,1,a)")]
     [DataRow("update t set id = id + 1;", "2.1:1:07(1,1,a) 2.2:1:07(2,2,b) 2.2:2:07(2,1,a) 2.3:2:07(3,2,b)")]
     [DataRow("truncate table t;", null)]
     [DataRow("begin tran; insert t values (3, 3, 'c'); update t set a = 4 where id = 3; commit;", "2.1:2:07(3,3,c) 2.2:3:02(3,3,c) 2.2:4:02(3,4,c)")]
@@ -82,17 +83,32 @@ public sealed class ChangeDataCaptureTests
     }
 
     [TestMethod]
-    public void Cascade_IsDeletesAndInserts()
+    [DataRow("cascade", "update t set id = 9 where id = 1", "1.1:3:02(1,1) 1.1:4:02(1,9)")]
+    [DataRow("set null", "update t set id = 9 where id = 1", "1.1:3:02(1,1) 1.1:4:02(1)")]
+    [DataRow("cascade", "update t set id = id + 10", "1.1:3:02(1,1) 1.1:4:02(1,11) 1.2:3:02(2,2) 1.2:4:02(2,12)")]
+    [DataRow("cascade", "delete t where id = 2", "1.1:1:03(2,2)")]
+    public void Cascade_Captured(string action, string write, string expected)
     {
         var simulation = new Simulation();
-        _ = simulation.ExecuteNonQuery("""
-            create table t (id int primary key); create table k (id int primary key, p int references t (id) on update cascade on delete cascade);
+        _ = simulation.ExecuteNonQuery($"""
+            create table t (id int primary key); create table k (id int primary key, p int references t (id) on update {action} on delete cascade);
             insert t values (1), (2); insert k values (1, 1), (2, 2);
             exec sys.sp_cdc_enable_db; exec sys.sp_cdc_enable_table 'dbo', 'k', @role_name = null;
             """);
-        _ = simulation.ExecuteNonQuery("update t set id = 9 where id = 1");
-        _ = simulation.ExecuteNonQuery("delete t where id = 2");
-        AreEqual("1.1:1:03(1,1) 1.1:2:03(1,9) 2.1:1:03(2,2)", Scalar(simulation, Changes("id, p", "dbo_k")));
+        _ = simulation.ExecuteNonQuery(write);
+        AreEqual(expected, Scalar(simulation, Changes("id, p", "dbo_k")));
+    }
+
+    [TestMethod]
+    public void DroppedTable_TakesItsInstancesAlong()
+    {
+        var simulation = Capturing("insert t values (1, 1, 'a')");
+        _ = simulation.ExecuteNonQuery("begin tran; drop table t; rollback; insert t values (2, 2, 'b')");
+        AreEqual("1.1:2:07(1,1,a) 2.1:2:07(2,2,b)", Scalar(simulation, Changes()));
+        _ = simulation.ExecuteNonQuery("drop table t");
+        AreEqual("0,0", simulation.ExecuteScalar("select concat((select count(*) from cdc.change_tables), ',', (select count(*) from sys.objects where name like '%dbo[_]t%'))"));
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key); exec sys.sp_cdc_enable_table 'dbo', 't', @role_name = null; insert t values (5)");
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from cdc.dbo_t_CT"));
     }
 
     [TestMethod]
@@ -225,7 +241,6 @@ public sealed class ChangeDataCaptureTests
     [DataRow("truncate table t", 4711)]
     [DataRow("alter table t drop constraint pk", 22979)]
     [DataRow("exec sp_rename 't.a', 'z', 'column'", 4928)]
-    [DataRow("backup database simulated to disk = 'x.bak'", 0)]
     public void Refused(string statement, int number)
     {
         var simulation = new Simulation();
@@ -234,10 +249,7 @@ public sealed class ChangeDataCaptureTests
             create table tv (id int primary key, f datetime2 generated always as row start, u datetime2 generated always as row end, period for system_time (f, u)); create table h (id int not null, f datetime2 not null, u datetime2 not null);
             {Captured} exec sys.sp_cdc_enable_table 'dbo', 'tx', @role_name = null; exec sys.sp_cdc_enable_table 'dbo', 'h', @role_name = null;
             """);
-        if (number == 0)
-            _ = Throws<NotSupportedException>(() => simulation.ExecuteNonQuery(statement));
-        else
-            _ = simulation.AssertSqlError(statement, number);
+        _ = simulation.AssertSqlError(statement, number);
     }
 
     [TestMethod]
@@ -310,7 +322,7 @@ public sealed class ChangeDataCaptureTests
     {
         var simulation = Capturing();
         for (var i = 1; i <= 3; i++)
-            _ = simulation.ExecuteNonQuery($"insert t values ({i}, {i}, 'a')");
+            _ = simulation.ExecuteNonQuery($"insert t values ({i}, {i}, 'a'); waitfor delay '00:00:00.010'");
         AreEqual("2,1", simulation.ExecuteScalar("""
             declare @m binary(10) = (select __$start_lsn from cdc.dbo_t_CT where id = 2);
             exec sys.sp_cdc_cleanup_change_table 'dbo_t', @m;
@@ -353,16 +365,21 @@ public sealed class ChangeDataCaptureTests
     }
 
     [TestMethod]
-    public void HeldChangeTable_HasItsRowsOnceLetGo()
+    [DataRow("commit")]
+    [DataRow("rollback")]
+    [DataRow(null)]
+    public void HeldChangeTable_HasItsRowsOnceLetGo(string? ending)
     {
         var simulation = Capturing();
-        using var holder = simulation.CreateOpenConnection();
+        var holder = simulation.CreateOpenConnection();
         using var writer = simulation.CreateOpenConnection();
         _ = holder.CreateCommand("begin tran; select count(*) from cdc.dbo_t_CT with (tablockx, holdlock)").ExecuteNonQuery();
         _ = writer.CreateCommand("insert t values (1, 1, 'a')").ExecuteNonQuery();
         _ = writer.CreateCommand("insert t values (2, 2, 'b')").ExecuteNonQuery();
         AreEqual(0, holder.CreateCommand("select count(*) from cdc.dbo_t_CT").ExecuteScalar());
-        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        if (ending is not null)
+            _ = holder.CreateCommand(ending).ExecuteNonQuery();
+        holder.Dispose();
         AreEqual("1.1:2:07(1,1,a) 2.1:2:07(2,2,b)", writer.CreateCommand(Changes()).ExecuteScalar());
     }
 

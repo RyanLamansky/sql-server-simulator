@@ -139,6 +139,20 @@ internal sealed class ChangeDataCapture(Simulation simulation)
         _ = Interlocked.Decrement(ref simulation.CapturesQueued);
     }
 
+    /// <summary>Writes where the numbering stands, for a backup: what is queued is in the change tables by the time one is taken.</summary>
+    public void Write(BinaryWriter writer)
+    {
+        lock (this.queued)
+        {
+            writer.Write(this.lastBlock);
+            writer.Write(this.lastTransactionId);
+        }
+    }
+
+    /// <summary>Reads what <see cref="Write"/> wrote.</summary>
+    public static ChangeDataCapture Read(BinaryReader reader, Simulation simulation) =>
+        new(simulation) { lastBlock = reader.ReadUInt64(), lastTransactionId = reader.ReadInt32() };
+
     /// <summary>Drops what is queued, with the change tables it would go to.</summary>
     public void Forget()
     {
@@ -175,38 +189,44 @@ internal sealed class ChangeDataCapture(Simulation simulation)
 
     /// <summary>
     /// Records an update of one row. One that changed its primary key is a
-    /// delete and an insert, as is any other unique key's change among
-    /// several rows', and every row a cascade rewrites
-    /// (<paramref name="splits"/>); it is handed back through
-    /// <paramref name="moves"/> so that a statement records all its deletes
-    /// ahead of its inserts (probed 2027-01-01 against SQL Server 2025).
+    /// delete and an insert, as is every row of a statement that changed some
+    /// unique key of one of its several rows. Of several rows each is handed
+    /// back through <paramref name="held"/>, so that the statement records all
+    /// its deletes ahead of its inserts (probed 2027-01-01 against SQL Server
+    /// 2025).
     /// </summary>
-    public static void Update(BatchContext batch, HeapTable table, SqlValue[] before, SqlValue[] after, bool several, ref List<(SqlValue[] Before, SqlValue[] After)>? moves, bool splits = false)
+    public static void Update(BatchContext batch, HeapTable table, SqlValue[] before, SqlValue[] after, bool several, ref List<(SqlValue[] Before, SqlValue[] After)>? held)
     {
         if (table.CaptureInstances.Length == 0)
             return;
         CheckLargeValues(batch, table, before, after);
-        if (splits || MovesKey(table, before, after, several))
-            (moves ??= []).Add(((SqlValue[])before.Clone(), (SqlValue[])after.Clone()));
+        if (several || MovesKey(table, before, after, several))
+            (held ??= []).Add(((SqlValue[])before.Clone(), (SqlValue[])after.Clone()));
         else
             Record(batch, table, before, after);
     }
 
-    /// <summary>Records the moved rows <see cref="Update"/> collected.</summary>
-    public static void Moves(BatchContext batch, HeapTable table, List<(SqlValue[] Before, SqlValue[] After)>? moves)
+    /// <summary>Records the rows <see cref="Update"/> held back.</summary>
+    public static void Updated(BatchContext batch, HeapTable table, List<(SqlValue[] Before, SqlValue[] After)>? held)
     {
-        if (moves is null || batch.CurrentUndoLog is not { } log)
+        if (held is null || batch.CurrentUndoLog is not { } log)
             return;
-        if (moves.Count == 1)
+        if (held.Count > 1 && !held.Exists(row => MovesKey(table, row.Before, row.After, several: true)))
         {
-            log.RecordCapture(new(table, table.Columns, moves[0].Before, moves[0].After, moved: true));
+            foreach (var (before, after) in held)
+                log.RecordCapture(new(table, table.Columns, before, after));
             return;
         }
-        var writes = new CapturedWrite[moves.Count * 2];
-        for (var i = 0; i < moves.Count; i++)
+        if (held.Count == 1)
         {
-            writes[i] = new(table, table.Columns, moves[i].Before, null);
-            writes[moves.Count + i] = new(table, table.Columns, null, moves[i].After) { NumberedAs = writes[i] };
+            log.RecordCapture(new(table, table.Columns, held[0].Before, held[0].After, moved: MovesKey(table, held[0].Before, held[0].After, several: false)));
+            return;
+        }
+        var writes = new CapturedWrite[held.Count * 2];
+        for (var i = 0; i < held.Count; i++)
+        {
+            writes[i] = new(table, table.Columns, held[i].Before, null);
+            writes[held.Count + i] = new(table, table.Columns, null, held[i].After) { NumberedAs = writes[i] };
         }
         NumberByClusteredKey(table, writes);
         foreach (var write in writes)
@@ -239,6 +259,10 @@ internal sealed class ChangeDataCapture(Simulation simulation)
         var byKey = Array.ConvertAll(writes, write => (Write: write, Key: Array.ConvertAll(key, ordinal => (write.Before ?? write.After)![ordinal])));
         // Stable, so that a key's delete stays ahead of its insert.
         var ordered = byKey.OrderBy(static entry => entry.Key, Comparer<SqlValue[]>.Create(static (x, y) => Selection.CompareKeyTuples(x, y))).ToArray();
+        // Each half goes by the key too.
+        var (deletes, inserts) = (0, half);
+        foreach (var (write, _) in ordered)
+            writes[write.After is null ? deletes++ : inserts++] = write;
         var number = -1;
         for (var i = 0; i < ordered.Length; i++)
         {

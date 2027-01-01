@@ -180,29 +180,35 @@ partial class Simulation
 
         IEnumerable<SimulatedStatementOutcome> Disable()
         {
-            foreach (var (_, schema) in database.Schemas)
-            {
-                foreach (var (_, table) in schema.HeapTables)
-                    SetInstances(batch, table, []);
-            }
-            var drops = new StringBuilder();
-            var held = database.Schemas[CaptureSchemaName];
-            foreach (var (_, function) in held.Functions)
-                _ = drops.Append("drop function cdc.").Append(QuoteIdentifier(function.Name)).Append("; ");
-            foreach (var (_, table) in held.HeapTables)
-            {
-                table.IsCaptureTable = false;
-                RecordDdlUndo(batch, () => table.IsCaptureTable = true);
-                _ = drops.Append("drop table cdc.").Append(QuoteIdentifier(table.Name)).Append("; ");
-            }
-            database.ChangeDataCapture = null;
-            RecordDdlUndo(batch, () => database.ChangeDataCapture = capture);
-            this.RunCaptureStatements(batch, drops.ToString());
-            this.RunCaptureStatements(batch, "drop schema cdc; alter role db_owner drop member cdc; drop user cdc;");
-            capture.Forget();
+            this.DropCapture(batch, database, capture);
             foreach (var outcome in this.RemoveCaptureJobs(batch, database.Id))
                 yield return outcome;
         }
+    }
+
+    /// <summary>Drops what change data capture holds in <paramref name="database"/>, all but its jobs.</summary>
+    private void DropCapture(BatchContext batch, Database database, ChangeDataCapture capture)
+    {
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables)
+                SetInstances(batch, table, []);
+        }
+        var drops = new StringBuilder();
+        var held = database.Schemas[CaptureSchemaName];
+        foreach (var (_, function) in held.Functions)
+            _ = drops.Append("drop function cdc.").Append(QuoteIdentifier(function.Name)).Append("; ");
+        foreach (var (_, table) in held.HeapTables)
+        {
+            table.IsCaptureTable = false;
+            RecordDdlUndo(batch, () => table.IsCaptureTable = true);
+            _ = drops.Append("drop table cdc.").Append(QuoteIdentifier(table.Name)).Append("; ");
+        }
+        database.ChangeDataCapture = null;
+        RecordDdlUndo(batch, () => database.ChangeDataCapture = capture);
+        this.RunCaptureStatements(batch, drops.ToString(), database);
+        this.RunCaptureStatements(batch, "drop schema cdc; alter role db_owner drop member cdc; drop user cdc;", database);
+        capture.Forget();
     }
 
     private static void SetInstances(BatchContext batch, HeapTable table, CaptureInstance[] instances)
@@ -256,10 +262,10 @@ partial class Simulation
             throw AtSystemProcedureLine("sys.sp_cdc_verify_capture_instance", SimulatedSqlException.CdcInstanceNameInvalid(instanceName), 36);
         if (instanceName.Length > 100)
             throw AtSystemProcedureLine("sys.sp_cdc_verify_capture_instance", SimulatedSqlException.CdcInstanceNameTooLong(instanceName), 24);
-        if (database.Schemas[CaptureSchemaName].HeapTables.ContainsKey(instanceName + "_CT"))
-            throw AtSystemProcedureLine("sys.sp_cdc_verify_capture_instance", SimulatedSqlException.CdcInstanceNameTaken(instanceName), 47);
         if (source.CaptureInstances.Length == 2)
             throw AtSystemProcedureLine(Internal, SimulatedSqlException.CdcTwoInstances(schemaName, tableName), 219);
+        if (database.Schemas[CaptureSchemaName].HeapTables.ContainsKey(instanceName + "_CT"))
+            throw AtSystemProcedureLine("sys.sp_cdc_verify_capture_instance", SimulatedSqlException.CdcInstanceNameTaken(instanceName), 47);
 
         // Net changes go by the index named, or else the primary key, and are
         // supported unless there is neither or the call says not to.
@@ -488,22 +494,32 @@ partial class Simulation
         IEnumerable<SimulatedStatementOutcome> Disable()
         {
             batch.AcquireTableRedefinitionLock(source);
-            SetInstances(batch, source, Array.FindAll(source.CaptureInstances, instance => !dropped.Contains(instance)));
-            foreach (var instance in dropped)
-            {
-                var table = instance.ChangeTable;
-                table.IsCaptureTable = false;
-                RecordDdlUndo(batch, () => table.IsCaptureTable = true);
-                this.RunCaptureStatements(batch, string.Create(CultureInfo.InvariantCulture, $"""
-                    drop function if exists cdc.{QuoteIdentifier("fn_cdc_get_all_changes_" + instance.Name)}; drop function if exists cdc.{QuoteIdentifier("fn_cdc_get_net_changes_" + instance.Name)};
-                    drop table cdc.{QuoteIdentifier(table.Name)};
-                    delete cdc.captured_columns where object_id = {table.ObjectId}; delete cdc.index_columns where object_id = {table.ObjectId};
-                    delete cdc.ddl_history where object_id = {table.ObjectId}; delete cdc.change_tables where object_id = {table.ObjectId};
-                    """));
-            }
-            this.BumpSchemaVersion();
+            this.DropInstances(batch, source, dropped);
             yield break;
         }
+    }
+
+    /// <summary>
+    /// Drops instances of <paramref name="source"/> with their change tables
+    /// and functions, as asked or as the table itself goes, which real's
+    /// capture finds at its next scan.
+    /// </summary>
+    private void DropInstances(BatchContext batch, HeapTable source, CaptureInstance[] dropped)
+    {
+        SetInstances(batch, source, Array.FindAll(source.CaptureInstances, instance => !dropped.Contains(instance)));
+        foreach (var instance in dropped)
+        {
+            var table = instance.ChangeTable;
+            table.IsCaptureTable = false;
+            RecordDdlUndo(batch, () => table.IsCaptureTable = true);
+            this.RunCaptureStatements(batch, string.Create(CultureInfo.InvariantCulture, $"""
+                drop function if exists cdc.{QuoteIdentifier("fn_cdc_get_all_changes_" + instance.Name)}; drop function if exists cdc.{QuoteIdentifier("fn_cdc_get_net_changes_" + instance.Name)};
+                drop table cdc.{QuoteIdentifier(table.Name)};
+                delete cdc.captured_columns where object_id = {table.ObjectId}; delete cdc.index_columns where object_id = {table.ObjectId};
+                delete cdc.ddl_history where object_id = {table.ObjectId}; delete cdc.change_tables where object_id = {table.ObjectId};
+                """), source.OwningDatabase);
+        }
+        this.BumpSchemaVersion();
     }
 
     /// <summary><c>sys.sp_cdc_scan</c>: real's reading of the log on demand, when the capture is behind here.</summary>
@@ -539,9 +555,10 @@ partial class Simulation
             if (schema.HeapTables.TryGetValue(TextOf(values[0]) + "_CT", out var table))
             {
                 this.RunCaptureStatements(batch, string.Create(CultureInfo.InvariantCulture, $"""
-                    delete cdc.{QuoteIdentifier(table.Name)} where [__$start_lsn] < {mark};
+                    declare @first binary(10) = (select min(start_lsn) from cdc.lsn_time_mapping where tran_end_time = (select tran_end_time from cdc.lsn_time_mapping where start_lsn = {mark}));
+                    delete cdc.{QuoteIdentifier(table.Name)} where [__$start_lsn] < @first;
                     update cdc.change_tables set start_lsn = {mark} where object_id = {table.ObjectId} and start_lsn < {mark};
-                    delete cdc.lsn_time_mapping where start_lsn < (select min(start_lsn) from cdc.change_tables);
+                    delete cdc.lsn_time_mapping where start_lsn < (select min(start_lsn) from cdc.change_tables) and start_lsn < @first;
                     """));
             }
         }
