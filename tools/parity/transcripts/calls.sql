@@ -933,3 +933,88 @@ create proc p9 as begin begin tran; insert log (msg) values ('tx'); end
 go
 exec('create proc p10 as select object_name(@@procid) n'); exec p10; select count(*) logged from log;
 go
+-- ## calls 40 a signed constant as an argument and as a default
+create procedure q @d decimal(9, 2) as select @d
+go
+exec q -1.5
+go
+exec q @d = -1.5
+go
+create procedure f @d float as select @d
+go
+exec f -1e3
+go
+exec f -1.5
+go
+create procedure m @d money as select @d
+go
+exec m -$5.25
+go
+create procedure d @d decimal(9, 2) = -2.5 as select @d
+go
+exec d
+go
+exec sp_executesql N'select @d', N'@d decimal(9,2)', -1.5
+go
+exec sp_executesql N'select @d', N'@d decimal(9,2)', @d = -1.5
+go
+create procedure v @v sql_variant as select @v, sql_variant_property(@v, 'BaseType'), sql_variant_property(@v, 'Precision'), sql_variant_property(@v, 'Scale')
+go
+exec v -1.5
+go
+exec v -5
+go
+exec v -2147483648
+go
+exec v -2147483649
+go
+exec v -1e3
+go
+exec v -$1.5
+go
+exec v +1.5
+go
+exec v -0.0
+go
+exec v -0
+go
+exec v -0x10
+go
+exec v -'5'
+go
+exec v --5
+go
+exec v - 5
+go
+exec v -.5
+go
+exec v -null
+go
+create procedure i @i int = -2147483648, @b bigint = -9223372036854775808, @s smallint = -32768, @f float = -1.5e-3, @m money = -$3.25, @n numeric(5, 1) = -7.25, @c varchar(9) = -1.5 as select @i, @b, @s, @f, @m, @n, @c
+go
+exec i
+go
+exec i -2147483648, -9223372036854775808, -32768, -2.5, -1.5, -2, -3.75
+go
+exec i -2147483649
+go
+exec i 1.7, -1.7
+go
+exec i @m = -1
+go
+select name, default_value from sys.parameters where object_id = object_id('i') order by parameter_id
+go
+create function fn(@d decimal(5, 2) = -1.25, @i int = -2147483648) returns varchar(40) as begin return concat(@d, ' ', @i) end
+go
+select dbo.fn(default, default), dbo.fn(-2.5, -3)
+go
+exec fn -2.5
+go
+declare @r varchar(40); exec @r = fn -2.5, -2147483648; select @r
+go
+set lock_timeout -1; select @@lock_timeout
+go
+create table t (d decimal(5, 2) default -1.5, i int default -2147483648, check (d > -3.5)); insert t default values; select * from t
+go
+waitfor delay '00:00:00'; raiserror ('%d', 16, 1, -5)
+go

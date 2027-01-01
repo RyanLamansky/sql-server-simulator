@@ -24,6 +24,25 @@ public sealed class StoredProcedureTests
         return ex;
     }
 
+    /// <summary>A constant's sign goes with it, whatever its type, as an argument and as a default (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("-1.5, -1.5, -$1.5, -1.5", "-2147483648 -1.50 -1.5 -1.50")]
+    [DataRow("@d = -7.25, @f = -1e3, @m = -2, @i = -2147483648", "-2147483648 -7.25 -1000 -2.00")]
+    [DataRow("default", "-2147483648 -2.50 -0.0015 -3.25")]
+    public void NegativeConstants_KeepTheirSign(string arguments, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create procedure p @d decimal(9, 2) = -2.5, @f float = -1.5e-3, @m money = -$3.25, @unused decimal(3, 1) = -1.5, @i int = -2147483648 as select concat(@i, ' ', @d, ' ', @f, ' ', @m)");
+        AreEqual(expected, simulation.ExecuteScalar("exec p " + arguments));
+    }
+
+    [TestMethod]
+    [DataRow("+1.5")]
+    [DataRow("-'5'")]
+    [DataRow("-0x10")]
+    public void SignedConstants_NoGrammarTakes_Msg102(string argument)
+        => _ = new Simulation().AssertSqlError($"exec sp_who {argument}", 102);
+
     [TestMethod]
     public void Create_With_BeginEnd_Body()
     {

@@ -16,6 +16,16 @@ namespace SqlServerSimulator;
 public sealed class CollationMetadataTests
 {
     [TestMethod]
+    [DataRow("SQL_Latin1_General_CP1_CI_AS", "1 iso_1 52")]
+    [DataRow("Latin1_General_CI_AS", "1 iso_1 0")]
+    [DataRow("SQL_Latin1_General_CP850_CI_AS", "2 cp850 42")]
+    [DataRow("Polish_CI_AS", "4 cp1250 0")]
+    [DataRow("Japanese_CI_AS", "109 cp932 0")]
+    [DataRow("Latin1_General_100_CI_AS_SC_UTF8", "108 utf8 0")]
+    public void DatabaseCharacterSet(string collation, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"create database d collate {collation}; select concat_ws(' ', convert(int, databasepropertyex('d', 'SQLCharSet')), convert(varchar(20), databasepropertyex('d', 'SqlCharSetName')), convert(int, databasepropertyex('d', 'SQLSortOrder')), convert(varchar(20), databasepropertyex('d', 'SQLSortOrderName')))"));
+
+    [TestMethod]
     public void DefaultDatabase_CollationName_IsDefault()
         => AreEqual("SQL_Latin1_General_CP1_CI_AS", new Simulation().ExecuteScalar(
             "SELECT collation_name FROM sys.databases"));

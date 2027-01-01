@@ -960,7 +960,7 @@ partial class Simulation
         return context.Token switch
         {
             Numeric number => negate
-                ? Parser.Expressions.Negate.Of(new Parser.Expressions.Value(number.Value, number.IntegerLiteralDigitCount)).Run(new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), context.Batch))
+                ? NegateLiteral(number.Value, number.IntegerLiteralDigitCount, context.Batch)
                 : number.Value,
             Literal { Value: var literal } => literal,
             ReservedKeyword { Keyword: Keyword.Null or Keyword.Default } => SqlValue.Null(SqlType.Int32),

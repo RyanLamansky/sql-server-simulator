@@ -1463,3 +1463,22 @@ select try_convert(date, s, 120) from t group by try_cast(s as date)
 go
 select try_cast(s as date) from t group by try_convert(date, s, 120)
 go
+-- ## queries 18 a grouped query's page by a parameter
+create table accounts (id int identity primary key, firm_id int, credit int); insert accounts values (6, 1), (6, 2), (1, 3), (2, 4), (null, 5), (9, 6)
+go
+exec sp_executesql N'SELECT COUNT(DISTINCT [accounts].[id]) AS [count_id], [accounts].[firm_id] AS [accounts_firm_id] FROM [accounts] GROUP BY [accounts].[firm_id] ORDER BY 1 DESC OFFSET 0 ROWS FETCH NEXT @0 ROWS ONLY', N'@0 int', @0 = 1
+go
+exec sp_executesql N'SELECT COUNT([accounts].[id]) AS [count_id], [accounts].[firm_id] AS [accounts_firm_id] FROM [accounts] GROUP BY [accounts].[firm_id] ORDER BY 1 DESC OFFSET 0 ROWS FETCH NEXT @0 ROWS ONLY', N'@0 int', @0 = 1
+go
+exec sp_executesql N'SELECT COUNT(DISTINCT [accounts].[id]) AS [count_id], [accounts].[firm_id] AS [accounts_firm_id] FROM [accounts] GROUP BY [accounts].[firm_id] ORDER BY 1 DESC OFFSET 0 ROWS FETCH NEXT @0 ROWS ONLY', N'@0 int', @0 = 3
+go
+SELECT COUNT(DISTINCT id) c, firm_id FROM accounts GROUP BY firm_id ORDER BY 1 DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+go
+SELECT COUNT(DISTINCT id) c, firm_id FROM accounts GROUP BY firm_id ORDER BY 1 DESC OFFSET 2 ROWS
+go
+SELECT TOP (1) COUNT(DISTINCT id) c, firm_id FROM accounts GROUP BY firm_id ORDER BY 1 DESC
+go
+SELECT COUNT(DISTINCT id) c, firm_id FROM accounts GROUP BY firm_id ORDER BY c DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+go
+SELECT SUM(credit) c, firm_id FROM accounts GROUP BY firm_id ORDER BY 1 DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+go

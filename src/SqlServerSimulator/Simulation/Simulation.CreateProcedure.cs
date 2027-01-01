@@ -645,9 +645,12 @@ partial class Simulation
                 value = new Parser.Expressions.Value(number.Value);
                 break;
             case Operator { Character: '-' }:
-                if (context.GetNextRequired() is not Numeric negated)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
-                value = new Parser.Expressions.Value(NegateLiteral(negated.Value));
+                value = new Parser.Expressions.Value(context.GetNextRequired() switch
+                {
+                    Numeric negated => NegateLiteral(negated.Value, negated.IntegerLiteralDigitCount, context.Batch),
+                    Literal { Value: { Type.Category: SqlTypeCategory.Money } money } => NegateLiteral(money, 0, context.Batch),
+                    _ => throw SimulatedSqlException.SyntaxErrorNear(context),
+                });
                 break;
             case Name name:
                 value = new Parser.Expressions.Value(SqlValue.FromNVarchar(NVarcharSqlType.Get(Math.Max(name.Value.Length, 1), context.CurrentDatabase.Collation, Coercibility.CoercibleDefault), name.Value));

@@ -35,6 +35,38 @@ public sealed class TopNSelectionTests
         return ids;
     }
 
+    /// <summary>A grouped query's page is as long as its parameter says, as where it is written as a constant.</summary>
+    [TestMethod]
+    [DataRow("select count(*) c, k from t group by k order by 1 desc, 2 offset 0 rows fetch next {0} rows only")]
+    [DataRow("select top ({0}) count(*) c, k from t group by k order by 1 desc, 2")]
+    [DataRow("select count(*) c, k from t group by rollup (k) order by 1 desc, 2 offset 1 rows fetch next {0} rows only")]
+    [DataRow("select distinct count(*) c, k from t group by k having count(*) > 1 order by 2 offset 0 rows fetch next {0} rows only")]
+    [DataRow("select sum(id) c, k from t group by k order by sum(id) desc offset 0 rows fetch next {0} rows only")]
+    public void GroupedPage_ByAParameter(string query)
+    {
+        using var connection = Seeded().CreateOpenConnection();
+        for (var take = 0; take <= 4; take++)
+        {
+            var written = Rows(string.Format(System.Globalization.CultureInfo.InvariantCulture, query, Math.Max(take, 1)), 0);
+            var byParameter = Rows(string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "@take"), Math.Max(take, 1));
+            AreEqual(written, byParameter);
+            IsLessThanOrEqualTo(Math.Max(take, 1), byParameter.Split(';').Length - 1);
+        }
+
+        string Rows(string sql, int take)
+        {
+            using var command = connection.CreateCommand(sql);
+            var parameter = command.CreateParameter();
+            (parameter.ParameterName, parameter.Value) = ("@take", take);
+            _ = command.Parameters.Add(parameter);
+            using var reader = command.ExecuteReader();
+            var rows = "";
+            while (reader.Read())
+                rows += $"{reader.GetInt32(0)},{(reader.IsDBNull(1) ? "" : reader.GetInt32(1))};";
+            return rows;
+        }
+    }
+
     [TestMethod]
     [DataRow("k", 0, 20)]
     [DataRow("k", 100, 20)]

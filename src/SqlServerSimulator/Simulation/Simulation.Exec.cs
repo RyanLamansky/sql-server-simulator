@@ -1041,17 +1041,11 @@ partial class Simulation
         // Bare literal or sign-prefixed numeric literal. Anything more
         // structured (arithmetic, function call, parens) raises Msg 102
         // through the standard syntax-error path below.
-        var negate = false;
-        switch (context.Token)
-        {
-            case Operator { Character: '-' }:
-                negate = true;
-                context.MoveNextRequired();
-                break;
-            case Operator { Character: '+' }:
-                context.MoveNextRequired();
-                break;
-        }
+        // A minus takes a number after it, and a plus is none of the grammar
+        // (probed 2027-01-01 against SQL Server 2025).
+        var negate = context.Token is Operator { Character: '-' };
+        if (negate && context.GetNextRequired() is Literal { Value.Type.Category: not SqlTypeCategory.Money })
+            throw SimulatedSqlException.SyntaxErrorNear(context);
 
         SqlValue literalValue;
         var untypedNull = false;
@@ -1059,10 +1053,10 @@ partial class Simulation
         switch (context.Token)
         {
             case Literal lit:
-                literalValue = negate ? NegateLiteral(lit.Value) : lit.Value;
+                literalValue = negate ? NegateLiteral(lit.Value, 0, context.Batch) : lit.Value;
                 break;
             case Numeric numeric:
-                literalValue = negate ? NegateLiteral(numeric.Value) : numeric.Value;
+                literalValue = negate ? NegateLiteral(numeric.Value, numeric.IntegerLiteralDigitCount, context.Batch) : numeric.Value;
                 numericLiteral = literalValue.Type is DecimalSqlType;
                 break;
             case ReservedKeyword { Keyword: Keyword.Null }:
@@ -1104,12 +1098,16 @@ partial class Simulation
         return new ProcArgument(name, isDefault: false, value: literalValue, outputSlot: null, isUntypedNull: untypedNull, isNumericLiteral: numericLiteral);
     }
 
-    private static SqlValue NegateLiteral(SqlValue v) =>
-        v.IsNull ? v
-        : v.Type == SqlType.Int32 ? SqlValue.FromInt32(-v.AsInt32)
-        : v.Type == SqlType.BigInt ? SqlValue.FromInt64(-v.AsInt64)
-        : v.Type == SqlType.SmallInt ? SqlValue.FromInt16((short)-v.AsInt32)
-        : v;
+    /// <summary>
+    /// A literal written with a minus ahead of it where only a constant may
+    /// stand — a procedure's argument, a parameter's default — as the unary
+    /// minus has it: of any numeric type, <c>-2147483648</c> an <c>int</c>.
+    /// </summary>
+    private static SqlValue NegateLiteral(SqlValue value, int integerLiteralDigitCount, BatchContext batch) =>
+        value.IsNull || value.Type.Category is not (SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money or SqlTypeCategory.Approximate)
+            ? value
+            : Parser.Expressions.Negate.Of(new Parser.Expressions.Value(value, integerLiteralDigitCount))
+                .Run(new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch));
 }
 
 /// <summary>

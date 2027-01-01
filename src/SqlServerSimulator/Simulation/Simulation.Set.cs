@@ -461,8 +461,8 @@ partial class Simulation
             case Literal { Value: var literal }:
                 value = literal;
                 break;
-            case Numeric { Value: var number }:
-                value = negative ? NegateLiteral(number) : number;
+            case Numeric { Value: var number } token:
+                value = negative ? NegateLiteral(number, token.IntegerLiteralDigitCount, batch) : number;
                 break;
             case ReservedKeyword { Keyword: Keyword.Null }:
                 value = SqlValue.Null(SqlType.Varbinary);

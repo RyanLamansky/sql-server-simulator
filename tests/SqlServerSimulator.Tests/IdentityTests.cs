@@ -12,6 +12,26 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class IdentityTests
 {
+    /// <summary>
+    /// Under IDENTITY_INSERT a row's IDENT_CURRENT reads the rows before it and
+    /// its own value, and over generated ones the last from before the
+    /// statement (probed 2027-01-01 against SQL Server 2025). Rails numbers
+    /// its fixtures so.
+    /// </summary>
+    [TestMethod]
+    public void IdentCurrent_InEachRowOfAnInsert()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("""
+            create table t (id int not null identity primary key, v int);
+            set identity_insert t on;
+            insert t (v, id) values (ident_current('t'), ident_current('t') + ident_incr('t')), (ident_current('t'), ident_current('t') + 1), (ident_current('t'), 10), (0, ident_current('t') + 1);
+            set identity_insert t off;
+            insert t (v) values (ident_current('t')), (ident_current('t'))
+            """);
+        AreEqual("2:2 3:3 10:10 11:0 12:11 13:11", simulation.ExecuteScalar("select string_agg(concat(id, ':', v), ' ') within group (order by id) from t"));
+    }
+
     [TestMethod]
     public void Insert_Omitted_GeneratesNextValue()
     {

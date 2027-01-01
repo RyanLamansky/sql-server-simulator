@@ -992,10 +992,11 @@ internal sealed partial class Selection
         else if (fromClause.GroupingSets.Count == 1)
             NoteGroupingWorktable(batch, sources, fromClause.GroupingSets[0]);
 
-        // The bounded heap already holds exactly the rows the sort-then-cap
-        // below would have kept, in the same order, so it answers on its own.
+        // The bounded rows are those the sort-then-cap below would have kept
+        // and, where the limit isn't written as a constant, more: it is
+        // reached for only once there are many.
         if (topNGroups is not null)
-            return Assigned([.. topNGroups.Rank(0, topNGroups.Count).Select(static entry => entry.Payload)]);
+            return Assigned([.. topNGroups.Rank(0, RankWindowEnd(top, offsetCount, fetchCount, topNGroups.Count)).Select(static entry => entry.Payload)]);
 
         // DISTINCT dedupes the *grouped* projection, and does so before ORDER
         // BY and any row limiting: `SELECT DISTINCT YEAR(pubdate) … GROUP BY id,

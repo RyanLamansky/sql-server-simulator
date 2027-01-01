@@ -165,6 +165,29 @@ internal sealed class DatabasePropertyEx : Expression
                 _ => "FULL",
             }),
             "SNAPSHOTISOLATIONSTATE" => SqlValue.FromInt32(db.AllowSnapshotIsolation ? 1 : 0),
+            // By the collation's code page, and no name for the order (probed
+            // 2027-01-01 against SQL Server 2025 over nineteen collations).
+            "SQLCHARSET" => SqlValue.FromByte(db.Collation.AnsiCodePage switch
+            {
+                437 => 3,
+                850 => 2,
+                874 => 15,
+                932 => 109,
+                936 => 14,
+                949 => 12,
+                950 => 13,
+                1250 => 4,
+                1251 => 5,
+                1253 => 6,
+                1254 => 7,
+                1255 => 8,
+                1256 => 9,
+                1257 => 10,
+                1258 => 16,
+                65001 => 108,
+                _ => 1,
+            }),
+            "SQLCHARSETNAME" => SqlValue.FromNVarchar(Name128, BuiltInResources.CharacterSetName(db.Collation)),
             "SQLSORTORDER" => SqlValue.FromByte(SortIdFor(db.CollationName)),
             "STATUS" => SqlValue.FromNVarchar(Name128, db.State switch
             {

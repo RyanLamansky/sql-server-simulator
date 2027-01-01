@@ -573,3 +573,42 @@ insert src values (1, 100, N'x', 1.25), (2, null, N'toolongvalue', 2.75), (3, 30
 go
 begin try insert t (v, s) output inserted.id, inserted.v, inserted.c values (1, 'a'), ('x', 'b'); select @@rowcount rc, scope_identity() si, @@identity ii; end try begin catch select error_number() en, error_message() em; end catch; select id, v, s, d, c from t order by id;
 go
+-- ## inserts 73 what each row of an INSERT sees of its table's identity
+create table t (id bigint not null identity(1, 1) primary key, v int)
+go
+set identity_insert t on; insert t (id, v) values (ident_current('t') + ident_incr('t'), 1), (ident_current('t') + ident_incr('t'), 2), (ident_current('t') + ident_incr('t'), 3); set identity_insert t off; select * from t; select ident_current('t')
+go
+set identity_insert t on; insert t (id, v) select ident_current('t') + ident_incr('t'), n from (values (4), (5), (6)) x(n); set identity_insert t off; select * from t
+go
+insert t (v) values (ident_current('t')), (ident_current('t')), (ident_current('t')); select * from t
+go
+insert t (v) values (scope_identity()), (scope_identity()), (@@identity); select * from t
+go
+insert t (v) select ident_current('t') from (values (4), (5), (6)) x(n); select * from t
+go
+create table u (id int identity primary key, v int)
+go
+insert u (v) values ((select count(*) from u)), ((select count(*) from u)), ((select count(*) from u)); select * from u
+go
+insert u (v) values ((select max(id) from u)), ((select max(id) from u)); select * from u
+go
+declare @t table (id int identity, v int); insert @t (v) values (@@rowcount), (@@rowcount); select * from @t
+go
+create table h (id int not null identity, v int)
+go
+set identity_insert h on; insert h (id, v) values (ident_current('h') + 1, 1), (ident_current('h') + 1, 2), (10, ident_current('h')), (ident_current('h') + 1, 3); set identity_insert h off; select * from h
+go
+set identity_insert h on; insert h (id, v) output inserted.id values (ident_current('h') + 1, 1), (ident_current('h') + 1, 2); set identity_insert h off; select * from h
+go
+create trigger tr on h after insert as select count(*) c from inserted
+go
+set identity_insert h on; insert h (id, v) values (ident_current('h') + 1, 1), (ident_current('h') + 1, 2); set identity_insert h off; select * from h
+go
+create sequence sq start with 1
+go
+insert h (v) values (next value for sq), (next value for sq); select * from h
+go
+create table m (id int identity primary key, v int, u int unique)
+go
+insert m (v, u) values (ident_current('m'), 1), (ident_current('m'), 2), (ident_current('m'), 2)
+go

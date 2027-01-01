@@ -824,7 +824,8 @@ partial class Simulation
             {
                 sourceRows = batch.IsSkipping
                     ? []
-                    : EvaluateParsedTuples(plan.ValueTuples!, batch, out valueTupleStamps, evaluated, ComputesInTurn(plan.ValueTuples!, context.Simulation, plan.DestinationTable));
+                    : EvaluateParsedTuples(plan.ValueTuples!, batch, out valueTupleStamps, evaluated,
+                        ComputesInTurn(plan.ValueTuples!, context.Simulation, plan.DestinationTable, GivesIdentity(batch, plan)), GivesIdentity(batch, plan));
             }
             catch (SimulatedSqlException) when (ExplicitIdentityOrdinal(batch, plan.DestinationTable, plan.DestinationColumns) is var explicitIdentity and >= 0)
             {
@@ -978,8 +979,9 @@ partial class Simulation
                 RejectIdentityInsertState(context.Batch, destinationTable, identityListed);
         }
 
-        var computesInTurn = valueTuples is not null && ComputesInTurn(plan.ValueTuples!, context.Simulation, destinationTable);
-        var unifiedTypes = valueTuples is null ? null : UnifyValueRows(valueTuples, sourceRows, context.Batch, computesInTurn);
+        var givesIdentity = valueTuples is not null && GivesIdentity(context.Batch, plan);
+        var computesInTurn = valueTuples is not null && ComputesInTurn(plan.ValueTuples!, context.Simulation, destinationTable, givesIdentity);
+        var unifiedTypes = valueTuples is null ? null : UnifyValueRows(valueTuples, sourceRows, context.Batch, computesInTurn, givesIdentity);
 
         ApplyDmlTopCap(top, sourceRows, context.Batch, capApplied: topTaken);
         // Keep the parsed tuples aligned 1:1 with sourceRows so per-cell DEFAULT
@@ -1156,8 +1158,13 @@ partial class Simulation
                 rowValues[i] = CoerceForInsert(EnforceMaxLength(defaultValue, column, destinationTable, context.Batch), column);
             }
 
-            for (var i = 0; i < destinationColumns.Length; i++)
+            // The identity a row gives comes first, so that an IDENT_CURRENT in
+            // another of its cells reads it (probed 2027-01-01 against SQL
+            // Server 2025).
+            var identityFirst = givesIdentity ? Array.IndexOf(destinationColumns, identityColumn) : 0;
+            for (var turn = 0; turn < destinationColumns.Length; turn++)
             {
+                var i = turn > identityFirst ? turn : turn == 0 ? identityFirst : turn - 1;
                 var targetColumn = destinationColumns[i];
                 var ordinal = -1;
                 for (var j = 0; j < destinationTable.Columns.Length; j++)
@@ -1184,7 +1191,7 @@ partial class Simulation
                 }
 
                 var source = sourceRow[i];
-                if (rowIndex > 0 && computesInTurn && ReadsInTurn(valueTuples![rowIndex][i]))
+                if (computesInTurn && ReadsInTurn(valueTuples![rowIndex][i], first: rowIndex == 0, givesIdentity))
                 {
                     source = valueTuples[rowIndex][i].Run(new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), context.Batch));
                     if (unifiedTypes?[i] is { } unified && !source.Type.Equals(unified))
@@ -1686,17 +1693,20 @@ partial class Simulation
     /// as one, either of which has real compute the whole list first
     /// (probed 2026-12-31 against SQL Server 2025). So has a nonclustered
     /// <c>IGNORE_DUP_KEY</c> index, whose duplicates real drops ahead of the
-    /// write.
+    /// write. Under <c>IDENTITY_INSERT</c> (<paramref name="givesIdentity"/>) an
+    /// <c>IDENT_CURRENT</c> reads so too, which is how Rails numbers the rows of
+    /// its fixtures, where over values the table generates every row reads the
+    /// one before the statement (probed 2027-01-01).
     /// </summary>
-    private static bool ComputesInTurn(List<Expression[]> tuples, Simulation simulation, HeapTable target)
+    private static bool ComputesInTurn(List<Expression[]> tuples, Simulation simulation, HeapTable target, bool givesIdentity)
     {
-        if (tuples.Count < 2 || simulation.DeclaresDataMasks
+        if ((tuples.Count < 2 && !givesIdentity) || simulation.DeclaresDataMasks
             || target.KeyConstraints.Exists(static key => key is { IgnoreDupKey: true, IsClustered: false })
             || target.Indexes.Exists(static index => index is { IgnoreDupKey: true, IsClustered: false }))
         {
             return false;
         }
-        var state = (Reads: false, Whole: false);
+        var state = (Reads: false, Whole: false, GivesIdentity: givesIdentity);
         foreach (var tuple in tuples)
         {
             foreach (var cell in tuple)
@@ -1706,6 +1716,7 @@ partial class Simulation
                 cell.Walk(ref state, static (node, shape, ref state) =>
                 {
                     state.Whole |= shape.Locals.Exists(static local => local is Selection);
+                    state.Reads |= state.GivesIdentity && node is Parser.Expressions.IdentCurrent;
                     if (node is Parser.Expressions.UserFunctionCall { Function: var called } call)
                     {
                         if (call.RunsUninlined)
@@ -1722,16 +1733,21 @@ partial class Simulation
         return state.Reads;
     }
 
-    // Whether a cell of a list that computes in turn is one that reads.
-    private static bool ReadsInTurn(Expression cell)
+    // Whether a cell of a list that computes in turn is one that reads: of the
+    // first row, only what its own identity is for.
+    private static bool ReadsInTurn(Expression cell, bool first, bool givesIdentity)
     {
-        if (cell is Parser.Expressions.Value or Parser.Expressions.VariableReference)
+        if ((first && !givesIdentity) || cell is Parser.Expressions.Value or Parser.Expressions.VariableReference)
             return false;
-        var reads = false;
-        cell.Walk(ref reads, static (node, _, ref reads) =>
-            !(reads |= node is Parser.Expressions.UserFunctionCall { Function: var called } && Schemas.SchemaBinding.MayReadData(called)));
-        return reads;
+        var state = (Reads: false, First: first, GivesIdentity: givesIdentity);
+        cell.Walk(ref state, static (node, _, ref state) =>
+            !(state.Reads |= (state.GivesIdentity && node is Parser.Expressions.IdentCurrent)
+                || (!state.First && node is Parser.Expressions.UserFunctionCall { Function: var called } && Schemas.SchemaBinding.MayReadData(called))));
+        return state.Reads;
     }
+
+    /// <summary>Whether an <c>INSERT</c> gives its table's identity under <c>IDENTITY_INSERT</c> (<see cref="ExplicitIdentityOrdinal"/>).</summary>
+    private static bool GivesIdentity(BatchContext batch, InsertPlan plan) => ExplicitIdentityOrdinal(batch, plan.DestinationTable, plan.DestinationColumns) >= 0;
 
     /// <summary>
     /// Evaluates already-parsed <c>VALUES</c> tuples to <see cref="SqlValue"/>
@@ -1746,7 +1762,7 @@ partial class Simulation
     /// a later row's reading cell for the row's own write
     /// (<see cref="ComputesInTurn"/>).
     /// </summary>
-    private static List<SqlValue[]> EvaluateParsedTuples(List<Expression[]> tuples, BatchContext batch, out long[] tupleStamps, List<SqlValue[]>? rows = null, bool inTurn = false)
+    private static List<SqlValue[]> EvaluateParsedTuples(List<Expression[]> tuples, BatchContext batch, out long[] tupleStamps, List<SqlValue[]>? rows = null, bool inTurn = false, bool givesIdentity = false)
     {
         var runtime = new RuntimeContext(name => throw SimulatedSqlException.UnboundColumnReference(name), batch);
         rows ??= new List<SqlValue[]>(tuples.Count);
@@ -1769,7 +1785,7 @@ partial class Simulation
             {
                 try
                 {
-                    values[i] = tuple[i] is Parser.Expressions.DefaultValueExpression || (inTurn && rows.Count > 0 && ReadsInTurn(tuple[i]))
+                    values[i] = tuple[i] is Parser.Expressions.DefaultValueExpression || (inTurn && ReadsInTurn(tuple[i], first: rows.Count == 0, givesIdentity))
                         ? SqlValue.Null(SqlType.Int32)
                         : tuple[i].Run(runtime);
                 }
@@ -2037,7 +2053,7 @@ partial class Simulation
     /// null for a column left as it is, are for the cells
     /// <paramref name="inTurn"/> leaves to their row's write.
     /// </summary>
-    private static SqlType?[]? UnifyValueRows(List<Expression[]> tuples, List<SqlValue[]> rows, BatchContext batch, bool inTurn)
+    private static SqlType?[]? UnifyValueRows(List<Expression[]> tuples, List<SqlValue[]> rows, BatchContext batch, bool inTurn, bool givesIdentity)
     {
         if (tuples.Count < 2 || rows.Count != tuples.Count)
             return null;
@@ -2058,7 +2074,7 @@ partial class Simulation
             _ = types?[c] = unified;
             for (var r = 0; r < rows.Count; r++)
             {
-                if (tuples[r][c] is not Parser.Expressions.DefaultValueExpression && !rows[r][c].Type.Equals(unified) && !(inTurn && r > 0 && ReadsInTurn(tuples[r][c])))
+                if (tuples[r][c] is not Parser.Expressions.DefaultValueExpression && !rows[r][c].Type.Equals(unified) && !(inTurn && ReadsInTurn(tuples[r][c], first: r == 0, givesIdentity)))
                     rows[r][c] = rows[r][c].CoerceTo(unified);
             }
         }
