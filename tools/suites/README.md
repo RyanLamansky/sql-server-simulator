@@ -41,6 +41,31 @@ The rest before a release, and after a change to what they lean on: Dapper's and
 
 SMO, which SSMS is built on, has no suite to run but is asked for everything it can read: [the sweep](../smo-sweep/README.md).
 
+## Scripts without a suite
+
+Some projects keep their database in T-SQL: an install script, years of upgrades and hundreds of stored procedures, which no test of theirs runs by itself.
+[`scripts.cs`](scripts.cs) plays such scripts on the real server and on the simulator, batch by batch, compares what each answers and then what the catalog holds of what they made, and with `--call` calls every procedure, function and view with several sets of made-up arguments, each call rolled back.
+
+```
+export SLT_SERVER='Server=…'       # as the fuzzers take it
+dotnet run -c Release tools/suites/scripts.cs -- ~/server/util/Migrator/DbScripts --call
+dotnet run -c Release tools/suites/scripts.cs -- dnn.txt --replace '{databaseOwner}=dbo.' --replace '{objectQualifier}=' --call
+```
+
+What differs is in `scripts.diff`; the database, `zz_scripts` unless `--database` names another, stays for a look, and is dropped and made again by the next run.
+The scripts are a stranger's, so they are played as that database's own user, who can write nowhere else on the server, and batches whose words reach past it (`USE`, another database's name, a login, a server setting) are left out; read through them first all the same.
+
+| Project | Scripts, in order | Batches | Calls | How it stands (2027-01-01) |
+| --- | --- | --- | --- | --- |
+| Bitwarden's server, `bitwarden/server` at `e215c3b` | `util/Migrator/DbScripts` | 3,612 | 3,217 | every batch the same; 12 calls differ, 8 in reading bad JSON beside an empty table, 4 in which of two foreign keys is named |
+| DotNetNuke, `dnnsoftware/Dnn.Platform` at `f09b6e4` | in `DNN Platform/Website/Providers/DataProviders/SqlDataProvider`, `InstallCommon`, `InstallMembership`, `InstallProfile`, `InstallRoles`, `DotNetNuke.Schema`, `DotNetNuke.Data`, the versions from 07.00.00, then each module's; beside that, all the versions from the first | 6,001 | 4,071 | every batch the same; some 20 calls differ, in the GUID the install draws, file sizes, and plans choosing what to read first |
+| Ed-Fi's data store, `Ed-Fi-Alliance-OSS/Ed-Fi-ODS` at `0b72187` | `Application/EdFi.Ods.Standard/Standard/6.2.0/Artifacts/MsSql/Structure/Ods`, its `Changes` and `RecordOwnership`, then `Data/Ods`; apart, `Artifacts/MsSql/Structure/Admin` and `Security` with `Data/Security` | 12,394 | 43 | the same |
+| mojoPortal, `i7MEDIA/mojoportal` at `3ba1c76` | `SchemaInstallScripts/mssql/4.2.1.0.config` of `mojoportal-core`, then every feature's install and upgrade scripts | 5,072 | 5,008 | one batch ends in another list of syntax errors |
+| Microsoft's samples, `microsoft/sql-server-samples` | a list of the scripts under `samples/databases`, `demos` and `features` that need no other database, loop over nothing and make no user or login | 948 | 188 | 38 batches differ: `LEDGER` tables, which aren't built, and statements wrong in two ways at once, which name the other; calls differ over those tables, `ORDER BY` ties and bad JSON beside an empty table |
+
+They found what no suite had: a write through a limited join writing every row of it, `EXEC p (SELECT …)` refused, an indexed view refused for how it spelled a column, and no warning of the NULLs an aggregate in a view skips.
+A script that fills a table with millions of rows, as some samples do, is worth leaving out of the list: it holds up the real server for everyone on it.
+
 ## The suites
 
 | Suite | Source | To make it take a server | Tests | How it stands |

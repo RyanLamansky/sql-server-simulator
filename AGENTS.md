@@ -70,7 +70,7 @@ Projects live under `src/` (`SqlServerSimulator`, `SqlServerSimulator.EFCore`, `
 [`RaceTests`](tests/SqlServerSimulator.Tests.Internal/RaceTests.cs) runs sessions one at a time in an order a seed gives, so that a race it finds is replayed by its seed; the same changes want a longer run of it (`RACE_RUNS=3000`), Debug build only.
 [`tools/parity/`](tools/parity/README.md) holds real's answers to some 42,000 batches, feature by feature, and to which of four million sentences parse; a change to what a statement answers or accepts wants it.
 [`tools/gate/`](tools/gate/README.md) is the full gate: one script runs all four, and both configurations' builds and suites, in fresh worktrees; run it before a push.
-[`tools/suites/`](tools/suites/README.md) runs EF Core's and Django's own suites and says how to run some thirty others; EF Core's comes before a push that touches the planner, subqueries or binding.
+[`tools/suites/`](tools/suites/README.md) runs EF Core's and Django's own suites, plays a project's own SQL scripts, and says how to run some thirty others; EF Core's comes before a push that touches the planner, subqueries or binding.
 [`tools/fuzz/`](tools/fuzz/README.md) asks a real server and the simulator random questions.
 [`tools/perf/`](tools/perf/README.md) times two builds on EF Core's everyday queries; a change to parsing, planning or a command's path wants it.
 [`tools/bacpac/`](tools/bacpac/README.md) imports a bacpac and compares every column with the database it came from.
