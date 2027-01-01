@@ -21,6 +21,7 @@ The default and `Mandatory` encrypt everything.
 Such a client checks no certificate, so it needs no `TrustServerCertificate`, and `sys.dm_exec_connections.encrypt_option` is `FALSE` for it.
 Oracles: `LoginOnlyEncryptionTests`, `LoginOnlyEncryptionRawTests`.
 A client that says it can't encrypt (`ENCRYPT_NOT_SUP`, which tedious sends for `encrypt: false`, Knex's default), or says nothing of it, is answered in kind and sends its login, password and all, in the clear, as on real (probed 2027-01-01).
+A PRELOGIN's answer holds the options the client sent and no other, and a malformed one closes the connection (`Prelogin`, probed 2027-01-01): Elixir's driver takes an unasked-for INSTOPT for the encryption granted, and couldn't connect while every option was sent.
 
 **`Encrypt=Strict` (TDS 8.0) ships**: the client opens with a bare TLS ClientHello negotiating ALPN `tds/8.0`, and every TDS packet — prelogin included — flows inside the TLS channel; the session routes on the first wire byte (TLS handshake record `0x16` vs cleartext PRELOGIN `0x12`).
 SqlClient **ignores `TrustServerCertificate` in strict mode** and always validates the certificate (chain + hostname), so a strict client must pin instead: export `SimulatedNetworkListener.ServerCertificate` (the presented certificate, public part only) to a file and reference it with the connection string's `ServerCertificate` keyword (empirically confirmed against SqlClient 7.0.2 — `TrustServerCertificate=True` alone fails strict with `UntrustedRoot` + hostname mismatch).

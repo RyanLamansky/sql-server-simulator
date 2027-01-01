@@ -176,26 +176,28 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
 
             var transport = new TdsPacketTransport(transportStream);
 
-            var prelogin = await transport.ReadMessageAsync(cancellationToken).ConfigureAwait(true);
-            if (prelogin is null || prelogin.PacketType != Tds.PacketPrelogin)
+            if (await transport.ReadMessageAsync(cancellationToken).ConfigureAwait(true) is not { PacketType: Tds.PacketPrelogin } opening
+                || Prelogin.Parse(opening.Payload) is not { } prelogin)
+            {
                 return;
+            }
 
-            var clientEncryption = ParsePreloginEncryption(prelogin.Payload);
-            var fedAuthRequested = ParsePreloginHasOption(prelogin.Payload, Tds.PreloginFedAuthRequired);
-            var marsRequested = ParsePreloginMars(prelogin.Payload);
+            var marsRequested = prelogin.Mars;
             // The client's wish is answered in kind, as by a real server that
             // doesn't force encryption (probed 2027-01-01 against SQL Server
             // 2025): one that asks for none (Encrypt=False) has its login
             // encrypted and nothing after it, and one that says it can't, or
-            // says nothing, sends even its login in the clear.
-            var encryption = strictEncryption ? Tds.EncryptRequired : clientEncryption switch
+            // says nothing, sends even its login in the clear. The high bit
+            // offers a client certificate.
+            var encryption = strictEncryption ? Tds.EncryptRequired : prelogin.Encryption switch
             {
-                null or Tds.EncryptOff or Tds.EncryptNotSupported => clientEncryption,
+                null or Tds.EncryptNotSupported => Tds.EncryptNotSupported,
+                Tds.EncryptOff or Tds.EncryptClientCertificate => Tds.EncryptOff,
                 _ => Tds.EncryptOn,
             };
             var loginOnly = encryption == Tds.EncryptOff;
             var encrypted = encryption is Tds.EncryptOn or Tds.EncryptRequired;
-            await transport.WritePacketAsync(Tds.PacketTabularResult, BuildPreloginResponse(fedAuthRequested, marsRequested, encryption), endOfMessage: true, cancellationToken).ConfigureAwait(true);
+            await transport.WritePacketAsync(Tds.PacketTabularResult, prelogin.Respond(encryption), endOfMessage: true, cancellationToken).ConfigureAwait(true);
             var clearStream = transportStream;
             if (!strictEncryption && (loginOnly || encrypted))
             {
@@ -275,7 +277,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             transport.Spid = unchecked((ushort)this.connection!.Spid);
             this.connection.Transport = transport.Counters = new ConnectionTransport(
                 Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize, encrypted);
-            ParsePreloginTraceId(prelogin.Payload, this.connection.Transport);
+            if (prelogin.TraceIds is var (connectionId, activityId))
+                (this.connection.Transport.ClientConnectionId, this.connection.Transport.ClientActivity) = (connectionId, (activityId, 0));
             if (!this.TryFireLogonTriggers(writer))
             {
                 await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
@@ -2169,118 +2172,5 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             offset += length;
         }
         return null;
-    }
-
-    /// <summary>
-    /// Takes the connection and activity ids a client's PRELOGIN names it by,
-    /// 36 bytes with the activity's sequence, which real's events leave at 0
-    /// (captured 2026-12-28 against SQL Server 2025).
-    /// </summary>
-    private static void ParsePreloginTraceId(ReadOnlySpan<byte> payload, ConnectionTransport transport)
-    {
-        for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
-        {
-            var offset = (payload[i + 1] << 8) | payload[i + 2];
-            if (payload[i] != Tds.PreloginTraceId || ((payload[i + 3] << 8) | payload[i + 4]) < 36 || offset + 36 > payload.Length)
-                continue;
-            transport.ClientConnectionId = new Guid(payload.Slice(offset, 16));
-            transport.ClientActivity = (new Guid(payload.Slice(offset + 16, 16)), 0);
-            return;
-        }
-    }
-
-    /// <summary>The encryption a client's PRELOGIN asks for, null where it says nothing of it.</summary>
-    private static byte? ParsePreloginEncryption(ReadOnlySpan<byte> payload)
-    {
-        for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
-        {
-            if (payload[i] != Tds.PreloginEncryption)
-                continue;
-
-            var offset = (payload[i + 1] << 8) | payload[i + 2];
-            if (offset < payload.Length)
-                return payload[offset];
-        }
-
-        return null;
-    }
-
-    private static bool ParsePreloginHasOption(ReadOnlySpan<byte> payload, byte option)
-    {
-        for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
-        {
-            if (payload[i] == option)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool ParsePreloginMars(ReadOnlySpan<byte> payload)
-    {
-        for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
-        {
-            if (payload[i] != Tds.PreloginMars)
-                continue;
-
-            var offset = (payload[i + 1] << 8) | payload[i + 2];
-            if (offset < payload.Length)
-                return payload[offset] == 1;
-        }
-
-        return false;
-    }
-
-    private static byte[] BuildPreloginResponse(bool includeFedAuth, bool marsRequested, byte? encryption)
-    {
-        // Options: VERSION(6) ENCRYPTION(1) INSTOPT(1) THREADID(0) MARS(1)
-        // [FEDAUTHREQUIRED(1)], each with a 5-byte descriptor, then the
-        // terminator, then the data region the offsets point into. ENCRYPTION
-        // answers a client that named it.
-        var data = new List<(byte Token, byte[] Value)>
-        {
-            // VERSION = major, minor, build (big-endian u16), subbuild (u16,
-            // zero like real's prelogin); values derive from ReferenceBuild.
-            (Tds.PreloginVersion,
-                [
-                    checked((byte)ReferenceBuild.Version.Major),
-                    checked((byte)ReferenceBuild.Version.Minor),
-                    (byte)(ReferenceBuild.Version.Build >> 8),
-                    (byte)(ReferenceBuild.Version.Build & 0xFF),
-                    0,
-                    0,
-                ]),
-            (Tds.PreloginEncryption, [encryption ?? 0]),
-            (Tds.PreloginInstance, [0]),
-            (Tds.PreloginThreadId, []),
-            (Tds.PreloginMars, [marsRequested ? (byte)1 : (byte)0]),
-        };
-        if (includeFedAuth)
-            data.Add((Tds.PreloginFedAuthRequired, [0]));
-        if (encryption is null)
-            _ = data.RemoveAll(static option => option.Token == Tds.PreloginEncryption);
-
-        var dataStart = (data.Count * 5) + 1;
-        var totalData = 0;
-        foreach (var (_, value) in data)
-            totalData += value.Length;
-
-        var response = new byte[dataStart + totalData];
-        var descriptor = 0;
-        var cursor = dataStart;
-        foreach (var (token, value) in data)
-        {
-            response[descriptor] = token;
-            response[descriptor + 1] = (byte)(cursor >> 8);
-            response[descriptor + 2] = (byte)cursor;
-            response[descriptor + 3] = (byte)(value.Length >> 8);
-            response[descriptor + 4] = (byte)value.Length;
-            value.CopyTo(response, cursor);
-            cursor += value.Length;
-            descriptor += 5;
-        }
-
-        response[descriptor] = Tds.PreloginTerminator;
-        return response;
     }
 }

@@ -128,6 +128,7 @@ internal static class Tds
     public const byte PreloginMars = 4;
     public const byte PreloginTraceId = 5;
     public const byte PreloginFedAuthRequired = 6;
+    public const byte PreloginNonce = 7;
     public const byte PreloginTerminator = 0xFF;
 
     // PRELOGIN ENCRYPTION option values.
@@ -135,4 +136,5 @@ internal static class Tds
     public const byte EncryptOn = 1;
     public const byte EncryptNotSupported = 2;
     public const byte EncryptRequired = 3;
+    public const byte EncryptClientCertificate = 0x80;
 }
