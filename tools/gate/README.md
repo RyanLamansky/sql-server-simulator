@@ -27,7 +27,7 @@ The last line says how it ended, then how long it took and where the logs are:
 | the builds | The solution, in each configuration the other parts need | Analyzer and style violations, and in Release trim warnings. |
 | `debug` | Every test project | What `#if DEBUG` checks at run time, and the race tests over the seeds they always take. |
 | `release` | Every test project | The code the package ships. |
-| `transcripts` | The [parity](../parity/README.md) scripts, against real's captured answers | A changed answer, type or message number in the features one at a time, where a test pins what its author thought of. |
+| `transcripts` | The [parity](../parity/README.md) scripts, against real's captured answers, and each of their reads again on its connection | A changed answer, type or message number in the features one at a time, where a test pins what its author thought of, and a plan kept that answers for another moment or setting. |
 | `grammar` | Every sentence of the parity vocabularies, accepted or refused as real did | A form the parser stopped taking, or began to. |
 | `replay` | The [sqllogictest](../sqllogictest/README.md) `random/` and `evidence/` slices, against real's captured answers | A wrong answer or refusal in a shape no test has: `NULLIF` broken on purpose for one value passed every test and failed 315 records (2026-12-28). |
 | `races` | Each test of [`RaceTests`](../../tests/SqlServerSimulator.Tests.Internal/RaceTests.cs) over hundreds or thousands of seeds, different ones each time | A rare interleaving that goes wrong, with the seed that finds it again. |

@@ -21,10 +21,11 @@ Both exit 0 when nothing differs but what is known to, and are parts of [the gat
   `--show` prints the known ones too.
 - **One that `NOW AGREES`** has been fixed, on purpose or not: run with `--accept`, which writes the known differences anew, and look at what `git diff` says of the `.known` files before committing them.
 - **`--again`** plays each read of the scripts seven times on one connection, four of them with a parameter, and prints those a later run answers otherwise than the first of its kind: what a plan kept too long gives.
-  A change to what the plan cache keeps wants it; it takes a few times as long as the comparison and isn't part of the gate.
+  It takes half as long as the comparison, and the gate runs both.
 - **To add a case**, append it to its topic: `-- ## <topic> <next number>`, then its batches, each followed by `go`.
   A batch opening with `-- reconnect` is the first of a new connection.
   A database it makes is called `zz_own_<something>`, which each run names for itself and drops when the case is over.
+  One that prints a day or a month is captured alike twice and differs the next day: write `~` for it in the `.real` file.
   A changed case has to be captured again, its answers being filed under a digest of its script.
   Its text may be another's, over tables of its own: the plans of the case before are gone when it begins, which real otherwise runs again without looking at a branch not taken.
 
@@ -37,7 +38,7 @@ Their tables are small, so what goes wrong only past some number of rows isn't f
 Every sequence of them is compiled, a statement in a branch never taken and a module in a transaction rolled back, and has to be accepted or refused as SQL Server did it.
 Nearly all are refused, so `<name>.accepted` lists the rest.
 
-Four million sentences take most of that time, `transcripts` a fifth of it, and more cores make both shorter.
+Four million sentences take most of that time, `transcripts` a quarter of it, and more cores make both shorter.
 They found, in valid T-SQL that was refused, `ORDER BY 'Total'` for a column of that name and `EXEC p THROW`, and the other way `SELECT a = 1 b` and a second `ORDER BY`.
 A word may be a phrase (`group by`, `(select 1)`), and one more costs as much as all the others together, so a vocabulary has some twenty words.
 

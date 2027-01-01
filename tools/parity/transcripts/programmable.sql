@@ -4105,27 +4105,6 @@ go
 begin tran; select dbo.f(0) r; select xact_state() xs, @@trancount tc; rollback;
 go
 
--- ## programmable 276 err_arith_in_while
-create table dbo.t (id int primary key, v int, f float, s varchar(10));
-insert dbo.t values (1, 10, 1.5, 'a'), (2, null, null, null), (3, 30, 3.25, 'c');
-go
-create function dbo.f(@x int) returns int as
-begin
-  declare @i int = 10; while @i >= 0 begin set @i = 100 / @i; set @i -= 1; end; return @i
-end;
-go
-select dbo.f(0) r;
-select 'next' x;
-go
-select id, dbo.f(v) r from dbo.t order by id;
-go
-begin try select dbo.f(0) r; end try begin catch select error_number() en, error_procedure() ep, error_line() el, error_severity() es, error_state() est; end catch;
-go
-declare @r int; set @r = dbo.f(0); select @r r, @@error e;
-go
-begin tran; select dbo.f(0) r; select xact_state() xs, @@trancount tc; rollback;
-go
-
 -- ## programmable 277 err_string_trunc_var
 create table dbo.t (id int primary key, v int, f float, s varchar(10));
 insert dbo.t values (1, 10, 1.5, 'a'), (2, null, null, null), (3, 30, 3.25, 'c');

@@ -123,6 +123,18 @@ parity() { # <mode>
     fi
 }
 
+# Each read of the scripts again on its connection, for what a kept plan answers wrongly.
+again() {
+    local log="$logs/transcripts-again.log"
+    timeout -k 10 600 dotnet "$work/release/tools/parity/bin/Release/net10.0/ParityRunner.dll" transcripts --again > "$log" 2>&1
+    local status=$?
+    say "transcripts again: $(tail -1 "$log" | cut -c1-120)"
+    if [ $status != 0 ]; then
+        { grep -a 'OTHERWISE' "$log" || tail -5 "$log"; } | head | cut -c1-240 | tell
+        fail transcripts-again
+    fi
+}
+
 # The exit status tells of stale references only, not of findings.
 # They are written beside the logs, where no earlier replay can have left any.
 replay() { # <slice>
@@ -242,6 +254,7 @@ main() {
     ! wanted debug || stage suites debug
     ! wanted release || stage suites release
     ! wanted transcripts || stage parity transcripts
+    ! wanted transcripts || stage again
     ! wanted grammar || stage parity grammar
     ! wanted replay || { stage replay random; stage replay evidence; }
     ! wanted races || stage races

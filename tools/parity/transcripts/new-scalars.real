@@ -75,7 +75,7 @@
 ## new-scalars 38 e37 #b6b44c40
 (E8116 s1: Argument data type NULL is invalid for argument 1 of string_agg function.)
 ## new-scalars 39 e38 #345f3387
-(2026-12-31)
+~
 ## new-scalars 40 e39 #3aabcc9f
 (86400000000000)
 ## new-scalars 41 e40 #4c57548c

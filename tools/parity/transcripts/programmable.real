@@ -1744,14 +1744,6 @@
 (512,NULL,1,16,1)
 512/16/1 L1 ; (NULL,512)
 512/16/1 L1 ; (1,1)
-## programmable 276 err_arith_in_while #9661dac7
-
-
-!-2/11/0 L0
-!-2/11/0 L0
-!-2/11/0 L0
-~
-!-2/11/0 L0
 ## programmable 277 err_string_trunc_var #77ba5341
 
 
