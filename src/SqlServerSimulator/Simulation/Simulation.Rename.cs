@@ -87,7 +87,7 @@ partial class Simulation
             yield break;
         }
 
-        if (!ObjectId.TryParseObjectName(objName, out _))
+        if (!ObjectId.TryParseObjectName(objName, out var parsed))
             throw SimulatedSqlException.RenameIdentifierSyntax(objName).AtSystemProcedureLine(120);
 
         foreach (var outcome in InProcedureTransaction(batch, Renamed(), ProcedureTransactionEnding.CommitFirst, sendsMessagesInside: true))
@@ -103,6 +103,8 @@ partial class Simulation
                 // subobject answers renames the user type it names; the collision
                 // message names the kind in lower case where a passed @objtype is
                 // echoed as written (probed 2026-09-30 against SQL Server 2025).
+                if (parsed.Count == 4 && !(batch.Connection.Simulation.Databases.TryGetValue(parsed[0], out var named) && named == batch.CurrentDatabase))
+                    throw NamesAnotherDatabase(batch, parsed, objName, objType, kind);
                 var inferred = kind is null ? InferredSubobjectKind(batch, objName) : null;
                 if (inferred == "column" || (kind is not null && BuiltInToken.Equals(kind, "COLUMN")))
                 {
@@ -218,8 +220,10 @@ partial class Simulation
         var database = batch.CurrentDatabase;
         SimulatedSqlException NotFound() => objType is null
             ? SimulatedSqlException.RenameItemNotFound(objName, database.Name, "(null)")
-            : SimulatedSqlException.RenameAmbiguousOrWrongType("OBJECT").AtSystemProcedureLine(620);
-        if (!ObjectId.TryParseObjectName(objName, out var name) || !batch.TryResolveSchema(name, out var schema))
+            : SimulatedSqlException.RenameAmbiguousOrWrongType(objType).AtSystemProcedureLine(620);
+        // Another database's object is none here (probed 2027-01-01 against SQL
+        // Server 2025).
+        if (!ObjectId.TryParseObjectName(objName, out var name) || !batch.TryResolveSchema(name, out var schema) || schema.Database != database)
             throw NotFound();
         // A queue real ships is no object sp_rename takes (probed 2026-10-16 against SQL Server 2025).
         if (schema.SchemaId == Database.DboSchemaId && DatabaseBroker.IsSystemQueueName(name.Leaf) && !schema.Queues.ContainsKey(name.Leaf)
@@ -474,7 +478,7 @@ partial class Simulation
     private void RenameIndex(BatchContext batch, string objName, string newName, string kind, string procedureName)
     {
         if (!TrySplitTableAndLeaf(objName, out var tableName, out var indexName))
-            throw SimulatedSqlException.RenameAmbiguousOrWrongType("INDEX").AtSystemProcedureLine(450);
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind).AtSystemProcedureLine(450);
         // An indexed view's index renames as a table's does.
         if (TryResolveRenameView(batch, tableName, out var view))
         {
@@ -482,7 +486,7 @@ partial class Simulation
             return;
         }
         if (!TryResolveRenameParent(batch, tableName, out var table))
-            throw SimulatedSqlException.RenameAmbiguousOrWrongType("INDEX").AtSystemProcedureLine(450);
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind).AtSystemProcedureLine(450);
 
         var collation = batch.CurrentDatabase.Collation;
         // A PRIMARY KEY or UNIQUE constraint's index is the constraint: the
@@ -513,6 +517,13 @@ partial class Simulation
         }
         if (keyTarget is not null)
         {
+            // Its name is an object's as well (probed 2027-01-01).
+            if (!collation.Equals(newName, indexName)
+                && batch.CurrentDatabase.Schemas.EnumerateValues().Any(schema => schema.SchemaId == table.SchemaId && schema.HasNameInSharedNamespace(newName)))
+            {
+                throw SimulatedSqlException.RenameDuplicateName(newName, kind).AtSystemProcedureLine(738);
+            }
+
             table.OwningDatabase?.RejectWriteWhenReadOnly();
             RecordTableDdlUndo(batch, table);
             (keyTarget.Name, keyTarget.ModifyDate) = (newName, batch.CurrentStatement.UtcNow);
@@ -539,7 +550,7 @@ partial class Simulation
                 vectorTarget = vectorIndex;
         }
         if (target is null && jsonTarget is null && vectorTarget is null)
-            throw SimulatedSqlException.RenameAmbiguousOrWrongType("INDEX").AtSystemProcedureLine(450);
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind).AtSystemProcedureLine(450);
         // A vector index keeps its name (probed 2026-09-29 against SQL Server
         // 2025).
         if (vectorTarget is not null)
@@ -615,7 +626,7 @@ partial class Simulation
                 target = index;
         }
         if (target is null)
-            throw SimulatedSqlException.RenameAmbiguousOrWrongType("INDEX").AtSystemProcedureLine(450);
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind).AtSystemProcedureLine(450);
         batch.CurrentDatabase.RejectWriteWhenReadOnly();
         var oldName = target.Name;
         target.Name = newName;
@@ -755,13 +766,15 @@ partial class Simulation
     /// What a NULL-<c>@objtype</c> <c>sp_rename</c> of <paramref name="objName"/>
     /// renames when no object in the shared namespace answers the name:
     /// <c>"column"</c> or <c>"index"</c> for a table.leaf whose table has one
-    /// by that leaf, the column first, else null for the object path.
+    /// by that leaf, a key constraint's index among them, else null for the
+    /// object path. One that is both is Msg 15248, by which real doesn't say
+    /// which it meant (probed 2027-01-01 against SQL Server 2025).
     /// </summary>
     private static string? InferredSubobjectKind(BatchContext batch, string objName)
     {
         if (ObjectId.TryParseObjectName(objName, out var name) && batch.TryResolveSchema(name, out var schema) && schema.TryFindInSharedNamespace(name.Leaf, out _))
             return null;
-        if (!TrySplitTableAndLeaf(objName, out var tableName, out var leaf) || !batch.TryResolveTable(tableName, out var table))
+        if (!TrySplitTableAndLeaf(objName, out var tableName, out var leaf) || SubobjectsNamed(batch, tableName, leaf) is not { } found)
         {
             // A name only a type answers renames the type (probed 2026-10-04
             // against SQL Server 2025).
@@ -770,14 +783,63 @@ partial class Simulation
                 ? "userdatatype"
                 : null;
         }
+        return found switch
+        {
+            { Column: true, Index: true } => throw SimulatedSqlException.RenameAmbiguousOrWrongType("(null)").AtSystemProcedureLine(450),
+            { Column: true } => "column",
+            { Index: true } => "index",
+            _ => null,
+        };
+    }
+
+    /// <summary>What the table or view <paramref name="parent"/> has by the name <paramref name="leaf"/>, or null where there is no such table or view.</summary>
+    private static (bool Column, bool Index, bool Statistic)? SubobjectsNamed(BatchContext batch, MultiPartName parent, string leaf)
+    {
         var collation = batch.CurrentDatabase.Collation;
-        if (Array.Exists(table.Columns, column => table.Names.Equals(column.Name, leaf)))
-            return "column";
-        return table.Indexes.Exists(index => collation.Equals(index.Name, leaf))
-            || table.JsonIndexes.Exists(index => collation.Equals(index.Name, leaf))
-            || table.VectorIndexes.Exists(index => collation.Equals(index.Name, leaf))
-            ? "index"
-            : null;
+        if (batch.TryResolveTable(parent, out var table))
+        {
+            var isIndex = table.Indexes.Exists(index => collation.Equals(index.Name, leaf))
+                || table.KeyConstraints.Exists(key => collation.Equals(key.Name, leaf))
+                || table.JsonIndexes.Exists(index => collation.Equals(index.Name, leaf))
+                || table.VectorIndexes.Exists(index => collation.Equals(index.Name, leaf));
+            return (
+                Array.Exists(table.Columns, column => table.Names.Equals(column.Name, leaf)),
+                isIndex,
+                isIndex || table.UserStatistics.Exists(statistic => collation.Equals(statistic.Name, leaf)));
+        }
+        if (!TryResolveRenameView(batch, parent, out var view))
+            return null;
+        var isViewIndex = view.Indexes.Exists(index => collation.Equals(index.Name, leaf));
+        return (false, isViewIndex, isViewIndex);
+    }
+
+    /// <summary>
+    /// What a four-part <c>@objname</c> of another database raises. Real looks
+    /// the column, index or statistic up in the current database, and refuses
+    /// the name for its database only once it has found one there (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static SimulatedSqlException NamesAnotherDatabase(BatchContext batch, MultiPartName name, string objName, string? objType, string? kind)
+    {
+        if (kind is not null && BuiltInToken.Equals(kind, "OBJECT"))
+            return SimulatedSqlException.RenameItemNotFound(objName, batch.CurrentDatabase.Name, objType!).AtSystemProcedureLine(138);
+        var found = SubobjectsNamed(batch, new MultiPartName(name[1]).WithAddedPart(name[2]), name.Leaf) ?? default;
+        var (named, line) = kind switch
+        {
+            null => (found.Column || found.Index, 0),
+            _ when BuiltInToken.Equals(kind, "COLUMN") => (found.Column, 0),
+            _ when BuiltInToken.Equals(kind, "INDEX") => (found.Index, 450),
+            _ when BuiltInToken.Equals(kind, "STATISTICS") => (found.Statistic, 481),
+            _ => (false, 215),
+        };
+        if (kind is null && found is { Column: true, Index: true })
+            return SimulatedSqlException.RenameAmbiguousOrWrongType("(null)").AtSystemProcedureLine(450);
+        if (named)
+            return SimulatedSqlException.RenameInAnotherDatabase(name[0]).AtSystemProcedureLine(663);
+        if (kind is null)
+            return SimulatedSqlException.RenameItemNotFound(objName, batch.CurrentDatabase.Name, "(null)");
+        var missing = SimulatedSqlException.RenameAmbiguousOrWrongType(objType!);
+        return line == 0 ? missing : missing.AtSystemProcedureLine(line);
     }
 
     /// <summary>

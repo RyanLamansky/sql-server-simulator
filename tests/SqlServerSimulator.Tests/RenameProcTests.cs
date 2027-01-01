@@ -468,6 +468,52 @@ public sealed class RenameProcTests
                 (select name from sys.tables where object_id = object_id('r')))
             """));
 
+    // Probed 2027-01-01 against SQL Server 2025.
+    [TestMethod]
+    public void NullObjtype_TableLeaf_RenamesAKeyConstraint()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table r (id int not null constraint pk_r primary key, a int constraint uq_r unique, b int constraint ck_r check (b > 0))");
+        _ = simulation.ExecuteNonQuery("exec sp_rename 'simulated.dbo.r.pk_r', 'pk_r2'; exec sp_rename 'r.uq_r', 'uq_r2'");
+        AreEqual("ck_r,pk_r2,uq_r2", simulation.ExecuteScalar("select string_agg(name, ',') within group (order by name) from sys.objects where parent_object_id = object_id('r')"));
+        AreEqual("pk_r2,uq_r2", simulation.ExecuteScalar("select string_agg(name, ',') within group (order by name) from sys.indexes where object_id = object_id('r')"));
+        _ = simulation.AssertSqlError("exec sp_rename 'r.ck_r', 'ck_r2'", 15225);
+        _ = simulation.AssertSqlError("exec sp_rename 'r.pk_r2', 'r'", 15335);
+        _ = simulation.AssertSqlError("exec sp_rename 'r.pk_r2', 'ck_r', 'index'", 15335);
+    }
+
+    [TestMethod]
+    public void NullObjtype_ColumnAndIndexOfOneName_Raises15248()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table r (a int, index a (a))");
+        _ = simulation.AssertSqlError("exec sp_rename 'r.a', 'b'", 15248);
+        _ = simulation.ExecuteNonQuery("exec sp_rename 'r.a', 'b', 'index'; exec sp_rename 'r.a', 'c'");
+        AreEqual("c", simulation.ExecuteScalar("select name from sys.columns where object_id = object_id('r')"));
+    }
+
+    /// <summary>An object is looked for in the current database alone (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("other.dbo.o", null, 15225)]
+    [DataRow("other.dbo.o", "object", 15248)]
+    [DataRow("other.dbo.pk_o", null, 15225)]
+    [DataRow("other.dbo.o.a", null, 15225)]
+    [DataRow("other.dbo.o.a", "column", 15248)]
+    [DataRow("other.dbo.o.pk_o", "index", 15248)]
+    [DataRow("other.dbo.o.a", "object", 15225)]
+    [DataRow("other.dbo.r.a", null, 15333)]
+    [DataRow("other.dbo.r.a", "column", 15333)]
+    [DataRow("nosuch.dbo.r.ix_r", "index", 15333)]
+    [DataRow("nosuch.dbo.r.ix_r", "statistics", 15333)]
+    public void AnotherDatabase_IsRefused(string name, string? type, int number)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database other");
+        _ = simulation.ExecuteNonQuery("create table other.dbo.o (a int constraint pk_o primary key); create table r (a int, index ix_r (a))");
+        _ = simulation.AssertSqlError($"exec sp_rename '{name}', 'x'" + (type is null ? "" : $", '{type}'"), number);
+        AreEqual("o,pk_o", simulation.ExecuteScalar("select string_agg(name, ',') within group (order by name) from other.sys.objects where name in ('o', 'pk_o', 'x')"));
+    }
+
     /// <summary>
     /// Without <c>@objtype</c>, a table.leaf name renames the table's column,
     /// else its index, and the collision message names the inferred kind in

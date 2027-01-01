@@ -4492,6 +4492,14 @@ partial class SimulatedSqlException
         RenameError($"Either the parameter @objname is ambiguous or the claimed @objtype ({objectType}) is wrong.", 15248);
 
     /// <summary>
+    /// Mimics SQL Server error 15333: <c>sp_rename</c> was given a column, an
+    /// index or a statistic qualified by a database other than the current one
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException RenameInAnotherDatabase(string databaseName) =>
+        RenameError($"Error: The qualified @oldname references a database ({databaseName}) other than the current database.", 15333);
+
+    /// <summary>
     /// Mimics SQL Server error 15335: <c>sp_rename</c>'s <c>@newname</c> already
     /// exists — <paramref name="kind"/> is the <c>@objtype</c> as passed, or
     /// without one the lower-case kind real inferred (<c>object</c>,

@@ -769,3 +769,112 @@ exec sp_sproc_columns_170 'pr2', null, null, '%'
 go
 exec sp_sproc_columns_100 'pr2', null, null, '@return_value'
 go
+-- ## catalog 15 a column, an index or a key renamed without its type
+create table dbo.t (id int not null constraint pk_t primary key, a int constraint uq_a unique, b int constraint df_b default 1, c int constraint ck_c check (c > 0), d int constraint fk_d references dbo.t(id)); create index ix_b on t(b); create statistics st_c on t(c)
+go
+create schema s2
+go
+create table s2.u (id int not null constraint pk_u primary key, pk_same int); create index pk_same on s2.u(pk_same); create type dbo.ty from int
+go
+exec sp_rename 'dbo.t.pk_t', 'pk_t2'
+go
+exec sp_rename 'dbo.t.uq_a', 'uq_a2'
+go
+exec sp_rename 'dbo.t.ix_b', 'ix_b2'
+go
+exec sp_rename 't.ix_b', 'ix_b3'
+go
+exec sp_rename 't.ix_b2', 'ix_b3'
+go
+exec sp_rename 'dbo.t.b', 'b2'
+go
+exec sp_rename 't.b', 'b2'
+go
+exec sp_rename 't.b2', 'b3'
+go
+exec sp_rename 'dbo.t.ck_c', 'ck_c2'
+go
+exec sp_rename 'dbo.t.df_b', 'df_b2'
+go
+exec sp_rename 'dbo.t.fk_d', 'fk_d2'
+go
+exec sp_rename 't.fk_d', 'fk_d2'
+go
+exec sp_rename 'dbo.ck_c', 'ck_c2'
+go
+exec sp_rename 'dbo.t.st_c', 'st_c2'
+go
+exec sp_rename 's2.u.pk_same', 'zz'
+go
+exec sp_rename 'dbo.ty', 'ty2'
+go
+exec sp_rename 'dbo.t.nosuch', 'x'
+go
+exec sp_rename 't.nosuch', 'x'
+go
+exec sp_rename 'dbo.nosuch.a', 'x'
+go
+exec sp_rename 'nosuch.dbo.t.a', 'x'
+go
+exec sp_rename 't', 't9'
+go
+exec sp_rename 't9.a', 'a9', 'OBJECT'
+go
+exec sp_rename 'dbo.t9.pk_t2', 'pk_t3', 'OBJECT'
+go
+exec sp_rename 'dbo.t9.pk_t2', 'pk_t3', 'INDEX'
+go
+select name, type from sys.objects where is_ms_shipped = 0 order by name
+go
+select name from sys.indexes where object_id in (object_id('t9'), object_id('s2.u')) order by name
+go
+select name from sys.columns where object_id in (object_id('t9'), object_id('s2.u')) order by name
+go
+select name from sys.stats where object_id in (object_id('t9'), object_id('s2.u')) order by name
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.t9.uq_a2'; exec sp_rename @n, 'uq_a3'
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.t9.ix_b3'; exec sp_rename @n, 'ix_b4'
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.t9.a'; exec sp_rename @n, 'a4'
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.t9'; exec sp_rename @n, 't10'
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.nosuch'; exec sp_rename @n, 't10'
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.nosuch.a'; exec sp_rename @n, 't10'
+go
+declare @n nvarchar(300) = db_name() + N'.dbo.t10.nosuch'; exec sp_rename @n, 't10'
+go
+select name from sys.indexes where object_id in (object_id('t10'), object_id('s2.u')) order by name
+go
+create table dbo.zzt (id int not null constraint zzpk primary key, a int, b int constraint a unique, c int constraint b unique);
+go
+create unique clustered index ix_v on dbo.zzv(id)
+go
+exec sp_rename 'dbo.zzt.a', 'q'
+go
+exec sp_rename 'dbo.zzt.b', 'q'
+go
+exec sp_rename 'dbo.zzt.a', 'q', 'column'
+go
+exec sp_rename 'master.dbo.zzt.a', 'q'
+go
+exec sp_rename 'nosuch.dbo.zzt', 'q'
+go
+exec sp_rename 'nosuch.dbo.zzt.a', 'q', 'column'
+go
+exec sp_rename 'nosuch.dbo.zzt.a', 'q', 'index'
+go
+exec sp_rename 'nosuch.dbo.zzt.a', 'q', 'object'
+go
+exec sp_rename 'nosuch.dbo.zzt.a', 'q', 'statistics'
+go
+exec sp_rename 'a.b.c.d.e', 'q'
+go
+exec sp_rename 'dbo.zzv.ix_v', 'ix_v2'
+go
+exec sp_rename 'dbo.zzt.zzpk', 'a'
+go
+exec sp_rename 'dbo.zzt.zzpk', 'zzt'
+go
