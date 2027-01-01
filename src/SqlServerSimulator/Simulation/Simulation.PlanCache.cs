@@ -526,6 +526,8 @@ public sealed partial class Simulation
                     }
                 }
                 batch.CurrentStatement.SendsRows = selection.IntoTarget is null && !selection.IsAssignmentOnly;
+                batch.CurrentStatement.ReadsOrWritesRows = true;
+                batch.CurrentStatement.OnlyAssigns = selection is { IsAssignmentOnly: true, BranchFromSources: [] };
                 // As in the dispatch loop, rows before a failing one go out
                 // ahead of its error (see EndedByError).
                 SimulatedSqlResultSet? executed = null;

@@ -262,7 +262,7 @@ partial class Simulation
         // A natively compiled procedure is schema-bound, so its names are
         // two-part (Msg 4512, probed 2026-10-02 against SQL Server 2025).
         if (nativelyCompiled)
-            SchemaBinding.EnforceBody(context.CurrentDatabase, "procedure", procName.ToString(), bodyText);
+            SchemaBinding.EnforceBody(context.CurrentDatabase, "procedure", procName.ToString(), bodyText, bindsWrites: true);
 
         if (groupNumber > 1)
         {
@@ -538,9 +538,9 @@ partial class Simulation
         }
         catch (SimulatedSqlException error) when (error.Number == 2715)
         {
-            // Held with the rest of the list's declaration errors — see
-            // HeldDeclarationErrors.
-            declarationErrors.Add(error);
+            // Held with the rest of the list's declaration errors, at the
+            // parameter's line — see HeldDeclarationErrors.
+            declarationErrors.Add(error.PinLine(variable.LineNumber, keepStamped: true));
             (paramType, declaredMaxLength, aliasType) = (SqlType.Int32, null, null);
             typeResolved = false;
         }
@@ -562,7 +562,7 @@ partial class Simulation
             if (typeResolved)
                 NoteUnassignableDefault(context.Batch, defaultExpression, paramType, declarationErrors);
         }
-        var readOnly = NoteReadOnlyScalarParameter(context, variable, declarationErrors);
+        var readOnly = NoteReadOnlyScalarParameter(context, variable, declarationErrors, typeResolved);
 
         // `OUTPUT` (with the synonym `OUT`) marks the parameter as a writeback
         // slot. Real SQL Server treats `OUT` and `OUTPUT` as equivalent; both

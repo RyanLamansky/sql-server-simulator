@@ -45,7 +45,8 @@ partial class Simulation
         InlinedBodyPlan plan,
         bool[]? readerDemand = null,
         bool browseFlatten = false,
-        Selection.TableHintInfo lockHints = default)
+        Selection.TableHintInfo lockHints = default,
+        List<BooleanExpression>? pushedPredicates = null)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -61,7 +62,7 @@ partial class Simulation
 
         // The body binds and runs in the function's own database, one row at a
         // time, since the referencing statement consumes it lazily.
-        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, plan, readerDemand, browseFlatten, lockHints);
+        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, plan, readerDemand, browseFlatten, lockHints, pushedPredicates);
         return ReferenceEquals(function.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, function.Schema.Database, rows);
@@ -114,7 +115,8 @@ partial class Simulation
         InlinedBodyPlan plan,
         bool[]? readerDemand,
         bool browseFlatten,
-        Selection.TableHintInfo lockHints)
+        Selection.TableHintInfo lockHints,
+        List<BooleanExpression>? pushedPredicates)
     {
         var connection = outerBatch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
@@ -176,6 +178,8 @@ partial class Simulation
             // into another database, or of an object with another owner,
             // answer to the caller's rights.
             PermissionEnforcement.CheckModuleBodyReads(outerBatch, function, function.Schema.Database, bodySelection);
+            if (pushedPredicates is not null)
+                bodySelection = bodySelection.PredicatePushdown?.Invoke(pushedPredicates) ?? bodySelection;
             foreach (var rowBytes in LeadingColumns(bodySelection.Execute(innerBatch, outerResolver: null), columnCount))
                 yield return rowBytes;
         }
@@ -188,6 +192,7 @@ partial class Simulation
             // As in the view body: the Sch-S / IS the body took are recorded
             // against this inner batch, which the dispatch loop never sees.
             innerBatch.ReleaseStatementSchemaLocks();
+            outerBatch.CurrentStatement.TakeNoticesOf(innerBatch.CurrentStatement);
         }
     }
 

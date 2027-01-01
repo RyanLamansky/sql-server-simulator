@@ -115,6 +115,28 @@ public sealed class TryCatchTests
             "declare @x int\nbegin try set @x = cast('abc' as int) end try begin catch select error_line() end catch"));
     }
 
+    /// <summary>
+    /// Errors real places by a token rather than by their statement (probed
+    /// 2027-01-01 against SQL Server 2025): a repeated variable on the token
+    /// after its declaration, <c>FOR SYSTEM_TIME</c> on the table's name, a
+    /// <c>MATCH</c>'s on the pattern's end.
+    /// </summary>
+    [TestMethod]
+    [DataRow("declare @p int\ndeclare @p int\n\nselect 1", 134, 4)]
+    [DataRow("declare @p int = 1\ndeclare @p int =\n2\n\nselect 1", 134, 5)]
+    [DataRow("declare @p int, @p decimal(5,\n2)\n, @q int", 134, 3)]
+    [DataRow("declare @p int\ndeclare @p int", 134, 2)]
+    [DataRow("declare @p table (a int)\ndeclare @p table (a int)\n\nselect 1", 134, 2)]
+    [DataRow("declare @p int\ndeclare @p cursor\n\nselect 1", 134, 4)]
+    [DataRow("select a\nfrom t\nfor system_time all", 13544, 2)]
+    [DataRow("select 1 from t t1, e, t t2\nwhere match(\nt1-(e)->\nt2)", 13901, 4)]
+    public void ErrorLine_OfAToken(string sql, int number, int line)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int)", "create table e as edge");
+        AreEqual(line, simulation.AssertSqlError(sql, number).LineNumber);
+    }
+
     [TestMethod]
     public void ErrorProcedure_OutsideProc_ReturnsNull()
     {

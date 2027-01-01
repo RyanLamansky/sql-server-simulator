@@ -13,7 +13,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 internal sealed class LockTimeoutExpression : Expression
 {
     public override SqlValue Run(RuntimeContext runtime) =>
-        SqlValue.FromInt32(runtime.Batch.Connection.LockTimeoutMillis);
+        SqlValue.FromInt32(runtime.Batch.Connection.LockTimeoutBehindAttempt ?? runtime.Batch.Connection.LockTimeoutMillis);
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
 

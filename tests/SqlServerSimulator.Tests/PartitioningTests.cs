@@ -1138,6 +1138,38 @@ public sealed class PartitioningTests
     }
 
     /// <summary>
+    /// A clustered index that isn't unique has the partition column as its last
+    /// key column, which the other table's has to have too — the staging table
+    /// of a sliding window — and an included column the clustered key holds
+    /// counts on neither side (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("clustered index c on t (id)", "clustered index c on s (id, a)", true)]
+    [DataRow("clustered index c on t (id desc)", "clustered index c on s (id desc, a)", true)]
+    [DataRow("clustered index c on t (id, a)", "clustered index c on s (id, a)", true)]
+    [DataRow("clustered index c on t (id)", "clustered index c on s (id)", false)]
+    [DataRow("clustered index c on t (id)", "clustered index c on s (a, id)", false)]
+    [DataRow("unique clustered index c on t (id, a)", "clustered index c on s (id, a)", false)]
+    [DataRow("clustered index c on t (id); create index n on t (b)", "clustered index c on s (id, a); create index n on s (b)", true)]
+    [DataRow("clustered index c on t (id); create index n on t (b)", "clustered index c on s (id, a); create index n on s (b) include (a)", true)]
+    [DataRow("clustered index c on t (id); create index n on t (b)", "clustered index c on s (id, a); create index n on s (b, a)", false)]
+    [DataRow("unique clustered index c on t (a); create index n on t (b)", "unique clustered index c on s (a); create index n on s (b)", true)]
+    public void Switch_TakesThePartitionColumnForTheLastKeyColumn(string partitioned, string staging, bool taken)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"{LeftFunctionAndScheme} create table t (id int not null, a int not null, b int) on ps(a); create {partitioned}; create table s (id int not null, a int not null, b int); create {staging}; insert t values (1, 5, 1)");
+        if (taken)
+            _ = sim.ExecuteNonQuery("alter table t switch partition 2 to s");
+        else
+            _ = sim.AssertSqlError("alter table t switch partition 2 to s", 4947);
+        AreEqual(taken ? 1 : 0, sim.ExecuteScalar("select count(*) from s"));
+    }
+
+    [TestMethod]
+    public void Switch_OfANullPartitionNumber_IsMsg4957()
+        => _ = new Simulation().AssertSqlError($"{LeftFunctionAndScheme} create table t (a int not null) on ps(a); create table s (a int not null); declare @p int; alter table t switch partition @p to s", 4957);
+
+    /// <summary>
     /// What SWITCH lets through (probed 2026-10-05): a target index that is
     /// disabled, an aligned index matched by an unpartitioned one carrying the
     /// partition column as an included column, and CHECK constraints read as

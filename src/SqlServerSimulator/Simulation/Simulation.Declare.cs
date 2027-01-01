@@ -65,7 +65,7 @@ partial class Simulation
                 && context.Batch.VariableDeclarationSites?.TryGetValue(variableName, out var priorSite) == true
                 && priorSite == declarationSite;
             if (alreadyDeclared && !reExecution)
-                throw SimulatedSqlException.VariableAlreadyDeclared(variableName);
+                throw RepeatedDeclaration(context, variableName);
             declaredHere.Add(variableName);
             (context.Batch.VariableDeclarationSites ??= new(BatchContext.VariableNameComparer))[variableName] = declarationSite;
 
@@ -282,6 +282,42 @@ partial class Simulation
             context.Batch.CurrentStatement.DeclaresOnly = true;
         }
         return legacyLobRefusal is not null ? throw legacyLobRefusal : rowsAffected;
+    }
+
+    /// <summary>
+    /// Msg 134 for a variable declared again, which real raises once it has
+    /// read the declaration, on the token after it — a later statement's line
+    /// (probed 2027-01-01 against SQL Server 2025) — but a table variable's on
+    /// its own. A syntax error in the declaration comes first.
+    /// </summary>
+    private static SimulatedSqlException RepeatedDeclaration(ParserContext context, string variableName)
+    {
+        var repeated = SimulatedSqlException.VariableAlreadyDeclared(variableName);
+        context.MoveNextRequired();
+        if (context.Token is ReservedKeyword { Keyword: Keyword.As })
+            context.MoveNextRequired();
+        switch (context.Token)
+        {
+            case ReservedKeyword { Keyword: Keyword.Table }:
+                return repeated;
+            case ReservedKeyword { Keyword: Keyword.Cursor }:
+                context.MoveNextOptional();
+                return repeated;
+        }
+        _ = TypeNameSynonyms.ReadTypeName(context);
+        context.MoveNextOptional();
+        if (context.Token is Operator { Character: '(' })
+        {
+            while (context.Token is not Operator { Character: ')' })
+                context.MoveNextRequired();
+            context.MoveNextOptional();
+        }
+        if (context.Token is Operator { Character: '=' })
+        {
+            context.MoveNextRequired();
+            _ = ParseBodyExpression(context, Expression.Parse);
+        }
+        return repeated;
     }
 
     /// <summary>

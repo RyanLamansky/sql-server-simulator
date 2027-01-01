@@ -105,4 +105,59 @@ public sealed class JoinedPageTests
         AreEqual(2, second.CreateCommand($"begin tran; {claim}").ExecuteScalar());
         AreEqual(3, simulation.ExecuteScalar(claim));
     }
+
+    /// <summary>A page over a derived table, view or function filtered by a column of its own, as EF Core writes an optional navigation.</summary>
+    [TestMethod]
+    [DataRow("left join (select o, q from l where q is not null) x on x.o = o.id where x.q = 3")]
+    [DataRow("left join (select o, q from l where q is not null) x on x.o = o.id where x.q <> 3 or x.q is null")]
+    [DataRow("join v x on x.o = o.id where x.q = 3")]
+    [DataRow("join f(1) x on x.o = o.id where x.q = 3")]
+    public void PageOverABody_AnswersAsTheSortDoes(string join)
+    {
+        var simulation = Seeded();
+        simulation.ExecuteBatches("create view v as select o, q from l where q is not null", "create function f (@q int) returns table as return select o, q from l where q >= @q");
+        string Rows(string orderBy)
+        {
+            using var reader = simulation.ExecuteReader($"declare @p int = 7; select top (@p) o.id from o {join} order by {orderBy}");
+            var rows = new List<string>();
+            while (reader.Read())
+                rows.Add(reader.GetValue(0).ToString()!);
+            return string.Join(' ', rows);
+        }
+        AreEqual(Rows("o.id + 0"), Rows("o.id"));
+    }
+
+    /// <summary>
+    /// A page tried in order meets a row another session holds and leaves it to
+    /// the sort, which reads none of them where the filter keeps nothing
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void Page_WaitsForNoRowTheSortDoesNotRead()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table a (id int primary key, v int); insert a select value, 0 from generate_series(1, 400)",
+            "create table b (id int primary key, w int); insert b select value, value % 20 from generate_series(1, 400)");
+        using var holder = simulation.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update a set v = 1 where id = 3").ExecuteNonQuery();
+        using var reader = simulation.CreateOpenConnection();
+        IsNull(reader.CreateCommand("set lock_timeout 5000; select top (5) a.id from a join b on b.id = a.id where b.w = 99 order by a.id").ExecuteScalar());
+        AreEqual(5000, reader.CreateCommand("select top (1) @@lock_timeout from a join b on b.id = a.id where b.w = 7 order by a.id").ExecuteScalar());
+    }
+
+    /// <summary>A page given up for the sort leaves no variable half assigned (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select top 5 @n = @n + 1", "", "5")]
+    [DataRow("select top 5 @n += a.id", "", "215")]
+    [DataRow("select @n = @n + a.id", "offset 2 rows fetch next 4 rows only", "292")]
+    [DataRow("select top 5 @n = concat(@n, a.id, ',')", "", "03,23,43,63,83,")]
+    public void Page_AssigningVariables_AssignsOnce(string select, string page, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table a (id int primary key); insert a select value from generate_series(1, 400)",
+            "create table b (id int primary key, w int); insert b select value, value % 20 from generate_series(1, 400)");
+        AreEqual(expected, simulation.ExecuteScalar($"declare @n {(expected.Contains(',') ? "varchar(99)" : "int")} = 0; {select} from a join b on b.id = a.id where b.w = 3 order by a.id {page}; select convert(varchar(99), @n)"));
+    }
 }

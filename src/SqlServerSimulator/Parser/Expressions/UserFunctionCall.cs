@@ -44,6 +44,13 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
     /// </summary>
     private bool keepsResults;
 
+    /// <summary>
+    /// Whether the call stands where real may inline the body: not in an
+    /// <c>ORDER BY</c> or <c>GROUP BY</c>, nor in a table's definition (see
+    /// <see cref="InlinedScalarCalls"/>).
+    /// </summary>
+    private bool mayInline;
+
     /// <summary>Whether real runs the function's body as a call of its own for each row (see <c>Simulation.BodyRunsUninlined</c>).</summary>
     internal bool RunsUninlined => Simulation.BodyRunsUninlined(this.Function);
 
@@ -140,7 +147,8 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
                 values,
                 isDefault,
                 tables,
-                this.recursion);
+                this.recursion,
+                this.mayInline);
             if (kept is not null && runtime.Batch.Connection.VolatileEvaluations == drawn)
                 kept.Keep(values, result);
             return result;
@@ -178,6 +186,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         return new(function, ParseFunctionArguments(function, context))
         {
             recursion = context.RecursionOfStatement(),
+            mayInline = context.DeclaringTable == DeclaringTable.None && context.InliningClause is not (InliningClause.OrderBy or InliningClause.GroupBy),
             keepsResults = context.SecurableSink is not null || context.Batch.CurrentStatement.ReadsOrWritesRows,
             ReturnMask = simulation.TracksColumnReads ? simulation.ScalarFunctionReturnMask(context.Batch, function) : null,
         };

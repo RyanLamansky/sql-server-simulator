@@ -44,6 +44,29 @@ public sealed class ExecuteAsTests
             select case when user_id() = database_principal_id() and user_id() = user_id('u') then 1 else 0 end
             """));
 
+    /// <summary>A USE in a dynamic batch maps the user into that database for the batch alone (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec ('use master')")]
+    [DataRow("exec sp_executesql N'use master'")]
+    public void UseInADynamicBatch_LeavesTheCallersUser(string call)
+        => AreEqual("dbo 1", new Simulation().ExecuteScalar($"""
+            create table t (a int);
+            execute as user = 'dbo';
+            {call};
+            select concat(user_name(), ' ', count(*)) from sys.tables
+            """));
+
+    /// <summary>As the user of a login, whose user in the other database may have the same id.</summary>
+    [TestMethod]
+    public void UseInADynamicBatch_LeavesALoginsUser()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create login lg with password = 'Aa1!aaaa'; create user um for login lg; create database d2",
+            "use d2; create user ud for login lg");
+        AreEqual("um simulated", simulation.ExecuteScalar("execute as login = 'lg'; exec ('use d2'); select concat(user_name(), ' ', db_name())"));
+    }
+
     [TestMethod]
     public void Revert_PopsOneFrame()
         => AreEqual("dbo", new Simulation().ExecuteScalar("""

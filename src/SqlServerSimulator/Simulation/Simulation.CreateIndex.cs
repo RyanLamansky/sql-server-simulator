@@ -404,6 +404,12 @@ partial class Simulation
                 throw SimulatedSqlException.DropExistingClusteredToNonclustered();
         }
 
+        RejectDuplicateIndexColumns(context.Batch.CurrentDatabase.Collation, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, inline: false);
+        // A missing key column is reported ahead of a clustered index the table
+        // already has (probed 2027-01-01 against SQL Server 2025).
+        foreach (var (name, _) in keyColumns)
+            _ = ResolveColumnOrdinal(table, name);
+
         // A table can carry at most one clustered index — a clustered PK/UQ
         // constraint or a prior CREATE CLUSTERED INDEX. Msg 1902 names the
         // existing one (a default PK is clustered).
@@ -416,7 +422,6 @@ partial class Simulation
                 throw SimulatedSqlException.MoreThanOneClusteredIndex(targetTableName.ToString(), existingClustered);
         }
 
-        RejectDuplicateIndexColumns(context.Batch.CurrentDatabase.Collation, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, inline: false);
         var resolvedKeyColumns = new IndexKeyColumn[keyColumns.Count];
         for (var i = 0; i < keyColumns.Count; i++)
         {

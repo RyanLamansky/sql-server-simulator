@@ -370,6 +370,20 @@ internal sealed class StatementContext
     public bool OwesArithmeticNotice => this.OwesOverflowNotice || this.OwesDivideByZeroNotice || this.OwesInvalidOperationNotice;
 
     /// <summary>
+    /// Takes on what the statement of a view's or function's body owes, which
+    /// real merges into the one reading it: an aggregate in a view warns of the
+    /// NULL it skipped as one written in the query does (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    public void TakeNoticesOf(StatementContext body)
+    {
+        this.NullEliminated |= body.NullEliminated;
+        this.OwesOverflowNotice |= body.OwesOverflowNotice;
+        this.OwesDivideByZeroNotice |= body.OwesDivideByZeroNotice;
+        this.OwesInvalidOperationNotice |= body.OwesInvalidOperationNotice;
+    }
+
+    /// <summary>
     /// Set by a statement that writes rows — <c>INSERT</c>, <c>UPDATE</c>,
     /// <c>DELETE</c>, <c>MERGE</c>, <c>SELECT … INTO</c>, and the rewrite
     /// <c>ALTER TABLE … ALTER COLUMN</c> runs — once it begins executing.
@@ -466,6 +480,9 @@ internal sealed class StatementContext
     /// starts executing.
     /// </summary>
     public bool SendsRows;
+
+    /// <summary>Whether this is a <c>SELECT</c> that assigns variables and reads no <c>FROM</c>, whose calls real doesn't inline, set as it starts executing.</summary>
+    public bool OnlyAssigns;
 
     /// <summary>
     /// Set while a statement writing a table (not a table variable) runs,
@@ -795,6 +812,7 @@ internal sealed class StatementContext
         this.SentWrittenRows = false;
         this.CutShortWrite = null;
         this.SendsRows = false;
+        this.OnlyAssigns = false;
         this.TransactedWrite = false;
         this.BindsDeferredSource = false;
         this.chunkSets = null;

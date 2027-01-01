@@ -2212,7 +2212,7 @@ internal sealed partial class Selection
                 // any alias. Only legal on a system-versioned parent; a
                 // non-temporal target is Msg 13544.
                 var forPath = ParseOptionalForPath(context);
-                var temporalRowSource = forPath ? null : ParseOptionalForSystemTime(context, heapTable);
+                var temporalRowSource = forPath ? null : ParseOptionalForSystemTime(context, heapTable, qualified: objectName.Count > 1);
                 var clauseParsed = temporalRowSource is not null;
                 // A FOR SYSTEM_TIME a view reference carries applies to every
                 // system-versioned table its body reads, one of which may not

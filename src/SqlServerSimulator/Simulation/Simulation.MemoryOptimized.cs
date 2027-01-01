@@ -14,8 +14,8 @@ partial class Simulation
     /// index, a durable table without a primary key or any table without an
     /// index — and a hash index or key on a disk-based one. The order is
     /// real's where a probe showed two together (2026-10-02 against SQL Server
-    /// 2025); <paramref name="database"/> is null for a table type, which needs
-    /// no container.
+    /// 2025); <paramref name="database"/> is null for a table type, whose
+    /// container is asked for after the rest.
     /// </summary>
     internal static void ValidateTableDeclaration(
         Database? database,

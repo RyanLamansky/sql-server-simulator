@@ -5,6 +5,32 @@ using System.Runtime.CompilerServices;
 
 namespace SqlServerSimulator.Parser;
 
+/// <summary>The statements, by where each starts in its text, that have run once, shared by the sessions running a kept plan.</summary>
+internal sealed class FirstRuns
+{
+    private readonly HashSet<int> ran = [];
+
+    /// <summary>A kept statement's, of which every run but the one that compiled it is a later one.</summary>
+    public static readonly FirstRuns Past = new(all: true);
+
+    private readonly bool all;
+
+    public FirstRuns()
+    {
+    }
+
+    private FirstRuns(bool all) => this.all = all;
+
+    /// <summary>Whether the statement starting at <paramref name="start"/> hasn't run before, which it then has.</summary>
+    public bool Note(int start)
+    {
+        if (this.all)
+            return false;
+        lock (this.ran)
+            return this.ran.Add(start);
+    }
+}
+
 /// <summary>
 /// Per-batch runtime state. One <see cref="BatchContext"/> is constructed
 /// per command execution by <see cref="Simulation.CreateResultSetsForCommand"/>;
@@ -669,6 +695,13 @@ internal sealed partial class BatchContext
     /// <c>Selection.SendJoinOrderEnforced</c>.
     /// </summary>
     public HashSet<int>? JoinOrderWarnedStatements;
+
+    /// <summary>
+    /// The statements reading a table variable whose Msg 8625 went out as they
+    /// first ran, which compiled them: of this batch, or of the plan kept for
+    /// the module whose body it runs.
+    /// </summary>
+    public FirstRuns? JoinOrderWarnedAsTheyRan;
 
     /// <summary>
     /// On a top-level batch's compile walk, where each statement it walks

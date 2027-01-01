@@ -158,6 +158,18 @@ partial class SimulatedSqlException
         new($"Must declare the table variable \"{name}\".", 1087, 15, 2);
 
     /// <summary>
+    /// Msg 1087 as a module's body raises it over a parameter whose table type
+    /// doesn't exist, at severity 16 and state 1 where <paramref name="undeclared"/>
+    /// says it of a variable never declared.
+    /// </summary>
+    internal static SimulatedSqlException TableVariableOfMissingType(SimulatedSqlException undeclared)
+    {
+        var error = new SimulatedSqlException(undeclared.Errors[0].Message, 1087, 16, 1);
+        error.PreserveDiagnostics(undeclared.Errors[0].LineNumber, undeclared.Errors[0].Procedure);
+        return error;
+    }
+
+    /// <summary>
     /// Mimics SQL Server's Msg 213 — a positional value list measured against
     /// the table definition rather than against a column list the statement
     /// wrote itself. Raised by an <c>INSERT</c> with no column list whose

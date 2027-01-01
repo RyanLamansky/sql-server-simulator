@@ -45,7 +45,9 @@ partial class Selection
     /// </param>
     /// <param name="lockHints">The lock hints of the references the call is read through, for the tables its body reads.</param>
     /// <param name="recursion">The limit of the statement the call stands in, for the recursive CTEs of the body.</param>
-    internal static Selection ForInlineTvf(InlineTableValuedFunction function, Expression?[] arguments, MultiPartName writtenName, HeapColumn[]? columns = null, bool browseFlatten = false, TableHintInfo lockHints = default, RecursionLimit? recursion = null)
+    /// <param name="pushedPredicates">WHERE conjunct templates an enclosing statement pushed into this call, as into a view's reference (<see cref="ForView"/>).</param>
+    /// <param name="body">Where the call keeps the body it parsed, when this plan is another of the same call's.</param>
+    internal static Selection ForInlineTvf(InlineTableValuedFunction function, Expression?[] arguments, MultiPartName writtenName, HeapColumn[]? columns = null, bool browseFlatten = false, TableHintInfo lockHints = default, RecursionLimit? recursion = null, List<BooleanExpression>? pushedPredicates = null, InlinedBodyPlan? body = null)
     {
         columns ??= function.OutputColumns;
         var schema = new SqlType[columns.Length];
@@ -58,15 +60,20 @@ partial class Selection
         // The plan the closure belongs to, whose reader demand each run hands
         // the body; assigned once the plan exists.
         Selection? self = null;
-        var body = new InlinedBodyPlan(recursion);
+        body ??= new InlinedBodyPlan(recursion);
         self = new Selection(
             schema,
             columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, outerResolver) =>
-                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, columns.Length, body, self!.ReaderDemand, browseFlatten, lockHints))
+                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, columns.Length, body, self!.ReaderDemand, browseFlatten, lockHints, pushedPredicates))
         {
+            PredicatePushdown = templates => ForInlineTvf(
+                function, arguments, writtenName, columns, browseFlatten, lockHints, recursion, pushedPredicates is null ? templates : [.. pushedPredicates, .. templates], body).TakingReaderDemand(self!.ReaderDemand),
+            // What the body is isn't known before it is parsed, so it stays
+            // materialized once where a body reading its rows whole is.
+            PushdownReadsWholeRows = true,
             // An identity column reads through the function as an ordinary
             // updatable one (probed 2026-09-26 against SQL Server 2025).
             ColumnWireFlags = function.OutputWireFlags is { } flags

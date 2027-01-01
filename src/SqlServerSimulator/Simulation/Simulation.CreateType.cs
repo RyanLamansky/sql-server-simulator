@@ -153,9 +153,12 @@ partial class Simulation
                 RejectNondeterministicPersisted(context, heapColumns, pending.Name, typeName.Leaf, pending.Definition);
         }
         RejectOversizedMinimumRow([.. heapColumns!], typeName.Leaf);
-        // A memory-optimized table type needs an index, though no primary key
-        // or container (probed 2026-10-02 against SQL Server 2025).
+        // A memory-optimized table type needs an index, though no primary key,
+        // and then the container a table does (probed 2027-01-01 against SQL
+        // Server 2025).
         ValidateTableDeclaration(database: null, typeName.Leaf, new(memoryOptimization.MemoryOptimized, durability: 1), heapColumns, pendingKeys, pendingIndexes);
+        if (memoryOptimization.MemoryOptimized)
+            RequireMemoryOptimizedContainer(context.CurrentDatabase);
 
         var typeTableObjectId = context.CurrentDatabase.AllocateObjectId();
         var createDate = context.Batch.CurrentStatement.UtcNow;

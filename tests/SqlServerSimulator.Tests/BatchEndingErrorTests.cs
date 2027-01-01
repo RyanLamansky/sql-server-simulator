@@ -198,4 +198,26 @@ public sealed class BatchEndingErrorTests
         AreEqual(2714, ex.Number);
         CollectionAssert.AreEqual(new[] { 1, 2 }, Steps(connection));
     }
+
+    /// <summary>
+    /// A bare <c>THROW</c> of a <c>RAISERROR</c> rolls back under
+    /// <c>XACT_ABORT</c> at every severity one raises, a transaction the CATCH
+    /// began too, as a procedure logging the error before it passes it on does
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow(11, "")]
+    [DataRow(16, "")]
+    [DataRow(17, "")]
+    [DataRow(18, "")]
+    [DataRow(16, "rollback; begin tran; ")]
+    [DataRow(18, "rollback; begin tran; ")]
+    public void RethrownRaiserror_RollsBackUnderXactAbort(int severity, string logs)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        var error = Throws<SimulatedSqlException>(() => connection.CreateCommand($"set xact_abort on; begin tran; begin try raiserror('x', {severity}, 127) end try begin catch {logs}throw end catch").ExecuteNonQuery());
+        AreEqual(50000, error.Number);
+        AreEqual(1, error.Errors.Count);
+        AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
+    }
 }

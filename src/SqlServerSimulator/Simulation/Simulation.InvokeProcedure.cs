@@ -726,6 +726,11 @@ partial class Simulation
         {
             DropCursorsCutShort(connection, bodyError, enteredCursorCount);
             bodyError.LeavingScopeInto(outerBatch);
+            if (!endedUnderImplicitTransactions && TranCountBehind(connection, bodyError, enteredTranCount, attributionName) is { } mismatch)
+            {
+                yield return new SimulatedErrorOutcome(bodyError, raisedWhileCompiling: true);
+                throw mismatch;
+            }
             ExceptionDispatchInfo.Throw(bodyError);
         }
         if (writebackError is not null)

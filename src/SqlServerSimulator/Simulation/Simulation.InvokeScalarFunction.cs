@@ -38,7 +38,8 @@ partial class Simulation
         SqlValue[] argValues,
         bool[] isDefault,
         HeapTable?[]? tableArguments = null,
-        RecursionLimit? recursion = null)
+        RecursionLimit? recursion = null,
+        bool mayInline = true)
     {
         var connection = outerBatch.Connection;
         // EXECUTE-permission check at the invocation seam: once per statement,
@@ -117,17 +118,18 @@ partial class Simulation
         // count for the body alone (probed 2026-10-04 against SQL Server 2025).
         var savedRowCount = connection.LastStatementRowCount;
         var queuedAhead = connection.PendingMessages.SetAside();
+        var skippedNull = false;
         try
         {
             PushModuleExecuteAsFrame(connection, function.ExecuteAsClause, function.ExecuteAsPrincipalId, function.Schema.Database, functionOwner);
             innerBatch.StatementPlanModule = function;
             var parser = innerBatch.Parser;
             parser.MoveNextOptional();
-            foreach (var _ in DispatchStatementsUntil(innerBatch, endKeyword: null))
+            foreach (var outcome in DispatchStatementsUntil(innerBatch, endKeyword: null))
             {
-                // Drain — UDF bodies don't yield result sets to the caller
-                // (Msg 444 territory). Assignment-form SELECTs yield a
-                // SimulatedNonQuery which we discard here.
+                // Drained: a function's body sends nothing, but that a query
+                // takes on the warning of a body inlined into it.
+                skippedNull |= outcome is SimulatedInfoOutcome { Message.Number: 8153 };
             }
         }
         finally
@@ -135,6 +137,11 @@ partial class Simulation
             // Running a body takes back the Msg 8153 an aggregate ahead of the
             // call owes (probed 2026-12-31 against SQL Server 2025).
             outerBatch.CurrentStatement.NullEliminated &= !runsUninlined;
+            // Inlined into a query or a body, never into a SET or DECLARE, a
+            // SELECT that only assigns and reads no table, or a clause or
+            // definition that inlines none.
+            outerBatch.CurrentStatement.NullEliminated |= skippedNull && !runsUninlined && mayInline
+                && (outerBatch.RunsBoundBody || outerBatch.CalledFunctionBody || outerBatch.CurrentStatement is { ReadsOrWritesRows: true, OnlyAssigns: false });
             EndCachedModuleCall(innerBatch, planCall);
             TeardownFrameCursors(innerBatch);
             connection.PendingMessages.PutBack(queuedAhead);

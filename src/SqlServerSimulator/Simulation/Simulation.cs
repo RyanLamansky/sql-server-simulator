@@ -2013,6 +2013,10 @@ public sealed partial class Simulation
                 batch.StatementsCompiledOnRun = compileContext.StatementsCompiledOnRun;
                 batch.JoinOrderWarnedStatements = compileContext.JoinOrderWarnedStatements;
             }
+            else if (adHocScope)
+            {
+                batch.JoinOrderWarnedAsTheyRan = FirstRuns.Past;
+            }
             foreach (var failure in CompileFailuresSent(batch, inliningFailures))
                 yield return failure;
             if (compileClock is not null)
@@ -2069,11 +2073,12 @@ public sealed partial class Simulation
             // @@TRANCOUNT other than it began with answers Msg 266 after its
             // results (probed 2026-09-30 against SQL Server 2025); a plain
             // batch is judged by nothing, a batch an error aborted (Msg 3609
-            // from a trigger's rollback) says no more, and
+            // from a trigger's rollback) says no more but for a name it
+            // resolved as it ran (TranCountBehind), and
             // IMPLICIT_TRANSACTIONS exempts, as does a transaction another
             // request ended, which the scope reports with Msg 3998 instead.
             if (adHocScope
-                && endedBy is null
+                && (endedBy is null || (IsDeferredCompileError(endedBy) && !batch.Connection.XactAbort))
                 && !batch.Connection.ImplicitTransactions
                 && batch.Connection.ExecutingRequest is not { TransactionEndedUnder: true }
                 && !batch.Connection.ExecutionCancellationRequested
@@ -2081,6 +2086,8 @@ public sealed partial class Simulation
                 && exitTranCount != enteredTranCount)
             {
                 var mismatch = SimulatedSqlException.TransactionCountMismatch(enteredTranCount, exitTranCount, "");
+                if (endedBy is not null)
+                    mismatch.PreserveDiagnostics(endedBy.Errors[0].LineNumber, "");
                 batch.Connection.LastErrorNumber = mismatch.Number;
                 yield return new SimulatedErrorOutcome(mismatch);
             }
@@ -3147,7 +3154,8 @@ public sealed partial class Simulation
     /// <item><c>RAISERROR</c> is the exemption. Uncaught under the option it
     /// neither ends the batch nor touches the transaction; caught, it dooms the
     /// transaction like anything else, which is what
-    /// <see cref="SimulatedSqlException.RaisedByRaiserror"/> encodes.</item>
+    /// <see cref="SimulatedSqlException.RaisedByRaiserror"/> encodes. A bare
+    /// <c>THROW</c> of it aborts, at severity 17 to 19 too (probed 2027-01-01).</item>
     /// </list>
     /// An error of real's parse phase never reaches a transaction
     /// (<see cref="SimulatedSqlException.RaisedParsing"/>), and the two unconditional classes (deadlock victim, and the
@@ -3207,7 +3215,7 @@ public sealed partial class Simulation
         if (!(xactAbort || ex.AbortsAsUnderXactAbort || structuralFailure || arithmeticAbort || definitionAbort)
             || ex.XactAbortPromoted
             || ex.AbortsTransaction
-            || ex.Class is not (>= 11 and <= 16)
+            || ex.Class is not (>= 11 and <= 19)
             || ex.RaisedParsing
             || ex.Number == 1205)
         {
@@ -4313,6 +4321,7 @@ public sealed partial class Simulation
         if (!batch.IsSkipping)
             PermissionEnforcement.CheckReadSources(batch, selection.ReferencedSecurables, selection.ReadColumnsByObject);
         batch.CurrentStatement.SendsRows = selection.IntoTarget is null && !selection.IsAssignmentOnly;
+        batch.CurrentStatement.OnlyAssigns = selection is { IsAssignmentOnly: true, BranchFromSources: [] };
         // Inside a function body real splits the SELECT three ways:
         // an assignment-only SELECT is legal, SELECT … INTO is a
         // side-effecting operator of its own, and anything else

@@ -1132,10 +1132,10 @@ partial class Simulation
     /// <summary>
     /// The value of a partition-number expression in <c>ALTER INDEX</c>,
     /// <c>ALTER TABLE … REBUILD</c> or <c>ALTER TABLE … SWITCH</c>: an
-    /// expression not of an integer type (<c>bit</c>, a decimal and a NULL
-    /// literal included) is Msg 4957, and a number outside 1 to 15,000 Msg 7722,
+    /// expression not of an integer type (<c>bit</c> and a decimal included) or
+    /// that comes to NULL is Msg 4957, and a number outside 1 to 15,000 Msg 7722,
     /// both before anything looks at the object's partitions (probed
-    /// 2026-10-05 against SQL Server 2025). <paramref name="statement"/> and
+    /// 2026-10-05 and 2027-01-01 against SQL Server 2025). <paramref name="statement"/> and
     /// <paramref name="kind"/> word the refusals: <c>ALTER INDEX</c> naming an
     /// index, or <c>ALTER TABLE</c> naming a table.
     /// </summary>
@@ -1145,7 +1145,9 @@ partial class Simulation
         if (type is not (TinyIntSqlType or SmallIntSqlType or Int32SqlType or BigIntSqlType))
             throw SimulatedSqlException.PartitionNumberNotInteger(statement, kind, objectName);
         var value = written.Run(new RuntimeContext(NoColumnResolver, batch));
-        var number = value.IsNull ? 0 : value.CoerceTo(SqlType.BigInt).AsInt64;
+        if (value.IsNull)
+            throw SimulatedSqlException.PartitionNumberNotInteger(statement, kind, objectName);
+        var number = value.CoerceTo(SqlType.BigInt).AsInt64;
         if (number is < 1 or > MaxPartitionBoundaries + 1)
             throw SimulatedSqlException.PartitionNumberOutOfRange(number, kind, objectName);
         return number;

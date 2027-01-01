@@ -2594,9 +2594,10 @@ partial class Simulation
         {
             // A body that leaves a transaction open is told so and the rows it
             // sent go in, the transaction staying open (probed 2026-12-27
-            // against SQL Server 2025).
+            // against SQL Server 2025) and @@ERROR reading 266 (2027-01-01).
             mismatch.ResolveDiagnostics(batch.CurrentStatement.StartLine, batch.LineOffset, batch.ErrorProcedureName);
             SendAfterQueuedMessages(batch, new SimulatedErrorOutcome(mismatch));
+            batch.CurrentStatement.ErrorLeft = mismatch.Number;
         }
         finally
         {

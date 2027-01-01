@@ -4975,14 +4975,16 @@ internal sealed partial class Selection
     /// <c>CONTAINED IN (t1, t2)</c>; anything else is Msg 102. Non-temporal
     /// target raises Msg 13544 here (probe-confirmed wording, qualified-name
     /// form approximated — real SQL Server pads temp-table names with their
-    /// internal suffix).
+    /// internal suffix), at the line of the table's name, a qualified one's at
+    /// line 12 as a missing object's is.
     /// </remarks>
-    private static TemporalRowSource? ParseOptionalForSystemTime(ParserContext context, HeapTable? heapTable)
+    private static TemporalRowSource? ParseOptionalForSystemTime(ParserContext context, HeapTable? heapTable, bool qualified = false)
     {
         // ConsumeOptionalAlias's contract: caller leaves cursor on the last
         // table-name segment. To peek for FOR SYSTEM_TIME without breaking
         // that contract, save a checkpoint and advance; restore on mismatch.
         var checkpoint = context.SaveCheckpoint();
+        var nameLine = context.Token is { } named ? BatchLine(context, named) : 0;
         var nextToken = context.GetNextOptional();
         if (nextToken is not ReservedKeyword { Keyword: Keyword.For })
         {
@@ -4998,7 +5000,7 @@ internal sealed partial class Selection
         // A source deferred while compiling (heapTable null) still parses the
         // clause: its grammar is checked then, the table when the statement runs.
         if (heapTable is not null && (heapTable.SystemVersioning is null || heapTable.PeriodColumns is null))
-            throw SimulatedSqlException.ForSystemTimeRequiresVersionedTable(QualifiedNameFor(context, heapTable));
+            throw SimulatedSqlException.ForSystemTimeRequiresVersionedTable(QualifiedNameFor(context, heapTable)).PinLine(qualified ? 12 : nameLine);
 
         var clause = ParseForSystemTimeArguments(context);
         return heapTable is null

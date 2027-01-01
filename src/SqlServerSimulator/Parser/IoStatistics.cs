@@ -103,6 +103,20 @@ internal sealed class IoStatistics
         return total;
     }
 
+    /// <summary>What is counted so far, for <see cref="ReturnTo"/>.</summary>
+    public (IoTableCounts Counts, long Scans, long Reads)[] Mark() => [.. this.tables.Select(static counts => (counts, counts.ScanCount, counts.LogicalReads))];
+
+    /// <summary>Forgets what an attempt the statement gave up read since <paramref name="mark"/>.</summary>
+    public void ReturnTo((IoTableCounts Counts, long Scans, long Reads)[]? mark)
+    {
+        this.tables.Clear();
+        foreach (var (counts, scans, reads) in mark ?? [])
+        {
+            (counts.ScanCount, counts.LogicalReads) = (scans, reads);
+            this.tables.Add(counts);
+        }
+    }
+
     /// <summary>Forgets everything recorded, once an <c>IF</c> or <c>WHILE</c> condition has reported.</summary>
     public void Clear() => this.tables.Clear();
 

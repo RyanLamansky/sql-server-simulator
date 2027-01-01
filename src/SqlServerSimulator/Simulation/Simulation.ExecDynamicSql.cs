@@ -1035,6 +1035,7 @@ partial class Simulation
         connection.NestingLevel += nestingLevels;
         connection.ExecutesqlLevels += inCallersSecurityScope ? nestingLevels : 0;
         var enteredDatabase = connection.CurrentDatabase;
+        var enteredSecurity = connection.Security.Mark();
         // A temporary procedure's dynamic SQL runs in the database its call
         // came from, not the one its body binds in (probed 2026-10-16 against
         // SQL Server 2025).
@@ -1112,6 +1113,10 @@ partial class Simulation
                     innerBatch.StatementsCompiledOnRun = compileContext.StatementsCompiledOnRun;
                     innerBatch.JoinOrderWarnedStatements = compileContext.JoinOrderWarnedStatements;
                 }
+                else if (viaSystemProcedure)
+                {
+                    innerBatch.JoinOrderWarnedAsTheyRan = FirstRuns.Past;
+                }
                 compiled = true;
                 if (parsesOnly)
                     yield break;
@@ -1174,6 +1179,8 @@ partial class Simulation
             // both EXEC('…') and sp_executesql). This is what makes
             // sp_MSforeachdb's `USE [?]` idiom run each command against its
             // own database without leaving the session there.
+            if (!ReferenceEquals(connection.CurrentDatabase, enteredDatabase))
+                connection.Security.ReturnFrom(enteredSecurity);
             connection.CurrentDatabase = enteredDatabase;
             connection.TemporaryModuleCallerDatabase = enteredCallerDatabase;
             connection.LeaveNestedDatabase();
@@ -1228,6 +1235,11 @@ partial class Simulation
         {
             DropCursorsCutShort(connection, batchError, enteredCursorCount);
             batchError.LeavingScopeInto(outerBatch);
+            if (!endedUnderImplicitTransactions && TranCountBehind(connection, batchError, enteredTranCount, procedure: "") is { } mismatch)
+            {
+                yield return new SimulatedErrorOutcome(batchError, raisedWhileCompiling: true);
+                throw mismatch;
+            }
             ExceptionDispatchInfo.Throw(batchError);
         }
         // sp_executesql returns its last statement's @@ERROR instead (probed
@@ -1236,6 +1248,23 @@ partial class Simulation
         yield return ScopeExit(outerBatch, viaSystemProcedure ? connection.LastErrorNumber : procFrame.StatusWithoutReturnValue);
         if (connection.ReportsTranCount(enteredTranCount) && !endedUnderImplicitTransactions)
             throw SimulatedSqlException.TransactionCountMismatch(enteredTranCount, connection.OpenTranCount, procedure: "");
+    }
+
+    /// <summary>
+    /// The Msg 266 real sends behind <paramref name="error"/>, which ended a
+    /// called body on a name it resolved as it ran and goes to the client, when
+    /// it leaves <c>@@TRANCOUNT</c> other than <paramref name="entered"/>: at
+    /// the error's line, and <c>@@ERROR</c> reads 266. None where a <c>TRY</c>
+    /// catches the error or <c>XACT_ABORT</c> rolls back (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    private static SimulatedSqlException? TranCountBehind(SimulatedDbConnection connection, SimulatedSqlException error, int entered, string procedure)
+    {
+        if (!IsDeferredCompileError(error) || connection.OpenTryFrames > 0 || connection.XactAbort || !connection.ReportsTranCount(entered))
+            return null;
+        var mismatch = SimulatedSqlException.TransactionCountMismatch(entered, connection.OpenTranCount, procedure);
+        mismatch.PreserveDiagnostics(error.Errors[0].LineNumber, procedure);
+        return mismatch;
     }
 
     /// <summary>

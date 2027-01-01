@@ -1004,7 +1004,7 @@ partial class Simulation
         }
         catch (SimulatedSqlException error) when (error.Number == 2715)
         {
-            declarationErrors.Add(error);
+            declarationErrors.Add(error.PinLine(variable.LineNumber, keepStamped: true));
             (paramType, paramMaxLength, aliasType) = (SqlType.Int32, null, null);
             typeResolved = false;
         }
@@ -1027,7 +1027,7 @@ partial class Simulation
         // SQL Server 2025).
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out })
             throw SimulatedSqlException.OutputOptionNotAllowed();
-        _ = NoteReadOnlyScalarParameter(context, variable, declarationErrors);
+        _ = NoteReadOnlyScalarParameter(context, variable, declarationErrors, typeResolved);
         if (paramType.Collation is { } collation && SqlType.RefusesCollation(paramType, collation))
             throw SimulatedSqlException.LegacyLobCollationNotSupported("@" + name, paramType, collation, state: 0);
         return new UdfParameter(name, paramType, defaultExpression)
@@ -1071,13 +1071,15 @@ partial class Simulation
     /// <paramref name="declarationErrors"/>. Real reads the keyword after the
     /// default and before <c>OUTPUT</c>, so <c>READONLY OUTPUT</c> is a syntax
     /// error at the <c>OUTPUT</c> (probed 2026-09-30 against SQL Server 2025).
+    /// A type that doesn't exist is that alone (probed 2027-01-01).
     /// Answers whether the keyword was there, which closes the declaration.
     /// </summary>
-    private static bool NoteReadOnlyScalarParameter(ParserContext context, AtPrefixedString parameter, List<SimulatedSqlException> declarationErrors)
+    private static bool NoteReadOnlyScalarParameter(ParserContext context, AtPrefixedString parameter, List<SimulatedSqlException> declarationErrors, bool typeResolved = true)
     {
         if (context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.ReadOnly })
             return false;
-        declarationErrors.Add(SimulatedSqlException.ReadOnlyScalarParameter("@" + parameter.Value, parameter.LineNumber));
+        if (typeResolved)
+            declarationErrors.Add(SimulatedSqlException.ReadOnlyScalarParameter("@" + parameter.Value, parameter.LineNumber));
         context.MoveNextRequired();
         return true;
     }
@@ -1131,6 +1133,13 @@ partial class Simulation
         catch (SimulatedSqlException error) when (error.Class == 15 && held.Errors[0].Number == 1051)
         {
             throw SimulatedSqlException.Aggregate([held, error]);
+        }
+        // A body reading a parameter of a table type that doesn't exist finds
+        // no table variable, which real reports behind the missing type
+        // (probed 2027-01-01 against SQL Server 2025).
+        catch (SimulatedSqlException error) when (error.Number == 1087 && held.Errors[0].Number == 2715)
+        {
+            throw SimulatedSqlException.Aggregate([held, SimulatedSqlException.TableVariableOfMissingType(error)]);
         }
         catch (SimulatedSqlException error) when (error.Class != 15)
         {

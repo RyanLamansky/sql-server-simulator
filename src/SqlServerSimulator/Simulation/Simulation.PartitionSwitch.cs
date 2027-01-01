@@ -390,7 +390,11 @@ partial class Simulation
     /// partitioned nonclustered index carrying its partition column as one
     /// more included column when its key leaves it out (probed 2026-10-05
     /// against SQL Server 2025: an aligned <c>(b)</c> matches an unpartitioned
-    /// <c>(b) INCLUDE (a)</c>, not <c>(b)</c>).
+    /// <c>(b) INCLUDE (a)</c>, not <c>(b)</c>), and a clustered one that isn't
+    /// unique as its last key column, so that the staging table of a sliding
+    /// window has <c>(id, at)</c> for a table's <c>(id)</c> on <c>at</c>; an
+    /// included column the clustered key holds counts on neither side (probed
+    /// 2027-01-01).
     /// </summary>
     private static string SwitchIndexShape(Collation collation, HeapTable table, IndexIdentity identity)
     {
@@ -401,14 +405,35 @@ partial class Simulation
             return $"{identity.IndexId == 1}|True|{string.Join(",", keys)}|";
         }
         var index = identity.Index!;
+        var keyColumns = KeyColumns(table, identity);
         var included = index.IncludedColumnOrdinals.ToList();
-        if (!index.IsClustered && PlacementOf(table, identity) is { } placement)
+        if (!index.IsClustered)
         {
-            var partitionOrdinal = Array.IndexOf(table.Columns, placement.Column);
-            if (!Array.Exists(index.KeyColumns, column => column.ColumnOrdinal == partitionOrdinal) && !included.Contains(partitionOrdinal))
+            if (PartitionOrdinal(table, identity) is var partitionOrdinal and >= 0 && !keyColumns.Exists(column => column.Ordinal == partitionOrdinal) && !included.Contains(partitionOrdinal))
                 included.Add(partitionOrdinal);
+            var clustered = table.IndexIdentities().Find(static candidate => candidate.IndexId == 1);
+            if (clustered.Name is not null)
+            {
+                var clusteredColumns = KeyColumns(table, clustered);
+                _ = included.RemoveAll(ordinal => clusteredColumns.Exists(column => column.Ordinal == ordinal));
+            }
         }
-        return $"{identity.IndexId == 1}|{index.IsUnique}|{string.Join(",", index.KeyColumns.Select(column => ColumnName(column.ColumnOrdinal) + (column.IsDescending ? "-" : "+")))}|{string.Join(",", included.Select(ColumnName).Order())}|{index.FilterDefinition}";
+        return $"{identity.IndexId == 1}|{index.IsUnique}|{string.Join(",", keyColumns.Select(column => ColumnName(column.Ordinal) + (column.IsDescending ? "-" : "+")))}|{string.Join(",", included.Select(ColumnName).Order())}|{index.FilterDefinition}";
+
+        static int PartitionOrdinal(HeapTable table, IndexIdentity identity) =>
+            PlacementOf(table, identity) is { } placement ? Array.IndexOf(table.Columns, placement.Column) : -1;
+
+        // An index's key columns, a clustered one's partition column last
+        // where it isn't unique.
+        static List<(int Ordinal, bool IsDescending)> KeyColumns(HeapTable table, IndexIdentity identity)
+        {
+            if (identity.Constraint is { } key)
+                return [.. key.FullOrdinals.Select((ordinal, i) => (ordinal, key.IsDescending(i)))];
+            List<(int Ordinal, bool IsDescending)> columns = [.. identity.Index!.KeyColumns.Select(static column => (column.ColumnOrdinal, column.IsDescending))];
+            if (identity.Index is { IsClustered: true, IsUnique: false } && PartitionOrdinal(table, identity) is var partition and >= 0 && !columns.Exists(column => column.Ordinal == partition))
+                columns.Add((partition, false));
+            return columns;
+        }
     }
 
     /// <summary>

@@ -81,7 +81,7 @@ A duplicate-key message names the table alone (`'m'`, not `'dbo.m'`).
 
 ## Table types and table variables
 
-`CREATE TYPE … AS TABLE (…) WITH (MEMORY_OPTIMIZED = ON)` makes a memory-optimized table type: it needs an index or key (Msg 41327 then 1750, naming the type), refuses a clustered key (Msg 12317) and the column types a table refuses, and takes no `DURABILITY` (Msg 10788, compiling).
+`CREATE TYPE … AS TABLE (…) WITH (MEMORY_OPTIMIZED = ON)` makes a memory-optimized table type: it needs an index or key (Msg 41327 then 1750, naming the type) and then the container a table does (Msg 41337), refuses a clustered key (Msg 12317) and the column types a table refuses, and takes no `DURABILITY` (Msg 10788, compiling).
 `sys.table_types.is_memory_optimized` reports it.
 Its variables behave as any table variable: a rollback leaves their rows, and any isolation level reads them.
 

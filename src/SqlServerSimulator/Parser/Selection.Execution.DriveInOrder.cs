@@ -96,8 +96,11 @@ internal sealed partial class Selection
             else
                 tentative = !locks;
         }
-        if ((conjuncts.Count != 0 && !paged) || expressions.Exists(DrawsNextValue))
+        if ((conjuncts.Count != 0 && !paged) || expressions.Exists(DrawsNextValue)
+            || (tentative && expressions.Exists(static expression => expression is AssignmentExpression)))
+        {
             return null;
+        }
 
         if (driver != 0)
         {
@@ -132,9 +135,13 @@ internal sealed partial class Selection
         // leads with, by which a seek may find its few rows.
         static bool ReadsALeadingKey(FromSource source, BooleanExpression test)
         {
-            var leads = source.BackingTable is null;
+            // A view's or derived table's rows are found by what its own query
+            // takes the test for.
+            if (source.BackingTable is not { } table)
+                return true;
+            var leads = false;
             test.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
-                leads |= TryIdentifyIndexableColumn(source, new Reference(name), out var ordinal) && LeadsSomeKeyOrIndex(source.BackingTable!, ordinal)));
+                leads |= TryIdentifyIndexableColumn(source, new Reference(name), out var ordinal) && LeadsSomeKeyOrIndex(table, ordinal)));
             return leads;
         }
     }
@@ -146,13 +153,16 @@ internal sealed partial class Selection
     /// The page a chain driven in order (<see cref="TryDriveInOrder"/>) comes
     /// to, where it fills within a few of its source's rows, and otherwise what
     /// <paramref name="sorted"/> answers: a filter on another table that keeps
-    /// few rows or none would have the source read to its end.
+    /// few rows or none would have the source read to its end. A page given up
+    /// leaves nothing behind: a select list that assigns variables isn't tried,
+    /// and <c>SET STATISTICS IO</c> reports the sort's reads alone.
     /// </summary>
     private static IEnumerable<SqlValue[]> PageOrElse(
         FromSource[] sources, long rowsWanted, BatchContext batch, Func<FromSource[], IEnumerable<SqlValue[]>> page, Func<IEnumerable<SqlValue[]>> sorted)
     {
         var budget = Math.Max(rowsWanted * RowsReadPerRowWanted, RowsReadForAPage);
         var gaveUp = false;
+        var read = batch.Connection.StatementIo?.Mark();
         IEnumerable<byte[]> Within(IEnumerable<byte[]> rows)
         {
             foreach (var row in rows)
@@ -166,7 +176,14 @@ internal sealed partial class Selection
             }
         }
 
+        // A row another session holds ends the attempt rather than being
+        // waited for: the sort's plan may read none of them (probed 2027-01-01
+        // against SQL Server 2025, where a filter on the other table keeping no
+        // row answers at once beside a locked one).
         List<SqlValue[]>? filled;
+        var connection = batch.Connection;
+        var (timeout, behind) = (connection.LockTimeoutMillis, connection.LockTimeoutBehindAttempt);
+        (connection.LockTimeoutMillis, connection.LockTimeoutBehindAttempt) = (0, behind ?? timeout);
         try
         {
             sources = (FromSource[])sources.Clone();
@@ -174,12 +191,23 @@ internal sealed partial class Selection
             sources[0].DrivesPage = true;
             filled = [.. page(sources)];
         }
-        catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
+        catch (SimulatedSqlException error) when (error.MayBeAskedAgain || error.Number == 1222)
         {
             // Raised, or not, in the order the sort's plan meets it.
             filled = null;
         }
-        foreach (var row in filled is null || gaveUp ? sorted() : filled)
+        finally
+        {
+            (connection.LockTimeoutMillis, connection.LockTimeoutBehindAttempt) = (timeout, behind);
+        }
+        if (filled is not null && !gaveUp)
+        {
+            foreach (var row in filled)
+                yield return row;
+            yield break;
+        }
+        batch.Connection.StatementIo?.ReturnTo(read);
+        foreach (var row in sorted())
             yield return row;
     }
 }

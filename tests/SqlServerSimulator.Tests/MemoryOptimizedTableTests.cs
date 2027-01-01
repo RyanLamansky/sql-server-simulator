@@ -449,7 +449,7 @@ public sealed class MemoryOptimizedTableTests
 
     [TestMethod]
     public void TableType_IsMemoryOptimizedAndItsVariableIgnoresRollback()
-        => AreEqual(2, new Simulation().ExecuteBatchesScalar(
+        => AreEqual(2, WithContainer().ExecuteBatchesScalar(
             "create type dbo.tt as table (id int not null, index ix nonclustered (id)) with (memory_optimized = on)",
             """
             declare @t dbo.tt;
@@ -457,6 +457,19 @@ public sealed class MemoryOptimizedTableTests
             begin tran; insert @t values (2); rollback;
             select count(*) + (select count(*) from sys.table_types where is_memory_optimized = 1) - 1 from @t
             """));
+
+    [TestMethod]
+    public void TableTypeWithoutContainer_IsMsg41337()
+        => _ = new Simulation().AssertSqlError("create type dbo.tt as table (id int not null, index ix nonclustered (id)) with (memory_optimized = on)", 41337);
+
+    [TestMethod]
+    [DataRow("insert dbo.nope (a) select 1")]
+    [DataRow("insert into dbo.nope values (1)")]
+    [DataRow("update dbo.nope set a = 1")]
+    [DataRow("delete from dbo.nope where a = 1")]
+    [DataRow("delete dbo.nope where a = 1")]
+    public void NativeProcedureWritingAMissingTable_IsMsg208AtCreate(string statement)
+        => new Simulation().AssertSqlError($"create procedure dbo.p with native_compilation, schemabinding as begin atomic with (transaction isolation level = snapshot, language = N'us_english') {statement} end", 208, "Invalid object name 'dbo.nope'.");
 
     [TestMethod]
     public void TableTypeWithoutIndex_IsMsg41327()

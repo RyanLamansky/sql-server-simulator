@@ -156,8 +156,20 @@ internal sealed class MatchPredicate : BooleanExpression
                 ? SimulatedSqlException.SyntaxErrorNearKeyword(keyword)
                 : SimulatedSqlException.SyntaxErrorNear(context);
         }
+        var line = context.LineOf(context.Token);
         context.MoveNextOptional();
-        var desugared = Bind(context, written, out var outerDesugared, out var paths, out var pathFilter);
+        BooleanExpression desugared, outerDesugared, pathFilter;
+        List<ShortestPathSpec> paths;
+        try
+        {
+            desugared = Bind(context, written, out outerDesugared, out paths, out pathFilter);
+        }
+        catch (SimulatedSqlException error)
+        {
+            // Real reports a pattern's names where the pattern ends (probed
+            // 2027-01-01 against SQL Server 2025).
+            throw error.PinLine(line + context.Batch.LineOffset, keepStamped: true);
+        }
         var predicate = new MatchPredicate(desugared, outerDesugared, paths, pathFilter, written.Hops.Count == 0 && written.LastNodeEqualities.Count == 0);
         context.MatchScope!.Predicates.Add(predicate);
         return predicate;

@@ -84,7 +84,7 @@ foreach (var file in files)
         if (reachesOut.IsMatch(comments.Replace(batch, " ")))
             left++;
         else
-            Compare($"{Path.GetFileName(file)} #{number}", batch.Trim(), played);
+            Compare($"{Path.GetFileName(file)} #{number}", batch.Trim(), played, keepsTransaction: true);
     }
     if (played.Differ > before)
         Console.WriteLine($"{Path.GetFileName(file)}: {number} batches, {played.Differ - before} differ");
@@ -103,7 +103,7 @@ if (calls)
     foreach (var module in real.Modules())
     {
         for (var set = 0; set < (module.Parameters.Count == 0 ? 1 : Module.Sets); set++)
-            Compare($"{module.Name} {set}", module.Call(set), called);
+            Compare($"{module.Name} {set}", module.Call(set), called, keepsTransaction: false);
     }
     called.Print("calls", "");
 }
@@ -116,10 +116,10 @@ int Usage()
     return 2;
 }
 
-void Compare(string name, string sql, Tally tally)
+void Compare(string name, string sql, Tally tally, bool keepsTransaction)
 {
-    var (realAnswer, realTime) = real.Run(sql);
-    var (hereAnswer, hereTime) = here.Run(sql);
+    var (realAnswer, realTime) = real.Run(sql, keepsTransaction);
+    var (hereAnswer, hereTime) = here.Run(sql, keepsTransaction);
     tally.Count(name, realAnswer == hereAnswer, realTime, hereTime);
     if (realAnswer != hereAnswer)
         found.WriteLine($"=== {name}\n{(sql.Length > 900 ? sql[..900] + " …" : sql)}\n  real:\n      {realAnswer}\n  here:\n      {hereAnswer}");
@@ -270,11 +270,16 @@ internal sealed class Side
     private void Say(SqlError error) =>
         this.said.Add($"{error.Number}/{error.Class}/{error.State} L{(error is { Number: 208 or 13544, LineNumber: 13 } ? 12 : error.LineNumber)} {error.Procedure} {Settled(error.Message)}");
 
-    /// <summary>What <paramref name="sql"/> answers, its rows, messages and errors in order, and how long it took.</summary>
-    public (string Answer, double Milliseconds) Run(string sql)
+    /// <summary>
+    /// What <paramref name="sql"/> answers, its rows, messages and errors in
+    /// order, with a transaction it left open, rolled back unless
+    /// <paramref name="keepsTransaction"/>, and how long it took.
+    /// </summary>
+    public (string Answer, double Milliseconds) Run(string sql, bool keepsTransaction)
     {
         this.said.Clear();
         var clock = Stopwatch.StartNew();
+        var open = 0;
         try
         {
             if (this.connection.State != ConnectionState.Open)
@@ -307,7 +312,21 @@ internal sealed class Side
         {
             this.said.Add($"{failed.GetType().Name} {failed.Message}");
         }
-        return (string.Join("\n      ", this.said), clock.Elapsed.TotalMilliseconds);
+        var taken = clock.Elapsed.TotalMilliseconds;
+        if (this.connection.State == ConnectionState.Open)
+        {
+            using var left = this.connection.CreateCommand();
+            left.CommandText = "select @@trancount";
+            open = (int)left.ExecuteScalar();
+            if (open > 0 && !keepsTransaction)
+            {
+                left.CommandText = "rollback";
+                _ = left.ExecuteNonQuery();
+            }
+        }
+        if (open > 0)
+            this.said.Add($"a transaction left open, {open} deep");
+        return (string.Join("\n      ", this.said), taken);
     }
 
     private static string Shown(SqlDataReader reader, int column)

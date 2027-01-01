@@ -170,4 +170,38 @@ public sealed class InlineJoinHintTests
         _ = connection.CreateCommand(batch).ExecuteScalar();
         AreEqual(expected, messages.Count(number => number == 8625));
     }
+
+    /// <summary>
+    /// A statement reading a table variable compiles as it first runs: a batch
+    /// sends its warning once each time, a loop's included, and a procedure or
+    /// an sp_executesql statement, which keep their plan, the first time alone,
+    /// but for <c>OPTION (RECOMPILE)</c> (probed 2027-01-01 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("declare @t table (id int primary key); {0}", 1, 1)]
+    [DataRow("declare @i int = 0; while @i < 3 begin declare @t table (id int primary key); {0}; set @i += 1 end", 1, 1)]
+    [DataRow("exec ('declare @t table (id int primary key); {0}')", 1, 1)]
+    [DataRow("exec sp_executesql N'declare @t table (id int primary key); {0}', N'@x int', 1", 1, 0)]
+    [DataRow("exec p 1", 1, 0)]
+    [DataRow("exec r 1", 1, 1)]
+    public void Msg8625_OfATableVariable_AsItFirstRuns(string batch, int first, int later)
+    {
+        const string Query = "select a.id from @t t inner loop join jh1 a on a.id = t.id";
+        var simulation = Seeded();
+        simulation.ExecuteBatches(
+            $"create procedure p @x int as declare @t table (id int primary key); if @x > 0 {Query}",
+            $"create procedure r @x int as declare @t table (id int primary key); {Query} option (recompile)");
+        using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
+        var sent = 0;
+        connection.InfoMessage += (_, e) => sent += e.Errors.Count(static error => error.Number == 8625);
+        _ = connection.CreateCommand("exec p 0").ExecuteNonQuery();
+        AreEqual(0, sent);
+        foreach (var expected in (ReadOnlySpan<int>)[first, later, later])
+        {
+            sent = 0;
+            _ = connection.CreateCommand(string.Format(System.Globalization.CultureInfo.InvariantCulture, batch, Query)).ExecuteNonQuery();
+            AreEqual(expected, sent);
+        }
+    }
 }

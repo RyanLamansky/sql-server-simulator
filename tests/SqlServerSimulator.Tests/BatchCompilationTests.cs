@@ -284,6 +284,21 @@ public sealed class BatchCompilationTests
         CollectionAssert.AreEqual(new[] { 2715, 1087, 1087, 2724 }, table.Errors.Select(e => e.Number).ToArray());
     }
 
+    /// <summary>A parameter of a table type that doesn't exist is that, whatever its body reads of it (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create procedure p @x dbo.nott readonly as select 1", "2715 2724")]
+    [DataRow("create procedure p @x dbo.nott readonly, @y int as select * from @x", "2715 1087 2724")]
+    [DataRow("create function f (@x dbo.nott readonly) returns int as begin return (select count(*) from @x) end", "2715 1087 2724")]
+    public void MissingParameterTableType_IsReportedFirst(string sql, string numbers)
+    {
+        var (_, connection) = Open();
+        AreEqual(numbers, string.Join(' ', Fails(connection, sql).Errors.Select(static error => error.Number)));
+    }
+
+    [TestMethod]
+    public void ClusteredIndexOnAMissingColumn_IsMsg1911AheadOfMsg1902()
+        => _ = new Simulation().AssertSqlError("create table k (a int primary key); create unique clustered index ix on k (nope)", 1911);
+
     /// <summary>
     /// The compile doesn't run anything, so session state the batch sets
     /// before a statement that depends on it is in place when that statement

@@ -270,6 +270,70 @@ public sealed class MessageStreamTests
     }
 
     /// <summary>
+    /// A view's or inline function's body is part of the query reading it, and
+    /// so is an inlined scalar function's, so their aggregates warn too; a
+    /// column nothing reads doesn't, nor a body run as a call of its own, nor a
+    /// function an assignment calls (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select * from v", true)]
+    [DataRow("select * from w where s > 0", true)]
+    [DataRow("select * from f(1)", true)]
+    [DataRow("declare @s int; select @s = s from v", true)]
+    [DataRow("insert g select x, s from v", true)]
+    [DataRow("exec p", true)]
+    [DataRow("select dbo.s(1)", true)]
+    [DataRow("select * from u", true)]
+    [DataRow("select x from g where x = dbo.s(1)", true)]
+    [DataRow("select * from f(1) where x = 2", false)]
+    [DataRow("select x from g order by dbo.s(1), x", false)]
+    [DataRow("insert k values (1)", false)]
+    [DataRow("select * from k", false)]
+    [DataRow("select x from v", false)]
+    [DataRow("select count(*) from v", false)]
+    [DataRow("select * from m(1)", false)]
+    [DataRow("select dbo.c(1)", false)]
+    [DataRow("declare @s int = dbo.s(1)", false)]
+    [DataRow("declare @s int; set @s = dbo.s(1)", false)]
+    [DataRow("declare @s int; select @s = dbo.s(1)", false)]
+    [DataRow("set ansi_warnings off; select * from v", false)]
+    public void NullEliminatedInABody_WarnsTheReader(string sql, bool warns)
+    {
+        var (connection, log) = Open("create table g (x int, y int); insert g values (1, null), (1, 2), (2, 3)");
+        foreach (var module in (ReadOnlySpan<string>)[
+            "create view v as select x, sum(y) s from g group by x",
+            "create view w as select x, s from v",
+            "create function f (@x int) returns table as return select x, sum(y) s from g where x >= @x group by x",
+            "create function m (@x int) returns @r table (x int, s int) as begin insert @r select x, sum(y) from g group by x; return end",
+            "create function s (@x int) returns int as begin return (select sum(y) from g where x >= @x) end",
+            "create function c (@x int) returns int with inline = off as begin return (select sum(y) from g where x >= @x) end",
+            "create view u as select x, dbo.s(x) s from g",
+            "create table k (a int check (a < dbo.s(1)), b as dbo.s(1))",
+            "create procedure p as select * from v"])
+        {
+            _ = connection.CreateCommand(module).ExecuteNonQuery();
+        }
+        // Again with the plan the first run left.
+        for (var run = 0; run < 2; run++)
+        {
+            log.Clear();
+            _ = connection.CreateCommand(sql).ExecuteNonQuery();
+            AreEqual(warns ? 1 : 0, log.Count(entry => entry.StartsWith("event 8153", StringComparison.Ordinal)));
+        }
+    }
+
+    /// <summary>An absorbed fault's notice comes out of a view's aggregate as it does the query's (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void DivideByZeroInAView_IsNoticedByTheReader()
+    {
+        var (connection, log) = Open("create table g (x int, y int); insert g values (1, 0), (2, 3)");
+        _ = connection.CreateCommand("create view v as select x, sum(1 / y) s from g group by x").ExecuteNonQuery();
+        log.Clear();
+        _ = connection.CreateCommand("set ansi_warnings off; set arithabort off; select * from v").ExecuteNonQuery();
+        CollectionAssert.AreEqual(new[] { "event 3607: Division by zero occurred." }, log);
+    }
+
+    /// <summary>
     /// Under <c>ARITHABORT OFF</c> with <c>ANSI_WARNINGS OFF</c> — a fresh
     /// session's ARITHABORT is off, so the second alone does it — a divide by
     /// zero or an overflow answers NULL, and the statement is followed once by

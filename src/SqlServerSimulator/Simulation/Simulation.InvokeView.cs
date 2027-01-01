@@ -461,6 +461,7 @@ partial class Simulation
             // referencing statement's own release leaves them behind and they
             // outlive the connection entirely.
             innerBatch.ReleaseStatementSchemaLocks();
+            outerBatch.CurrentStatement.TakeNoticesOf(innerBatch.CurrentStatement);
         }
     }
 

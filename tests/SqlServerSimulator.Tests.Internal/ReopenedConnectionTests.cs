@@ -23,7 +23,7 @@ public sealed class ReopenedConnectionTests
         "commandsInFlight", "requestSequence", "attentionRequest", "WaitedTicks", "VolatileEvaluations", "SubqueryPlanExecutions", "IdentityGenerations", "RowSecurityMarks", "TransactionEventsRecorded",
         // Set by each command as it starts, or by a statement around what it runs, which leaves them as they were.
         "executionTimeout", "executionDeadline", "executionCancelledByUser", "TransactionIdAtExecutionStart", "LastBegunTransactionId", "AttentionEndedWrite", "CancelledUnderXactAbort", "XeModuleRows", "XeCallRows",
-        "OpenTryFrames", "NestingLevel", "ExecutesqlLevels", "ExecutesqlCallerLevels", "InlinedBodyDepth", "NestedTriggersThisRequest", "AtomicBlockDepth", "InsertExecActive", "RunningLogonTriggers", "TriggerNestLevel", "TriggerTransactionEnded",
+        "LockTimeoutBehindAttempt", "OpenTryFrames", "NestingLevel", "ExecutesqlLevels", "ExecutesqlCallerLevels", "InlinedBodyDepth", "NestedTriggersThisRequest", "AtomicBlockDepth", "InsertExecActive", "RunningLogonTriggers", "TriggerNestLevel", "TriggerTransactionEnded",
         "TriggerReplacedTransaction", "LogonUnitCommitted", "TriggerUnitDoomed", "TriggerBodyErrorRaised", "SuppressDdlTriggers", "PinnedUtcNow", "ReplayDefaultSchema",
         // Set by the KILL it goes with.
         "recoverable",

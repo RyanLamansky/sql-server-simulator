@@ -141,6 +141,7 @@ partial class Simulation
         {
             body.StatementsCompiledOnRun = standing.CompiledOnRun;
             body.CompiledUpTo = standing.CompiledOnRun?.From ?? int.MaxValue;
+            body.JoinOrderWarnedAsTheyRan = standing.JoinOrderWarnedAsTheyRan;
             compileError = null;
             return null;
         }
@@ -164,6 +165,7 @@ partial class Simulation
             List<SchemaObject> dependencies = parent is null ? [] : [parent];
             AddBodyDependencies(database, body.Parser.Command.SentText, dependencies, compileContext.InlinedCalls?.Calls);
             plan = new ModulePlan(schemaVersion, generation, ModulePlan.Track(database, dependencies), compiledOnRun, refusedOptions, parent);
+            body.JoinOrderWarnedAsTheyRan = plan.JoinOrderWarnedAsTheyRan;
         }
         return failures;
     }
@@ -347,6 +349,9 @@ internal sealed class ModulePlan(long schemaVersion, long generation, ModulePlan
 
     /// <summary>The statements the body compiles as they run, shared by every call the plan serves.</summary>
     public readonly StatementsCompiledOnRun? CompiledOnRun = compiledOnRun;
+
+    /// <summary>The statements that have sent their Msg 8625 as they first ran (see <see cref="BatchContext.JoinOrderWarnedAsTheyRan"/>).</summary>
+    public readonly FirstRuns JoinOrderWarnedAsTheyRan = new();
 
     /// <summary>
     /// Whether the plan still stands under <paramref name="currentSchemaVersion"/>

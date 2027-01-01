@@ -151,6 +151,13 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal int LockTimeoutMillis = -1;
 
     /// <summary>
+    /// The session's own <see cref="LockTimeoutMillis"/> while an attempt a
+    /// statement may give up reads without waiting, which
+    /// <c>@@LOCK_TIMEOUT</c> still answers; null otherwise.
+    /// </summary>
+    internal int? LockTimeoutBehindAttempt;
+
+    /// <summary>
     /// Session-scoped <c>SET TEXTSIZE</c> state: the byte cap applied to
     /// MAX-typed and legacy-LOB values (<c>varchar/nvarchar/varbinary(max)</c>,
     /// <c>text</c>/<c>ntext</c>/<c>image</c>) as they leave the server for the

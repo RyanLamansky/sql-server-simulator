@@ -679,8 +679,9 @@ partial class Simulation
                 this.NoteArgumentEncryption(batch, procName, arguments);
             // A name a variable holds is known only as the body runs, so it
             // draws no Msg 2007, and neither does a temporary procedure's,
-            // global or local (probed 2026-10-16 against SQL Server 2025).
-            if (batch.MissingProcedureReferences is { } missing && !namedByVariable && !procName.Leaf.StartsWith('#') && !ResolvesProcedure(batch, procName))
+            // global or local (probed 2026-10-16 against SQL Server 2025), nor
+            // one an INSERT … EXEC calls (probed 2027-01-01).
+            if (batch.MissingProcedureReferences is { } missing && !insertExecSource && !namedByVariable && !procName.Leaf.StartsWith('#') && !ResolvesProcedure(batch, procName))
                 missing.Add(procName.WithoutOmittedLeading().Written);
             yield break;
         }

@@ -74,6 +74,41 @@ public sealed class AdHocScopeTransactionCountTests
         AreEqual(1, holder.Plain("select @@trancount"));
     }
 
+    /// <summary>
+    /// A name resolved as it runs, which ends a called body, leaves the count
+    /// to be told behind it, at its line, and in <c>@@ERROR</c> — but not where
+    /// a <c>TRY</c> outside the body catches it or <c>XACT_ABORT</c> rolls back
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("begin tran; insert nope values (1)", "208:1 266:1", "266 1")]
+    [DataRow("begin try begin tran;\ninsert nope values (1) end try begin catch select 1 end catch", "208:2 266:2", "266 1")]
+    [DataRow("exec p", "208:3 266:3 266:0", "266 1")]
+    [DataRow("exec p; exec p", "208:3 266:3 208:3 266:3 266:0", "266 2")]
+    [DataRow("insert t exec p", "208:3 266:3 266:0", "266 1")]
+    [DataRow("exec ('begin tran; insert nope values (1)')", "208:1 266:1 266:0", "266 1")]
+    [DataRow("exec sp_executesql N'begin tran; insert nope values (1)'", "208:1 266:1 266:0", "266 1")]
+    [DataRow("begin try exec p end try begin catch rollback end catch", "", "0 0")]
+    [DataRow("set xact_abort on; begin tran; insert nope values (1)", "208:1", "208 0")]
+    [DataRow("set implicit_transactions on; begin tran; insert nope values (1)", "208:1", "208 2")]
+    public void ANameMissingAsItRuns_LeavesTheCountBehindIt(string body, string errors, string left)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int)", "create procedure p as\nbegin tran\ninsert nope values (1)");
+        using var holder = new DbConnectionHolder(simulation);
+        var sent = "";
+        try
+        {
+            _ = holder.Execute(body, static command => command.ExecuteNonQuery());
+        }
+        catch (SimulatedSqlException error)
+        {
+            sent = string.Join(' ', error.Errors.Select(static entry => $"{entry.Number}:{entry.LineNumber}"));
+        }
+        AreEqual(left, holder.Plain("select concat(@@error, ' ', @@trancount)"));
+        AreEqual(errors, sent);
+    }
+
     [TestMethod]
     public void ATriggersRollback_EndsTheBatchWith3609_AndNo266()
     {

@@ -249,6 +249,26 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
         this.Generation++;
     }
 
+    /// <summary>The frames as a dynamic batch begins, for <see cref="ReturnFrom"/>.</summary>
+    public SecurityPrincipalFrame[] Mark() => this.frames;
+
+    /// <summary>
+    /// Gives the frame in effect at <paramref name="entered"/> back its user,
+    /// as a dynamic batch whose <c>USE</c> rebound it ends and the session is
+    /// in its caller's database again. Frames the batch popped stay popped.
+    /// </summary>
+    public void ReturnFrom(SecurityPrincipalFrame[] entered)
+    {
+        // A frame of another login is one the batch itself put there.
+        var top = entered.Length - 1;
+        if (ReferenceEquals(entered, this.frames) || top >= this.frames.Length || this.frames[top].LoginName != entered[top].LoginName)
+            return;
+        var returned = (SecurityPrincipalFrame[])this.frames.Clone();
+        returned[top] = entered[top];
+        this.frames = returned;
+        this.Generation++;
+    }
+
     /// <summary>Pushes one impersonation frame (<c>EXECUTE AS</c> or a module's <c>WITH EXECUTE AS</c>).</summary>
     public void Push(SecurityPrincipalFrame frame)
     {

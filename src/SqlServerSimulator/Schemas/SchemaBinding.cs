@@ -212,7 +212,7 @@ internal static class SchemaBinding
     /// table of that name (probe-confirmed — a schema-bound body whose CTE
     /// shadows <c>dbo.t</c> creates).
     /// </remarks>
-    internal static void EnforceBody(Database database, string moduleKind, string qualifiedModuleName, string bodyText, Action<SchemaObject>? onBound = null)
+    internal static void EnforceBody(Database database, string moduleKind, string qualifiedModuleName, string bodyText, Action<SchemaObject>? onBound = null, bool bindsWrites = false)
     {
         var tokens = Tokenize(bodyText);
         var cteNames = DeclaredCteNames(tokens);
@@ -274,6 +274,15 @@ internal static class SchemaBinding
             }
             if (resolved is not null)
                 onBound?.Invoke(resolved);
+        }
+        for (var i = 1; bindsWrites && i + 2 < tokens.Count; i++)
+        {
+            if (tokens[i - 1] is ReservedKeyword { Keyword: Keyword.Insert or Keyword.Into or Keyword.Update or Keyword.Delete }
+                && tokens[i] is Name schema && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Name written
+                && Resolve(database, schema.Value, written.Value) is null)
+            {
+                throw SimulatedSqlException.InvalidObjectName(new Parser.MultiPartName(schema.Value).WithAddedPart(written.Value)).PinLine(12);
+            }
         }
     }
 

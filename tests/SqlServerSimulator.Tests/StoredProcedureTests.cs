@@ -1164,6 +1164,16 @@ public sealed class StoredProcedureTests
         _ = sim.AssertSqlError("create function f(@a int = 1 + 1) returns int as begin return @a end", 102);
     }
 
+    /// <summary>A procedure an INSERT … EXEC calls gets no note (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void InsertExecOfAMissingProcedure_NotesNothing()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (a int)");
+        AreEqual("The module 'p' depends on the missing object 'nosuch2'. The module will still be created; however, it cannot run successfully until the object exists.",
+            string.Join("|", InfoMessages(sim, "create proc p as insert t exec nosuch1; exec nosuch2").Select(static note => note.Message)));
+    }
+
     [TestMethod]
     public void CallingAMissingProcedure_NotesMsg2007_AndCountsForNothingInTheStatus()
     {

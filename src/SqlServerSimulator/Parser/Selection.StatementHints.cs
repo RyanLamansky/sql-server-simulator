@@ -578,8 +578,11 @@ partial class Selection
     /// for each hinted statement it compiles, and the statement sends nothing
     /// as it runs; one the compile deferred, one carrying <c>OPTION
     /// (RECOMPILE)</c> and one reading a table variable compile as they run
-    /// and send it then; a batch or module body running on a plan compiled
-    /// before sends it only for those last two. A view or function body
+    /// and send it then, the last only as it first runs: once for a batch,
+    /// which compiles each time, and once for the plan a module's body or an
+    /// <c>sp_executesql</c> statement keeps (probed 2027-01-01). A batch or
+    /// module body running on a plan compiled before sends it only for those
+    /// last two. A view or function body
     /// inlined into a statement hands the warning to that statement, which
     /// sends it on its own line, and a module body binding at <c>CREATE</c>
     /// sends none.
@@ -609,8 +612,11 @@ partial class Selection
         }
         if (batch.IsSkipping)
             return;
-        if (batch.JoinOrderWarnedStatements is { } warned ? !warned.Contains(statement.StartIndex) : compilesAsItRuns)
+        if ((batch.JoinOrderWarnedStatements is { } warned ? !warned.Contains(statement.StartIndex) : compilesAsItRuns)
+            && (statement.Recompiles || !statement.ReadsTableVariable || (batch.JoinOrderWarnedAsTheyRan ??= new()).Note(statement.StartIndex)))
+        {
             batch.AppendInfoError(@class: 0, state: 0, SimulatedSqlException.JoinOrderEnforcedMessageNumber, SimulatedSqlException.JoinOrderEnforcedMessage);
+        }
     }
 
     /// <summary>
