@@ -784,18 +784,16 @@ internal sealed partial class Selection
         /// <summary>
         /// Whether a key or index of a table left of the join leads with a
         /// column joined as it is, which an inner join may then seek for each
-        /// row of its right side instead.
+        /// row of its right side instead — or may, in a view or query there.
         /// </summary>
         public bool MaySeekLeft()
         {
             foreach (var key in this.Keys)
             {
-                if (key.Left is Reference column && FindSourceColumn(sources, column.ReferencedName, reads: false) is ( >= 0 and var source, var index)
-                    && sources[source] is { BackingTable: { } table } read && read.Columns[index].Type == key.Common
-                    && TryIdentifyIndexableColumn(read, column, out var ordinal) && LeadsSomeKeyOrIndex(table, ordinal))
-                {
+                if (key.Left is not Reference column || FindSourceColumn(sources, column.ReferencedName, reads: false) is not ( >= 0 and var source, var index) || sources[source].Columns[index].Type != key.Common)
+                    continue;
+                if (sources[source].BackingTable is not { } table || (TryIdentifyIndexableColumn(sources[source], column, out var ordinal) && LeadsSomeKeyOrIndex(table, ordinal)))
                     return true;
-                }
             }
             return false;
         }

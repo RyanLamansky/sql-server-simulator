@@ -2792,16 +2792,15 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void MultiColumnOrderByNullableSuffix_Declines()
+    public void MultiColumnOrderByNullableSuffix_HasItsNullFirst()
     {
-        // b is nullable, so its NULL-key rows aren't in the composite view —
-        // elimination declines and the sort puts the NULL first.
+        // A NULL past the key's first column is filed, ahead of every value.
         var (trace, rows) = Run("""
             create table t (a int not null, b int null);
             create index ix on t (a, b);
             insert t values (1, 30), (1, null), (1, 10)
             """, "select b from t where a = 1 order by b");
-        DoesNotContain("OrderedScan(t)", trace);
+        Contains("OrderedScan(t)", trace);
         AreEqual(",10,30", Seq(rows));
     }
 

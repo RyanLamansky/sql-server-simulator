@@ -51,6 +51,38 @@ public sealed class JoinedPageTests
         }
     }
 
+    /// <summary>An index's order goes on by the clustered key, and has NULLs first, in every column of it.</summary>
+    [TestMethod]
+    [DataRow("select top (5) id from q order by due, id", "4,8,12,16,20")]
+    [DataRow("select top (5) id from q order by due desc, id desc", "19,15,11,7,3")]
+    [DataRow("select top (4) id from q where st = 1 order by due", "4,16,1,13")]
+    [DataRow("select top (4) id from q where st = 1 order by due desc, id desc", "19,7,10,13")]
+    [DataRow("select top (4) id from q where st = 1 and due > 0 order by due, id", "1,13,10,7")]
+    [DataRow("select top (4) q.id from q join r on r.id = q.st where q.st = 1 order by q.due, q.id", "4,16,1,13")]
+    [DataRow("select id from q where st = 1 order by due, id offset 2 rows fetch next 3 rows only", "1,13,10")]
+    public void NullableOrder_ReadsTheIndex(string query, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table r (id int primary key); insert r values (0), (1), (2)",
+            "create table q (id int primary key, st int not null, due int null, index a (due), index b (st, due)); insert q select value, value % 3, nullif(value % 4, 0) from generate_series(1, 20)");
+        AreEqual(expected, string.Join(",", Extensions.FirstColumn(simulation.CreateOpenConnection(), query)));
+    }
+
+    /// <summary>A filter of another table keeps the page's own, which would fail, from rows it turns away, and one keeping none leaves the page empty.</summary>
+    [TestMethod]
+    public void AnotherTablesFilter_StillGuards()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table a (id int primary key, v varchar(5)); insert a select value, iif(value % 2 = 1, 'x', cast(value as varchar(5))) from generate_series(1, 1000)",
+            "create table b (id int primary key, f int); insert b select value, value % 2 from generate_series(1, 1000)");
+        const string query = "select top (2) a.id from a join b on b.id = a.id where b.f = {0} and cast(a.v as int) > 0 order by a.id";
+        CollectionAssert.AreEqual(new object[] { 2, 4 }, Extensions.FirstColumn(simulation.CreateOpenConnection(), query.Replace("{0}", "0")));
+        IsEmpty(Extensions.FirstColumn(simulation.CreateOpenConnection(), query.Replace("{0}", "7")));
+        _ = simulation.AssertSqlError(query.Replace("{0}", "1"), 245);
+    }
+
     /// <summary>
     /// A worker claims the next job without locking those behind it, so the
     /// next worker finds one (probed 2027-01-01 against SQL Server 2025).

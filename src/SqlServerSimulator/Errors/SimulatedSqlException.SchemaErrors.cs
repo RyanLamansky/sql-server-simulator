@@ -3866,6 +3866,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException IndexedViewGroupByNotProjected(string indexName, string qualifiedViewName) =>
         new($"Cannot create the clustered index \"{indexName}\" on view \"{qualifiedViewName}\" because the select list of the view definition does not include all columns in the GROUP BY clause. Consider adding these columns to the select list.", 8660, 16, 0);
 
+    /// <inheritdoc cref="IndexedViewReferencesDerivedTable"/>
+    internal static SimulatedSqlException IndexedViewKeyNotGrouped(string indexName, string qualifiedViewName) =>
+        new($"Cannot create the clustered index \"{indexName}\" on view \"{qualifiedViewName}\" because the index key includes columns that are not in the GROUP BY clause. Consider eliminating columns that are not in the GROUP BY clause from the index key.", 8661, 16, 0);
+
     /// <summary>
     /// Mimics SQL Server error 1901: an index key column of a view whose value
     /// is imprecise and computed — a float expression — rather than a column

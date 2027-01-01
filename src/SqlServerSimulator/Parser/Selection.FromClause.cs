@@ -135,6 +135,15 @@ internal sealed partial class Selection
         }
     }
 
+    /// <summary>Whether the <c>UPDATE</c> whose <c>SET</c> the cursor is on has a <c>FROM</c> clause of its own.</summary>
+    internal static bool HasFromClause(ParserContext context)
+    {
+        var atSet = context.SaveCheckpoint();
+        var found = context.MoveNext() && FindOwnFromClause(context) is not null;
+        context.RestoreCheckpoint(atSet);
+        return found;
+    }
+
     /// <summary>
     /// Raises the error for which <see cref="PreParseMutationFrom"/> found no
     /// <c>FROM</c> clause at the cursor, a missing table's say.

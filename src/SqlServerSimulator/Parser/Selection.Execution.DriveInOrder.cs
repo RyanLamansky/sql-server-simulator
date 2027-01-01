@@ -27,9 +27,10 @@ internal sealed partial class Selection
     /// </para>
     /// <para>
     /// For a page alone (<paramref name="rowsWanted"/>) the WHERE may test that
-    /// source, ahead of the first join, and the others. One that tests a column
-    /// of another that a key or index leads with declines, since a seek may find
-    /// its few rows sooner — but not for a read that keeps
+    /// source, ahead of the first join, and the others, which leaves it to be
+    /// seen whether the page fills soon (<see cref="PageOrElse"/>). One that
+    /// tests a column of another that a key or index leads with declines, since
+    /// a seek may find its few rows sooner — but not for a read that keeps
     /// the locks it takes, or passes over others', as a worker claiming its next
     /// job does: <c>SELECT TOP (1) … FROM job WITH (UPDLOCK, READPAST) JOIN
     /// queue … ORDER BY job.id</c> locks the rows it reads, so that sorting
@@ -39,7 +40,7 @@ internal sealed partial class Selection
     /// alone: the rows a <c>ROW_NUMBER()</c> bound keeps.
     /// </para>
     /// </remarks>
-    private static (FromSource[] Sources, JoinSpec[] Joins)? TryDriveInOrder(
+    private static (FromSource[] Sources, JoinSpec[] Joins, bool Tentative)? TryDriveInOrder(
         FromSource[] sources,
         JoinSpec[] joins,
         List<Expression> expressions,
@@ -82,6 +83,7 @@ internal sealed partial class Selection
             return null;
 
         List<BooleanExpression> own = [], conjuncts = [];
+        var tentative = false;
         foreach (var excluder in excluders)
             excluder.CollectConjuncts(conjuncts);
         foreach (var conjunct in conjuncts)
@@ -91,6 +93,8 @@ internal sealed partial class Selection
                 own.Add(conjunct);
             else if (!locks && (first < 0 || (first == last && ReadsALeadingKey(sources[first], conjunct))))
                 return null;
+            else
+                tentative = !locks;
         }
         if ((conjuncts.Count != 0 && !paged) || expressions.Exists(DrawsNextValue))
             return null;
@@ -113,13 +117,16 @@ internal sealed partial class Selection
         sources = (FromSource[])sources.Clone();
         sources[0] = ordered[0];
         sources[0].DrivesPage = paged;
+        // One that may fail waits for the joins and tests it was written beside,
+        // which may be its guard.
+        _ = own.RemoveAll(static test => test.MayFail);
         if (own.Count != 0)
         {
             BooleanExpression.SortByCost(own);
             joins = (JoinSpec[])joins.Clone();
             joins[0] = joins[0].Testing(own, own: null);
         }
-        return (sources, joins);
+        return (sources, joins, tentative);
 
         // Whether the test reads a column of its source some key or index
         // leads with, by which a seek may find its few rows.
@@ -130,5 +137,49 @@ internal sealed partial class Selection
                 leads |= TryIdentifyIndexableColumn(source, new Reference(name), out var ordinal) && LeadsSomeKeyOrIndex(source.BackingTable!, ordinal)));
             return leads;
         }
+    }
+
+    /// <summary>The most rows a page's source is read for each it wants before the page is given up, and for any page.</summary>
+    private const int RowsReadPerRowWanted = 16, RowsReadForAPage = 64;
+
+    /// <summary>
+    /// The page a chain driven in order (<see cref="TryDriveInOrder"/>) comes
+    /// to, where it fills within a few of its source's rows, and otherwise what
+    /// <paramref name="sorted"/> answers: a filter on another table that keeps
+    /// few rows or none would have the source read to its end.
+    /// </summary>
+    private static IEnumerable<SqlValue[]> PageOrElse(
+        FromSource[] sources, long rowsWanted, BatchContext batch, Func<FromSource[], IEnumerable<SqlValue[]>> page, Func<IEnumerable<SqlValue[]>> sorted)
+    {
+        var budget = Math.Max(rowsWanted * RowsReadPerRowWanted, RowsReadForAPage);
+        var gaveUp = false;
+        IEnumerable<byte[]> Within(IEnumerable<byte[]> rows)
+        {
+            foreach (var row in rows)
+            {
+                if (--budget < 0)
+                {
+                    gaveUp = true;
+                    yield break;
+                }
+                yield return row;
+            }
+        }
+
+        List<SqlValue[]>? filled;
+        try
+        {
+            sources = (FromSource[])sources.Clone();
+            sources[0] = sources[0].WithFilteredRows(Within(sources[0].RowsFor(batch)));
+            sources[0].DrivesPage = true;
+            filled = [.. page(sources)];
+        }
+        catch (SimulatedSqlException error) when (error.MayBeAskedAgain)
+        {
+            // Raised, or not, in the order the sort's plan meets it.
+            filled = null;
+        }
+        foreach (var row in filled is null || gaveUp ? sorted() : filled)
+            yield return row;
     }
 }

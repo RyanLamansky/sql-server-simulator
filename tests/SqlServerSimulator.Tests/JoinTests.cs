@@ -860,6 +860,8 @@ public sealed class JoinTests
     [DataRow("select count(*) from keyed h left join (values ('a')) s (value) on h.id = s.value", 0)]
     [DataRow("select count(*) from keyed h join (values ('a')) s (value) on h.id = s.value", null)]
     [DataRow("select count(*) from indexed h join (values ('a')) s (value) on h.id = s.value", null)]
+    [DataRow("select count(*) from (select k.id from keyed k join full1 f on f.id = k.id) h join (values ('a')) s (value) on h.id = s.value", null)]
+    [DataRow("select count(*) from keyed h join heap e on e.v = h.v join (values ('a')) s (value) on h.id = s.value", null)]
     [DataRow("select count(*) from full1 h join (values ('a')) s (value) on h.id = s.value", null)]
     public void EmptyLeftSide_LeavesTheRightsKeysUncomputed(string query, int? expected)
     {

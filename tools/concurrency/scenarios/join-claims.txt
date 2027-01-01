@@ -27,3 +27,21 @@ A: rollback
 B?
 B: commit
 O: select id, state from jobs order by id
+
+@null: not null = not null
+@null: nullable = null
+@index: due = index due (due)
+@index: due id = index due (due, id)
+@index: state due = index due (state, due)
+@from: alone = jobs j with (updlock, readpast)
+@from: joined = jobs j with (updlock, readpast) join queues q on q.id = j.queue
+@order: due id = j.due, j.id
+@order: due = j.due
+@order: due desc id desc = j.due desc, j.id desc
+## three claims of jobs {from} by {order}, {null}, index {index}
+S: create table queues (id int not null primary key, name varchar(10) not null); insert queues values (1, 'a'), (2, 'b'); create table jobs (id int not null primary key, queue int not null, state int not null, due int {null}, {index}); insert jobs values (1, 1, 0, 30), (2, 2, 0, 20), (3, 1, 0, 10), (4, 1, 0, 20), (5, 2, 1, 5)
+A: begin tran; select top (1) j.id from {from} where j.state = 0 order by {order}
+B: begin tran; select top (1) j.id from {from} where j.state = 0 order by {order}
+C: select top (1) j.id from {from} where j.state = 0 order by {order}
+A: rollback
+B: rollback

@@ -453,7 +453,7 @@ partial class Selection
         }
 
         if (window.PartitionBy.Length == 0
-            && TryDriveInOrder(sources, joins, expressions, [.. window.OrderBy], excluders, rowsWanted: upper, batch, outerResolver, onlyForLocks: true) is var (driven, drivenJoins))
+            && TryDriveInOrder(sources, joins, expressions, [.. window.OrderBy], excluders, rowsWanted: upper, batch, outerResolver, onlyForLocks: true) is var (driven, drivenJoins, _))
         {
             foreach (var row in ProjectRowNumberWindowInOrder(driven, drivenJoins, expressions, excluders, window, lower, upper, skipped: 0, batch, outerResolver))
                 yield return row;

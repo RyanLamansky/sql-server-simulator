@@ -104,8 +104,15 @@ partial class Simulation
         // A target the batch creates ahead of the statement defers its whole
         // bind, its SET list's refusals included (probed 2026-10-01 against
         // SQL Server 2025: Msg 157 and 4108 come only once it runs).
-        if (context.Batch.IsSkipping && leadingTable is null && leadingView is null && remoteWrite is null && preParsedFrom is null)
-            context.Batch.CurrentStatement.BindsDeferredSource = true;
+        if (leadingTable is null && leadingView is null && remoteWrite is null && preParsedFrom is null)
+        {
+            if (context.Batch.IsSkipping)
+                context.Batch.CurrentStatement.BindsDeferredSource = true;
+            // Run, the missing target is what its SET list's names would
+            // otherwise be missing for.
+            else if (context.Token is ReservedKeyword { Keyword: Keyword.Set } && !Selection.HasFromClause(context))
+                throw MissingDmlTargetError(context.Batch, leadingIdent);
+        }
         // When the leading identifier resolved to a concrete table (the simple
         // `UPDATE t SET …` case), lock it now. The multi-table-alias form
         // locks its target once the FROM clause has named it.

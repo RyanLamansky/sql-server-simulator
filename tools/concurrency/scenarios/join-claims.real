@@ -574,3 +574,435 @@ B: commit
 O: select id, state from jobs order by id
   3 rows [1|0 2|1 3|0]
 
+## three claims of jobs alone by due id, not null, index due #27bce68f
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due id, not null, index due id #ebf6c680
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due id, not null, index state due #b72ba686
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due id, nullable, index due #1ef945c4
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due id, nullable, index due id #c814d8fc
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due id, nullable, index state due #cc17edf3
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due, not null, index due #65728fd4
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due, not null, index due id #91344fcc
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due, not null, index state due #8dd9ab2e
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due, nullable, index due #2f40696c
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due, nullable, index due id #8541da4b
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due, nullable, index state due #a85bc854
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due desc id desc, not null, index due #11b64cc1
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due desc id desc, not null, index due id #7b9ec8b6
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due desc id desc, not null, index state due #1a4f9269
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due desc id desc, nullable, index due #81b5e045
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due desc id desc, nullable, index due id #7818deea
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs alone by due desc id desc, nullable, index state due #5159d274
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due id, not null, index due #c983486a
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due id, not null, index due id #c72dc384
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due id, not null, index state due #1ea882b4
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due id, nullable, index due #cd77bd9c
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due id, nullable, index due id #fd5908aa
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due id, nullable, index state due #6cf7e509
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due, j.id
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due, not null, index due #80640d08
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due, not null, index due id #b69d3957
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due, not null, index state due #c4423106
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due, nullable, index due #8009d325
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due, nullable, index due id #9f118dea
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due, nullable, index state due #684c955b
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  A: 1 rows [3]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  B: 1 rows [2]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due
+  C: 1 rows [4]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due desc id desc, not null, index due #632e7ff6
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due desc id desc, not null, index due id #fccb4e02
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due desc id desc, not null, index state due #fdb0ef11
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due desc id desc, nullable, index due #62e288a6
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due desc id desc, nullable, index due id #fb5882cb
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+
+## three claims of jobs joined by due desc id desc, nullable, index state due #6b051a65
+A: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  A: 1 rows [1]
+B: begin tran; select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  B: 1 rows [4]
+C: select top (1) j.id from jobs j with (updlock, readpast) join queues q on q.id = j.queue where j.state = 0 order by j.due desc, j.id desc
+  C: 1 rows [2]
+A: rollback
+  A: done
+B: rollback
+  B: done
+

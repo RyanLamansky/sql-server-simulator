@@ -2347,10 +2347,7 @@ internal sealed partial class Selection
 
         // Columns pinned to a single stable equality value can both anchor the
         // seek prefix and drop out of the sort (they're constant within the
-        // result), so strip them from the order list. The surviving order columns
-        // must be NOT NULL, or the WHERE keep no row holding a NULL there — a
-        // NULL-key row isn't in the ordered view, so an eliminated sort would
-        // lose it.
+        // result), so strip them from the order list.
         var pins = CollectSingleValuePins(source, conjuncts);
         // The rows holding a NULL the WHERE asks for, a queue's (TOP (10) …
         // WHERE done IS NULL ORDER BY id), are read off the index where it goes
@@ -2376,20 +2373,18 @@ internal sealed partial class Selection
 
         if (effective.Count == 0)
             return false;
-        foreach (var ord in effective)
-        {
-            if (source.StoredSchema[ord].Nullable && !skipsNullKeys
-                && !conjuncts.Exists(conjunct => conjunct.RejectsNull((operand, _) => TryIdentifyIndexableColumn(source, operand, out var tested) && tested == ord, negate: false)))
-            {
-                return false;
-            }
-        }
-
         // Pick the index / key whose leading prefix is a pinned run followed by
         // exactly the effective order columns. Largest pinned run wins (narrowest
         // seek); keys before indexes.
         if (!TryFindOrderedSeekPrefix(table, pins, [.. effective], out var fullPrefix, out var pinnedLength, out var continuedByKey))
             return false;
+        // A row is out of the ordered view for a NULL in the key's first column
+        // alone, and comes first for one in another.
+        if (pinnedLength == 0 && source.StoredSchema[effective[0]].Nullable && !skipsNullKeys
+            && !conjuncts.Exists(conjunct => conjunct.RejectsNull((operand, _) => TryIdentifyIndexableColumn(source, operand, out var tested) && tested == effective[0], negate: false)))
+        {
+            return false;
+        }
         // A correlated read pinning no prefix would walk the whole order once
         // per outer row; its pin on an unindexed column reads a partition of
         // the scan's rows instead (TryReadCorrelatedPartition), which the sort

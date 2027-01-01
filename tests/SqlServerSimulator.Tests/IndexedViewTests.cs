@@ -385,6 +385,8 @@ public sealed class IndexedViewTests
     [DataRow("select g, count_big(*) cb from dbo.t group by g with rollup", "g", 10119)]
     [DataRow("select g, count_big(*) cb, sum(v) * 2 sv2 from dbo.t group by g", "g", 8668)]
     [DataRow("select count_big(*) cb, sum(v) sv from dbo.t group by g", "cb", 8660)]
+    [DataRow("select g, 1 one, count_big(*) cb from dbo.t group by g", "g", 8668)]
+    [DataRow("select g, -g m, count_big(*) cb from dbo.t group by g", "g", 8668)]
     [DataRow("select id, dbo.fnd(v) fv from dbo.t", "id", 1956)]
     [DataRow("select f, count_big(*) cb from dbo.t group by f", "f", 1962)]
     [DataRow("select id, convert(datetime, '1/2/2020') cd from dbo.t", "id", 1963)]
@@ -406,7 +408,21 @@ public sealed class IndexedViewTests
     }
 
     [TestMethod]
+    public void ClusteredKey_IsOfGroupingColumns()
+    {
+        var sim = BatteryFixture();
+        sim.ExecuteBatches("create view dbo.iv with schemabinding as select g, count_big(*) cb from dbo.t group by g");
+        AreEqual(1, sim.ExecuteScalar("select objectproperty(object_id('dbo.iv'), 'IsIndexable')"));
+        _ = sim.AssertSqlError("create unique clustered index cx on dbo.iv (g, cb)", 8661);
+        _ = sim.ExecuteNonQuery("create unique clustered index cx on dbo.iv (g)");
+        _ = sim.AssertSqlError("create unique clustered index cx on dbo.iv (g)", 1913);
+        _ = sim.AssertSqlError("create unique clustered index other on dbo.iv (g)", 1902);
+    }
+
+    [TestMethod]
     [DataRow("select g, count_big(*) cb, sum(v * 2) sv from dbo.t group by g", "g")]
+    [DataRow("select a.g, count_big(*) cb from dbo.t a group by g", "g")]
+    [DataRow("select (g) k, count_big(*) cb from dbo.t a group by a.g", "k")]
     [DataRow("select id, rand(1) r from dbo.t", "id")]
     [DataRow("select id, f from dbo.t", "id")]
     [Description("A SUM over arithmetic on NOT NULL columns and a seeded RAND both index, reading IsIndexable 1.")]

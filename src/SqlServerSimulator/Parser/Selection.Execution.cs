@@ -201,22 +201,26 @@ internal sealed partial class Selection
             if (join.OnPredicate is { } on)
                 VisitAll(on, NoteImpreciseComputation);
         }
-        // A grouped view projects each GROUP BY expression (Msg 8660), and a
-        // projection over an aggregate's result is Msg 8668.
+        // A grouped view projects each GROUP BY expression (Msg 8660), however
+        // either spells its columns, and nothing beside those and its
+        // aggregates, a constant included (Msg 8668).
         if (fromClause.AllGroupingExpressions.Count > 0)
         {
+            var keys = fromClause.AllGroupingExpressions.ConvertAll(grouping => GroupingKey(sources, Peel(grouping)));
+            shape.GroupedOutputs = expressions.ConvertAll(projected => keys.Contains(GroupingKey(sources, Peel(projected))));
             foreach (var grouping in fromClause.AllGroupingExpressions)
             {
-                var display = grouping.DebugDisplay();
-                if (!expressions.Exists(projected => Unaliased(projected).DebugDisplay() == display))
+                var key = GroupingKey(sources, Peel(grouping));
+                if (!expressions.Exists(projected => key.Equals(GroupingKey(sources, Peel(projected)))))
                     shape.GroupingExpressionNotProjected = true;
             }
         }
         foreach (var projected in expressions)
         {
             var inner = Unaliased(projected);
-            if (inner is AggregateExpression)
+            if (inner is AggregateExpression || (shape.GroupedOutputs is { } grouped && grouped[expressions.IndexOf(projected)]))
                 continue;
+            shape.ExpressionOverAggregate |= shape.GroupedOutputs is not null;
             VisitAll(inner, expression => shape.ExpressionOverAggregate |= expression is AggregateExpression);
         }
         shape.HasTopOrOffset |= topExpression is not null
@@ -3797,7 +3801,7 @@ internal sealed partial class Selection
         TopSpec top,
         int? offsetCount,
         int? fetchCount,
-        BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+        BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, bool sorts = false)
     {
         // ORDER BY elimination: when the sort matches a NOT-NULL leading-key
         // column, enumerate the source in key order and stream (no buffer + sort).
@@ -3826,10 +3830,13 @@ internal sealed partial class Selection
             return ProjectStreaming(orderedSources, joins, expressions, excluders, top.Count, offsetCount - skipped, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
-            && TryDriveInOrder(sources, joins, expressions, sortedBy, excluders, rowsWanted, batch, outerResolver) is var (driven, drivenJoins))
+            && !sorts && TryDriveInOrder(sources, joins, expressions, sortedBy, excluders, rowsWanted, batch, outerResolver) is var (driven, drivenJoins, tentative)
+            && !(tentative && rowsWanted > SeekOuterBufferCap))
         {
-            (joins, excluders) = TestAheadOfJoins(driven, drivenJoins, excluders);
-            return ProjectStreaming(driven, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
+            var (testing, tested) = TestAheadOfJoins(driven, drivenJoins, excluders);
+            IEnumerable<SqlValue[]> Page(FromSource[] read) => ProjectStreaming(read, testing, expressions, tested, top.Count, offsetCount, fetchCount, batch, outerResolver);
+            return !tentative ? Page(driven)
+                : PageOrElse(driven, rowsWanted, batch, Page, () => ProjectSqlRows(sources, joins, expressions, excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, batch, outerResolver, sorts: true));
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
             && TrySortLeftmostSource(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostSorted)

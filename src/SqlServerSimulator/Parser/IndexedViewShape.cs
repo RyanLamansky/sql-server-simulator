@@ -106,8 +106,11 @@ internal sealed class IndexedViewShape
     /// <summary>The user functions the body calls, whose creation-time SET options Msg 1935 judges.</summary>
     public readonly List<Schemas.UserDefinedFunction> CalledFunctions = [];
 
-    /// <summary>A select-list expression over an aggregate's result → Msg 8668.</summary>
+    /// <summary>A select-list expression over an aggregate's result, or of a grouped view anything but an aggregate or a <c>GROUP BY</c> expression → Msg 8668.</summary>
     public bool ExpressionOverAggregate;
+
+    /// <summary>Of a grouped view, which output columns are its <c>GROUP BY</c> expressions, the only ones its clustered index may be keyed on (Msg 8661).</summary>
+    public List<bool>? GroupedOutputs;
 
     /// <summary>A <c>GROUP BY</c> expression the select list doesn't carry → Msg 8660.</summary>
     public bool GroupingExpressionNotProjected;

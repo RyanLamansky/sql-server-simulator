@@ -422,7 +422,7 @@ Three shapes qualify, each a read between two bounds of one entry:
 
 - **Single NOT-NULL leading key column** (`ORDER BY id`), optionally same-column range-narrowed (`WHERE id > 100 ORDER BY id` stays narrowed *and* ordered).
   `SELECT TOP 50 … ORDER BY id` over 100 000 rows dropped from ~65 ms/query (materialize + sort the whole table) to ~7 ms/query — ~8.7×.
-- **Multi-column leading prefix** (`ORDER BY a, b` against a key on `(a, b, …)`), every order column NOT NULL.
+- **Multi-column leading prefix** (`ORDER BY a, b` against a key on `(a, b, …)`), the first NOT NULL.
   `SELECT TOP 50 … ORDER BY a, b` over 100 000 composite-key rows dropped from ~111 ms/query (full buffered sort — the previous single-column-only path declined this outright) to ~12 ms/query — ~9.3×.
 - **Equality prefix continued by the order columns** (`WHERE a = @x ORDER BY b` against `(a, b)`): columns pinned to a single stable equality value anchor the seek *and* drop out of the sort (they're constant within the result), so the scan reads from the first key `a = @x` begins to the last, and the trailing key columns emerge already ordered.
   Touches only the matching group, not the whole table.
@@ -433,7 +433,8 @@ Three shapes qualify, each a read between two bounds of one entry:
   Only matched without a pinned prefix or a same-column range fold (those are the other ways the leading column gets bounded); an equality-pinned tenant prefix plus a keyset cursor is left for later.
 - **A join sorted by one source** (`TOP (20) … FROM o JOIN c ON c.id = o.c WHERE o.s = 3 ORDER BY o.id`, traced `OrderedScan(o)`, `TryDriveInOrder`): the fold drives from the leftmost source and INNER, CROSS, LEFT and both APPLYs emit each left row's tuples together, so scanning the leftmost in order streams the sorted result, and a page stops at its last row instead of sorting every tuple.
   Without a page the order columns must hold a unique key of that source, so no two of its rows tie and the stream is exactly the stable sort it replaces, and the query has no `WHERE`.
-  A page takes any index's order, and a `WHERE` but for one testing a column of another source that a key or index leads with, since a seek may find its few rows sooner; its tests of the leftmost go ahead of the first join.
+  A page takes any index's order, and a `WHERE` but for one testing a column of another source that a key or index leads with, since a seek may find its few rows sooner; its tests of the leftmost go ahead of the first join, but for one that may fail, which another may guard.
+  A `WHERE` testing another source has the leftmost read for 16 rows a row wanted at most, and sorts if the page isn't full by then (`PageOrElse`), as it would be read to its end for a filter keeping nothing.
   Its joins seek for each row as it is read (`FromSource.DrivesPage`), and go on by hash once more rows have been than seeks are worth.
   A sort column of another source, a select list drawing `NEXT VALUE FOR` and every decline of the single-source shapes sort as before.
   Over 100,000 rows joined to 5,000 such a page went from 17 ms to 0.05, with a third table of 200,000 from 28 to 0.03, and one whose filter matches nothing from 8.6 to 9.6 (measured 2027-01-01, Release).
@@ -459,7 +460,7 @@ A page of rows another index finds many of walks its order all the same, `SELECT
 Over 100,000 rows that took 8.7 ms, to sort 20,000 of them, and takes 0.03, real taking 0.31 (measured 2026-12-29, Release).
 A `WHERE` that asks anything no index counts sorts, where real goes by its statistics.
 
-ORDER BY elimination is the one index optimization that's **observable if wrong** (it's the only place row order is guaranteed), so the bar to apply it is deliberately high — it declines (keeping the buffered sort) for: a nullable order column the WHERE doesn't rule NULL out of (the rows holding NULL in an entry's leading column aren't in it, so a page of such an order reads the whole index as it stands instead, `TryScanIndexInOrder`), a **mixed-direction** multi-column order (an entry, ascending by value, serves only all-ASC forward or all-DESC reversed — per-column index direction isn't modeled), an order whose column sequence isn't a leading prefix of any key, an expression / ordinal sort key, `DISTINCT`, a SNAPSHOT / RCSI read of a table carrying a version chain (see below), a tx-scoped row-lock plan, or a competing equality / IN / range seek on a leading key column the chosen prefix doesn't consume — including an IN-list on the first order column, where the composite equality seek (`a = @x AND b IN (…) ORDER BY b`) pins one column further than the ordered prefix and so wins.
+ORDER BY elimination is the one index optimization that's **observable if wrong** (it's the only place row order is guaranteed), so the bar to apply it is deliberately high — it declines (keeping the buffered sort) for: a nullable first column of the key the WHERE doesn't rule NULL out of (the rows holding NULL in an entry's leading column aren't in it, so a page of such an order reads the whole index as it stands instead, its ties going on by the clustered key, `TryScanIndexInOrder`; a NULL in a later column files first, as on real, so `WHERE state = 0 ORDER BY due` over a nullable `due` reads `(state, due)` in order), a **mixed-direction** multi-column order (an entry, ascending by value, serves only all-ASC forward or all-DESC reversed — per-column index direction isn't modeled), an order whose column sequence isn't a leading prefix of any key, an expression / ordinal sort key, `DISTINCT`, a SNAPSHOT / RCSI read of a table carrying a version chain (see below), a tx-scoped row-lock plan, or a competing equality / IN / range seek on a leading key column the chosen prefix doesn't consume — including an IN-list on the first order column, where the composite equality seek (`a = @x AND b IN (…) ORDER BY b`) pins one column further than the ordered prefix and so wins.
 A bound read in a type that orders the column otherwise, an `nvarchar` parameter beside a `varchar` column of a `SQL_` collation above all, can't place the read: a range holding at most the [span gate's](#the-span-gate) quarter of the table is sought in that type and sorted, and a wider one, or a keyset page, reads the index in order from its start with the `WHERE` judging each row (over 50,000 rows a page takes 8 to 13 ms so, and 0.1 ms with a `varchar` parameter; measured 2026-12-26, Release).
 
 #### Under a snapshot
@@ -925,8 +926,9 @@ The simulator matches that placement — `Simulation.IndexedViews.cs`'s `Enforce
 | `*` inside a function (`BINARY_CHECKSUM(*)`) | 10117 | 1 |
 | Grouping by a `float` / `real` column | 1962 | 1 |
 | A `float` / `real` constant in a `WHERE`, join or `GROUP BY` (not a select-list one) | 1964 | 1 |
-| An expression over an aggregate | 8668 | 0 |
-| A grouping column the select list leaves out | 8660 | 0 |
+| An expression over an aggregate, or beside a `GROUP BY` anything but its expressions and aggregates, a constant included | 8668 | 0 |
+| A grouping column the select list leaves out, however either spells it | 8660 | 0 |
+| A clustered key column that is no grouping column | 8661 | 0 |
 
 Wording is verbatim, including real's **inconsistent quoting**: 10116 / 10138 / 1949 single-quote the view name where the rest use double quotes, and 8662 alone names the *index* as well as the view and carries State 0.
 The view is database-qualified (`db.schema.view`) throughout, and Msg 1949 lower-cases the function name regardless of how it was written.

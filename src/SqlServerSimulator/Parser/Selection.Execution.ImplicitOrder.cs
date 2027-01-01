@@ -182,18 +182,22 @@ partial class Selection
         (ScannedIndex? Index, int Direction) found = default;
         var fewest = long.MaxValue;
         var locator = LocatorOf(table);
+        // What a nonclustered index's rows of one key are ordered by, unless a
+        // unique key leaves it none to order.
+        var clustered = ClusteredScan.Key(table);
         bool? looksUp = null;
         foreach (var entry in table.IndexIdentities())
         {
             int[] key, full, included;
             Func<int, bool> isDescending;
+            var continues = entry.Type != 1 && entry.Index is { IsUnique: false };
             if (entry.Constraint is { IsDisabled: false } constraint)
                 (key, full, included, isDescending) = (constraint.StorageOrdinals, constraint.FullOrdinals, [], constraint.IsDescending);
             else if (entry.Index is { IsDisabled: false, Filter: null, IsColumnstore: false } index)
                 (key, full, included, isDescending) = (index.KeyStorageOrdinals, index.KeyFullOrdinals, index.IncludedColumnOrdinals, i => index.KeyColumns[i].IsDescending);
             else
                 continue;
-            if (Direction(key, isDescending) is not (not 0 and var direction))
+            if (Direction(key, isDescending, continues) is not (not 0 and var direction))
                 continue;
             if (entry.Type == 1 || LeafCovers(table, full, included, locator, read))
             {
@@ -208,14 +212,30 @@ partial class Selection
         }
         return found;
 
-        int Direction(int[] key, Func<int, bool> isDescending)
+        int Direction(int[] key, Func<int, bool> isDescending, bool continues)
         {
             var direction = 0;
+            var carried = 0;
             for (var i = 0; i < columns.Length; i++)
             {
-                if (i >= key.Length || key[i] != columns[i])
-                    return 0;
-                var step = descending[i] == isDescending(i) ? 1 : -1;
+                bool runsDown;
+                if (i < key.Length)
+                {
+                    if (key[i] != columns[i])
+                        return 0;
+                    runsDown = isDescending(i);
+                }
+                else
+                {
+                    if (!continues || clustered is not var (ordinals, directions, _))
+                        return 0;
+                    while (carried < ordinals.Length && Array.IndexOf(key, ordinals[carried]) >= 0)
+                        carried++;
+                    if (carried >= ordinals.Length || ordinals[carried] != columns[i])
+                        return 0;
+                    runsDown = directions[carried++];
+                }
+                var step = descending[i] == runsDown ? 1 : -1;
                 if (direction == -step)
                     return 0;
                 direction = step;

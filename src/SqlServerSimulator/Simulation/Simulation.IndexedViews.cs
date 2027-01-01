@@ -83,6 +83,8 @@ partial class Simulation
         // A view takes one clustered index, and no filter: a clustered one's
         // WHERE is a syntax error there, a nonclustered one's Msg 10610
         // (probed 2026-10-04 against SQL Server 2025).
+        if (isClustered && uniqueClustered is not null && collation.Equals(uniqueClustered.Name, indexName) && !options.DropExisting)
+            throw SimulatedSqlException.IndexAlreadyExists(indexName, qualifiedViewName);
         if (isClustered && uniqueClustered is not null && !(options.DropExisting && collation.Equals(uniqueClustered.Name, indexName)))
             throw SimulatedSqlException.MoreThanOneClusteredIndexOnView(qualifiedViewName, uniqueClustered.Name);
         if (filter is not null)
@@ -92,7 +94,9 @@ partial class Simulation
                 : SimulatedSqlException.FilteredIndexOnView(indexName, qualifiedViewName);
         }
 
-        EnforceIndexedViewQualifies(context, view, indexName);
+        var shape = this.EnforceIndexedViewQualifies(context, view, indexName);
+        if (isClustered && shape.GroupedOutputs is { } grouped && keyColumns.Exists(column => !grouped[ResolveViewOutputOrdinal(view, column.Name)]))
+            throw SimulatedSqlException.IndexedViewKeyNotGrouped(indexName, $"{context.Batch.CurrentDatabase.Name}.{qualifiedViewName}");
         this.RejectIndexOverSecurityPolicyTable(context.Batch, view, qualifiedViewName);
 
         // DROP_EXISTING replaces an index of the same name, keeping the
@@ -364,7 +368,7 @@ partial class Simulation
     /// several at once isn't pinned; a body with both DISTINCT and TOP may name
     /// the other one on real.</para>
     /// </summary>
-    private void EnforceIndexedViewQualifies(ParserContext context, View view, string indexName)
+    private IndexedViewShape EnforceIndexedViewQualifies(ParserContext context, View view, string indexName)
     {
         var shape = AnalyzeIndexedViewShape(context.Batch, view);
         // Real database-qualifies the view in every message of this family.
@@ -452,6 +456,7 @@ partial class Simulation
             throw SimulatedSqlException.IndexedViewHasExpressionOverAggregate(indexName, qualified);
         if (shape.GroupingExpressionNotProjected)
             throw SimulatedSqlException.IndexedViewGroupByNotProjected(indexName, qualified);
+        return shape;
     }
 
     /// <summary>
@@ -466,7 +471,7 @@ partial class Simulation
             return false;
         try
         {
-            this.EnforceIndexedViewQualifies(batch.Parser, view, indexName: "");
+            _ = this.EnforceIndexedViewQualifies(batch.Parser, view, indexName: "");
             return true;
         }
         catch (SimulatedSqlException)

@@ -31,6 +31,17 @@ public sealed class UpdateTests
         return values;
     }
 
+    /// <summary>A missing target is what an UPDATE says of itself, ahead of its SET list's subqueries naming it.</summary>
+    [TestMethod]
+    [DataRow("update nob set a = (select max(v) from s where s.m = nob.m)")]
+    [DataRow("update dbo.nob set a = case when (select top (1) v from s where s.m = dbo.nob.m) is null then 0 else 1 end where a = 1")]
+    public void MissingTarget_IsTheOneError(string update)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table s (m int, v varchar(10))");
+        HasCount(1, simulation.AssertSqlError(update, 208).Errors);
+    }
+
     /// <summary>
     /// A write seeking its one row by key computes the key's value as it
     /// starts, so one that fails is an error over an empty table too, where the
