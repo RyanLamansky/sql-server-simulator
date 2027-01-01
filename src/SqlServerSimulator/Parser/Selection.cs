@@ -2713,9 +2713,7 @@ internal sealed partial class Selection
                         // The compound forms, `@v += expr` and its siblings, read
                         // the variable as each row assigns it, so a SELECT over a
                         // table accumulates: `SELECT @s += name FROM t`.
-                        else if (context.Token is Operator { Character: '+' or '-' or '*' or '/' or '%' or '&' or '|' or '^' } compound
-                            && context.GetNextOptional() is Operator { Character: '=' } equals
-                            && equals.StartIndex == compound.EndIndex)
+                        else if (TwoSidedExpression.TryReadCompoundOp(context) is { } compound)
                         {
                             RefuseNestedAssignment(context, scope);
                             var slot = undeclaredTarget ? null : context.Batch.GetVariableSlot(atPrefixed.Value);
@@ -2724,7 +2722,7 @@ internal sealed partial class Selection
                             if (slot is null)
                                 throw UndeclaredAssignmentTarget(context, atPrefixed.Value);
                             expressions.Add(new AssignmentExpression(atPrefixed.Value, slot,
-                                TwoSidedExpression.FromCompoundOp(compound.Character, new VariableReference(atPrefixed, context), rhs, context)));
+                                TwoSidedExpression.FromCompoundOp(compound, new VariableReference(atPrefixed, context), rhs, context)));
                         }
                         else
                         {

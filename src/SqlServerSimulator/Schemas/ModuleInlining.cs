@@ -320,7 +320,8 @@ internal static partial class ModuleInlining
                     takesOneRow = true;
                     break;
                 case AtPrefixedString variable when assigned is null && depth == 0 && i + 1 < end && tokens[i + 1] is Operator { Character: var sign }:
-                    var compound = sign != '=' && i + 2 < end && tokens[i + 2] is Operator { Character: '=' };
+                    var compound = sign != '=' && i + 2 < end && tokens[i + 2] is Operator { Character: '=' or '|' } after
+                        && (after.Character == '=' || (sign == '|' && i + 3 < end && tokens[i + 3] is Operator { Character: '=' }));
                     if (sign != '=' && !compound)
                         break;
                     assigns = true;

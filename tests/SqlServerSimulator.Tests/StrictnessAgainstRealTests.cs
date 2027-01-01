@@ -189,4 +189,83 @@ public sealed class StrictnessAgainstRealTests
         command.CommandText = "declare @seen int = 0; begin try exec ('set language nosuch') end try begin catch set @seen = 1 end catch; select concat(@seen, ' ', object_name(object_id('kept')))";
         AreEqual("0 kept", command.ExecuteScalar());
     }
+
+    /// <summary>A variable FETCH names is declared before the batch runs.</summary>
+    [TestMethod]
+    [DataRow("fetch c into @zz")]
+    [DataRow("declare @a int; fetch next from c into @a, @b")]
+    [DataRow("if 1 = 0 fetch c into @zz")]
+    [DataRow("exec ('create procedure p as fetch c into @zz')")]
+    public void FetchesIntoADeclaredVariable(string statement)
+        => _ = new Simulation().AssertSqlError(statement, 137);
+
+    /// <summary>A cursor's query reports its errors where a SELECT would, and a name taken where the query begins.</summary>
+    [TestMethod]
+    [DataRow("declare c cursor for\nselect zz\nfrom t", 207, 2)]
+    [DataRow("declare c cursor for\nselect a from t where\nzz = 1", 207, 3)]
+    [DataRow("declare c cursor for\n  select a\nfrom nosuch", 208, 2)]
+    [DataRow("declare c cursor for select a from t\ndeclare c\ncursor for\nselect a from t", 16915, 4)]
+    public void ACursorsErrorsAreAtTheirLine(string statement, int number, int line)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int)");
+        AreEqual(line, sim.AssertSqlError(statement, number).LineNumber);
+    }
+
+    /// <summary>An ALTER TABLE or CREATE INDEX refused for what it says of a column is a compile error: no TRY of its own scope catches it, and the caller goes on.</summary>
+    [TestMethod]
+    [DataRow("alter table t alter column b nosuch", 2715)]
+    [DataRow("alter table v add z int", 4909)]
+    [DataRow("alter table t add period for system_time (a, b)", 13501)]
+    [DataRow("create index i on t (b) where b = 'x'", 10612)]
+    public void AStructuresCompileErrorEndsItsBatchAlone(string statement, int number)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int, b int); exec ('create view v as select a from t')");
+        _ = sim.AssertSqlError($"begin try {statement} end try begin catch end catch", number);
+        AreEqual($"{number} 1", sim.ExecuteScalar($"begin tran; begin try exec ('{statement.Replace("'", "''", StringComparison.Ordinal)}') end try begin catch select concat(error_number(), ' ', xact_state()) end catch"));
+        using var connection = sim.CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"exec ('{statement.Replace("'", "''", StringComparison.Ordinal)}'); create table went_on (a int)";
+        AreEqual(number, ThrowsExactly<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+        AreEqual(1, sim.ExecuteScalar("select count(*) from sys.tables where name = 'went_on'"));
+    }
+
+    /// <summary>A sequence's options are judged as the statement runs, where a TRY catches them.</summary>
+    [TestMethod]
+    [DataRow("create sequence s increment by 0", 11700)]
+    [DataRow("create sequence s as varchar(5)", 11702)]
+    [DataRow("create sequence s start with 1 minvalue 5", 11703)]
+    [DataRow("create sequence s cache 0", 11706)]
+    [DataRow("create sequence s as tinyint start with 300", 11708)]
+    public void ASequencesOptionsAreCaught(string statement, int number)
+    {
+        var sim = new Simulation();
+        AreEqual(number, sim.ExecuteScalar($"begin try {statement} end try begin catch select error_number() end catch"));
+        AreEqual(1, sim.ExecuteScalar($"if 1 = 0 {statement}; select 1"));
+        _ = sim.ExecuteNonQuery($"create procedure p as {statement}");
+    }
+
+    /// <summary>A module may be made over a table whose clustered index is disabled, and fails as it runs.</summary>
+    [TestMethod]
+    [DataRow("create procedure m as select * from t", "exec m")]
+    [DataRow("create view m as select * from t", "select * from m")]
+    [DataRow("create function m () returns table as return select * from t", "select * from m()")]
+    [DataRow("create procedure m as insert t values (1)", "exec m")]
+    public void AModuleOverADisabledIndexIsMade(string create, string use)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int not null constraint pk primary key); alter index pk on t disable");
+        _ = sim.ExecuteNonQuery(create);
+        _ = sim.AssertSqlError(use, 8655);
+    }
+
+    /// <summary>OPENJSON's base64 passes over what its alphabet lacks.</summary>
+    [TestMethod]
+    [DataRow("!!", "0x")]
+    [DataRow("YWJj!!", "0x616263")]
+    [DataRow("-_-_", "0x")]
+    public void Base64PassesOverOtherCharacters(string text, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"select convert(varchar(40), a, 1) from openjson('{{\"a\":\"{text}\"}}') with (a varbinary(10))"));
 }

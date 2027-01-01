@@ -196,8 +196,11 @@ partial class Simulation
         }
         var viewColumns = destinationView.OutputColumns;
 
-        // A bare list fills all but an identity column, which a value too many
-        // is taken to be for (probed 2026-12-28 against SQL Server 2025).
+        // A bare list fills every column of the triggered view — a rowversion
+        // one by DEFAULT alone (Msg 273) — but, through a view, CTE or join
+        // over it, all but an identity column, which a value too many is taken
+        // to be for; an EXEC's rows then fit no such view itself (probed
+        // 2026-12-28 and 2027-01-01 against SQL Server 2025).
         int TriggerOrdinalOf(int i) =>
             joined?.Ordinals[i] ?? level?.ViewOrdinalOf(context.Batch.CurrentDatabase.Collation, statementColumns[i].Name) ?? i;
         string? identityOwner = null;
@@ -232,7 +235,10 @@ partial class Simulation
         }
         else
         {
-            var filled = Enumerable.Range(0, statementColumns.Length).Where(i => !IsIdentityOf(destinationView, TriggerOrdinalOf(i))).ToArray();
+            var direct = joined is null && level is null;
+            if (direct && context.Token is ReservedKeyword { Keyword: Keyword.Exec or Keyword.Execute } && Enumerable.Range(0, statementColumns.Length).Any(i => IsIdentityOf(destinationView, i)))
+                throw SimulatedSqlException.ColumnCountDoesNotMatchTableDefinition();
+            var filled = Enumerable.Range(0, statementColumns.Length).Where(i => direct || !IsIdentityOf(destinationView, TriggerOrdinalOf(i))).ToArray();
             destinationColumns = Array.ConvertAll(filled, i => statementColumns[i]);
             triggerOrdinals = Array.ConvertAll(filled, TriggerOrdinalOf);
             if (filled.Length != statementColumns.Length)
@@ -375,7 +381,7 @@ partial class Simulation
     /// </summary>
     private static SimulatedStatementOutcome ProcessHeapInsert(HeapTable destinationTable, ParserContext context, Selection.DmlTopLimit? top, MultiPartName destinationName, View? destinationView = null, JoinViewInsertPlan? joinViewPlan = null)
     {
-        RejectDisabledClusteredIndex(destinationTable);
+        RejectDisabledClusteredIndex(context.Batch, destinationTable);
         RejectIncorrectSetOptionsForWrite(destinationTable, context.Batch, "INSERT");
         RejectWriteToUnwritableFilegroup(destinationTable, context.Batch, "INSERT");
         // Direct INSERT into a history sibling is rejected — history rows
@@ -1660,6 +1666,11 @@ partial class Simulation
         RejectTooManyValueRows(tuples);
         RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner);
         RejectRaggedValueTuples(context, tuples);
+        for (var i = 0; i < destinationColumns.Length; i++)
+        {
+            if (destinationColumns[i].Type == SqlType.RowVersion && tuples.Exists(tuple => tuple[i] is not Parser.Expressions.DefaultValueExpression && !IsConstantNull(tuple[i], context.Batch)))
+                throw SimulatedSqlException.CannotInsertExplicitTimestamp();
+        }
         RejectUnassignableValues(tuples, destinationColumns, context.Batch);
         Selection.ParseOptionalDmlOptionClause(context);
         // Only bound where nothing runs: a NEXT VALUE FOR draws as it's read.

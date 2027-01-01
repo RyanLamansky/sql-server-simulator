@@ -2078,7 +2078,7 @@ public sealed partial class Simulation
             // IMPLICIT_TRANSACTIONS exempts, as does a transaction another
             // request ended, which the scope reports with Msg 3998 instead.
             if (adHocScope
-                && (endedBy is null || (IsDeferredCompileError(endedBy) && !batch.Connection.XactAbort))
+                && (endedBy is null || (IsDeferredCompileError(endedBy) && !endedBy.AbortsAsUnderXactAbort && !batch.Connection.XactAbort))
                 && !batch.Connection.ImplicitTransactions
                 && batch.Connection.ExecutingRequest is not { TransactionEndedUnder: true }
                 && !batch.Connection.ExecutionCancellationRequested
@@ -3196,11 +3196,6 @@ public sealed partial class Simulation
         // (probed 2026-12-29).
         var structuralFailure = changesTableStructure && (ex.Class == 16 || ex.Number == 2727) && ex.Number != 3930 && !IsRaisedCompilingStructure(ex) && !ex.RefusedRecompilingDeferred
             && !(ex.Number is 3726 or 3729 or 3705 && connection.CurrentTransaction is null) && !ex.RaisedBuildingStatistics;
-        if (changesTableStructure && !xactAbort && catches == 0 && IsRaisedCompilingStructure(ex))
-        {
-            ex.XactAbortPromoted = true;
-            return;
-        }
         // A divide by zero or an arithmetic overflow under ARITHABORT ON with
         // ANSI_WARNINGS OFF ends the batch and rolls the transaction back as
         // under XACT_ABORT, dooming it when caught, from a procedure body too
@@ -3382,6 +3377,7 @@ public sealed partial class Simulation
             // against SQL Server 2025).
             || ex.Number is 307 or 308 or 309 or 315 or 316 or 362 or 363 or 365 or 651
             || ex.CallsInAnExpression
+            || IsRaisedCompilingStructure(ex)
             // A write's refusal under the SET options it compiles with, where
             // an XML method's is the run's (probed 2026-12-29 against SQL
             // Server 2025).
@@ -3460,8 +3456,8 @@ public sealed partial class Simulation
     /// 2027-01-01 against SQL Server 2025).
     /// </summary>
     private static bool IsRaisedCompilingStructure(SimulatedSqlException error) =>
-        error.Number is 1731 or 2703 or 2705 or 2715 or 2749 or 4902 or 4909 or 10609 or 10611 or 10612 or 11426 or 13501 or 13509 or 13513 or 13587 or 13597 or 13599 or 13724 or 16007
-        || error is { Number: 208, State: 101 } or { Number: 11418, State: 2 };
+        error.Number is 1731 or 2703 or 2705 or 2749 or 4902 or 4909 or 10609 or 10611 or 10612 or 11426 or 13501 or 13509 or 13513 or 13587 or 13597 or 13599 or 13724 or 16007
+        || error is { Number: 208, State: 101 } or { Number: 2715, State: 6 } or { Number: 11418, State: 2 };
 
     /// <summary>
     /// Whether the statement at <paramref name="parser"/>'s cursor changes a

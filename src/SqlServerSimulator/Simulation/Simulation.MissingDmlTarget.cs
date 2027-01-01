@@ -305,7 +305,8 @@ partial class Simulation
                     do
                     {
                         context.MoveNextRequired();
-                        _ = BatchContext.ParseObjectName(context);
+                        if (context.Token is not AtPrefixedString)
+                            _ = BatchContext.ParseObjectName(context);
                         // A column's mutator method is the whole clause.
                         if (context.GetNextRequired() is Operator { Character: '(' })
                         {
@@ -320,7 +321,7 @@ partial class Simulation
                             context.MoveNextOptional();
                             continue;
                         }
-                        if (context.Token is not Operator { Character: '=' })
+                        if (TryConsumeAssignmentOperator(context) is null)
                             throw SimulatedSqlException.SyntaxErrorNear(context);
                         if (context.GetNextRequired() is ReservedKeyword { Keyword: Keyword.Default })
                             context.MoveNextOptional();

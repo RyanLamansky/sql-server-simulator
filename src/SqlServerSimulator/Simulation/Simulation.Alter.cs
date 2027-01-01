@@ -1649,7 +1649,7 @@ partial class Simulation
                 case UnquotedString { ContextualKeyword: ContextualKeyword.Cache }:
                     NoteSequenceOption(ref seen.Cache, "CACHE");
                     cache = (ReadOptionalCacheSize(context), true);
-                    if (cache.Size == 0)
+                    if (cache.Size == 0 && !context.Batch.IsSkipping)
                         throw SimulatedSqlException.SequenceCacheMustBePositive(sequenceName.ToString());
                     break;
                 default:

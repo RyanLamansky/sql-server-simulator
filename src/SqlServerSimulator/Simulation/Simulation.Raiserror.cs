@@ -83,27 +83,23 @@ partial class Simulation
         var stateValue = ParseRaiserrorArgument(batch, RaiserrorArgument.Number);
 
         var substitutions = new List<SqlValue>();
+        SimulatedSqlException? unfit = null;
         while (context.Token is Operator { Character: ',' })
         {
             context.MoveNextRequired();
-            substitutions.Add(ParseRaiserrorArgument(batch, RaiserrorArgument.Substitution));
+            // An exact number in a variable is named as its DECLARE named it;
+            // a literal and an @@ variable are numeric.
+            var isNumeric = context.Token is not AtPrefixedString variable || batch.GetVariableSlot(variable.Value).SpelledNumeric;
+            var value = ParseRaiserrorArgument(batch, RaiserrorArgument.Substitution);
+            // The position counts the message, severity and state.
+            if (!MessageFormatter.TakesType(value.Type, isNumeric))
+                unfit ??= SimulatedSqlException.SubstitutionParameterTypeNotAllowed(value.Type.ToString()!, substitutions.Count + 4);
+            substitutions.Add(MessageFormatter.AsSubstitution(value));
         }
         if (substitutions.Count > 20)
             throw SimulatedSqlException.RaiserrorTooManySubstitutionParameters();
-        // A substitution may be an integer (not bit), a string or a binary
-        // value, and any other type is Msg 2748 whether a specifier reads it or
-        // not — all but decimal, which MessageFormatter refuses only when
-        // consumed (probed 2026-09-24 against SQL Server 2025). The position
-        // counts the message, severity and state.
-        for (var i = 0; i < substitutions.Count; i++)
-        {
-            var type = substitutions[i].Type;
-            if (!((type.Category == SqlTypeCategory.Integer && type is not BitSqlType) || type.Category == SqlTypeCategory.String
-                || type is VarbinarySqlType or BinarySqlType or DecimalSqlType))
-            {
-                throw SimulatedSqlException.SubstitutionParameterTypeNotAllowed(type.SqlServerName, i + 4);
-            }
-        }
+        if (unfit is not null)
+            throw unfit;
 
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -310,7 +306,7 @@ partial class Simulation
             case Numeric num:
                 if (position != RaiserrorArgument.Substitution && num.Value.Type is DecimalSqlType or BigIntSqlType)
                     throw SimulatedSqlException.IntegerValueOutOfRange(num.Value.Type is DecimalSqlType ? num.Value.AsDecimal38.ToString() : num.Value.AsInt64.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                value = num.Value.Type is DecimalSqlType ? num.Value.CoerceTo(SqlType.BigInt) : num.Value;
+                value = num.Value;
                 if (negate)
                     value = NegateNumeric(value);
                 break;
@@ -380,6 +376,7 @@ partial class Simulation
         : v.Type == SqlType.Int32 ? SqlValue.FromInt32(-v.AsInt32)
         : v.Type == SqlType.BigInt ? (v.AsInt64 == -(long)int.MinValue ? SqlValue.FromInt32(int.MinValue) : SqlValue.FromInt64(-v.AsInt64))
         : v.Type == SqlType.SmallInt ? SqlValue.FromInt16((short)-v.AsInt32)
+        : v.Type is DecimalSqlType ? (v.AsDecimal38.ToString() == "2147483648" ? SqlValue.FromInt32(int.MinValue) : SqlValue.FromDecimal(v.Type, v.AsDecimal38.Negate()))
         : v;
 
     /// <summary>

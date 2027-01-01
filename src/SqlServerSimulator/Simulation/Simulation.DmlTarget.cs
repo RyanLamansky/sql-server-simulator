@@ -225,7 +225,7 @@ partial class Simulation
         if (verb == "MERGE")
             RejectOnMemoryOptimized(table, "The operation 'MERGE'", 94);
         RejectHistoryWrite(table, batch, verb);
-        RejectDisabledClusteredIndex(table);
+        RejectDisabledClusteredIndex(batch, table);
         RejectIncorrectSetOptionsForWrite(table, batch, verb);
         if (checkFilegroup)
             RejectWriteToUnwritableFilegroup(table, batch, verb);

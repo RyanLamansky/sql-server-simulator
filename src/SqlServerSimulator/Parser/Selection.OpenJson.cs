@@ -460,10 +460,12 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// A binary column reads its scalar as base64: Msg 13612 for text that
-    /// isn't, Msg 13613 for bytes past a bounded column's length — state 2 for
-    /// <c>rowversion</c>, which refuses even what isn't base64 that way — and
-    /// a <c>binary(n)</c> pads (probed 2026-10-02 against SQL Server 2025).
+    /// A binary column reads its scalar as base64, passing over every character
+    /// the alphabet lacks: Msg 13612 where the rest doesn't decode, and Msg
+    /// 13613 where a bounded column can't hold it — state 1 for a text longer
+    /// than any that fits, 5 for one only its bytes show to be, and 2 for a
+    /// <c>rowversion</c>, which takes eight bytes alone (probed 2026-10-02 and
+    /// 2027-01-01 against SQL Server 2025).
     /// </summary>
     private static SqlValue DecodeBase64(string text, SqlType target)
     {
@@ -474,12 +476,21 @@ internal sealed partial class Selection
             _ => 8,
         };
         var rowVersion = target is RowVersionSqlType;
-        var bytes = new byte[(text.Length * 3 / 4) + 3];
-        if (!Convert.TryFromBase64String(text, bytes, out var written))
-            throw rowVersion ? SimulatedSqlException.OpenJsonBase64Truncated(2) : SimulatedSqlException.OpenJsonNotBase64();
-        if (length > 0 && written > length)
-            throw SimulatedSqlException.OpenJsonBase64Truncated(rowVersion ? (byte)2 : (byte)1);
-        return SqlValue.FromVarbinary(bytes[..written]).CoerceTo(target);
+        if (length > 0 && text.Length > (length + 2) / 3 * 4)
+            throw SimulatedSqlException.OpenJsonBase64Truncated(1);
+        var digits = new char[text.Length];
+        var count = 0;
+        foreach (var c in text)
+        {
+            if (char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=')
+                digits[count++] = c;
+        }
+        var bytes = new byte[(count * 3 / 4) + 3];
+        return !Convert.TryFromBase64Chars(digits.AsSpan(0, count), bytes, out var written)
+                ? throw (rowVersion ? SimulatedSqlException.OpenJsonBase64Truncated(2) : SimulatedSqlException.OpenJsonNotBase64())
+            : length > 0 && written > length ? throw SimulatedSqlException.OpenJsonBase64Truncated(5)
+            : rowVersion && written < 8 ? throw SimulatedSqlException.OpenJsonBase64Truncated(2)
+            : SqlValue.FromVarbinary(bytes[..written]).CoerceTo(target);
     }
 
     /// <summary>

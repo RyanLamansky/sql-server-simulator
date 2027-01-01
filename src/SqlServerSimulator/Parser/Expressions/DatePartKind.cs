@@ -241,13 +241,20 @@ internal static class DatePartKinds
     /// <c>DATEADD(day, 1, 0x01)</c> 1900-01-02); the types that can't reach
     /// <c>datetime</c> at all were refused while compiling.
     /// </summary>
-    public static SqlValue CoerceDateArgumentImplicit(SqlValue value) =>
-        SqlType.IsStringCategory(value.Type) ? value.CoerceTo(SqlType.GetDateTime2(7))
+    public static SqlValue CoerceDateArgumentImplicit(SqlValue value) => CoerceDateArgumentImplicit(value, DatePartKind.Year);
+
+    /// <summary>
+    /// <see cref="CoerceDateArgumentImplicit(SqlValue)"/> for the part
+    /// <paramref name="kind"/>: a string asked for its time zone offset keeps
+    /// it (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public static SqlValue CoerceDateArgumentImplicit(SqlValue value, DatePartKind kind) =>
+        SqlType.IsStringCategory(value.Type) ? value.CoerceTo(kind == DatePartKind.TzOffset ? SqlType.GetDateTimeOffset(7) : SqlType.GetDateTime2(7))
         : ReadsAsDateTime(value.Type) ? value.CoerceTo(SqlType.DateTime)
         : value;
 
     /// <summary>
-    /// <see cref="CoerceDateArgumentImplicit"/> for one of <c>DATEDIFF</c>'s
+    /// <see cref="CoerceDateArgumentImplicit(SqlValue)"/> for one of <c>DATEDIFF</c>'s
     /// two dates: a string beside a number, a binary or a bare <c>NULL</c> —
     /// a partner that reads as <c>datetime</c> — reads as <c>datetime</c> too,
     /// so it rounds to that type's 1/300 s and raises its Msg 242 where the
@@ -264,7 +271,7 @@ internal static class DatePartKinds
         || type is BinarySqlType or VarbinarySqlType or RowVersionSqlType;
 
     /// <summary>
-    /// Parallel of <see cref="CoerceDateArgumentImplicit"/> for the static
+    /// Parallel of <see cref="CoerceDateArgumentImplicit(SqlValue)"/> for the static
     /// projection path: maps string types to <c>datetime2(7)</c> and
     /// numeric and binary types to legacy <c>datetime</c>; everything else passes
     /// through. Used so a date function's schema matches the runtime type

@@ -196,6 +196,7 @@ internal static class TriggerBodyScan
         return tokens[i + 1] switch
         {
             Operator { Character: '=' } => true,
+            Operator { Character: '|' } when i + 3 < tokens.Count && tokens[i + 2] is Operator { Character: '|' } => tokens[i + 3] is Operator { Character: '=' },
             Operator { Character: '+' or '-' or '*' or '/' or '%' or '&' or '|' or '^' } => i + 2 < tokens.Count && tokens[i + 2] is Operator { Character: '=' },
             _ => false,
         };

@@ -103,8 +103,8 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Msg 13613: an <c>OPENJSON … WITH</c> binary column's base64 decodes to
-    /// more bytes than the column holds — state 1, or 2 for a
-    /// <c>rowversion</c> column.
+    /// more bytes than the column holds, or other than a <c>rowversion</c>'s
+    /// eight (<see cref="Parser.Selection"/>'s <c>DecodeBase64</c> has the states).
     /// </summary>
     internal static SimulatedSqlException OpenJsonBase64Truncated(byte state) =>
         new("Base64 encoded string cannot be converted to binary value. Binary data would be truncated.", 13613, 16, state) { AbortsAsUnderXactAbort = true };

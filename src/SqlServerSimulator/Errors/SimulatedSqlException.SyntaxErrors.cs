@@ -303,7 +303,7 @@ partial class SimulatedSqlException
     /// against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException DefaultOnCompoundAssignment(char op) =>
-        new($"DEFAULT is not allowed on the right hand side of \"{op}=\"", 10708, 15, 1);
+        new($"DEFAULT is not allowed on the right hand side of \"{Parser.Expressions.TwoSidedExpression.CompoundText(op)}\"", 10708, 15, 1);
 
     /// <summary>
     /// Mimics SQL Server's Msg 1035: <c>CAST</c> / <c>TRY_CAST</c> /

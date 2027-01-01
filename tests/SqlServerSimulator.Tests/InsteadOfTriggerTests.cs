@@ -871,18 +871,22 @@ public sealed class InsteadOfTriggerTests
 
     /// <summary>
     /// What an INSERT leaves out reads NULL in a view's trigger, whatever the
-    /// base column takes, but 0 for its table's identity column, which a list
-    /// left out has no value for, as on a table (probed 2026-12-28 against SQL
-    /// Server 2025); and the rows may come from an EXEC.
+    /// base column takes, but 0 for its table's identity column. A list left
+    /// out fills every column of the view itself, and through another view, a
+    /// CTE or a join over it has no value for the identity, as on a table
+    /// (probed 2026-12-28 and 2027-01-01 against SQL Server 2025); and the rows
+    /// may come from an EXEC.
     /// </summary>
     [TestMethod]
     [DataRow("insert w (v) values (7)", "0/7/~")]
     [DataRow("insert w (g) values (7)", "0/~/7")]
     [DataRow("insert w default values", "0/~/~")]
-    [DataRow("insert w values (7, 8)", "0/7/8")]
+    [DataRow("insert w values (7, 8)", "213")]
     [DataRow("insert w (id, v) values (5, 7)", "5/7/~")]
-    [DataRow("insert w values (5, 7, 8)", "8101")]
-    [DataRow("insert w select 5, 7, 8", "8101")]
+    [DataRow("insert w values (5, 7, 8)", "5/7/8")]
+    [DataRow("insert w values (default, 7, 8)", "/7/8")]
+    [DataRow("insert w select 5, 7, 8", "5/7/8")]
+    [DataRow("insert w exec('select 5, 7, 8')", "213")]
     [DataRow("insert w values (7)", "213")]
     [DataRow("insert o values (7)", "0/7/~")]
     [DataRow("insert o values (5, 7)", "8101")]

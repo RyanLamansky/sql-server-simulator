@@ -53,7 +53,7 @@ partial class Simulation
         if (built is not { } definition)
             return; // skipping — tokens consumed, nothing registered
         batch.CountedStatementLine = batch.CurrentStatement.StartLine;
-        DeclareCursorInScope(batch, cursorName, definition.Cursor, definition.Local);
+        DeclareCursorInScope(batch, cursorName, definition.Cursor, definition.Local, definition.QueryLine);
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ partial class Simulation
     /// plus whether LOCAL scope was requested, or null under
     /// <see cref="BatchContext.IsSkipping"/> (tokens consumed, nothing built).
     /// </summary>
-    private static (Cursor Cursor, bool Local)? BuildCursorDefinition(BatchContext batch, string cursorName, bool reqStatic, bool scroll)
+    private static (Cursor Cursor, bool Local, int QueryLine)? BuildCursorDefinition(BatchContext batch, string cursorName, bool reqStatic, bool scroll)
     {
         var context = batch.Parser;
         context.MoveNextRequired(); // consume CURSOR
@@ -152,6 +152,18 @@ partial class Simulation
             try
             {
                 selection = ParseBodyQuery(context);
+            }
+            catch (SimulatedSqlException missing) when (missing.Number == 208 && !batch.IsSkipping)
+            {
+                // Reported where the query begins, as any of its errors is
+                // that names no place of its own (probed 2027-01-01 against
+                // SQL Server 2025).
+                foreach (var error in missing.Errors)
+                {
+                    if (error.LineNumber == 0)
+                        error.LineNumber = queryLine;
+                }
+                throw;
             }
             finally
             {
@@ -377,7 +389,7 @@ partial class Simulation
 
         // Scope: an explicit LOCAL or GLOBAL wins; otherwise the database's
         // CURSOR_DEFAULT, GLOBAL unless ALTER DATABASE set it LOCAL.
-        return (cursor, localScope);
+        return (cursor, localScope, queryLine);
     }
 
     /// <summary>
@@ -650,6 +662,13 @@ partial class Simulation
             } while (context.Token is Operator { Character: ',' });
             if (!EndsStatement(context.Token) && !IsLabelDeclaration(context))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
+            // One not declared is refused as the batch compiles (probed
+            // 2027-01-01 against SQL Server 2025).
+            foreach (var target in intoVariables)
+            {
+                if (!batch.HasCursorVariable(target))
+                    _ = batch.GetVariableSlot(target);
+            }
         }
         else
         {
@@ -886,10 +905,12 @@ partial class Simulation
     /// Msg 16915 when a cursor of that name already exists in the same scope
     /// (LOCAL and GLOBAL are independent namespaces — a name may exist in both).
     /// </summary>
-    private static void DeclareCursorInScope(BatchContext batch, string name, Cursor cursor, bool local)
+    private static void DeclareCursorInScope(BatchContext batch, string name, Cursor cursor, bool local, int queryLine)
     {
+        // A name taken is reported where the query begins (probed 2027-01-01
+        // against SQL Server 2025).
         if (!(local ? (batch.LocalCursors ??= new(BuiltInToken.Comparer)).TryAdd(name, cursor) : batch.Connection.Cursors.TryAdd(name, cursor)))
-            throw SimulatedSqlException.CursorAlreadyExists(name);
+            throw SimulatedSqlException.CursorAlreadyExists(name).PinLine(queryLine);
         if (local)
         {
             batch.Connection.FrameCursors[cursor] = name;

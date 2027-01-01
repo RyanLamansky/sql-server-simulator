@@ -55,7 +55,7 @@ internal sealed class DateName : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
-        var value = DatePartKinds.CoerceDateArgumentImplicit(this.source.Run(runtime));
+        var value = DatePartKinds.CoerceDateArgumentImplicit(this.source.Run(runtime), this.kind);
         if (value.IsNull)
             return SqlValue.Null(ResultType);
         DatePartKinds.RequireCompatible(this.kind, value.Type, "datename");

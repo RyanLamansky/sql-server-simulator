@@ -435,7 +435,7 @@ partial class Simulation
         {
             var afterValue = context.SaveCheckpoint();
             if (TryConsumeAssignmentOperator(context) is not null)
-                throw SimulatedSqlException.SyntaxErrorNearText(assignOp + "=");
+                throw SimulatedSqlException.SyntaxErrorNearText(TwoSidedExpression.CompoundText(assignOp));
             context.RestoreCheckpoint(afterValue);
         }
         rawAssignments.Add((null, new AssignmentExpression(variable.Value, slot, assignOp == '='

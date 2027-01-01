@@ -649,17 +649,13 @@ The argument is settled while compiling (probed 2026-09-25 against SQL Server 20
 
 ## `FORMATMESSAGE`
 
-**`FORMATMESSAGE(msg_number_or_string, [param, ...])`** (`Parser/Expressions/FormatMessage.cs`) — printf-style message renderer, `nvarchar` result truncated to **2047 characters** (probe-confirmed via `DATALENGTH`).
-The formatter is a C-runtime `printf` subset (not `.NET string.Format`), distinct from the RAISERROR-path `Parser/MessageFormatter.cs` because FORMATMESSAGE's error handling differs (see below).
+**`FORMATMESSAGE(msg_number_or_string, [param, ...])`** (`Parser/Expressions/FormatMessage.cs`) renders its format as `RAISERROR` does, by the same formatter (`Parser/MessageFormatter.cs`, whose XML doc has the specifiers), and cuts a result past 2,047 characters to 2,044 and `...` (probed 2027-01-01 against SQL Server 2025, each specifier with each type of argument).
 
-- **Specifier grammar** `%[flags][width][.precision][length]type`: flags `- + 0 # (space)`; width is a digit run or `*` (consumes an int argument); precision `.digits` (min digits for integers, max chars for `%s`); length `l`/`ll`/`h`/`hh` (ignored) or `I64` (bigint); type `s d i u o x X`.
-  `%%` emits a literal `%`.
-  All forms probe-confirmed: `%5d`→right-pad, `%-5d`→left, `%05d`→zero-pad, `%+d`→forced sign, `%#x`→`0x` prefix, `%.3d`→`005`, `%*d`→arg-driven width, `%u` of `-1`→`4294967295`, `%o`→octal, `%X`→uppercase hex.
-- **Argument handling**: a NULL argument or a specifier with no argument renders the literal text `(null)`; extra arguments are ignored; a NULL format string → NULL.
-- **Error handling** (the key divergence from RAISERROR, which throws): only a *consumed* argument whose type is fundamentally disallowed — anything but the integer family excluding `bit`, the string family, or the binary family — raises **Msg 2748** (`"Cannot specify <type> data type (parameter N) as a substitution parameter."`, probe-confirmed verbatim).
-  Every other failure — a supported-but-mismatched argument (int into `%s`, string/binary into `%d`, bigint into a 32-bit specifier, int into `%I64d`), a malformed specifier, or an **empty format string** — does *not* throw; the whole result becomes SQL Server's terse in-server formatting-error diagnostic (`"Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode…"` + trailing CRLF), captured byte-exact and returned as data.
+- **What doesn't fit isn't an error**: a specifier it doesn't know, an argument of another type than its specifier's (an `int` for `%s` or `%I64d`, a `bigint` for `%d`) and an empty format string make the whole result real's terse text for a message it couldn't format (`"Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode…"`, its trailing CRLF included).
+- **An argument of a type no specifier takes is Msg 2748** as the batch compiles, one for each, whether or not a specifier reads it: `bit`, `float`, `money`, a date, `text`, `xml`, a `decimal`.
+  A `numeric`, which a literal such as `3000000000` or `5.5` is, goes over as a `bigint`, its fraction cut and 0 where it doesn't fit.
+- A `varchar` argument of more than 4,000 characters is Msg 8152, where a `nvarchar` one and the format go through.
 - **`msg_id` overload**: a numeric first argument formats a message `sp_addmessage` added; a system id returns **NULL**, real's answer for an *unknown* id, `sys.messages` holding none of real's own rows.
-- A `numeric` / `decimal` argument is a valid substitution type that then fails formatting (the terse diagnostic), as on real.
 
 ## Password hashing: `PWDENCRYPT` / `PWDCOMPARE`
 

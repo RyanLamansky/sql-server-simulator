@@ -46,7 +46,7 @@ internal sealed class DatePart : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
-        var value = DatePartKinds.CoerceDateArgumentImplicit(source.Run(runtime));
+        var value = DatePartKinds.CoerceDateArgumentImplicit(source.Run(runtime), this.kind);
         if (value.IsNull)
             return SqlValue.Null(SqlType.Int32);
         DatePartKinds.RequireCompatible(this.kind, value.Type, "datepart");

@@ -101,7 +101,8 @@ The `(max)` split reaches JSON_VALUE's Msg 13623 too, State 1 over a `(max)` str
 A `WITH` column reads its scalar's text — `true` / `false` as the words — and converts it as a string would, with real's twists (probed 2026-10-02 against SQL Server 2025):
 
 - A character column takes the text cut to its length, never an error, `strict` included; a character type written without a length is one character long, and takes the document's collation unless the column has a `COLLATE` of its own (a non-string type with one is Msg 447).
-- A binary column reads base64: text that isn't is Msg 13612, more bytes than a bounded column holds Msg 13613 (State 1, or 2 for `rowversion`, which reports even what isn't base64 that way), and `binary(n)` pads.
+- A binary column reads base64, passing over characters its alphabet lacks (`"!!"` is no bytes): text that still isn't is Msg 13612, more bytes than a bounded column holds Msg 13613, whose states `DecodeBase64` lists.
+  **Divergences**: real reads the text before its escapes are, so that `\n` counts as an `n`, and leaves a `binary(n)` value short of its length until it is stored (probed 2027-01-01).
 - An object or array is no scalar: NULL, or Msg 13624 State 1 under `strict`.
 - A `decimal` column's conversion failure names `decimal` where `CAST`'s says `numeric`.
 - `text` / `ntext` / `image` / `sql_variant` are Msg 13614 and the CLR types Msg 13616, while the clause parses.

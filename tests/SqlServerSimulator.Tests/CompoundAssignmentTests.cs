@@ -234,4 +234,44 @@ public sealed class CompoundAssignmentTests
     [DataRow("declare @n int = 5; select @n - 1 as r", 4)]
     public void SelectList_CompoundAssignment(string sql, object expected)
         => AreEqual(expected, new Simulation().ExecuteScalar(sql));
+
+    /// <summary>A MERGE's SET list takes them in a batch that makes the table it writes too.</summary>
+    [TestMethod]
+    [DataRow("a += 1", "6")]
+    [DataRow("a *= 2, a = a", null)]
+    [DataRow("@v = a, a -= 1", "4")]
+    public void Merge_OverATableItsBatchMakes(string set, string? expected)
+    {
+        var batch = $"declare @v int; create table #m (a int); insert #m values (5); merge #m t using (select 1 k) q on 1 = 1 when matched then update set {set}; select cast(a as varchar(9)) from #m";
+        if (expected is null)
+            _ = new Simulation().AssertSqlError(batch, 264);
+        else
+            AreEqual(expected, new Simulation().ExecuteScalar(batch));
+    }
+
+    /// <summary><c>||=</c> concatenates at each place the others assign, whatever CONCAT_NULL_YIELDS_NULL says (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("declare @v varchar(10) = 'a'; set @v ||= 'b'; select @v", "ab")]
+    [DataRow("declare @v varchar(10) = 'a'; select @v ||= 'b', @v ||= 'c'; select @v", "abc")]
+    [DataRow("declare @v varchar(3) = 'ab'; set @v ||= 'cdef'; select @v", "abc")]
+    [DataRow("declare @v varchar(5) = '1', @i int = 2; set @v ||= @i; select @v", "12")]
+    [DataRow("declare @v varchar(10) = 'a'; set @v ||= 'b' + 'c' || 'd'; select @v", "abcd")]
+    [DataRow("declare @v varbinary(9) = 0x1a; set @v ||= 0x2b; select convert(varchar(9), @v, 1)", "0x1A2B")]
+    [DataRow("set concat_null_yields_null off; declare @v varchar(9) = 'a'; set @v ||= null; select isnull(@v, 'null')", "null")]
+    [DataRow("declare @v varchar(20) = ''; select @v ||= s + ',' from t where s is not null; select @v", "x,")]
+    [DataRow("update t set s ||= 'y'; select string_agg(isnull(s, '~'), ',') within group (order by a) from t", "xy,~")]
+    [DataRow("update t set t.s ||= 'y' from t where a = 1; select s from t where a = 1", "xy")]
+    [DataRow("declare @v varchar(9) = 'a'; update t set @v ||= s where a = 1; select @v", "ax")]
+    [DataRow("declare @v varchar(10); update t set @v = s ||= 'z' where a = 1; select @v", "xz")]
+    [DataRow("merge t using (select 1 k) q on t.a = q.k when matched then update set s ||= '!'; select s from t where a = 1", "x!")]
+    public void Concatenation(string statements, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar("create table t (a int, s varchar(10)); insert t values (1, 'x'), (2, null); " + statements));
+
+    [TestMethod]
+    [DataRow("declare @v int = 1; set @v ||= 2", 402)]
+    [DataRow("declare @v varchar(9); set @v || = 'b'", 102)]
+    [DataRow("declare @v varchar(9); set @v | |= 'b'", 102)]
+    [DataRow("select 1 where 'a' ||= 'b'", 102)]
+    public void Concatenation_Refused(string statement, int number)
+        => _ = new Simulation().AssertSqlError(statement, number);
 }

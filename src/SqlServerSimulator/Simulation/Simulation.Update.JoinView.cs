@@ -1,4 +1,5 @@
 using SqlServerSimulator.Parser;
+using SqlServerSimulator.Parser.Expressions;
 using SqlServerSimulator.Parser.Tokens;
 using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
@@ -314,9 +315,14 @@ partial class Simulation
             path = columnPath;
 
             triggerView ??= InsteadOfViewAt(batch, chain.SourceAt(columnPath), TriggerActions.Update);
+            var value = expr;
             if (triggerView is null && chain.TableAt(columnPath) is { } backing)
+            {
                 RejectUnmodifiableSetTarget(backing, columnIndex, batch.DatabaseFor(backing));
-            assignments.Add((columnIndex, expr));
+                if (ReferenceEquals(expr, ColumnDefaultValue.Unbound))
+                    value = ColumnDefaultValue.Bind(backing.Columns[columnIndex]);
+            }
+            assignments.Add((columnIndex, value));
         }
 
         // A trigger under the join takes no UPDATE (probed 2026-12-28).

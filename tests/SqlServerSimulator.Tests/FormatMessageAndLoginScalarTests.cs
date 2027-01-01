@@ -178,6 +178,52 @@ public sealed class FormatMessageAndLoginScalarTests
         AreEqual(DBNull.Value, Scalar("select formatmessage(99999999)"));
     }
 
+    /// <summary>The format is read as RAISERROR reads it (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("'%I64d|', 3000000000", "3000000000|")]
+    [DataRow("'%I64d|', -5.7", "-5|")]
+    [DataRow("'%I64d|', 99999999999999999999", "0|")]
+    [DataRow("'%I64d|', cast(5 as numeric(5)) + 1", "6|")]
+    [DataRow("'%.*s|', 2, 'xyz'", "xy|")]
+    [DataRow("'%*.*d|', 6, 4, 5", "  0005|")]
+    [DataRow("'%*d|', -5, 5", "5|")]
+    [DataRow("'%05s|', 'x'", "0000x|")]
+    [DataRow("'%8d|', null", "(null)|")]
+    [DataRow("'%.0d|', 0", "|")]
+    [DataRow("'%x|', 0xFFFFFFFF", "ffffffff|")]
+    [DataRow("'%hu|', cast(-5 as smallint)", "65531|")]
+    public void FormatMessage_ReadsItsFormatAsRaiserror(string arguments, string expected)
+    {
+        var sim = new Simulation();
+        AreEqual(expected, sim.ExecuteScalar($"select formatmessage({arguments})"));
+        if (arguments.Contains("cast(", StringComparison.Ordinal))
+            return;
+        AreEqual(expected, sim.ExecuteScalar($"begin try raiserror({arguments.Insert(arguments.IndexOf('\'', 1) + 1, ", 16, 1")}) end try begin catch select error_message() end catch"));
+    }
+
+    [TestMethod]
+    [DataRow("'%--5d', 5")]
+    [DataRow("'%.d', 5")]
+    [DataRow("'%hs', 'x'")]
+    [DataRow("'%lld', 5")]
+    [DataRow("'%d', 2147483648")]
+    public void FormatMessage_MisfitIsTheTerseText(string arguments)
+        => StartsWith("Error: 50000, Severity: -1, State: 1.", (string)new Simulation().ExecuteScalar($"select formatmessage({arguments})")!);
+
+    /// <summary>A type no specifier takes is refused as the batch compiles, read or not.</summary>
+    [TestMethod]
+    [DataRow("select formatmessage('x', d) from t where 1 = 0")]
+    [DataRow("if 1 = 0 select formatmessage('%d', cast(1 as bit))")]
+    [DataRow("select formatmessage('x', cast(null as decimal(5)))")]
+    [DataRow("declare @d decimal(5) = 5; raiserror('x', 10, 1, @d)")]
+    public void FormatMessage_TypeIsJudgedCompiling(string query)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (n numeric(10), d decimal(10)); insert t values (5, 5)");
+        _ = sim.AssertSqlError(query, 2748);
+        AreEqual("5", sim.ExecuteScalar("select formatmessage('%I64d', n) from t"));
+    }
+
     [TestMethod]
     public void FormatMessage_ResultTruncatesTo2047Chars()
         => AreEqual(4094, Scalar("select datalength(formatmessage('%s', replicate(cast('a' as nvarchar(max)), 5000)))"));

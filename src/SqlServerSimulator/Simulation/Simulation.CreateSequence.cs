@@ -128,6 +128,12 @@ partial class Simulation
         if (context.Token is Operator { Character: ',' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
+        // What follows is judged as the statement runs, where a TRY catches it
+        // and a branch not taken doesn't reach it (probed 2027-01-01 against
+        // SQL Server 2025).
+        if (context.Batch.IsSkipping)
+            return true;
+
         // Type-natural bounds for default min/max; a written value outside
         // them is Msg 11708, the increment checked first, then the minimum,
         // the maximum and the start (probed 2026-10-02 against SQL Server 2025).
@@ -157,9 +163,6 @@ partial class Simulation
             throw SimulatedSqlException.SequenceStartOutOfRange(displayName);
         if (cacheSize == 0 && seen.Cache && !seen.NoCache)
             throw SimulatedSqlException.SequenceCacheMustBePositive(displayName);
-
-        if (context.Batch.IsSkipping)
-            return true;
 
         if (!context.Batch.TryResolveCreateSchema(sequenceName, out var schema))
             throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(sequenceName.ImmediateQualifier ?? Database.DefaultSchemaName);
@@ -298,9 +301,19 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.RestoreCheckpoint(beforeFollower);
 
-        var (resolved, _, _, _) = ResolveTypeReference(
-            context.Batch, qualifiedTypeName, typeName, declaredMaxLength, declaredScale,
-            index: 1, TypeSpecSite.Scalar, columnName: typeName.Value);
+        if (context.Batch.IsSkipping)
+            return SqlType.BigInt;
+        SqlType resolved;
+        try
+        {
+            (resolved, _, _, _) = ResolveTypeReference(
+                context.Batch, qualifiedTypeName, typeName, declaredMaxLength, declaredScale,
+                index: 1, TypeSpecSite.Scalar, columnName: typeName.Value);
+        }
+        catch (SimulatedSqlException missing) when (missing.Number == 2715)
+        {
+            throw SimulatedSqlException.CannotFindDataTypeInCast(qualifiedTypeName.ToString()).AbortingAsUnderXactAbort();
+        }
         return resolved switch
         {
             TinyIntSqlType or SmallIntSqlType or Int32SqlType or BigIntSqlType => resolved,

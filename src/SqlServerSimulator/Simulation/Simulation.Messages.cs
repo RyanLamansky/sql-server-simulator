@@ -44,7 +44,7 @@ internal sealed class RegisteredMessage(int messageId, UserMessage usEnglish, st
     }
 
     /// <summary>
-    /// Renders for <c>RAISERROR</c>: the text as an ordinary format string in
+    /// Renders the text as an ordinary format string in
     /// us_english, and in another language its positional placeholders read
     /// against the us_english specifiers, with every argument judged against
     /// those specifiers' types first. Raises Msg 2786 / 2787 as the format
@@ -61,19 +61,6 @@ internal sealed class RegisteredMessage(int messageId, UserMessage usEnglish, st
             throw SimulatedSqlException.RaiserrorInvalidLocalizedFormatSpec(invalid);
         _ = MessageFormatter.Format(this.UsEnglish.Text, arguments);
         return MessageFormatter.Format(format, Permute(arguments, order));
-    }
-
-    /// <summary>
-    /// For <c>FORMATMESSAGE</c>: the ordinary format string and arguments a
-    /// localized text stands for, or false when its placeholders don't fit.
-    /// </summary>
-    public bool TryLocalize(SqlValue[] arguments, out string format, out SqlValue[] permuted)
-    {
-        permuted = arguments;
-        if (!MessageFormatter.TryLocalize(MessageFormatter.SplitSpecifiers(this.UsEnglish.Text), this.Text, out format, out var order, out _))
-            return false;
-        permuted = [.. Permute([.. arguments], order)];
-        return true;
     }
 
     private static List<SqlValue> Permute(List<SqlValue> arguments, List<int> order) =>

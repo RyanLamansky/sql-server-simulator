@@ -105,6 +105,32 @@ internal abstract class TwoSidedExpression : Expression
     /// <summary>Whether <paramref name="test"/> holds for any operand along this node's left spine, walked as <see cref="EveryOperand"/> walks it.</summary>
     internal bool AnyOperand(Func<Expression, bool> test) => !this.EveryOperand(operand => !test(operand));
 
+    /// <summary>The character that stands for <c>||=</c>, whose own operator has two, among the compound assignments.</summary>
+    internal const char ConcatenationOp = '\u2016';
+
+    /// <summary>A compound assignment as it is written.</summary>
+    internal static string CompoundText(char op) => op == ConcatenationOp ? "||=" : $"{op}=";
+
+    /// <summary>
+    /// The compound assignment at the cursor, left on its <c>=</c>, or null,
+    /// the cursor then wherever reading stopped. Its characters touch (probed
+    /// against SQL Server 2025, <c>||=</c> 2027-01-01).
+    /// </summary>
+    internal static char? TryReadCompoundOp(ParserContext context)
+    {
+        if (context.Token is not Tokens.Operator { Character: '+' or '-' or '*' or '/' or '%' or '&' or '|' or '^' } first
+            || context.GetNextOptional() is not Tokens.Operator next || next.StartIndex != first.EndIndex)
+        {
+            return null;
+        }
+        return next.Character switch
+        {
+            '=' => first.Character,
+            '|' when first.Character == '|' && context.GetNextOptional() is Tokens.Operator { Character: '=' } equals && equals.StartIndex == next.EndIndex => ConcatenationOp,
+            _ => null,
+        };
+    }
+
     /// <summary>
     /// Builds the <see cref="TwoSidedExpression"/> that corresponds to a
     /// compound-assignment operator's arithmetic step. Used by the SET and
@@ -112,9 +138,9 @@ internal abstract class TwoSidedExpression : Expression
     /// <c>SET @v = FromCompoundOp('+', VariableReference(@v), rhs)</c> and the
     /// existing assignment path runs unchanged. The parsing context supplies
     /// the session's <c>CONCAT_NULL_YIELDS_NULL</c>, which a string
-    /// <c>+</c> captures.
+    /// <c>+</c> captures; <c>||=</c> is <see cref="ConcatenationOp"/>.
     /// </summary>
-    internal static TwoSidedExpression FromCompoundOp(char op, Expression left, Expression right, ParserContext context) => op switch
+    internal static Expression FromCompoundOp(char op, Expression left, Expression right, ParserContext context) => op switch
     {
         '+' => new Add(left, right, context.Connection.ConcatNullYieldsNull),
         '-' => new Subtract(left, right),
@@ -124,6 +150,7 @@ internal abstract class TwoSidedExpression : Expression
         '&' => new BitwiseAnd(left, right),
         '|' => new BitwiseOr(left, right),
         '^' => new BitwiseExclusiveOr(left, right),
+        ConcatenationOp => new Concatenate(left, right),
         _ => throw new ArgumentException($"'{op}' isn't a compound-assignment arithmetic operator.", nameof(op)),
     };
 

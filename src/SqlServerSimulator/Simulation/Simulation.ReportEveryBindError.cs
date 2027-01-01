@@ -55,7 +55,9 @@ partial class Simulation
             && BindErrorReport.IsSimplyParameterizable(StatementTokens(parser, start, completed ? end.Token?.StartIndex : null));
         parser.RestoreCheckpoint(end);
 
-        if (report.Build(stopper, start.Token!.LineNumber, parameterized) is not { } whole)
+        var line = CursorQueryLine(parser, start) ?? start.Token!.LineNumber;
+        parser.RestoreCheckpoint(end);
+        if (report.Build(stopper, line, parameterized) is not { } whole)
         {
             parser.RestoreCheckpoint(failedAt);
             return (first, false);
@@ -129,7 +131,7 @@ partial class Simulation
     /// <summary>
     /// Whether the statement at <paramref name="start"/> is one whose re-read
     /// stays within itself: a query or DML statement, a <c>SET</c> or
-    /// <c>RETURN</c> reading one, an <c>IF</c> / <c>WHILE</c> condition, or a
+    /// <c>RETURN</c> reading one, an <c>IF</c> / <c>WHILE</c> condition, a cursor's declaration, or a
     /// <c>CREATE</c> / <c>ALTER</c> of a view or function, whose body binds on
     /// the statement's own batch. Peeks without moving the cursor.
     /// </summary>
@@ -140,6 +142,8 @@ partial class Simulation
             case ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge or Keyword.With or Keyword.Set or Keyword.Return or Keyword.If or Keyword.While }:
             case Operator { Character: '(' }:
                 return true;
+            case ReservedKeyword { Keyword: Keyword.Declare }:
+                return CursorQueryLine(parser, start) is not null;
             case ReservedKeyword { Keyword: Keyword.Create or Keyword.Alter }:
                 var resume = parser.SaveCheckpoint();
                 parser.RestoreCheckpoint(start);
@@ -157,6 +161,25 @@ partial class Simulation
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// The line the query of the <c>DECLARE … CURSOR</c> at
+    /// <paramref name="start"/> begins on, which its errors are at (probed
+    /// 2027-01-01 against SQL Server 2025); null for another statement. Leaves
+    /// the cursor wherever it stopped.
+    /// </summary>
+    private static int? CursorQueryLine(ParserContext parser, ParserContext.Checkpoint start)
+    {
+        if (start.Token is not ReservedKeyword { Keyword: Keyword.Declare })
+            return null;
+        parser.RestoreCheckpoint(start);
+        if (parser.GetNextOptional() is not Name)
+            return null;
+        while (parser.GetNextOptional() is not (null or ReservedKeyword { Keyword: Keyword.For }))
+        {
+        }
+        return parser.Token is null ? null : parser.GetNextOptional()?.LineNumber;
     }
 
     /// <summary>

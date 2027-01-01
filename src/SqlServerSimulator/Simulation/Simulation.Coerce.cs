@@ -632,11 +632,15 @@ partial class Simulation
     /// DDL is deliberately not gated: <c>ALTER INDEX … REBUILD</c> and
     /// <c>DROP INDEX</c> keep working on a locked table, which is how real
     /// recovers it, so this is called from the query row-source and the DML target
-    /// paths rather than from table resolution.
+    /// paths rather than from table resolution. Nor is creating a module that
+    /// reads the table, which is refused as it runs (probed 2027-01-01 against
+    /// SQL Server 2025).
     /// </para>
     /// </summary>
-    internal static void RejectDisabledClusteredIndex(HeapTable table)
+    internal static void RejectDisabledClusteredIndex(BatchContext batch, HeapTable table)
     {
+        if ((batch.CreateTimeBinding && !batch.CompilingForRun) || batch.DefiningModuleSchema is not null)
+            return;
         foreach (var constraint in table.KeyConstraints)
         {
             if (constraint.IsDisabled && constraint.IsClustered)

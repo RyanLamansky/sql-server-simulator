@@ -5,9 +5,9 @@ using System.Text;
 namespace SqlServerSimulator.Parser;
 
 /// <summary>
-/// Renders a <c>RAISERROR</c> printf-style format string against a list of
+/// Renders a <c>RAISERROR</c> or <c>FORMATMESSAGE</c> printf-style format string against a list of
 /// <see cref="SqlValue"/> substitution arguments. Mirrors SQL Server's
-/// RAISERROR formatter (a C runtime <c>printf</c>-subset, not .NET
+/// formatter (a C runtime <c>printf</c>-subset, not .NET
 /// <c>string.Format</c>) — the supported specifier set is fixed by SQL Server
 /// and validated at render time. Probe-confirmed against SQL Server 2025
 /// (2026-05-12).
@@ -34,7 +34,7 @@ namespace SqlServerSimulator.Parser;
 /// next argument, which must be a tinyint / smallint / int (else Msg 2786,
 /// NULL included). A negative one is ignored.</item>
 /// <item>flags, each at most once (a repeat is Msg 2787): <c>-</c> left-aligns
-/// (default is right-align), <c>0</c> zero-pads, <c>+</c> and a space sign a
+/// (default is right-align), <c>0</c> zero-pads, a string too, <c>+</c> and a space sign a
 /// non-negative <c>%d</c> / <c>%i</c>, and <c>#</c> prefixes a nonzero
 /// <c>%o</c> with 0 and a nonzero <c>%x</c> / <c>%X</c> with <c>0x</c> /
 /// <c>0X</c>.</item>
@@ -48,12 +48,12 @@ namespace SqlServerSimulator.Parser;
 /// <c>%d / %i / %ld / %li / %u / %o / %x / %X</c> require tinyint / smallint /
 /// int, or a binary value read as an integer (bigint specifically requires the <c>%I64d</c>/<c>%I64i</c> length
 /// modifier — probe-confirmed: bare <c>%d</c> with a bigint arg raises Msg
-/// 2786). Mismatches raise Msg 2786 with the 1-based parameter index.
+/// 2786). A <c>numeric</c> is a bigint by here (<see cref="AsSubstitution"/>).
+/// Mismatches raise Msg 2786 with the 1-based parameter index.
 /// </para>
 /// <para>
 /// NULL handling: a NULL substitution arg renders as the literal text
-/// <c>(null)</c> regardless of specifier type (probe-confirmed for <c>%s</c>;
-/// real SQL Server emits the same for <c>%d</c> with NULL). A format string
+/// <c>(null)</c> regardless of specifier type and width. A format string
 /// with more specifiers than supplied args substitutes <c>(null)</c> for the
 /// missing slots (probe-confirmed). Extra args beyond the specifier count are
 /// silently ignored. NULL message string itself renders as a single space
@@ -188,7 +188,8 @@ internal static class MessageFormatter
                         var (text, isNullArg) = TakeStringArg(arguments, ref argIndex, oneBasedArgIndex);
                         if (!isNullArg && precision >= 0 && text.Length > precision)
                             text = text[..precision];
-                        rendered = PadString(text, width, leftAlign);
+                        rendered = isNullArg || text.Length >= width ? text
+                            : leftAlign ? text.PadRight(width) : text.PadLeft(width, zeroPad ? '0' : ' ');
                         break;
                     }
                 case 'd':
@@ -197,7 +198,7 @@ internal static class MessageFormatter
                         var (n, isNullArg) = TakeIntArg(arguments, ref argIndex, oneBasedArgIndex, length);
                         if (isNullArg)
                         {
-                            rendered = PadString("(null)", width, leftAlign);
+                            rendered = "(null)";
                             break;
                         }
                         var s = n.ToString(CultureInfo.InvariantCulture);
@@ -210,7 +211,7 @@ internal static class MessageFormatter
                         var (n, isNullArg) = TakeIntArg(arguments, ref argIndex, oneBasedArgIndex, length);
                         if (isNullArg)
                         {
-                            rendered = PadString("(null)", width, leftAlign);
+                            rendered = "(null)";
                             break;
                         }
                         var s = Unsigned(n, length).ToString(CultureInfo.InvariantCulture);
@@ -222,7 +223,7 @@ internal static class MessageFormatter
                         var (n, isNullArg) = TakeIntArg(arguments, ref argIndex, oneBasedArgIndex, length);
                         if (isNullArg)
                         {
-                            rendered = PadString("(null)", width, leftAlign);
+                            rendered = "(null)";
                             break;
                         }
                         var s = Convert.ToString((long)Unsigned(n, length), 8);
@@ -238,7 +239,7 @@ internal static class MessageFormatter
                         var (n, isNullArg) = TakeIntArg(arguments, ref argIndex, oneBasedArgIndex, length);
                         if (isNullArg)
                         {
-                            rendered = PadString("(null)", width, leftAlign);
+                            rendered = "(null)";
                             break;
                         }
                         var hex = Unsigned(n, length).ToString(typeChar == 'X' ? "X" : "x", CultureInfo.InvariantCulture);
@@ -362,7 +363,7 @@ internal static class MessageFormatter
             argIndex++;
             return ("(null)", true);
         }
-        var arg = RejectDecimal(arguments[argIndex++], oneBasedIndex);
+        var arg = arguments[argIndex++];
         if (arg.IsNull)
             return ("(null)", true);
         return arg.Type.Category != SqlTypeCategory.String
@@ -387,7 +388,7 @@ internal static class MessageFormatter
             argIndex++;
             return (0, true);
         }
-        var arg = RejectDecimal(arguments[argIndex++], oneBasedIndex);
+        var arg = arguments[argIndex++];
         if (arg.IsNull)
             return (0, true);
         return length switch
@@ -447,14 +448,35 @@ internal static class MessageFormatter
     }
 
     /// <summary>
-    /// Refuses a decimal substitution a specifier consumes with Msg 2748,
-    /// whose position counts RAISERROR's message, severity and state. The
-    /// statement refuses the other disallowed types whether consumed or not.
+    /// Whether a value of <paramref name="type"/> can be a substitution: an
+    /// integer but <c>bit</c>, a string, a binary value, or an exact number
+    /// named <c>numeric</c> (<paramref name="isNumeric"/>), as a literal is —
+    /// not one named <c>decimal</c> (probed 2027-01-01 against SQL Server 2025).
+    /// Another type is Msg 2748, whether or not a specifier reads it.
     /// </summary>
-    private static SqlValue RejectDecimal(SqlValue arg, int oneBasedIndex) =>
-        arg.Type is DecimalSqlType
-            ? throw SimulatedSqlException.SubstitutionParameterTypeNotAllowed(arg.Type.ToString()!, oneBasedIndex + 3)
-            : arg;
+    public static bool TakesType(SqlType type, bool isNumeric) =>
+        (type.Category == SqlTypeCategory.Integer && type is not BitSqlType)
+        || type is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or SystemNameSqlType or VarbinarySqlType or BinarySqlType
+        || (isNumeric && type is DecimalSqlType);
+
+    /// <summary>
+    /// <paramref name="value"/> as the formatter reads it: a <c>numeric</c> is
+    /// the bigint its fraction is cut from, and 0 where that is none (probed
+    /// 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public static SqlValue AsSubstitution(SqlValue value)
+    {
+        if (value.Type is not DecimalSqlType)
+            return value;
+        try
+        {
+            return value.CoerceTo(SqlType.BigInt);
+        }
+        catch (Exception overflow) when (overflow is OverflowException or SimulatedSqlException)
+        {
+            return SqlValue.FromInt64(0);
+        }
+    }
 
     /// <summary>
     /// Reads the next argument as a <c>*</c> width or precision: a tinyint /
@@ -467,11 +489,6 @@ internal static class MessageFormatter
             throw SimulatedSqlException.RaiserrorTypeMismatch(oneBasedIndex);
         return (int)TakeIntArg(arguments, ref argIndex, oneBasedIndex, IntegerLength.Int).value;
     }
-
-    private static string PadString(string s, int width, bool leftAlign) =>
-        width <= 0 || s.Length >= width
-            ? s
-            : leftAlign ? s.PadRight(width) : s.PadLeft(width);
 
     /// <summary>
     /// Lays out a number: <paramref name="prefix"/> (its sign or <c>0x</c>),

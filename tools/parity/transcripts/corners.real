@@ -1,0 +1,1423 @@
+## corners 1 the compound concatenation #4fb98490
+(ab)
+(ab)
+(NULL)
+(abc)
+(0x1A2B)
+402/16/1 L1
+(12)
+(1é)
+
+(1,xy,1) ; (2,NULL,2)
+(1,xyy1,1) ; (2,NULL,2)
+402/16/1 L1
+(xyy1z) ; (1,xyy1z,1) ; (2,NULL,2)
+(axyy1z)
+
+(1,xyy1z!,1) ; (2,NULL,2)
+102/15/1 L1
+102/15/1 L1
+(NULL)
+102/15/1 L1
+(NULL)
+(NULL)
+
+(True)
+(a1)
+(ab,a1)
+402/16/1 L1
+(xyy1z!q) ; (NULL)
+402/16/1 L1
+(abcd)
+
+102/15/1 L1
+102/15/1 L1
+
+208/16/1 L1
+
+208/16/1 L1 pc
+(abc)
+(ab)
+102/15/1 L1
+## corners 2 the compound concatenation with a DEFAULT #f05347b5
+
+
+(ab,1)
+10708/15/1 L1
+10708/15/1 L1
+102/15/1 L1
+102/15/1 L1
+
+(abq)
+
+(ab,)
+
+(ab,1)
+(abc)
+102/15/1 L1
+## corners 3 a MERGE over a table its batch makes #92d863b6
+(4,5)
+264/16/1 L1
+10708/15/1 L1
+(5,6)
+## corners 4 FORMATMESSAGE, each specifier with each type #d42386a4
+(<5>)
+(<-5>)
+(<5>)
+(<5>)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(<(null)>)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+(<5>)
+(<5>)
+2748/16/1 L1
+(<(null)>)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(<xy>)
+(<xy>)
+(<(null)>)
+(<xy   >)
+2748/16/1 L1
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+(<(null)>)
+(<xy>)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(<xy>)
+2748/16/1 L1
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+2748/16/1 L1
+(<5>,<-5>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<-5>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<4294967291>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<37777777773>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<fffffffb>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<FFFFFFFB>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(E,E,E,E,E)
+(E,E,E,<xy>,<xy>)
+2748/16/1 L1
+(<(null)>,<xy>,E,<xy>)
+(<5>,<-5>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<-5>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(E,E,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(E,E,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<4294967291>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,<xy>,<xy>)
+2748/16/1 L1
+(<(null)>,<xy>,E,<xy>)
+(E,E,E,E,<5>)
+(<-5>,<3000000000>,<-3000000000>,E,E)
+2748/16/1 L1
+(<(null)>,E,<0>,E)
+(E,E,E,E,<5>)
+(<-5>,<3000000000>,<-3000000000>,E,E)
+2748/16/1 L1
+(<(null)>,E,<0>,E)
+(E,E,E,E,<5>)
+(<18446744073709551611>,<3000000000>,<18446744070709551616>,E,E)
+2748/16/1 L1
+(<(null)>,E,<0>,E)
+(E,E,E,E,<5>)
+(<fffffffffffffffb>,<b2d05e00>,<ffffffff4d2fa200>,E,E)
+2748/16/1 L1
+(<(null)>,E,<0>,E)
+(E,E,E,E,<5>)
+(<1777777777777777777773>,<26264057000>,<1777777777751513721000>,E,E)
+2748/16/1 L1
+(<(null)>,E,<0>,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(<    5>,<   -5>,<    5>,<    5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5    >,<-5   >,<5    >,<5    >,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<00005>,<-0005>,<00005>,<00005>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<+5>,<-5>,<+5>,<+5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<005>,<-005>,<005>,<005>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(E,E,E,E,E)
+(E,E,E,<xy>,<xy>)
+2748/16/1 L1
+(<(null)>,<xy>,E,<xy>)
+(<   5>,<  -5>,<   5>,<   5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<0x5>,<0xfffffffb>,<0x5>,<0x5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<05>,<037777777773>,<05>,<05>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(<5>,<-5>,<5>,<5>,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(<(null)>,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(<%>,<%>,<%>,<%>,<%>)
+(<%>,<%>,<%>,<%>,<%>)
+2748/16/1 L1
+(<%>,<%>,<%>,<%>)
+(E,E,E,E,E)
+(E,E,E,<   xy>,<   xy>)
+2748/16/1 L1
+(<(null)>,<   xy>,E,<   xy>)
+(E,E,E,E,E)
+(E,E,E,<xy   >,<xy   >)
+2748/16/1 L1
+(<(null)>,<xy   >,E,<xy   >)
+(E,E,E,E,E)
+(E,E,E,<>,<>)
+2748/16/1 L1
+(<(null)>,<>,E,<>)
+(E,E,E,E,<           5>)
+(<          -5>,<  3000000000>,< -3000000000>,E,E)
+2748/16/1 L1
+(<(null)>,E,<           0>,E)
+(E,E,E,E,<5           >)
+(<-5          >,<3000000000  >,<-3000000000 >,E,E)
+2748/16/1 L1
+(<(null)>,E,<0           >,E)
+(E,E,E,E,<000000000005>)
+(<-00000000005>,<003000000000>,<-03000000000>,E,E)
+2748/16/1 L1
+(<(null)>,E,<000000000000>,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+(E,E,E,E,E)
+(E,E,E,E,E)
+2748/16/1 L1
+(E,E,E,E)
+## corners 5 FORMATMESSAGE, its corners #4df6d9f7
+(5)
+(5)
+(3000000000)
+(3000000000)
+(3000000000)
+(-3000000000)
+(3000000000)
+(9223372036854775807)
+(0)
+(-9223372036854775808)
+(0)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(2147483647)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+((null)|)
+((null)|)
+((null)|)
+((null)|)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(+5)
+(+5)
+(5    |)
+(5|)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(    x|)
+(xy|)
+(xyz|)
+(0005|)
+(  0005|)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(  005|)
+(  005|)
+(010)
+(00010)
+(0)
+(0x0000ff)
+(0XFF)
+(|)
+(0000x|)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(100%)
+(100(null)ure)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+( )
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(x)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(33752069)
+(ffffffff)
+(4294967295)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(65531)
+(fffb)
+(fffffffb)
+(é 日)
+(日)
+(a (null))
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(NULL)
+2748/16/1 L1
+2748/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+(1 2 3)
+2748/16/1 L1
+(          00000000000000000005|)
+(                                                                                                                                                                                                                                                                                                           5)
+(2047)
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+## corners 6 FORMATMESSAGE and RAISERROR over numeric and decimal #4d3180d7
+(5)
+(5)
+(-5)
+(6)
+(1000000000000000000)
+(0)
+(3000000000)
+((null))
+
+(5)
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1 ; 2748/16/1 L1
+2748/16/1 L1
+2748/16/1 L1
+(Cannot specify decimal data type (parameter 1) as a substitution parameter.,0)
+2748/16/1 L1 pf
+2812/16/62 L1
+2748/16/1 L1
+2748/16/1 L1
+(NULL)
+50000/0/1 L1 3000000000|(null)
+2748/16/1 L1
+50000/0/1 L1 5|(null)
+2748/16/1 L1
+2748/16/1 L1
+2786/16/1 L1
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1 0000x|
+(0000x|)
+50000/0/1 L1 x    |
+(x    |)
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1 5
+(5)
+50000/0/1 L1 0
+(0)
+50000/0/1 L1 -9223372036854775808
+(-9223372036854775808)
+2786/16/1 L1
+(Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode because there was error during formatting. Tracing, ETW, notifications etc are skipped.\r\n)
+50000/0/1 L1 5|
+(5|)
+50000/0/1 L1 xyzzy|
+(xyzzy|)
+50000/0/1 L1 000xyzzy|
+(000xyzzy|)
+50000/0/1 L1 00010
+(00010)
+50000/0/1 L1 (null)|
+((null)|)
+50000/0/1 L1  
+## corners 7 a time zone offset from text, and a long message #631c021a
+8152/16/4 L1
+(xxxxxx,xxx...,yyy...)
+(840,0,-30)
+(310)
+241/16/1 L1
+(NULL)
+241/16/1 L1
+(60,+00:00,10)
+(19,5,10)
+(310) ; (NULL) ; (0)
+(2047)
+8152/16/4 L1
+8152/16/4 L1
+8152/16/10 L1
+(2047)
+50000/0/1 L1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx … 2060 characters, 15a00709
+(2047)
+8152/16/4 L1
+8152/16/4 L1
+## corners 8 a cursor, where its errors are #387c200f
+
+207/16/1 L2
+208/16/1 L2
+16915/16/1 L5
+
+207/16/1 L4
+207/16/1 L4
+(1) ; 16916/16/1 L1
+137/15/2 L5
+16905/16/1 L4
+8134/16/1 L3 ; 16917/16/2 L4
+8134/16/1 L4
+102/15/1 L2
+207/16/1 L3
+1048/15/1 L3
+207/16/1 L4
+## corners 9 FETCH into what is not declared #8cd4ec43
+
+137/15/2 L1
+16916/16/1 L1
+
+
+137/15/2 L1
+137/15/2 L1
+137/15/2 L1
+137/15/2 L1
+137/15/2 L1
+137/15/2 L1 p
+137/16/1 L1
+137/15/2 L1
+137/15/2 L1
+137/15/2 L1
+
+## corners 10 a structure refused compiling, in a TRY and in a call #aa6bdb20
+
+
+
+7712/0/1 L1
+2705/16/4 L1
+2705/16/4 L1 ; (2705)
+2705/16/4 L1
+(1)
+
+2705/16/4 L1 p0 ; (2705)
+(2705)
+2705/16/4 L1
+4902/16/1 L1
+4902/16/1 L1 ; (4902)
+4902/16/1 L1
+(1)
+
+4902/16/1 L1 p1 ; (4902)
+(4902)
+4902/16/1 L1
+2715/16/6 L1
+2715/16/6 L1 ; (2715)
+2715/16/6 L1
+(0)
+
+2715/16/6 L1 p2 ; (2715)
+(2715)
+2715/16/6 L1
+4909/16/1 L1
+4909/16/1 L1 ; (4909)
+4909/16/1 L1
+(1)
+
+4909/16/1 L1 p3 ; (4909)
+(4909)
+4909/16/1 L1
+2705/16/4 L1
+2705/16/4 L1 ; (2705)
+2705/16/4 L1
+(1)
+
+2705/16/4 L1 p4 ; (2705)
+(2705)
+2705/16/4 L1
+1731/16/1 L1
+1731/16/1 L1 ; (1731)
+1731/16/1 L1
+(0)
+
+1731/16/1 L1 p5 ; (1731)
+(1731)
+1731/16/1 L1
+13501/16/3 L1
+13501/16/3 L1 ; (13501)
+13501/16/3 L1
+(0)
+
+13501/16/3 L1 p6 ; (13501)
+(13501)
+13501/16/3 L1
+13587/16/3 L1
+13587/16/3 L1 ; (13587)
+13587/16/3 L1
+(0)
+
+13587/16/3 L1 p7 ; (13587)
+(13587)
+13587/16/3 L1
+16007/16/0 L1
+16007/16/0 L1 ; (16007)
+16007/16/0 L1
+(0)
+
+16007/16/0 L1 p8 ; (16007)
+(16007)
+16007/16/0 L1
+13599/16/1 L1
+13599/16/1 L1 ; (13599)
+13599/16/1 L1
+(0)
+
+13599/16/1 L1 p9 ; (13599)
+(13599)
+13599/16/1 L1
+13597/16/2 L1
+13597/16/2 L1 ; (13597)
+13597/16/2 L1
+(0)
+
+13597/16/2 L1 p10 ; (13597)
+(13597)
+13597/16/2 L1
+13744/15/1 L1
+13744/15/1 L1 ; (13744)
+13744/15/1 L1
+(0)
+13744/15/1 L1 p11
+2812/16/62 L1 ; (2812)
+(2812)
+13744/15/1 L1
+10735/15/1 L1
+10735/15/1 L1 ; (10735)
+10735/15/1 L1
+(0)
+10735/15/1 L1 p12
+2812/16/62 L1 ; (2812)
+(2812)
+10735/15/1 L1
+10612/16/1 L1
+10612/16/1 L1 ; (10612)
+10612/16/1 L1
+(0)
+10612/16/1 L1 p13
+2812/16/62 L1 ; (2812)
+(2812)
+10612/16/1 L1
+10611/16/1 L1
+10611/16/1 L1 ; (10611)
+10611/16/1 L1
+(0)
+10611/16/1 L1 p14
+2812/16/62 L1 ; (2812)
+(2812)
+10611/16/1 L1
+207/16/1 L1
+207/16/1 L1 ; (207)
+207/16/1 L1
+(0)
+207/16/1 L1 p15
+2812/16/62 L1 ; (2812)
+(2812)
+207/16/1 L1
+10609/16/1 L1
+10609/16/1 L1 ; (10609)
+10609/16/1 L1
+(0)
+
+10609/16/1 L1 p16 ; (10609)
+(10609)
+10609/16/1 L1
+11426/16/1 L1
+11426/16/1 L1 ; (11426)
+11426/16/1 L1
+(0)
+
+11426/16/1 L1 p17 ; (11426)
+(11426)
+11426/16/1 L1
+11418/16/2 L1
+11418/16/2 L1 ; (11418)
+11418/16/2 L1
+(0)
+
+11418/16/2 L1 p18 ; (11418)
+(11418)
+11418/16/2 L1
+2703/16/2 L1
+2703/16/2 L1 ; (2703)
+2703/16/2 L1
+(0)
+
+2703/16/2 L1 p19 ; (2703)
+(2703)
+2703/16/2 L1
+2705/16/3 L1
+2705/16/3 L1 ; (2705)
+2705/16/3 L1
+(0)
+
+2705/16/3 L1 p20 ; (2705)
+(2705)
+2705/16/3 L1
+2715/16/6 L1
+2715/16/6 L1 ; (2715)
+2715/16/6 L1
+(0)
+
+2715/16/6 L1 p21 ; (2715)
+(2715)
+2715/16/6 L1
+207/16/1 L1
+207/16/1 L1 ; (207)
+207/16/1 L1
+(0)
+
+207/16/1 L1 p22 ; (207)
+(1750)
+207/16/1 L1
+207/16/1 L1
+207/16/1 L1 ; (207)
+207/16/1 L1
+(0)
+
+207/16/1 L1 p23 ; (207)
+(207)
+207/16/1 L1
+(4924,0) ; (end)
+4924/16/1 L1
+(4924,-1) ; (1) ; 3998/16/1 L1
+(0)
+
+4924/16/1 L1 p24
+(4924)
+4924/16/1 L1
+8110/16/0 L1 ; 8111/16/1 L1 ; 1750/16/0 L1
+8110/16/0 L1 ; 8111/16/1 L1 ; 1750/16/0 L1 ; (1750)
+8110/16/0 L1 ; 8111/16/1 L1 ; 1750/16/0 L1
+(0)
+
+8110/16/0 L1 p25 ; 8111/16/1 L1 p25 ; 1750/16/0 L1 p25 ; (1750)
+(8110)
+8110/16/0 L1 ; 8111/16/1 L1 ; 1750/16/0 L1
+(1913,0) ; (end)
+1913/16/1 L1
+(1913,-1) ; (1) ; 3998/16/1 L1
+(0)
+
+1913/16/1 L1 p26
+(1913)
+1913/16/1 L1
+(1911,0) ; (end)
+1911/16/1 L1
+(1911,-1) ; (1) ; 3998/16/1 L1
+(0)
+
+1911/16/1 L1 p27
+(1911)
+1911/16/1 L1
+(2727,0) ; (end)
+2727/11/1 L1
+(2727,-1) ; (1) ; 3998/16/1 L1
+(0)
+
+2727/11/1 L1 p28
+(2727)
+2727/11/1 L1
+## corners 11 a sequence refused, an INSTEAD OF insert, a default through a join view #57780be7
+
+(10)
+
+
+
+
+
+(11700,0) ; (end)
+(before) ; 11700/16/1 L1
+(11700,-1) ; 3998/16/1 L1
+
+
+
+
+(11702,0) ; (end)
+(before) ; 11702/16/2 L1
+(11702,-1) ; 3998/16/1 L1
+
+
+
+
+(243,0) ; (end)
+(before) ; 243/16/1 L1
+(243,-1) ; 3998/16/1 L1
+
+
+
+
+(11703,0) ; (end)
+(before) ; 11703/16/1 L1
+(11703,-1) ; 3998/16/1 L1
+
+
+
+
+(11705,0) ; (end)
+(before) ; 11705/16/1 L1
+(11705,-1) ; 3998/16/1 L1
+
+
+
+
+(11706,0) ; (end)
+(before) ; 11706/16/1 L1
+(11706,-1) ; 3998/16/1 L1
+
+
+
+
+(11708,0) ; (end)
+(before) ; 11708/16/1 L1
+(11708,-1) ; 3998/16/1 L1
+
+
+
+
+(11700,0) ; (end)
+(before) ; 11700/16/1 L1
+(11700,-1) ; 3998/16/1 L1
+
+
+
+
+(11703,0) ; (end)
+(before) ; 11703/16/1 L1
+(11703,-1) ; 3998/16/1 L1
+
+
+
+
+(11704,0) ; (end)
+(before) ; 11704/16/1 L1
+(11704,-1) ; 3998/16/1 L1
+
+
+
+
+(11704,0) ; (end)
+(before) ; 11704/16/1 L1
+(11704,-1) ; 3998/16/1 L1
+
+
+
+
+(11706,0) ; (end)
+(before) ; 11706/16/1 L1
+(11706,-1) ; 3998/16/1 L1
+
+
+
+
+(11708,0) ; (end)
+(before) ; 11708/16/1 L1
+(11708,-1) ; 3998/16/1 L1
+
+
+
+
+(15151,0) ; (end)
+(before) ; 15151/16/1 L1
+(15151,-1) ; 3998/16/1 L1
+
+
+
+
+11715/15/1 L1
+11715/15/1 L1
+11715/15/1 L1
+
+11715/15/1 L1
+11715/15/1 L1 px
+
+11712/15/1 L1
+11712/15/1 L1
+11712/15/1 L1
+
+11712/15/1 L1
+11712/15/1 L1 px
+
+(11708,0) ; (end)
+(before) ; 11708/16/1 L1
+(11708,-1) ; 3998/16/1 L1
+
+
+
+
+(1,2,3)
+213/16/1 L1
+213/16/1 L1
+(0,2,NULL)
+(1,2,3)
+(1,2,3)
+(0,NULL,NULL)
+273/16/1 L1
+(1,2,3,4)
+213/16/1 L1
+(1,2,3)
+213/16/1 L1
+
+(1,1,7)
+(1,NULL,7)
+(NULL)
+(1,NULL,7)
+
+
+
+## corners 12 an INSTEAD OF insert, which columns it fills #42d72edd
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2,3)
+(NULL,2,3)
+(1,2,NULL)
+213/16/1 L1
+213/16/1 L1
+(1,2,3)
+(NULL,2,3)
+(1,2,NULL)
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+273/16/1 L1
+273/16/1 L1
+(1,2,NULL)
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2,3)
+(NULL,2,3)
+(1,2,NULL)
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+(1,2)
+213/16/1 L1
+213/16/1 L1
+213/16/1 L1
+## corners 13 an INSTEAD OF insert through another view #e04d7392
+
+
+
+
+
+
+(0/7/~)
+
+(0/~/~)
+213/16/1 L1
+(NULL)
+
+(5/7/8)
+
+(5/7/8)
+213/16/1 L1
+(NULL)
+
+(0/7/~)
+8101/16/1 L1
+(NULL)
+
+(0/7/~)
+8101/16/1 L1
+(NULL)
+
+(0/7/~)
+8101/16/1 L1
+(NULL)
+
+(5/7/~;6/8/~)
+
+(0/7/~)
+213/16/7 L1
+(NULL)
+213/16/1 L1
+(NULL)
+213/16/1 L1
+(NULL)
+213/16/1 L1
+(NULL)
+
+(5/7/8)
+
+(1/2/3;4/5/6)
+213/16/1 L1
+(NULL)
+## corners 14 modules over a disabled clustered index #a9d4f822
+
+
+8655/16/1 L1 p
+
+
+
+8655/16/1 L1
+8655/16/1 L1
+
+8655/16/1 L1 q
+
+
+8655/16/1 L1
+8655/16/1 L1
+## corners 15 base64 in OPENJSON #8e249fa2
+(0,0x)
+(0,0x)
+13612/16/5 L1
+(3,0xCF3CF3)
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+(3,0x616263)
+(3,0x616263)
+(3,0x616263)
+13612/16/5 L1
+(2,0x6162)
+13612/16/5 L1
+(1,0x61)
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+13612/16/5 L1
+(0,0x)
+13612/16/5 L1
+(0,0x)
+13612/16/5 L1
+13612/16/5 L1
+(0,0x)
+(0,0x)
+13613/16/5 L1
+13613/16/5 L1
+(0)
+(0x616263)
+## corners 16 base64 in OPENJSON, its states #6228cb3a
+13613/16/2 L1
+13613/16/2 L1
+13613/16/2 L1
+(8)
+13613/16/5 L1
+13613/16/1 L1
+13613/16/1 L1
+13613/16/1 L1
+13613/16/1 L1
+13613/16/1 L1
+13613/16/1 L1
+## corners 17 an insert through a view with a computed column #ee196f28
+
+
+
+
+
+
+
+
+213/16/1 L1
+271/16/1 L1
+271/16/1 L1
+213/16/1 L1
+271/16/1 L1
+213/16/1 L1
+271/16/1 L1
+213/16/1 L1
+
+
+8101/16/1 L1
+
+213/16/1 L1
+271/16/1 L1
+271/16/1 L1
+213/16/1 L1
+
+
+8101/16/1 L1
+213/16/1 L1
+4406/16/1 L1
+4405/16/1 L1
+
+4405/16/1 L1
+
+213/16/1 L1
+213/16/1 L1
+
+213/16/1 L1
+
+213/16/1 L1
+
+208/16/1 L1
+271/16/1 L1 ; 4406/16/1 L1
+213/16/1 L1
+213/16/1 L1 pv
+2812/16/62 L1
+271/16/1 L1
+271/16/1 L1
+515/16/2 L1 ; 3621/0/0 L1
+(21,2,22) ; (23,2,24) ; (31,1,32)
+(1,2) ; (7,1)
+(1,5) ; (2,7)
+
+213/16/1 L1
+271/16/1 L1
+213/16/1 L1
+213/16/1 L1
+110/15/1 L1
+213/16/1 L1
+273/16/1 L1
+13536/16/1 L1
+213/16/1 L1
+8101/16/1 L1
+102/15/1 L1
+
+213/16/1 L1
+213/16/1 L1
+4406/16/1 L1
+213/16/1 L1
+
+## corners 18 an update through a join view, its types #312b5b2e
+
+
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+257/16/3 L1
+
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+271/16/1 L1
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1
+206/16/2 L1 pj
+206/16/2 L1
+## corners 19 a schema collection in use, xml styles, spatial arguments #b6b03ee4
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+2789/16/2 L1 ; 1750/16/0 L1
+6328/16/1 L1
+6328/16/1 L1
+
+6328/16/1 L1
+6328/16/1 L1
+6328/16/1 L1
+
+6358/16/1 L1
+(<a>1</a>) ; (NULL)
+(<a>1</a>) ; (NULL)
+(<a>1</a>) ; (NULL)
+(<a>1</a>) ; (NULL)
+6358/16/1 L1
+6358/16/1 L1
+6358/16/1 L1
+6358/16/1 L1
+
+6358/16/1 L1
+(0xFFFE3C0061003E0031003C002F0061003E00) ; (NULL)
+(NULL) ; (NULL)
+(<a>1</a>) ; (NULL)
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+6506/16/10 L1
+258/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+174/15/1 L1
+2264/16/1 L1
+2248/16/1 L1
+2264/16/1 L1
+2210/16/1 L1
+(after)
+2740/16/1 L1 ; (after)
+2740/16/1 L1
+(2740)
+2740/16/1 L1 ; (after,1)
+
+2528/0/1 L1 ; (after)
+2767/16/1 L1 ; 2528/0/1 L1
+(after)
+7630/15/2 L1 ; (after)
+## corners 20 a database prefix #e70d82be
+
+
+(166,1,'CREATE SEQUENCE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE SEQUENCE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE SYNONYM' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE RULE' does not allow specifying the database name as a prefix to the object name.)
+(117,1,The object name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+(166,1,'CREATE DEFAULT' does not allow specifying the database name as a prefix to the object name.)
+(117,1,The queue name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+(117,2,The xml schema collection name 'd.dbo.x' contains more than the maximum number of prefixes. The maximum is 1.)
+(117,2,The type name 'd.dbo.x' contains more than the maximum number of prefixes. The maximum is 1.)
+(166,1,'DROP SEQUENCE' does not allow specifying the database name as a prefix to the object name.)
+(117,1,The object name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+(166,1,'DROP SYNONYM' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP RULE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP DEFAULT' does not allow specifying the database name as a prefix to the object name.)
+(117,2,The xml schema collection name 'd.dbo.x' contains more than the maximum number of prefixes. The maximum is 1.)
+(117,2,The xml schema collection name 'd.dbo.x' contains more than the maximum number of prefixes. The maximum is 1.)
+(117,2,The type name 'd.dbo.x' contains more than the maximum number of prefixes. The maximum is 1.)
+(166,1,'DROP VIEW' does not allow specifying the database name as a prefix to the object name.)
+(117,1,The object name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+(166,1,'DROP PROCEDURE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP PROCEDURE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP FUNCTION' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP TRIGGER' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP TRIGGER' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP VIEW' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP VIEW' does not allow specifying the database name as a prefix to the object name.)
+(2702,2,Database 'd' does not exist.)
+(117,1,The object name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+(2702,2,Database 'b' does not exist.)
+(117,1,The index name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+2701/0/99 L1 ; (3701,5,Cannot drop the procedure '#p', because it does not exist or you do not have permission.)
+2701/0/99 L1 ; (3701,5,Cannot drop the table '#p', because it does not exist or you do not have permission.)
+(166,1,'CREATE/ALTER PROCEDURE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE/ALTER VIEW' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE/ALTER FUNCTION' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE/ALTER TRIGGER' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE/ALTER VIEW' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP VIEW' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'CREATE SEQUENCE' does not allow specifying the database name as a prefix to the object name.)
+(166,1,'DROP AGGREGATE' does not allow specifying the database name as a prefix to the object name.)
+(117,1,The queue name 'a.b.c.x' contains more than the maximum number of prefixes. The maximum is 2.)
+(166,1,'DROP VIEW' does not allow specifying the database name as a prefix to the object name.)
+(117,1,The MESSAGE TYPE name 'a.b' contains more than the maximum number of prefixes. The maximum is 0.)
+~
+(1)
+~
+(1)
+## corners 21 names of three and four parts #e3de2b87
+
+166/15/1 L12
+166/15/1 L12
+117/15/1 L1
+166/15/1 L1
+166/15/1 L1
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+117/15/1 L1
+15151/16/1 L1
+117/15/1 L1
+117/15/1 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+2702/16/2 L1
+117/15/1 L1
+117/15/1 L1
+166/15/1 L12
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+15151/16/1 L1
+117/15/1 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+117/15/2 L1
+3701/11/5 L1
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+117/15/1 L1
+117/15/1 L1
+166/15/1 L12
+117/15/1 L1
+## corners 22 what the describing and document procedures raise #e7ee10f0
+(7202)
+(7202)
+(7202)
+(15015)
+!-2/11/0 L0
+(15009)
+(201,Procedure or function 'sp_xml_preparedocument' expects parameter '@hdocument', which was not supplied.)
+(201,Procedure or function 'sp_xml_removedocument' expects parameter '@hdocument', which was not supplied.)
+(1)
+(3)
+591/16/58 L1 sp_xml_preparedocument
+(5)
+591/16/58 L1 sp_xml_preparedocument
+591/16/58 L1 sp_xml_preparedocument
+6607/16/5 L1 sp_xml_removedocument
+
+(207)
+(False,1,a,True,56,int,4,10,0,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,False,False,False,NULL,NULL,NULL,NULL,NULL,False,NULL,True,False,False,NULL,NULL,NULL,38,4,NULL,NULL)
+(11501)
+(11529)
+(2715)
+(2715)
+(11529)
+(11501)

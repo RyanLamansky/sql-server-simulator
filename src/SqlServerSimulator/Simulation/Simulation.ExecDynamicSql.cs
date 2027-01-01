@@ -1255,12 +1255,12 @@ partial class Simulation
     /// called body on a name it resolved as it ran and goes to the client, when
     /// it leaves <c>@@TRANCOUNT</c> other than <paramref name="entered"/>: at
     /// the error's line, and <c>@@ERROR</c> reads 266. None where a <c>TRY</c>
-    /// catches the error or <c>XACT_ABORT</c> rolls back (probed 2027-01-01
+    /// catches the error or it rolls back, as under <c>XACT_ABORT</c> (probed 2027-01-01
     /// against SQL Server 2025).
     /// </summary>
     private static SimulatedSqlException? TranCountBehind(SimulatedDbConnection connection, SimulatedSqlException error, int entered, string procedure)
     {
-        if (!IsDeferredCompileError(error) || connection.OpenTryFrames > 0 || connection.XactAbort || !connection.ReportsTranCount(entered))
+        if (!IsDeferredCompileError(error) || error.AbortsAsUnderXactAbort || connection.OpenTryFrames > 0 || connection.XactAbort || !connection.ReportsTranCount(entered))
             return null;
         var mismatch = SimulatedSqlException.TransactionCountMismatch(entered, connection.OpenTranCount, procedure);
         mismatch.PreserveDiagnostics(error.Errors[0].LineNumber, procedure);

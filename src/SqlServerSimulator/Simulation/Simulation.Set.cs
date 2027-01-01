@@ -1273,7 +1273,7 @@ partial class Simulation
     /// on the assignment-operator slot of a SET / UPDATE-SET statement.
     /// Returns <c>'='</c> for a plain assignment (one token consumed), the
     /// arithmetic char for compound (<c>+ - * / % &amp; | ^</c>, two tokens
-    /// consumed), or <c>null</c> when the position isn't a recognized
+    /// consumed) or <see cref="TwoSidedExpression.ConcatenationOp"/>, or <c>null</c> when the position isn't a recognized
     /// assignment operator (caller raises Msg 102). Compound forms require
     /// the arith char and the trailing <c>=</c> to be adjacent in source
     /// (no intervening whitespace) — probe-confirmed against SQL Server 2025.
@@ -1282,15 +1282,7 @@ partial class Simulation
     /// onto the RHS first token.
     /// </summary>
     private static char? TryConsumeAssignmentOperator(ParserContext context) =>
-        context.Token is not Operator first
-            ? null
-            : first.Character == '='
-                ? '='
-                : first.Character is not ('+' or '-' or '*' or '/' or '%' or '&' or '|' or '^')
-                    ? null
-                    : context.GetNextRequired() is not Operator { Character: '=' } second || second.StartIndex != first.EndIndex
-                        ? null
-                        : first.Character;
+        context.Token is Operator { Character: '=' } ? '=' : TwoSidedExpression.TryReadCompoundOp(context);
 
     /// <summary>
     /// Parses <c>SET IDENTITY_INSERT &lt;table&gt; ON|OFF</c>. ON sets the
