@@ -87,6 +87,31 @@ internal sealed class RawTdsClient : IAsyncDisposable
         return (client, encryption);
     }
 
+    /// <summary>
+    /// Connects as a TDS 7.x client that can't encrypt, or with a null
+    /// <paramref name="encryption"/> one that doesn't speak of it, its login in
+    /// the clear. Returns the encryption the server answered with, null for
+    /// none, and the login's response.
+    /// </summary>
+    public static async Task<(RawTdsClient Client, byte? Encryption, byte[] LoginResponse)> ConnectWithoutTlsAsync(SimulatedNetworkListener listener, string database, byte? encryption, CancellationToken cancellationToken)
+    {
+        var tcp = new TcpClient();
+        await tcp.ConnectAsync("127.0.0.1", listener.Port, cancellationToken);
+        var client = new RawTdsClient(tcp, tcp.GetStream());
+        // VERSION, ENCRYPTION when given, TERMINATOR.
+        byte[] request = encryption is { } asked
+            ? [0x00, 0x00, 0x0B, 0x00, 0x06, 0x01, 0x00, 0x11, 0x00, 0x01, 0xFF, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, asked]
+            : [0x00, 0x00, 0x06, 0x00, 0x06, 0xFF, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00];
+        var prelogin = await client.SendAsync(Tds.PacketPrelogin, request, cancellationToken);
+        byte? answered = null;
+        for (var option = 0; prelogin[option] != Tds.PreloginTerminator; option += 5)
+        {
+            if (prelogin[option] == Tds.PreloginEncryption)
+                answered = prelogin[BinaryPrimitives.ReadUInt16BigEndian(prelogin.AsSpan(option + 1))];
+        }
+        return (client, answered, await client.SendAsync(Tds.PacketLogin7, Login7("sa", "anything", database), cancellationToken));
+    }
+
     /// <summary>Sends a SQL batch, with a transaction-descriptor ALL_HEADERS ahead of its text.</summary>
     public Task<byte[]> BatchAsync(string sql, CancellationToken cancellationToken) =>
         this.SendAsync(Tds.PacketSqlBatch, [.. AllHeaders(), .. Encoding.Unicode.GetBytes(sql)], cancellationToken);

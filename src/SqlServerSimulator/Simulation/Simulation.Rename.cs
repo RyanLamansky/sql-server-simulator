@@ -175,7 +175,9 @@ partial class Simulation
         {
             // A statistic goes by its new name already (probed 2027-01-01).
             var columnSchema = parts.Length >= 3 ? parts[^3] : Database.DefaultSchemaName;
-            RecordDdlEvent(batch.Parser, "RENAME", columnSchema, objectType == "STATISTICS" ? newName : leaf, objectType, parts[^2], "TABLE", trailingElements: trailing);
+            RecordDdlEvent(batch.Parser, "RENAME", columnSchema, objectType == "STATISTICS" ? newName : leaf, objectType, parts[^2],
+                TrySplitTableAndLeaf(objName, out var parent, out _) && batch.TryResolveSchema(parent, out var parentSchema) && parentSchema.Views.ContainsKey(parent.Leaf) ? "VIEW" : "TABLE",
+                trailingElements: trailing);
             return;
         }
         var schemaName = parts.Length >= 2 ? parts[^2] : Database.DefaultSchemaName;
@@ -396,8 +398,13 @@ partial class Simulation
 
     private void RenameColumn(BatchContext batch, string objName, string newName, string kind)
     {
-        if (!TrySplitTableAndLeaf(objName, out var tableName, out var columnName)
-            || !TryResolveRenameParent(batch, tableName, out var table))
+        if (TrySplitTableAndLeaf(objName, out var tableName, out var columnName) && TryResolveRenameView(batch, tableName, out var view))
+        {
+            this.RenameViewColumn(batch, view, objName, columnName, newName, kind);
+            return;
+        }
+
+        if (columnName.Length == 0 || !TryResolveRenameParent(batch, tableName, out var table))
         {
             throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind);
         }
@@ -473,6 +480,37 @@ partial class Simulation
         }
         table.Columns[ordinal].Name = newName;
         BumpSchemaVersion();
+    }
+
+    /// <summary>
+    /// Renames a column of a view: what it is read by and the catalog calls it,
+    /// its definition staying as it is. One a schema-bound module reads or an
+    /// index of the view is keyed on is Msg 15336 (probed 2027-01-01 against
+    /// SQL Server 2025).
+    /// </summary>
+    private void RenameViewColumn(BatchContext batch, View view, string objName, string columnName, string newName, string kind)
+    {
+        batch.LockDefinition(view.Schema, view, timeoutEnds: DefinitionTimeout.Statement);
+        var columns = view.OutputColumns;
+        var ordinal = Array.FindIndex(columns, column => view.Names.Equals(column.Name, columnName));
+        if (ordinal < 0)
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind);
+        if (Array.FindIndex(columns, column => view.Names.Equals(column.Name, newName)) is >= 0 and var taken && taken != ordinal)
+            throw SimulatedSqlException.RenameDuplicateName(newName, kind);
+        if (SchemaBinding.ColumnReferencingModules(batch.CurrentDatabase, view, columnName).Count > 0
+            || view.Indexes.Exists(index => index.KeyFullOrdinals.AsSpan().Contains(ordinal)))
+        {
+            throw SimulatedSqlException.RenameParticipatesInEnforcedDependencies(objName, column: true);
+        }
+
+        batch.CurrentDatabase.RejectWriteWhenReadOnly();
+        HeapColumn[] renamed = [.. columns];
+        renamed[ordinal] = columns[ordinal].WithName(newName);
+        var (standing, definedNames) = (view.OutputColumns, view.DefinedColumnNames);
+        view.DefinedColumnNames ??= Array.ConvertAll(columns, static column => column.Name);
+        view.OutputColumns = renamed;
+        RecordDdlUndo(batch, () => (view.OutputColumns, view.DefinedColumnNames) = (standing, definedNames));
+        this.BumpSchemaVersion();
     }
 
     private void RenameIndex(BatchContext batch, string objName, string newName, string kind, string procedureName)
@@ -810,7 +848,7 @@ partial class Simulation
         if (!TryResolveRenameView(batch, parent, out var view))
             return null;
         var isViewIndex = view.Indexes.Exists(index => collation.Equals(index.Name, leaf));
-        return (false, isViewIndex, isViewIndex);
+        return (Array.Exists(view.OutputColumns, column => view.Names.Equals(column.Name, leaf)), isViewIndex, isViewIndex);
     }
 
     /// <summary>

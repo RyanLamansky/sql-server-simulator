@@ -436,8 +436,11 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// </summary>
     internal HeapColumn WithType(SqlType type) => this.With(this.IsPersisted, this.Nullable, this.IsHidden, type: type);
 
-    private HeapColumn With(bool persisted, bool nullable, bool hidden, IdentityState? identity = null, SqlType? type = null) =>
-        new(this.Name, type ?? this.Type, this.MaxLength, nullable, identity ?? this.Identity, this.Default, this.Computed, persisted,
+    /// <summary>This column under another name, every other attribute carried over.</summary>
+    internal HeapColumn WithName(string name) => this.With(this.IsPersisted, this.Nullable, this.IsHidden, name: name);
+
+    private HeapColumn With(bool persisted, bool nullable, bool hidden, IdentityState? identity = null, SqlType? type = null, string? name = null) =>
+        new(name ?? this.Name, type ?? this.Type, this.MaxLength, nullable, identity ?? this.Identity, this.Default, this.Computed, persisted,
             this.GeneratedAs, hidden, this.Collation, this.ComputedDefinition, this.IsRowGuidCol, this.SpelledNumeric)
         {
             ColumnId = this.ColumnId,

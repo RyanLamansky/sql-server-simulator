@@ -25,6 +25,7 @@ An `ALTER VIEW` / `PROCEDURE` / `FUNCTION` carries the module's column and param
 - `sp_dropextendedproperty` — drop (Msg 15217 on missing)
 
 The arguments bind positionally or by name to each procedure's own signature: `@name`, `@value` (absent from the drop), then the three `@levelNtype` / `@levelNname` pairs, with `@value` defaulting to NULL (probed 2026-09-25 against SQL Server 2025).
+A value of more than 7,500 bytes is Msg 15097, Microsoft's documented limit.
 Argument-name comparison drops the `@` prefix (the `AtPrefixedString` token's `Value` is already `@`-stripped).
 Target resolution routes through `ResolveExtendedPropertyTarget`.
 

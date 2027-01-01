@@ -183,17 +183,22 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             var clientEncryption = ParsePreloginEncryption(prelogin.Payload);
             var fedAuthRequested = ParsePreloginHasOption(prelogin.Payload, Tds.PreloginFedAuthRequired);
             var marsRequested = ParsePreloginMars(prelogin.Payload);
-            // A client that asks for none (Encrypt=False) has its login
-            // encrypted and nothing after it, as on a real server that doesn't
-            // force encryption.
-            var loginOnly = !strictEncryption && clientEncryption == Tds.EncryptOff;
-            await transport.WritePacketAsync(Tds.PacketTabularResult, BuildPreloginResponse(fedAuthRequested, marsRequested, loginOnly ? Tds.EncryptOff : Tds.EncryptRequired), endOfMessage: true, cancellationToken).ConfigureAwait(true);
-            var clearStream = transportStream;
-            if (!strictEncryption)
+            // The client's wish is answered in kind, as by a real server that
+            // doesn't force encryption (probed 2027-01-01 against SQL Server
+            // 2025): one that asks for none (Encrypt=False) has its login
+            // encrypted and nothing after it, and one that says it can't, or
+            // says nothing, sends even its login in the clear.
+            var encryption = strictEncryption ? Tds.EncryptRequired : clientEncryption switch
             {
-                if (clientEncryption == Tds.EncryptNotSupported)
-                    return;
-
+                null or Tds.EncryptOff or Tds.EncryptNotSupported => clientEncryption,
+                _ => Tds.EncryptOn,
+            };
+            var loginOnly = encryption == Tds.EncryptOff;
+            var encrypted = encryption is Tds.EncryptOn or Tds.EncryptRequired;
+            await transport.WritePacketAsync(Tds.PacketTabularResult, BuildPreloginResponse(fedAuthRequested, marsRequested, encryption), endOfMessage: true, cancellationToken).ConfigureAwait(true);
+            var clearStream = transportStream;
+            if (!strictEncryption && (loginOnly || encrypted))
+            {
                 var framing = new TlsHandshakeFramingStream(clearStream);
                 var ssl = new SslStream(framing, leaveInnerStreamOpen: false);
                 transportStream = ssl;
@@ -235,7 +240,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
 
             var login = Login7Request.Parse(loginMessage.Payload);
             if (login.PacketSize >= 512)
-                transport.PacketSize = GrantedPacketSize(login.PacketSize, encrypted: !loginOnly);
+                transport.PacketSize = GrantedPacketSize(login.PacketSize, encrypted);
 
             // The native json and vector types go to a client that asked for
             // them, at the highest version modeled (captured 2026-10-02 against
@@ -269,7 +274,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 simulation.ChangePassword(login.UserName, newPassword);
             transport.Spid = unchecked((ushort)this.connection!.Spid);
             this.connection.Transport = transport.Counters = new ConnectionTransport(
-                Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize, encrypted: !loginOnly);
+                Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize, encrypted);
             ParsePreloginTraceId(prelogin.Payload, this.connection.Transport);
             if (!this.TryFireLogonTriggers(writer))
             {
@@ -2167,7 +2172,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         }
     }
 
-    private static byte ParsePreloginEncryption(ReadOnlySpan<byte> payload)
+    /// <summary>The encryption a client's PRELOGIN asks for, null where it says nothing of it.</summary>
+    private static byte? ParsePreloginEncryption(ReadOnlySpan<byte> payload)
     {
         for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
         {
@@ -2179,7 +2185,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 return payload[offset];
         }
 
-        return Tds.EncryptNotSupported;
+        return null;
     }
 
     private static bool ParsePreloginHasOption(ReadOnlySpan<byte> payload, byte option)
@@ -2208,13 +2214,12 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         return false;
     }
 
-    private static byte[] BuildPreloginResponse(bool includeFedAuth, bool marsRequested, byte encryption)
+    private static byte[] BuildPreloginResponse(bool includeFedAuth, bool marsRequested, byte? encryption)
     {
         // Options: VERSION(6) ENCRYPTION(1) INSTOPT(1) THREADID(0) MARS(1)
         // [FEDAUTHREQUIRED(1)], each with a 5-byte descriptor, then the
-        // terminator, then the data region the offsets point into.
-        var optionCount = includeFedAuth ? 6 : 5;
-        var dataStart = (optionCount * 5) + 1;
+        // terminator, then the data region the offsets point into. ENCRYPTION
+        // answers a client that named it.
         var data = new List<(byte Token, byte[] Value)>
         {
             // VERSION = major, minor, build (big-endian u16), subbuild (u16,
@@ -2228,14 +2233,17 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     0,
                     0,
                 ]),
-            (Tds.PreloginEncryption, [encryption]),
+            (Tds.PreloginEncryption, [encryption ?? 0]),
             (Tds.PreloginInstance, [0]),
             (Tds.PreloginThreadId, []),
             (Tds.PreloginMars, [marsRequested ? (byte)1 : (byte)0]),
         };
         if (includeFedAuth)
             data.Add((Tds.PreloginFedAuthRequired, [0]));
+        if (encryption is null)
+            _ = data.RemoveAll(static option => option.Token == Tds.PreloginEncryption);
 
+        var dataStart = (data.Count * 5) + 1;
         var totalData = 0;
         foreach (var (_, value) in data)
             totalData += value.Length;

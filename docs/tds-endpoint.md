@@ -20,7 +20,7 @@ The default and `Mandatory` encrypt everything.
 `Encrypt=False` (`Optional`) encrypts the login alone, as real does unless it forces encryption: the listener answers `ENCRYPT_OFF`, the first packet of the LOGIN7 message goes inside TLS, and every packet after it, the rest of a longer login included, is in the clear (probed 2026-12-27 against SQL Server 2025, where a login sent wholly inside TLS fails once it needs a second packet, as here).
 Such a client checks no certificate, so it needs no `TrustServerCertificate`, and `sys.dm_exec_connections.encrypt_option` is `FALSE` for it.
 Oracles: `LoginOnlyEncryptionTests`, `LoginOnlyEncryptionRawTests`.
-A client that cannot do TLS at all (`ENCRYPT_NOT_SUP`) is disconnected after the prelogin response, where real takes its password in the clear: no session is without TLS from the start.
+A client that says it can't encrypt (`ENCRYPT_NOT_SUP`, which tedious sends for `encrypt: false`, Knex's default), or says nothing of it, is answered in kind and sends its login, password and all, in the clear, as on real (probed 2027-01-01).
 
 **`Encrypt=Strict` (TDS 8.0) ships**: the client opens with a bare TLS ClientHello negotiating ALPN `tds/8.0`, and every TDS packet — prelogin included — flows inside the TLS channel; the session routes on the first wire byte (TLS handshake record `0x16` vs cleartext PRELOGIN `0x12`).
 SqlClient **ignores `TrustServerCertificate` in strict mode** and always validates the certificate (chain + hostname), so a strict client must pin instead: export `SimulatedNetworkListener.ServerCertificate` (the presented certificate, public part only) to a file and reference it with the connection string's `ServerCertificate` keyword (empirically confirmed against SqlClient 7.0.2 — `TrustServerCertificate=True` alone fails strict with `UntrustedRoot` + hostname mismatch).
@@ -725,7 +725,7 @@ A real build number is load-bearing for SSMS's per-build client feature gates (A
 ## Divergences / deferred
 
 - Login INFO states are approximations.
-- MARS and TDS 8.0 / `Encrypt=Strict` ship (see [MARS](#mars-multiple-active-result-sets) below and the strict paragraph up top); no sessions without TLS from the start (`ENCRYPT_NOT_SUP`), no integrated auth (an SSPI/FedAuth login presents an empty SQL username, which under a non-empty registry fails as Msg 18456 rather than negotiating).
+- MARS and TDS 8.0 / `Encrypt=Strict` ship (see [MARS](#mars-multiple-active-result-sets) below and the strict paragraph up top); no integrated auth (an SSPI/FedAuth login presents an empty SQL username, which under a non-empty registry fails as Msg 18456 rather than negotiating).
 - Credential-enforcement edges not modeled: password expiration and lockout.
 - RPC parameters are gap-free in both directions: every input TYPE_INFO is accepted — TVP / UDT / `sql_variant` / `text` / `ntext` / `image` — every client value-stream column type (bulk / TVP) decodes through the shared `TdsWireValue` / `TdsColumnDecoder`, and output-direction UDT / `sql_variant` parameters write back as RETURNVALUE tokens (see [CLR-UDT / sql_variant parameters](#clr-udt--sql_variant-parameters)).
   Non-cursor well-known ProcIDs beyond the sp_execute/sp_prepare family are rejected with ERROR 50000 naming the id.

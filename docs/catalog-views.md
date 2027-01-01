@@ -566,7 +566,10 @@ Within a statement, a call of an inlined function runs once for each set of argu
   - A table or column a `WITH SCHEMABINDING` module references can't be renamed → **Msg 15336** (`Object '<objname>' cannot be renamed because the object participates in enforced dependencies.`, echoing `@objname` as passed); a column no schema-bound body names renames fine — see [`programmable.md`](programmable.md#schema-binding-with-schemabinding).
   - Every rename kind **bumps `Simulation.SchemaVersion`** so cached plans that resolved the old name re-parse, rolls back with its transaction, and leaves `@@ROWCOUNT` at 1.
   - Errors and the caution name the procedure as the call did (`sys.sp_rename`, `master..sp_rename`), and a database part runs it in that database.
-  - **Not modeled yet**: a view's column, which real renames (`sp_rename 'dbo.v.a', 'a2', 'COLUMN'` relabels the view's output) and the simulator answers Msg 15248; and an `sp_rename` earlier in the same batch shifts the lines real reports for a broken view's Msg 207 and 4413 (probed 2026-10-04 against SQL Server 2025).
+  - A **view's column** renames too, alone: its definition keeps the written name, so a module reading the old one gets Msg 207, and an `ALTER VIEW` or `sp_refreshview` brings it back; one a schema-bound module reads or an index of the view is keyed on is Msg 15336 (probed 2027-01-01).
+    A backup carries the names (`View.DefinedColumnNames`).
+    Divergence: an `INSTEAD OF` trigger made before the rename reads `inserted` by the old names on real, and by the new ones here.
+  - **Not modeled yet**: an `sp_rename` earlier in the same batch shifts the lines real reports for a broken view's Msg 207 and 4413 (probed 2026-10-04 against SQL Server 2025).
 - **`sp_configure` + `RECONFIGURE`** (`Simulation.Configure.cs`, dispatched like `sp_tables`; `RECONFIGURE [WITH OVERRIDE]` is its own top-level statement): reads and writes the server-configuration catalog `sys.configurations` projects.
   Every shape and message probe-confirmed against SQL Server 2025.
   - **No arguments** lists every visible option ordered by name; **`@configname` alone** reports one option.

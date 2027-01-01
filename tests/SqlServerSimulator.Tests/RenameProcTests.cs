@@ -492,6 +492,48 @@ public sealed class RenameProcTests
         AreEqual("c", simulation.ExecuteScalar("select name from sys.columns where object_id = object_id('r')"));
     }
 
+    /// <summary>
+    /// A view's column is renamed apart from its definition, which an
+    /// <c>ALTER VIEW</c> or a refresh goes back to (probed 2027-01-01 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void ViewColumn_Renames()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int, b int); insert t values (1, 2)");
+        _ = simulation.ExecuteNonQuery("create view v as select a, b from t");
+        _ = simulation.ExecuteNonQuery("create view w as select a from v");
+        _ = simulation.ExecuteNonQuery("exec sp_rename 'dbo.v.a', 'x', 'COLUMN'; exec sp_rename 'v.b', 'a'");
+        AreEqual("1 2", simulation.ExecuteScalar("select concat(x, ' ', a) from v"));
+        AreEqual("x,a", simulation.ExecuteScalar("select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('v')"));
+        AreEqual(2, simulation.ExecuteScalar("select a from w"));
+        _ = simulation.ExecuteNonQuery("update v set x = 5 where a = 2; insert v (x, a) values (7, 8)");
+        AreEqual("5 2, 7 8", simulation.ExecuteScalar("select string_agg(concat(a, ' ', b), ', ') within group (order by a) from t"));
+        _ = simulation.AssertSqlError("exec sp_rename 'v.x', 'A', 'column'", 15335);
+        _ = simulation.AssertSqlError("exec sp_rename 'v.b', 'c', 'column'", 15248);
+        _ = simulation.ExecuteNonQuery("backup database simulated to disk = 'v.bak'; restore database copied from disk = 'v.bak' with move 'simulated' to 'copied.mdf', move 'simulated_log' to 'copied.ldf'");
+        AreEqual("x,a", simulation.ExecuteScalar("use copied; select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('v')"));
+        _ = simulation.ExecuteNonQuery("begin tran; exec sp_rename 'v.x', 'y', 'column'; rollback");
+        AreEqual(5, simulation.ExecuteScalar("select x from v where a = 2"));
+        _ = simulation.ExecuteNonQuery("exec sp_refreshview 'v'");
+        AreEqual("a,b", simulation.ExecuteScalar("select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = object_id('v')"));
+    }
+
+    [TestMethod]
+    public void ViewColumn_InUse_Msg15336()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (a int, b int, c int)");
+        _ = simulation.ExecuteNonQuery("create view v with schemabinding as select a, b, c from dbo.t");
+        _ = simulation.ExecuteNonQuery("create view w with schemabinding as select a from dbo.v");
+        _ = simulation.ExecuteNonQuery("create unique clustered index ix on v (b)");
+        _ = simulation.AssertSqlError("exec sp_rename 'v.a', 'x', 'column'", 15336);
+        _ = simulation.AssertSqlError("exec sp_rename 'v.b', 'x', 'column'", 15336);
+        _ = simulation.ExecuteNonQuery("exec sp_rename 'v.c', 'x', 'column'");
+        AreEqual(0, simulation.ExecuteScalar("select count(x) from v"));
+    }
+
     /// <summary>An object is looked for in the current database alone (probed 2027-01-01 against SQL Server 2025).</summary>
     [TestMethod]
     [DataRow("other.dbo.o", null, 15225)]

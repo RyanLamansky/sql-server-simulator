@@ -226,6 +226,7 @@ partial class DatabaseImage
         {
             this.AddModuleStep(view, schema);
             this.AddObject(view, schema);
+            this.AddViewColumnRenames(view, schema);
             foreach (var index in view.Indexes)
                 this.Steps.Add(IndexStep(schema, view.Name, view.OutputColumns, index));
         }
@@ -602,6 +603,38 @@ partial class DatabaseImage
         if (rows && table.Durability == 0)
             CaptureRows(table, image);
         this.Tables.Add(image);
+    }
+
+    /// <summary>
+    /// The renames that give a view's columns what <c>sp_rename</c> called them,
+    /// as its definition doesn't. Each goes by way of a name no other has, for
+    /// the sake of two that changed places.
+    /// </summary>
+    private void AddViewColumnRenames(View view, Schema schema)
+    {
+        if (view.DefinedColumnNames is not { } defined)
+            return;
+        List<(string From, string To)> first = [], then = [];
+        for (var i = 0; i < defined.Length; i++)
+        {
+            if (string.Equals(defined[i], view.OutputColumns[i].Name, StringComparison.Ordinal))
+                continue;
+            var between = $"{view.ObjectId}~{i}";
+            first.Add((defined[i], between));
+            then.Add((between, view.OutputColumns[i].Name));
+        }
+        foreach (var (from, to) in first.Concat(then))
+        {
+            this.Steps.Add(new ReplayStep
+            {
+                Sql = $"EXEC sys.sp_rename {Literal($"{Qualified(schema, view.Name)}.{Quote(from)}")}, {Literal(to)}, 'COLUMN'",
+                Phase = ReplayPhase.Definitions,
+                SortKey = view.ObjectId,
+                CreateDate = view.CreateDate,
+            });
+        }
+
+        static string Literal(string text) => $"N'{text.Replace("'", "''", StringComparison.Ordinal)}'";
     }
 
     private static void CaptureRows(HeapTable table, TableImage image)

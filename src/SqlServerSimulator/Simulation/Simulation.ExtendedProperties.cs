@@ -184,6 +184,8 @@ partial class Simulation
         // target in a read-only database still reports Msg 15135
         // (probe-confirmed).
         batch.CurrentDatabase.RejectWriteWhenReadOnly();
+        if (!value.IsNull && Parser.Expressions.DataLength.ByteCount(value) > 7500)
+            throw SimulatedSqlException.ExtendedPropertyTooLong();
 
         var props = batch.CurrentDatabase.ExtendedProperties;
         var hadPrevious = props.TryGetValue(key, out var previous);

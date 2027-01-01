@@ -31,6 +31,24 @@ public sealed class LoginOnlyEncryptionRawTests
         }
     }
 
+    /// <summary>A client that can't encrypt, as tedious under <c>encrypt: false</c> says, or that says nothing is served in the clear (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow(Tds.EncryptNotSupported)]
+    [DataRow(null)]
+    public async Task AClientWithoutTls_IsServedInTheClear(byte? encryption)
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var (client, answered, response) = await RawTdsClient.ConnectWithoutTlsAsync(listener, "master", encryption, TestContext.CancellationToken);
+        await using (client)
+        {
+            AreEqual(encryption, answered);
+            Contains(Tds.TokenLoginAck, response);
+            var answer = await client.BatchAsync("select encrypt_option from sys.dm_exec_connections where session_id = @@spid", TestContext.CancellationToken);
+            Contains("FALSE", Encoding.Unicode.GetString(answer) + Encoding.Unicode.GetString(answer.AsSpan(1)));
+        }
+    }
+
     /// <summary>A connection refused between the login's first packet and its last is closed, its socket with it.</summary>
     [TestMethod]
     public async Task ALoginThatIsNone_ClosesTheConnection()

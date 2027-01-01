@@ -878,3 +878,108 @@ exec sp_rename 'dbo.zzt.zzpk', 'a'
 go
 exec sp_rename 'dbo.zzt.zzpk', 'zzt'
 go
+-- ## catalog 16 a view's column renamed
+create table t (a int, b int not null, c varchar(5)); insert t values (1, 2, 'x')
+go
+create view v as select a, b, c as cc from t
+go
+create view w (p, q) as select a, b from v
+go
+create view x as select * from v
+go
+create procedure pr as select a, b from v
+go
+exec sp_rename 'dbo.v.a', 'a2', 'COLUMN'
+go
+select * from v
+go
+select a2 from v
+go
+select a from v
+go
+select name, column_id, is_nullable from sys.columns where object_id = object_id('v') order by column_id
+go
+select column_name from information_schema.columns where table_name = 'v' order by ordinal_position
+go
+select definition from sys.sql_modules where object_id = object_id('v')
+go
+select * from w
+go
+select * from x
+go
+exec pr
+go
+exec sp_rename 'v.b', 'b2'
+go
+exec sp_rename 'v.cc', 'B2', 'COLUMN'
+go
+exec sp_rename 'v.nosuch', 'B2', 'COLUMN'
+go
+exec sp_rename 'v.cc', 'c''c', 'column'
+go
+select [c'c], b2 from v where b2 = 2 order by a2
+go
+update v set a2 = 5
+go
+insert v (a2, b2) values (7, 8)
+go
+select * from t
+go
+select * into t2 from v
+go
+select name from sys.columns where object_id = object_id('t2') order by column_id
+go
+exec sp_refreshview 'v'
+go
+select * from v
+go
+exec sp_rename 'w.p', 'p2', 'column'
+go
+select * from w
+go
+exec sp_refreshview 'w'
+go
+begin tran; exec sp_rename 'v.a', 'zz', 'column'; select * from v; rollback; select * from v
+go
+create view sb with schemabinding as select a, b from dbo.t
+go
+exec sp_rename 'sb.a', 'a2', 'column'
+go
+select * from sb
+go
+create view sb2 with schemabinding as select b from dbo.sb
+go
+exec sp_rename 'sb.b', 'b2', 'column'
+go
+create unique clustered index ix on sb(b)
+go
+exec sp_rename 'sb.a2', 'a3', 'column'
+go
+exec sp_rename 'sb.b', 'b3', 'column'
+go
+select * from sb
+go
+select i.name, c.name from sys.index_columns ic join sys.indexes i on i.object_id = ic.object_id and i.index_id = ic.index_id join sys.columns c on c.object_id = ic.object_id and c.column_id = ic.column_id where ic.object_id = object_id('sb')
+go
+create trigger tv on v instead of insert as select a, b from inserted
+go
+exec sp_rename 'v.a', 'a8', 'column'
+go
+insert v (a8, b) values (1, 2)
+go
+alter view v as select a, b from t
+go
+select * from v
+go
+exec sp_rename 'v.a', 'b', 'column'
+go
+exec sp_rename 'v.a', 'A', 'column'
+go
+select * from v
+go
+create function f() returns table as return select a, b from t
+go
+exec sp_rename 'f.a', 'a2', 'column'
+go
+exec sp_columns 'v'
+go

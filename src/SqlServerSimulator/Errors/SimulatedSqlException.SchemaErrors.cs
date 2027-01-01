@@ -1475,6 +1475,13 @@ partial class SimulatedSqlException
         new($"Object is invalid. Extended properties are not permitted on '{targetLabel}', or the object does not exist.", 15135, 16, state) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
+    /// Mimics SQL Server error 15097: an extended property's value of more than
+    /// 7,500 bytes, the limit Microsoft documents for <c>@value</c>.
+    /// </summary>
+    internal static SimulatedSqlException ExtendedPropertyTooLong() =>
+        new("The size associated with an extended property cannot be more than 7,500 bytes.", 15097, 16, 1);
+
+    /// <summary>
     /// Mimics SQL Server error 15096: an extended-property procedure named a
     /// database-scoped host — a DDL trigger or a filegroup — that doesn't
     /// exist. Real says "adding" from the update and drop procedures too

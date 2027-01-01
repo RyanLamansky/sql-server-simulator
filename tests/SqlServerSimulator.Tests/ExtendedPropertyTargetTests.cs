@@ -37,6 +37,18 @@ public sealed class ExtendedPropertyTargetTests
 
     private static string Add(string levels) => $"exec sp_addextendedproperty 'd', 'v', {levels}";
 
+    /// <summary>A value holds 7,500 bytes, as Microsoft documents and Knex's own tests expect.</summary>
+    [TestMethod]
+    public void Value_Over7500Bytes_Msg15097()
+    {
+        var sim = Seeded();
+        foreach (var (value, length) in new[] { ("replicate(N'x', 3750)", 3750), ("replicate('x', 7500)", 7500) })
+        {
+            _ = sim.AssertSqlError($"declare @v sql_variant = {value.Replace(length.ToString(System.Globalization.CultureInfo.InvariantCulture), (length + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)}; exec sp_addextendedproperty 'd', @v, 'schema', 'dbo', 'table', 't'", 15097);
+            _ = sim.ExecuteNonQuery($"declare @v sql_variant = {value}; exec sp_addextendedproperty 'd', @v, 'schema', 'dbo', 'table', 't'; exec sp_dropextendedproperty 'd', 'schema', 'dbo', 'table', 't'");
+        }
+    }
+
     [TestMethod]
     [DataRow("'schema', 'dbo', 'view', 'v', 'column', 'b'", "OBJECT_OR_COLUMN:v:2")]
     [DataRow("'schema', 'dbo', 'function', 'itf', 'column', 'a'", "OBJECT_OR_COLUMN:itf:1")]

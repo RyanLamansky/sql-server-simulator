@@ -181,14 +181,14 @@ internal static class SchemaBinding
 
     /// <summary>
     /// Leaf names and object ids of every schema-bound module that references
-    /// <paramref name="table"/> and mentions <paramref name="columnName"/>,
+    /// <paramref name="target"/>, a table or a view, and mentions <paramref name="columnName"/>,
     /// ordered by object id — the Msg 5074 blockers <c>ALTER TABLE DROP
     /// COLUMN</c> / <c>ALTER COLUMN</c> add to their own constraint and index
     /// blockers.
     /// </summary>
-    internal static List<(string Name, int ObjectId)> ColumnReferencingModules(Database database, HeapTable table, string columnName)
+    internal static List<(string Name, int ObjectId)> ColumnReferencingModules(Database database, SchemaObject target, string columnName)
     {
-        var matches = ReferencingModules(database, table, columnName);
+        var matches = ReferencingModules(database, target, columnName);
         var modules = new List<(string, int)>(matches.Count);
         foreach (var match in matches)
             modules.Add((match.Name, match.ObjectId));

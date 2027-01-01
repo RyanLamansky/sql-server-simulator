@@ -78,6 +78,14 @@ internal sealed class View(
     /// </summary>
     public HeapColumn[] OutputColumns = outputColumns;
 
+    /// <summary>
+    /// The names the definition gives the columns, once <c>sp_rename</c> has
+    /// given one another: null until then. The definition keeps them, so an
+    /// <c>ALTER VIEW</c> or a refresh, each of which makes the view again,
+    /// brings them back (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public string[]? DefinedColumnNames;
+
     /// <summary>The collation its columns' names compare under: its own database's (see <see cref="HeapTable.Names"/>).</summary>
     public Collation Names => this.Schema.Database.Collation;
 
