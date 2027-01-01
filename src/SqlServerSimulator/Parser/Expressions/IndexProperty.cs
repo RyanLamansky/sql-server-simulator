@@ -81,55 +81,55 @@ internal sealed class IndexProperty : Expression
 
     private static FoundIndex? Resolve(Schemas.SchemaObject? owner, string name)
     {
-        var (identities, table) = owner switch
+        var (identities, table, names) = owner switch
         {
-            HeapTable heapTable => (heapTable.IndexIdentities(), heapTable),
-            Schemas.View view => (view.IndexIdentities(), null),
-            _ => (null, null),
+            HeapTable heapTable => (heapTable.IndexIdentities(), heapTable, heapTable.Names),
+            Schemas.View view => (view.IndexIdentities(), null, view.Schema.Database.Collation),
+            _ => (null, null, Collation.Baseline),
         };
         if (identities is null)
             return null;
         var fullTextKey = table?.FullTextIndex?.KeyIndexName;
         foreach (var identity in identities)
         {
-            if (identity.Constraint is { } key && Collation.Baseline.Equals(key.Name, name))
+            if (identity.Constraint is { } key && names.Equals(key.Name, name))
             {
                 return new(identity.IndexId, true, key.IsClustered, false, key.IsDisabled, key.FillFactor, key.IsPadded,
                     key.AllowRowLocks, key.AllowPageLocks, key.OptimizeForSequentialKey,
-                    fullTextKey is not null && Collation.Baseline.Equals(fullTextKey, key.Name), false, Depth(table, identity));
+                    fullTextKey is not null && names.Equals(fullTextKey, key.Name), false, Depth(table, identity));
             }
-            if (identity.Index is { } index && Collation.Baseline.Equals(index.Name, name))
+            if (identity.Index is { } index && names.Equals(index.Name, name))
             {
                 return new(identity.IndexId, index.IsUnique, index.IsClustered, index.IsColumnstore, index.IsDisabled, index.FillFactor, index.IsPadded,
                     index.AllowRowLocks && !index.IsColumnstore, index.AllowPageLocks && !index.IsColumnstore, index.OptimizeForSequentialKey,
-                    fullTextKey is not null && Collation.Baseline.Equals(fullTextKey, index.Name), false, Depth(table, identity), index.IsHypothetical);
+                    fullTextKey is not null && names.Equals(fullTextKey, index.Name), false, Depth(table, identity), index.IsHypothetical);
             }
         }
         if (table is null)
             return null;
         foreach (var xmlIndex in table.XmlIndexes)
         {
-            if (Collation.Baseline.Equals(xmlIndex.Name, name))
+            if (names.Equals(xmlIndex.Name, name))
                 return Auxiliary(xmlIndex.IndexId);
         }
         foreach (var spatialIndex in table.SpatialIndexes)
         {
-            if (Collation.Baseline.Equals(spatialIndex.Name, name))
+            if (names.Equals(spatialIndex.Name, name))
                 return Auxiliary(spatialIndex.IndexId);
         }
         foreach (var jsonIndex in table.JsonIndexes)
         {
-            if (Collation.Baseline.Equals(jsonIndex.Name, name))
+            if (names.Equals(jsonIndex.Name, name))
                 return Auxiliary(jsonIndex.IndexId);
         }
         foreach (var vectorIndex in table.VectorIndexes)
         {
-            if (Collation.Baseline.Equals(vectorIndex.Name, name))
+            if (names.Equals(vectorIndex.Name, name))
                 return Auxiliary(vectorIndex.IndexId);
         }
         foreach (var statistic in table.UserStatistics)
         {
-            if (Collation.Baseline.Equals(statistic.Name, name))
+            if (names.Equals(statistic.Name, name))
                 return new(0, false, false, false, false, 0, false, true, true, false, false, true, 0);
         }
         return null;

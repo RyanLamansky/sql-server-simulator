@@ -196,7 +196,10 @@ internal sealed partial class TdsSession
         // All but the handle may be left out of the call.
         void Return(int ordinal, int? value)
         {
-            if (ordinal < parameters.Count)
+            // Only what the client sent as an output parameter comes back, which
+            // JDBC's driver reads by position (captured 2027-01-01 against SQL
+            // Server 2025).
+            if (ordinal < parameters.Count && parameters[ordinal].IsOutput)
                 TdsTypeCodec.WriteReturnValue(writer, (ushort)ordinal, parameters[ordinal].Name, DbType.Int32, value ?? parameters[ordinal].Value);
         }
     }

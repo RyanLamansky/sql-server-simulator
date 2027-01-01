@@ -344,7 +344,7 @@ partial class Simulation
             "sp_cursor" => ApiCursorCall(this.InvokeSpCursor(batch)),
             "sp_cursorclose" => ApiCursorCall(InvokeSpCursorClose(batch)),
             "sp_cursorexecute" => ApiCursorCall(this.InvokeSpCursorExecute(batch)),
-            "sp_cursorfetch" => ApiCursorCall(InvokeSpCursorFetch(batch)),
+            "sp_cursorfetch" => ApiCursorCall(InvokeSpCursorFetch(batch, returnCodeVar)),
             "sp_cursoropen" => ApiCursorCall(this.InvokeSpCursorOpen(batch)),
             "sp_cursoroption" => ApiCursorCall(InvokeSpCursorOption(batch)),
             "sp_cursorprepare" => ApiCursorCall(this.InvokeSpCursorPrepare(batch)),
@@ -657,13 +657,13 @@ partial class Simulation
                 yield return ScopeExit(batch, status);
             // A system procedure that finishes answers 0 to `EXEC @rc = …`
             // (probed 2026-09-25 across sp_help, sp_who, sp_rename and the
-            // extended-property procedures); the few with codes of their own
-            // write them themselves.
+            // extended-property procedures), or the status it left; the few
+            // with codes of their own write them themselves.
             if (returnCodeVar is not null && !batch.IsSkipping && !procedureResult.Failed
                 && !OwnsReturnCode(systemProcName!))
             {
                 var slot = batch.GetVariableSlot(returnCodeVar);
-                slot.Value = SqlValue.FromInt32(0).CoerceTo(slot.DeclaredType);
+                slot.Value = SqlValue.FromInt32(status).CoerceTo(slot.DeclaredType);
             }
             yield break;
         }

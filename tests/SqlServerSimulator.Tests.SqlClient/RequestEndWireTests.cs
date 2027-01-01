@@ -468,4 +468,35 @@ public sealed class RequestEndWireTests
             this.Drop();
         }
     }
+
+    /// <summary>
+    /// A deadlock's victim meets the error reading its rows, where a result
+    /// that ended ahead of it reads as one of no rows (captured 2027-01-01 from
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ADeadlocksVictim_MeetsTheErrorReadingItsRows(bool parameterized)
+    {
+        var (simulation, listener) = await StartAsync("create table a (id int primary key, n int); create table b (id int primary key, n int); insert a values (1, 0); insert b values (1, 0)", TestContext.CancellationToken);
+        await using var owned = listener;
+        await using var victim = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var other = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        _ = await ScalarAsync(victim, "set deadlock_priority low; begin tran; update a set n = 1 where id = 1", TestContext.CancellationToken);
+        _ = await ScalarAsync(other, "begin tran; update b set n = 1 where id = 1", TestContext.CancellationToken);
+
+        await using var read = new SqlCommand($"select id, n from b with (updlock) where id = {(parameterized ? "@id" : "1")}", victim);
+        if (parameterized)
+            _ = read.Parameters.AddWithValue("@id", 1);
+        var reading = Task.Run(async () =>
+        {
+            await using var reader = await read.ExecuteReaderAsync(TestContext.CancellationToken);
+            return await reader.ReadAsync(TestContext.CancellationToken);
+        }, TestContext.CancellationToken);
+        await AwaitAsync(simulation, "select count(*) from sys.dm_exec_requests where wait_type like 'LCK%'", 1, TestContext.CancellationToken);
+        AreEqual(1, await ScalarAsync(other, "select id from a with (updlock) where id = 1", TestContext.CancellationToken));
+        AreEqual(1205, (await ThrowsExactlyAsync<SqlException>(() => reading)).Number);
+        AreEqual(0, await ScalarAsync(victim, "select @@trancount", TestContext.CancellationToken));
+    }
 }

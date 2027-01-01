@@ -891,3 +891,202 @@ go
 select * from (values (coalesce(4, 0)), (1.5)) v(x)
 go
 
+-- ## queries 14 ordering a set operation by what its first branch selects
+create table t (a varchar(10) collate Latin1_General_CI_AS, n int); insert t values ('b', 1), ('A', 2), ('a', 3), ('B', 4), ('_', 5)
+go
+select a, n from t union all select 'c', 9 order by a collate Latin1_General_BIN, n
+go
+select a, n from t union all select 'c', 9 order by a collate database_default, n
+go
+select a collate Latin1_General_CS_AS a, n from t union all select 'c', 9 order by a collate Latin1_General_BIN desc, n
+go
+select a as x, n from t union select 'c', 9 order by x collate Latin1_General_BIN, n
+go
+select a as x, n from t union select 'c', 9 order by a collate Latin1_General_BIN, n
+go
+select a as x, n from t union all select 'c', 9 order by (x) collate Latin1_General_BIN, n
+go
+select a as x, n from t union all select 'c', 9 order by (x), n
+go
+select a as x, n from t union all select 'c', 9 order by 1 collate Latin1_General_BIN
+go
+select a as x, n from t union all select 'c', 9 order by n collate Latin1_General_BIN
+go
+select a as x, n from t union all select 'c', 9 order by t.a collate Latin1_General_BIN
+go
+select a as x, n from t union all select 'c', 9 order by x + '' collate Latin1_General_BIN
+go
+select a as x, n from t union all select 'c', 9 order by x collate nosuch
+go
+select a as x, n from t except select 'b', 1 order by x collate Latin1_General_BIN offset 1 rows fetch next 2 rows only
+go
+select top 2 a as x, n from t order by x collate Latin1_General_BIN
+go
+select distinct a as x from t order by x collate Latin1_General_BIN
+go
+select distinct a as x from t order by a collate Latin1_General_BIN
+go
+select distinct a collate Latin1_General_BIN as x from t order by a collate Latin1_General_BIN
+go
+select distinct a from t order by a collate Latin1_General_CI_AS
+go
+with c as (select a as x, n from t union all select 'c', 9) select top 3 x from c order by x collate Latin1_General_BIN
+go
+select x from (select top 3 a as x, n from t union all select 'c', 9 order by x collate Latin1_General_BIN) d
+go
+select * from (select a as x from t union all select 'c' order by x collate Latin1_General_BIN offset 0 rows) d
+go
+declare c cursor for select a as x from t union all select 'c' order by x collate Latin1_General_BIN; open c; fetch c; deallocate c
+go
+select a as x, n from t union all select 'c', 9 order by x collate Latin1_General_BIN for json path
+go
+select a as x, n from t union all select 'c', 9 order by x collate Latin1_General_BIN collate Latin1_General_CI_AS
+go
+select a as x, n from t union all select 'c', 9 order by y collate Latin1_General_BIN
+go
+-- ## queries 15 the expressions, and the operators
+create table t (a varchar(10) collate Latin1_General_CI_AS, n int); insert t values ('b', 1), ('A', 2), ('a', 3), ('B', 4), ('_', 5); create table u (a varchar(10) collate Latin1_General_CI_AS, n int, x int); insert u values ('z', 7, 1)
+go
+select a collate Latin1_General_BIN as a, n from t union all select 'c', 9 order by a collate Latin1_General_BIN, n
+go
+select a collate Latin1_General_BIN as y, n from t union all select 'c', 9 order by a collate Latin1_General_BIN desc, n
+go
+select n + 1 as y from t union all select 9 order by n + 1
+go
+select n + 1 as y from t union all select 9 order by n + 1 desc
+go
+select n + 1 as y from t union all select 9 order by 1 + n
+go
+select n + 1 as y from t union all select 9 order by (n + 1)
+go
+select n + 1 as y from t union all select 9 order by y + 1
+go
+select n as y from t union all select n + 1 from u order by n + 1
+go
+select n as y from t union all select n + 1 from u order by n
+go
+select n as y from t union all select x from u order by x
+go
+select n as y from t union all select x from u order by t.n
+go
+select t.n as y from t union all select x from u order by t.n desc
+go
+select t.n as y from t union all select x from u order by n desc
+go
+select upper(a) as y from t union select 'Q' order by upper(a)
+go
+select upper(a) as y from t union select 'Q' order by UPPER( a ) desc
+go
+select upper(a) as y from t union select 'Q' order by lower(a)
+go
+select case when n > 2 then 1 else 0 end as y, n from t union select 5, 5 order by case when n > 2 then 1 else 0 end, n
+go
+select (select max(n) from u) as y from t union select 1 order by (select max(n) from u)
+go
+select n as y from t union all select 3 order by (n)
+go
+select n as y from t union all select 3 order by (y)
+go
+select n as y from t union all select 3 order by ((y)) desc
+go
+select n as y from t union all select 3 order by +y
+go
+select n as y from t union all select 3 order by -y
+go
+select distinct a from t order by a collate database_default
+go
+select distinct a as y from t order by (y)
+go
+select distinct a as y from t order by (a)
+go
+select sum(n) as y from t group by a union all select 3 order by sum(n)
+go
+select a, sum(n) as y from t group by a union all select 'q', 3 order by sum(n), a
+go
+select a, sum(n) as y from t group by a union all select 'q', 3 order by sum(n) desc, 1
+go
+select n + 1 as y from t intersect select 3 order by n + 1
+go
+(select n + 1 as y from t) union all select 9 order by n + 1
+go
+select n + 1 as y from t union all select 9 from u union all select 8 order by n + 1
+go
+select n + 1 as n from t union all select 9 order by n + 1
+go
+select n + 1 as n from t union all select 9 order by n
+go
+select n as y, n as z from t union all select 9, 9 order by n desc
+go
+declare @i int = 1; select n + @i as y from t union all select 9 order by n + @i
+go
+select row_number() over (order by n desc) as y, n from t union all select 9, 9 order by row_number() over (order by n desc)
+go
+select n + 1 as y from t union all select 9 order by n + 1 offset 2 rows fetch next 2 rows only
+go
+select cast(n as varchar(5)) as y from t union all select '9' order by cast(n as varchar(5)) desc
+go
+select cast(n as varchar(5)) as y from t union all select '9' order by convert(varchar(5), n)
+go
+select n + 1 as y from t except select 3 order by n + 1
+go
+select n + 1 as y from t except select 3 order by (y) desc
+go
+select n + 1 as y from t intersect select 3 union all select 7 order by n + 1
+go
+select n + 1 as y from t union all select 7 intersect select 7 order by n + 1
+go
+select n + 1 as y from t except select 3 except select 4 order by n + 1
+go
+select a from t intersect select 'a' order by (a)
+go
+select * from (select n + 1 as y from t union all select 9 order by n + 1 offset 0 rows) d
+go
+insert u (n) select n + 1 as y from t union all select 9 order by n + 1; select count(*) from u
+go
+with c as (select n + 1 as y from t) select y * 2 as z from c union all select 9 order by y * 2
+go
+select x.n + 1 as y from t x join u on u.n = x.n + 7 union all select 9 order by x.n + 1
+go
+select x.n + 1 as y from t x union all select 9 order by n + 1
+go
+select count(*) as y from t union all select 9 order by count(*)
+go
+select count(*) as y from t group by a union all select 9 order by count(*) desc
+go
+select count(*) as y from t union all select 9 order by sum(n)
+go
+select a from t group by a union all select 'z' order by count(*)
+go
+select n, n + 1 from t union all select 9, 8 order by n + 1, n
+go
+-- ## queries 16 the names an INTERSECT leaves in scope
+create table t (a varchar(10), n int); insert t values ('b', 1), ('A', 2); create table u (n int, x int); insert u values (1, 1), (2, 3)
+go
+select n as y from t intersect select n from u order by n
+go
+select n as y from t intersect select n from u order by y
+go
+select n as y from t intersect select n from u order by t.n
+go
+select n as y from t intersect select n from u order by (y)
+go
+select n from t intersect select n from u order by t.n
+go
+select n from t intersect select n from u order by n
+go
+select n as y from t intersect select n from u union select 3 order by n
+go
+select n as y from t union select n from u intersect select 3 order by n
+go
+select n as y from t intersect (select n from u union select 3) order by n
+go
+(select n as y from t intersect select n from u) union select 3 order by n
+go
+(select n as y from t union select n from u) intersect select 3 order by n
+go
+select n as y from t except select n + 7 from u order by n
+go
+select n as y from t intersect select n from u order by nosuch
+go
+select n as y from t intersect select n from u order by z.n
+go

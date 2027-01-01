@@ -1566,9 +1566,14 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 }
 
                 var queryEvents = this.EventsBefore(query, this.PendingTransactionEventCount);
-                // An error that escaped while the rows were produced follows
-                // their DONE.
                 hasOutcome = escaped is not null || AdvancePastClosingMessages();
+                // An error that cut the rows short and ends more than its
+                // statement, a deadlock's, closes them in place of a DONE,
+                // which JDBC's driver reads as a result with no more rows and
+                // the error as nobody's (captured 2027-01-01 from SQL Server
+                // 2025). One that escaped for another reason follows their DONE.
+                if (query is SimulatedSqlResultSet { EndedByError: true, ErrorCaught: false })
+                    escaped?.Throw();
                 // A statement whose own error cut its rows short sends that
                 // error ahead of the result set's DONE, as real does.
                 var cutShort = false;

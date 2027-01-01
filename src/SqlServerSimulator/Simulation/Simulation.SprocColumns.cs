@@ -72,10 +72,14 @@ partial class Simulation
         var database = batch.CurrentDatabase;
         var byName = (odbcVer >= 3 ? SpDatatypeInfoByNameV3 : SpDatatypeInfoByNameV2).Value;
         var qualifierValue = SqlValue.FromSystemName(database.Name);
-        var namePattern = usePattern ? CompileCatalogPattern(name) : null;
-        var ownerPattern = usePattern ? CompileCatalogPattern(owner) : null;
-        var columnPattern = usePattern ? CompileCatalogPattern(column) : null;
+        var namePattern = usePattern ? CompileCatalogPattern(database.Collation, name) : null;
+        var ownerPattern = usePattern ? CompileCatalogPattern(database.Collation, owner) : null;
+        // A name with no wildcard in it is compared for equality, which a
+        // trailing space doesn't spoil (probed 2027-01-01 against SQL Server
+        // 2025).
+        var columnPattern = usePattern ? CompileCatalogPattern(database.Collation, column?.AsSpan().ContainsAny('%', '_', '[') == false ? column.TrimEnd(' ') : column) : null;
         var collation = database.Collation;
+        var ownSchema = owner is null ? SchemaOfUnownedName(batch, name, HoldsRoutine) : null;
         bool NameMatches(LikeMatcher? pattern, string? written, string value) =>
             usePattern ? Matches(pattern, value) : written is null || collation.Equals(written, value);
 
@@ -83,9 +87,9 @@ partial class Simulation
         var routineFound = false;
         if (qualifier is null || collation.Equals(qualifier, database.Name))
         {
-            foreach (var schema in database.Schemas.EnumerateValues().OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var schema in database.Schemas.EnumerateValues().OrderBy(s => s.Name, collation))
             {
-                if (!NameMatches(ownerPattern, owner, schema.Name))
+                if (ownSchema is null ? !NameMatches(ownerPattern, owner, schema.Name) : schema != ownSchema)
                     continue;
                 var ownerValue = SqlValue.FromSystemName(schema.Name);
                 // Every number of a numbered procedure group is listed (probed
@@ -96,22 +100,34 @@ partial class Simulation
                         [(p.Name, 1, p), .. (p.Numbered ?? []).Where(static n => n.Key > 1).Select(n => (p.Name, n.Key, (SchemaObject)n.Value))]),
                     .. schema.Functions.EnumerateValues().Select(f => (f.Name, (short)0, (SchemaObject)f)),
                 ];
-                foreach (var (routineName, number, routine) in routines.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Number))
+                foreach (var (routineName, number, routine) in routines.OrderBy(r => r.Name, collation).ThenBy(r => r.Number))
                 {
                     if (!NameMatches(namePattern, name, routineName))
                         continue;
                     routineFound = true;
                     var nameValue = SqlValue.FromString(CatalogNVarchar134, routineName + ";" + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    void Add(string columnName, short columnType, SqlValue[] row)
+                    void Add(string columnName, SqlValue[] row)
                     {
                         if (NameMatches(columnPattern, column, columnName))
                             rows.Add(row);
+                    }
+                    // A return row the catalog has no parameter for, which
+                    // answers to either kind's name, and but for the classic
+                    // procedure to no pattern (probed 2027-01-01 against SQL
+                    // Server 2025).
+                    void AddReturn(string columnName, SqlValue[] row)
+                    {
+                        if (column is null || collation.Equals(column.TrimEnd(' '), "@RETURN_VALUE") || collation.Equals(column.TrimEnd(' '), "@TABLE_RETURN_VALUE")
+                            || (classic && NameMatches(columnPattern, column, columnName)))
+                        {
+                            rows.Add(row);
+                        }
                     }
 
                     switch (routine)
                     {
                         case Procedure procedure:
-                            Add("@RETURN_VALUE", SqlReturnValue, TypedRow(new HeapColumn("@RETURN_VALUE", SqlType.Int32, null, nullable: false), 0, SqlReturnValue));
+                            AddReturn("@RETURN_VALUE", TypedRow(new HeapColumn("@RETURN_VALUE", SqlType.Int32, null, nullable: false), 0, SqlReturnValue));
                             for (var i = 0; i < procedure.Parameters.Length; i++)
                             {
                                 var parameter = procedure.Parameters[i];
@@ -122,23 +138,23 @@ partial class Simulation
                                     continue;
                                 var parameterName = "@" + parameter.Name;
                                 var columnType = parameter.IsOutput ? SqlParamInputOutput : SqlParamInput;
-                                Add(parameterName, columnType, parameter.TableType is { } tableType
+                                Add(parameterName, parameter.TableType is { } tableType
                                     ? TableTypeRow(parameterName, tableType, i + 1)
                                     : TypedRow(new HeapColumn(parameterName, parameter.Type, parameter.DeclaredMaxLength, nullable: true, spelledNumeric: parameter.SpelledNumeric) { AliasType = parameter.AliasType, XmlSchemaCollection = parameter.XmlSchemaCollection }, i + 1, columnType));
                             }
                             break;
                         case UserDefinedFunction function:
                             if (function is ScalarFunction { ReturnType: not (VectorSqlType or JsonSqlType) } scalar)
-                                Add("@RETURN_VALUE", SqlReturnValue, TypedRow(new HeapColumn("@RETURN_VALUE", scalar.ReturnType, null, nullable: true, spelledNumeric: scalar.ReturnSpelledNumeric) { AliasType = scalar.ReturnAliasType }, 0, SqlReturnValue));
+                                Add("@RETURN_VALUE", TypedRow(new HeapColumn("@RETURN_VALUE", scalar.ReturnType, null, nullable: true, spelledNumeric: scalar.ReturnSpelledNumeric) { AliasType = scalar.ReturnAliasType }, 0, SqlReturnValue));
                             else if (function is not ScalarFunction)
-                                Add("@TABLE_RETURN_VALUE", SqlResultColumn, TableReturnRow());
+                                AddReturn("@TABLE_RETURN_VALUE", TableReturnRow());
                             for (var i = 0; i < function.Parameters.Length; i++)
                             {
                                 var parameter = function.Parameters[i];
                                 if (parameter.Type is VectorSqlType or JsonSqlType)
                                     continue;
                                 var parameterName = "@" + parameter.Name;
-                                Add(parameterName, SqlParamInput, TypedRow(new HeapColumn(parameterName, parameter.Type, null, nullable: true, spelledNumeric: parameter.SpelledNumeric) { AliasType = parameter.AliasType, XmlSchemaCollection = parameter.XmlSchemaCollection }, i + 1, SqlParamInput));
+                                Add(parameterName, TypedRow(new HeapColumn(parameterName, parameter.Type, null, nullable: true, spelledNumeric: parameter.SpelledNumeric) { AliasType = parameter.AliasType, XmlSchemaCollection = parameter.XmlSchemaCollection }, i + 1, SqlParamInput));
                             }
                             break;
                     }

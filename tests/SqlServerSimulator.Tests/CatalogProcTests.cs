@@ -887,4 +887,115 @@ public sealed class CatalogProcTests
         Assert.AreEqual("3", NotNull(sim.ColumnNullability("exec sp_special_columns 'p', @col_type = 'V'")));
         Assert.AreEqual("", NotNull(sim.ColumnNullability("exec sp_special_columns 'missing', @col_type = 'V'")));
     }
+
+    private static string Names(Simulation simulation, string sql, string column) =>
+        string.Join(',', Run(simulation, sql).Where(row => row[column] is not null).Select(row => $"{row.GetValueOrDefault("TABLE_OWNER") ?? row.GetValueOrDefault("PROCEDURE_OWNER") ?? row.GetValueOrDefault("FKTABLE_OWNER")}.{row[column]}"));
+
+    /// <summary>
+    /// A name without an owner means dbo's object where dbo holds one, and
+    /// every schema's where it doesn't and the procedure takes patterns
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("sp_tables 't'", "TABLE_NAME", "dbo.t")]
+    [DataRow("sp_tables 'only1'", "TABLE_NAME", "s1.only1")]
+    [DataRow("sp_tables 't%', 's_'", "TABLE_NAME", "s1.t,s2.t")]
+    [DataRow("sp_tables 't', '%'", "TABLE_NAME", "dbo.t,s1.t,s2.t")]
+    [DataRow("sp_tables 't', @fUsePattern = 0", "TABLE_NAME", "dbo.t")]
+    [DataRow("sp_tables 'only1', @fUsePattern = 0", "TABLE_NAME", "")]
+    [DataRow("sp_tables 't', ''", "TABLE_NAME", "dbo.t")]
+    [DataRow("sp_tables 'only1', ''", "TABLE_NAME", "")]
+    [DataRow("sp_tables '%', ''", "TABLE_NAME", "")]
+    [DataRow("sp_columns 't'", "COLUMN_NAME", "dbo.c")]
+    [DataRow("sp_columns 't', '%'", "COLUMN_NAME", "dbo.c")]
+    [DataRow("sp_columns 't', 's_'", "COLUMN_NAME", "s1.a,s1.x,s2.b")]
+    [DataRow("sp_columns 'only1'", "COLUMN_NAME", "s1.a")]
+    [DataRow("sp_pkeys 't'", "PK_NAME", "dbo.p3")]
+    [DataRow("sp_pkeys 'only1'", "PK_NAME", "")]
+    [DataRow("sp_pkeys 'only1', 's1'", "PK_NAME", "s1.p4")]
+    [DataRow("sp_statistics 't', null, null, 'p_'", "INDEX_NAME", "dbo.p3")]
+    [DataRow("sp_stored_procedures 'pr'", "PROCEDURE_NAME", "dbo.pr;1")]
+    [DataRow("sp_stored_procedures 'pr%', 's_'", "PROCEDURE_NAME", "s1.pr;1,s2.pr;1")]
+    [DataRow("sp_sproc_columns 'pr'", "COLUMN_NAME", "dbo.@RETURN_VALUE,dbo.@c")]
+    [DataRow("sp_sproc_columns 'pr', null, null, '%'", "COLUMN_NAME", "dbo.@RETURN_VALUE,dbo.@c")]
+    [DataRow("sp_sproc_columns_100 'pr', null, null, '%'", "COLUMN_NAME", "dbo.@c")]
+    [DataRow("sp_sproc_columns_100 'pr', null, null, '@RETURN_VALUE'", "COLUMN_NAME", "dbo.@RETURN_VALUE")]
+    [DataRow("sp_sproc_columns_100 'pr', null, null, '@TABLE_RETURN_VALUE '", "COLUMN_NAME", "dbo.@RETURN_VALUE")]
+    [DataRow("sp_sproc_columns 'pr', null, null, '@RETURN_VALUE '", "COLUMN_NAME", "dbo.@RETURN_VALUE")]
+    [DataRow("sp_sproc_columns_100 'pr', null, null, '@c '", "COLUMN_NAME", "dbo.@c")]
+    [DataRow("sp_sproc_columns_100 'pr'", "COLUMN_NAME", "dbo.@RETURN_VALUE,dbo.@c")]
+    public void ANameWithoutAnOwner(string call, string column, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create schema s1",
+            "create schema s2",
+            "create table s1.t (a int constraint p1 primary key, x int); create table s2.t (b int constraint p2 primary key); create table dbo.t (c int constraint p3 primary key); create table s1.only1 (a int constraint p4 primary key)",
+            "create procedure s1.pr @a int as select 1",
+            "create procedure s2.pr @b int as select 1",
+            "create procedure dbo.pr @c int as select 1");
+        AreEqual(expected, Names(simulation, "exec " + call, column));
+    }
+
+    /// <summary>
+    /// Each type is looked for between its quotes, whatever stands around it:
+    /// JDBC's driver sends the list with every quote doubled (probed 2027-01-01
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("'TABLE','VIEW'", "TABLE,VIEW")]
+    [DataRow("'''TABLE'',''VIEW'''", "TABLE,VIEW")]
+    [DataRow("'VIEW''TABLE'", "TABLE,VIEW")]
+    [DataRow("['table']", "TABLE")]
+    [DataRow("'SYSTEM TABLE'", "")]
+    [DataRow("'TABLE '", "")]
+    [DataRow("TABLE", "")]
+    [DataRow("", "")]
+    [DataRow(null, "TABLE,VIEW")]
+    public void SpTables_LooksForEachQuotedType(string? types, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table x1 (a int)", "create view x2 as select 1 a");
+        AreEqual(expected, string.Join(',', Run(simulation, $"exec sp_tables 'x_', null, null, {(types is null ? "null" : $"'{types.Replace("'", "''", StringComparison.Ordinal)}'")}").Select(row => row["TABLE_TYPE"])));
+    }
+
+    /// <summary>Names compare under the database's collation (probed 2027-01-01 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("sp_tables 'TestEntity'", "TABLE_NAME", "dbo.TestEntity")]
+    [DataRow("sp_tables 'testentity'", "TABLE_NAME", "")]
+    [DataRow("sp_tables 'Test%', 'DBO'", "TABLE_NAME", "")]
+    [DataRow("sp_columns 'testentity'", "COLUMN_NAME", "")]
+    [DataRow("sp_columns 'TestEntity', 'dbo', null, 'I%'", "COLUMN_NAME", "dbo.Id")]
+    [DataRow("sp_columns 'TestEntity', 'dbo', null, 'i%'", "COLUMN_NAME", "")]
+    [DataRow("sp_pkeys 'testentity'", "PK_NAME", "")]
+    [DataRow("sp_fkeys 'TestEntity'", "FK_NAME", "dbo.fk1")]
+    [DataRow("sp_fkeys 'testentity'", "FK_NAME", "")]
+    [DataRow("sp_fkeys 'sy'", "FK_NAME", "")]
+    [DataRow("sp_statistics 'TestEntity', 'dbo', null, 'Ix'", "INDEX_NAME", "dbo.Ix")]
+    [DataRow("sp_statistics 'TestEntity', 'dbo', null, 'ix'", "INDEX_NAME", "")]
+    [DataRow("sp_stored_procedures 'pr'", "PROCEDURE_NAME", "")]
+    [DataRow("sp_sproc_columns 'Pr', null, null, '@A'", "COLUMN_NAME", "dbo.@A")]
+    [DataRow("sp_sproc_columns 'Pr', null, null, '@a'", "COLUMN_NAME", "")]
+    public void NamesInACaseSensitiveDatabase(string call, string column, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create database cs collate SQL_Latin1_General_CP1_CS_AS",
+            "use cs; create table TestEntity (Id int constraint PkT primary key, n int); create index Ix on TestEntity (n); create table child (p int constraint fk1 references TestEntity (Id)); create synonym sy for TestEntity",
+            "use cs; exec('create procedure Pr @A int as select 1')");
+        AreEqual(expected, Names(simulation, "use cs; exec " + call, column));
+    }
+
+    [TestMethod]
+    [DataRow("cs", 1)]
+    [DataRow("master", 0)]
+    public void SpDatatypeInfo_MarksCharacterTypesAsTheDatabaseComparesThem(string database, int expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database cs collate SQL_Latin1_General_CP1_CS_AS");
+        var types = Run(simulation, $"use {database}; exec sp_datatype_info_100").Where(row => row["TYPE_NAME"] is "varchar" or "nchar" or "int").ToDictionary(row => row["TYPE_NAME"]!, row => Convert.ToInt32(row["CASE_SENSITIVE"], CultureInfo.InvariantCulture));
+        AreEqual(expected, types["varchar"]);
+        AreEqual(expected, types["nchar"]);
+        AreEqual(0, types["int"]);
+    }
 }

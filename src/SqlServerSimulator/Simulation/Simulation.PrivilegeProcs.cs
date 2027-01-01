@@ -78,8 +78,8 @@ partial class Simulation
                 yield return outcome;
             yield break;
         }
-        var namePattern = CompileCatalogPattern(name ?? "%");
-        var ownerPattern = CompileCatalogPattern(owner ?? "%");
+        var namePattern = CompileCatalogPattern(batch.CurrentDatabase.Collation, name ?? "%");
+        var ownerPattern = CompileCatalogPattern(batch.CurrentDatabase.Collation, owner ?? "%");
         bool NameMatches(LikeMatcher? pattern, string? written, string value) =>
             usePattern ? Matches(pattern, value) : written is null || collation.Equals(written, value);
 
@@ -144,7 +144,7 @@ partial class Simulation
                 yield return outcome;
             yield break;
         }
-        var columnPattern = CompileCatalogPattern(column ?? "%");
+        var columnPattern = CompileCatalogPattern(batch.CurrentDatabase.Collation, column ?? "%");
         var qualifierValue = SqlValue.FromSystemName(database.Name);
         var rows = ColumnPrivilegeRows(
             database,

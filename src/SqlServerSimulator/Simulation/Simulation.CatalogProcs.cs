@@ -226,14 +226,21 @@ partial class Simulation
         var database = batch.CurrentDatabase;
         var qualifier = SqlValue.FromSystemName(database.Name);
         var nullRemarks = SqlValue.Null(CatalogVarchar254);
-        var tableTypeFilter = ParseTableTypeList(tableType);
         // Under @fUsePattern = 0 a name and an owner match exactly, under the
         // database's collation.
-        var namePattern = usePattern ? CompileCatalogPattern(tableName) : null;
-        var ownerPattern = usePattern ? CompileCatalogPattern(tableOwner) : null;
+        var namePattern = usePattern ? CompileCatalogPattern(database.Collation, tableName) : null;
+        var ownerPattern = usePattern ? CompileCatalogPattern(database.Collation, tableOwner) : null;
+        // A name without an owner, or with an empty one, is its own schema's;
+        // where that holds none, only a pattern without one looks further.
+        var unowned = string.IsNullOrEmpty(tableOwner);
+        var ownSchema = unowned ? SchemaOfUnownedName(batch, tableName, HoldsTableOrView) : null;
         bool NameMatches(string candidate) => usePattern ? Matches(namePattern, candidate) : tableName is null || database.Collation.Equals(tableName, candidate);
-        bool OwnerMatches(string candidate) => usePattern ? Matches(ownerPattern, candidate) : tableOwner is null || database.Collation.Equals(tableOwner, candidate);
+        bool OwnerMatches(string candidate) =>
+            ownSchema is not null ? database.Collation.Equals(ownSchema.Name, candidate)
+            : unowned ? tableOwner is null && (usePattern || tableName is null)
+            : usePattern ? Matches(ownerPattern, candidate) : database.Collation.Equals(tableOwner, candidate);
         var exactFound = false;
+        var (tables, views) = (NamesTableType(tableType, "TABLE", database.Collation), NamesTableType(tableType, "VIEW", database.Collation));
 
         var rows = new List<SqlValue[]>();
         var visible = PermissionEnforcement.ObjectVisibility(batch, database);
@@ -273,11 +280,8 @@ partial class Simulation
 
         void AddTableRow(List<SqlValue[]> into, SqlValue owner, string name, string type)
         {
-            if (!NameMatches(name)
-                || (tableTypeFilter is not null && !tableTypeFilter.Contains(type)))
-            {
+            if (!(type == "TABLE" ? tables : views) || !NameMatches(name))
                 return;
-            }
 
             into.Add([
                 qualifier, owner, SqlValue.FromSystemName(name),
@@ -285,7 +289,7 @@ partial class Simulation
             ]);
         }
 
-        rows.Sort(CompareSpTablesRows);
+        rows.Sort((a, b) => CompareSpTablesRows(a, b, database.Collation));
         // An empty qualifier names no database, which isn't refused.
         if (CatalogQualifierRefusal(batch, "sp_tables", tableQualifier is "" ? null : tableQualifier, "IIIIII", 86) is { } refused)
         {
@@ -329,7 +333,7 @@ partial class Simulation
         {
             var database = batch.CurrentDatabase;
             var visible = PermissionEnforcement.ObjectVisibility(batch, database);
-            var owners = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "INFORMATION_SCHEMA", "sys" };
+            var owners = new SortedSet<string>(database.Collation) { "INFORMATION_SCHEMA", "sys" };
             foreach (var (_, schema) in database.Schemas)
             {
                 if (schema.HeapTables.EnumerateValues().Any(table => visible?.Invoke(table) != false)
@@ -349,13 +353,13 @@ partial class Simulation
         return null;
     }
 
-    // Sort order: TABLE_TYPE, TABLE_QUALIFIER, TABLE_OWNER, TABLE_NAME — all
-    // ordinal-ignore-case string comparisons on the projected cells.
-    private static int CompareSpTablesRows(SqlValue[] a, SqlValue[] b)
+    // Sort order: TABLE_TYPE, TABLE_QUALIFIER, TABLE_OWNER, TABLE_NAME, under
+    // the database's collation.
+    private static int CompareSpTablesRows(SqlValue[] a, SqlValue[] b, Collation collation)
     {
         for (var i = 3; ; i = i == 3 ? 0 : i + 1)
         {
-            var cmp = string.Compare(a[i].AsString, b[i].AsString, StringComparison.OrdinalIgnoreCase);
+            var cmp = collation.Compare(a[i].AsString, b[i].AsString);
             if (cmp != 0)
                 return cmp;
             if (i == 2)
@@ -447,9 +451,11 @@ partial class Simulation
         var database = batch.CurrentDatabase;
         var qualifier = SqlValue.FromSystemName(database.Name);
         var byName = (odbcVer >= 3 ? SpDatatypeInfoByNameV3 : SpDatatypeInfoByNameV2).Value;
-        var namePattern = CompileCatalogPattern(tableName);
-        var ownerPattern = CompileCatalogPattern(tableOwner);
-        var columnPattern = CompileCatalogPattern(columnName);
+        var namePattern = CompileCatalogPattern(database.Collation, tableName);
+        var ownerPattern = CompileCatalogPattern(database.Collation, tableOwner);
+        var columnPattern = CompileCatalogPattern(database.Collation, columnName);
+        // An owner of % is none here.
+        var ownSchema = tableOwner is null or "%" ? SchemaOfUnownedName(batch, tableName, HoldsTableOrView) : null;
 
         var rows = new List<SqlValue[]>();
         var matchedObject = false;
@@ -464,12 +470,12 @@ partial class Simulation
         }
         if (nameScope is 0 or 2 or 3 && (tableQualifier is null || batch.CurrentDatabase.Collation.Equals(tableQualifier, database.Name)))
         {
-            foreach (var schema in database.Schemas.EnumerateValues().OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var schema in database.Schemas.EnumerateValues().OrderBy(s => s.Name, database.Collation))
             {
-                if (!Matches(ownerPattern, schema.Name))
+                if (ownSchema is null ? !Matches(ownerPattern, schema.Name) : schema != ownSchema)
                     continue;
                 var owner = SqlValue.FromSystemName(schema.Name);
-                foreach (var table in schema.HeapTables.EnumerateValues().OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var table in schema.HeapTables.EnumerateValues().OrderBy(t => t.Name, database.Collation))
                 {
                     if (Matches(namePattern, table.Name) && visible?.Invoke(table) != false)
                     {
@@ -478,7 +484,7 @@ partial class Simulation
                     }
                 }
 
-                foreach (var view in schema.Views.EnumerateValues().OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var view in schema.Views.EnumerateValues().OrderBy(v => v.Name, database.Collation))
                 {
                     if (Matches(namePattern, view.Name) && visible?.Invoke(view) != false)
                     {
@@ -489,7 +495,7 @@ partial class Simulation
 
                 // The schema's catalog views list their columns too (probed
                 // 2026-09-26 against SQL Server 2025).
-                foreach (var (systemView, schemaId) in BuiltInResources.SystemViews.Value.OrderBy(v => v.View.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var (systemView, schemaId) in BuiltInResources.SystemViews.Value.OrderBy(v => v.View.Name, database.Collation))
                 {
                     if (schemaId == schema.SchemaId && Matches(namePattern, systemView.Name))
                         AppendColumnRows(rows, qualifier, owner, systemView.Name, systemView.Columns, byName, columnPattern, version, nameScope, odbcVer);
@@ -988,11 +994,12 @@ partial class Simulation
         var qualifier = SqlValue.FromSystemName(database.Name);
 
         var rows = new List<SqlValue[]>();
+        var ownSchema = tableOwner is null ? SchemaOfUnownedName(batch, tableName, HoldsTableOrView) : null;
         if (tableName is not null && (tableQualifier is null || collation.Equals(tableQualifier, database.Name)))
         {
             foreach (var (_, schema) in database.Schemas)
             {
-                if (tableOwner is not null && !collation.Equals(tableOwner, schema.Name))
+                if (tableOwner is null ? schema != ownSchema : !collation.Equals(tableOwner, schema.Name))
                     continue;
                 if (!schema.HeapTables.TryGetValue(tableName, out var table) || table.IsTableVariable)
                     continue;
@@ -1117,16 +1124,17 @@ partial class Simulation
         var qualifier = SqlValue.FromSystemName(database.Name);
 
         var rows = new List<SqlValue[]>();
+        var ownSchema = tableOwner is null ? SchemaOfUnownedName(batch, tableName, HoldsTableOrView) : null;
         if (tableName is not null && (tableQualifier is null || collation.Equals(tableQualifier, database.Name)))
         {
             foreach (var (_, schema) in database.Schemas)
             {
-                if (tableOwner is not null && !collation.Equals(tableOwner, schema.Name))
+                if (tableOwner is null ? schema != ownSchema : !collation.Equals(tableOwner, schema.Name))
                     continue;
                 if (!schema.HeapTables.TryGetValue(tableName, out var table) || table.IsTableVariable)
                     continue;
 
-                AppendStatisticsRows(rows, qualifier, schema.Name, table, indexName, uniqueOnly);
+                AppendStatisticsRows(rows, qualifier, schema.Name, table, indexName, uniqueOnly, collation);
             }
         }
 
@@ -1141,7 +1149,7 @@ partial class Simulation
 
     private static void AppendStatisticsRows(
         List<SqlValue[]> rows, SqlValue qualifier, string schemaName, HeapTable table,
-        string? indexName, bool uniqueOnly)
+        string? indexName, bool uniqueOnly, Collation collation)
     {
         var owner = SqlValue.FromSystemName(schemaName);
         var tableNameValue = SqlValue.FromSystemName(table.Name);
@@ -1168,7 +1176,7 @@ partial class Simulation
         // present.
         if (indexName is null)
             return;
-        var indexPattern = CompileCatalogPattern(indexName);
+        var indexPattern = CompileCatalogPattern(collation, indexName);
 
         var indexRows = new List<SqlValue[]>();
         foreach (var identity in table.IndexIdentities())
@@ -1202,7 +1210,7 @@ partial class Simulation
 
         // ODBC SQLStatistics row order: NON_UNIQUE, TYPE, INDEX_NAME,
         // SEQ_IN_INDEX (all ascending). The summary row stays first.
-        indexRows.Sort(CompareSpStatisticsRows);
+        indexRows.Sort((a, b) => CompareSpStatisticsRows(a, b, collation));
         rows.AddRange(indexRows);
     }
 
@@ -1234,7 +1242,7 @@ partial class Simulation
     // Sort by NON_UNIQUE (cell 3), TYPE (cell 6), INDEX_NAME (cell 5),
     // SEQ_IN_INDEX (cell 7) — the ODBC-documented order; every cell is non-NULL
     // on index rows.
-    private static int CompareSpStatisticsRows(SqlValue[] a, SqlValue[] b)
+    private static int CompareSpStatisticsRows(SqlValue[] a, SqlValue[] b, Collation collation)
     {
         var cmp = a[3].AsInt16.CompareTo(b[3].AsInt16);
         if (cmp != 0)
@@ -1242,7 +1250,7 @@ partial class Simulation
         cmp = a[6].AsInt16.CompareTo(b[6].AsInt16);
         if (cmp != 0)
             return cmp;
-        cmp = string.Compare(a[5].AsString, b[5].AsString, StringComparison.OrdinalIgnoreCase);
+        cmp = collation.Compare(a[5].AsString, b[5].AsString);
         return cmp != 0 ? cmp : a[7].AsInt16.CompareTo(b[7].AsInt16);
     }
 
@@ -1326,12 +1334,15 @@ partial class Simulation
         var qualifier = SqlValue.FromSystemName(database.Name);
         // Under @fUsePattern = 0 a name and an owner match exactly, under the
         // database's collation, and one of exactly % stands for none.
-        var namePattern = usePattern ? CompileCatalogPattern(spName) : null;
-        var ownerPattern = usePattern ? CompileCatalogPattern(spOwner) : null;
+        var namePattern = usePattern ? CompileCatalogPattern(database.Collation, spName) : null;
+        var ownerPattern = usePattern ? CompileCatalogPattern(database.Collation, spOwner) : null;
+        var ownSchema = spOwner is null ? SchemaOfUnownedName(batch, spName, HoldsRoutine) : null;
         var exactName = spName == "%" ? null : spName;
         var exactOwner = spOwner == "%" ? null : spOwner;
         bool NameMatches(string candidate) => usePattern ? Matches(namePattern, candidate) : exactName is null || database.Collation.Equals(exactName, candidate);
-        bool OwnerMatches(string candidate) => usePattern ? Matches(ownerPattern, candidate) : exactOwner is null || database.Collation.Equals(exactOwner, candidate);
+        bool OwnerMatches(string candidate) =>
+            ownSchema is not null ? database.Collation.Equals(ownSchema.Name, candidate)
+            : usePattern ? Matches(ownerPattern, candidate) : exactOwner is null || database.Collation.Equals(exactOwner, candidate);
         var exactFound = false;
         var negativeOne = SqlValue.FromInt32(-1);
         var nullRemarks = SqlValue.Null(CatalogVarchar254);
@@ -1447,7 +1458,7 @@ partial class Simulation
     /// under the baseline collation, so <c>sp%</c> and <c>SP_HELP</c> qualify
     /// and <c>sp</c> doesn't.
     /// </summary>
-    private static readonly LikeMatcher[] SystemRoutinePrefixes = [CompileCatalogPattern("fn_%")!, CompileCatalogPattern("sp_%")!, CompileCatalogPattern("xp_%")!];
+    private static readonly LikeMatcher[] SystemRoutinePrefixes = [CompileCatalogPattern(Collation.Baseline, "fn_%")!, CompileCatalogPattern(Collation.Baseline, "sp_%")!, CompileCatalogPattern(Collation.Baseline, "xp_%")!];
 
     private static (string? Name, string? Owner, string? Qualifier, bool UsePattern) ParseSpStoredProceduresArgs(
         List<ProcArgument> arguments)
@@ -1499,32 +1510,45 @@ partial class Simulation
     private static bool CatalogFlagArg(ProcArgument arg) =>
         !arg.IsDefault && !arg.Value.IsNull && ScalarArguments.CoerceProcedureParameter(arg.Value, SqlType.Bit) != 0;
 
-    // Parses @table_type's quoted comma-list ("'TABLE','VIEW'") into an
-    // upper-case set; null / empty means "all types". Real looks for each
-    // type with its single quotes, so a type written without them selects
-    // nothing (probed 2026-10-04 against SQL Server 2025: 'VIEW' alone
-    // answers no rows).
-    private static HashSet<string>? ParseTableTypeList(string? tableType)
-    {
-        if (string.IsNullOrWhiteSpace(tableType))
-            return null;
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var part in tableType.Split(','))
-        {
-            var trimmed = part.Trim();
-            if (trimmed.Length > 2 && trimmed[0] == '\'' && trimmed[^1] == '\'')
-                _ = set.Add(trimmed[1..^1]);
-        }
-
-        return set;
-    }
+    /// <summary>
+    /// Whether <c>@table_type</c> names <paramref name="type"/>: its first 100
+    /// characters hold the name between single quotes, whatever stands around
+    /// it, as JDBC's driver has it, whose list comes with every quote doubled.
+    /// NULL names every type and an empty list none (probed 2027-01-01 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static bool NamesTableType(string? tableType, string type, Collation collation) =>
+        tableType is null || collation.IndexOf(tableType.Length > 100 ? tableType[..100] : tableType, $"'{type}'", 0, out _) >= 0;
 
     // A null pattern matches everything; otherwise a T-SQL LIKE pattern
-    // compiled under the baseline collation (catalog names fold the way
-    // sp_tables / sp_columns compare owners and names). The arguments are
-    // nvarchar sysname on real, so the match takes no trailing-space slack.
-    private static LikeMatcher? CompileCatalogPattern(string? pattern) =>
-        pattern is null ? null : LikeMatcher.Compile(pattern, escapeChar: null, Collation.Baseline, forPatIndex: false);
+    // compiled under the collation of the database whose names it is held
+    // against. The arguments are nvarchar sysname on real, so the match takes
+    // no trailing-space slack.
+    private static LikeMatcher? CompileCatalogPattern(Collation names, string? pattern) =>
+        pattern is null ? null : LikeMatcher.Compile(pattern, escapeChar: null, names, forPatIndex: false);
+
+    /// <summary>
+    /// The schema a catalog procedure means by a name it is given without an
+    /// owner: the session's default schema or dbo, where that holds an object
+    /// of the kind, and null where neither does or the name holds a <c>%</c>
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    private static Schema? SchemaOfUnownedName(BatchContext batch, string? name, Func<Schema, string, bool> holds)
+    {
+        if (name is null || name.Contains('%', StringComparison.Ordinal))
+            return null;
+        var leaf = ObjectId.TryParseObjectName(name, out var parsed) && parsed.Count == 1 ? parsed.Leaf : name;
+        foreach (var schemaName in (ReadOnlySpan<string>)[batch.DefaultSchemaName, Database.DefaultSchemaName])
+        {
+            if (batch.CurrentDatabase.Schemas.TryGetValue(schemaName, out var schema) && holds(schema, leaf))
+                return schema;
+        }
+        return null;
+    }
+
+    private static bool HoldsTableOrView(Schema schema, string name) => schema.HeapTables.ContainsKey(name) || schema.Views.ContainsKey(name);
+
+    private static bool HoldsRoutine(Schema schema, string name) => schema.Procedures.ContainsKey(name) || schema.Functions.ContainsKey(name);
 
     private static bool Matches(LikeMatcher? pattern, string value) =>
         pattern is null || pattern.IsMatch(value, trailingSpaceSlack: false);

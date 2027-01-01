@@ -2338,3 +2338,84 @@ go
 drop table if exists #x
 go
 
+-- ## subqueries 19 a subquery in further parentheses
+create table t (id int primary key, n varchar(10)); insert t values (1, 'a'), (2, 'b'), (3, 'c'); create table u (id int); insert u values (1), (2)
+go
+select n from t where id in ((select id from u))
+go
+select n from t where id in (((select id from u)))
+go
+select n from t where id in ((select id from u), 3)
+go
+select n from t where id in ((select id from u where id = 1), 3)
+go
+select n from t where id not in ((select id from u))
+go
+select n from t where id = any ((select id from u))
+go
+select n from t where id > all ((select id from u))
+go
+select n from t where exists ((select id from u))
+go
+with cte as (select id from u) select n from t where id in ((select id from cte))
+go
+with cte as (select id from u) select n from t where id in (select id from cte)
+go
+select n from t where id in ((select id from u) union select 3)
+go
+select n from t where id in ((select id from u) union (select 3))
+go
+select n from t where id in ((select id from u union select 3))
+go
+select n from t where id in ((select top 1 id from u order by id desc))
+go
+select n from t where id = ((select id from u))
+go
+select n from t where id = ((select max(id) from u))
+go
+select (select count(*) from u), ((select count(*) from u))
+go
+delete t where id in ((select id from u))
+go
+select n, case when id in ((select id from u)) then 1 end from t
+go
+select * from ((select id from u)) x
+go
+select * from ((select id from u) union all (select 9)) x
+go
+insert u (select 5)
+go
+insert u ((select 6))
+go
+select * from u
+go
+declare @a int = ((select max(id) from u)); select @a
+go
+if exists ((select 1)) select 'y'
+go
+if 1 in ((select id from u)) select 'n'
+go
+select n from t where id in ((select id, 1 from u))
+go
+select n from t where id in ((select id from u order by id))
+go
+select n from t where id in ((select id from u), (select id from u))
+go
+select n from t where id in ((select id from u where id = t.id))
+go
+select n from t where id in ((select id from u) )  and n = 'b'
+go
+select n from t where id in ((select max(id) from u) + 1)
+go
+select n from t where id in ((select max(id) from u) + 1, 1)
+go
+select n from t where (id) in ((select id from u))
+go
+select n from t where id in (((select id from u)), 3)
+go
+select n from t where id in ((((select id from u))) union all select 3)
+go
+select n from t where id in ((select id from u) collate Latin1_General_CI_AS)
+go
+select count(*) from t group by n having count(*) in ((select id from u))
+go

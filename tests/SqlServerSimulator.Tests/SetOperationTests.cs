@@ -943,4 +943,42 @@ public sealed class SetOperationTests
     [TestMethod]
     public void ExistsOverExcept_RaisesWhatItComputes()
         => _ = new Simulation().AssertSqlError("select 1 where exists (select 1 / 0 except select 1)", 8134);
+
+    /// <summary>
+    /// An ORDER BY expression the leftmost branch selects stands for its column
+    /// (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select n + 1 as y from t union all select 9 order by n + 1 desc", "9,4,3,2")]
+    [DataRow("select n + 1 as y from t union all select 9 order by (n + 1)", "2,3,4,9")]
+    [DataRow("select n as y from t union all select 9 order by (y) desc", "9,3,2,1")]
+    [DataRow("select n as y from t union all select 9 order by ((n)) desc", "9,3,2,1")]
+    [DataRow("select n + 1 as n from t union all select 9 order by n + 1", "2,3,4,9")]
+    [DataRow("select x.n + 1 as y from t x except select 3 order by n + 1 desc", "4,2")]
+    [DataRow("select count(*) as y from t union all select 1 order by count(*)", "1,3")]
+    [DataRow("select n % 2 as y, n from t union select 5, 5 order by n % 2, n desc", "0,1,1,5")]
+    [DataRow("select a collate Latin1_General_BIN as a from s union all select 'b' order by a collate Latin1_General_BIN", "B,a,b")]
+    [DataRow("declare @i int = 1; select n + @i as y from t union all select 9 order by n + @i offset 1 rows fetch next 2 rows only", "3,4")]
+    public void SetOperation_OrderByWhatTheFirstBranchSelects(string sql, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (n int); insert t values (3), (1), (2); create table s (a varchar(5)); insert s values ('a'), ('B')");
+        using var reader = simulation.ExecuteReader(sql);
+        var values = new List<string>();
+        while (reader.Read())
+            values.Add(reader.GetValue(0).ToString()!);
+        AreEqual(expected, string.Join(',', values));
+    }
+
+    [TestMethod]
+    [DataRow("select n + 1 as y from t union all select 9 order by 1 + n")]
+    [DataRow("select n as y from t union all select n + 1 from t order by n + 1")]
+    [DataRow("select (select max(n) from t) as y from t union select 1 order by (select max(n) from t)")]
+    [DataRow("select a from s union all select 'b' order by a collate Latin1_General_BIN")]
+    public void SetOperation_OrderByWhatNoBranchSelects_Is104(string sql)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (n int); create table s (a varchar(5))");
+        _ = simulation.AssertSqlError(sql, 104);
+    }
 }

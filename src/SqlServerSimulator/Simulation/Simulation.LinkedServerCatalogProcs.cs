@@ -160,7 +160,7 @@ partial class Simulation
             var tableMatches = SchemaRowsetNameMatch(database, values[1], usePattern: false);
             var schemaMatches = SchemaRowsetNameMatch(database, values[2], usePattern: false);
             var catalog = SqlValue.FromString(name, database.Name);
-            foreach (var row in ColumnPrivilegeRows(database, (schemaName, tableName) => schemaMatches(schemaName) && tableMatches(tableName), CompileCatalogPattern(values[4].IsNull ? "%" : values[4].AsString)))
+            foreach (var row in ColumnPrivilegeRows(database, (schemaName, tableName) => schemaMatches(schemaName) && tableMatches(tableName), CompileCatalogPattern(database.Collation, values[4].IsNull ? "%" : values[4].AsString)))
             {
                 rows.Add([
                     catalog, SqlValue.FromString(name, row.Schema), SqlValue.FromString(name, row.Table), SqlValue.FromString(name, row.Column),
@@ -610,7 +610,7 @@ partial class Simulation
         var written = restriction.AsString;
         if (usePattern)
         {
-            var pattern = CompileCatalogPattern(written);
+            var pattern = CompileCatalogPattern(database.Collation, written);
             return value => Matches(pattern, value);
         }
         return value => database.Collation.Equals(written, value);

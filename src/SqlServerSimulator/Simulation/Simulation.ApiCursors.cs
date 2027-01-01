@@ -150,7 +150,8 @@ partial class Simulation
             return opening;
         }
 
-        var api = new ApiServerCursor(name, cursor, fetchBatch);
+        var api = new ApiServerCursor(name, cursor, fetchBatch) { RowCount = connection.LastCursorRows };
+        cursor.StartsOver = !cursor.Scrollable && !cursor.FastForward;
         connection.ApiCursors[api.Handle] = api;
         opening.Cursor = api;
         opening.Handle = api.Handle;
@@ -164,7 +165,7 @@ partial class Simulation
         // Server 2025).
         if ((scrollopt & 0x2000) != 0)
         {
-            opening.Fetched = FetchIntoBuffer(connection, api, FetchDirection.Next, 0, rowcountSent > 0 ? rowcountSent : 20);
+            (opening.Fetched, _) = FetchIntoBuffer(connection, api, FetchDirection.Next, 0, rowcountSent > 0 ? rowcountSent : 20);
             opening.RowCount = opening.Fetched.Count;
         }
         return opening;
@@ -174,10 +175,12 @@ partial class Simulation
     /// <c>sp_cursorfetch</c>: an INFO fetch (0x100) reports the position of
     /// the last fetch buffer's first row (-1 for an empty one) and the
     /// cursor's row count, any other fetches up to <paramref name="nrows"/>
-    /// rows, the first in the fetch type's direction and the rest NEXT; a
-    /// handle the session doesn't hold is Msg 16909, and an error the fetch
-    /// itself raises — a direction the cursor's type refuses — returns 0
-    /// with no result set (probed 2026-10-16 against SQL Server 2025).
+    /// rows from where the fetch type puts the buffer
+    /// (<see cref="FetchIntoBuffer"/>), returning 2 where it was put on the
+    /// first row for want of rows ahead of it; a handle the session doesn't
+    /// hold is Msg 16909, and an error the fetch itself raises — a direction
+    /// the cursor's type refuses — returns 0 with no result set (probed
+    /// 2026-10-16 against SQL Server 2025).
     /// </summary>
     internal static ApiCursorFetching FetchApiCursor(SimulatedDbConnection connection, int handle, int fetchType, int rownum, int nrows)
     {
@@ -192,30 +195,42 @@ partial class Simulation
         if ((fetchType & 0x100) != 0)
         {
             fetching.InfoRowNumber = api.Cursor.ApiFetchBuffer?.Start ?? 0;
-            fetching.InfoRowCount = connection.LastCursorRows;
+            fetching.InfoRowCount = api.RowCount;
             return fetching;
         }
 
-        var (direction, offset) = (fetchType & 0xFF) switch
+        var direction = (fetchType & ~SkipUpdateConcurrency) switch
         {
-            0x1 => (FetchDirection.First, 0L),
-            0x4 => (FetchDirection.Prior, 0L),
-            0x8 => (FetchDirection.Last, 0L),
-            0x10 => (FetchDirection.Absolute, rownum),
-            // RELATIVE counts from the first row of the last fetch buffer,
-            // where the cursor sits on its last (probed 2026-10-16 against
-            // SQL Server 2025).
-            0x20 => (FetchDirection.Relative, rownum - Math.Max(0, (api.Cursor.ApiFetchBuffer?.Size ?? 0) - 1)),
-            _ => (FetchDirection.Next, 0L),
+            0x1 => FetchDirection.First,
+            0x4 => FetchDirection.Prior,
+            0x8 => FetchDirection.Last,
+            0x10 => FetchDirection.Absolute,
+            0x20 => FetchDirection.Relative,
+            PreviousNoAdjust => FetchDirection.Prior,
+            _ => FetchDirection.Next,
         };
-        // A forward-only cursor takes RELATIVE forward as so many NEXTs
-        // (probed 2026-10-16 against SQL Server 2025).
-        var skip = 0L;
-        if (direction == FetchDirection.Relative && !api.Cursor.Scrollable && offset > 0)
-            (direction, skip, offset) = (FetchDirection.Next, offset - 1, 0);
+        var refreshes = (fetchType & ~SkipUpdateConcurrency) == RefreshBuffer;
         try
         {
-            fetching.Rows = FetchIntoBuffer(connection, api, direction, offset, nrows, skip);
+            (string Name, byte State)? invalid = !IsApiFetchType(fetchType) ? ("fetchtype", 4)
+                // There is a buffer to read again once something was fetched,
+                // which a fast-forward cursor doesn't keep.
+                : refreshes && (api.Cursor.ApiFetchBuffer is null or (0, _) || api.Cursor.FastForward) ? ("fetchtype", 45)
+                : nrows < 0 || (nrows == 0 && !refreshes && direction is not (FetchDirection.First or FetchDirection.Last)) ? ("nrows", 7)
+                : null;
+            if (invalid is var (parameter, state))
+            {
+                fetching.ReturnStatus = 1;
+                throw AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid("sp_cursorfetch", parameter, state), "sp_cursorfetch", 1);
+            }
+            // A fast-forward cursor takes no RELATIVE, and has a state of its
+            // own for what it refuses (probed 2027-01-01 against SQL Server 2025).
+            if (api.Cursor.FastForward && direction != FetchDirection.Next)
+                throw SimulatedSqlException.CursorFetchTypeForwardOnly(Cursor.LowercaseDirection(direction), direction == FetchDirection.First || (direction == FetchDirection.Relative && rownum >= 0) ? (byte)2 : (byte)1);
+            if (!api.Cursor.Scrollable && (direction is FetchDirection.Last or FetchDirection.Prior))
+                throw SimulatedSqlException.CursorFetchTypeForwardOnly(Cursor.LowercaseDirection(direction));
+            (fetching.Rows, var shortened) = FetchIntoBuffer(connection, api, direction, rownum, nrows, refreshes, adjusts: (fetchType & PreviousNoAdjust) == 0);
+            fetching.ReturnStatus = shortened ? 2 : 0;
         }
         catch (SimulatedSqlException refused) when (!connection.ExecutionCancellationRequested)
         {
@@ -224,16 +239,51 @@ partial class Simulation
         return fetching;
     }
 
+    /// <summary>SKIP_UPDT_CNCY, a flag beside a fetch type: the fetch takes no timestamps for optimistic concurrency, which changes nothing here.</summary>
+    private const int SkipUpdateConcurrency = 0x400;
+
+    /// <summary>PREV_NOADJUST: the rows ahead of the buffer and no others, which JDBC's driver steps back with.</summary>
+    private const int PreviousNoAdjust = 0x200;
+
+    /// <summary>REFRESH: the buffer's own rows again.</summary>
+    private const int RefreshBuffer = 0x80;
+
+    private static bool IsApiFetchType(int fetchType) =>
+        (fetchType & ~SkipUpdateConcurrency) is 0x1 or 0x2 or 0x4 or 0x8 or 0x10 or 0x20 or RefreshBuffer or PreviousNoAdjust;
+
     /// <summary>
     /// Fetches up to <paramref name="nrows"/> rows into <paramref name="api"/>'s
-    /// buffer, the first in <paramref name="firstDirection"/> and the rest
-    /// NEXT, each carrying its ROWSTAT: 1 for a row, 2 for a keyset member
+    /// buffer, each carrying its ROWSTAT: 1 for a row, 2 for a keyset member
     /// deleted out from under the cursor, which fills its buffer row with the
     /// values a T-SQL <c>FETCH</c> reports for one and doesn't end the fetch
     /// (probed 2026-09-29 against SQL Server 2025).
     /// </summary>
-    private static List<SqlValue[]> FetchIntoBuffer(SimulatedDbConnection connection, ApiServerCursor api, FetchDirection firstDirection, long offset, int nrows, long skip = 0)
+    /// <remarks>
+    /// The buffer is a block of rows, and where it goes is ODBC's rule for a
+    /// rowset, the same for every kind of cursor (probed 2027-01-01 against SQL
+    /// Server 2025): LAST is the cursor's last rows, PRIOR the rows ahead of
+    /// the buffer's first, RELATIVE counts from that first row. A block that
+    /// would start ahead of the first row starts on it instead, which the
+    /// second result says — but not where the buffer stood on the first row
+    /// already, or the offset is longer than the block: then it is empty, ahead
+    /// of the first row. PREV_NOADJUST takes only the rows that are ahead,
+    /// however few, and REFRESH the rows the buffer holds, as they now are.
+    /// </remarks>
+    private static (List<SqlValue[]> Rows, bool Shortened) FetchIntoBuffer(SimulatedDbConnection connection, ApiServerCursor api, FetchDirection direction, int rownum, int nrows, bool refreshes = false, bool adjusts = true)
     {
+        var (size, stoodAt) = api.Cursor.ApiFetchBuffer ?? (0, 0);
+        // How far the engine cursor sits past the buffer's first row.
+        var pastFirst = size == 0 ? 0 : size - 1 + (api.RanOut ? 1 : 0);
+        var held = api.Buffer.ToArray();
+        // A dynamic cursor counts from a row by its key, not by rows some of
+        // which may be gone.
+        var places = api.Places;
+        api.Places = [];
+        if (places.Count != 0 && direction is FetchDirection.Prior or FetchDirection.Relative)
+        {
+            api.Cursor.StandOn(places[0]);
+            pastFirst = 0;
+        }
         api.Buffer.Clear();
         var rows = new List<SqlValue[]>();
         using var fetchCommand = connection.CreateCommand();
@@ -243,42 +293,172 @@ partial class Simulation
         // what the fetch locks and the snapshot it reads at.
         var enclosingSnapshot = Volatile.Read(ref connection.Session.StatementSnapshotXid);
         var start = -1;
-        var status = 0;
-        try
+        var status = -1;
+        var shortened = false;
+        SqlValue[]? values = null;
+        // Where the last move that found no row left the buffer: ahead of the
+        // rows, past them, or where it stood.
+        var (ahead, behind) = (false, false);
+        bool Move(FetchDirection to, long offset = 0)
         {
-            for (var i = 0L; i < skip && status == 0; i++)
-                (status, _) = api.Cursor.Fetch(batch, FetchDirection.Next, 0);
-            for (var i = 0; i < nrows && status is 0 or -2; i++)
+            (status, values) = api.Cursor.Fetch(batch, to, offset);
+            ahead = to == FetchDirection.Prior || (to is FetchDirection.Relative or FetchDirection.Absolute && offset < 0) || (to == FetchDirection.Absolute && offset == 0);
+            behind = !ahead && !(to == FetchDirection.Relative && offset == 0);
+            return status is 0 or -2;
+        }
+        // From the row ahead of a block's end to its first, which the cursor's first row stands in for.
+        void BackOver(long count)
+        {
+            if (count != 0 && !Move(FetchDirection.Relative, -count))
+                shortened = Move(FetchDirection.First);
+        }
+        // The same, counting the rows there are.
+        void BackOverThoseAhead()
+        {
+            var found = 1;
+            while (found < nrows && Move(FetchDirection.Prior))
+                found++;
+            if (found < nrows)
             {
-                (status, var values) = api.Cursor.Fetch(batch, i == 0 ? firstDirection : FetchDirection.Next, offset);
-                if (i == 0 && status is 0 or -2)
-                    start = api.Cursor.FetchBufferStart;
-                if (status == -2)
-                {
-                    rows.Add(Cursor.WithRowStat(api.Cursor.DeletedMemberValues(), 2));
-                    api.Buffer.Add(new (int Page, int Slot)?[api.Cursor.BaseTables.Length]);
-                    continue;
-                }
-                if (status != 0 || values is null)
-                    break;
-                rows.Add(Cursor.WithRowStat(values, 1));
+                _ = Move(FetchDirection.First);
+                // Only a dynamic cursor says so.
+                shortened = api.Cursor.Sensitivity == CursorSensitivity.Dynamic;
+            }
+            nrows = found;
+        }
+        // One buffer row: the one the engine cursor stands on, or what is left
+        // of one that is gone.
+        void Take(bool found)
+        {
+            if (found)
+            {
+                rows.Add(Cursor.WithRowStat(values!, 1));
                 if (api.Cursor.CurrentRids is { } rids)
                     api.Buffer.Add(rids);
             }
+            else
+            {
+                rows.Add(Cursor.WithRowStat(api.Cursor.DeletedMemberValues(), 2));
+                api.Buffer.Add(new (int Page, int Slot)?[api.Cursor.BaseTables.Length]);
+            }
+        }
+        try
+        {
+            switch (direction)
+            {
+                case FetchDirection.Next when refreshes && places.Count != 0:
+                    foreach (var place in places)
+                    {
+                        api.Cursor.StandOn(place);
+                        Take(Move(FetchDirection.Relative));
+                    }
+                    // The next fetch goes on from the last of them, gone or not.
+                    api.Cursor.StandOn(places[^1], past: api.RanOut);
+                    (api.Places, nrows, status) = (places, size, 0);
+                    (ahead, behind) = (false, false);
+                    break;
+                case FetchDirection.Next when refreshes:
+                    nrows = size;
+                    if (size != 0)
+                        _ = Move(FetchDirection.Relative, -pastFirst);
+                    else
+                        (ahead, behind) = (stoodAt == 0, stoodAt != 0);
+                    break;
+                case FetchDirection.First:
+                    _ = Move(FetchDirection.First);
+                    if (nrows == 0)
+                        _ = Move(FetchDirection.Prior);
+                    break;
+                case FetchDirection.Last:
+                    if (!Move(FetchDirection.Last))
+                        _ = Move(FetchDirection.Next);
+                    else if (nrows == 0)
+                        _ = Move(FetchDirection.Next);
+                    else
+                        BackOver(nrows - 1L);
+                    shortened = false;
+                    break;
+                case FetchDirection.Prior:
+                    if (size == 0 ? !Move(FetchDirection.Prior) : !Move(FetchDirection.Relative, -1L - pastFirst))
+                        break;
+                    if (adjusts)
+                        BackOver(nrows - 1L);
+                    else
+                        BackOverThoseAhead();
+                    break;
+                case FetchDirection.Absolute:
+                    if (!Move(FetchDirection.Absolute, rownum) && rownum < 0 && -(long)rownum <= nrows)
+                    {
+                        _ = Move(FetchDirection.First);
+                        shortened = true;
+                    }
+                    break;
+                // A forward-only cursor takes RELATIVE forward as so many NEXTs
+                // (probed 2026-10-16 against SQL Server 2025).
+                case FetchDirection.Relative when !api.Cursor.Scrollable && rownum > pastFirst:
+                    for (var i = rownum - pastFirst; i > 0 && Move(FetchDirection.Next); i--)
+                    {
+                    }
+                    break;
+                case FetchDirection.Relative when !api.Cursor.Scrollable && rownum <= 0:
+                    throw SimulatedSqlException.CursorFetchTypeForwardOnly("relative");
+                case FetchDirection.Relative when rownum < 0 && -(long)rownum <= nrows && (size != 0 || stoodAt == -1):
+                    if (size == 0 ? Move(FetchDirection.Prior) : Move(FetchDirection.Relative, -1L - pastFirst))
+                        BackOver(-(rownum + 1L));
+                    break;
+                case FetchDirection.Relative:
+                    _ = Move(FetchDirection.Relative, (long)rownum - pastFirst);
+                    break;
+                default:
+                    _ = Move(FetchDirection.Next);
+                    break;
+            }
+
+            start = rows.Count != 0 ? stoodAt : status is 0 or -2 ? api.Cursor.FetchBufferStart : ahead ? 0 : behind ? -1 : stoodAt;
+            while (status is 0 or -2 && rows.Count < nrows)
+            {
+                Take(status == 0);
+                if (api.Cursor.DynamicPlace is { } stands)
+                    api.Places.Add(stands);
+                if (rows.Count < nrows)
+                    _ = Move(FetchDirection.Next);
+            }
+        }
+        catch (SimulatedSqlException)
+        {
+            // A fetch refused leaves the buffer it found.
+            api.Buffer.Clear();
+            api.Buffer.AddRange(held);
+            api.Places = places;
+            throw;
         }
         finally
         {
             batch.ReleaseStatementSchemaLocks();
             LeaveSnapshot(connection.Session, enclosingSnapshot);
         }
-        api.Cursor.ApiFetchBuffer = (rows.Count, rows.Count == 0 ? -1 : start);
+        api.RanOut = rows.Count != 0 && (rows.Count < nrows || (refreshes && api.RanOut));
+        api.Cursor.ApiFetchBuffer = (rows.Count, start);
         // The fetch leaves @@ROWCOUNT at the rows it sent and
         // @@FETCH_STATUS at its last row's status (probed 2026-10-16 against
         // SQL Server 2025).
         connection.LastStatementRowCount = rows.Count;
         connection.LastFetchStatus = status;
-        return rows;
+        return (rows, shortened);
     }
+
+    /// <summary>
+    /// Why <c>sp_cursor</c> doesn't take <paramref name="optype"/>, null where
+    /// it does: one of UPDATE, DELETE, INSERT, REFRESH and LOCK, which
+    /// SETPOSITION (0x20), otherwise alone, goes beside but for an INSERT —
+    /// JDBC's driver sends its updates so — and ABSOLUTE (0x40) beside an
+    /// UPDATE or a DELETE (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException? RefusedCursorOperation(int optype) =>
+        (optype & ~0x7F) != 0 || ((optype & 0x1F) is not (0x1 or 0x2 or 0x4 or 0x8 or 0x10) && optype != 0x20) ? SimulatedSqlException.ApiCursorParameterInvalid("sp_cursor", "optype", 33)
+        : (optype & 0x24) == 0x24 ? SimulatedSqlException.ApiCursorParameterInvalid("sp_cursor", "optype", 32)
+        : (optype & 0x40) != 0 && (optype & 0x3) == 0 ? SimulatedSqlException.ApiCursorAbsoluteMisplaced()
+        : null;
 
     /// <summary>
     /// <c>sp_cursor</c>: an INSERT (0x4) adds a row through the cursor's table
@@ -298,6 +478,12 @@ partial class Simulation
     internal static ApiCursorOperating OperateApiCursor(SimulatedDbConnection connection, int handle, int optype, int rownum, string table, List<string> valueNames, Func<string, int> runWrite)
     {
         var operating = new ApiCursorOperating();
+        if (RefusedCursorOperation(optype) is { } refused)
+        {
+            operating.Error = AtProcedureLine(refused, "sp_cursor", 1);
+            operating.ReturnStatus = 1;
+            return operating;
+        }
         if (!connection.ApiCursors.TryGetValue(handle, out var api))
         {
             operating.Error = AtProcedureLine(SimulatedSqlException.ApiCursorHandleInvalid("sp_cursor", handle), "sp_cursor", 1);
@@ -338,6 +524,12 @@ partial class Simulation
             api.Cursor.CurrentRids = api.Buffer[rownum - 1];
             if ((optype & 0x3) == 0)
                 return operating;
+            // A row the buffer shows as gone is written nowhere, without an error.
+            if (Array.TrueForAll(api.Cursor.CurrentRids, static rid => rid is null))
+            {
+                operating.Counts.Add(0);
+                return operating;
+            }
 
             positioned = true;
             var affected = runWrite((optype & 0x2) != 0

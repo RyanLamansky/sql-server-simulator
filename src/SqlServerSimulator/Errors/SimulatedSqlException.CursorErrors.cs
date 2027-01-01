@@ -128,8 +128,8 @@ partial class SimulatedSqlException
     /// which is where this differs from
     /// <see cref="CursorFetchTypeNotAllowed"/>'s title case.
     /// </summary>
-    internal static SimulatedSqlException CursorFetchTypeForwardOnly(string lowercaseFetchType) =>
-        new($"fetch: The fetch type {lowercaseFetchType} cannot be used with forward only cursors.", 16911, 16, 1);
+    internal static SimulatedSqlException CursorFetchTypeForwardOnly(string lowercaseFetchType, byte state = 1) =>
+        new($"fetch: The fetch type {lowercaseFetchType} cannot be used with forward only cursors.", 16911, 16, state);
 
     /// <summary>
     /// Msg 16929: <c>UPDATE … WHERE CURRENT OF</c> / <c>DELETE … WHERE CURRENT
@@ -299,6 +299,10 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException ApiCursorParameterInvalid(string procedure, string parameter, byte state) =>
         new($"{procedure}: The value of the parameter '{parameter}' is invalid.", 16902, 16, state);
+
+    /// <summary>Msg 16904: <c>sp_cursor</c>'s ABSOLUTE flag beside an operation that takes none (probed 2027-01-01 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException ApiCursorAbsoluteMisplaced() =>
+        new("sp_cursor: optype: You can only specify ABSOLUTE in conjunction with DELETE or UPDATE.", 16904, 16, 1);
 
     /// <summary>Msg 16903: an API server cursor procedure called with fewer arguments than it needs.</summary>
     internal static SimulatedSqlException ApiCursorWrongParameterCount(string procedure, byte state) =>

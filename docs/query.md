@@ -28,7 +28,7 @@
   Without it the opening paren read as a scalar subquery, so the branch looked like a one-column select list and the chain failed the equal-expression-count check.
   A statement may open with one too — `(SELECT 1) UNION (SELECT 2) ORDER BY 1`, `(SELECT 1)` alone, after a CTE prefix or as an IF body — since the dispatcher routes a leading `(` to the SELECT parser; the parentheses end their query whatever its position (`QueryScope.InParentheses`), so a FROM-less branch inside them no longer reads its `)` as a stray token (probed 2026-09-26).
   So may every position that opens a query with its own parenthesis — a derived table, an `APPLY` body, a CTE, a view or inline function body, a scalar subquery, `IN`, `EXISTS`, a quantified comparison and `INSERT`'s parenthesized source: `((SELECT 1) UNION ALL (SELECT 2))` and `((SELECT 1))` are queries there, while `((SELECT 1) d JOIN …)` groups a join (probed 2026-10-01 against SQL Server 2025).
-  `Selection.LeadsParenthesizedQuery` tells them apart in one forward pass, so a site that reaches an inner `(` anyway pays a token test for an ordinary grouping; `IN ((SELECT …))` stays a list of one subquery and a scalar `((SELECT 1))` a parenthesized one, each level spending its nesting budget.
+  `Selection.LeadsParenthesizedQuery` tells them apart in one forward pass, so a site that reaches an inner `(` anyway pays a token test for an ordinary grouping; `IN ((SELECT …))` is the subquery, as many rows as it has, and a scalar `((SELECT 1))` a parenthesized one, each level spending its nesting budget.
   A body keeps out of its stored text only the parentheses wrapping all of it (`CountWrappingParentheses`), and each nested parenthesis `ParseSetOpBranch` reads meets the stack probe expressions do (Msg 8631).
   An `ORDER BY` inside the parentheses — a branch's own, or one after a chain they hold — orders the rows the branch's `TOP` or `OFFSET` takes in a nested query (Msg 1033 without one), but anywhere in a statement's own query or an `INSERT` source it is **Msg 156** on the keyword, `TOP` or not (`QueryScope.ParenthesizedInStatement`; a view or function body takes the nested rule, probed 2026-10-01).
   In a derived table a set operation's `ORDER BY … OFFSET / FETCH` limits its last branch alone — `(SELECT a FROM v UNION ALL SELECT 9 ORDER BY 1 OFFSET 1 ROWS) d` keeps every row of `v` and drops the `9` — where a statement limits the combined rows (probed 2026-10-01 and 2026-10-19 against SQL Server 2025).
@@ -618,15 +618,18 @@ The ORDER BY after a UNION / INTERSECT / EXCEPT chain is a different resolver (`
 Real binds it at **compile time**, against the **leftmost branch's FROM scope**; the simulator does the same, in `ValidateSetOpOrderByTerms`, off the `BranchFromSources` / `ProjectionExpressions` the combined plan inherits from that branch.
 Compile-time is load-bearing rather than incidental: resolution used to be per-row, so a query yielding at most one row skipped the sort and reported nothing at all.
 
-A term is legal only as an **in-range ordinal** or a **bare reference to a projected column**, spelled either as its **output alias** (unqualified terms only) or as the **source column behind it** (`SELECT num AS Col2 … UNION … ORDER BY num` sorts by Col2 — what ORMs emit when they alias every output positionally).
+A term is legal only as an **in-range ordinal**, an **expression the leftmost branch selects** or a **bare reference to a projected column**, spelled either as its **output alias** (unqualified terms only) or as the **source column behind it** (`SELECT num AS Col2 … UNION … ORDER BY num` sorts by Col2 — what ORMs emit when they alias every output positionally).
 The alias is checked first, so an alias shadowing a different source column keeps its binding; and a **qualified** term skips the alias scan entirely, exactly as on the single-SELECT path — `SELECT c.extra AS id, c.id AS other … UNION … ORDER BY c.id` sorts by `other`, while `ORDER BY id` sorts by the alias (both probe-confirmed).
+
+An expression matches a select item by shape, as under `DISTINCT` (`DistinctOrderTermOrdinal`), and sorts by that column of the combined rows: `SELECT n + 1 AS y FROM t UNION ALL SELECT 9 ORDER BY n + 1`, an aggregate, `c COLLATE …` selected with the same `COLLATE`, which is how `mssql-jdbc` lists a table's indexes, but not `1 + n`, a subquery or a window function (probed 2027-01-01 against SQL Server 2025).
+Real refuses one, and a source column's name too, where an `INTERSECT` with a constant branch came first, which here sorts.
 
 Everything else is an error, and *which* error is the whole distinction (real emits the binding failure first and Msg 104 second, so the simulator's first-error contract makes them mutually exclusive):
 
 | Term | Result |
 | --- | --- |
 | Column in the first branch's scope but not projected (`ORDER BY name`, `ORDER BY a.name`, a joined or derived table's column) | **Msg 104** `ORDER BY items must appear in the select list if the statement contains a UNION, INTERSECT or EXCEPT operator.` |
-| Any expression over a bound name (`ORDER BY id + 1`, `LEN(name)`, `(SELECT 1)`, `c COLLATE …`) | **Msg 104** |
+| Any other expression over a bound name (`ORDER BY id + 1`, `LEN(name)`, `(SELECT 1)`, `c COLLATE …`) | **Msg 104** |
 | Name nothing in scope carries — including a column only a *later* branch has (`ORDER BY other`), and an output alias used inside an expression (`ORDER BY zz + 1`) | **Msg 207** `Invalid column name '…'.` |
 | Qualifier no FROM source answers to — the second branch's alias, an output alias, an unknown one (`ORDER BY b.id`) | **Msg 4104** `The multi-part identifier "…" could not be bound.` |
 | Ordinal below 1 or past the column count | **Msg 108**, then Msg 104 (probed 2026-10-01) |

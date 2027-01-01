@@ -276,3 +276,496 @@ go
 exec nodb.dbo.sp_executesql N'select 1'
 go
 
+-- ## catalog 10 names without an owner
+create schema s2
+go
+create schema s1
+go
+create table s1.t (a int constraint p1 primary key, x int); create table s2.t (b int constraint p2 primary key); create table dbo.t (c int constraint p3 primary key); create table s1.only1 (a int constraint p4 primary key, r int constraint f1 references s2.t (b)); create table s2.two (a int constraint p5 primary key); create table s1.two (a int constraint p6 primary key); create table dbo.t_x (a int)
+go
+create procedure s1.pr @a int as select 1
+go
+create procedure s2.pr @b int as select 1
+go
+create procedure dbo.pr @c int as select 1
+go
+create procedure s1.ponly @d int as select 1
+go
+create function s1.fonly (@e int) returns int as begin return 1 end
+go
+exec sp_tables 't'
+go
+exec sp_tables 'only1'
+go
+exec sp_tables 'two'
+go
+exec sp_tables 't_'
+go
+exec sp_tables 't%'
+go
+exec sp_tables '[t]'
+go
+exec sp_tables 't_x'
+go
+exec sp_tables 't', @fUsePattern = 0
+go
+exec sp_tables 'two', @fUsePattern = 0
+go
+exec sp_tables 't', ''
+go
+exec sp_tables 't', '%'
+go
+exec sp_columns 't'
+go
+exec sp_columns 'only1'
+go
+exec sp_columns 'two'
+go
+exec sp_columns 't%'
+go
+exec sp_columns 't', '%'
+go
+exec sp_columns 't', ''
+go
+exec sp_columns 't', @fUsePattern = 0
+go
+exec sp_columns_100 'two'
+go
+exec sp_pkeys 't'
+go
+exec sp_pkeys 'only1'
+go
+exec sp_pkeys 't', ''
+go
+exec sp_pkeys 't', '%'
+go
+exec sp_pkeys 't', 's1'
+go
+exec sp_fkeys 't'
+go
+exec sp_fkeys 't', 's2'
+go
+exec sp_fkeys null, null, null, 'only1'
+go
+exec sp_fkeys null, null, null, 'only1', 's1'
+go
+exec sp_statistics 't'
+go
+exec sp_statistics 'only1'
+go
+exec sp_statistics 't', '%'
+go
+exec sp_statistics 't', ''
+go
+exec sp_special_columns 't'
+go
+exec sp_special_columns 'only1'
+go
+exec sp_special_columns 't', 's1'
+go
+exec sp_table_privileges 'two'
+go
+exec sp_table_privileges 't'
+go
+exec sp_column_privileges 't'
+go
+exec sp_column_privileges 'only1'
+go
+exec sp_stored_procedures 'pr'
+go
+exec sp_stored_procedures 'ponly'
+go
+exec sp_stored_procedures 'p%'
+go
+exec sp_sproc_columns 'pr'
+go
+exec sp_sproc_columns 'ponly'
+go
+exec sp_sproc_columns 'p%'
+go
+exec sp_sproc_columns 'pr', '%'
+go
+exec sp_sproc_columns 'fonly'
+go
+exec sp_sproc_columns_100 'pr'
+go
+-- ## catalog 11 an empty owner
+create schema s1
+go
+create table s1.only1 (a int constraint p1 primary key); create table t2 (b int)
+go
+exec sp_tables 'only1', ''
+go
+exec sp_tables 'only_', ''
+go
+exec sp_tables 'only%', ''
+go
+exec sp_tables 't2', ''
+go
+exec sp_tables 't_', ''
+go
+exec sp_tables 'only1', null
+go
+exec sp_tables 'only_', null
+go
+exec sp_tables 'only1', '', null, '''TABLE'''
+go
+exec sp_tables 'only1', '', @fUsePattern = 0
+go
+exec sp_tables '%', '', null, '''TABLE'''
+go
+exec sp_tables null, '', null, '''TABLE'''
+go
+exec sp_tables 'nosuch', ''
+go
+exec sp_columns 'only1', ''
+go
+exec sp_columns 't2', ''
+go
+-- ## catalog 12 a case-sensitive database
+create database zz_own_case collate SQL_Latin1_General_CP1_CS_AS
+go
+use zz_own_case
+go
+create table TestEntity (Id int identity constraint PkT primary key, n numeric(19,2), nt ntext, v varchar(10)); create index Ix on TestEntity (n)
+go
+create schema S2
+go
+create table S2.child (id int constraint pkc primary key, p int constraint fk1 references TestEntity (Id)); create table S2.TestEntity (x int constraint pk2 primary key)
+go
+create procedure Pr @A int, @b varchar(10) output as select 1
+go
+create function Fn (@X int) returns int as begin return @X end
+go
+create synonym sy for TestEntity
+go
+exec sp_tables 'TestEntity'
+go
+exec sp_tables 'testentity'
+go
+exec sp_tables 'Test%', 'dbo'
+go
+exec sp_tables 'Test%', 'DBO'
+go
+exec sp_tables 'TestEntity', null, 'zz_own_case', "'TABLE'"
+go
+exec sp_tables 'TestEntity', '%', 'zz_own_case', "'table'"
+go
+exec sp_tables @table_name = 'TestEntity', @table_owner = 'dbo', @fUsePattern = 0
+go
+exec sp_tables 'TestEntity', 'dbo', 'ZZ_OWN_CS'
+go
+exec sp_columns 'TestEntity'
+go
+exec sp_columns 'testentity'
+go
+exec sp_columns 'TestEntity', 'dbo', null, 'id'
+go
+exec sp_columns 'TestEntity', 'dbo', null, 'I%'
+go
+exec sp_columns_100 'TestEntity', 'dbo', null, 'n_'
+go
+exec sp_pkeys 'TestEntity'
+go
+exec sp_pkeys 'testentity'
+go
+exec sp_pkeys 'child'
+go
+exec sp_pkeys 'child', 'S2'
+go
+exec sp_pkeys 'child', 's2'
+go
+exec sp_fkeys 'TestEntity'
+go
+exec sp_fkeys @fktable_name = 'child'
+go
+exec sp_fkeys @fktable_name = 'child', @fktable_owner = 'S2'
+go
+exec sp_fkeys 'sy'
+go
+exec sp_fkeys 'testentity', 'dbo'
+go
+exec sp_statistics 'TestEntity'
+go
+exec sp_statistics 'testentity'
+go
+exec sp_statistics 'TestEntity', 'dbo', null, 'ix'
+go
+exec sp_statistics 'child'
+go
+exec sp_special_columns 'TestEntity'
+go
+exec sp_special_columns 'child'
+go
+exec sp_special_columns 'testentity'
+go
+exec sp_table_privileges 'TestEntity', 'dbo'
+go
+exec sp_table_privileges 'testentity', 'dbo'
+go
+exec sp_column_privileges 'TestEntity', 'dbo', null, 'Id'
+go
+exec sp_column_privileges 'TestEntity', 'dbo', null, 'id'
+go
+exec sp_stored_procedures 'Pr'
+go
+exec sp_stored_procedures 'pr'
+go
+exec sp_stored_procedures 'P%', 'dbo'
+go
+exec sp_sproc_columns 'Pr'
+go
+exec sp_sproc_columns 'pr'
+go
+exec sp_sproc_columns 'Pr', null, null, '@a'
+go
+exec sp_sproc_columns 'Pr', null, null, '%'
+go
+exec sp_sproc_columns 'Pr', null, null, '@RETURN_VALUE'
+go
+exec sp_sproc_columns 'Pr', null, null, '@return_value'
+go
+exec sp_sproc_columns_100 'Fn'
+go
+exec sp_datatype_info
+go
+exec sp_help 'testentity'
+go
+exec sp_helptext 'PR'
+go
+exec sp_helpindex 'testentity'
+go
+exec sp_depends 'testentity'
+go
+exec sp_spaceused 'testentity'
+go
+exec sp_rename 'testentity', 'x'
+go
+select name from sys.tables where name = 'testentity'
+go
+select TABLE_NAME from INFORMATION_SCHEMA.TABLES where TABLE_NAME like 'test%'
+go
+select table_name from information_schema.tables
+go
+select * from SYS.tables
+go
+select NAME from sys.tables
+go
+-- ## catalog 13 the list of table types
+create table tt1 (a int)
+go
+create view tv1 as select 1 a
+go
+exec sp_tables 't_1', null, null, N'''TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''''''TABLE'''',''''VIEW'''''''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''''''TABLE'''',''''VIEW''''''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLE'',''VIEW'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLE'',''VIEW''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''''TABLE'''''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''''TABLE''''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'x''TABLE''y'
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'x''TABLE''y', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''VIEW''''TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''VIEW''''TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'TABLE'
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'TABLE', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLE'
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLE', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''table'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''table''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N''' TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N''' TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLE '''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLE ''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''SYSTEM TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''SYSTEM TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''SYSTEM TABLE'',''TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''SYSTEM TABLE'',''TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N''''''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N''''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'%'
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'%', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''%'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''%''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''T%'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''T%''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLE'' ,''VIEW'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLE'' ,''VIEW''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''BASE TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''BASE TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''BASE TABLE'',''TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''BASE TABLE'',''TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'[''TABLE'']'
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'[''TABLE'']', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'"TABLE"'
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'"TABLE"', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLES'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLES''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''VIEW'',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,''TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''VIEW'',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,''TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''VIEW'',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,''TABLE'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''VIEW'',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,''TABLE''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''SYNONYM'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''SYNONYM''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''GLOBAL TEMPORARY'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''GLOBAL TEMPORARY''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLE'',''VIEW'',''SYNONYM'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''TABLE'',''VIEW'',''SYNONYM''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''taßle'''
+go
+exec sp_tables @table_name = 'tt1', @table_type = N'''taßle''', @fUsePattern = 0
+go
+exec sp_tables 't_1', null, null, N'''TABLE'''
+go
+exec sp_tables 't_1', null, null, N'''table'''
+go
+exec sp_tables 't_1', null, null, N'''''''TABLE'''',''''VIEW'''''''
+go
+exec sp_tables 't_1', null, null, N'''Table'',''VIEW'''
+go
+-- ## catalog 14 the rows a routine returns by
+create procedure pr @a int, @b varchar(10) output as select 1
+go
+exec sp_sproc_columns_100 'pr', null, null, null, '3'
+go
+exec sp_sproc_columns_100 'pr', null, null, '%', '3'
+go
+exec sp_sproc_columns_100 'pr', null, null, '@a', '3'
+go
+exec sp_sproc_columns_100 'pr', null, null, '@%', '3'
+go
+exec sp_sproc_columns_100 'pr', null, null, '', '3'
+go
+exec sp_sproc_columns_100 'p%', null, null, '%', '3'
+go
+exec sp_sproc_columns_100 'pr', 'dbo', null, '%', '3'
+go
+exec sp_sproc_columns_100 'pr', '%', null, '%', '3'
+go
+exec sp_sproc_columns_100 'pr', 'dbo', null, '@R%', '3'
+go
+exec sp_sproc_columns_100 'pr', null, null, '@RETURN_VALUE', '3'
+go
+exec sp_sproc_columns_100 '%', 'dbo', null, '@r%'
+go
+exec sp_sproc_columns_100 'pr', null, null, 'a'
+go
+create function fs (@x int) returns int as begin return @x end
+go
+create function ft (@x int) returns table as return select @x a
+go
+create function fm (@x int) returns @t table (a int, b varchar(3)) as begin return end
+go
+exec sp_sproc_columns_100 'fs', null, null, null
+go
+exec sp_sproc_columns_100 'fs', null, null, '%'
+go
+exec sp_sproc_columns_100 'fs', null, null, '@RETURN%'
+go
+exec sp_sproc_columns_100 'ft', null, null, null
+go
+exec sp_sproc_columns_100 'ft', null, null, '%'
+go
+exec sp_sproc_columns_100 'fm', null, null, null
+go
+exec sp_sproc_columns_100 'fm', null, null, '%'
+go
+exec sp_sproc_columns_100 'fm', null, null, 'a'
+go
+exec sp_sproc_columns_100 'fm', null, null, '@TABLE_RETURN_VALUE'
+go
+exec sp_sproc_columns 'fm', null, null, '%'
+go
+exec sp_sproc_columns 'fs', null, null, '%'
+go
+exec sp_sproc_columns_100 'fs', null, null, '@return_value'
+go
+exec sp_sproc_columns_100 'fs', null, null, '%', 3, 0
+go
+exec sp_sproc_columns_100 'fs', null, null, null, 3, 0
+go
+create procedure pr2 @a int as select 1
+go
+exec sp_sproc_columns_90 'pr2', null, null, '%'
+go
+exec sp_sproc_columns_90 'fm', null, null, '%'
+go
+exec sp_sproc_columns 'pr2', null, null, '%'
+go
+exec sp_sproc_columns 'pr2', null, null, '@R%'
+go
+exec sp_sproc_columns_90 'pr2', null, null, null
+go
+exec sp_sproc_columns_170 'pr2', null, null, '%'
+go
+exec sp_sproc_columns_100 'pr2', null, null, '@return_value'
+go

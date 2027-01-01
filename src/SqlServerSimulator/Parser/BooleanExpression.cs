@@ -973,11 +973,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextRequired();
 
-        // `IN ((SELECT …))` stays a list of one parenthesized subquery.
+        // `IN ((SELECT …))` is the subquery, whatever its parentheses, and not
+        // a list of one value (probed 2027-01-01 against SQL Server 2025).
         if (context.Token switch
         {
             ReservedKeyword { Keyword: Keyword.Select } => true,
-            Operator { Character: '(' } => Selection.LeadsParenthesizedQuery(context, closeCounts: false),
+            Operator { Character: '(' } => Selection.LeadsParenthesizedQuery(context, closeCounts: true),
             _ => false,
         })
         {

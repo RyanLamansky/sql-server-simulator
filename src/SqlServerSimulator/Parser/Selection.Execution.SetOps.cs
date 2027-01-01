@@ -1249,8 +1249,11 @@ internal sealed partial class Selection
     /// <summary>
     /// Binds a top-level ORDER BY over a set-op chain the way real does, at
     /// parse time (probe-confirmed: the errors fire on empty tables). Each term
-    /// is legal only as an in-range ordinal or a bare reference to a projected
-    /// column — by output alias, or by the source column behind one. Anything
+    /// is legal only as an in-range ordinal, a bare reference to a projected
+    /// column — by output alias, or by the source column behind one — or an
+    /// expression the first branch selects, matched by shape as DISTINCT's is
+    /// (<see cref="DistinctOrderTermOrdinal"/>), which then stands for its
+    /// position (probed 2027-01-01 against SQL Server 2025). Anything
     /// else is an error, and *which* error is the point of the pass: real binds
     /// every column name the term uses against the first branch's FROM scope
     /// and reports that failure first (Msg 207 for a name no source has, Msg
@@ -1279,11 +1282,13 @@ internal sealed partial class Selection
         List<OrderBySpec> orderBy,
         string[] columnNames,
         MultiPartName?[]? projectionSources,
+        Expression[]? projections,
         FromSource[] sources)
     {
         List<SimulatedSqlException>? errors = null;
-        foreach (var spec in orderBy)
+        for (var item = 0; item < orderBy.Count; item++)
         {
+            var spec = orderBy[item];
             if (spec.IsOrdinal)
             {
                 // Real follows an out-of-range position with the set
@@ -1298,6 +1303,8 @@ internal sealed partial class Selection
             }
 
             var term = spec.Expr!;
+            if (term is Expressions.Parenthesized && UnwrapParentheses(term) is Expressions.Reference bare)
+                (term, orderBy[item]) = (bare, OrderBySpec.FromExpression(bare, spec.Descending));
             if (term is Expressions.Reference alias && OutputNameOrdinalOf(alias.ReferencedName, columnNames) is var named and >= 0)
             {
                 // A name two output columns share is ambiguous (probed
@@ -1324,6 +1331,11 @@ internal sealed partial class Selection
 
             if (bound && term is Expressions.Reference projected && ProjectionSourceOrdinalOf(projected.ReferencedName, projectionSources) >= 0)
                 continue;
+            if (bound && term is not Expressions.Reference && projections is not null && DistinctOrderTermOrdinal(sources, [.. projections], columnNames, spec) is var selected and > 0)
+            {
+                orderBy[item] = OrderBySpec.FromOrdinal(selected, spec.Descending);
+                continue;
+            }
 
             (errors ??= []).Add(SimulatedSqlException.OrderByItemNotInSelectListWithSetOperator());
         }
@@ -1373,15 +1385,14 @@ internal sealed partial class Selection
         // is a plain one (`num AS Col2` → `num`), so a top-level ORDER BY can
         // name either form. Null entries are computed projections, which have
         // no source reference to match.
-        var projectionSources = inner.ProjectionExpressions is { } projections && projections.Length == columnNames.Length
-            ? ProjectionSourceReferences(projections)
-            : null;
+        var projections = inner.ProjectionExpressions is { } projected && projected.Length == columnNames.Length ? projected : null;
+        var projectionSources = projections is null ? null : ProjectionSourceReferences(projections);
 
         // A skip-mode placeholder source stands in for a table real would defer
         // the whole statement's binding on, so no ORDER BY name in scope can be
         // a compile error.
         if (inner.IsSetOperationResult && inner.BranchFromSources is { } branchSources && !AnyPlaceholderSource(branchSources))
-            ValidateSetOpOrderByTerms(orderBy, columnNames, projectionSources, branchSources);
+            ValidateSetOpOrderByTerms(orderBy, columnNames, projectionSources, projections, branchSources);
 
         return new Selection(schema, columnNames,
             hasOrderBy: true,

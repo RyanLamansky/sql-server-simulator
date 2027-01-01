@@ -122,7 +122,6 @@ public sealed class ApiCursorProcedureTests
     [DataRow("exec sp_cursorfetch", 16903, (byte)1)]
     [DataRow("exec sp_cursorfetch null", 16902, (byte)1)]
     [DataRow("exec sp_cursorfetch 1, 3", 16902, (byte)4)]
-    [DataRow("exec sp_cursorfetch 1, 128", 16902, (byte)45)]
     [DataRow("exec sp_cursorfetch 1, 2, 0, -1", 16902, (byte)7)]
     [DataRow("declare @n int; exec sp_cursorfetch 1, 256, 0, @n output", 16902, (byte)5)]
     [DataRow("exec sp_cursoroption 1, 1", 16903, (byte)4)]
@@ -237,5 +236,144 @@ public sealed class ApiCursorProcedureTests
             select cursor_status('global', 'named') cs;
             fetch next from named;
             """));
+    }
+
+    /// <summary>
+    /// A fetch's buffer goes where ODBC puts a rowset, whichever the cursor's
+    /// kind: each fetch is its direction, its row number where it takes one and
+    /// its row count, answering its rows, its first row's position as the
+    /// information fetch tells it, and a star for the return code 2 of a block
+    /// moved up to the first row; Q is PREV_NOADJUST, which JDBC's driver steps
+    /// back with, and S the refresh (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow(8, 10, "L*3 P*3 P*3 P*3 P*3 N*3 N*3", "8,9,10/8 5,6,7/5 2,3,4/2 1,2,3/1* -/0 1,2,3/1 4,5,6/4")]
+    [DataRow(1, 10, "L*3 P*3 P*3 P*3 P*3 N*3 N*3", "8,9,10/8 5,6,7/5 2,3,4/2 1,2,3/1* -/0 1,2,3/1 4,5,6/4")]
+    [DataRow(2, 10, "L*3 P*3 P*3 P*3 P*3 N*3 N*3", "8,9,10/-1 5,6,7/-1 2,3,4/-1 1,2,3/-1* -/0 1,2,3/-1 4,5,6/-1")]
+    [DataRow(8, 10, "N*4 N*4 N*4 N*4 P*4", "1,2,3,4/1 5,6,7,8/5 9,10/9 -/-1 7,8,9,10/7")]
+    [DataRow(8, 10, "N*4 N*4 N*4 P*3", "1,2,3,4/1 5,6,7,8/5 9,10/9 6,7,8/6")]
+    [DataRow(2, 10, "N*4 N*4 N*4 P*3", "1,2,3,4/-1 5,6,7,8/-1 9,10/-1 6,7,8/-1")]
+    [DataRow(8, 10, "F*4 P*2 N*2", "1,2,3,4/1 -/0 1,2/1")]
+    [DataRow(8, 10, "L*20 P*3", "1,2,3,4,5,6,7,8,9,10/1 -/0")]
+    [DataRow(8, 10, "A5*3 R1*3 R0*2 R-2*3 R-9*3 N*2", "5,6,7/5 6,7,8/6 6,7/6 4,5,6/4 -/0 1,2/1")]
+    [DataRow(8, 10, "A3*3 R-3*3 R-1*3", "3,4,5/3 1,2,3/1* -/0")]
+    [DataRow(8, 10, "A-2*3 A-10*3 A-11*3 A-11*20 A11*3 A0*3", "9,10/9 1,2,3/1 -/0 1,2,3,4,5,6,7,8,9,10/1* -/-1 -/0")]
+    [DataRow(8, 10, "L*3 N*3 R-2*2 R-1*1", "8,9,10/8 -/-1 9,10/9 8/8")]
+    [DataRow(8, 10, "L*0 N*1 F*0 N*1", "-/-1 -/-1 -/0 1/1")]
+    [DataRow(8, 10, "L*3 Q*3 Q*3 Q*3 Q*3 N*3", "8,9,10/8 5,6,7/5 2,3,4/2 1/1 -/0 1,2,3/1")]
+    [DataRow(2, 10, "A3*1 L*3 Q*8 Q*3", "!16925/0 8,9,10/-1 1,2,3,4,5,6,7/-1* -/0")]
+    [DataRow(8, 10, "L*2 N*2 Q*3 S*1 N*1", "9,10/9 -/-1 8,9,10/8 8,9,10/8 -/-1")]
+    [DataRow(4, 10, "N*3 F*2 R1*2 P*1", "1,2,3/-1 1,2/-1 2,3/-1 !16911/-1")]
+    [DataRow(2, 10, "N*2 A3*1 S*1", "1,2/-1 !16925/-1 1,2/-1")]
+    [DataRow(8, 0, "F*3 P*3 A-2*3 L*3 F*0", "-/-1 -/0 -/-1* -/-1 -/0")]
+    [DataRow(2, 0, "F*3 P*3 N*3 L*3", "-/-1 -/0 -/-1 -/-1")]
+    public void Fetch_PutsItsBlockWhereARowsetGoes(int scroll, int rows, string fetches, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery($"create table t (id int primary key); insert t select value from generate_series(1, {Math.Max(rows, 1)}) where value <= {rows}");
+        using var connection = simulation.CreateOpenConnection();
+        var handle = connection.CreateCommand($"declare @c int, @s int = {scroll}, @cc int = 1, @n int; exec sp_cursoropen @c output, N'select id from t order by id', @s output, @cc output, @n output; select @c");
+        using (var reader = handle.ExecuteReader())
+        {
+            _ = reader.NextResult();
+            _ = reader.Read();
+            handle.CommandText = reader.GetInt32(0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var answers = new List<string>();
+        foreach (var fetch in fetches.Split(' '))
+        {
+            var star = fetch.IndexOf('*', StringComparison.Ordinal);
+            var type = fetch[0] switch { 'F' => 1, 'N' => 2, 'P' => 4, 'L' => 8, 'A' => 16, 'S' => 128, 'Q' => 512, _ => 32 };
+            var (ids, code) = (new List<string>(), "");
+            try
+            {
+                using var reader = connection.CreateCommand($"declare @r int; exec @r = sp_cursorfetch {handle.CommandText}, {type}, {(star > 1 ? fetch[1..star] : "0")}, {fetch[(star + 1)..]}; select case @r when 2 then '*' else '' end").ExecuteReader();
+                while (reader.Read())
+                    ids.Add(reader.GetInt32(0).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _ = reader.NextResult();
+                _ = reader.Read();
+                code = reader.GetString(0);
+            }
+            catch (SimulatedSqlException refused)
+            {
+                ids.Add("!" + refused.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            var at = connection.CreateCommand($"declare @row int, @n int; exec sp_cursorfetch {handle.CommandText}, 256, @row output, @n output; select concat('/', @row)").ExecuteScalar();
+            answers.Add((ids.Count == 0 ? "-" : string.Join(',', ids)) + at + code);
+        }
+        AreEqual(expected, string.Join(' ', answers));
+    }
+
+    /// <summary>The information fetch tells the cursor's own row count, whatever the session opened since, and a fetch of no rows is a mistake but for the two ends.</summary>
+    [TestMethod]
+    public void Information_IsTheCursorsOwn()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("""
+            create table t (id int primary key); insert t values (1), (2), (3); create table told (n int, r int);
+            declare @c int, @d int, @s int = 8, @cc int = 1, @n int, @row int, @r int;
+            exec sp_cursoropen @c output, N'select id from t', @s output, @cc output, @n output;
+            exec sp_cursoropen @d output, N'select id from t where id = 1', @s output, @cc output, @n output;
+            exec sp_cursorfetch @c, 256, @row output, @n output;
+            exec @r = sp_cursorfetch @c, 2, 0, 1;
+            insert told values (@n, @r)
+            """);
+        AreEqual("3 0", simulation.ExecuteScalar("select concat(n, ' ', r) from told"));
+        _ = simulation.AssertSqlError("declare @c int, @s int = 8, @cc int = 1, @n int; exec sp_cursoropen @c output, N'select id from t', @s output, @cc output, @n output; exec sp_cursorfetch @c, 2, 0, 0", 16902);
+    }
+
+    /// <summary>
+    /// A dynamic or keyset cursor reads its buffer's rows again where they
+    /// stood, one that is gone as a row of zeroes and NULLs, and goes on from
+    /// the last of them (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow(2, "delete t where id = 2", "1,0,3", "4,5,6")]
+    [DataRow(1, "delete t where id = 2", "1,0,3", "4,5,6")]
+    [DataRow(2, "delete t where id <= 3", "0,0,0", "4,5,6")]
+    [DataRow(2, "insert t values (0, 0)", "1,2,3", "4,5,6")]
+    [DataRow(2, "update t set id = 20 where id = 2", "1,0,3", "4,5,6")]
+    public void Refresh_ReadsTheBuffersRowsWhereTheyStood(int scroll, string change, string refreshed, string next)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table t (id int primary key, v int); insert t select value, value * 10 from generate_series(1, 10)").ExecuteNonQuery();
+        _ = connection.CreateCommand($"declare @c int; exec sp_cursoropen @c output, N'select id, v from t', {scroll}, 4; exec sp_set_session_context 'c', @c").ExecuteNonQuery();
+        var handle = connection.CreateCommand("select cast(session_context(N'c') as int)").ExecuteScalar();
+        string Fetch(int type)
+        {
+            using var reader = connection.CreateCommand($"exec sp_cursorfetch {handle}, {type}, 0, 3").ExecuteReader();
+            var ids = new List<int>();
+            while (reader.Read())
+                ids.Add(reader.GetInt32(0));
+            return string.Join(',', ids);
+        }
+        AreEqual("1,2,3", Fetch(2));
+        _ = connection.CreateCommand(change).ExecuteNonQuery();
+        AreEqual(refreshed, Fetch(128));
+        // JDBC's driver writes with SETPOSITION beside the UPDATE, and a row that is gone takes none.
+        AreEqual(0, connection.CreateCommand($"declare @r int; exec @r = sp_cursor {handle}, 33, 2, N't', @v = 7; select @r").ExecuteScalar());
+        AreEqual(refreshed[2] == '0' ? 0 : 1, connection.CreateCommand("select count(*) from t where v = 7").ExecuteScalar());
+        AreEqual(next, Fetch(2));
+    }
+
+    [TestMethod]
+    [DataRow(34, 0)]
+    [DataRow(66, 0)]
+    [DataRow(97, 0)]
+    [DataRow(36, 16902)]
+    [DataRow(64, 16902)]
+    [DataRow(3, 16902)]
+    [DataRow(68, 16904)]
+    [DataRow(72, 16904)]
+    public void Operation_TakesSetPositionAndAbsoluteBesideOthers(int operation, int error)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key, v int); insert t values (1, 1), (2, 2)");
+        var sql = $"declare @c int; exec sp_cursoropen @c output, N'select id, v from t', 2, 4; exec sp_cursorfetch @c, 2, 0, 2; exec sp_cursor @c, {operation}, 1, N't'{((operation & 1) != 0 ? ", @v = 7" : "")}";
+        if (error == 0)
+            _ = simulation.ExecuteNonQuery(sql);
+        else
+            _ = simulation.AssertSqlError(sql, error);
+        AreEqual(error == 0 ? 1 : 2, simulation.ExecuteScalar("select count(*) from t where v < 7"));
     }
 }

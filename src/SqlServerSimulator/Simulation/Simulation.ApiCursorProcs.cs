@@ -311,7 +311,7 @@ partial class Simulation
     /// position and row count through <c>@rownum</c> and <c>@nrows</c>, which
     /// it takes only as <c>OUTPUT</c> and no other fetch takes so.
     /// </summary>
-    private static IEnumerable<SimulatedStatementOutcome> InvokeSpCursorFetch(BatchContext batch)
+    private static IEnumerable<SimulatedStatementOutcome> InvokeSpCursorFetch(BatchContext batch, string? returnCodeVar)
     {
         const string procedure = "sp_cursorfetch";
         var arguments = ParseExecArguments(batch.Parser, batch);
@@ -339,8 +339,8 @@ partial class Simulation
             nrowsSlot.Value = SqlValue.FromInt32(reported.InfoRowCount);
             yield break;
         }
-        if (fetchType is not (1 or 2 or 4 or 8 or 16 or 32))
-            throw AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid(procedure, "fetchtype", fetchType == 0x80 ? (byte)45 : (byte)4), procedure, 1);
+        if (!IsApiFetchType(fetchType))
+            throw AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid(procedure, "fetchtype", 4), procedure, 1);
         if (rownumArgument is { OutputSlot: not null })
             throw AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid(procedure, "rownum", 5), procedure, 1);
         if (nrowsArgument is { OutputSlot: not null })
@@ -356,6 +356,8 @@ partial class Simulation
             error.SystemProcedureReturnCode = fetching.ReturnStatus;
             throw error;
         }
+        if (fetching.ReturnStatus != 0)
+            SetReturnCode(batch, returnCodeVar, fetching.ReturnStatus);
         yield return ApiCursorResult(fetching.Cursor!.Cursor, fetching.Rows!);
     }
 
@@ -417,9 +419,8 @@ partial class Simulation
             throw AtProcedureLine(SimulatedSqlException.ApiCursorWrongParameterCount(procedure, 6), procedure, 1);
         var handle = IntArgument(arguments, 0, "cursor", procedure, "cursor", 1) ?? 0;
         var optype = IntArgument(arguments, 1, "optype", procedure, "optype", 33) ?? 0;
-        // One operation, ABSOLUTE (0x40) aside.
-        if ((optype & ~0x7F) != 0 || (optype & 0x3F) is not (1 or 2 or 4 or 8 or 16 or 32))
-            throw AtProcedureLine(SimulatedSqlException.ApiCursorParameterInvalid(procedure, "optype", 33), procedure, 1);
+        if (RefusedCursorOperation(optype) is { } refusal)
+            throw AtProcedureLine(refusal, procedure, 1);
         var rownum = IntArgument(arguments, 2, "rownum", procedure, "rownum", 34) ?? 0;
         var setPositionOnly = (optype & 0x7) == 0;
         if (setPositionOnly && arguments.Count > 3)

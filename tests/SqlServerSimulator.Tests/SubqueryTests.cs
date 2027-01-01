@@ -431,4 +431,28 @@ public sealed class SubqueryTests
     [DataRow("select * from (values (1, 2)) v (a, b) group by a union select 1, 2")]
     public void Exists_GroupedBodyNamingAnUngroupedColumn_IsMsg8120(string body)
         => new Simulation().AssertSqlError($"select case when exists ({body}) then 1 else 0 end", 8120, "Column 'v.b' is invalid in the select list because it is not contained in either an aggregate function or the GROUP BY clause.");
+
+    /// <summary>A subquery in further parentheses is the subquery still, and every row of it a candidate; one among other candidates is a value.</summary>
+    [TestMethod]
+    [DataRow("id in ((select id from u))", "1,2")]
+    [DataRow("id in (((select id from u)))", "1,2")]
+    [DataRow("id not in ((select id from u))", "3")]
+    [DataRow("id in ((select id from u union select 3))", "1,2,3")]
+    [DataRow("id in ((select id from u) union select 3)", "1,2,3")]
+    [DataRow("id in ((select u.id from u where u.id = t.id))", "1,2")]
+    [DataRow("id in ((select top 1 id from u order by id desc))", "2")]
+    [DataRow("id in ((select max(id) from u) + 1)", "3")]
+    [DataRow("id in ((select max(id) from u), 3)", "2,3")]
+    [DataRow("id in ((select id from u), 3)", null)]
+    [DataRow("id = ((select id from u))", null)]
+    public void InParenthesizedSubquery(string predicate, string? expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key); insert t values (1), (2), (3); create table u (id int); insert u values (1), (2)");
+        var query = $"select string_agg(id, ',') within group (order by id) from t where {predicate}";
+        if (expected is null)
+            _ = simulation.AssertSqlError(query, 512);
+        else
+            Assert.AreEqual(expected, simulation.ExecuteScalar(query));
+    }
 }

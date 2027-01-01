@@ -36,6 +36,18 @@ internal sealed class ApiServerCursor(string internalName, Cursor cursor, Func<S
     /// </summary>
     public readonly List<(int Page, int Slot)?[]> Buffer = [];
 
+    /// <summary>Where a dynamic cursor stood on each of those rows, by which it finds them, or their place, again; empty for any other.</summary>
+    public List<Selection.CursorRow> Places = [];
+
+    /// <summary>The cursor's row count as it opened, -1 for one that doesn't know it.</summary>
+    public int RowCount;
+
+    /// <summary>
+    /// Whether the last fetch ran out of rows before it filled its buffer,
+    /// which leaves the engine cursor past the last row rather than on it.
+    /// </summary>
+    public bool RanOut;
+
     /// <summary>The name <c>sp_cursoroption</c>'s CURSOR_NAME gave the cursor, which T-SQL then reaches it by.</summary>
     public string? Alias;
 }

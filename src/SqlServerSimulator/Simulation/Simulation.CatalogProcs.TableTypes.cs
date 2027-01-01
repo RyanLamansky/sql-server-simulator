@@ -103,10 +103,10 @@ partial class Simulation
             new("fUsePattern", SqlType.Bit, 0, SqlValue.FromBoolean(true)),
         ]);
         RequireCurrentDatabaseQualifier(batch, values[2], emptyPasses: true);
-        var namePattern = CompileCatalogPattern(RowsetText(values[0]));
+        var namePattern = CompileCatalogPattern(batch.CurrentDatabase.Collation, RowsetText(values[0]));
         // An empty qualifier passes the check and lists nothing.
         var listsNothing = values[2] is { IsNull: false, AsString: "" };
-        var ownerPattern = CompileCatalogPattern(RowsetText(values[1]));
+        var ownerPattern = CompileCatalogPattern(batch.CurrentDatabase.Collation, RowsetText(values[1]));
 
         var qualifier = SqlValue.FromSystemName(batch.CurrentDatabase.Name);
         var rows = new List<SqlValue[]>();
@@ -157,7 +157,7 @@ partial class Simulation
                 return static _ => true;
             if (exact)
                 return candidate => database.Collation.Equals(text, candidate);
-            var pattern = CompileCatalogPattern(text);
+            var pattern = CompileCatalogPattern(database.Collation, text);
             return candidate => Matches(pattern, candidate);
         }
         var (nameTest, ownerTest, columnTest) = (NameTest(tableName), NameTest(owner), NameTest(column));

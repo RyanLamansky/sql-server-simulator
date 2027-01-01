@@ -934,6 +934,13 @@ internal sealed class Cursor(
     private static readonly DataLockPlan PositionedWriteLock = new(rowMode: LockMode.Update, rowTxScoped: false, skipBlockedRows: false, noLockReader: false);
 
     /// <summary>
+    /// Whether the cursor starts over, and goes back within the rows last
+    /// fetched, though it isn't scrollable, as an API server cursor opened
+    /// forward-only does (probed 2027-01-01 against SQL Server 2025).
+    /// </summary>
+    public bool StartsOver;
+
+    /// <summary>
     /// A dynamic-sensitivity cursor can't position by ordinal, so ABSOLUTE
     /// raises Msg 16925 — real checks that before scrollability, which is why
     /// a bare FORWARD_ONLY cursor reports it too — though not a FAST_FORWARD
@@ -946,12 +953,12 @@ internal sealed class Cursor(
     {
         if (this.Sensitivity == CursorSensitivity.Dynamic && !this.FastForward && direction == FetchDirection.Absolute)
             throw SimulatedSqlException.CursorFetchTypeNotAllowed(direction.ToString());
-        if (direction != FetchDirection.Next && !this.Scrollable)
+        if (direction != FetchDirection.Next && !this.Scrollable && !(this.StartsOver && (direction is FetchDirection.First or FetchDirection.Relative)))
             throw SimulatedSqlException.CursorFetchTypeForwardOnly(LowercaseDirection(direction));
     }
 
     /// <summary>Direction name as Msg 16911 spells it.</summary>
-    private static string LowercaseDirection(FetchDirection direction) => direction switch
+    internal static string LowercaseDirection(FetchDirection direction) => direction switch
     {
         FetchDirection.Absolute => "absolute",
         FetchDirection.First => "first",
@@ -1050,6 +1057,13 @@ internal sealed class Cursor(
         this.position = (int)target;
         return true;
     }
+
+    /// <summary>The row a dynamic cursor last stood on, null for any other cursor.</summary>
+    public Selection.CursorRow? DynamicPlace => this.Sensitivity == CursorSensitivity.Dynamic && !this.FastForward ? this.dynamicLast : null;
+
+    /// <summary>Puts a dynamic cursor on <paramref name="place"/>, where it once stood, whether the row is still there or not, or past it at the end of the rows.</summary>
+    public void StandOn(Selection.CursorRow place, bool past = false) =>
+        (this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast) = (place, false, past);
 
     /// <summary>
     /// A dynamic FETCH, a RELATIVE one row at a time, since there is no stable

@@ -146,7 +146,8 @@ partial class Simulation
     private static HeapTable? ResolveSpFkeysTable(BatchContext batch, string? owner, string name)
     {
         var parsed = string.IsNullOrEmpty(owner) ? new MultiPartName(name) : new MultiPartName(owner).WithAddedPart(name);
-        return batch.TryResolveTable(parsed, out var table) && !table.IsTableVariable ? table : null;
+        // A synonym is no table here (probed 2027-01-01 against SQL Server 2025).
+        return batch.TryResolveTable(parsed, out var table) && !table.IsTableVariable && table.Names.Equals(table.Name, name) ? table : null;
     }
 
     private static (string? PkName, string? PkOwner, string? PkQualifier, string? FkName, string? FkOwner, string? FkQualifier) ParseSpFkeysArgs(

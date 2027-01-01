@@ -677,12 +677,12 @@ internal sealed class ObjectProperty : Expression
             return 0;
         foreach (var key in table.KeyConstraints)
         {
-            if (Collation.Baseline.Equals(key.Name, index.KeyIndexName) && key.FullOrdinals.Length > 0)
+            if (table.Names.Equals(key.Name, index.KeyIndexName) && key.FullOrdinals.Length > 0)
                 return table.Columns[key.FullOrdinals[0]].ColumnId;
         }
         foreach (var candidate in table.Indexes)
         {
-            if (Collation.Baseline.Equals(candidate.Name, index.KeyIndexName) && candidate.KeyFullOrdinals.Length > 0)
+            if (table.Names.Equals(candidate.Name, index.KeyIndexName) && candidate.KeyFullOrdinals.Length > 0)
                 return table.Columns[candidate.KeyFullOrdinals[0]].ColumnId;
         }
         return 0;

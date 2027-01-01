@@ -328,6 +328,19 @@ partial class Simulation
             (_, true) => DatatypeInfoTables.DatatypeInfoV3Rows,
             (_, false) => DatatypeInfoTables.DatatypeInfoV2Rows,
         };
+        // CASE_SENSITIVE of a character type is the database's own (probed
+        // 2027-01-01 against SQL Server 2025).
+        if (batch.CurrentDatabase.Collation.CaseSensitive)
+        {
+            source = Array.ConvertAll(source, static row =>
+            {
+                if (row[0].AsString is not ("char" or "nchar" or "ntext" or "nvarchar" or "sysname" or "text" or "varchar"))
+                    return row;
+                SqlValue[] sensitive = [.. row];
+                sensitive[7] = SqlValue.FromInt16(1);
+                return sensitive;
+            });
+        }
 
         // An explicit NULL @data_type matches no type — the proc's range test
         // compares against NULL (probed 2026-09-25) — where an omitted one is

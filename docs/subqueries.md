@@ -4,7 +4,8 @@
 
 Redundant parentheses around an `EXISTS` subquery are accepted at any depth — `EXISTS((SELECT …))`, `EXISTS(((SELECT …)))` (probe-confirmed legal on SQL Server 2025; DacFx emits the doubly-parenthesized form in its extended-properties reverse-engineering query).
 `ParseExists` (`BooleanExpression.cs`) counts the extra opening parens after the mandatory first one and demands a matching close-paren count; an unbalanced close raises Msg 102.
-The `IN ((SELECT …))` and scalar `((SELECT …))` forms already accepted the extra parens naturally — `(SELECT …)` is a parenthesized scalar-subquery expression that the generic primary-expression / IN-list parser wraps, so no special-casing was needed there.
+`IN ((SELECT …))` is the subquery in as many parentheses as it has, every row of it a candidate, and not a list of one scalar subquery, which a second row would fail (probed 2027-01-01 against SQL Server 2025); `IN ((SELECT …), 3)` is such a list.
+A scalar `((SELECT …))` needs nothing of its own: the expression parser takes the parentheses.
 
 Three-valued semantics: empty inner → ALL vacuously true / ANY vacuously false (independent of LHS NULL); a NULL on either side taints to UNKNOWN.
 
