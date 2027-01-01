@@ -302,12 +302,17 @@ partial class Simulation
         if (Simulation.SystemDatabaseNames.Contains(name))
             throw SimulatedSqlException.CannotDropSystemDatabase(name);
         // DROP DATABASE answers at server scope like its CREATE sibling: ALTER
-        // ANY DATABASE, or dbcreator membership. The denial is Msg 3701 at
+        // ANY DATABASE, or dbcreator membership; and to who controls the
+        // database, as Microsoft documents. The denial is Msg 3701 at
         // severity 11 state 2 — a different shape from every object drop's
         // severity 14 state 20 (probe-confirmed).
-        if (!PermissionEnforcement.HasDatabaseDdlAuthority(context.Batch, Permission.AlterAnyDatabase))
+        var found = simulation.Databases.TryGetValue(name, out var target);
+        if (!PermissionEnforcement.HasDatabaseDdlAuthority(context.Batch, Permission.AlterAnyDatabase)
+            && !(found && PermissionEnforcement.HoldsOnDatabase(context.Batch, target!, Permission.Control)))
+        {
             throw SimulatedSqlException.DropDatabasePermissionDenied(name);
-        if (simulation.Databases.TryGetValue(name, out var target))
+        }
+        if (target is not null)
             simulation.RejectWhileSnapshotsExist(target, "drop", 2);
         if (BuiltInToken.Comparer.Equals(context.CurrentDatabase.Name, name))
             throw SimulatedSqlException.CannotDropDatabaseInUse(name, state: 3);

@@ -101,6 +101,8 @@ These dispatch to dedicated helpers rather than falling into the parse-and-disca
 - **`MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT`** — recorded on `Database.Switches` like the others, and read where a READ COMMITTED transaction reaches a memory-optimized table, which it lets read at snapshot rather than refusing (Msg 41368).
   See [`memory-optimized.md`](memory-optimized.md#isolation).
 
+Setting `TRUSTWORTHY` takes `CONTROL SERVER` and `DB_CHAINING` `ALTER ANY DATABASE`, as Microsoft documents them, whoever owns the database: either would carry into other databases what is held in this one.
+The refusal is Msg 15247, which wasn't probed.
 Both cross-database toggles take the bare `ON` / `OFF` shape (`SET TRUSTWORTHY = ON` is Msg 102, probe-confirmed), and each refuses a set of system databases whatever the value asked for:
 
 | Statement | Refused on | Error |

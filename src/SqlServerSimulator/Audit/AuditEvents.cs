@@ -246,7 +246,7 @@ internal static class AuditEvents
     private static (int Id, string Name) DatabasePrincipal(SimulatedDbConnection connection, Database database)
     {
         var effective = connection.Security.Effective;
-        if (ReferenceEquals(database, connection.CurrentDatabase) || (effective.DatabasePrincipalId == global::SqlServerSimulator.Database.DboPrincipalId && !effective.IsDatabaseScoped))
+        if (ReferenceEquals(database, connection.CurrentDatabase) || PermissionEnforcement.Bypasses(connection, database))
             return (effective.DatabasePrincipalId, effective.DatabasePrincipalName);
         return PermissionEnforcement.TryResolveCrossDatabasePrincipal(connection, database, out var principal)
             ? (principal.PrincipalId, principal.Name)

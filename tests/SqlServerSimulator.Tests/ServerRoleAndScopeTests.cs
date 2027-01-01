@@ -291,7 +291,7 @@ public sealed class ServerRoleAndScopeTests
     public void ExecuteAsLogin_WithoutImpersonate_Raises15406()
     {
         var ex = TwoMappedLogins().AssertSqlError(
-            "execute as user = 'ucaller'; execute as login = 'target'", 15406);
+            "execute as login = 'caller'; execute as login = 'target'", 15406);
         Contains("Cannot execute as the server principal", ex.Message);
     }
 
@@ -301,7 +301,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = TwoMappedLogins();
         _ = sim.ExecuteNonQuery("use master; grant impersonate on login::target to caller");
         AreEqual("target", sim.ExecuteScalar(
-            "execute as user = 'ucaller'; execute as login = 'target'; select suser_name()"));
+            "execute as login = 'caller'; execute as login = 'target'; select suser_name()"));
     }
 
     [TestMethod]
@@ -310,7 +310,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = TwoMappedLogins();
         _ = sim.ExecuteNonQuery("use master; grant impersonate any login to caller");
         AreEqual("target", sim.ExecuteScalar(
-            "execute as user = 'ucaller'; execute as login = 'target'; select suser_name()"));
+            "execute as login = 'caller'; execute as login = 'target'; select suser_name()"));
     }
 
     [TestMethod]
@@ -323,7 +323,7 @@ public sealed class ServerRoleAndScopeTests
             grant impersonate any login to caller;
             deny impersonate on login::target to caller
             """);
-        _ = sim.AssertSqlError("execute as user = 'ucaller'; execute as login = 'target'", 15406);
+        _ = sim.AssertSqlError("execute as login = 'caller'; execute as login = 'target'", 15406);
     }
 
     [TestMethod]
@@ -337,7 +337,7 @@ public sealed class ServerRoleAndScopeTests
             grant impersonate on login::target to impersonators
             """);
         AreEqual("target", sim.ExecuteScalar(
-            "execute as user = 'ucaller'; execute as login = 'target'; select suser_name()"));
+            "execute as login = 'caller'; execute as login = 'target'; select suser_name()"));
     }
 
     [TestMethod]
@@ -346,7 +346,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = TwoMappedLogins();
         _ = sim.ExecuteNonQuery("use master; grant control on login::target to caller");
         AreEqual("target", sim.ExecuteScalar(
-            "execute as user = 'ucaller'; execute as login = 'target'; select suser_name()"));
+            "execute as login = 'caller'; execute as login = 'target'; select suser_name()"));
     }
 
     // ---- Server-principal metadata visibility ----
@@ -369,16 +369,16 @@ public sealed class ServerRoleAndScopeTests
     {
         var sim = ThreeLogins();
         AreEqual("caller", sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select name from sys.server_principals where principal_id > 20"));
+            "execute as login = 'caller'; select name from sys.server_principals where principal_id > 20"));
         AreEqual(1, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where principal_id > 20"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where principal_id > 20"));
     }
 
     [TestMethod]
     public void RestrictedSession_StillSeesTheFixedBlock()
         // sa (1) + public (2) + the 18 fixed server roles (3-20).
         => AreEqual(20, ThreeLogins().ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where principal_id <= 20"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where principal_id <= 20"));
 
     [TestMethod]
     public void ViewDefinitionOnLogin_RevealsThatRow()
@@ -386,11 +386,11 @@ public sealed class ServerRoleAndScopeTests
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; grant view definition on login::other1 to caller");
         AreEqual(2, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where principal_id > 20"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where principal_id > 20"));
         AreEqual(1, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where name = 'other1'"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where name = 'other1'"));
         AreEqual(0, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where name = 'other2'"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where name = 'other2'"));
     }
 
     [TestMethod]
@@ -399,7 +399,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; grant alter on login::other1 to caller");
         AreEqual(1, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where name = 'other1'"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where name = 'other1'"));
     }
 
     [TestMethod]
@@ -408,7 +408,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; grant view any definition to caller");
         AreEqual(3, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where principal_id > 261"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where principal_id > 261"));
     }
 
     [TestMethod]
@@ -422,9 +422,9 @@ public sealed class ServerRoleAndScopeTests
             deny view definition on login::other1 to caller
             """);
         AreEqual(0, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where name = 'other1'"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where name = 'other1'"));
         AreEqual(1, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where name = 'other2'"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where name = 'other2'"));
     }
 
     [TestMethod]
@@ -432,10 +432,10 @@ public sealed class ServerRoleAndScopeTests
     {
         var sim = ThreeLogins();
         AreEqual(1, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.sql_logins where principal_id > 20"));
+            "execute as login = 'caller'; select count(*) from sys.sql_logins where principal_id > 20"));
         _ = sim.ExecuteNonQuery("use master; grant view definition on login::other1 to caller");
         AreEqual(2, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.sql_logins where principal_id > 20"));
+            "execute as login = 'caller'; select count(*) from sys.sql_logins where principal_id > 20"));
     }
 
     [TestMethod]
@@ -444,7 +444,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; create server role srv1; alter server role srv1 add member caller");
         AreEqual(1, sim.ExecuteScalar(
-            "execute as user = 'ucaller'; select count(*) from sys.server_principals where name = 'srv1'"));
+            "execute as login = 'caller'; select count(*) from sys.server_principals where name = 'srv1'"));
     }
 
     [TestMethod]
@@ -457,7 +457,7 @@ public sealed class ServerRoleAndScopeTests
     public void CreateLogin_ByRestrictedPrincipal_Raises15247()
     {
         var ex = ThreeLogins().AssertSqlError(
-            "execute as user = 'ucaller'; create login zz with password = 'P@ss1word'", 15247);
+            "execute as login = 'caller'; create login zz with password = 'P@ss1word'", 15247);
         AreEqual("User does not have permission to perform this action.", ex.Message);
     }
 
@@ -467,7 +467,7 @@ public sealed class ServerRoleAndScopeTests
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; grant alter any login to caller");
         AreEqual(1, sim.ExecuteScalar("""
-            execute as user = 'ucaller';
+            execute as login = 'caller';
             create login zz with password = 'P@ss1word';
             revert;
             select count(*) from sys.server_principals where name = 'zz'
@@ -478,7 +478,7 @@ public sealed class ServerRoleAndScopeTests
     public void AlterLogin_ByRestrictedPrincipal_Raises15151()
     {
         var ex = ThreeLogins().AssertSqlError(
-            "execute as user = 'ucaller'; alter login other1 with password = 'P@ss2word'", 15151);
+            "execute as login = 'caller'; alter login other1 with password = 'P@ss2word'", 15151);
         Contains("Cannot alter the login 'other1'", ex.Message);
     }
 
@@ -486,7 +486,7 @@ public sealed class ServerRoleAndScopeTests
     public void DropLogin_ByRestrictedPrincipal_Raises15151()
     {
         var ex = ThreeLogins().AssertSqlError(
-            "execute as user = 'ucaller'; drop login other1", 15151);
+            "execute as login = 'caller'; drop login other1", 15151);
         Contains("Cannot drop the login 'other1'", ex.Message);
     }
 
@@ -495,9 +495,9 @@ public sealed class ServerRoleAndScopeTests
     {
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; grant alter on login::other1 to caller");
-        _ = sim.ExecuteNonQuery("execute as user = 'ucaller'; alter login other1 with password = 'P@ss2word'");
+        _ = sim.ExecuteNonQuery("execute as login = 'caller'; alter login other1 with password = 'P@ss2word'");
         // The unrelated login stays out of reach.
-        _ = sim.AssertSqlError("execute as user = 'ucaller'; alter login other2 with password = 'P@ss2word'", 15151);
+        _ = sim.AssertSqlError("execute as login = 'caller'; alter login other2 with password = 'P@ss2word'", 15151);
     }
 
     [TestMethod]
@@ -505,7 +505,7 @@ public sealed class ServerRoleAndScopeTests
     {
         var sim = ThreeLogins();
         _ = sim.ExecuteNonQuery("use master; grant alter any login to caller");
-        _ = sim.ExecuteNonQuery("execute as user = 'ucaller'; drop login other1");
+        _ = sim.ExecuteNonQuery("execute as login = 'caller'; drop login other1");
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.server_principals where name = 'other1'"));
     }
 
@@ -629,5 +629,369 @@ public sealed class ServerRoleAndScopeTests
         _ = sim.ExecuteNonQuery("create login l with password = 'P@ss1word'; create server role r; alter server role r add member l");
         sim.AssertSqlError("drop server role r", 15144, "The role has members. It must be empty before it can be dropped.");
         _ = sim.ExecuteNonQuery("alter server role r drop member l; drop server role r");
+    }
+
+    // ---- Who holds the server ----
+
+    /// <summary>
+    /// A login is dbo of the database it owns and holds nothing on the server
+    /// for it, and an identity minted inside a database has no login to hold
+    /// anything: neither does what a sysadmin's session does.
+    /// </summary>
+    [TestMethod]
+    [DataRow("create login zz with password = 'P@ss1word'", 15247)]
+    [DataRow("alter login boss with password = 'P@ss2word'", 15151)]
+    [DataRow("alter login boss disable", 15151)]
+    [DataRow("drop login boss", 15151)]
+    [DataRow("execute as login = 'sa'", 15406)]
+    [DataRow("execute as login = 'boss'", 15406)]
+    [DataRow("alter authorization on database::owned to sa", 15151)]
+    [DataRow("raiserror('x', 10, 1) with log", 2778)]
+    [DataRow("exec xp_logininfo", 229)]
+    [DataRow("exec sp_denylogin 'NT AUTHORITY\\SYSTEM'", 15247)]
+    [DataRow("dbcc inputbuffer(1)", 2571)]
+    [DataRow("select * from sys.dm_os_wait_stats", 300)]
+    public void ADatabaseOwner_HoldsNothingOnTheServer(string statement, int error)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create login boss with password = 'P@ss1word'; alter server role sysadmin add member boss; create login lo with password = 'P@ss1word'; create database owned",
+            "alter authorization on database::owned to lo");
+        AreEqual("dbo", sim.ExecuteScalar("use owned; execute as login = 'lo'; select user_name()"));
+        _ = sim.AssertSqlError($"use owned; execute as login = 'lo'; exec('{statement.Replace("'", "''", StringComparison.Ordinal)}')", error);
+        // dbo by EXECUTE AS USER is refused too, by another message where the
+        // database isn't trusted.
+        _ = Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery($"use owned; execute as user = 'dbo'; exec('{statement.Replace("'", "''", StringComparison.Ordinal)}')"));
+    }
+
+    /// <summary>The login that owns a database is dbo there, and another database answers it as it answers any login.</summary>
+    [TestMethod]
+    [DataRow("select * from other.dbo.t", 916)]
+    [DataRow("use other", 916)]
+    [DataRow("insert other.dbo.t values (1)", 916)]
+    [DataRow("create database made", 262)]
+    [DataRow("drop database other", 3701)]
+    [DataRow("alter database other set recovery simple", 5011)]
+    [DataRow("alter database other modify name = mine", 5011)]
+    [DataRow("alter authorization on database::other to lo", 15151)]
+    [DataRow("exec msdb.dbo.sp_add_job 'j'", 229)]
+    [DataRow("exec sp_helplogins", 15247)]
+    [DataRow("exec sp_monitor", 15247)]
+    [DataRow("exec sp_lock", 300)]
+    public void ADatabaseOwner_IsNobodyElsewhere(string statement, int error)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create login lo with password = 'P@ss1word'; create database owned; create database other", "use other; create table t (a int)", "alter authorization on database::owned to lo");
+        _ = sim.AssertSqlError($"use owned; execute as login = 'lo'; {statement}", error);
+        // A body it owns is no way round.
+        var body = $"create procedure p as exec('{statement.Replace("'", "''", StringComparison.Ordinal)}')";
+        _ = sim.ExecuteNonQuery($"use owned; exec('{body.Replace("'", "''", StringComparison.Ordinal)}')");
+        _ = sim.AssertSqlError("use owned; execute as login = 'lo'; exec p", error);
+        AreEqual(0, sim.ExecuteScalar("use owned; execute as login = 'lo'; select count(*) from sys.master_files"));
+    }
+
+    [TestMethod]
+    public void ADatabaseOwner_DropsItsOwn()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create login lo with password = 'P@ss1word'; create database owned", "alter authorization on database::owned to lo");
+        AreEqual(DBNull.Value, sim.ExecuteScalar("use master; execute as login = 'lo'; drop database owned; select db_id('owned')"));
+    }
+
+    /// <summary>
+    /// What would carry rights held in one database into others is the server's
+    /// to give, as Microsoft documents: a db_owner who could trust its database
+    /// would be whoever owns it, everywhere.
+    /// </summary>
+    [TestMethod]
+    [DataRow("trustworthy", "control server")]
+    [DataRow("db_chaining", "alter any database")]
+    public void TrustingADatabase_TakesAServerPermission(string option, string permission)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create login lo with password = 'P@ss1word'; create database d", "use d; create user lo for login lo; alter role db_owner add member lo");
+        _ = sim.AssertSqlError($"use d; execute as login = 'lo'; alter database d set {option} on", 15247);
+        _ = sim.ExecuteNonQuery($"use master; grant {permission} to lo");
+        _ = sim.ExecuteNonQuery($"use d; execute as login = 'lo'; alter database d set {option} on");
+    }
+
+    /// <summary>
+    /// A session let in while no login was set up administers the server still
+    /// after it makes the first, as a setup script sent over the network does;
+    /// the next one of its name is refused.
+    /// </summary>
+    [TestMethod]
+    public void TheSessionThatMakesTheFirstLogin_GoesOn()
+    {
+        var sim = new Simulation();
+        using var setup = sim.CreateDbConnection();
+        setup.ConnectionString = "User ID=whoever;Password=whatever";
+        setup.Open();
+        _ = setup.CreateCommand("create login app with password = 'P@ss1word'; create database d").ExecuteNonQuery();
+        _ = setup.CreateCommand("use d; create user app for login app; create login other with password = 'P@ss1word'; use master; grant view server state to app").ExecuteNonQuery();
+        AreEqual("dbo|whoever", setup.CreateCommand("use d; select concat_ws('|', user_name(), system_user)").ExecuteScalar());
+        AreEqual(1, setup.CreateCommand("execute as login = 'app'; revert; select count(*) from sys.sql_logins where name = 'other'").ExecuteScalar());
+
+        using var next = sim.CreateDbConnection();
+        next.ConnectionString = "User ID=whoever;Password=whatever";
+        AreEqual(18456, Throws<SimulatedSqlException>(next.Open).Number);
+    }
+
+    [TestMethod]
+    public void ADatabaseOwner_SeesItsOwnSessionAndLogin()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create login other with password = 'P@ss1word'; create login lo with password = 'P@ss1word'; create database owned", "alter authorization on database::owned to lo");
+        using var beside = sim.CreateOpenConnection();
+        AreEqual(1, sim.ExecuteScalar("use owned; execute as login = 'lo'; select count(*) from sys.dm_exec_sessions where is_user_process = 1"));
+        AreEqual("lo", sim.ExecuteScalar("use owned; execute as login = 'lo'; select string_agg(name, ',') from sys.sql_logins where principal_id > 1"));
+        // Its database's own state is the owner's to read.
+        _ = sim.ExecuteScalar("use owned; execute as login = 'lo'; select count(*) from sys.dm_db_partition_stats");
+    }
+
+    /// <summary>
+    /// What a login may grant on the server, as Microsoft documents it: what
+    /// it holds WITH GRANT OPTION, on a login what ALTER ANY LOGIN or CONTROL
+    /// of it lets it, and anything with CONTROL SERVER or as a securityadmin.
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "grant control server to public", 4613)]
+    [DataRow("", "deny connect sql to other", 4613)]
+    [DataRow("", "revoke connect sql from other", 4613)]
+    [DataRow("", "grant impersonate on login::boss to public", 15151)]
+    [DataRow("", "grant control on server role::sr to other", 15151)]
+    [DataRow("grant view server state to lo", "grant view server state to other", 4613)]
+    [DataRow("grant view server state to lo with grant option", "grant view server state to other", 0)]
+    [DataRow("grant view server state to lo with grant option", "grant view server performance state to other", 0)]
+    [DataRow("grant view server state to lo with grant option", "deny view server state to other", 4613)]
+    [DataRow("grant view server state to lo with grant option", "grant alter trace to other", 4613)]
+    [DataRow("grant view server state to lo with grant option; revoke grant option for view server state from lo", "grant view server state to other", 4613)]
+    [DataRow("grant alter any login to lo", "grant impersonate on login::plain to other", 0)]
+    [DataRow("grant alter any login to lo", "grant impersonate on login::boss to other", 15151)]
+    [DataRow("grant alter any login to lo", "grant control server to other", 4613)]
+    [DataRow("grant control on login::plain to lo", "grant alter on login::plain to other", 0)]
+    [DataRow("grant alter any server role to lo", "grant control on server role::sr to other", 0)]
+    [DataRow("grant control server to lo", "grant control server to other", 0)]
+    [DataRow("alter server role securityadmin add member lo", "grant view server state to other", 0)]
+    public void GrantingOnTheServer_TakesTheRightTo(string given, string statement, int error)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            use master; create login lo with password = 'P@ss1word'; create login other with password = 'P@ss1word'; create login plain with password = 'P@ss1word';
+            create login boss with password = 'P@ss1word'; alter server role sysadmin add member boss; create server role sr
+            """);
+        if (given.Length != 0)
+            _ = sim.ExecuteNonQuery("use master; " + given);
+        var before = sim.ExecuteScalar("select count(*) from sys.server_permissions");
+        if (error == 0)
+            _ = sim.ExecuteNonQuery($"use master; execute as login = 'lo'; {statement}");
+        else
+            _ = sim.AssertSqlError($"use master; execute as login = 'lo'; {statement}", error);
+        AreEqual((int)before! + (error == 0 ? 1 : 0), sim.ExecuteScalar("select count(*) from sys.server_permissions"));
+    }
+
+    /// <summary>An identity minted inside a database holds what its login does on the server only where the server trusts the database.</summary>
+    [TestMethod]
+    [DataRow("sys.sysaltfiles", 229)]
+    [DataRow("sys.traces", 8189)]
+    [DataRow("sys.dm_exec_connections", 371)]
+    [DataRow("sys.dm_os_wait_stats", 15562)]
+    public void ADboInsideADatabase_ReadsNoServerState(string view, int error)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create database d", $"use d; exec('create procedure p with execute as owner as select count(*) from {view}')");
+        _ = sim.AssertSqlError("use d; exec p", error);
+        _ = sim.AssertSqlError($"use d; execute as user = 'dbo'; select count(*) from {view}", error);
+        _ = sim.ExecuteNonQuery("alter database d set trustworthy on");
+        IsGreaterThanOrEqualTo(0, (int)sim.ExecuteScalar("use d; exec p")!);
+    }
+
+    /// <summary>
+    /// ALTER ANY LOGIN changes a sysadmin's defaults and no more: what would
+    /// let its holder in as one takes CONTROL SERVER, as Microsoft documents.
+    /// </summary>
+    [TestMethod]
+    [DataRow("with password = 'P@ss2word'", false)]
+    [DataRow("disable", false)]
+    [DataRow("with check_policy = on", false)]
+    [DataRow("with default_language = french", true)]
+    [DataRow("with password = 'P@ss2word' old_password = 'P@ss1word'", true)]
+    public void ASysadminsLogin_TakesControlServerToChange(string change, bool allowed)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create login boss with password = 'P@ss1word'; alter server role sysadmin add member boss; create login sec with password = 'P@ss1word'; create login plain with password = 'P@ss1word'; alter server role securityadmin add member sec; create user sec for login sec");
+        if (!allowed)
+        {
+            _ = sim.AssertSqlError($"execute as login = 'sec'; alter login boss {change}", 15151);
+            _ = sim.ExecuteNonQuery("use master; grant control server to sec");
+        }
+        _ = sim.ExecuteNonQuery($"execute as login = 'sec'; alter login boss {change}; alter login plain {change}");
+    }
+
+    /// <summary>
+    /// A synonym lends no way into another database: past it the caller needs a
+    /// user there and, with no ownership chain across, the permission on the
+    /// object itself.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select a from sy")]
+    [DataRow("insert sy values (1)")]
+    [DataRow("update sy set a = 1")]
+    [DataRow("delete sy")]
+    [DataRow("merge sy using (select 1 b) s on a = b when matched then delete;")]
+    [DataRow("select a into #t from sy")]
+    [DataRow("update x set a = 1 from sy x")]
+    [DataRow("declare @i int = (select max(a) from sy)")]
+    [DataRow("if exists (select 1 from sy) select 1")]
+    [DataRow("select next value for other.dbo.s")]
+    [DataRow("exec p")]
+    [DataRow("select a from v")]
+    [DataRow("select a from f()")]
+    [DataRow("select * from (select a from v) q")]
+    [DataRow("exec pv")]
+    public void ASynonymToAnotherDatabase_TakesAUserThere(string statement)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create login lo with password = 'P@ss1word'; create login reader with password = 'P@ss1word'; create database owned; create database other",
+            "use other; create table t (a int); insert t values (7); create sequence s",
+            "use owned; create synonym sy for other.dbo.t; exec('create procedure p as select a from sy'); exec('create view v as select a from sy'); exec('create function f() returns table as return select a from sy'); exec('create procedure pv as select a from v'); create user reader for login reader; grant select, insert, update, delete, execute on schema::dbo to reader",
+            "alter authorization on database::owned to lo");
+        foreach (var login in new[] { "lo", "reader" })
+            _ = sim.AssertSqlError($"use owned; execute as login = '{login}'; {statement}", 916);
+        _ = sim.ExecuteNonQuery("use other; create user lo for login lo; create user reader for login reader");
+        foreach (var login in new[] { "lo", "reader" })
+            _ = sim.AssertSqlError($"use owned; execute as login = '{login}'; {statement}", 229);
+        _ = sim.ExecuteNonQuery("use other; grant select, insert, update, delete on t to lo; grant select, insert, update, delete on t to reader; grant update on s to lo; grant update on s to reader");
+        foreach (var login in new[] { "lo", "reader" })
+            _ = sim.ExecuteNonQuery($"use owned; execute as login = '{login}'; {statement}");
+    }
+
+    /// <summary>The session that made the first login goes on to do all its administrator would.</summary>
+    [TestMethod]
+    [DataRow("alter server role sysadmin add member app; select is_srvrolemember('sysadmin', 'app')", 1)]
+    [DataRow("exec sp_addmessage 50001, 16, 'x'; select count(*) from sys.messages where message_id = 50001", 1)]
+    [DataRow("select is_srvrolemember('sysadmin')", 1)]
+    [DataRow("select has_perms_by_name('app', 'LOGIN', 'ALTER')", 1)]
+    [DataRow("declare @t table (sid varbinary(85), login sysname); insert @t exec sp_validatelogins; select count(*) from @t where login = 'app'", 0)]
+    public void TheSessionThatMakesTheFirstLogin_Administers(string sql, int expected)
+    {
+        using var setup = new Simulation().CreateDbConnection();
+        setup.ConnectionString = "User ID=whoever;Password=whatever";
+        setup.Open();
+        _ = setup.CreateCommand("create login app with password = 'P@ss1word'").ExecuteNonQuery();
+        AreEqual(expected, setup.CreateCommand(sql).ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void AnyLogin_ReadsTheBackupHistory()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create login p with password = 'Zz!12345'");
+        AreEqual(0, sim.ExecuteScalar("use master; execute as login = 'p'; select count(*) from msdb.dbo.backupset"));
+        _ = sim.AssertSqlError("use master; execute as login = 'p'; select count(*) from msdb.dbo.sysjobs", 229);
+    }
+
+    /// <summary>
+    /// A synonym in a module's body is passed through: the ownership chain runs
+    /// from the module to the object it stands for (probed 2026-10-04 against
+    /// SQL Server 2025); outside one it runs from the synonym.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select a from z", false)]
+    [DataRow("insert z values (1)", false)]
+    [DataRow("exec zp", false)]
+    [DataRow("exec s.reads", true)]
+    [DataRow("exec s.writes", true)]
+    [DataRow("select count(*) from s.f()", true)]
+    [DataRow("select count(*) from s.v", true)]
+    [DataRow("exec p_other", false)]
+    [DataRow("select a from v_other", false)]
+    [DataRow("exec p_own", true)]
+    [DataRow("select a from v_own", true)]
+    public void ASynonymsChain_RunsFromTheModule(string statement, bool allowed)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create user own without login; create user r without login; exec('create schema s authorization own'); create table s.t (a int); create table t (a int)",
+            "create procedure s.p as select 1 a",
+            "create synonym z for s.t; create synonym zp for s.p; create synonym s.y for dbo.t; grant select, insert on z to r; grant execute on zp to r",
+            "create procedure s.reads as select a from dbo.z",
+            "create procedure s.writes as insert dbo.z values (1); update dbo.z set a = 2; delete dbo.z",
+            "create function s.f() returns table as return select a from dbo.z",
+            "create view s.v as select a from dbo.z",
+            "create procedure p_other as select a from z",
+            "create view v_other as select a from z",
+            "create procedure p_own as select a from s.y; insert s.y values (1)",
+            "create view v_own as select a from s.y",
+            "grant execute on s.reads to r; grant execute on s.writes to r; grant select on s.f to r; grant select on s.v to r; grant execute on p_other to r; grant select on v_other to r; grant execute on p_own to r; grant select on v_own to r");
+        if (allowed)
+            _ = sim.ExecuteNonQuery("execute as user = 'r'; " + statement);
+        else
+            _ = sim.AssertSqlError("execute as user = 'r'; " + statement, 229);
+    }
+
+    /// <summary>
+    /// What a body reads through a synonym is asked for by its columns, apart
+    /// from what it reads of the same object by name.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select a from v_syn", 0)]
+    [DataRow("select * from v_both", 230)]
+    [DataRow("select * from f_both()", 230)]
+    [DataRow("select * from v_sub", 230)]
+    [DataRow("exec p_syn", 0)]
+    [DataRow("exec p_secret", 230)]
+    [DataRow("select a from z", 0)]
+    [DataRow("select secret from z", 230)]
+    public void AColumnReadThroughASynonym_IsAskedForByItself(string statement, int error)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create user own without login; create user r without login; exec('create schema s authorization own'); create table s.t (a int, secret int); insert s.t values (1, 999); create synonym z for s.t",
+            "create view v_syn as select a from z",
+            "create view v_both as select x.a, y.secret from s.t x cross join z y",
+            "create function f_both() returns table as return select x.a, y.secret from s.t x cross join z y",
+            "create view v_sub as select a, (select max(secret) from z) m from s.t",
+            "create procedure p_syn as select a from z",
+            "create procedure p_secret as select secret from z",
+            "grant select on s.t(a) to r; grant select on z to r; grant select on v_syn to r; grant select on v_both to r; grant select on f_both to r; grant select on v_sub to r; grant execute on p_syn to r; grant execute on p_secret to r");
+        if (error == 0)
+            _ = sim.ExecuteNonQuery("execute as user = 'r'; " + statement);
+        else
+            _ = sim.AssertSqlError("execute as user = 'r'; " + statement, error);
+    }
+
+    /// <summary>The first tables of two databases have one object id: each answers for its own columns.</summary>
+    [TestMethod]
+    public void TablesOfOneIdInTwoDatabases_AnswerForTheirOwnColumns()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create login p with password = 'Zz!12345'; create database one; create database two",
+            "use one; create table local (a int); insert local values (1); create user p for login p; grant select on local to p",
+            "use two; create table remote (a int, b int, c int); insert remote values (1, 2, 3); create user p for login p; grant select on remote(a, b) to p");
+        AreEqual(sim.ExecuteScalar("select object_id('one.dbo.local')"), sim.ExecuteScalar("select object_id('two.dbo.remote')"));
+        AreEqual(2, sim.ExecuteScalar("use one; execute as login = 'p'; select y.b, x.a from local x cross join two.dbo.remote y"));
+        Contains("'remote'", sim.AssertSqlError("use one; execute as login = 'p'; select y.c, x.a from local x cross join two.dbo.remote y", 230).Message);
+    }
+
+    [TestMethod]
+    [DataRow("alter server role dbcreator add member lo", true)]
+    [DataRow("alter server role ##MS_DatabaseManager## add member lo", true)]
+    [DataRow("grant alter any database to lo", true)]
+    [DataRow("grant create any database to lo", false)]
+    [DataRow("alter server role serveradmin add member lo", false)]
+    public void AnyDatabase_IsAlteredByWhoMayAlterAny(string given, bool allowed)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create login lo with password = 'P@ss1word'; create database d", "use master; " + given);
+        foreach (var statement in new[] { "alter database d set recovery simple", "alter database d modify name = d2", "exec sp_renamedb 'd2', 'd'" })
+        {
+            if (allowed)
+                _ = sim.ExecuteNonQuery("use master; execute as login = 'lo'; " + statement);
+            else if (!statement.Contains("d2'", StringComparison.Ordinal))
+                _ = sim.AssertSqlError("use master; execute as login = 'lo'; " + statement, 5011);
+        }
     }
 }

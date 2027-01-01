@@ -27,8 +27,8 @@ partial class Simulation
         }
         var simulation = batch.Connection.Simulation;
         var effective = batch.Connection.Security.Effective;
-        if (effective.IsDatabaseScoped
-            || !(simulation.IsLoginSysadmin(effective.LoginName) || simulation.IsLoginInServerRole(effective.LoginName, SecurityAdminRoleId)))
+        if (!simulation.SessionIsSysadmin(batch.Connection)
+            && (effective.IsDatabaseScoped || !simulation.IsLoginInServerRole(effective.LoginName, SecurityAdminRoleId)))
         {
             throw SimulatedSqlException.UserDoesNotHavePermission().AtSystemProcedureLine(6);
         }
@@ -66,7 +66,7 @@ partial class Simulation
         if (batch.IsSkipping)
             yield break;
         var values = BindSystemProcedureArguments("sp_MSgetalertinfo", calledAs, arguments, SpGetAlertInfoParameters);
-        if (!batch.Connection.Security.EffectiveIsDbo && !IsSysadminSession(batch))
+        if (!IsSysadminSession(batch))
             throw SimulatedSqlException.PermissionDenied("EXECUTE", "sp_MSgetalertinfo", "mssqlsystemresource", "sys");
         var text = NVarcharSqlType.Get(255, Collation.Baseline, Coercibility.Implicit);
         var nullText = SqlValue.Null(text);

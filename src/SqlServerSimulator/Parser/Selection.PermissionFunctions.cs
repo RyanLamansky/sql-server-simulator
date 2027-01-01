@@ -156,8 +156,8 @@ partial class Selection
                     Permission.ViewDefinition => Permission.ViewAnySecurityDefinition,
                     _ => Permission.ControlServer,
                 };
-                return !effective.IsDatabaseScoped
-                    && (simulation.HasNoSqlLogins() || simulation.HoldsServerPrincipalPermission(effective.LoginName, targetId, requested, serverWide));
+                return simulation.SessionIsSysadmin(connection)
+                    || (!effective.IsDatabaseScoped && simulation.HoldsServerPrincipalPermission(effective.LoginName, targetId, requested, serverWide));
             };
         }
         else if (ResolveMyPermissionsSecurable(batch, securable.Run(runtime), className.ToUpperInvariant()) is { } resolved)

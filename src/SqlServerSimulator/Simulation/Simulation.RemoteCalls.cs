@@ -353,7 +353,9 @@ partial class Simulation
         // A call in the caller's transaction runs in the session the
         // transaction's earlier calls to the server ran in.
         var reused = enlisting?.TakeEnlistedSession(server);
-        var connection = reused ?? server.OpenSession(database).Connection;
+        if (reused is not null && !BuiltInToken.Comparer.Equals(reused.Security.OriginalLoginName, server.SignInFor(batch.Connection).Login ?? "sa"))
+            throw SimulatedSqlException.LinkedServerUnderImpersonation();
+        var connection = reused ?? server.OpenSession(database, batch.Connection).Connection;
         try
         {
             if (reused is not null && database is not null)

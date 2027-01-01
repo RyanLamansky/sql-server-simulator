@@ -628,9 +628,8 @@ internal sealed class HasPermsByName : Expression
             return SqlValue.FromInt32(0);
         }
         var effective = connection.Security.Effective;
-        var holds = !effective.IsDatabaseScoped
-            && (simulation.HasNoSqlLogins()
-                || simulation.HoldsServerPrincipalPermission(effective.LoginName, targetId, permission, serverWide));
+        var holds = simulation.SessionIsSysadmin(connection)
+            || (!effective.IsDatabaseScoped && simulation.HoldsServerPrincipalPermission(effective.LoginName, targetId, permission, serverWide));
         return SqlValue.FromInt32(holds ? 1 : 0);
     }
 
@@ -659,9 +658,8 @@ internal sealed class HasPermsByName : Expression
         if (!simulation.TryResolveServerRole(securableVal.CoerceTo(SqlType.NVarchar).AsString, out var roleId, out _))
             return SqlValue.FromInt32(0);
         var effective = connection.Security.Effective;
-        var holds = !effective.IsDatabaseScoped
-            && (simulation.HasNoSqlLogins()
-                || simulation.HoldsServerPrincipalPermission(effective.LoginName, roleId, permission, serverWide));
+        var holds = simulation.SessionIsSysadmin(connection)
+            || (!effective.IsDatabaseScoped && simulation.HoldsServerPrincipalPermission(effective.LoginName, roleId, permission, serverWide));
         return SqlValue.FromInt32(holds ? 1 : 0);
     }
 
@@ -885,7 +883,7 @@ internal sealed class RoleMemberCheck : Expression
             }
             // A sysadmin-member login reports 1 for every fixed server
             // role; otherwise real registry membership.
-            var isMember = (isFixed && simulation.IsLoginSysadmin(loginName))
+            var isMember = (isFixed && (this.principalArg is null ? simulation.SessionIsSysadmin(connection) : simulation.IsLoginSysadmin(loginName)))
                 || (simulation.TryResolveServerPrincipalId(loginName, out var loginId) && simulation.IsServerPrincipalInRole(loginId, roleId));
             return SqlValue.FromInt32(isMember ? 1 : 0);
         }

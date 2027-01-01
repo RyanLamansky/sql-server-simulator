@@ -195,7 +195,7 @@ partial class Simulation
     private void RejectRestoreWithoutPermission(BatchContext batch, Database existing, string verb)
     {
         if (!PermissionEnforcement.HasDatabaseDdlAuthority(batch, Permission.CreateAnyDatabase)
-            && !(this.Logins.TryGetValue(batch.Connection.Security.Effective.LoginName, out var login) && BuiltInToken.Equals(login.Name, existing.OwnerLoginName)))
+            && !(batch.Connection.Security.Effective is { IsDatabaseScoped: false } effective && this.Logins.TryGetValue(effective.LoginName, out var login) && BuiltInToken.Equals(login.Name, existing.OwnerLoginName)))
         {
             throw SimulatedSqlException.RestorePermissionDenied(existing.Name, verb);
         }

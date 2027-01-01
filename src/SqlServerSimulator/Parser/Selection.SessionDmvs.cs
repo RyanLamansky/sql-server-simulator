@@ -336,8 +336,7 @@ partial class Selection
     {
         var session = sessionExpr.Run(new RuntimeContext(outerResolver ?? (n => throw SimulatedSqlException.InvalidColumnName(n)), batch));
         var spid = session.IsNull ? 0 : session.CoerceTo(SqlType.Int32).AsInt32;
-        var security = batch.Connection.Security;
-        var seesAll = security.EffectiveIsDbo || batch.Connection.Simulation.HoldsServerPermission(security.Effective.LoginName, Permission.ViewServerState);
+        var seesAll = batch.Connection.Simulation.SessionHoldsServerPermission(batch.Connection, Permission.ViewServerState);
         var rows = new List<(int Spid, int Handle, byte[] Row)>();
         foreach (var connection in batch.Connection.Simulation.SnapshotConnections())
         {

@@ -205,11 +205,7 @@ partial class Simulation
     /// DBCC gate. A database-scoped identity (<c>EXECUTE AS USER</c>, a
     /// module's own frame) carries no login and never passes.
     /// </summary>
-    private static bool IsSysadminSession(BatchContext batch)
-    {
-        var effective = batch.Connection.Security.Effective;
-        return !effective.IsDatabaseScoped && batch.Connection.Simulation.IsLoginSysadmin(effective.LoginName);
-    }
+    private static bool IsSysadminSession(BatchContext batch) => batch.Connection.Simulation.SessionIsSysadmin(batch.Connection);
 
     /// <summary>Raises Msg 2571 unless <see cref="IsSysadminSession"/>.</summary>
     private static void RequireDbccSysadmin(BatchContext batch, string command, byte state)

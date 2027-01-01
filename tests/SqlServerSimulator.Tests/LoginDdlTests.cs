@@ -212,13 +212,16 @@ public sealed class LoginDdlTests
     }
 
     [TestMethod]
-    public void AlterLogin_Sa_WithPassword_IsNotModeled()
+    public void AlterLogin_Sa_KeepsWhatItIsGiven()
     {
         var sim = new Simulation();
-        // Recording it would mean adding sa to the registry, which flips the
-        // endpoint from accepting any credentials to enforcing them.
-        _ = ThrowsExactly<NotSupportedException>(
-            () => sim.ExecuteNonQuery("alter login [sa] with password = 'Xy!12345'"));
+        _ = sim.ExecuteNonQuery("create database d; alter login sa with password = 'Xy!12345', default_database = d, default_language = french, check_policy = off; alter login sa disable");
+        AreEqual("d|french|0|1", sim.ExecuteScalar("select concat_ws('|', default_database_name, default_language_name, is_policy_checked, is_disabled) from sys.sql_logins where name = 'sa'"));
+        AreEqual("d|french|1", sim.ExecuteScalar("select concat_ws('|', default_database_name, default_language_name, is_disabled) from sys.server_principals where principal_id = 1"));
+        _ = sim.ExecuteNonQuery("begin tran; alter login sa enable; rollback");
+        IsTrue((bool)sim.ExecuteScalar("select is_disabled from sys.sql_logins where name = 'sa'")!);
+        _ = sim.AssertSqlError("alter login sa with default_database = nosuch", 15010);
+        _ = sim.AssertSqlError("alter login sa with password = 'Zz!12345' old_password = 'wrong'", 15151);
     }
 
     [TestMethod]

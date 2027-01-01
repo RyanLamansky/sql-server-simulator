@@ -264,7 +264,7 @@ partial class Simulation
         {
             if (output.ReadsTargetColumn()
                 && PermissionEnforcement.SecurableFor(context.Batch, destinationName, destinationView) is { } securable
-                && PermissionEnforcement.MayRefuse(context.Batch, context.Batch.DatabaseFor(securable)))
+                && PermissionEnforcement.MayRefuse(context.Batch, securable))
             {
                 PermissionEnforcement.CheckSchemaObject(context.Batch, "SELECT", securable);
             }

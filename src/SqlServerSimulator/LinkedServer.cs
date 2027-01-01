@@ -73,22 +73,53 @@ internal sealed class LinkedServer(string name, Simulation target, string srvPro
     /// <c>EXEC … AT</c>, an <c>OPENQUERY</c> and a four-part read meet the
     /// same <c>@@SPID</c> call after call, across the caller's batches and
     /// sessions (probed 2026-10-17 against SQL Server 2025). Disposing the
-    /// lease hands it back (<see cref="ReleaseSession"/>).
+    /// lease hands it back (<see cref="ReleaseSession"/>). It runs there as the
+    /// login <paramref name="local"/>'s is mapped to (<see cref="SignInFor"/>).
     /// </summary>
-    public RemoteSession OpenSession(string? database)
+    public RemoteSession OpenSession(string? database, SimulatedDbConnection local)
     {
-        // A server mapping no login lets no one in (probed 2026-10-05 against
-        // SQL Server 2025).
-        if (this.Logins.IsEmpty)
-            throw SimulatedSqlException.NoLoginMapping();
-        var connection = this.TakeIdleSession();
+        var (login, password) = this.SignInFor(local);
+        var connection = this.TakeIdleSession(login);
         if (connection is null)
         {
             connection = this.Target.CreateDbConnection();
             connection.Open();
         }
+        if (login is not null)
+            connection.SignInAs(login, password);
         connection.ChangeDatabase(database ?? this.SessionDatabaseName);
         return new RemoteSession(this, connection);
+    }
+
+    /// <summary>
+    /// The login of the server that <paramref name="local"/>'s session runs as
+    /// there, by the mapping of its own or else the one every login has: the
+    /// mapping's remote login with its password, or the session's own login
+    /// with the one it signed in with, which the server has to take too. Null
+    /// stands for the server's administrator, which anyone is on a server with
+    /// no login set up, and the host's own sessions, which present no password,
+    /// are on any. A server mapping no login lets no one in (probed
+    /// 2026-10-05 against SQL Server 2025), nor does the session's own login
+    /// under an impersonation, which has no password to present.
+    /// </summary>
+    public (string? Login, string? Password) SignInFor(SimulatedDbConnection local)
+    {
+        var effective = local.Security.Effective;
+        var principal = !effective.IsDatabaseScoped && local.Simulation.TryResolveServerPrincipalId(effective.LoginName, out var id) ? id : -1;
+        var mapping = this.Logins.Find(login => login.LocalPrincipalId == principal) ?? this.Logins.Find(static login => login.LocalPrincipalId == 0)
+            ?? throw SimulatedSqlException.NoLoginMapping();
+        if (!mapping.UsesSelf)
+        {
+            return SignIn(mapping.RemoteName ?? "", mapping.RemotePassword ?? "");
+        }
+        if (local.Security.IsImpersonating)
+            throw SimulatedSqlException.LinkedServerUnderImpersonation();
+        return local.Security.Password is not { } password || (effective.AdministersServer && ReferenceEquals(this.Target, local.Simulation)) ? default : SignIn(effective.LoginName, password);
+
+        (string?, string?) SignIn(string login, string presented) =>
+            this.Target.RefuseLogin(login, presented, Simulation.LocalMachineClient) is { } refusal ? throw refusal
+                : this.Target.HasNoSqlLogins() ? default
+                : (login, presented);
     }
 
     /// <summary>
@@ -100,18 +131,18 @@ internal sealed class LinkedServer(string name, Simulation target, string srvPro
     /// <summary>
     /// An idle pooled session, reset onto a fresh connection under its
     /// <c>@@SPID</c> as the TDS endpoint's <c>sp_reset_connection</c> resets
-    /// one, its logon triggers firing as a pooled login's; null when none is
-    /// idle.
+    /// one, its logon triggers firing as a pooled login's; null when none that
+    /// signed in as <paramref name="login"/> is idle.
     /// </summary>
-    private SimulatedDbConnection? TakeIdleSession()
+    private SimulatedDbConnection? TakeIdleSession(string? login)
     {
         SimulatedDbConnection? idle = null;
         lock (this.idleSessions)
         {
-            while (idle is null && this.idleSessions.Count > 0)
+            while (idle is null && this.idleSessions.FindLastIndex(session => BuiltInToken.Comparer.Equals(session.Security.OriginalLoginName, login ?? "sa")) is var found and >= 0)
             {
-                idle = this.idleSessions[^1];
-                this.idleSessions.RemoveAt(this.idleSessions.Count - 1);
+                idle = this.idleSessions[found];
+                this.idleSessions.RemoveAt(found);
                 if (idle.State != System.Data.ConnectionState.Open)
                     idle = null;
             }
@@ -251,14 +282,15 @@ internal sealed class LinkedServer(string name, Simulation target, string srvPro
 /// <summary>
 /// One row of <c>sys.linked_logins</c>: the local login a mapping is for
 /// (principal 0 for every login), whether it connects as itself, else the
-/// remote login it connects as.
+/// remote login it connects as, with the password it presents.
 /// </summary>
-internal sealed class LinkedLogin(int localPrincipalId, bool usesSelf, string? remoteName, DateTime modifyDate)
+internal sealed class LinkedLogin(int localPrincipalId, bool usesSelf, string? remoteName, DateTime modifyDate, string? remotePassword = null)
 {
     public readonly int LocalPrincipalId = localPrincipalId;
     public readonly bool UsesSelf = usesSelf;
     public readonly string? RemoteName = remoteName;
     public readonly DateTime ModifyDate = modifyDate;
+    public readonly string? RemotePassword = remotePassword;
 }
 
 /// <summary>

@@ -201,8 +201,9 @@ partial class Simulation
 
     /// <summary>
     /// Gates <c>EXECUTE AS LOGIN</c>: a server-scope check, unlike the
-    /// database-principal <see cref="RequireImpersonatePermission"/>. dbo /
-    /// sysadmin may impersonate anyone; anyone else needs <c>IMPERSONATE ON
+    /// database-principal <see cref="RequireImpersonatePermission"/>. A
+    /// sysadmin may impersonate anyone; anyone else, the owner of the current
+    /// database among them, needs <c>IMPERSONATE ON
     /// LOGIN::&lt;target&gt;</c> (class 101) or the server-wide <c>IMPERSONATE
     /// ANY LOGIN</c> (class 100), with a class-101 DENY overriding the blanket
     /// grant. A refusal reports the same Msg 15406 as a missing login — real
@@ -213,13 +214,14 @@ partial class Simulation
         var security = connection.Security;
         // A login may always impersonate itself (probed 2026-09-29 against
         // SQL Server 2025, as the USER form's rule).
-        if (security.EffectiveIsDbo
+        var simulation = connection.Simulation;
+        if (simulation.SessionIsSysadmin(connection)
             || (!security.Effective.IsDatabaseScoped && BuiltInToken.Comparer.Equals(security.Effective.LoginName, targetName)))
         {
             return;
         }
-        var simulation = connection.Simulation;
-        if (!simulation.TryResolveServerPrincipalId(targetName, out var targetId)
+        if (security.Effective.IsDatabaseScoped
+            || !simulation.TryResolveServerPrincipalId(targetName, out var targetId)
             || !simulation.HoldsServerPrincipalPermission(
                 security.Effective.LoginName, targetId, Permission.Impersonate, Permission.ImpersonateAnyLogin))
         {

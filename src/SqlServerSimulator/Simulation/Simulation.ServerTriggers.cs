@@ -78,8 +78,8 @@ partial class Simulation
         var loginName = connection.Security.OriginalLoginName;
         var master = this.Databases[MasterDatabaseName];
         var savedSecurity = connection.Security;
-        if (TryMapLoginToDatabaseUser(this, master, loginName, out var principal))
-            connection.Security = BuildAuthenticatedSecurityContext(principal, loginName);
+        if (!savedSecurity.Base.AdministersServer && TryMapLoginToDatabaseUser(this, master, loginName, out var principal))
+            connection.Security = this.BuildAuthenticatedSecurityContext(principal, loginName, savedSecurity.Password);
         // The session's options at this point are its login defaults, which
         // the bodies can't change for it: a logon trigger runs under NOCOUNT
         // ON that it can't turn off, and its SET LANGUAGE doesn't follow the

@@ -643,7 +643,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // same 4060 + 18456 pair as a missing database.
         if (!Simulation.TryMapLoginToDatabaseUser(simulation, target, userName, out var principal))
             return this.FailLogin(writer, target.Name, userName, opened, requestedDatabase);
-        opened.Security = Simulation.BuildAuthenticatedSecurityContext(principal, userName);
+        opened.Security = simulation.BuildAuthenticatedSecurityContext(principal, userName, login.NewPassword ?? login.Password);
         var askedLanguage = login.RecoveredLanguage.Length != 0 ? login.RecoveredLanguage : login.Language;
         if (askedLanguage.Length != 0 && Language.Find(askedLanguage) is null)
         {
@@ -2010,8 +2010,10 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // Re-stamp the session principal from the original login so a reset
         // connection keeps its mapped-user identity (the reset preserves the
         // login, only the session state is cleared).
-        if (Simulation.TryMapLoginToDatabaseUser(simulation, fresh.CurrentDatabase, loginName, out var principal))
-            fresh.Security = Simulation.BuildAuthenticatedSecurityContext(principal, loginName);
+        if (previous.Security.Base is { AdministersServer: true } administrator)
+            fresh.Security = new(new SecurityPrincipalFrame(Database.DboPrincipalId, "dbo", administrator.LoginName, administersServer: true), loginName, previous.Security.Password);
+        else if (Simulation.TryMapLoginToDatabaseUser(simulation, fresh.CurrentDatabase, loginName, out var principal))
+            fresh.Security = simulation.BuildAuthenticatedSecurityContext(principal, loginName, previous.Security.Password);
         // A reset starts the session again as its login did.
         fresh.StartLoginSession(loginName, previous.ClientLanguage);
 

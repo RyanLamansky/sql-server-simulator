@@ -110,17 +110,14 @@ partial class Simulation
     /// procedures apply, which a granted server permission (<c>CONTROL
     /// SERVER</c>, <c>ALTER SETTINGS</c>) doesn't satisfy (probed 2026-09-30
     /// against SQL Server 2025). An identity minted inside one database has no
-    /// server role; the empty-registry dev mode holds every one.
+    /// server role; the session administering a server with no login set up holds every one.
     /// </summary>
     private static bool SessionInServerRole(BatchContext batch, int roleId)
     {
         var connection = batch.Connection;
         var simulation = connection.Simulation;
         var effective = connection.Security.Effective;
-        return !effective.IsDatabaseScoped
-            && (simulation.HasNoSqlLogins()
-                || simulation.IsLoginSysadmin(effective.LoginName)
-                || simulation.IsLoginInServerRole(effective.LoginName, roleId));
+        return simulation.SessionIsSysadmin(connection) || (!effective.IsDatabaseScoped && simulation.IsLoginInServerRole(effective.LoginName, roleId));
     }
 
     /// <summary>

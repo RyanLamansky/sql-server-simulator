@@ -8,8 +8,8 @@ partial class Simulation
     /// The refusal a SQL-authentication login meets at either front door, or
     /// <see langword="null"/> when it may connect. A registry with no SQL login accepts
     /// anything (the zero-configuration default the TDS endpoint and the whole
-    /// test corpus rely on); once <c>CREATE LOGIN</c> has populated it, the
-    /// name must resolve and the password verify (Msg 18456), the login must
+    /// test corpus rely on); once <c>CREATE LOGIN</c> has populated it, or
+    /// <c>ALTER LOGIN</c> given <c>sa</c> a password, the name must resolve and the password verify (Msg 18456), the login must
     /// be enabled (Msg 18470, reported only for the right password) and it
     /// must hold <c>CONNECT SQL</c> — from its own grant, a server role's, or
     /// <c>CONTROL SERVER</c>; a <c>sysadmin</c> member connects whatever it
@@ -26,7 +26,7 @@ partial class Simulation
     {
         if (this.HasNoSqlLogins())
             return null;
-        if (!this.Logins.TryGetValue(userName, out var login))
+        if (!this.TryFindLogin(userName, out var login))
             return this.LoggedLoginFailure(userName, 5, "Could not find a login matching the name provided.", client);
         // A Windows login's name can't sign in with a password (probed
         // 2026-10-17 against SQL Server 2025).
@@ -75,6 +75,16 @@ partial class Simulation
     /// </summary>
     internal void ChangePassword(string userName, string password)
     {
+        if (BuiltInToken.Comparer.Equals(userName, "sa"))
+        {
+            ServerLogin administrator;
+            do
+            {
+                administrator = this.SystemAdministrator;
+            }
+            while (Interlocked.CompareExchange(ref this.SystemAdministrator, administrator.With(passwordHash: PasswordHash.EncryptLegacy(password), passwordLastSetTime: DateTime.UtcNow, mustChangePassword: false), administrator) != administrator);
+            return;
+        }
         while (this.Logins.TryGetValue(userName, out var login)
             && !this.Logins.TryUpdate(userName, login.With(passwordHash: PasswordHash.EncryptLegacy(password), passwordLastSetTime: DateTime.UtcNow, mustChangePassword: false), login))
         {
@@ -92,9 +102,7 @@ partial class Simulation
     internal bool TryFindDefaultDatabase(SimulatedDbConnection session, string userName, out Database found)
     {
         found = session.CurrentDatabase;
-        if (this.HasNoSqlLogins())
-            return true;
-        if (this.Logins.TryGetValue(userName, out var login) && !BuiltInToken.Equals(login.DefaultDatabase, MasterDatabaseName))
+        if (this.TryFindLogin(userName, out var login) && !BuiltInToken.Equals(login.DefaultDatabase, MasterDatabaseName))
         {
             if (!this.Databases.TryGetValue(login.DefaultDatabase, out var own) || own.State is DatabaseState.Offline or DatabaseState.Restoring
                 || own.IsInTransitionFor(session) || !own.WaitForSingleUserSlot(session) || !TryMapLoginToDatabaseUser(this, own, userName, out _))
@@ -102,6 +110,10 @@ partial class Simulation
                 return false;
             }
             found = own;
+        }
+        else if (this.HasNoSqlLogins())
+        {
+            return true;
         }
         else if (!TryMapLoginToDatabaseUser(this, found, userName, out _))
         {
@@ -112,7 +124,7 @@ partial class Simulation
 
     /// <summary>Real's error-log reason for a login refused its own default database (state 40).</summary>
     internal string DefaultDatabaseReason(string userName) =>
-        $"Failed to open the database '{(this.Logins.TryGetValue(userName, out var login) ? login.DefaultDatabase : MasterDatabaseName)}' specified in the login properties.";
+        $"Failed to open the database '{(this.TryFindLogin(userName, out var login) ? login.DefaultDatabase : MasterDatabaseName)}' specified in the login properties.";
 
     /// <summary>Logs a Msg 18456 refusal at <paramref name="state"/> and returns the error the client sees, at state 1.</summary>
     internal SimulatedSqlException LoggedLoginFailure(string userName, byte state, string reason, string client)
@@ -235,8 +247,10 @@ partial class Simulation
     /// Builds the connect-time <see cref="SessionSecurityContext"/> for an
     /// authenticated login: the base frame runs as the resolved database user
     /// (<c>CURRENT_USER</c>) while <c>SYSTEM_USER</c> / <c>ORIGINAL_LOGIN()</c>
-    /// report the login name.
+    /// report the login name. One let in while no login was set up administers
+    /// the server for as long as it lasts
+    /// (<see cref="SecurityPrincipalFrame.AdministersServer"/>).
     /// </summary>
-    internal static SessionSecurityContext BuildAuthenticatedSecurityContext(DatabasePrincipal principal, string loginName) =>
-        new(new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, loginName), loginName);
+    internal SessionSecurityContext BuildAuthenticatedSecurityContext(DatabasePrincipal principal, string loginName, string? password) =>
+        new(new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, loginName, administersServer: this.HasNoSqlLogins()), loginName, password);
 }

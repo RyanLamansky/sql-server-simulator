@@ -77,6 +77,7 @@ partial class Selection
     {
         if (RemoteWrite.RunRemoteQuery(
             server,
+            batch.Connection,
             string.Create(CultureInfo.InvariantCulture, $"SELECT {RemoteWrite.ColumnList(columns, unfetched)} FROM [{EscapeIdent(databaseName)}].[{EscapeIdent(schemaName)}].[{EscapeIdent(leafName)}]"),
             databaseName,
             browse: false,
@@ -255,7 +256,7 @@ partial class Selection
         SimulatedSqlResultSet? probe;
         try
         {
-            probe = RemoteWrite.RunRemoteQuery(server, query, databaseName, browse: false);
+            probe = RemoteWrite.RunRemoteQuery(server, context.Connection, query, databaseName, browse: false);
         }
         catch (SimulatedSqlException error) when (error.Number == 208)
         {
@@ -385,7 +386,7 @@ partial class Selection
         SimulatedSqlResultSet? result;
         try
         {
-            result = RemoteWrite.RunRemoteQuery(server, queryText, database: null, browse: false, describeOnly: true);
+            result = RemoteWrite.RunRemoteQuery(server, batch.Connection, queryText, database: null, browse: false, describeOnly: true);
         }
         catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104)
         {
@@ -395,7 +396,8 @@ partial class Selection
         {
             throw SimulatedSqlException.OpenQueryNotDescribed(error);
         }
-        catch (SimulatedSqlException error) when (error.Class < 20)
+        // A session the server lets in no one by is its own error.
+        catch (SimulatedSqlException error) when (error.Class < 20 && error.Number is not (4060 or 7416 or 7437 or 18456))
         {
             result = null;
         }
@@ -420,7 +422,7 @@ partial class Selection
     /// OPENQUERY's semantics.
     /// </summary>
     private static IEnumerable<byte[]> StreamOpenQueryRows(BatchContext batch, LinkedServer server, string queryText) =>
-        RemoteWrite.RunRemoteQuery(server, queryText, database: null, browse: false, ownTransaction: true, caller: batch) is { } result
+        RemoteWrite.RunRemoteQuery(server, batch.Connection, queryText, database: null, browse: false, ownTransaction: true, caller: batch) is { } result
             ? RemoteWrite.AsProviderRowset(result.Schema, result.RowBytes).Rows
             : [];
 }

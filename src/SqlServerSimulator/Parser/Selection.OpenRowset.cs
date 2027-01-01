@@ -54,7 +54,7 @@ partial class Selection
         HeapColumn[] columns;
         if (arguments.Query is { } query)
         {
-            var result = (string.IsNullOrWhiteSpace(query) ? null : RemoteWrite.RunRemoteQuery(server, query, database: null, browse: false))
+            var result = (string.IsNullOrWhiteSpace(query) ? null : RemoteWrite.RunRemoteQuery(server, context.Connection, query, database: null, browse: false))
                 ?? throw SimulatedSqlException.RemoteObjectHasNoColumns(server, query);
             // Real's refusal of an xml column names the rowset's alias when it
             // has one (probed 2026-09-29 against SQL Server 2025).
@@ -117,16 +117,18 @@ partial class Selection
         context.MoveNextRequired();
         var connection = RequireStringLiteral(context);
         string? dataSource = null;
+        string? user = null;
+        string? password = null;
         if (context.GetNextRequired() is Operator { Character: ';' })
         {
             // The three-part form: data source; user; password.
             dataSource = connection;
             context.MoveNextRequired();
-            _ = RequireStringLiteral(context);
+            user = RequireStringLiteral(context);
             if (context.GetNextRequired() is not Operator { Character: ';' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
-            _ = RequireStringLiteral(context);
+            password = RequireStringLiteral(context);
             context.MoveNextRequired();
         }
         if (context.Token is not Operator { Character: ',' })
@@ -151,7 +153,7 @@ partial class Selection
         if (context.GetNextRequired() is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var server = ResolveAdHocServer(context.Batch, provider, connection, dataSource);
+        var server = ResolveAdHocServer(context.Batch, provider, connection, dataSource, user, password);
         MultiPartName? fourPart = null;
         if (objectName is { } written)
         {
@@ -173,7 +175,7 @@ partial class Selection
     /// Msg 2, ending the batch.
     /// <c>Database</c> / <c>Initial Catalog</c> is where its sessions start.
     /// </summary>
-    private static LinkedServer ResolveAdHocServer(BatchContext batch, string provider, string connection, string? dataSource)
+    private static LinkedServer ResolveAdHocServer(BatchContext batch, string provider, string connection, string? dataSource, string? user = null, string? password = null)
     {
         if (!Array.Exists(SqlServerProviders, p => string.Equals(p, provider, StringComparison.OrdinalIgnoreCase)))
             throw SimulatedSqlException.OnlySqlServerProviderAllowed();
@@ -211,6 +213,14 @@ partial class Selection
                 {
                     catalog = value;
                 }
+                else if (key.Equals("User ID", StringComparison.OrdinalIgnoreCase) || key.Equals("UID", StringComparison.OrdinalIgnoreCase))
+                {
+                    user = value;
+                }
+                else if (key.Equals("Password", StringComparison.OrdinalIgnoreCase) || key.Equals("PWD", StringComparison.OrdinalIgnoreCase))
+                {
+                    password = value;
+                }
             }
         }
 
@@ -225,9 +235,14 @@ partial class Selection
             else if (!Array.Exists(LocalServerNames, local => string.Equals(local, bare, StringComparison.OrdinalIgnoreCase)))
                 target = null;
         }
-        return target is null
-            ? throw SimulatedSqlException.AdHocServerUnreachable()
-            : new LinkedServer("(null)", target, "SQL Server", provider, serverName, location: null, connection, catalog, DateTime.UtcNow);
+        if (target is null)
+            throw SimulatedSqlException.AdHocServerUnreachable();
+        var now = DateTime.UtcNow;
+        var server = new LinkedServer("(null)", target, "SQL Server", provider, serverName, location: null, connection, catalog, now);
+        // A login written there signs in; without one the session's own does.
+        if (user is not null)
+            server.Logins.Refill([new LinkedLogin(0, usesSelf: false, user, now, password)]);
+        return server;
     }
 
     private static string RequireStringLiteral(ParserContext context) =>

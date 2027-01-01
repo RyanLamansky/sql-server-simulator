@@ -353,8 +353,22 @@ partial class Simulation
         var effective = connection.Security.Effective;
         return !effective.IsDatabaseScoped
             && (BuiltInToken.Comparer.Equals(effective.LoginName, "sa")
+                || effective.AdministersServer
                 || this.HasNoSqlLogins()
                 || this.HoldsServerPermission(effective.LoginName, permission));
+    }
+
+    /// <summary>
+    /// Whether the session runs as a <c>sysadmin</c> login, which every
+    /// server-scope check lets through. Being <c>dbo</c> isn't it: a login is
+    /// <c>dbo</c> of a database it owns and holds nothing on the server for it,
+    /// and an identity minted inside one database (<c>EXECUTE AS USER</c>, a
+    /// module's own frame) carries no login at all.
+    /// </summary>
+    internal bool SessionIsSysadmin(SimulatedDbConnection connection)
+    {
+        var effective = connection.Security.Effective;
+        return !effective.IsDatabaseScoped && (effective.AdministersServer || this.IsLoginSysadmin(effective.LoginName) || this.HasNoSqlLogins());
     }
 
     /// <summary>
@@ -626,10 +640,7 @@ partial class Simulation
             return this.SessionHoldsServerPermission(connection, Permission.AlterAnyServerRole)
                 || (!effective.IsDatabaseScoped && this.HoldsServerPrincipalPermission(effective.LoginName, roleId, Permission.Alter, Permission.AlterAnyServerRole));
         }
-        return !effective.IsDatabaseScoped
-            && (this.HasNoSqlLogins()
-                || this.IsLoginSysadmin(effective.LoginName)
-                || this.IsLoginInServerRole(effective.LoginName, roleId));
+        return this.SessionIsSysadmin(connection) || (!effective.IsDatabaseScoped && this.IsLoginInServerRole(effective.LoginName, roleId));
     }
 
     /// <summary>The owner of the custom server role <paramref name="roleId"/>, null for any other principal.</summary>
@@ -679,7 +690,7 @@ partial class Simulation
     /// <c>master</c> (Msg 4621 elsewhere). Server-scope DENY replaces the prior
     /// GRANT row (unlike database scope, where G and D coexist).
     /// </summary>
-    internal static void ApplyServerScopeGrant(ParserContext context, PermissionStatementKind kind, List<string> permissions, List<string> granteeNames, string? loginSecurableName = null, string? serverRoleSecurableName = null)
+    internal static void ApplyServerScopeGrant(ParserContext context, PermissionStatementKind kind, List<string> permissions, List<string> granteeNames, bool withGrantOption, bool revokeGrantOptionOnly, string? loginSecurableName, string? serverRoleSecurableName)
     {
         if (!BuiltInToken.Comparer.Equals(context.CurrentDatabase.Name, MasterDatabaseName))
             throw SimulatedSqlException.ServerPermissionsMasterOnly();
@@ -717,6 +728,12 @@ partial class Simulation
             throw SimulatedSqlException.CannotFindLogin(loginSecurableName);
         if (serverRoleSecurableName is not null && !(simulation.TryResolveServerRole(serverRoleSecurableName, out var role, out _) && role == majorId))
             throw SimulatedSqlException.CannotFindSecurable("server role", serverRoleSecurableName);
+        if (!simulation.MayGrantOnServer(context.Connection, kind, permissions, permClass, majorId, loginSecurableName))
+        {
+            throw loginSecurableName is not null ? SimulatedSqlException.CannotFindLogin(loginSecurableName)
+                : serverRoleSecurableName is not null ? SimulatedSqlException.CannotFindSecurable("server role", serverRoleSecurableName)
+                : SimulatedSqlException.GrantorLacksGrantPermission();
+        }
         // What is granted on a login is recorded as its own grant, and on a
         // server role as its owner's (probed 2026-12-27 against SQL Server
         // 2025).
@@ -767,12 +784,17 @@ partial class Simulation
                     {
                         case PermissionStatementKind.Grant:
                             _ = rows.RemoveAll(p => Same(p) && p.State is PermissionState.Grant or PermissionState.GrantWithGrantOption or PermissionState.Deny);
-                            rows.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Grant, permClass, majorId));
+                            rows.Add(new ServerPermission(granteeId, grantorId, canonical, code, withGrantOption ? PermissionState.GrantWithGrantOption : PermissionState.Grant, permClass, majorId));
                             break;
                         case PermissionStatementKind.Deny:
                             // Server-scope DENY replaces the prior G row.
                             _ = rows.RemoveAll(Same);
                             rows.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Deny, permClass, majorId));
+                            break;
+                        // REVOKE GRANT OPTION FOR leaves the permission itself.
+                        case PermissionStatementKind.Revoke when revokeGrantOptionOnly:
+                            if (rows.RemoveAll(p => Same(p) && p.State == PermissionState.GrantWithGrantOption) != 0)
+                                rows.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Grant, permClass, majorId));
                             break;
                         default:
                             _ = rows.RemoveAll(Same);
@@ -781,6 +803,37 @@ partial class Simulation
                 }
             }
         });
+    }
+
+    /// <summary>
+    /// Whether the session may grant, deny or revoke
+    /// <paramref name="permissions"/>, as Microsoft documents each: <c>CONTROL
+    /// SERVER</c>; a <c>securityadmin</c> member for the server's own; for a
+    /// <c>GRANT</c>, what it holds <c>WITH GRANT OPTION</c>; and on a login or
+    /// a server role (<paramref name="majorId"/>), <c>CONTROL</c> of it or the
+    /// permission to alter any — but not on a login that holds <c>CONTROL
+    /// SERVER</c> or, as a <c>securityadmin</c> member, can grant itself it,
+    /// which another would then run as.
+    /// </summary>
+    private bool MayGrantOnServer(SimulatedDbConnection connection, PermissionStatementKind kind, List<string> permissions, byte permClass, int majorId, string? loginName)
+    {
+        if (this.SessionHoldsServerPermission(connection, Permission.ControlServer))
+            return true;
+        var effective = connection.Security.Effective;
+        if (effective.IsDatabaseScoped || (loginName is not null && (this.HoldsServerPermission(loginName, Permission.ControlServer) || this.IsLoginInServerRole(loginName, SecurityAdminRoleId))))
+            return false;
+        if (permClass == PermissionChecker.ClassServer
+            ? this.IsLoginInServerRole(effective.LoginName, SecurityAdminRoleId)
+            : this.HoldsServerPrincipalPermission(effective.LoginName, majorId, Permission.Control, loginName is null ? Permission.AlterAnyServerRole : Permission.AlterAnyLogin))
+        {
+            return true;
+        }
+        if (kind != PermissionStatementKind.Grant)
+            return false;
+        var closure = this.BuildServerPrincipalClosure(effective.LoginName);
+        return permissions.TrueForAll(name => Permission.Resolve(name) is var permission && permission != Permission.Other
+            && !this.ServerPermissionDenied(effective.LoginName, permission)
+            && this.ServerPermissions.Exists(row => row.State == PermissionState.GrantWithGrantOption && closure.Contains(row.GranteeId) && Satisfies(row, majorId, permission, permission)));
     }
 }
 

@@ -374,7 +374,7 @@ partial class Simulation
         JoinViewMergePlan? joinWrite,
         Selection.DmlTopLimit? top,
         List<ReferencedSecurable>? sourceReads,
-        Dictionary<int, ColumnReadTarget>? sourceReadColumns,
+        Dictionary<Schemas.SchemaObject, ColumnReadTarget>? sourceReadColumns,
         bool readsKeyEnd) : DmlStatementPlan
     {
         /// <summary>Whether the source is the least or greatest value of the target column the ON equates it with (<see cref="Selection.FindsByOwnKeyEnd"/>).</summary>
@@ -412,7 +412,7 @@ partial class Simulation
         public readonly List<ReferencedSecurable>? SourceReads = sourceReads;
 
         /// <summary>The columns of <see cref="SourceReads"/> the statement reads (<see cref="NoteMergeSourceColumnReads"/>).</summary>
-        public readonly Dictionary<int, ColumnReadTarget>? SourceReadColumns = sourceReadColumns;
+        public readonly Dictionary<Schemas.SchemaObject, ColumnReadTarget>? SourceReadColumns = sourceReadColumns;
 
         /// <summary>
         /// The target's columns the statement reads and sets, which the
@@ -616,7 +616,7 @@ partial class Simulation
     /// <see cref="RunMerge"/>).
     /// </summary>
     private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand) ParseMergeSource(
-        ParserContext context, out List<ReferencedSecurable> reads, out Dictionary<int, ColumnReadTarget> readColumns)
+        ParserContext context, out List<ReferencedSecurable> reads, out Dictionary<Schemas.SchemaObject, ColumnReadTarget> readColumns)
     {
         using var securableSink = ParserScope.Enter(ref context.SecurableSink, reads = []);
         using var readColumnSink = ParserScope.Enter(ref context.ReadColumnSink, readColumns = []);
@@ -1377,7 +1377,7 @@ partial class Simulation
     /// arguments no walk here sees, so a joined side holding one answers for
     /// every column of each.
     /// </summary>
-    private static void NoteMergeSourceColumnReads(Collation collation, Dictionary<int, ColumnReadTarget> readColumns, FromSource[] sources, JoinSpec[] joins, bool[]? reads)
+    private static void NoteMergeSourceColumnReads(Collation collation, Dictionary<Schemas.SchemaObject, ColumnReadTarget> readColumns, FromSource[] sources, JoinSpec[] joins, bool[]? reads)
     {
         var applies = Array.Exists(joins, static join => join.Kind is JoinKind.CrossApply or JoinKind.OuterApply);
         var targets = new ColumnReadTarget?[sources.Length];
@@ -1389,10 +1389,11 @@ partial class Simulation
             var read = (SchemaObject?)source.BackingView ?? (source.LateralPlan is null ? source.BackingTable : null);
             // A column set some other read of the object left empty stands
             // for every column already.
-            if (read is not null && !(readColumns.TryGetValue(read.ObjectId, out var existing) && existing.Ordinals.Count == 0))
+            var filed = (SchemaObject?)source.ViaSynonym ?? read;
+            if (read is not null && !(readColumns.TryGetValue(filed!, out var existing) && existing.Ordinals.Count == 0))
             {
                 var target = existing ?? (source.BackingView is { } view ? new ColumnReadTarget(view) : new ColumnReadTarget(source.BackingTable!));
-                readColumns[read.ObjectId] = targets[s] = target;
+                readColumns[filed!] = targets[s] = target;
                 for (var c = 0; c < width; c++)
                 {
                     if (applies || reads?[offset + c] != false)

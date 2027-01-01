@@ -134,7 +134,7 @@ The `Msg 7222` / `Msg 15281` refusals come first.
 - An XML format file's `SQLDECIMAL` column types as `decimal` where real's `type_name` reads `numeric`.
 - An `OPENROWSET(BULK …)` over an XML format file whose `COLUMN` has no `NAME` fails an assertion on real (Msg 3624, ending the session); here the column's name is empty.
 - A format-file rowset's field that doesn't convert ends the statement with its row error; `MAXERRORS` isn't applied to a rowset.
-- Ad hoc: the provider string's keywords aren't checked and nothing authenticates, so an OLE DB spelling real's driver refuses (`User ID=` / `Password=` → Msg 7399, 7303) connects here, as does the three-part form real's loopback refused on encryption.
+- Ad hoc: the provider string's keywords aren't checked, so an OLE DB spelling real's driver refuses (`User ID=` / `Password=` → Msg 7399, 7303) signs in here as that login, as does the three-part form real's loopback refused on encryption; without one the session's own login signs in, as over a linked server.
   An unreachable server's Msg 2 arrives without the two Msg 7412 provider messages real sends ahead of it.
 
 ## Not modeled yet

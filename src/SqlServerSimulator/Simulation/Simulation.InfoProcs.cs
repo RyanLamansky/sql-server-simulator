@@ -179,7 +179,8 @@ partial class Simulation
     /// <summary>
     /// <c>sp_monitor</c> reports the instance's activity since it last ran: four result sets of
     /// <c>total(since last run)</c> figures. The figures are the host process's own, not an
-    /// engine's; each call moves the last-run mark to now.
+    /// engine's; each call moves the last-run mark to now. Microsoft documents
+    /// it as a <c>sysadmin</c>'s.
     /// </summary>
     private static IEnumerable<SimulatedStatementOutcome> InvokeSpMonitor(BatchContext batch, string calledAs)
     {
@@ -188,6 +189,8 @@ partial class Simulation
             yield break;
 
         _ = BindSystemProcedureArguments("sp_monitor", calledAs, arguments, []);
+        if (!IsSysadminSession(batch))
+            throw AtSystemProcedureLine(calledAs, SimulatedSqlException.UserDoesNotHavePermission(), 1);
         var simulation = batch.Connection.Simulation;
         var now = DateTime.UtcNow;
         var lastRun = new DateTime(Interlocked.Exchange(ref monitorLastRunTicks, now.Ticks) is var previous and > 0 ? previous : simulation.SeedDate.Ticks, DateTimeKind.Utc);
@@ -237,6 +240,7 @@ partial class Simulation
             yield break;
 
         var values = BindSystemProcedureArguments("sp_lock", calledAs, arguments, LockParameters);
+        BuiltInResources.DemandServerPerformanceState(batch, policyWording: false);
         var simulation = batch.Connection.Simulation;
         var rows = new List<(int Spid, int DbId, int ObjId, SqlValue[] Row)>();
         var blankResource = SqlValue.FromNVarchar(new string(' ', 32));

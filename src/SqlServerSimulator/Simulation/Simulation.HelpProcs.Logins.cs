@@ -44,12 +44,16 @@ partial class Simulation
             yield break;
         var (name, _) = ParseHelpArgs(arguments, "sp_helplogins", firstName: "LoginNamePattern");
         var simulation = batch.Connection.Simulation;
+        // Microsoft documents it as a securityadmin's.
+        if (!IsSysadminSession(batch)
+            && !(batch.Connection.Security.Effective is { IsDatabaseScoped: false } caller && simulation.IsLoginInServerRole(caller.LoginName, SecurityAdminRoleId)))
+        {
+            throw SimulatedSqlException.UserDoesNotHavePermission();
+        }
         var collation = simulation.ServerCollation;
 
         var logins = new List<(string Name, string DefaultDatabase, string DefaultLanguage)>();
-        if (name is null || collation.Equals(name, "sa"))
-            logins.Add(("sa", "master", "us_english"));
-        foreach (var (_, login) in simulation.Logins)
+        foreach (var login in simulation.Logins.EnumerateValues().Append(simulation.SystemAdministrator))
         {
             if (name is null || collation.Equals(login.Name, name))
                 logins.Add((login.Name, login.DefaultDatabase, login.DefaultLanguage));

@@ -1861,6 +1861,14 @@ internal static partial class BuiltInResources
     private static IEnumerable<SqlValue[]> EnumerateSysMasterFiles(Parser.BatchContext batch, Database database)
     {
         _ = database;
+        // Microsoft documents a row as needing one of these.
+        var simulation = batch.Connection.Simulation;
+        if (!simulation.SessionHoldsServerPermission(batch.Connection, Permission.CreateAnyDatabase)
+            && !simulation.SessionHoldsServerPermission(batch.Connection, Permission.AlterAnyDatabase)
+            && !simulation.SessionHoldsServerPermission(batch.Connection, Permission.ViewAnyDefinition))
+        {
+            yield break;
+        }
         var nullGuid = SqlValue.Null(SqlType.UniqueIdentifier);
         var nullTime = SqlValue.Null(SqlType.DateTime);
         var nullInt = SqlValue.Null(SqlType.Int32);

@@ -1117,7 +1117,7 @@ partial class Simulation
     private static void CheckUpdateSecurable(ParserContext context, SchemaObject updateSecurable, HeapTable table, View? sourceView,
         List<(string? ColumnName, Expression Expr)> rawAssignments, BooleanExpression? where, OutputProjection? output, UpdatePlan? plan)
     {
-        if (!PermissionEnforcement.MayRefuse(context.Batch, context.Batch.DatabaseFor(updateSecurable)))
+        if (!PermissionEnforcement.MayRefuse(context.Batch, updateSecurable))
         {
             // A module body's reference to the view is chained, but the
             // view's own reference to its base table still breaks on an
@@ -2939,7 +2939,7 @@ partial class Simulation
         if (((SchemaObject?)source.ViaSynonym ?? source.BackingTable ?? source.BackingView ?? (SchemaObject?)source.CalledFunction) is { } named)
         {
             columns = new(columns);
-            _ = columns.Remove(named.ObjectId);
+            _ = columns.Remove(named);
             if (read is not null && named is HeapTable or View)
             {
                 var target = named is View view ? new ColumnReadTarget(view) : new ColumnReadTarget((HeapTable)named);
@@ -2949,7 +2949,7 @@ partial class Simulation
                         target.Add(source.ColumnNames[i]);
                 }
                 output?.NoteTargetReads(target);
-                columns.Add(named.ObjectId, target);
+                columns.Add(named, target);
             }
         }
         PermissionEnforcement.CheckWhileParsing(batch, new CompiledPermissionCheck(securables, columns));

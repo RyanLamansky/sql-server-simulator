@@ -1247,7 +1247,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// naming a specific column (<c>COUNT(*)</c> / <c>SELECT 1</c>), which real
     /// SQL Server checks as requiring SELECT on <em>every</em> column.
     /// </summary>
-    public Dictionary<int, ColumnReadTarget>? ReadColumnSink;
+    public Dictionary<Schemas.SchemaObject, ColumnReadTarget>? ReadColumnSink;
 
     /// <summary>
     /// The names a single-target <c>UPDATE</c>'s or <c>DELETE</c>'s SET list
@@ -1938,13 +1938,13 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     {
         public readonly List<ReferencedSecurable>? SecurableSink = context.SecurableSink;
         public readonly int SecurablesSunk = context.SecurableSink?.Count ?? 0;
-        public readonly Dictionary<int, ColumnReadTarget>? ReadColumnSink = context.ReadColumnSink;
+        public readonly Dictionary<Schemas.SchemaObject, ColumnReadTarget>? ReadColumnSink = context.ReadColumnSink;
 
         /// <summary>
         /// A sink's entries as they stood, where a statement begins with one
         /// open — a statement before it that failed partway left it so.
         /// </summary>
-        public readonly KeyValuePair<int, ColumnReadTarget>[]? ReadColumnsSunk = context.ReadColumnSink?.ToArray();
+        public readonly KeyValuePair<Schemas.SchemaObject, ColumnReadTarget>[]? ReadColumnsSunk = context.ReadColumnSink?.ToArray();
         public readonly List<FromSource>? BodySeekShapeHolders = context.BodySeekShapeHolders;
         public readonly SimulatedSqlException? PendingBindError = context.PendingBindError;
         public readonly Expressions.Reference? ScalarOnlyColumnReference = context.ScalarOnlyColumnReference;
@@ -1981,8 +1981,8 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
         if (state.ReadColumnSink is { } readColumns)
         {
             readColumns.Clear();
-            foreach (var (objectId, target) in state.ReadColumnsSunk!)
-                readColumns[objectId] = target;
+            foreach (var (read, target) in state.ReadColumnsSunk!)
+                readColumns[read] = target;
         }
         this.BodySeekShapeHolders = state.BodySeekShapeHolders;
         this.PendingBindError = state.PendingBindError;

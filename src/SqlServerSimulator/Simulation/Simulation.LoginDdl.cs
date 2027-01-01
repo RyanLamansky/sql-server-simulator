@@ -236,9 +236,9 @@ partial class Simulation
     /// the <see cref="Logins"/> entry wholesale (entries are immutable) and
     /// stamps the password-last-set time <c>LOGINPROPERTY</c> reports, and
     /// <c>ENABLE</c> / <c>DISABLE</c> replace it with the flag flipped; the
-    /// other <c>WITH</c> options parse and discard after the existence check,
-    /// as every form does for <c>sa</c>. A missing
-    /// login raises Msg 15151 with the probe-confirmed "Cannot alter the
+    /// other <c>WITH</c> options are kept too. <c>sa</c> is altered like any
+    /// other, and given a password it needs one to sign in, as everyone then
+    /// does (<see cref="HasNoSqlLogins"/>). A missing login raises Msg 15151 with the probe-confirmed "Cannot alter the
     /// login" wording.
     /// </summary>
     internal static bool TryParseAlterLogin(ParserContext context)
@@ -272,40 +272,20 @@ partial class Simulation
             throw SimulatedSqlException.CannotAlterOrDropLogin("alter", name);
         }
         simulation.LockServerPrincipal(context.Batch, name, dropped: false);
-        if (!simulation.Logins.TryGetValue(name, out var existing))
+        if (!simulation.TryFindLogin(name, out var existing))
         {
-            // `sa` is a fixed login, and the catalog views synthesize its row
-            // rather than holding it in Logins — that registry has to hold no
-            // SQL login in a simulation nobody created one in, because the TDS
-            // endpoint reads that as "accept any credentials".
-            // So it resolves by name here, the way EXECUTE AS, the GRANT
-            // family, sp_addsrvrolemember and the server-role paths already
-            // resolve it. Real accepts ALTER LOGIN [sa] (probe-confirmed via
-            // DEFAULT_LANGUAGE), and every option but PASSWORD parses and
-            // discards, so there is nothing to record.
-            if (!BuiltInToken.Comparer.Equals(name, "sa"))
-            {
-                // A role — public or a server role — isn't a login ALTER LOGIN takes (probed 2026-09-30).
-                throw simulation.TryResolveServerPrincipalId(name, out _)
-                    ? SimulatedSqlException.CannotUseSpecialPrincipal(name)
-                    : SimulatedSqlException.CannotAlterOrDropLogin("alter", name);
-            }
-            if (password is not null)
-            {
-                // sa is CHECK_POLICY ON, so a password real's policy refuses
-                // is refused before the unmodeled recording (probed
-                // 2026-09-30 against SQL Server 2025, a too-short password).
-                if (password.Length > PasswordHash.MaxClearTextChars)
-                    throw SimulatedSqlException.PasswordEncryptionInvalidValue();
-                ValidateLoginPassword(name, password);
-                throw new NotSupportedException(
-                    "ALTER LOGIN [sa] WITH PASSWORD is not modeled: recording a password for sa "
-                    + "would mean adding it to the login registry, which switches the TDS endpoint "
-                    + "from accepting any credentials to enforcing them.");
-            }
-            AlterLoginCredential(context.Batch, principalId: 1, options);
-            RecordServerDdlEvent(context, "ALTER_LOGIN", databaseName: null, name, passwordStart, passwordEnd);
-            return true;
+            // A role — public or a server role — isn't a login ALTER LOGIN takes (probed 2026-09-30).
+            throw simulation.TryResolveServerPrincipalId(name, out _)
+                ? SimulatedSqlException.CannotUseSpecialPrincipal(name)
+                : SimulatedSqlException.CannotAlterOrDropLogin("alter", name);
+        }
+        // Microsoft documents that a sysadmin's login, and a CONTROL SERVER
+        // holder's, takes another to change more than its defaults.
+        if (((password is not null && options.OldPassword is null) || disable is not null || options is { MustChange: true } or { CheckPolicy: not null } or { CheckExpiration: not null } or { Credential: not null } or { NoCredential: true })
+            && simulation.HoldsServerPermission(name, Permission.ControlServer)
+            && !simulation.SessionHoldsServerPermission(context.Connection, Permission.ControlServer))
+        {
+            throw SimulatedSqlException.CannotAlterOrDropLogin("alter", name);
         }
         // A Windows login takes no password and no password policy (probed
         // 2026-10-17 against SQL Server 2025).
@@ -334,7 +314,7 @@ partial class Simulation
         if (password is not null && policyChecked)
             ValidateLoginPassword(name, password);
         AlterLoginCredential(context.Batch, existing.PrincipalId, options);
-        StoreLogged(context.Batch, simulation.Logins, name, existing.With(
+        simulation.ReplaceLogin(context.Batch, existing.With(
             passwordHash: password is null ? null : PasswordHash.EncryptLegacy(password),
             passwordLastSetTime: password is null ? null : context.Batch.CurrentStatement.UtcNow,
             isDisabled: disable,
@@ -655,18 +635,17 @@ partial class Simulation
 
     /// <summary>
     /// Whether the session may run login DDL against <paramref name="name"/>:
-    /// dbo / sysadmin always, else the server-wide <c>ALTER ANY LOGIN</c> or an
+    /// a sysadmin always, else the server-wide <c>ALTER ANY LOGIN</c> or an
     /// <c>ALTER ON LOGIN::&lt;name&gt;</c> grant on that specific login.
     /// </summary>
     private static bool HoldsLoginDdlPermission(ParserContext context, string name)
     {
-        var security = context.Connection.Security;
-        if (security.EffectiveIsDbo)
-            return true;
-        var simulation = context.Batch.Connection.Simulation;
-        return simulation.TryResolveServerPrincipalId(name, out var targetId)
-            && simulation.HoldsServerPrincipalPermission(
-                security.Effective.LoginName, targetId, Permission.Alter, Permission.AlterAnyLogin);
+        var simulation = context.Connection.Simulation;
+        var effective = context.Connection.Security.Effective;
+        return simulation.SessionIsSysadmin(context.Connection)
+            || (!effective.IsDatabaseScoped
+                && simulation.TryResolveServerPrincipalId(name, out var targetId)
+                && simulation.HoldsServerPrincipalPermission(effective.LoginName, targetId, Permission.Alter, Permission.AlterAnyLogin));
     }
 
     /// <summary>
@@ -679,10 +658,7 @@ partial class Simulation
     /// </summary>
     private static void RequireCreateLoginPermission(ParserContext context)
     {
-        var security = context.Connection.Security;
-        if (security.EffectiveIsDbo)
-            return;
-        if (!context.Batch.Connection.Simulation.HoldsServerPermission(security.Effective.LoginName, Permission.CreateLogin))
+        if (!context.Connection.Simulation.SessionHoldsServerPermission(context.Connection, Permission.CreateLogin))
             throw SimulatedSqlException.UserDoesNotHavePermission();
     }
 

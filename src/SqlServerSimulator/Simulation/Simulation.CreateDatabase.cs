@@ -171,6 +171,8 @@ partial class Simulation
         // SQL Server 2025).
         if (!PermissionEnforcement.HasDatabaseDdlAuthority(context.Batch, Permission.CreateAnyDatabase))
             throw SimulatedSqlException.DatabasePermissionDenied("CREATE DATABASE", "master", aborts: false);
+        if (options.Trustworthy && !this.SessionHoldsServerPermission(context.Connection, Permission.ControlServer))
+            throw SimulatedSqlException.UserDoesNotHavePermission();
 
         if (options.MissingPrimaryFile)
             throw SimulatedSqlException.AttachNeedsPrimaryFile();

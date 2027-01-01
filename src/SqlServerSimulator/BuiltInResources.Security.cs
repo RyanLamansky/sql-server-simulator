@@ -846,8 +846,6 @@ internal static partial class BuiltInResources
         var nullCredentialId = SqlValue.Null(SqlType.Int32);
         var nullOwningId = SqlValue.Null(SqlType.Int32);
         var dboOwningId = SqlValue.FromInt32(1);
-        var master = SqlValue.FromSystemName("master");
-        var usEnglish = SqlValue.FromSystemName("us_english");
         var nullName = SqlValue.Null(SqlType.SystemName);
         var nullTenant = SqlValue.Null(SqlType.UniqueIdentifier);
         var zeroTenant = SqlValue.FromGuid(Guid.Empty);
@@ -856,9 +854,11 @@ internal static partial class BuiltInResources
         List<(int Id, SqlValue[] Row)> rows = [];
 
         // sa: the fixed SQL-authentication login, principal_id 1.
+        var sa = simulation.SystemAdministrator;
         rows.Add((1, [
             SqlValue.FromSystemName("sa"), SqlValue.FromInt32(1), SqlValue.FromVarbinary([0x01]),
-            loginType, sqlLogin, falseBit, seedDate, seedDate, master, usEnglish,
+            loginType, sqlLogin, sa.IsDisabled ? trueBit : falseBit, seedDate, SqlValue.FromDateTime(sa.PasswordLastSetTime),
+            SqlValue.FromSystemName(sa.DefaultDatabase), SqlValue.FromSystemName(sa.DefaultLanguage),
             simulation.CredentialIdOf(1), nullOwningId, falseBit, nullTenant,
         ]));
 
@@ -918,18 +918,17 @@ internal static partial class BuiltInResources
     /// The per-row visibility predicate a restricted session's
     /// <c>sys.server_principals</c> / <c>sys.sql_logins</c> read is filtered
     /// through, or <see langword="null"/> when the session sees everything
-    /// (dbo / sysadmin — the fast path, one bool read before any allocation).
+    /// (a sysadmin — the fast path, asked before any allocation).
     /// Real reveals a login row only to a principal holding some permission on
     /// it; a bare login sees just itself plus the always-visible fixed block
     /// (probe-confirmed).
     /// </summary>
     private static Func<int, bool>? ServerPrincipalVisibility(Parser.BatchContext batch)
     {
-        var security = batch.Connection.Security;
-        if (security.EffectiveIsDbo)
-            return null;
         var simulation = batch.Connection.Simulation;
-        var login = security.Effective.LoginName;
+        if (simulation.SessionIsSysadmin(batch.Connection))
+            return null;
+        var login = batch.Connection.Security.Effective.LoginName;
         return id => simulation.CanViewServerPrincipal(login, id);
     }
 
@@ -1033,30 +1032,11 @@ internal static partial class BuiltInResources
         var falseBit = SqlValue.FromBoolean(false);
         var sqlLogin = SqlValue.FromNVarchar("SQL_LOGIN");
         var loginType = SqlValue.FromChar(charOne, "S");
-        var master = SqlValue.FromSystemName("master");
-        var usEnglish = SqlValue.FromSystemName("us_english");
         var nullPasswordHash = SqlValue.Null(SqlType.Varbinary);
-        var seedDate = SqlValue.FromDateTime(simulation.SeedDate);
 
-        yield return [
-            SqlValue.FromSystemName("sa"),
-            SqlValue.FromInt32(1),
-            SqlValue.FromVarbinary([0x01]),
-            loginType,
-            sqlLogin,
-            falseBit,
-            seedDate,
-            seedDate,
-            master,
-            usEnglish,
-            simulation.CredentialIdOf(1),
-            trueBit,
-            falseBit,
-            nullPasswordHash,
-        ];
-
+        // Everyone sees sa.
         var visibility = ServerPrincipalVisibility(batch);
-        foreach (var login in simulation.Logins.EnumerateValues().OrderBy(l => l.PrincipalId))
+        foreach (var login in simulation.Logins.EnumerateValues().Append(simulation.SystemAdministrator).OrderBy(l => l.PrincipalId))
         {
             if (login.IsWindows || (visibility is not null && !visibility(login.PrincipalId)))
                 continue;

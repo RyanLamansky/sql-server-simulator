@@ -76,7 +76,7 @@ await using var listener = await simulation.ListenLocalAsync(11433);
 
 Real `Microsoft.Data.SqlClient` works end-to-end — including parameterized RPC, table-valued parameters, `SqlBulkCopy`, MARS, and query cancellation — as does Entity Framework Core over the wire via a plain connection string.
 SQL Server Management Studio connects and browses: Object Explorer, the query editor, and object scripting run against the simulator, which presents itself as SQL Server 2025 (build 17.0.4065.4).
-By default any credentials are accepted; run `CREATE LOGIN` to switch the endpoint to enforced authentication.
+By default any credentials are accepted; run `CREATE LOGIN`, or give `sa` a password with `ALTER LOGIN`, to switch the endpoint to enforced authentication.
 For clients on other machines, `ListenNetworkAsync` binds all interfaces — it requires at least one registered login up front, so an open endpoint can never face a network.
 
 Even a real SQL Server is fooled: add the simulator as a linked server, and four-part names, joins to local tables, `OPENQUERY` and remote procedure calls (with the `rpc out` option on) all reach it.

@@ -95,7 +95,7 @@ partial class Simulation
             }
             return;
         }
-        if (PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(target)))
+        if (PermissionEnforcement.MayRefuse(batch, target))
         {
             var (read, assigned) = plan.TargetColumns ??= MergeTargetColumns(plan);
             // A synonym takes no column grants, so a reference through one is

@@ -1048,7 +1048,7 @@ partial class Simulation
         if (batch.IsSkipping)
             return;
         var securable = view.UnstoredBody is null ? PermissionEnforcement.SecurableFor(batch, name, view) : view.PartitionedBase!;
-        if (!PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(securable)))
+        if (!PermissionEnforcement.MayRefuse(batch, securable))
             return;
         if (reads)
             PermissionEnforcement.CheckSchemaObject(batch, "SELECT", securable);

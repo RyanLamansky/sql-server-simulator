@@ -175,7 +175,7 @@ internal sealed partial class Selection
     /// (constant SELECT / all-system-table). Set once by the outermost
     /// <see cref="ParseQueryExpression"/>.
     /// </summary>
-    public Dictionary<int, ColumnReadTarget>? ReadColumnsByObject;
+    public Dictionary<Schemas.SchemaObject, ColumnReadTarget>? ReadColumnsByObject;
 
     /// <summary>
     /// Pre-computed destination schema (column names + types + nullability

@@ -1,5 +1,6 @@
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Storage;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SqlServerSimulator;
 
@@ -76,21 +77,58 @@ partial class Simulation
         _ => [],
     };
 
-    /// <summary>Adds the installed Windows logins to <see cref="Logins"/>; run once, from the constructor.</summary>
-    private void SeedWindowsLogins()
+    /// <summary>
+    /// The <c>sa</c> login, which every server has and nothing drops. It stands
+    /// beside <see cref="Logins"/>, whose being empty of SQL logins lets any
+    /// credentials in, and has no password until <c>ALTER LOGIN</c> gives it
+    /// one; until then, and once another login was set up, it signs in with none.
+    /// </summary>
+    internal volatile ServerLogin SystemAdministrator = null!;
+
+    /// <summary>The SQL or Windows login named <paramref name="name"/>, <c>sa</c> among them.</summary>
+    internal bool TryFindLogin(string name, [NotNullWhen(true)] out ServerLogin? login)
     {
+        if (!BuiltInToken.Comparer.Equals(name, "sa"))
+            return this.Logins.TryGetValue(name, out login);
+        login = this.SystemAdministrator;
+        return true;
+    }
+
+    /// <summary>Puts <paramref name="login"/> in place of the login of its name, <c>sa</c> or a registered one, until its transaction rolls back.</summary>
+    private void ReplaceLogin(BatchContext batch, ServerLogin login)
+    {
+        if (login.PrincipalId != SystemAdministratorPrincipalId)
+        {
+            StoreLogged(batch, this.Logins, login.Name, login);
+            return;
+        }
+        var previous = this.SystemAdministrator;
+        this.SystemAdministrator = login;
+        RecordDdlUndo(batch, () => this.SystemAdministrator = previous);
+    }
+
+    /// <summary><c>sa</c>'s server principal id.</summary>
+    private const int SystemAdministratorPrincipalId = 1;
+
+    /// <summary>Makes <c>sa</c> and adds the installed Windows logins to <see cref="Logins"/>; run once, from the constructor.</summary>
+    private void SeedLogins()
+    {
+        this.SystemAdministrator = new ServerLogin(SystemAdministratorPrincipalId, "sa", [], this.SeedDate, this.SeedDate, sid: [0x01]);
         foreach (var (principalId, name, typeCode, sid) in InstalledWindowsLogins)
             this.Logins[name] = new ServerLogin(principalId, name, [], this.SeedDate, this.SeedDate, sid: sid, typeCode: typeCode);
     }
 
     /// <summary>
-    /// Whether no SQL-authentication login exists — the zero-configuration
+    /// Whether no SQL-authentication login was set up — the zero-configuration
     /// mode in which both front doors accept any credentials and every session
-    /// is <c>dbo</c>. The installed Windows logins don't count: they are there
-    /// from the start, and nothing authenticates as one.
+    /// is <c>dbo</c>. A password <c>ALTER LOGIN</c> gave <c>sa</c> sets one up;
+    /// the installed Windows logins don't, since they are there from the start
+    /// and nothing authenticates as one.
     /// </summary>
     internal bool HasNoSqlLogins()
     {
+        if (this.SystemAdministrator.PasswordHash.Length != 0)
+            return false;
         foreach (var (_, login) in this.Logins)
         {
             if (!login.IsWindows)
@@ -266,7 +304,7 @@ partial class Simulation
         if (batch.IsSkipping)
             yield break;
         var values = BindSystemProcedureArguments("xp_logininfo", calledAs, arguments, XpLoginInfoParameters);
-        if (!batch.Connection.Security.EffectiveIsDbo && !IsSysadminSession(batch))
+        if (!IsSysadminSession(batch))
             throw SimulatedSqlException.PermissionDenied("EXECUTE", "xp_logininfo", "mssqlsystemresource", "sys").PinLine(1);
         var simulation = batch.Connection.Simulation;
         var option = values[1].IsNull ? null : values[1].AsString.TrimEnd(' ');
@@ -376,12 +414,8 @@ partial class Simulation
         if (batch.IsSkipping)
             yield break;
         var values = BindSystemProcedureArguments(procedure, calledAs, arguments, WindowsLoginNameParameter);
-        var effective = batch.Connection.Security.Effective;
-        if (!batch.Connection.Security.EffectiveIsDbo
-            && (effective.IsDatabaseScoped || !this.HoldsServerPermission(effective.LoginName, Permission.AlterAnyLogin)))
-        {
+        if (!this.SessionHoldsServerPermission(batch.Connection, Permission.AlterAnyLogin))
             throw AtSystemProcedureLine(calledAs, SimulatedSqlException.UserDoesNotHavePermission(), 13);
-        }
         if (batch.Connection.CurrentTransaction is not null)
             throw AtSystemProcedureLine(calledAs, SimulatedSqlException.ProcedureCannotRunInTransaction(procedure), transactionLine);
         var name = values[0].IsNull ? null : values[0].AsString;

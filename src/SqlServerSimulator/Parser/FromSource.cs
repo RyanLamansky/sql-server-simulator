@@ -77,7 +77,7 @@ internal sealed class FromSource(
     /// each object under it — on a joined <c>UPDATE</c>'s or <c>DELETE</c>'s
     /// source, which no query expression gathers them for; null elsewhere.
     /// </summary>
-    public (List<ReferencedSecurable> Securables, Dictionary<int, ColumnReadTarget> Columns)? OwnReads;
+    public (List<ReferencedSecurable> Securables, Dictionary<Schemas.SchemaObject, ColumnReadTarget> Columns)? OwnReads;
 
     /// <summary>The table-valued function whose call the source is; null for any other.</summary>
     public Schemas.UserDefinedFunction? CalledFunction;

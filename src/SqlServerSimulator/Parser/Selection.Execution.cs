@@ -1599,6 +1599,16 @@ internal sealed partial class Selection
             : source.BackingTable is { } table ? (table.Name.StartsWith('#') || table.IsTableVariable ? null : table)
             : source.BackingView;
 
+    /// <summary>
+    /// What a query's reads of <paramref name="source"/>'s columns are filed
+    /// under: its securable, or the synonym it was written by, whose columns
+    /// are those of the object behind, apart from what the query reads of that
+    /// object by name. Null for a source that is none.
+    /// </summary>
+    private static Schemas.SchemaObject? ReadsFiledUnder(FromSource source) =>
+        source.ViaSynonym is { } synonym ? source.BackingTable is not null || source.BackingView is not null ? synonym : null
+            : ColumnGrantableSecurable(source);
+
     private static ColumnReadTarget NewReadTarget(FromSource source) =>
         source.BackingTable is { } table ? new ColumnReadTarget(table) : new ColumnReadTarget(source.BackingView!);
 
@@ -1664,7 +1674,7 @@ internal sealed partial class Selection
         QueryScope scope,
         bool isAssignmentOnly,
         MultiPartName? intoTarget,
-        Dictionary<int, ColumnReadTarget>? readColumnSink,
+        Dictionary<Schemas.SchemaObject, ColumnReadTarget>? readColumnSink,
         bool notesDemand = true)
     {
         using var bindingMemo = SourceBindingMemo.Enter(sources);
@@ -1764,7 +1774,7 @@ internal sealed partial class Selection
         // resolveColumnType, so this adds nothing to execution.
         // Only a table or view source records anything, which a catalog
         // query's sources hold none of.
-        var recordsReads = readColumnSink is not null && Array.Exists(sources, static source => ColumnGrantableSecurable(source) is not null);
+        var recordsReads = readColumnSink is not null && Array.Exists(sources, static source => ReadsFiledUnder(source) is not null);
         void RecordReadColumn(MultiPartName name)
         {
             if (!recordsReads || readColumnSink is null)
@@ -1806,10 +1816,10 @@ internal sealed partial class Selection
                 if (qualifier is not null)
                     break;
             }
-            if (matches != 1 || ColumnGrantableSecurable(sources[matchSource]) is not { } securable)
+            if (matches != 1 || ReadsFiledUnder(sources[matchSource]) is not { } read)
                 return;
-            if (!readColumnSink.TryGetValue(securable.ObjectId, out var target))
-                readColumnSink[securable.ObjectId] = target = NewReadTarget(sources[matchSource]);
+            if (!readColumnSink.TryGetValue(read, out var target))
+                readColumnSink[read] = target = NewReadTarget(sources[matchSource]);
             _ = target.Ordinals.Add(matchColumn + 1);
         }
         SqlType RecordingResolver(MultiPartName name)
@@ -1821,10 +1831,10 @@ internal sealed partial class Selection
         {
             foreach (var source in sources)
             {
-                if (ColumnGrantableSecurable(source) is not { } securable)
+                if (ReadsFiledUnder(source) is not { } read)
                     continue;
-                if (!readColumnSink.TryGetValue(securable.ObjectId, out var seeded))
-                    readColumnSink[securable.ObjectId] = seeded = NewReadTarget(source);
+                if (!readColumnSink.TryGetValue(read, out var seeded))
+                    readColumnSink[read] = seeded = NewReadTarget(source);
                 foreach (var column in source.NestedReads ?? [])
                     _ = seeded.Ordinals.Add(column + 1);
             }

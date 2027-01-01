@@ -222,7 +222,7 @@ partial class Simulation
             SELECT TOP (1) 1 FROM sys.all_objects AS o
             WHERE o.type = 'S' AND o.name <> N'sysfiles1'{(values[4].IsNull ? "" : " AND 1 = 0")}{SchemaRowsetFilter("o.name", values[1], usePattern: false)}{SchemaRowsetFilter("SCHEMA_NAME(o.schema_id)", values[2], usePattern: false)}
             """;
-        if (SchemaRowsetQuery(server, values[3], query) is { } found && found.RowValues.Any())
+        if (SchemaRowsetQuery(batch, server, values[3], query) is { } found && found.RowValues.Any())
         {
             var provider = batch.InfoMessage(@class: 0, state: 2, number: 7412, $"OLE DB provider \"{server.ProviderInMessages}\" for linked server \"(null)\" returned message \"Binding information is invalid.\".");
             provider.LineNumber = 12;
@@ -265,7 +265,7 @@ partial class Simulation
             ORDER BY s.name, o.name, ic.key_ordinal
             """;
         var rows = new List<SqlValue[]>();
-        if (SchemaRowsetQuery(server, values[3], query) is { } result)
+        if (SchemaRowsetQuery(batch, server, values[3], query) is { } result)
         {
             foreach (var row in result.RowValues)
             {
@@ -319,7 +319,7 @@ partial class Simulation
             """;
         static SqlValue Rule(SqlValue action) => SqlValue.FromInt32(action.CoerceTo(SqlType.Int32).AsInt32 switch { 0 => 1, 1 => 0, var other => other });
         var rows = new List<SqlValue[]>();
-        if (SchemaRowsetQuery(server, values[3].IsNull ? values[6] : values[3], query) is { } result)
+        if (SchemaRowsetQuery(batch, server, values[3].IsNull ? values[6] : values[3], query) is { } result)
         {
             foreach (var row in result.RowValues)
             {
@@ -387,7 +387,7 @@ partial class Simulation
         }
         // Opening a session is the test: a server that can't be reached
         // fails here as any use of it would.
-        using var session = server.OpenSession(null);
+        using var session = server.OpenSession(null, batch.Connection);
     }
 
     /// <summary>
@@ -462,7 +462,7 @@ partial class Simulation
             WHERE o.type IN ('U', 'V', 'S', 'SN'){SchemaRowsetFilter("o.name", values[1], usePattern)}{SchemaRowsetFilter("s.name", values[2], usePattern)}
             ORDER BY table_type, s.name, o.name
             """;
-        if (SchemaRowsetQuery(server, values[3], query) is { } result)
+        if (SchemaRowsetQuery(batch, server, values[3], query) is { } result)
         {
             var remarks = SqlValue.Null(schema[4]);
             foreach (var row in result.RowValues)
@@ -533,7 +533,7 @@ partial class Simulation
             ORDER BY s.name, o.name, c.column_id
             """;
         var rows = new List<SqlValue[]>();
-        if (SchemaRowsetQuery(server, values[3], query) is { } result)
+        if (SchemaRowsetQuery(batch, server, values[3], query) is { } result)
         {
             foreach (var row in result.RowValues)
             {
@@ -590,11 +590,11 @@ partial class Simulation
     /// server — the database its sessions start in when null — or null for a
     /// database the server doesn't have.
     /// </summary>
-    private static SimulatedSqlResultSet? SchemaRowsetQuery(LinkedServer server, SqlValue catalog, string query)
+    private static SimulatedSqlResultSet? SchemaRowsetQuery(BatchContext batch, LinkedServer server, SqlValue catalog, string query)
     {
         var database = catalog.IsNull ? server.SessionDatabaseName : catalog.AsString;
         return server.Target.Databases.ContainsKey(database)
-            ? RemoteWrite.RunRemoteQuery(server, query, database, browse: false)
+            ? RemoteWrite.RunRemoteQuery(server, batch.Connection, query, database, browse: false)
             : null;
     }
 

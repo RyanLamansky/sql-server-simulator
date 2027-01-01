@@ -77,6 +77,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException NoLoginMapping() =>
         new("Access to the remote server is denied because no login-mapping exists.", 7416, 16, 1);
 
+    /// <summary>Msg 7437: a linked server reached as the session's own login while it impersonates another, which leaves it no password to present.</summary>
+    internal static SimulatedSqlException LinkedServerUnderImpersonation() =>
+        new("Linked servers cannot be used under impersonation without a mapping for the impersonated login.", 7437, 16, 1);
+
     /// <summary>Msg 7313: the target of a write through a four-part name omits its schema.</summary>
     internal static SimulatedSqlException RemoteSchemaOrCatalogInvalid(LinkedServer server) =>
         new($"An invalid schema or catalog was specified for the provider \"{server.ProviderInMessages}\" for linked server \"{server.Name}\".", 7313, 16, 1) { AbortsAsUnderXactAbort = true };

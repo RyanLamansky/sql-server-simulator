@@ -513,7 +513,7 @@ partial class Simulation
         {
             var principal = LinkedLoginPrincipal(batch, values[2]);
             _ = linkedServer.Logins.RemoveAll(login => login.LocalPrincipalId == principal);
-            linkedServer.Logins.Add(new LinkedLogin(principal, self, self || values[3].IsNull ? null : values[3].AsString, batch.CurrentStatement.UtcNow));
+            linkedServer.Logins.Add(new LinkedLogin(principal, self, self || values[3].IsNull ? null : values[3].AsString, batch.CurrentStatement.UtcNow, self || values[4].IsNull ? null : values[4].AsString));
         }, found: values[2].IsNull ? "SI" : "SIISI"))
         {
             yield return outcome;

@@ -207,7 +207,7 @@ internal sealed class RemoteWrite
         if (!batch.IsSkipping)
             RequireNoTransaction(batch, server);
 
-        var result = RunRemoteQuery(server, query, database: null, browse: true, requester: batch)
+        var result = RunRemoteQuery(server, batch.Connection, query, database: null, browse: true, requester: batch)
             ?? throw new NotSupportedException($"OPENQUERY pass-through query on linked server '{server.Name}' returned no result set. Only queries that produce a result set are supported.");
         _ = RequireNoXmlColumn(result.Schema, "OPENQUERY");
         var browse = result.Browse;
@@ -460,13 +460,13 @@ internal sealed class RemoteWrite
     /// it is the same provider timeout.
     /// </summary>
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The query is the caller's own pass-through text or a SELECT over identifiers the parser validated, bracket-escaped; it runs against a sibling in-process Simulation.")]
-    internal static SimulatedSqlResultSet? RunRemoteQuery(LinkedServer server, string query, string? database, bool browse, bool describeOnly = false, bool ownTransaction = false, BatchContext? caller = null, BatchContext? requester = null)
+    internal static SimulatedSqlResultSet? RunRemoteQuery(LinkedServer server, SimulatedDbConnection local, string query, string? database, bool browse, bool describeOnly = false, bool ownTransaction = false, BatchContext? caller = null, BatchContext? requester = null)
     {
         if (caller is not null)
             RequireResumableTransaction(caller, server);
         using var settings = DateTextSettings.Keep();
         var timed = caller ?? requester;
-        using var session = server.OpenSession(database);
+        using var session = server.OpenSession(database, local);
         var connection = session.Connection;
         connection.NoBrowseTable = browse;
         // Describing a query, as the provider does before running it, reads
@@ -587,7 +587,7 @@ internal sealed class RemoteWrite
 
     private void Load(BatchContext batch, string query, string database)
     {
-        if (RunRemoteQuery(this.Server, query, database, browse: true, requester: batch) is { } result)
+        if (RunRemoteQuery(this.Server, batch.Connection, query, database, browse: true, requester: batch) is { } result)
             this.Fill(result);
         else
             this.Proxy.Heap.TouchedSlots = [];
@@ -668,7 +668,7 @@ internal sealed class RemoteWrite
         if (statements.Count == 0)
             return;
 
-        using var session = this.Server.OpenSession(this.DatabaseName);
+        using var session = this.Server.OpenSession(this.DatabaseName, batch.Connection);
         var connection = session.Connection;
         using var transaction = connection.BeginTransaction();
         var timeout = this.Server.QueryTimeoutSeconds(batch.Connection.Simulation);

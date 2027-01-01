@@ -395,8 +395,7 @@ partial class Simulation
 
         var connection = batch.Connection;
         var security = connection.Security;
-        if (spid != connection.Spid && !security.EffectiveIsDbo
-            && !connection.Simulation.HoldsServerPermission(security.Effective.LoginName, Permission.ViewServerState))
+        if (spid != connection.Spid && !connection.Simulation.SessionHoldsServerPermission(connection, Permission.ViewServerState))
         {
             throw SimulatedSqlException.DbccPermissionDenied(security.Effective.DatabasePrincipalName, "inputbuffer");
         }

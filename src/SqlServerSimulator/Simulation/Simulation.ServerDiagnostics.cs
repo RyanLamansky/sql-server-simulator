@@ -36,7 +36,7 @@ partial class Simulation
             yield break;
         var returnCode = returnCodeVar is null ? null : batch.GetVariableSlot(returnCodeVar);
         var connection = batch.Connection;
-        if (!connection.Security.EffectiveIsDbo && !this.HoldsServerPermission(connection.Security.Effective.LoginName, Permission.ViewServerPerformanceState))
+        if (!this.SessionHoldsServerPermission(connection, Permission.ViewServerPerformanceState))
             throw AtProcedureLine(SimulatedSqlException.UserLacksPermissionToPerformAction(state: 100), procedure, 1).EndingBatch();
         if (arguments.Count > 1)
             throw AtProcedureLine(SimulatedSqlException.TooManyArgumentsToFunction(procedure, state: 20), procedure, 1).EndingBatch();

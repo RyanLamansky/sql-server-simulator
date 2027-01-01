@@ -35,7 +35,7 @@ public sealed partial class Simulation
         // The lock manager sweeps abandoned sessions before every acquisition,
         // which is what unblocks a live session waiting on a leaked one's lock.
         this.LockManager.OwningSimulation = this;
-        this.SeedWindowsLogins();
+        this.SeedLogins();
         // Every instance ships with the four SQL Server system databases
         // (master = 1, tempdb = 2, model = 3, msdb = 4), present from
         // construction so `USE master`, `master.sys.*` three-part reads,
@@ -96,7 +96,25 @@ public sealed partial class Simulation
             SeedMsdbHistoryAndAgentTables(msdb);
             this.SeedMsdbAgentObjects(msdb);
             this.SeedMsdbMailObjects(msdb);
+            GrantMsdbToPublic(msdb);
         });
+    }
+
+    /// <summary>
+    /// The msdb tables and views <c>public</c> may read, so any login asks when
+    /// its database was last backed up (read 2027-01-01 from SQL Server 2025's
+    /// <c>sys.database_permissions</c>); those not modeled are passed over.
+    /// </summary>
+    private static void GrantMsdbToPublic(Database msdb)
+    {
+        var dbo = msdb.Schemas[Database.DefaultSchemaName];
+        foreach (var name in (ReadOnlySpan<string>)["backupfile", "backupmediafamily", "backupmediaset", "backupset", "logmarkhistory", "restorefile", "restorefilegroup", "restorehistory",
+            "suspect_pages", "syspolicy_conditions", "syspolicy_configuration", "syspolicy_object_sets", "syspolicy_policies", "syspolicy_policy_categories", "syspolicy_policy_category_subscriptions",
+            "syspolicy_policy_execution_history", "syspolicy_policy_execution_history_details", "syspolicy_system_health_state", "syspolicy_target_set_levels", "syspolicy_target_sets"])
+        {
+            if (dbo.TryFindInSharedNamespace(name, out var securable))
+                msdb.Permissions.Add(new DatabasePermission(PermissionChecker.ClassObject, securable.ObjectId, 0, Database.PublicPrincipalId, Database.DboPrincipalId, Permission.Select, PermissionState.Grant));
+        }
     }
 
     /// <summary>

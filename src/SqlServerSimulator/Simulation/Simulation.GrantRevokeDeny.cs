@@ -309,7 +309,7 @@ partial class Simulation
         {
             if (permissions.Exists(p => p.Columns is not null))
                 throw SimulatedSqlException.GrantSubEntityListNotAllowed();
-            ApplyServerScopeGrant(context, kind, permissions.ConvertAll(p => p.Name), granteeNames, loginSecurableName, serverRoleSecurableName);
+            ApplyServerScopeGrant(context, kind, permissions.ConvertAll(p => p.Name), granteeNames, withGrantOption, revokeGrantOptionOnly, loginSecurableName, serverRoleSecurableName);
             return true;
         }
 

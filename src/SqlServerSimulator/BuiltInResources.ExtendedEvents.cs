@@ -126,8 +126,7 @@ internal static partial class BuiltInResources
     /// SESSION</c> doesn't grant (probed 2026-10-16 against SQL Server 2025).
     /// </summary>
     private static bool SeesEventSessions(Parser.BatchContext batch) =>
-        batch.Connection.Security.EffectiveIsDbo
-        || batch.Connection.Simulation.HoldsServerPermission(batch.Connection.Security.Effective.LoginName, Permission.ViewServerPerformanceState);
+        batch.Connection.Simulation.SessionHoldsServerPermission(batch.Connection, Permission.ViewServerPerformanceState);
 
     /// <summary>
     /// <c>sys.server_event_sessions</c> and the four views under it, one row

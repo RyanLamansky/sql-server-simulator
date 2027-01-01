@@ -564,4 +564,67 @@ public class LinkedServerTests
     [DataRow("select * from [{0}].simulated.dbo.f(1)", 4122)]
     public void FourPartNameOfThisServer_Refused(string sql, int number)
         => _ = new Simulation().AssertSqlError(string.Format(System.Globalization.CultureInfo.InvariantCulture, "create table t (i int); exec('" + sql.Replace("'", "''", StringComparison.Ordinal) + "')", new Simulation().ExecuteScalar("select @@servername")), number);
+
+    private static (Simulation Local, Simulation Remote) WithLogins(bool loopback)
+    {
+        var local = new Simulation();
+        var remote = loopback ? local : new Simulation();
+        local.AddRemoteSimulation("OTHER", remote);
+        local.ExecuteBatches("exec sp_addlinkedserver 'OTHER'", "create login p with password = 'Zz!12345'");
+        remote.ExecuteBatches("create login low with password = 'Str0ng!Pass'; create database d", "use d; create table secret (a int); insert secret values (42); create table open_t (a int); insert open_t values (1); create user low for login low; grant select on open_t to low");
+        return (local, remote);
+    }
+
+    /// <summary>
+    /// A linked server lets a session in as the login its mapping names, or as
+    /// its own where the other server has it: never as an administrator it
+    /// isn't.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ASessionRunsThere_AsItsMappedLogin(bool loopback)
+    {
+        var (local, remote) = WithLogins(loopback);
+        static SimulatedDbConnection Open(Simulation simulation, string login, string password)
+        {
+            var connection = simulation.CreateDbConnection();
+            connection.ConnectionString = $"User ID={login};Password={password}";
+            connection.Open();
+            return connection;
+        }
+
+        using var session = Open(local, "p", "Zz!12345");
+        object? Ask(string sql) => session.CreateCommand(sql).ExecuteScalar();
+        int Refused(string sql) => Throws<SimulatedSqlException>(() => Ask(sql)).Number;
+        // Its own login: the loopback has it, and it has no user in d; the other server has never heard of it.
+        AreEqual(loopback ? 916 : 18456, Refused("select * from openquery(OTHER, 'select a from d.dbo.secret')"));
+        AreEqual(loopback ? 916 : 18456, Refused("select a from OTHER.d.dbo.secret"));
+        if (!loopback)
+        {
+            // Another password is another login's.
+            _ = remote.ExecuteNonQuery("create login p with password = 'Yy!12345'; use d; create user p for login p; grant select on open_t to p");
+            AreEqual(18456, Refused("select a from OTHER.d.dbo.open_t"));
+            _ = remote.ExecuteNonQuery("alter login p with password = 'Zz!12345'");
+            AreEqual("p", Ask("select * from openquery(OTHER, 'select system_user')"));
+            AreEqual(1, Ask("select a from OTHER.d.dbo.open_t"));
+            AreEqual(229, Refused("select a from OTHER.d.dbo.secret"));
+        }
+
+        _ = local.ExecuteNonQuery("exec sp_addlinkedsrvlogin 'OTHER', 'false', 'p', 'low', 'Str0ng!Pass'");
+        AreEqual("low", Ask("select * from openquery(OTHER, 'select system_user')"));
+        AreEqual(1, Ask("select a from OTHER.d.dbo.open_t"));
+        AreEqual(229, Refused("select a from OTHER.d.dbo.secret"));
+        AreEqual(15247, Refused("exec ('create login x with password = ''P@ss1word''') at OTHER"));
+        // The administrator's sessions stay its own, whoever's ran before.
+        AreEqual(42, local.ExecuteScalar("select a from OTHER.d.dbo.secret"));
+        AreEqual("sa", local.ExecuteScalar("select * from openquery(OTHER, 'select system_user')"));
+
+        _ = local.ExecuteNonQuery("exec sp_addlinkedsrvlogin 'OTHER', 'false', 'p', 'low', 'wrong'");
+        AreEqual(18456, Refused("select a from OTHER.d.dbo.open_t"));
+        // An impersonation has no password to present.
+        _ = local.AssertSqlError("use master; execute as login = 'p'; exec ('select 1') at OTHER", 18456);
+        _ = local.ExecuteNonQuery("exec sp_droplinkedsrvlogin 'OTHER', 'p'");
+        _ = local.AssertSqlError("use master; execute as login = 'p'; exec ('select 1') at OTHER", 7437);
+    }
 }

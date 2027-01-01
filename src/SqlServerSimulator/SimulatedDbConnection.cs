@@ -1287,7 +1287,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
         this.ClientLanguage = clientLanguage;
         var language = (clientLanguage.Length != 0 ? Language.Find(clientLanguage) : null)
-            ?? (loginName is not null && this.Simulation.Logins.TryGetValue(loginName, out var login) ? Language.Find(login.DefaultLanguage) : null)
+            ?? (loginName is not null && this.Simulation.TryFindLogin(loginName, out var login) ? Language.Find(login.DefaultLanguage) : null)
             ?? Language.Default;
         if (!ReferenceEquals(language, this.Language))
         {
@@ -4247,6 +4247,22 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     }
 
     /// <summary>
+    /// Makes a session just opened <paramref name="login"/>'s, which something
+    /// else let in, in its database where the login has a user there and
+    /// otherwise in <c>master</c>.
+    /// </summary>
+    internal void SignInAs(string login, string? password)
+    {
+        if (!Simulation.TryMapLoginToDatabaseUser(this.Simulation, this.CurrentDatabase, login, out var principal))
+        {
+            this.CurrentDatabase = this.Simulation.Databases[Simulation.MasterDatabaseName];
+            if (!Simulation.TryMapLoginToDatabaseUser(this.Simulation, this.CurrentDatabase, login, out principal))
+                throw SimulatedSqlException.CannotOpenDatabaseRequestedByLogin(Simulation.MasterDatabaseName);
+        }
+        this.Security = this.Simulation.BuildAuthenticatedSecurityContext(principal, login, password);
+    }
+
+    /// <summary>
     /// Validates a connection-string login against <see cref="Simulation.Logins"/>,
     /// resolves the requested (or default) database, maps the login to its
     /// database user there, and stamps <see cref="Security"/>. Mirrors the TDS
@@ -4284,7 +4300,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
 
         this.CurrentDatabase = target;
-        this.Security = Simulation.BuildAuthenticatedSecurityContext(principal, userId);
+        this.Security = this.Simulation.BuildAuthenticatedSecurityContext(principal, userId, password);
     }
 
     /// <inheritdoc/>

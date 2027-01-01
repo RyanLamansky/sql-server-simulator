@@ -762,13 +762,15 @@ partial class Simulation
             throw SimulatedSqlException.DatabaseCannotBeOwnedByRole();
         else
             throw SimulatedSqlException.CannotFindSecurable("principal", loginName);
-        // A caller short of dbo needs IMPERSONATE on the new owner's login —
+        // A caller short of sysadmin needs IMPERSONATE on the new owner's login —
         // a db_owner member included, sa included — and is refused as though
         // the login didn't exist, ahead of the Msg 15110 check (probed
         // 2026-09-27 against SQL Server 2025).
         var security = context.Connection.Security;
-        if (!security.EffectiveIsDbo
-            && !(simulation.TryResolveServerPrincipalId(canonical, out var ownerId)
+        if (!simulation.SessionIsSysadmin(context.Connection)
+            && !(!security.Effective.IsDatabaseScoped && BuiltInToken.Equals(security.Effective.LoginName, canonical))
+            && !(!security.Effective.IsDatabaseScoped
+                && simulation.TryResolveServerPrincipalId(canonical, out var ownerId)
                 && simulation.HoldsServerPrincipalPermission(security.Effective.LoginName, ownerId, Permission.Impersonate, Permission.ImpersonateAnyLogin)))
         {
             throw SimulatedSqlException.CannotFindSecurable("principal", loginName);

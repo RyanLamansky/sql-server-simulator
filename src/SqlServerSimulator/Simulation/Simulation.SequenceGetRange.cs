@@ -83,7 +83,7 @@ partial class Simulation
         var size = sizeValue.IsNull ? 0 : sizeValue.CoerceTo(SqlType.BigInt).AsInt64;
         if (size <= 0)
             throw SimulatedSqlException.SequenceRangeSizeNotPositive();
-        if (!batch.Connection.Security.EffectiveIsDbo)
+        if (!PermissionEnforcement.Bypasses(batch.Connection, sequence.Schema.Database))
             PermissionEnforcement.CheckSequenceUpdate(batch, sequence);
         sequence.Schema.Database.RejectWriteWhenReadOnly();
         var (first, last, cycles) = sequence.DrawRange(size);

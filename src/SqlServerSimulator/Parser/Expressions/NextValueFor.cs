@@ -225,7 +225,7 @@ internal sealed class NextValueFor : Expression
         // Drawing a value takes UPDATE on the sequence, checked once per
         // statement and chained inside a module like any reference (probed
         // 2026-10-04 against SQL Server 2025).
-        if (!this.inDefault && !batch.Connection.Security.EffectiveIsDbo)
+        if (!this.inDefault && !PermissionEnforcement.Bypasses(batch.Connection, this.Sequence.Schema.Database))
             PermissionEnforcement.CheckSequenceUpdate(batch, this.Sequence);
         // Advancing is a write, refused in a read-only database when a value
         // is actually drawn (probed 2026-09-25 against SQL Server 2025).
@@ -254,7 +254,7 @@ internal sealed class NextValueFor : Expression
             batch.Connection.VolatileEvaluations++;
             if (drawn.Count == 0)
             {
-                if (!batch.Connection.Security.EffectiveIsDbo)
+                if (!PermissionEnforcement.Bypasses(batch.Connection, this.Sequence.Schema.Database))
                     PermissionEnforcement.CheckSequenceUpdate(batch, this.Sequence);
                 this.Sequence.Schema.Database.RejectWriteWhenReadOnly();
             }

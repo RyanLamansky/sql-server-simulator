@@ -1313,11 +1313,11 @@ internal sealed partial class Selection
         sink.AddRange(securables);
         if (context.ReadColumnSink is not { } columnSink || plan.ReadColumnsByObject is not { } readColumns)
             return;
-        foreach (var (objectId, target) in readColumns)
+        foreach (var (read, target) in readColumns)
         {
-            if (!columnSink.TryGetValue(objectId, out var existing))
+            if (!columnSink.TryGetValue(read, out var existing))
             {
-                columnSink[objectId] = target;
+                columnSink[read] = target;
             }
             else if (existing.Ordinals.Count != 0)
             {

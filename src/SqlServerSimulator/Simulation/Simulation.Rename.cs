@@ -746,7 +746,7 @@ partial class Simulation
             throw AtProcedureLine(SimulatedSqlException.HelpDatabaseDoesNotExist(databaseName), procedure, 29);
         if (databases.TryGetValue(newName, out var holder) && holder != target)
             throw AtProcedureLine(SimulatedSqlException.DatabaseNameAlreadyExistsForRename(newName), procedure, 36);
-        if (!PermissionEnforcement.HasDatabasePermission(batch, target, Permission.Alter))
+        if (!PermissionEnforcement.MayAlterDatabase(batch, target))
             throw SimulatedSqlException.AlterDatabasePermissionDenied(target.Name);
         RenameDatabaseTo(batch, target, newName);
     }

@@ -44,13 +44,8 @@ internal static partial class BuiltInResources
     /// <c>VIEW ANY DEFINITION</c> reads none of (probed 2026-10-16 against SQL
     /// Server 2025).
     /// </summary>
-    private static SqlValue[][] ResourceGovernorRows(Parser.BatchContext batch, SqlValue[][] rows)
-    {
-        var security = batch.Connection.Security;
-        return security.EffectiveIsDbo || batch.Connection.Simulation.HoldsServerPermission(security.Effective.LoginName, Permission.ViewAnyDefinition)
-            ? rows
-            : EmptyCatalogRows;
-    }
+    private static SqlValue[][] ResourceGovernorRows(Parser.BatchContext batch, SqlValue[][] rows) =>
+        batch.Connection.Simulation.SessionHoldsServerPermission(batch.Connection, Permission.ViewAnyDefinition) ? rows : EmptyCatalogRows;
 
     /// <summary>
     /// The rows of <c>sys.dm_exec_query_resource_semaphores</c>: per pool, the

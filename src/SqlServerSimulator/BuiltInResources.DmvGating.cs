@@ -122,29 +122,31 @@ internal static partial class BuiltInResources
     /// <summary>
     /// Enforces a gated DMV's server-state permission for a restricted session.
     /// Returns <paramref name="rows"/> untouched — zero added cost — for a
-    /// <c>dbo</c> / sysadmin session (the overwhelming common case) or an ungated
-    /// view. A server / database DMV throws Msg 300 / 262 eagerly on denial; a
+    /// sysadmin session (the overwhelming common case) or an ungated view, and
+    /// for a <c>dbo</c> one where the view is its database's. A server / database DMV throws Msg 300 / 262 eagerly on denial; a
     /// permitted read (or <c>sys.dm_exec_sessions</c> without VIEW SERVER STATE,
     /// self-filtered to the own session) returns the row sequence.
     /// </summary>
     internal static IEnumerable<SqlValue[]> ApplyDmvGate(CatalogView view, BatchContext batch, IEnumerable<SqlValue[]> rows)
     {
-        if (view.DmvGate is not { } kind || batch.Connection.Security.EffectiveIsDbo)
+        if (view.DmvGate is not { } kind
+            || batch.Connection.Simulation.SessionIsSysadmin(batch.Connection)
+            || (kind == DmvGateKind.DatabaseState && batch.Connection.Security.EffectiveIsDbo))
+        {
             return rows;
+        }
 
-        var simulation = batch.Connection.Simulation;
-        var login = batch.Connection.Security.Effective.LoginName;
         var databaseName = batch.CurrentDatabase.Name;
         switch (kind)
         {
             case DmvGateKind.ServerState:
                 RejectUntrustedImpersonation(batch);
-                if (!simulation.HoldsServerPermission(login, Permission.ViewServerPerformanceState))
+                if (!LoginHolds(batch, Permission.ViewServerPerformanceState))
                     throw ServerStateDenied("VIEW SERVER PERFORMANCE STATE");
                 return rows;
             case DmvGateKind.ServerSecurityState:
                 RejectUntrustedImpersonation(batch);
-                if (!simulation.HoldsServerPermission(login, Permission.ViewServerSecurityState))
+                if (!LoginHolds(batch, Permission.ViewServerSecurityState))
                     throw ServerStateDenied("VIEW SERVER SECURITY STATE");
                 return rows;
             // Either permission opens the services; refused, real names each
@@ -152,8 +154,8 @@ internal static partial class BuiltInResources
             // 2025).
             case DmvGateKind.ServerServices:
                 RejectUntrustedImpersonation(batch);
-                if (!simulation.HoldsServerPermission(login, Permission.ViewServerPerformanceState)
-                    && !simulation.HoldsServerPermission(login, Permission.ViewServerSecurityState))
+                if (!LoginHolds(batch, Permission.ViewServerPerformanceState)
+                    && !LoginHolds(batch, Permission.ViewServerSecurityState))
                 {
                     throw SimulatedSqlException.Aggregate(
                     [
@@ -164,11 +166,11 @@ internal static partial class BuiltInResources
                 }
                 return rows;
             case DmvGateKind.ServerStatePolicy:
-                if (!simulation.HoldsServerPermission(login, Permission.ViewServerPerformanceState))
+                if (!LoginHolds(batch, Permission.ViewServerPerformanceState))
                     throw SimulatedSqlException.ServerStatePolicyDenied();
                 return rows;
             case DmvGateKind.DatabaseState:
-                if (!HoldsDatabaseState(batch, simulation, login))
+                if (!HoldsDatabaseState(batch))
                 {
                     throw SimulatedSqlException.Aggregate(
                         [SimulatedSqlException.DatabasePermissionDenied("VIEW DATABASE PERFORMANCE STATE", databaseName, aborts: false), SimulatedSqlException.UserLacksPermissionToPerformAction()]);
@@ -179,27 +181,27 @@ internal static partial class BuiltInResources
             // Server 2025: VIEW SERVER STATE, VIEW ANY DEFINITION and ALTER
             // ANY DATABASE don't).
             case DmvGateKind.ControlServer:
-                if (!simulation.HoldsServerPermission(login, Permission.ControlServer))
+                if (!LoginHolds(batch, Permission.ControlServer))
                     throw SimulatedSqlException.PermissionDenied("SELECT", view.Name, "mssqlsystemresource", "sys");
                 return rows;
             // Real refuses the running-session Extended Events views with Msg
             // 297 alone (probed 2026-10-16 against SQL Server 2025).
             case DmvGateKind.ExtendedEventsState:
-                if (!simulation.HoldsServerPermission(login, Permission.ViewServerPerformanceState))
+                if (!LoginHolds(batch, Permission.ViewServerPerformanceState))
                     throw SimulatedSqlException.UserLacksPermissionToPerformAction(13);
                 return rows;
             case DmvGateKind.AlterTrace:
-                if (!simulation.HoldsServerPermission(login, Permission.AlterTrace))
+                if (!LoginHolds(batch, Permission.AlterTrace))
                     throw SimulatedSqlException.TracePermissionDenied("SYS.TRACES", state: 6);
                 return rows;
             // VIEW SERVER PERFORMANCE STATE opens every session's rows
             // (probed 2026-10-16 against SQL Server 2025).
             case DmvGateKind.PerformanceSelfFilter:
-                return simulation.HoldsServerPermission(login, Permission.ViewServerPerformanceState)
+                return LoginHolds(batch, Permission.ViewServerPerformanceState)
                     ? rows
                     : FilterToOwnSession(batch, rows);
             default: // SessionSelfFilter
-                return simulation.HoldsServerPermission(login, Permission.ViewServerState)
+                return LoginHolds(batch, Permission.ViewServerState)
                     ? rows
                     : FilterToOwnSession(batch, rows);
         }
@@ -213,12 +215,11 @@ internal static partial class BuiltInResources
     /// </summary>
     internal static void DemandServerPerformanceState(BatchContext batch, bool policyWording)
     {
-        var security = batch.Connection.Security;
-        if (security.EffectiveIsDbo)
+        if (batch.Connection.Simulation.SessionIsSysadmin(batch.Connection))
             return;
         if (!policyWording)
             RejectUntrustedImpersonation(batch);
-        if (batch.Connection.Simulation.HoldsServerPermission(security.Effective.LoginName, Permission.ViewServerPerformanceState))
+        if (LoginHolds(batch, Permission.ViewServerPerformanceState))
             return;
         throw policyWording ? SimulatedSqlException.ServerStatePolicyDenied() : ServerStateDenied("VIEW SERVER PERFORMANCE STATE");
     }
@@ -236,8 +237,23 @@ internal static partial class BuiltInResources
     /// </summary>
     private static void RejectUntrustedImpersonation(BatchContext batch)
     {
-        if (batch.Connection.Security.Effective.IsDatabaseScoped && !batch.CurrentDatabase.Trustworthy)
+        if (batch.Connection.Security.Effective.IsDatabaseScoped && !TrustedByServer(batch))
             throw SimulatedSqlException.ModuleNotTrusted();
+    }
+
+    /// <summary>
+    /// Whether the server takes an identity minted inside the session's
+    /// database for its login's: the database is <c>TRUSTWORTHY</c> and its
+    /// owner holds <c>AUTHENTICATE SERVER</c>, as Microsoft documents.
+    /// </summary>
+    private static bool TrustedByServer(BatchContext batch) =>
+        batch.CurrentDatabase.Trustworthy && batch.Connection.Simulation.HoldsServerPermission(batch.CurrentDatabase.OwnerLoginName, Permission.AuthenticateServer);
+
+    /// <summary>Whether the session's login holds <paramref name="permission"/>, which one minted inside a database the server doesn't trust never does.</summary>
+    private static bool LoginHolds(BatchContext batch, Permission permission)
+    {
+        var effective = batch.Connection.Security.Effective;
+        return (!effective.IsDatabaseScoped || TrustedByServer(batch)) && batch.Connection.Simulation.HoldsServerPermission(effective.LoginName, permission);
     }
 
     // A database VIEW DATABASE PERFORMANCE STATE requirement is met by that
@@ -245,10 +261,10 @@ internal static partial class BuiltInResources
     // by a covering server permission (VIEW SERVER PERFORMANCE STATE, itself
     // covered by VIEW SERVER STATE) — probe: a server VIEW SERVER STATE grant
     // opens sys.dm_db_partition_stats cross-scope.
-    private static bool HoldsDatabaseState(BatchContext batch, Simulation simulation, string login) =>
+    private static bool HoldsDatabaseState(BatchContext batch) =>
         PermissionChecker.IsGranted(batch.CurrentDatabase, batch.Connection.Security.Effective.DatabasePrincipalId,
             Permission.ViewDatabasePerformanceState, PermissionChecker.ClassDatabase, 0, 0)
-        || simulation.HoldsServerPermission(login, Permission.ViewServerPerformanceState);
+        || LoginHolds(batch, Permission.ViewServerPerformanceState);
 
     // sys.dm_exec_sessions' and sys.dm_exec_requests' column 0 is session_id
     // (smallint); a restricted session without VIEW SERVER STATE sees only

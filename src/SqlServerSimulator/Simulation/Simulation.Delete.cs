@@ -212,7 +212,7 @@ partial class Simulation
         {
             CheckUnstoredViewWrite(context.Batch, unstored, "DELETE", assignedColumns: null);
         }
-        else if (deleteSecurable is { } securable && PermissionEnforcement.MayRefuse(context.Batch, context.Batch.DatabaseFor(securable)))
+        else if (deleteSecurable is { } securable && PermissionEnforcement.MayRefuse(context.Batch, securable))
         {
             var read = sourceView is not null ? new ColumnReadTarget(sourceView) : new ColumnReadTarget(table);
             where?.VisitOperandExpressions(op => op.VisitColumnReferences(read.Add));

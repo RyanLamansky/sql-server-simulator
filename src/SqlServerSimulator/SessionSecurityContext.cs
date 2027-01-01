@@ -7,8 +7,16 @@ namespace SqlServerSimulator;
 /// principal; <c>EXECUTE AS</c> and module <c>WITH EXECUTE AS</c> push additional
 /// frames.
 /// </summary>
-internal readonly struct SecurityPrincipalFrame(int databasePrincipalId, string databasePrincipalName, string loginName, bool isDatabaseScoped = false, ExecuteAsGuard guard = default, string? homePrincipalName = null)
+internal readonly struct SecurityPrincipalFrame(int databasePrincipalId, string databasePrincipalName, string loginName, bool isDatabaseScoped = false, ExecuteAsGuard guard = default, string? homePrincipalName = null, bool administersServer = false)
 {
+    /// <summary>
+    /// Whether the session signed in while no login was set up, when any
+    /// credentials administer the server: it goes on doing so once it, or
+    /// another, has set one up, or a setup script would shut itself out with
+    /// its first <c>CREATE LOGIN</c>.
+    /// </summary>
+    public readonly bool AdministersServer = administersServer;
+
     /// <summary>
     /// The user a database-scoped frame stands for in the database it was
     /// minted in, which a <c>USE</c> elsewhere rebinds away from (to
@@ -88,7 +96,7 @@ internal readonly struct ExecuteAsGuard(string? databaseName = null, bool noReve
 /// An <c>sp_setapprole</c> activation is the one mutation that replaces the
 /// <em>base</em> frame rather than pushing onto the impersonation stack.
 /// </remarks>
-internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, string originalLoginName)
+internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, string originalLoginName, string? password = null)
 {
     /// <summary>
     /// The base identity, then the impersonation frames above it. Replaced
@@ -101,6 +109,9 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     /// <summary>The session's original login, before any impersonation — the value <c>ORIGINAL_LOGIN()</c> reports.</summary>
     public readonly string OriginalLoginName = originalLoginName;
 
+    /// <summary>The password the session signed in with, which a linked server that maps its login to itself is presented; null for a session that presented none.</summary>
+    public readonly string? Password = password;
+
     /// <summary>
     /// The dbo-everywhere identity for an unauthenticated in-process
     /// connection: the <c>sa</c> login, which is what a default connection to
@@ -112,6 +123,9 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
 
     /// <summary>Whether an impersonation stands above the session's own identity.</summary>
     public bool IsImpersonating => this.frames.Length > 1;
+
+    /// <summary>The session's own identity, under any impersonation.</summary>
+    public SecurityPrincipalFrame Base => this.frames[0];
 
     /// <summary>The frame every statement runs as: the top impersonation frame, or the base identity.</summary>
     public SecurityPrincipalFrame Effective
@@ -244,7 +258,7 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
             .. this.frames.AsSpan(..^1),
             this.ImpersonationDepth > 0
                 ? new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, top.LoginName, top.IsDatabaseScoped, top.Guard, top.HomePrincipalName)
-                : new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, top.LoginName),
+                : new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, top.LoginName, administersServer: top.AdministersServer),
         ];
         this.Generation++;
     }

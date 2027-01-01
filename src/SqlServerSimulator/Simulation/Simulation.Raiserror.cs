@@ -140,10 +140,8 @@ partial class Simulation
 
         // WITH LOG without sysadmin or ALTER TRACE: probe-confirmed Msg 2778
         // (whose wording names only the System Administrator), fired even
-        // before severity validation (probe shows it from sev=10). The
-        // in-process default's dbo passes, as it does every server-scope gate.
-        var security = batch.Connection.Security;
-        var isSysadmin = security.EffectiveIsDbo || batch.Connection.Simulation.IsLoginSysadmin(security.Effective.LoginName);
+        // before severity validation (probe shows it from sev=10).
+        var isSysadmin = IsSysadminSession(batch);
         if (withLog && !isSysadmin && !batch.Connection.Simulation.SessionHoldsServerPermission(batch.Connection, Permission.AlterTrace))
             throw SimulatedSqlException.RaiserrorLogRequiresSysadmin();
 

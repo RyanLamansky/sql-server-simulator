@@ -382,4 +382,28 @@ public sealed class AuthenticationTests
         AreEqual(1, await command.ExecuteScalarAsync(TestContext.CancellationToken));
         AreEqual(0, Wire.ReadAllInProc(simulation, "select count(*) from sys.server_principals where name = 'gone'")[0][0]);
     }
+
+    /// <summary>
+    /// A pooled connection that made the first login administers the server
+    /// after its reset too: a reset signs nobody in again.
+    /// </summary>
+    [TestMethod]
+    public async Task ThePooledSessionThatMadeTheFirstLogin_GoesOnAfterItsReset()
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var pooled = new SqlConnectionStringBuilder(Wire.PooledConnectionString(listener)) { UserID = "whoever" }.ConnectionString;
+        await using (var first = new SqlConnection(pooled))
+        {
+            await first.OpenAsync(TestContext.CancellationToken);
+            await using var setup = new SqlCommand("create login app with password = 'S3cret!Pass'; create database d", first);
+            _ = await setup.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        }
+
+        await using var again = new SqlConnection(pooled);
+        await again.OpenAsync(TestContext.CancellationToken);
+        await using var after = new SqlCommand("use d; create user app for login app; select concat_ws('|', user_name(), system_user)", again);
+        AreEqual("dbo|whoever", await after.ExecuteScalarAsync(TestContext.CancellationToken));
+        SqlConnection.ClearPool(again);
+    }
 }

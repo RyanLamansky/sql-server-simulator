@@ -196,7 +196,7 @@ partial class Simulation
             : context.Connection.Simulation.Databases.TryGetValue(named.Value, out var named_) ? named_
             : context.Batch.IsSkipping ? context.CurrentDatabase
             : throw SimulatedSqlException.CannotAlterDatabase(named.Value);
-        if (!context.Batch.IsSkipping && !PermissionEnforcement.HasDatabasePermission(context.Batch, target, Permission.Alter))
+        if (!context.Batch.IsSkipping && !PermissionEnforcement.MayAlterDatabase(context.Batch, target))
             throw SimulatedSqlException.AlterDatabasePermissionDenied(target.Name);
         // A database in the middle of a restore takes no ALTER DATABASE (probed 2026-10-16 against SQL Server 2025).
         return context.Batch.IsSkipping ? target
@@ -569,6 +569,13 @@ partial class Simulation
             return RefuseOptionValue(context);
         if (context.Batch.IsSkipping)
             return true;
+        // Either would carry what is held in this database into others, so
+        // Microsoft documents both as the server's to give.
+        if (option is DatabaseBooleanOption.Trustworthy or DatabaseBooleanOption.CrossDatabaseChaining
+            && !context.Connection.Simulation.SessionHoldsServerPermission(context.Connection, option == DatabaseBooleanOption.Trustworthy ? Permission.ControlServer : Permission.AlterAnyDatabase))
+        {
+            throw SimulatedSqlException.UserDoesNotHavePermission();
+        }
         RejectSystemDatabaseFlag(target, option);
         var value = on == Keyword.On;
         var database = target;

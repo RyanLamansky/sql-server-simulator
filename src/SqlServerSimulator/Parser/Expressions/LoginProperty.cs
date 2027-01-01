@@ -66,14 +66,14 @@ internal sealed class LoginProperty : Expression
             return SqlValue.Null(SqlType.SqlVariant);
 
         var login = loginValue.CoerceTo(SqlType.NVarchar).AsString;
-        // The fixed simulated login resolves with seeded constants; a
-        // CREATE LOGIN-registered login resolves with its actual create /
+        // The fixed simulated login resolves with seeded constants; sa and a
+        // CREATE LOGIN-registered login resolve with their actual create /
         // password-set stamps; every other name behaves like a nonexistent
         // login (all properties NULL).
-        var registered = runtime.Batch.Connection.Simulation.Logins.TryGetValue(login, out var serverLogin);
+        var registered = runtime.Batch.Connection.Simulation.TryFindLogin(login, out var serverLogin);
         // A Windows login has none of them (probed 2026-12-31 against SQL
         // Server 2025).
-        if (registered ? serverLogin!.IsWindows : !BuiltInToken.EqualsAny(login, PrincipalPlaceholders.CurrentLogin, "sa"))
+        if (registered ? serverLogin!.IsWindows : !BuiltInToken.Equals(login, PrincipalPlaceholders.CurrentLogin))
             return SqlValue.Null(SqlType.SqlVariant);
 
         var property = propertyValue.CoerceTo(SqlType.NVarchar).AsString;
@@ -91,7 +91,7 @@ internal sealed class LoginProperty : Expression
             "BADPASSWORDCOUNT" => SqlValue.FromInt32(0),
             "BADPASSWORDTIME" => SqlValue.FromDateTime(NeverSentinel),
             "DEFAULTDATABASE" => SqlValue.FromNVarchar(registered ? serverLogin!.DefaultDatabase
-                : BuiltInToken.Equals(login, "sa") ? "master" : runtime.Batch.CurrentDatabase.Name),
+                : runtime.Batch.CurrentDatabase.Name),
             "DEFAULTLANGUAGE" => SqlValue.FromNVarchar(registered ? serverLogin!.DefaultLanguage : "us_english"),
             // One remembered password while the policy is checked, as it is
             // for sa (probed 2026-09-30 against SQL Server 2025).

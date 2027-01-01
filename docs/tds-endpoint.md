@@ -31,9 +31,9 @@ Oracle: `StrictEncryptionTests`.
 
 ## Credential enforcement
 
-The knob is T-SQL, not API: `CREATE LOGIN name WITH PASSWORD = '…'` (run through any in-process connection — those never authenticate) populates the server-scope registry `Simulation.Logins`, and the endpoint enforces it.
-While the registry is empty — the zero-configuration default — any LOGIN7 credentials are accepted.
-Once at least one login exists, the LOGIN7 username must resolve in the registry (keyed case-insensitively, `BuiltInToken.Comparer` like the sibling server-scope dicts) and the password must verify against the stored hash (`PasswordHash.Verify`).
+The knob is T-SQL, not API: `CREATE LOGIN name WITH PASSWORD = '…'` (run through any in-process connection — those never authenticate) populates the server-scope registry `Simulation.Logins`, and the endpoint enforces it; `ALTER LOGIN sa WITH PASSWORD` sets `sa` up the same way.
+While neither has run — the zero-configuration default — any LOGIN7 credentials are accepted.
+Once one has, the LOGIN7 username must resolve in the registry (keyed case-insensitively, `BuiltInToken.Comparer` like the sibling server-scope dicts) and the password must verify against the stored hash (`PasswordHash.Verify`).
 The registry stores the legacy `0x0200` single-pass-SHA-512 format rather than PWDENCRYPT's `0x0300` PBKDF2 — the hashes never leave the simulation's memory, so 100k PBKDF2 iterations would be pure per-connection-open cost; verification dispatches on the version tag so either form verifies.
 Failure — wrong password, unknown login, empty password, a login holding no `CONNECT SQL` alike — writes ERROR **Msg 18456 severity 14 state 1**, message `Login failed for user '<name>'.`, then DONE with `DONE_ERROR` and closes the connection; a disabled login given its right password gets **Msg 18470** in the same shape instead.
 Shape probe-confirmed against SQL Server 2025: the real server masks the detailed state, so the 18456 causes are client-indistinguishable.
