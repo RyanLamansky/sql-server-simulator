@@ -133,10 +133,10 @@ public sealed class DdlTriggerVetoTests
             $"create trigger tr on database for create_table as {body}");
         using var session = (SimulatedDbConnection)sim.CreateOpenConnection();
         var messages = new List<string>();
-        session.InfoMessage += (_, e) => messages.Add(e.Message);
+        session.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = session.CreateCommand($"begin tran; begin try {statement} end try begin catch declare @y int = xact_state(); raiserror('%d', 0, 1, @y) end catch; if @@trancount > 0 rollback");
         _ = command.ExecuteNonQuery();
-        AreEqual(state.ToString(System.Globalization.CultureInfo.InvariantCulture), messages[0].Split('\n')[0]);
+        AreEqual(state.ToString(System.Globalization.CultureInfo.InvariantCulture), messages[0]);
     }
 
     /// <summary>An error of one firing the caller caught leaves the session's next change alone.</summary>

@@ -15,7 +15,7 @@ public sealed class GotoTests
     {
         var messages = new List<string>();
         using var connection = (SimulatedDbConnection)new Simulation().CreateOpenConnection();
-        connection.InfoMessage += (_, e) => messages.AddRange(e.Message.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand(commandText);
         _ = command.ExecuteNonQuery();
         return messages;
@@ -153,7 +153,7 @@ public sealed class GotoTests
             "create procedure p as begin declare @i int = 0; l: set @i = @i + 1; if @i < 3 goto l; print @i; end");
         var messages = new List<string>();
         using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
-        connection.InfoMessage += (_, e) => messages.AddRange(e.Message.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         // The caller declares `l` too, which is not a collision, and the
         // procedure's own `l` loop still runs to completion. (The two PRINTs
         // arrive in separate info-message batches, so only membership is
