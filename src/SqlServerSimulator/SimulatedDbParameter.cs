@@ -322,12 +322,14 @@ public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, IClone
     /// <summary>The parameter's name.</summary>
     public override string ToString() => this.ParameterName;
 
-    /// <summary>A parameter like this one, in no collection.</summary>
+    /// <summary>A parameter like this one, in no collection, a value that can be copied (an array) copied with it as SqlClient does.</summary>
     internal SimulatedDbParameter Clone()
     {
         var clone = (SimulatedDbParameter)this.MemberwiseClone();
         clone.Owner = null;
         (clone.holding, clone.held, clone.Bound, clone.ReadValue, clone.OutputSqlValue, clone.SentTable) = (false, null, null, null, null, null);
+        if (clone.value is ICloneable held)
+            clone.value = held.Clone();
         return clone;
     }
 

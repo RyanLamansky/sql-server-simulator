@@ -298,6 +298,23 @@ public sealed class ClientContractTests
     }
 
     [TestMethod]
+    public void AParametersClone_HasACopyOfItsArray()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select @a");
+        byte[] bytes = [1, 2];
+        var parameter = command.CreateParameter();
+        (parameter.ParameterName, parameter.Value) = ("@a", bytes);
+        _ = command.Parameters.Add(parameter);
+        using var copy = (SimulatedDbCommand)((ICloneable)command).Clone();
+        var alone = (SimulatedDbParameter)((ICloneable)parameter).Clone();
+        bytes[0] = 9;
+        CollectionAssert.AreEqual(new byte[] { 1, 2 }, (byte[])copy.ExecuteScalar()!);
+        CollectionAssert.AreEqual(new byte[] { 1, 2 }, (byte[])alone.Value!);
+        CollectionAssert.AreEqual(new byte[] { 9, 2 }, (byte[])command.ExecuteScalar()!);
+    }
+
+    [TestMethod]
     public void Clones_AreTheirOwn()
     {
         using var connection = Open();
